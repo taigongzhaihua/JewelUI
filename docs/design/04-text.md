@@ -140,6 +140,23 @@ public:
 - `FontVariation{tag, value}` 对应可变字体轴（`wght`、`wdth`、`opsz` 等）。
 - 未找到字族时 `fromName` 返回 `Result` 错误；`FontFamilyList::fromNames` 跳过缺失项并记录诊断，不让整个列表失败。
 
+#### 3.1.1 当前实现范围（M2-S2.2）
+
+`include/jewel/text/font_family.hpp` 与 `include/jewel/text/font.hpp` 已落地，形状与上面草案一致，差异与补齐如下：
+
+| 项 | 实现 |
+| --- | --- |
+| `FontFamily` 载荷 | 公有 `Source{Invalid, Name, File, Memory, Generic}` 枚举；`fromName`/`fromFile`/`generic`/`systemUI` 四个工厂 |
+| `FontFamily` 身份 | `key()` 是缓存身份：`name:<小写规范名>` / `file:<路径>#<faceIndex>` / `mem:<字节数>:<fnv64>#<faceIndex>` / `generic:<枚举值>`；`operator==`/`hash()` 都基于它，因此大小写与别名解析到同一个族 |
+| `FontFamily` 访问器 | `source()`/`name()`/`genericKind()`/`filePath()`/`faceIndex()`/`isValid()`；`isValid()` 仅表示"有载荷"，与"平台是否真有这个族"无关（泛型族可能解析不到任何候选） |
+| `FontFamilyList` | `ctor(initializer_list)`、`add`/`append`、`empty`/`size`/`at`/`primary`/`families()`（`span`）、`fromNames`（全部缺失时报 `NotFound`）、`hash()`；`add` 忽略无效族，不去重（顺序即用户意图） |
+| `Font` 身份 | `key()` 拼接族链 `key`、尺寸、字重/样式/字宽、`opsz`、合成开关、features、variations（浮点用 `to_chars`，不受 locale 影响）；`operator==`/`hash()` 基于它 |
+| `Font` 有效性 | 需要至少一个族且 `size > 0`；`withSize(<=0)` 返回无效 `Font`，对无效 `Font` 调用任何 `with*` 也返回无效值，不产生"半成品" |
+| 合成标志 | `syntheticBold()`/`syntheticOblique()` 是**许可**而非命令（默认 `true`）：引擎仍只在族里没有足够粗/没有斜体时合成，`FontFallbackPolicy` 还有一票否决权 |
+| 数值辅助 | `makeFontTag('l','i','g','a')`、`toOpenTypeWeight`/`toOpenTypeWidth`、`fontWeightFromOpenType`（就近取整百）/`fontStretchFromOpenType` |
+
+公开头只前置声明 `detail::FamilyData`/`detail::FontData`，载荷定义在 `src/text/font_data.hpp`，`detail::FontAccess` 作为 friend 负责取用与构造，因此公开头里不出现任何第三方类型。
+
 ### 3.2 `FontManager`
 
 ```cpp
@@ -178,11 +195,27 @@ public:
 };
 ```
 
-- 字体文件优先内存映射；`FT_New_Memory_Face` 共享同一 blob。
+- 字体文件读入共享缓冲，`FT_New_Memory_Face` 共享同一 blob（当前实现是整体读入；按需 mmap 作为后续优化）。
 - 系统字体枚举由平台层提供（Windows 走 DirectWrite 枚举，见分册 06），但**整形与光栅化不依赖 DirectWrite**。
 - 字体族缓存键：规范化族名 + 文件哈希 + faceIndex + 变体坐标。
 - 族名匹配忽略大小写与本地化别名；同族多字重/斜体作为同一 family 的成员缓存。
 - 加载失败返回 `Result`，不抛异常。
+
+#### 3.2.1 当前实现范围（M2-S2.2）
+
+`FontManager` 是 `detail::TextEngine`（`src/text/font_manager.cpp`）的薄门面：门面只做参数整形，状态与锁都在引擎里。
+
+| 项 | 实现 |
+| --- | --- |
+| 文件读取 | `platform::readFontFile()`（平台层，UTF-8 路径 → 字节），文本层不再区分平台路径编码；上限 256 MiB |
+| 缓存 | `blobs_`（blobKey → 共享字节缓冲）与 `faces_`（`blobKey#faceIndex` → `shared_ptr<FontFace>`）两级强引用缓存；**没有 mmap**，家族级缓冲一次读入后由所有 face 共享（`FT_New_Memory_Face` 不复制字节），`clearCache()` 一并清空 |
+| 并发 | 一把 `std::mutex` 保护两个缓存与链表；打开 face 时先放锁再解析、再抢锁插入，先到者胜，因此同一文件在多个线程只会得到一个 `FT_Face`；`FT_Face` 本身仍非线程安全，`shared_ptr` 只是共享句柄（光栅化阶段的串行化在 S2.3 补） |
+| 记忆字体 | `loadFromMemory` 复制字节、以 `mem:<字节数>:<fnv64>` 作 blobKey 登记，同一份内容重复登记会复用同一 blob 与 face |
+| 系统族 | `findFamily`/`fromName` 走 `platform::findSystemFontFamily`：返回每个 face 的文件 + faceIndex + 字重/字宽/斜体，作为 style 提示；真正的 style 以 face 打开后的 OS/2 表为准 |
+| 泛型族 | `generic(kind)` 由平台角色候选（`FontRole`）拼装，最多合并 3 个候选族以避免加载几十个 face；`name()` 取首个候选，平台无字体时返回类别名（`system-ui`/`sans-serif`…）且不失败 |
+| `systemUIFamilies` | `Ui` 角色 + `Emoji` 角色 + `Cjk` 角色依次追加，作为默认全局回退链；一个都找不到时记 `Warning`，文本将画 `.notdef` |
+| 脚本链 | `defaultFallback(script)` 先查显式覆盖，再按脚本计算内置链（`Zsye`→Emoji、`Hani`/`Hira`/`Kana`/`Hang`/`Bopo`→Cjk、`Arab`/`Syrc`/`Thaa`→Arabic、其余→系统 UI），结果按小写脚本标签缓存；`setFallbackChain` 写入同一张表，因此显式覆盖优先且不会被内置链覆盖 |
+| `missingGlyphs` | 用 `itemizeText()`（见 §3.3）收集 tofu 码点并去重（码点 + 脚本），返回 `char32_t` 与脚本标签 |
 
 ### 3.3 字体回退
 
@@ -216,6 +249,19 @@ FontFallbackPolicy.lastResort      最后手段（符号/emoji 字体）
 - 首选字族缺失时跳过并记录诊断，不阻止后续回退。
 - 回退字体也缺失时，尝试系统最后手段字体（如 Segoe UI Symbol / Noto Sans Symbols，若存在）。
 - 回退不影响文本逻辑顺序、光标、选择与命中；字形位置由整形结果决定。
+
+#### 3.3.1 当前实现范围（M2-S2.2）
+
+`src/text/fallback.cpp` 落地了候选排序、run 切分、合成判定与缺字上报；整形（S2.3）之后才会在同一 run 内产生字形。决策部分只依赖 `detail::FontResolver` 接口（`covers`/`providesColorEmoji`/`matchFace`），真实实现是 `TextEngine`，单元测试用合成覆盖表，因此回退逻辑不依赖任何字体文件。
+
+- **候选链**：`Font.families()` → `globalFallback`（默认 `systemUIFamilies()`）→ `scriptFallback(script)`（默认 `defaultFallback`）→ `policy.lastResort`；按 `FontFamily::key()` 去重并保持顺序。`Zsye` 且 `preferColorEmoji` 时，color face 稳定前置。
+- **脚本表**：内置紧凑区间表（`kScriptRanges`）覆盖 Latn/Grek/Cyrl/Armn/Hebr/Arab/Syrc/Thaa/Thai/Laoo/Tibt/Mymr/Geor/Ethi/Cher/Cans/Khmr/Mong、10 种印度文字、Hani/Hira/Kana/Hang、Zinh（组合符）与 `Zsye`（emoji，含 U+1F000–1FAFF、U+2600–27BF、U+2B00–2BFF）。未命中一律 `Zyyy`。
+- **继承规则**：`Zinh` 继承前一个脚本；`Zyyy` 在已有前文时继承前一个脚本。因此空格/标点/组合符不会把单词切碎；开头的 `Zyyy` run 在同族的后继 run 出现时被合并并采用后者脚本。
+- **覆盖判定**：逐码点按候选顺序问 `covers`，命中即停；连续同族同脚本同 tofu 状态的码点合成一个 run。都没有命中时 run 记为 `tofu` 并回落到首选族（画 `.notdef`），同时上报缺字（码点 + 脚本，去重，首现偏移）。
+- **合成判定**（`decideSynthesis`）：请求字重 ≥ SemiBold 且匹配到的 face 字重 < SemiBold、且 `Font` 许可、且策略允许 → `syntheticBold`；请求 Italic/Oblique 而 face 既非 italic 也非 oblique、许可与策略都允许 → `syntheticOblique`。斜体/倾斜在族内按"精确 → 近义（italic↔oblique）→ 直立"打分。
+- **族内匹配**：`(样式惩罚, |字重差|, |字宽差|)` 字典序最小者胜，因此同族只差字重的 face 不会因为样式完全相同而任意选一个。
+- **诊断模式**：`policy.enabled == false` 或 `policy.perRun == false` 时整段文本只用首选族、一个 run、不做覆盖检查、不产生缺字记录（用于定位"是不是回退把字换掉了"）。
+- **未知**：双向算法、NFC 规范化、语言标签仍在 S2.3/S2.4 计划内；UTF-8 解码是宽容的（每个非法字节产生一个 U+FFFD，偏移仍覆盖全部输入）。
 
 ---
 
@@ -458,28 +504,28 @@ public:
 ## 11. 源码引入与裁剪
 
 ```text
-third_party/freetype/    固定版本源码
-third_party/harfbuzz/    固定版本源码
+third_party/freetype/    固定版本源码（2.13.3）
+third_party/harfbuzz/    固定版本源码（8.5.0）
 ```
 
-FreeType 模块裁剪（`ftmodule.h` 自定义）：
+FreeType 模块裁剪（`third_party/freetype/jewel/ftmodule.h` 自定义，细节见分册 07 §4.2）：
 
-- 保留：`truetype`、`cff`、`sfnt`、`smooth`、`raster`、`autofit`、`gasp`、`cff` 相关、`colr`、`variation`、`svg`（可选）。
-- 关闭：Type1、CID、PCF、BDF、Windows FNT、PS Names（若不需要）、gzip（除非 SVG/压缩字体需要）。
-- 关闭不需要的驱动与调试钩子。
+- 保留：`truetype`、`cff`（含 CFF2）、`sfnt`、`autofit`、`psaux`/`pshinter`/`psnames`、`smooth`、`sdf` + `bsdf`（SDF 光栅器）。
+- 关闭：Type1、CID、PFR、Type 42、Windows FNT、PCF、BDF、`raster1` 单色光栅器。
+- `src/gzip`（自带 zlib 子集）必须编译：2.13.3 默认开启 `FT_CONFIG_OPTION_USE_ZLIB`，`sfnt.c` 引用 `FT_Gzip_Uncompress`；bzip2/libpng/brotli 集成保持关闭，因此整库无外部依赖。
+- SVG-in-OpenType 的解析器随 `sfnt.c` 编入（上游默认 `FT_CONFIG_OPTION_SVG`），但不注册 SVG 渲染器。
 
-HarfBuzz 裁剪：
+HarfBuzz 裁剪（`cmake/HarfBuzz.cmake`，unity 单元 `src/harfbuzz.cc`）：
 
-- 保留 OpenType shaper 与常用复杂脚本 shaper。
-- 关闭 AAT、Graphite、ICU、GLib、GObject、FreeType 集成（直接使用 glyph ID 光栅化，避免循环依赖）。
-- 关闭未使用的 API（`HB_NO_*` 宏按需定义）。
+- 保留 OpenType shaper 与全部复杂脚本 shaper，保留可变字体与 OT 特性。
+- 关闭 AAT、Graphite、Uniscribe、DirectWrite、GDI、CoreText shaper，以及 `HB_NO_GETENV`/`HB_NO_ATEXIT`（不受环境变量与退出钩子影响）。
+- **保留 FreeType 集成**（`HAVE_FREETYPE`，即 hb-ft）：整形以 `FT_Face` 为输入，字体栈只有一份，度量与 kerning 与光栅化一致；缺这个宏时符号不存在，整形会静默退回内置 font funcs。
+- subset/draw 不在 unity 单元里，天然缺席；GLib/GObject/ICU 上游即为可选。
 
-编译与链接：
+编译与链接（细节见分册 07 §4.4）：
 
-- 静态库；Release 配置；`/O2 /Gy /Gw`、`-O3 -ffunction-sections -fdata-sections`。
-- LTO（MSVC `/GL` + `/LTCG`；Clang `-flto`）。
-- 链接器 `/OPT:REF /OPT:ICF`、`--gc-sections`，实现函数级裁剪。
-- 符号可见性：默认隐藏；仅 JewelUI 自身导出。
+- 静态库；第三方目标以 `/W0` 编译、不接 `/W4 /WX`、不参与 LTO；最终链接仍有 `/OPT:REF /OPT:ICF`。
+- 裁剪验证：`dumpbin /symbols jewel_freetype.lib` / `jewel_harfbuzz.lib` 符号扫描，加上运行期 `FT_Get_Module` / `hb_shape_list_shapers()` 断言（`tests/unit/text/library_tests.cpp`）。
 
 ---
 
@@ -498,3 +544,15 @@ HarfBuzz 裁剪：
 - [ ] 彩色 emoji 正确显示，不破坏合批。
 - [ ] 字形图集 LRU 在压力下不泄漏、不越界。
 - [ ] 字体加载失败返回明确错误，UI 回退到系统字体。
+
+已达成（M2-S2.2，`ctest` 组 `text.font` 与 `text.fallback`，共 23 个用例）：
+
+- [x] 系统字体按名称/别名查族，大小写不敏感且解析到同一身份；未知族返回 `NotFound`。
+- [x] 字体文件加载：读族名、报告 `IoError`（文件不存在）与 `ParseError`（不是字体）。
+- [x] 泛型族回退到平台默认，且不同类别身份不同；`systemUI()` 总能给出有效族。
+- [x] `Font` 值语义：派生不改原值、等值即等哈希、`withSize(<=0)` 与无效值传播为无效。
+- [x] 族链顺序：追加/替换首选/替换回退链的语义符合 §3.1。
+- [x] 加载缓存线程安全：同一文件在多线程下得到同一个 `FT_Face`。
+- [x] 缺字上报：`missingGlyphs()` 返回码点与脚本，私有区码点稳定触发 tofu。
+- [x] 回退 run 切分：单一族一段、脚本边界切段、显式回退先于全局链、最后手段链兜底。
+- [x] 合成判定与策略否决；emoji 组优先 color face；诊断模式只用一个 run。

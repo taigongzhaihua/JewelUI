@@ -26,7 +26,12 @@ add_library(jewel_graphics STATIC
     "${PROJECT_SOURCE_DIR}/src/graphics/shape.cpp"
     "${PROJECT_SOURCE_DIR}/src/graphics/stroke.cpp"
     "${PROJECT_SOURCE_DIR}/src/graphics/transform.cpp")
-add_library(jewel_text STATIC "${PROJECT_SOURCE_DIR}/src/text/library.cpp")
+add_library(jewel_text STATIC
+    "${PROJECT_SOURCE_DIR}/src/text/fallback.cpp"
+    "${PROJECT_SOURCE_DIR}/src/text/font.cpp"
+    "${PROJECT_SOURCE_DIR}/src/text/font_face.cpp"
+    "${PROJECT_SOURCE_DIR}/src/text/font_manager.cpp"
+    "${PROJECT_SOURCE_DIR}/src/text/library.cpp")
 add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/application.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/command_line.cpp"
@@ -42,6 +47,7 @@ add_library(jewel_platform_api STATIC "${PROJECT_SOURCE_DIR}/src/platform/api/mo
 # matching back end ever exists.
 add_library(jewel_platform_win32 STATIC
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_dpi.cpp"
+    "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_fonts.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_image.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_input.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_platform.cpp"
@@ -80,7 +86,7 @@ foreach(module IN LISTS JEWEL_MODULE_TARGETS)
 endforeach()
 
 target_link_libraries(jewel_platform_win32 PRIVATE jewel_platform_api jewel_core user32 ole32
-    shell32 windowscodecs)
+    shell32 windowscodecs dwrite)
 target_compile_definitions(jewel_platform_win32 PRIVATE UNICODE _UNICODE)
 # Surface creation is the only Vulkan-aware part of the platform layer and it
 # lives in a single translation unit.
@@ -95,8 +101,10 @@ jewel_add_render_shaders(jewel_render_vulkan "${CMAKE_CURRENT_BINARY_DIR}/shader
 target_link_libraries(jewel_graphics PRIVATE jewel_core jewel_platform_api)
 
 # Text owns the vendored FreeType/HarfBuzz stack; their headers stay inside this
-# translation unit and never reach a public header.
-target_link_libraries(jewel_text PRIVATE jewel_core jewel_freetype jewel_harfbuzz)
+# translation unit and never reach a public header. System font enumeration goes
+# through the platform's font database, not through DirectWrite directly.
+target_link_libraries(jewel_text PRIVATE jewel_core jewel_platform_api jewel_freetype
+    jewel_harfbuzz)
 target_include_directories(jewel_text PRIVATE
     "${JEWEL_FREETYPE_DIR}/include"
     "${JEWEL_HARFBUZZ_DIR}/src")

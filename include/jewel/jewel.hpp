@@ -43,6 +43,8 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/graphics/dash_style.hpp>
 #include <jewel/graphics/stroke_style.hpp>
 #include <jewel/graphics/border_style.hpp>
+#include <jewel/text/font_family.hpp>
+#include <jewel/text/font.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/window_options.hpp>
 #include <jewel/ui/window.hpp>

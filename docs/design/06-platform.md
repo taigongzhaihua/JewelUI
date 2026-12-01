@@ -123,7 +123,7 @@ S0.5 只落地"窗口壳"所需的最小闭合回路：创建窗口、显示、�
 | `IWindow` | `nativeHandle`、`show`/`hide`/`close`/`isClosed`、`setTitle`/`setSize`/`setAlwaysOnTop`、`size`/`clientSize`/`dpiScale`/`display`、`setInputSink`、`createSurface`/`destroySurface`（S0.6） | `setBackdrop`/`setBorderColor`/`setCornerPreference`/`capabilities`（S0.7） |
 | `IInputSink` | `onPointerEvent`/`onKeyEvent`/`onTextEvent`/`onFocusEvent`/`onDpiChanged`/`onResized`/`onCloseRequested` | `onImeEvent`（S3.x）、`onThemeChanged`（S0.7） |
 | `IPlatform` | `initialize`、`shutdown`、`createWindow`、`runMessageLoop`、`quit` | `windowCapabilities`、`clipboard`、`fileDialogs`、`themeWatcher`、`monitors`、`accessibility` |
-| 自由函数 | `createPlatform()`、`commandLineArguments()`、`decodeImageFromFile()`/`decodeImageFromMemory()`（S1.2，WIC） | 文件对话框、剪贴板等随各自里程碑加入 |
+| 自由函数 | `createPlatform()`、`commandLineArguments()`、`decodeImageFromFile()`/`decodeImageFromMemory()`（S1.2，WIC）、`findSystemFontFamily()`/`systemFontFamilyNames()`/`systemFontCandidates()`/`readFontFile()`（S2.2，DirectWrite） | 文件对话框、剪贴板等随各自里程碑加入 |
 实现约定：
 
 - `Size`/`Point`/`Rect` 暂定义在内部头 `src/platform/api/display.hpp`；S1.1 引入公开几何类型后统一，避免当下就固化错误的公开形态。
@@ -135,6 +135,7 @@ S0.5 只落地"窗口壳"所需的最小闭合回路：创建窗口、显示、�
 - 命令行（S0.7）：`platform::commandLineArguments()` 用 `CommandLineToArgvW(GetCommandLineW())` 取全进程参数并转 UTF-8（首元素为可执行文件路径），供 `Application::run()` 在未收到 `argc/argv` 时使用；解析发生在平台与渲染初始化之前。
 - 绘制归属（S0.7 修复）：GPU 呈现的窗口类不注册背景画刷、也不带 `CS_HREDRAW|CS_VREDRAW`，`WM_ERASEBKGND` 直接返回 1，`WM_PAINT` 只用 `BeginPaint/EndPaint` 校验更新区。否则拖动缩放时系统会用类画刷重绘客户区，在交换链重建的空档闪出纯色。
 - 图片解码（S1.2）：内部接口 `src/platform/api/image_codec.hpp` 声明 `decodeImageFromFile/decodeImageFromMemory`，Win32 实现 `win32_image.cpp` 用 WIC（`windowscodecs.lib`），输出统一为直通 RGBA8；图形层完全不出现 WIC/OS 类型，换平台只需替换该实现。
+- 字体数据库（S2.2）：内部接口 `src/platform/api/font_database.hpp` 提供 `findSystemFontFamily`（按名称/别名查族，返回每个 face 的文件、faceIndex、字重、字宽、斜体标志）、`systemFontFamilyNames`、`systemFontCandidates(FontRole)`（按角色返回已安装的候选族，顺序即平台偏好）与 `readFontFile`（UTF-8 路径 → 字节）。Win32 实现 `win32_fonts.cpp` 用 DirectWrite（`dwrite.lib`）：`FindFamilyName` 接受本地化别名，face 的文件路径通过 `IDWriteFontFile::GetLoader` 取回 loader 后 `QueryInterface(IDWriteLocalFontFileLoader)` + `GetFilePathFromKey` 得到——DirectWrite 的引用键是**不透明二进制**（形如一段校验头 + `*SEGOEUI.TTF`），不能直接当作宽字符串路径，早期按宽字符串解读时拿到的全是乱码路径。字体无法提供本地路径（自定义 loader、应用包内字体）时该 face 被跳过。`readFontFile` 留在平台层，因为 Windows 上 UTF-8 路径必须先转宽字符再 `CreateFileW`；文本层只处理 UTF-8。COM 辅助（`ComPtr`/`ComScope`/`hex`）抽到 `win32_com.hpp`，WIC 与 DirectWrite 共用；两个实现都在每次调用内建立 `ComScope`，因此文本层不必假设调用线程已初始化 COM。
 
 ---
 
