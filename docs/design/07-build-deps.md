@@ -32,6 +32,8 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 - 暴露 `std::unique_ptr<Impl>` 的完整类型（析构必须在 .cpp 中定义）；
 - 宏污染（除 `JEWEL_*` 外不定义通用宏）。
 
+编辑器配置：`.vscode/c_cpp_properties.json` 需要 `compilerPath` 指向实际使用的 `cl.exe`，IntelliSense 才能查到 MSVC 与 Windows SDK 的标准库路径（否则任何包含 `<cstdint>` 的头都会报 include 错误）；`includePath` 需覆盖 `include`、`src`（内部头以 `#include <platform/...>` 形式引用）、`third_party/catch2` 与 `third_party/vulkan-headers/include`。`compilerPath` 钉住具体工具集版本，升级 Visual Studio 后需同步更新。
+
 ### 1.2 强制检查
 
 ```text
