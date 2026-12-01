@@ -112,6 +112,27 @@ public:
 - 平台层接收的是已解析的 `WindowBackdrop`；`Auto` 由 Application/Theme 解析后传入。
 - 公开层窗口边框是 `Window::borderBrush(std::optional<Brush>)`；平台层只接收解析后的纯色 `Color`，因为 DWM 仅接受 `COLORREF`。Color 出现在内部平台接口中，不构成公开 API 的着色例外。
 
+### 2.1 当前实现范围（M0-S0.5）
+
+S0.5 只落地"窗口壳"所需的最小闭合回路：创建窗口、显示、消息循环、退出、输入翻译。上表接口是目标形态，逐项按里程碑补齐，未实现的成员此时不声明（而非留空实现）。
+
+| 接口 | 已实现 | 待补齐 |
+| --- | --- | --- |
+| `NativeHandle` | 全部（封装 `HWND`） | — |
+| `WindowDesc` | `title`、`size`、`minSize`、`mode`、`resizable`、`centered`、`alwaysOnTop` | `layered`、`backdrop`、`borderColor`、`corner`（S0.6–S0.7） |
+| `IWindow` | `nativeHandle`、`show`/`hide`/`close`/`isClosed`、`setTitle`/`setSize`/`setAlwaysOnTop`、`size`/`clientSize`/`dpiScale`/`display`、`setInputSink` | `setBackdrop`/`setBorderColor`/`setCornerPreference`/`capabilities`（S0.6）、`createSurface`/`destroySurface`（S0.6） |
+| `IInputSink` | `onPointerEvent`/`onKeyEvent`/`onTextEvent`/`onFocusEvent`/`onDpiChanged`/`onResized`/`onCloseRequested` | `onImeEvent`（S3.x）、`onThemeChanged`（S0.7） |
+| `IPlatform` | `initialize`、`shutdown`、`createWindow`、`runMessageLoop`、`quit` | `windowCapabilities`、`clipboard`、`fileDialogs`、`themeWatcher`、`monitors`、`accessibility` |
+
+实现约定：
+
+- `Size`/`Point`/`Rect` 暂定义在内部头 `src/platform/api/display.hpp`；S1.1 引入公开几何类型后统一，避免当下就固化错误的公开形态。
+- 消息循环当前为阻塞 `GetMessageW` + `Translate/DispatchMessageW`，`WM_QUIT` 或最后一个窗口销毁即返回；`MsgWaitForMultipleObjectsEx` 与 Dispatcher 唤醒事件在 S0.7 接入 `Application`（含帧驱动）时替换。
+- `quit()` 记录 `initialize()` 时的 UI 线程 ID 并 `PostThreadMessageW(uiThreadId, WM_QUIT, ...)`；`PostQuitMessage` 只对调用线程的队列生效，跨线程调用不会唤醒消息循环。
+- `WindowMode` 均按 §4.2 创建：`Normal`/`ToolWindow` 用 `WS_OVERLAPPEDWINDOW`，`TitleBarless` 用 `WS_POPUP | WS_THICKFRAME | WS_SYSMENU`，`Borderless` 用 `WS_POPUP`，`Popup` 额外加 `WS_EX_TOOLWINDOW`。自绘标题栏所需的 `WM_NCCALCSIZE`/`WM_NCHITTEST`/`WM_GETMINMAXINFO` 命中测试在 S0.7 随自定义标题栏实现。
+- 输入在 UI 线程翻译：鼠标消息 → `PointerEvent`（坐标为 DIP，滚轮按行折算），`WM_CHAR` 的 UTF-16 码元转 UTF-8 交给 `TextEvent`，`WM_SETFOCUS`/`WM_KILLFOCUS` → `FocusEvent`。`WM_DPICHANGED` 应用建议矩形并回传新的缩放比。
+- 平台层不缓存显示器与主题状态：`display()` 每次按 `MonitorFromWindow` 现查，避免多显示器热插拔后的陈旧数据。
+
 ---
 
 ## 3. 消息循环与帧调度

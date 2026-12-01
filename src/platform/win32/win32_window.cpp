@@ -1,0 +1,224 @@
+#include "win32_internal.hpp"
+
+#include <cmath>
+
+namespace jewel::platform::win32 {
+
+namespace {
+
+Size rectToDip(const RECT& rect, float dpiScale) noexcept {
+    return Size{
+        pixelsToDip(static_cast<float>(rect.right - rect.left), dpiScale),
+        pixelsToDip(static_cast<float>(rect.bottom - rect.top), dpiScale),
+    };
+}
+
+} // namespace
+
+Win32Window::Win32Window(HWND handle, float dpiScale, Size minSize) noexcept
+    : handle_(handle), dpiScale_(dpiScale > 0.0f ? dpiScale : 1.0f), minSize_(minSize) {
+    input_.setDpiScale(dpiScale_);
+    ::SetWindowLongPtrW(handle_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
+}
+
+Win32Window::~Win32Window() {
+    if (handle_ != nullptr && !closed_) {
+        ::DestroyWindow(handle_);
+    }
+    handle_ = nullptr;
+}
+
+LRESULT CALLBACK Win32Window::windowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
+    auto* self = reinterpret_cast<Win32Window*>(::GetWindowLongPtrW(window, GWLP_USERDATA));
+    if (self != nullptr) {
+        if (const std::optional<LRESULT> result = self->handleMessage(message, wParam, lParam)) {
+            return *result;
+        }
+    }
+    return ::DefWindowProcW(window, message, wParam, lParam);
+}
+
+std::optional<LRESULT> Win32Window::handleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
+    switch (message) {
+    case WM_CLOSE:
+        if (sink_ != nullptr) {
+            sink_->onCloseRequested();
+        }
+        ::DestroyWindow(handle_);
+        return 0;
+
+    case WM_DESTROY:
+        if (!closed_) {
+            closed_ = true;
+            unregisterWindowInstance();
+        }
+        return 0;
+
+    case WM_SIZE:
+        notifyResize();
+        return 0;
+
+    case WM_DPICHANGED: {
+        const UINT dpi = HIWORD(wParam);
+        applyDpiChange(dpi, *reinterpret_cast<const RECT*>(lParam));
+        return 0;
+    }
+
+    case WM_GETMINMAXINFO: {
+        auto* info = reinterpret_cast<MINMAXINFO*>(lParam);
+        info->ptMinTrackSize.x = dipToPixels(minSize_.width, dpiScale_);
+        info->ptMinTrackSize.y = dipToPixels(minSize_.height, dpiScale_);
+        return 0;
+    }
+
+    case WM_SETFOCUS:
+        if (sink_ != nullptr) {
+            sink_->onFocusEvent(FocusEvent{true});
+        }
+        return 0;
+
+    case WM_KILLFOCUS:
+        if (sink_ != nullptr) {
+            sink_->onFocusEvent(FocusEvent{false});
+        }
+        return 0;
+
+    case WM_MOUSEMOVE:
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONUP:
+    case WM_RBUTTONDOWN:
+    case WM_RBUTTONUP:
+    case WM_MBUTTONDOWN:
+    case WM_MBUTTONUP:
+    case WM_XBUTTONDOWN:
+    case WM_XBUTTONUP:
+    case WM_MOUSEWHEEL: {
+        const std::optional<PointerEvent> event =
+            input_.pointerEvent(handle_, message, wParam, lParam);
+        if (!event.has_value()) {
+            return std::nullopt;
+        }
+        if (sink_ != nullptr) {
+            sink_->onPointerEvent(*event);
+        }
+        return 0;
+    }
+
+    case WM_KEYDOWN:
+    case WM_KEYUP:
+    case WM_SYSKEYDOWN:
+    case WM_SYSKEYUP: {
+        const std::optional<KeyEvent> event = input_.keyEvent(message, wParam, lParam);
+        if (!event.has_value()) {
+            return std::nullopt;
+        }
+        if (sink_ != nullptr) {
+            sink_->onKeyEvent(*event);
+        }
+        return 0;
+    }
+
+    case WM_CHAR:
+    case WM_SYSCHAR: {
+        const std::optional<TextEvent> event = input_.textEvent(message, wParam);
+        if (event.has_value() && sink_ != nullptr) {
+            sink_->onTextEvent(*event);
+        }
+        return 0;
+    }
+
+    default:
+        return std::nullopt;
+    }
+}
+
+void Win32Window::applyDpiChange(UINT dpi, const RECT& suggested) {
+    dpiScale_ = dpiScaleFromDpi(dpi);
+    input_.setDpiScale(dpiScale_);
+
+    ::SetWindowPos(handle_, nullptr, suggested.left, suggested.top,
+                   suggested.right - suggested.left, suggested.bottom - suggested.top,
+                   SWP_NOZORDER | SWP_NOACTIVATE);
+
+    if (sink_ != nullptr) {
+        sink_->onDpiChanged(dpiScale_);
+    }
+}
+
+void Win32Window::notifyResize() {
+    if (sink_ == nullptr) {
+        return;
+    }
+    RECT client{};
+    if (::GetClientRect(handle_, &client) != FALSE) {
+        sink_->onResized(rectToDip(client, dpiScale_));
+    }
+}
+
+NativeHandle Win32Window::nativeHandle() const {
+    return NativeHandle{handle_};
+}
+
+void Win32Window::show() {
+    ::ShowWindow(handle_, SW_SHOWNORMAL);
+    ::UpdateWindow(handle_);
+}
+
+void Win32Window::hide() {
+    ::ShowWindow(handle_, SW_HIDE);
+}
+
+void Win32Window::close() {
+    if (handle_ != nullptr) {
+        ::DestroyWindow(handle_);
+    }
+}
+
+bool Win32Window::isClosed() const {
+    return closed_;
+}
+
+void Win32Window::setTitle(std::string_view title) {
+    ::SetWindowTextW(handle_, toUtf16(title).c_str());
+}
+
+void Win32Window::setSize(Size size) {
+    RECT rect{0, 0, dipToPixels(size.width, dpiScale_), dipToPixels(size.height, dpiScale_)};
+    const UINT dpi = static_cast<UINT>(std::lround(dpiScale_ * 96.0f));
+    ::AdjustWindowRectExForDpi(&rect,
+                               static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_STYLE)), FALSE,
+                               static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_EXSTYLE)), dpi);
+    ::SetWindowPos(handle_, nullptr, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
+                   SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+void Win32Window::setAlwaysOnTop(bool topmost) {
+    ::SetWindowPos(handle_, topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
+Size Win32Window::size() const {
+    RECT rect{};
+    ::GetWindowRect(handle_, &rect);
+    return rectToDip(rect, dpiScale_);
+}
+
+Size Win32Window::clientSize() const {
+    RECT rect{};
+    ::GetClientRect(handle_, &rect);
+    return rectToDip(rect, dpiScale_);
+}
+
+float Win32Window::dpiScale() const {
+    return dpiScale_;
+}
+
+DisplayInfo Win32Window::display() const {
+    return displayInfoFor(handle_);
+}
+
+void Win32Window::setInputSink(IInputSink* sink) {
+    sink_ = sink;
+}
+
+} // namespace jewel::platform::win32

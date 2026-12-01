@@ -24,6 +24,15 @@ add_library(jewel_style_api STATIC "${PROJECT_SOURCE_DIR}/src/style/api/module.c
 add_library(jewel_render_api STATIC "${PROJECT_SOURCE_DIR}/src/render/api/module.cpp")
 add_library(jewel_platform_api STATIC "${PROJECT_SOURCE_DIR}/src/platform/api/module.cpp")
 
+# Platform back end. Join it to the aggregate so createPlatform() resolves for
+# every application; JEWEL_PLATFORM is validated at configure time, so only the
+# matching back end ever exists.
+add_library(jewel_platform_win32 STATIC
+    "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_dpi.cpp"
+    "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_input.cpp"
+    "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_platform.cpp"
+    "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_window.cpp")
+
 set(JEWEL_MODULE_TARGETS
     jewel_core
     jewel_graphics
@@ -31,7 +40,8 @@ set(JEWEL_MODULE_TARGETS
     jewel_ui
     jewel_style_api
     jewel_render_api
-    jewel_platform_api)
+    jewel_platform_api
+    jewel_platform_win32)
 
 foreach(module IN LISTS JEWEL_MODULE_TARGETS)
     target_include_directories(${module}
@@ -40,6 +50,9 @@ foreach(module IN LISTS JEWEL_MODULE_TARGETS)
     target_link_libraries(${module} PUBLIC jewel_language PRIVATE jewel_warnings)
     jewel_apply_ipo(${module})
 endforeach()
+
+target_link_libraries(jewel_platform_win32 PRIVATE jewel_platform_api jewel_core user32 ole32)
+target_compile_definitions(jewel_platform_win32 PRIVATE UNICODE _UNICODE)
 
 # The build matrix is part of the binary identity, so it is visible to code
 # that links the corresponding module.
