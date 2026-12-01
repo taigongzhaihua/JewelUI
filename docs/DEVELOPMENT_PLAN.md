@@ -1,0 +1,1645 @@
+# JewelUI 开发计划
+
+> 依据：[DESIGN.md](DESIGN.md) v0.12 与 `docs/design/01–09`。
+>
+> 本文把总体里程碑拆成可独立提交、可独立验证的步骤（Sx.y）。每一步对应一个 PR 或一组紧密相关的提交；步骤顺序已按依赖关系排列。
+
+---
+
+## 1. 执行原则
+
+1. **Walking skeleton 优先**：先打通“构建 → 窗口 → 事件 → 渲染 → 一帧呈现”，再逐层替换占位实现。
+2. **垂直切片**：每一步同时交付公开 API、内部实现、单元/集成测试和最小示例，避免只堆实现不验证。
+3. **公开 API 冻结门**：`Brush`、`Shape`、`Element/Widget`、`Theme`、模板 API、动画目标、Window API 在各自步骤末尾做一次公开头文件评审；之后修改必须走 `api` scope 提交。
+4. **第三方零泄漏**：`include/jewel/**` 不得包含 Vulkan、FreeType、HarfBuzz、Win32、DWM 头文件；每个里程碑运行 `tests/header_hygiene`。
+5. **性能路径后置但接口前置**：实例数据、快照、图集、布局结果等结构在早期定义，优化实现可以后续替换。
+6. **文档同步**：行为、公开 API、线程模型变化必须同时更新对应设计分册；设计未定项先在 DESIGN 的“开放问题”记录。
+7. **提交规范**：遵循 [CONTRIBUTING.md](../CONTRIBUTING.md) 的 Conventional Commits 格式。
+
+### 1.1 完成定义（DoD）
+
+一个步骤只有同时满足以下条件才算完成：
+
+- Debug 与 Release 均可配置、编译；MSVC 为必测，clang-cl 在 CI 中覆盖。
+- 新增/修改行为有对应单元测试；涉及渲染/布局的步骤有 Golden 或基准测试。
+- `tests/header_hygiene` 通过；公开头文件不泄漏第三方类型。
+- 无新增编译警告；框架代码保持 `-Werror` 基线。
+- 相关设计文档与示例同步更新。
+- 公开 API 变更经过评审，并记录在对应分册的验证标准中。
+
+---
+
+## 2. 里程碑总览
+
+| 里程碑 | 步骤 | 目标 |
+| --- | --- | --- |
+| M0 骨架 | S0.1–S0.7 | 构建、核心运行时、Win32 窗口、Vulkan 清屏、`main` 一行启动、`--help/--version` |
+| M1 SDF 基元 | S1.1–S1.5 | `Color/Transform`、`Brush`、解析 SDF、SDF 管线、描边/虚线基础 |
+| M2 文本 | S2.1–S2.4 | FreeType/HarfBuzz 静态库、字体回退、整形/光栅、文本布局与装饰线 |
+| M3 声明式 UI | S3.1–S3.6、S4.1–S4.3 | Element/Widget、Reconcile、布局、绘制、输入、基础控件、MD3 |
+| M3.5 风格包 | S4.4、S4.6 | `JEWEL_DESIGN` 切换、Fluent2/fd2、Golden 矩阵 |
+| M3.6 控件定制 | S4.5、S4.7 | `PropertyKey`/模板/行为/自定义控件 |
+| M4 矢量 | S5.1–S5.7 | Path、布尔、SVG、路径 SDF、虚线、任意 Shape 裁剪与命中 |
+| M5 效果与动画 | S6.1–S6.5 | 时间线、动画组、状态机、图层/模糊/亚克力/阴影 |
+| M6 多线程与窗口 | S7.1–S7.5 | 窗口模式/DWM、异步布局、多窗口、并行录制、GPU SDF 可选 |
+| M7 打磨 | S8.1–S8.4 | 无障碍/IME、Golden/Perf/Fuzz、打包、最终文档与示例 |
+
+依赖关系：
+
+```text
+S0 构建与运行时
+  ├─ S1 图形/SDF ──► S5 矢量/裁剪/命中
+  ├─ S2 文本
+  ├─ S3 UI 模型/布局 ──► S4 控件/设计语言/模板
+  └─ S0.5–S0.7 平台/渲染/窗口
+        ├─ S6 动画/效果
+        └─ S7 窗口/异步/多线程
+              └─ S8 打磨/发布
+```
+
+S2 文本、S1 图形和 S3 的基础部分在 S0 完成后可以并行；S5 依赖 S1 与 S3；S6 依赖 S1/S3；S7 依赖前三者。
+
+---
+
+## 3. 目标目录与关键文件
+
+实施时按以下目录落盘；未列出的实现文件按同一模块就近添加。
+
+```text
+JewelUI/
+├─ CMakeLists.txt
+├─ CMakePresets.json
+├─ cmake/
+│  ├─ CompilerOptions.cmake
+│  ├─ JewelTargets.cmake
+│  ├─ ThirdParty.cmake
+│  ├─ DesignSelection.cmake
+│  ├─ ShaderCompile.cmake
+│  └─ JewelConfig.cmake.in
+├─ include/jewel/
+│  ├─ jewel.hpp
+│  ├─ core/
+│  │  ├─ export.hpp
+│  │  ├─ version.hpp
+│  │  ├─ object.hpp
+│  │  ├─ ref.hpp
+│  │  ├─ dispatcher_object.hpp
+│  │  ├─ property.hpp
+│  │  ├─ observable_collection.hpp
+│  │  ├─ computed.hpp
+│  │  ├─ binding.hpp
+│  │  ├─ dispatcher.hpp
+│  │  ├─ scheduler.hpp
+│  │  ├─ task.hpp
+│  │  ├─ result.hpp
+│  │  ├─ log.hpp
+│  │  └─ async_value.hpp
+│  ├─ graphics/
+│  │  ├─ color.hpp
+│  │  ├─ geometry.hpp
+│  │  ├─ transform.hpp
+│  │  ├─ brush.hpp
+│  │  ├─ bitmap.hpp
+│  │  ├─ shape.hpp
+│  │  ├─ path.hpp
+│  │  ├─ dash_style.hpp
+│  │  ├─ stroke_style.hpp
+│  │  ├─ clip.hpp
+│  │  ├─ svg_image.hpp
+│  │  └─ hit_test.hpp
+│  ├─ text/
+│  │  ├─ font_family.hpp
+│  │  ├─ font.hpp
+│  │  ├─ text_style.hpp
+│  │  ├─ text_layout.hpp
+│  │  └─ text_decoration.hpp
+│  ├─ ui/
+│  │  ├─ element.hpp
+│  │  ├─ widget.hpp
+│  │  ├─ control.hpp
+│  │  ├─ content_control.hpp
+│  │  ├─ paint_context.hpp
+│  │  ├─ window.hpp
+│  │  ├─ window_options.hpp
+│  │  ├─ application.hpp
+│  │  ├─ command_line.hpp
+│  │  ├─ templates/
+│  │  │  ├─ property_key.hpp
+│  │  │  ├─ control_template.hpp
+│  │  │  ├─ template_binding.hpp
+│  │  │  └─ template_registry.hpp
+│  │  └─ behaviors/
+│  │     ├─ behavior.hpp
+│  │     └─ behavior_handle.hpp
+│  ├─ animation/
+│  │  ├─ easing.hpp
+│  │  ├─ timeline.hpp
+│  │  ├─ tween.hpp
+│  │  ├─ keyframes.hpp
+│  │  ├─ property_target.hpp
+│  │  ├─ brush_target.hpp
+│  │  └─ animation_handle.hpp
+│  └─ style/
+│     ├─ design_pack.hpp
+│     ├─ theme.hpp
+│     ├─ color_role.hpp
+│     ├─ type_style.hpp
+│     ├─ shape_scale.hpp
+│     ├─ elevation.hpp
+│     ├─ motion_spec.hpp
+│     └─ active_design.hpp          # 生成头
+├─ src/
+│  ├─ core/
+│  ├─ graphics/
+│  ├─ text/
+│  ├─ ui/
+│  │  ├─ controls/
+│  │  ├─ templates/
+│  │  └─ behaviors/
+│  ├─ style/
+│  │  ├─ md3/
+│  │  └─ fluent2/
+│  ├─ render/
+│  │  ├─ api/
+│  │  └─ vulkan/
+│  ├─ platform/
+│  │  ├─ api/
+│  │  └─ win32/
+│  └─ detail/
+├─ third_party/
+├─ shaders/
+├─ tests/
+│  ├─ unit/
+│  ├─ golden/
+│  ├─ perf/
+│  ├─ fuzz/
+│  └─ header_hygiene/
+├─ samples/
+└─ docs/
+```
+
+---
+
+## 4. 分阶段任务
+
+## 阶段 0：工程骨架与运行时地基（M0）
+
+### S0.1 工程骨架与构建矩阵
+
+**目标**：建立可配置、可编译、可测试的空工程，所有后续模块有明确 target。
+
+**新增/修改文件**
+
+- `CMakeLists.txt`、`CMakePresets.json`
+- `cmake/CompilerOptions.cmake`
+- `cmake/JewelTargets.cmake`
+- `cmake/ThirdParty.cmake`
+- `cmake/DesignSelection.cmake`
+- `include/jewel/jewel.hpp`
+- `include/jewel/core/export.hpp`
+- `include/jewel/core/version.hpp`
+- `tests/CMakeLists.txt`
+- `tests/header_hygiene/include_all.cpp`
+- `tests/header_hygiene/forbidden_includes.txt`
+- `samples/CMakeLists.txt`、`samples/hello_world/main.cpp`
+- `.clang-format`、`.clang-tidy`、`.editorconfig`
+
+**类/函数/配置**
+
+- `JEWEL_API`、`JEWEL_VERSION_MAJOR/MINOR/PATCH`、C++20 `static_assert`。
+- CMake target 占位：`jewel_core`、`jewel_graphics`、`jewel_text`、`jewel_ui`、`jewel_style_api`、`jewel_render_api`、`jewel_platform_api`、`jewel`。
+- 缓存变量：`JEWEL_PLATFORM`、`JEWEL_RENDERER`、`JEWEL_DESIGN`、`JEWEL_DESIGN_MULTI`、`JEWEL_BUILD_TESTS`、`JEWEL_BUILD_SAMPLES`、`JEWEL_ENABLE_VULKAN_VALIDATION`、`JEWEL_USE_LTO`、`JEWEL_STATIC_CRT`。
+
+**验收**
+
+- `cmake --preset windows-msvc-debug` / `windows-msvc-release` 可配置。
+- 所有 target 可构建；示例输出版本号。
+- `header_hygiene` 通过；每个公开头可独立编译。
+
+### S0.2 Object、Ref、Result、Log
+
+**目标**：确定对象生命周期、弱引用、错误与日志的底层契约。
+
+**新增/修改文件**
+
+- `include/jewel/core/object.hpp`
+- `include/jewel/core/ref.hpp`
+- `include/jewel/core/dispatcher_object.hpp`
+- `include/jewel/core/result.hpp`
+- `include/jewel/core/log.hpp`
+- `src/core/object.cpp`
+- `src/core/log.cpp`
+- `tests/unit/core/object_tests.cpp`
+- `tests/unit/core/ref_tests.cpp`
+- `tests/unit/core/result_tests.cpp`
+
+**类/函数**
+
+- `Object`：侵入式引用计数、`addRef/release`、调试名。
+- `Ref<T>`、`WeakRef<T>`：move/copy、`lock()`、跨线程安全。
+- `DispatcherObject`：线程归属断言、`checkAccess()`。
+- `Result<T>`、`Error`、`ErrorCode`。
+- `LogLevel`、`log()`、`JEWEL_ASSERT`、`JEWEL_VERIFY`。
+
+**验收**
+
+- 循环引用、跨线程释放、空 `WeakRef` 测试通过。
+- Debug 构建能捕获错误线程访问。
+- 公开头不泄漏内部引用计数实现。
+
+### S0.3 Property、ObservableCollection、Computed、Binding
+
+**目标**：打通 UI 数据自动更新链路。
+
+**新增/修改文件**
+
+- `include/jewel/core/property.hpp`
+- `include/jewel/core/subscription.hpp`
+- `include/jewel/core/observable_object.hpp`
+- `include/jewel/core/observable_collection.hpp`
+- `include/jewel/core/computed.hpp`
+- `include/jewel/core/binding.hpp`
+- `src/core/property.cpp`
+- `src/core/binding.cpp`
+- `tests/unit/core/property_tests.cpp`
+- `tests/unit/core/binding_tests.cpp`
+- `tests/unit/core/collection_tests.cpp`
+- `tests/unit/core/computed_tests.cpp`
+
+**类/函数**
+
+- `Property<T>`：`get/set/subscribe`、变更合并、任意线程安全。
+- `Subscription`：RAII 退订。
+- `ObservableObject`、`CollectionChange`、`ObservableCollection<T>`。
+- `Computed<T>`：依赖追踪、失效重算、循环检测。
+- `Binding<T>`、`BindingMode`、`bind`/`bindTwoWay`/`bindItems`。
+
+**验收**
+
+- 1 万次跨线程 `set` 合并后最终值正确。
+- 绑定源销毁后 1 帧内断开；无回调泄漏。
+- `Computed` 动态分支依赖正确。
+
+### S0.4 Dispatcher、Scheduler、Task、FrameClock
+
+**目标**：建立 UI/工作线程调度与协程基础。
+
+**新增/修改文件**
+
+- `include/jewel/core/dispatcher.hpp`
+- `include/jewel/core/scheduler.hpp`
+- `include/jewel/core/task.hpp`
+- `include/jewel/core/async_value.hpp`
+- `include/jewel/core/frame_clock.hpp`
+- `src/core/dispatcher.cpp`
+- `src/core/scheduler.cpp`
+- `src/core/frame_clock.cpp`
+- `tests/unit/core/dispatcher_tests.cpp`
+- `tests/unit/core/task_tests.cpp`
+
+**类/函数**
+
+- `Dispatcher`：`post`、`invoke`、`invokeAsync`、`runPending`、合并队列。
+- `Lane`、`Scheduler::run/post`、工作窃取、`std::stop_token`。
+- `Task<T>`、`AsyncValue<T>`、取消与异常传播。
+- `FrameClock`、`FrameTime`、单调时间基准。
+
+**验收**
+
+- UI 线程任务顺序确定；跨线程投递带超时检测。
+- `Task` 取消无泄漏；`AsyncValue` 状态转换正确。
+- 线程 sanitizer/并发压力测试通过。
+
+### S0.5 Platform API 与 Win32 窗口壳
+
+**目标**：打开原生窗口、处理 DPI/输入/消息循环，暂不渲染。
+
+**新增/修改文件**
+
+- `src/platform/api/native_handle.hpp`
+- `src/platform/api/display.hpp`
+- `src/platform/api/input.hpp`
+- `src/platform/api/window.hpp`
+- `src/platform/api/platform.hpp`
+- `src/platform/win32/win32_internal.hpp`
+- `src/platform/win32/win32_platform.cpp`
+- `src/platform/win32/win32_window.cpp`
+- `src/platform/win32/win32_dpi.cpp`
+- `src/platform/win32/win32_input.cpp`
+- `tests/unit/platform/display_tests.cpp`
+- `samples/hello_world/main.cpp`（临时直接调用平台层）
+
+**类/函数**
+
+- `NativeHandle`、`WindowDesc`、`DisplayInfo`。
+- `IPlatform`、`IWindow`、`IInputSink`。
+- `Win32Platform`：COM、DPI awareness、消息循环。
+- `Win32Window`：创建/显示/隐藏/关闭、`WM_SIZE`、`WM_DPICHANGED`。
+- `InputTranslator`：鼠标/键盘/触摸转统一事件。
+
+**验收**
+
+- 空白窗口可创建、缩放、跨显示器移动；DPI 变化不崩溃。
+- 输入事件顺序稳定；窗口关闭退出消息循环。
+- 平台内部头不进入公开 include。
+
+### S0.6 Render API 与 Vulkan 清屏
+
+**目标**：打通 Surface/Swapchain/命令提交/呈现。
+
+**新增/修改文件**
+
+- `src/render/api/render_device.hpp`
+- `src/render/api/swapchain.hpp`
+- `src/render/api/frame_encoder.hpp`
+- `src/render/api/scene.hpp`
+- `src/render/vulkan/vulkan_loader.cpp`
+- `src/render/vulkan/vulkan_device.cpp`
+- `src/render/vulkan/vulkan_swapchain.cpp`
+- `src/render/vulkan/vulkan_command.cpp`
+- `src/render/vulkan/vulkan_frame.cpp`
+- `src/render/vulkan/vulkan_internal.hpp`
+- `shaders/clear.hlsl`
+- `cmake/ShaderCompile.cmake`
+
+**类/函数**
+
+- `IRenderDevice`、`ISwapchain`、`IFrameEncoder`。
+- `VulkanLoader`：动态加载 `vulkan-1.dll`。
+- `VulkanDevice`：实例/物理设备/逻辑设备/队列。
+- `VulkanSwapchain`：创建、重建、呈现。
+- `VulkanFrame`：命令池、栅栏、信号量、三缓冲。
+
+**验收**
+
+- 窗口清屏颜色稳定；resize 重建 swapchain 无验证层错误。
+- 设备丢失可检测并重建。
+- 渲染线程独占 GPU 资源；UI 线程不直接调用 Vulkan。
+
+### S0.7 Application、CommandLine 与最小 Window
+
+**目标**：`main` 一行启动、命令行解析、窗口呈现由 `Window` 自己完成。
+
+**新增/修改文件**
+
+- `include/jewel/ui/application.hpp`
+- `include/jewel/ui/command_line.hpp`
+- `include/jewel/ui/window.hpp`
+- `include/jewel/ui/window_options.hpp`
+- `include/jewel/ui/element.hpp`（最小占位）
+- `src/ui/application.cpp`
+- `src/ui/command_line.cpp`
+- `src/ui/window.cpp`
+- `src/ui/window_registry.cpp`
+- `samples/hello_world/main.cpp`
+
+**类/函数**
+
+- `Application`、`ApplicationOptions`、`Application::run<TApp>(argc, argv, options)`。
+- `CommandLineOption`、`CommandLine`、`onConfigure`。
+- 内置 `--help`、`--version`、`--design`、`--log-level`、`--`。
+- `WindowOptions`、`Window::show/hide/close`、`Window::size/title/content`。
+- `DialogResult`、`DialogOutcome` 占位。
+
+**验收**
+
+- `main` 只调用 `Application::run<App>(argc, argv)`。
+- `--help`/`--version` 可用；未知选项报错。
+- 窗口通过 `Window::show()` 打开并清屏；`Application` 不提供打开窗口 API。
+
+---
+
+## 阶段 1：图形基元与 SDF（M1）
+
+### S1.1 Color、Geometry、Transform2D
+
+**目标**：建立所有图形共享的值类型与变换语义。
+
+**新增/修改文件**
+
+- `include/jewel/graphics/color.hpp`
+- `include/jewel/graphics/geometry.hpp`
+- `include/jewel/graphics/transform.hpp`
+- `src/graphics/color.cpp`
+- `src/graphics/transform.cpp`
+- `tests/unit/graphics/color_tests.cpp`
+- `tests/unit/graphics/transform_tests.cpp`
+- `tests/unit/graphics/geometry_tests.cpp`
+
+**类/函数**
+
+- `Color`：RGBA、预乘/非预乘、sRGB、`fromHex/fromArgb`。
+- `Point`、`Size`、`Rect`、`Thickness`、`CornerRadii`、`EdgeInsets`。
+- `Transform2D`：translate/scale/rotate/skew/reflection/around/then/inverse/transformPoint/transformBounds。
+- `TransformOrigin`、`StrokeScaling`。
+
+**验收**
+
+- 变换组合与逆变换数值测试通过；奇异矩阵处理正确。
+- 镜像后绕数方向/包围盒测试正确。
+- 所有类型为值语义、可跨线程复制。
+
+### S1.2 Brush 家族与 Bitmap/ImageBrush
+
+**目标**：公开 API 的所有着色入口统一为 `Brush`。
+
+**新增/修改文件**
+
+- `include/jewel/graphics/brush.hpp`
+- `include/jewel/graphics/bitmap.hpp`
+- `include/jewel/graphics/solid_brush.hpp`
+- `include/jewel/graphics/gradient_brush.hpp`
+- `include/jewel/graphics/image_brush.hpp`
+- `include/jewel/graphics/blur_brush.hpp`
+- `include/jewel/graphics/acrylic_brush.hpp`
+- `src/graphics/brush.cpp`
+- `src/graphics/image_brush.cpp`
+- `src/graphics/bitmap.cpp`
+- `tests/unit/graphics/brush_tests.cpp`
+- `tests/unit/graphics/image_brush_tests.cpp`
+
+**类/函数**
+
+- `Brush`：不可变值句柄、类型擦除、相等/哈希、`Solid/Linear/Radial/Sweep/Image/Blur/Acrylic`。
+- `SolidBrush`、`LinearGradientBrush`、`RadialGradientBrush`、`SweepGradientBrush`。
+- `ImageBrush`：`Bitmap`、sourceRect、Stretch/Tile/九宫格、tint、transform、采样方式。
+- `BlurBrush`、`AcrylicBrush`。
+- 画刷变换与渐变 stop 规范化。
+
+**验收**
+
+- 绘制入口不接受 `Color`/`Bitmap` 直传。
+- `Brush` 相等性/缓存键稳定；渐变/图像变换测试通过。
+- 公开头不包含任何第三方类型。
+
+### S1.3 Shape、BoxShape、EllipseShape、PolygonShape、GroupShape
+
+**目标**：解析 SDF 形状与布尔表达式树。
+
+**新增/修改文件**
+
+- `include/jewel/graphics/shape.hpp`
+- `include/jewel/graphics/box_shape.hpp`
+- `include/jewel/graphics/ellipse_shape.hpp`
+- `include/jewel/graphics/polygon_shape.hpp`
+- `include/jewel/graphics/group_shape.hpp`
+- `src/graphics/shape.cpp`
+- `src/graphics/sdf.cpp`
+- `tests/unit/graphics/shape_tests.cpp`
+- `tests/unit/graphics/sdf_tests.cpp`
+
+**类/函数**
+
+- `Shape`：`isEmpty/bounds/contains/distance/toPath/transformed`。
+- `BoxShape`：四角独立半径/平滑度/四边内缩。
+- `EllipseShape`、`PolygonShape`、`PathShape` 前置声明。
+- `GroupShape` 与 `BooleanOp`：Union/Intersect/Subtract/Exclude。
+- `FillRule`。
+
+**验收**
+
+- 解析 SDF 的符号、边界距离、圆角/内缩测试通过。
+- 布尔 `contains` 与参考栅格化一致。
+- 镜像/旋转/非均匀缩放的边界判定正确。
+
+### S1.4 SDF 渲染管线与合批
+
+**目标**：把 Shape + Brush 变成实际 GPU 绘制。
+
+**新增/修改文件**
+
+- `src/render/api/scene.hpp`
+- `src/render/scene_builder.cpp`
+- `src/render/vulkan/pipeline.cpp`
+- `src/render/vulkan/batch.cpp`
+- `src/render/vulkan/descriptor_set.cpp`
+- `src/render/vulkan/instance_buffer.cpp`
+- `shaders/ui.hlsl`
+- `tests/golden/sdf/basic_shapes.cpp`
+- `tests/perf/sdf_batch.cpp`
+
+**类/函数**
+
+- `ShapeItem`、`InstanceData`、`BatchKey`。
+- `SceneBuilder`、`Batcher`、`PipelineCache`、`DescriptorSet`。
+- uber shader：`SDF_KIND`、`MATERIAL_KIND`、`CLIP_MODE`、`EDGE_MODE`。
+- 实例化四边形、局部坐标插值、`fwidth` 抗锯齿。
+
+**验收**
+
+- 矩形/圆角矩形/圆/椭圆/多边形 + 纯色/线性/径向渐变 Golden 通过。
+- 4K 边缘无锯齿；draw call 数量符合预算。
+- 非均匀缩放/旋转下 AA 宽度正确。
+
+### S1.5 StrokeStyle、DashStyle、BorderStyle 基础
+
+**目标**：统一描边/边框/虚线数据模型，先实现实线与简单虚线。
+
+**新增/修改文件**
+
+- `include/jewel/graphics/stroke_style.hpp`
+- `include/jewel/graphics/dash_style.hpp`
+- `include/jewel/graphics/border_style.hpp`
+- `src/graphics/stroke.cpp`
+- `tests/unit/graphics/stroke_tests.cpp`
+- `tests/golden/sdf/stroke_basic.cpp`
+
+**类/函数**
+
+- `StrokeStyle`：宽度、cap、join、miterLimit、dash、`StrokeScaling`。
+- `DashStyle`：pattern、offset、`adjustToPerimeter`。
+- `BorderStyle`：四边独立 brush/width/dash。
+- 着色器弧长快速路径（圆角矩形/四边独立边框）。
+
+**验收**
+
+- 实线、圆角连接、端点、基础虚线 Golden 通过。
+- 四边宽度/颜色不一致时边框连续。
+- 虚线 offset 动画不重建几何（先以 uniform 验证）。
+
+---
+
+## 阶段 2：文本（M2）
+
+### S2.1 FreeType/HarfBuzz 源码引入与静态构建
+
+**目标**：固定版本、可裁剪、无公开头泄漏的文本基础库。
+
+**新增文件**
+
+- `third_party/freetype/**`
+- `third_party/harfbuzz/**`
+- `third_party/freetype/VERSION.jewel`
+- `third_party/harfbuzz/VERSION.jewel`
+- `cmake/ThirdParty.cmake`（扩展）
+- `cmake/FreeType.cmake`
+- `cmake/HarfBuzz.cmake`
+- `third_party/THIRD_PARTY_NOTICES.md`
+
+**功能**
+
+- FT 模块裁剪：autofit、TT、CFF、SFNT、颜色/可变字体按需。
+- HB 特性裁剪：AAT/Graphite/GLib/GObject 关闭。
+- Release 静态库、LTO、`/Gy`、`--gc-sections`、隐藏可见性。
+- `VERSION.jewel` 记录来源/哈希/更新日期。
+
+**验收**
+
+- 独立构建 FT/HB 静态库；无警告。
+- `dumpbin/nm` 验证未使用模块符号被裁剪。
+- 公开头不出现 FT/HB 类型。
+
+### S2.2 FontFamily、Font、FontManager 与回退
+
+**目标**：字体族、首选字体、回退链与系统字体枚举。
+
+**新增/修改文件**
+
+- `include/jewel/text/font_family.hpp`
+- `include/jewel/text/font.hpp`
+- `src/text/font_manager.cpp`
+- `src/text/font_face.cpp`
+- `src/text/fallback.cpp`
+- `tests/unit/text/font_tests.cpp`
+- `tests/unit/text/fallback_tests.cpp`
+
+**类/函数**
+
+- `FontFamily`：名称/文件/泛型族。
+- `FontFamilyList`：首选 + 有序回退。
+- `Font`：family/fallback/weight/stretch/style/size/features/variations。
+- `FontManager`：系统字体枚举、加载、缓存、回退策略。
+- 按 run 的字体回退算法；合成粗体/斜体；tofu 诊断。
+
+**验收**
+
+- 中英混排、CJK、emoji、缺字回退测试通过。
+- 字体族优先级与显式回退链正确。
+- 字体加载缓存线程安全。
+
+### S2.3 整形、光栅化、字形图集
+
+**目标**：HarfBuzz 整形 + FreeType 光栅化 + 灰度/SDF 字形缓存。
+
+**新增/修改文件**
+
+- `src/text/shaper.cpp`
+- `src/text/rasterizer.cpp`
+- `src/text/glyph_cache.cpp`
+- `src/text/glyph_atlas.cpp`
+- `src/render/text_atlas.cpp`
+- `tests/unit/text/shaping_tests.cpp`
+- `tests/unit/text/rasterizer_tests.cpp`
+- `tests/golden/text/basic_text.cpp`
+
+**类/函数**
+
+- `Shaper`、`ShapedRun`、`GlyphRun`。
+- `Rasterizer`：灰度 A8、SDF 字形、彩色字形。
+- `GlyphCache`、`GlyphAtlas`：键包含 font/size/DPI/weight/style/features。
+- 图集 LRU、上传队列、字形实例数据。
+
+**验收**
+
+- Latin/CJK/emoji 整形与字形位置正确。
+- 小字号灰度清晰；缩放/旋转使用 SDF 字形。
+- 10,000 字形单帧合批 ≤ 2 draw。
+
+### S2.4 TextStyle、TextLayout、装饰线
+
+**目标**：文本度量、断行、装饰线与文本命中基础。
+
+**新增/修改文件**
+
+- `include/jewel/text/text_style.hpp`
+- `include/jewel/text/text_layout.hpp`
+- `include/jewel/text/text_decoration.hpp`
+- `src/text/text_layout.cpp`
+- `src/text/line_breaker.cpp`
+- `src/text/text_metrics.cpp`
+- `tests/unit/text/layout_tests.cpp`
+- `tests/golden/text/decorations.cpp`
+
+**类/函数**
+
+- `TextStyle`：`Font`、lineHeight、letterSpacing、decorations。
+- `TextDecoration`：underline/overline/strikethrough、brush、thickness、offset、dash。
+- `TextLayout`：宽度/高度、行、run、光标位置、命中框。
+- 换行、对齐、省略号、双向文本占位。
+
+**验收**
+
+- 中英混排宽度/行高正确；装饰线在缩放/DPI 下位置正确。
+- 文本布局缓存命中；布局 worker 可读取不可变 `TextLayout`。
+- 文本命中与绘制一致（行框/字形簇）。
+
+---
+
+## 阶段 3：UI 模型与布局（M3）
+
+### S3.1 Element、Widget、Control、ContentControl
+
+**目标**：建立声明式元素与保留控件树。
+
+**新增/修改文件**
+
+- `include/jewel/ui/element.hpp`
+- `include/jewel/ui/widget.hpp`
+- `include/jewel/ui/control.hpp`
+- `include/jewel/ui/content_control.hpp`
+- `src/ui/element.cpp`
+- `src/ui/widget.cpp`
+- `tests/unit/ui/widget_tests.cpp`
+
+**类/函数**
+
+- `Element`：不可变值、type/key/children/version、`withKey`。
+- `Widget`：视觉属性、`measure/arrange/paint`、`invalidate*`、`hitTest`、`hitTestShape`、`hitTestCore`。
+- `Control`：enabled/tabIndex/focusable/templateOverride/behaviors。
+- `ContentControl`：单一内容、内容模板。
+- `Component` 基类（构建函数）。
+
+**验收**
+
+- 控件属性变更只触发对应失效；未挂载 setter 不创建资源。
+- 自定义控件仅实现 measure/paint 可工作。
+- 公开头不泄漏内部 Widget 指针。
+
+### S3.2 Reconciler
+
+**目标**：Element 差量更新到 Widget 树。
+
+**新增/修改文件**
+
+- `src/ui/reconciler.cpp`
+- `src/ui/component.cpp`
+- `include/jewel/ui/component.hpp`
+- `tests/unit/ui/reconciler_tests.cpp`
+
+**类/函数**
+
+- `Reconciler::reconcile(Element, Widget&)`。
+- 结构复用、key 匹配、插入/移除/移动、属性更新。
+- 绑定挂载/卸载、动画状态迁移。
+- 结构变化只重建对应子树。
+
+**验收**
+
+- 列表重排保 key 状态（焦点/滚动/动画）。
+- 条件分支插入/移除无泄漏；相同树零重建。
+- 普通属性变化不触发结构重建。
+
+### S3.3 LayoutEngine、LayoutSnapshot、LayoutResult
+
+**目标**：两遍布局，接口支持后续异步快照。
+
+**新增/修改文件**
+
+- `include/jewel/ui/layout.hpp`
+- `src/ui/layout_engine.cpp`
+- `src/ui/layout_snapshot.cpp`
+- `src/ui/layout_result.cpp`
+- `tests/unit/ui/layout_tests.cpp`
+- `tests/perf/layout_bench.cpp`
+
+**类/函数**
+
+- `LayoutEngine::measure/arrange`。
+- `LayoutSnapshot`：不可变节点/约束/子节点。
+- `LayoutResult`：每节点 bounds/contentBounds/clip/scrollExtent。
+- 布局缓存键 `(availableSize, contentVersion, dpiScale, themeVersion)`。
+- 首版同步布局；快照结构先落地，异步在 S7.2 接入。
+
+**验收**
+
+- 约束传播、Stretch/Alignment、缓存命中正确。
+- 树结构不变时布局零分配（或分配预算内）。
+- `LayoutSnapshot/Result` 可跨线程只读。
+
+### S3.4 PaintContext、DisplayList、SceneSnapshot
+
+**目标**：控件绘制输出不可变显示列表并进入场景。
+
+**新增/修改文件**
+
+- `include/jewel/ui/paint_context.hpp`
+- `src/ui/paint_context.cpp`
+- `src/ui/display_list.cpp`
+- `src/ui/scene_builder.cpp`
+- `src/render/api/scene.hpp`（扩展）
+- `tests/unit/ui/paint_tests.cpp`
+- `tests/golden/ui/basic_paint.cpp`
+
+**类/函数**
+
+- `PaintContext::drawShape/drawText/drawImage/drawSvg`。
+- `pushClip/popClip/pushLayer/popLayer`。
+- `DisplayList`：不可变指令序列、缓存键、脏区。
+- `SceneSnapshot`：layers/items/channels/gradients/damage/viewport/layoutSize。
+
+**验收**
+
+- 绘制顺序、裁剪、图层嵌套正确。
+- 显示列表按版本缓存；纯合成属性变化不重建。
+- 只有 `Brush` 着色入口。
+
+### S3.5 InputRouter、FocusManager、基础命中
+
+**目标**：事件从平台进入控件树。
+
+**新增/修改文件**
+
+- `include/jewel/ui/input.hpp`
+- `src/ui/input_router.cpp`
+- `src/ui/focus_manager.cpp`
+- `src/ui/hit_test.cpp`
+- `tests/unit/ui/input_tests.cpp`
+
+**类/函数**
+
+- `PointerEventArgs`、`KeyEventArgs`、`TextInputEventArgs`、`FocusEventArgs`。
+- `InputRouter`：捕获/目标/冒泡、pointer capture、悬停。
+- `FocusManager`：Tab 链、焦点进入/离开、键盘导航。
+- 命中先使用 layout bounds + `hitTestShape`；S5.5 替换为任意 Shape 精确命中。
+
+**验收**
+
+- 事件路由顺序正确；捕获/释放无丢失。
+- 焦点链、键盘导航、Esc/Tab 行为正确。
+- 坐标经过 DPI/变换反算。
+
+### S3.6 内建布局控件
+
+**目标**：Stack/Grid/Dock/Wrap/Canvas/ScrollViewer 的测量与排列。
+
+**新增/修改文件**
+
+- `include/jewel/ui/controls/stack.hpp`
+- `include/jewel/ui/controls/grid.hpp`
+- `include/jewel/ui/controls/dock.hpp`
+- `include/jewel/ui/controls/wrap.hpp`
+- `include/jewel/ui/controls/canvas.hpp`
+- `include/jewel/ui/controls/scroll_viewer.hpp`
+- `src/ui/controls/stack.cpp`
+- `src/ui/controls/grid.cpp`
+- `src/ui/controls/dock.cpp`
+- `src/ui/controls/wrap.cpp`
+- `src/ui/controls/canvas.cpp`
+- `src/ui/controls/scroll_viewer.cpp`
+- `tests/unit/ui/layout_controls_tests.cpp`
+- `tests/golden/ui/layout_controls.cpp`
+
+**类/函数**
+
+- `Stack`、`Row`、`Column`、`Grid`、`Dock`、`Wrap`、`Canvas`。
+- `ScrollViewer`：视口、滚动条、内容测量、虚拟化基础。
+- 附加属性：`Grid::row/column/rowSpan/columnSpan`、`Dock::side`、`Canvas::left/top`。
+
+**验收**
+
+- 各布局在 0/有限/无限约束下正确。
+- 嵌套布局、滚动、虚拟化视口测试通过。
+- 布局缓存命中率 > 95%。
+
+---
+
+## 阶段 4：控件、设计语言与定制（M3/M3.5/M3.6）
+
+### S4.1 Theme、DesignPack、tokens
+
+**目标**：运行时主题与编译期设计语言的分层。
+
+**新增/修改文件**
+
+- `include/jewel/style/design_pack.hpp`
+- `include/jewel/style/theme.hpp`
+- `include/jewel/style/color_role.hpp`
+- `include/jewel/style/type_style.hpp`
+- `include/jewel/style/shape_scale.hpp`
+- `include/jewel/style/elevation.hpp`
+- `include/jewel/style/motion_spec.hpp`
+- `include/jewel/style/active_design.hpp`（生成）
+- `src/style/theme.cpp`
+- `src/style/design_pack.cpp`
+- `tests/unit/style/theme_tests.cpp`
+
+**类/函数**
+
+- `DesignPack`：token 基表、模板提供者、默认动效。
+- `Theme`：Light/Dark/HighContrast、accent、density、motionScale。
+- `ColorRole`、`TypeStyle`、`ShapeScale`、`ElevationStyle`、`MotionSpec`、`StateLayerTokens`。
+- `Theme::brush/typeStyle/shape/elevation/motion/stateLayerOpacity/windowBackdrop`。
+- `withAccent/withContrast/withMotionScale`。
+
+**验收**
+
+- 主题不可变快照；切换只更新 token 派生值。
+- 标准控件源码零硬编码颜色/字体/动效时长。
+- `JEWEL_DESIGN` 未选中包不进入二进制。
+
+### S4.2 MD3 设计语言包
+
+**目标**：默认外观 MD3 可运行。
+
+**新增/修改文件**
+
+- `src/style/md3/md3_pack.cpp`
+- `src/style/md3/color_scheme.cpp`
+- `src/style/md3/type_scale.cpp`
+- `src/style/md3/shape_scale.cpp`
+- `src/style/md3/motion.cpp`
+- `src/style/md3/templates/button.cpp`
+- `src/style/md3/templates/text_field.cpp`
+- `tests/golden/style/md3_light.cpp`
+- `tests/golden/style/md3_dark.cpp`
+- `tests/golden/style/md3_high_contrast.cpp`
+
+**类/函数**
+
+- `Md3DesignPack`、MD3 color roles/type scale/shape/elevation/state layers。
+- Button/TextBox/Card/Dialog/Navigation 默认模板。
+- 动效 token 映射。
+
+**验收**
+
+- MD3 Light/Dark/HighContrast Golden 通过。
+- 默认 `JEWEL_DESIGN=md3` 示例外观正确。
+- token 对比度检查通过。
+
+### S4.3 基础控件
+
+**目标**：可组合出计数器、表单和列表示例。
+
+**新增/修改文件**
+
+- `include/jewel/ui/controls/text_block.hpp`
+- `include/jewel/ui/controls/button.hpp`
+- `include/jewel/ui/controls/border.hpp`
+- `include/jewel/ui/controls/image.hpp`
+- `include/jewel/ui/controls/text_box.hpp`
+- `include/jewel/ui/controls/toggle_switch.hpp`
+- `src/ui/controls/text_block.cpp`
+- `src/ui/controls/button.cpp`
+- `src/ui/controls/border.cpp`
+- `src/ui/controls/image.cpp`
+- `src/ui/controls/text_box.cpp`
+- `src/ui/controls/toggle_switch.cpp`
+- `tests/unit/ui/controls_tests.cpp`
+- `tests/golden/controls/basic.cpp`
+
+**类/函数**
+
+- `TextBlock`：font/family/fallback/style/decorations/foreground。
+- `Button`：content/command/click/state。
+- `Border`：background/border/corner/padding。
+- `Image`：ImageBrush/Stretch。
+- `TextBox`：文本、选择、光标、IME 占位。
+- `ToggleSwitch`：checked/state。
+
+**验收**
+
+- 计数器示例 ≤ 100 行（不含 main）。
+- 控件支持鼠标/键盘/焦点/禁用态。
+- 控件模板可替换且不改逻辑。
+
+### S4.4 Template、TemplateBinding、PropertyKey、TemplateRegistry
+
+**目标**：用户可替换控件外观。
+
+**新增/修改文件**
+
+- `include/jewel/ui/templates/property_key.hpp`
+- `include/jewel/ui/templates/control_template.hpp`
+- `include/jewel/ui/templates/template_binding.hpp`
+- `include/jewel/ui/templates/template_part.hpp`
+- `include/jewel/ui/templates/template_registry.hpp`
+- `src/ui/templates/template_registry.cpp`
+- `src/ui/templates/template_instantiation.cpp`
+- `tests/unit/ui/template_tests.cpp`
+- `samples/custom_button_template.cpp`
+
+**类/函数**
+
+- `PropertyKey<T>`、`TemplateBinding<T>`、`TemplatePart`。
+- `ControlTemplate`（build + parts）、`TemplateRegistry`。
+- 模板优先级：实例 > registry > DesignPack > 控件默认。
+- parts 生命周期与状态保持。
+
+**验收**
+
+- 不改框架源码替换 Button 模板。
+- 模板绑定只更新目标，不重建模板树。
+- parts 在模板切换时正确 attach/detach。
+
+### S4.5 Behavior 与自定义控件
+
+**目标**：用户可附加行为、子类化控件。
+
+**新增/修改文件**
+
+- `include/jewel/ui/behaviors/behavior.hpp`
+- `include/jewel/ui/behaviors/behavior_handle.hpp`
+- `src/ui/behaviors/behavior.cpp`
+- `src/ui/behaviors/behavior_collection.cpp`
+- `tests/unit/ui/behavior_tests.cpp`
+- `samples/custom_control.cpp`
+
+**类/函数**
+
+- `Behavior`：attach/detach、priority、eventOrder、suppressDefault。
+- `BehaviorHandle`：RAII。
+- 事件过滤、行为冲突/循环检测。
+- 自定义控件示例：继承 `Control`，实现 measure/arrange/paint/hitTest。
+
+**验收**
+
+- 多个行为顺序确定；detach 无回调泄漏。
+- 自定义控件可换模板、支持焦点/命中/无障碍名称。
+
+### S4.6 Fluent2 / fd2 设计语言包
+
+**目标**：编译期切换外观，业务代码不变。
+
+**新增/修改文件**
+
+- `src/style/fluent2/fluent2_pack.cpp`
+- `src/style/fluent2/color_scheme.cpp`
+- `src/style/fluent2/type_scale.cpp`
+- `src/style/fluent2/shape_scale.cpp`
+- `src/style/fluent2/motion.cpp`
+- `src/style/fluent2/templates/button.cpp`
+- `tests/golden/style/fluent2_light.cpp`
+- `tests/golden/style/fluent2_dark.cpp`
+
+**类/函数**
+
+- `Fluent2DesignPack`、Fluent token 映射。
+- `JEWEL_DESIGN=fluent2`/`fd2` 选择。
+- 与 MD3 共享控件逻辑，仅模板/token 差异。
+
+**验收**
+
+- 同一示例切换 md3/fd2 无需改业务代码。
+- 未选中包不出现在二进制。
+- 双风格 Golden 矩阵通过。
+
+### S4.7 Golden 与定制回归
+
+**目标**：把控件/风格/定制纳入自动验证。
+
+**新增/修改文件**
+
+- `tests/golden/ui/controls_md3.cpp`
+- `tests/golden/ui/controls_fluent2.cpp`
+- `tests/golden/ui/custom_template.cpp`
+- `tests/unit/ui/control_state_tests.cpp`
+- `scripts/check_hardcoded_style.ps1`（或 CI 脚本）
+
+**验收**
+
+- 控件状态（normal/hover/pressed/disabled/focus）Golden 通过。
+- 硬编码颜色/字体/动效时长扫描通过。
+- 模板/行为/自定义控件回归测试纳入 CI。
+
+---
+
+## 阶段 5：矢量、SVG、布尔、命中与裁剪（M4）
+
+### S5.1 Path 与 Path::Builder
+
+**目标**：任意矢量路径的构造、变换与基础判定。
+
+**新增/修改文件**
+
+- `include/jewel/graphics/path.hpp`
+- `include/jewel/graphics/path_builder.hpp`
+- `src/graphics/path.cpp`
+- `src/graphics/path_builder.cpp`
+- `tests/unit/graphics/path_tests.cpp`
+- `tests/fuzz/path_parser_fuzz.cpp`
+
+**类/函数**
+
+- `Path`：bounds/contains/distance/transformed/stroked/dashed。
+- `Path::Builder`：move/line/quad/cubic/arc/close/addRect/addRoundedRect/addEllipse。
+- 路径规范化、哈希、孔洞/多子路径。
+- 曲线最近点/绕数判定。
+
+**验收**
+
+- 路径解析/变换/镜像/孔洞测试通过。
+- 布尔/命中与参考栅格化误差 ≤ 1px。
+- 不可变路径可跨线程共享。
+
+### S5.2 描边、虚线、四边独立边框完整实现
+
+**目标**：虚线/端点/连接/四边独立边框全链路。
+
+**新增/修改文件**
+
+- `src/graphics/stroke.cpp`（扩展）
+- `src/graphics/dash.cpp`
+- `src/render/dash_sdf.cpp`
+- `shaders/ui.hlsl`（dash/edge 分支）
+- `tests/unit/graphics/dash_tests.cpp`
+- `tests/golden/sdf/dash_border.cpp`
+
+**类/函数**
+
+- `Path::stroked`/`Path::dashed`、cap/join、miter/bevel。
+- 四边独立边框 SDF：外轮廓/内轮廓/最近边 brush。
+- 虚线弧长快速路径与 uniform offset。
+
+**验收**
+
+- 虚线 pattern/offset/cap/join 与 SVG `stroke-dasharray` 一致。
+- 四边独立边框在圆角/非对称内缩下无接缝。
+- 虚线 offset 动画不重建几何。
+
+### S5.3 路径布尔与路径 SDF 缓存
+
+**目标**：任意布尔图形可绘制、可命中。
+
+**新增/修改文件**
+
+- `src/graphics/path_boolean.cpp`
+- `src/graphics/path_cache.cpp`
+- `src/render/path_sdf_cache.cpp`
+- `src/render/path_sdf_rasterizer.cpp`
+- `tests/unit/graphics/boolean_tests.cpp`
+- `tests/fuzz/boolean_fuzz.cpp`
+- `tests/golden/sdf/boolean_path.cpp`
+
+**类/函数**
+
+- 布尔运算：Union/Intersect/Subtract/Exclude；定点吸附、扫描线、绕数分类、轮廓重建。
+- 路径缓存键；路径 SDF CPU 烘焙、R8 编码、padding、LOD、LRU。
+- GPU SDF 可选接口先留空，S7.5 实现。
+
+**验收**
+
+- 1,000 组随机布尔无自交/丢轮廓；面积误差 <0.1%。
+- 路径 SDF 在 10k 路径压力下显存不超预算。
+- 布尔结果可绘制/命中/裁剪。
+
+### S5.4 SVG 解析与 VectorImage
+
+**目标**：自研 SVG 渲染器（静态子集）。
+
+**新增/修改文件**
+
+- `include/jewel/graphics/svg_image.hpp`
+- `src/graphics/svg_parser.cpp`
+- `src/graphics/svg_document.cpp`
+- `src/graphics/svg_style.cpp`
+- `include/jewel/ui/controls/vector_image.hpp`
+- `src/ui/controls/vector_image.cpp`
+- `tests/unit/graphics/svg_tests.cpp`
+- `tests/golden/svg/basic_icons.cpp`
+
+**类/函数**
+
+- `SvgDocument`、`SvgNode`、`SvgPalette`。
+- 解析 path/rect/circle/ellipse/line/polyline/polygon、渐变、clipPath、mask 基础。
+- `VectorImage`：tint/stretch、主题换色、缓存。
+- 安全：禁用脚本/外部实体/外部 URL。
+
+**验收**
+
+- 图标 16–1024px 清晰；`currentColor`/主题切换正确。
+- `<clipPath>` 映射为 `Clip`；`<mask>` 映射为遮罩层。
+- SVG 解析失败返回 `Result`，不抛异常。
+
+### S5.5 任意图形命中与 BVH
+
+**目标**：把命中原语接到 Widget/Window。
+
+**新增/修改文件**
+
+- `include/jewel/graphics/hit_test.hpp`
+- `src/graphics/hit_test.cpp`
+- `src/graphics/bvh.cpp`
+- `src/ui/hit_test.cpp`（替换 S3.5 的 AABB 实现）
+- `src/ui/widget.cpp`（`hitTestCore` 集成）
+- `tests/unit/graphics/hit_test_tests.cpp`
+- `tests/unit/ui/widget_hit_tests.cpp`
+
+**类/函数**
+
+- `HitPart`、`HitTestOptions`、`HitTestResult`。
+- `Shape` 命中、描边/虚线/边框命中、`GroupShape` 布尔命中。
+- `Widget::hitTest`、`hitTestShape`、`hitTestCore`。
+- 路径/布尔 BVH、变换逆映射、容差。
+
+**验收**
+
+- 矩形/圆角矩形/圆/椭圆/路径/布尔结果命中与绘制一致。
+- 裁剪/变换/镜像/容差测试通过。
+- 高频鼠标移动无每帧分配/掉帧。
+
+### S5.6 Clip 任意 Shape 裁剪
+
+**目标**：矩形/圆角/圆/路径/布尔结果均可裁剪。
+
+**新增/修改文件**
+
+- `include/jewel/graphics/clip.hpp`
+- `src/graphics/clip.cpp`
+- `src/render/clip.cpp`
+- `src/render/vulkan/clip_state.cpp`
+- `src/ui/widget.cpp`（`clip` 属性）
+- `src/ui/paint_context.cpp`（`pushClip`）
+- `tests/unit/graphics/clip_tests.cpp`
+- `tests/golden/sdf/clip_shapes.cpp`
+
+**类/函数**
+
+- `Clip`、`ClipRule`、`Clip::bounds/transformed`。
+- scissor / 解析 SDF / 路径 SDF / mask/stencil 回退。
+- 嵌套裁剪求交、`Exclude` 挖洞、AA coverage。
+- 裁剪命中与绘制共用几何。
+
+**验收**
+
+- 5 类图形裁剪 Golden 通过；AA 无重复边缘。
+- 超过 8 层裁剪 mask 回退正确。
+- 裁剪动画只更新变换，不重建几何。
+
+---
+
+## 阶段 6：动画、状态机与效果（M5）
+
+### S6.1 Easing、Tween、Keyframes、Group
+
+**目标**：动画时间线与组合。
+
+**新增/修改文件**
+
+- `include/jewel/animation/easing.hpp`
+- `include/jewel/animation/timeline.hpp`
+- `include/jewel/animation/tween.hpp`
+- `include/jewel/animation/keyframes.hpp`
+- `include/jewel/animation/group.hpp`
+- `src/animation/easing.cpp`
+- `src/animation/timeline.cpp`
+- `src/animation/group.cpp`
+- `tests/unit/animation/timeline_tests.cpp`
+
+**类/函数**
+
+- `Easing`（linear/quad/cubic/bezier/spring 预留）。
+- `Timeline`：采样、时长、延迟、fill。
+- `tween`、`keyframes`、`parallel`、`sequence`、`stagger`。
+- 组合嵌套、时间缩放、可重复采样。
+
+**验收**
+
+- 并行/串行/关键帧组可嵌套；时间边界正确。
+- 动画采样无每帧分配；确定性测试通过。
+
+### S6.2 PropertyTarget、BrushTarget、AnimationHandle
+
+**目标**：类型安全动画目标与完整播放控制。
+
+**新增/修改文件**
+
+- `include/jewel/animation/property_target.hpp`
+- `include/jewel/animation/brush_target.hpp`
+- `include/jewel/animation/animation_handle.hpp`
+- `include/jewel/animation/options.hpp`
+- `src/animation/animation_handle.cpp`
+- `src/animation/brush_target.cpp`
+- `tests/unit/animation/target_tests.cpp`
+- `samples/animation_showcase.cpp`
+
+**类/函数**
+
+- `PropertyTarget<T>`：`card[Widget::Opacity]`。
+- `BrushTarget`：transform/opacity/color/tint/stopOffset/stopColor/blurRadius/noiseOpacity。
+- `AnimationHandle`：play/pause/resume/stop/cancel/finish/reverse/seek/setRate/setRepeat/setDirection/state/currentTime/onCompleted/onStopped/onIteration。
+- `Repeat`（`times`/`once`/`forever`）、`PlaybackDirection`、`FillMode`、`AnimationOptions`。
+
+**验收**
+
+- 启动/暂停/停止/取消/完成/反向/跳转/有限/无限循环全部测试。
+- Brush 渐变/stop 子通道可循环，流动光效不重建控件。
+- 替换动画时旧 handle 收到取消原因。
+
+### S6.3 状态机
+
+**目标**：控件内状态机与动画/事件协作。
+
+**新增/修改文件**
+
+- `include/jewel/ui/state_machine.hpp`
+- `src/ui/state_machine.cpp`
+- `tests/unit/ui/state_machine_tests.cpp`
+- `samples/state_machine.cpp`
+
+**类/函数**
+
+- `StateMachine`、`State`、`Transition`、`send`、`currentState`。
+- 并发 `send` 顺序、进入/退出动作、动画触发。
+- 与控件生命周期/禁用/卸载集成。
+
+**验收**
+
+- 并发 send 顺序确定，无丢失转移。
+- 状态机卸载时取消动画/绑定，无泄漏。
+- 非法转移可诊断。
+
+### S6.4 图层、模糊、亚克力、阴影、状态层
+
+**目标**：效果与合成路径。
+
+**新增/修改文件**
+
+- `src/render/layer.cpp`
+- `src/render/blur.cpp`
+- `src/render/acrylic.cpp`
+- `src/render/backdrop.cpp`
+- `src/render/shadow.cpp`
+- `src/render/state_layer.cpp`
+- `shaders/blur.hlsl`
+- `tests/golden/effects/layer_blur.cpp`
+- `tests/golden/effects/acrylic.cpp`
+- `tests/perf/effects.cpp`
+
+**类/函数**
+
+- `Layer`、`LayerBegin/End`、离屏附件、缓存键。
+- 高斯金字塔、背景捕获、噪点、亚克力。
+- SDF 阴影、状态层、涟漪预留。
+- 背景缓存与脏区。
+
+**验收**
+
+- 1 层亚克力 4K 60fps；静止缓存命中 >90%。
+- 图层嵌套/裁剪/透明度/模糊顺序正确。
+- 系统 Mica/Acrylic 在 S7.1 接入。
+
+### S6.5 合成器动画通道
+
+**目标**：动画在 UI 卡顿时仍由渲染线程保持流畅。
+
+**新增/修改文件**
+
+- `src/render/animation_channel.cpp`
+- `src/ui/scene_builder.cpp`
+- `tests/unit/animation/compositor_tests.cpp`
+- `tests/perf/animation.cpp`
+
+**类/函数**
+
+- `AnimationChannelTable`、合成器通道采样。
+- transform/opacity/blur/SDF 参数/Brush 子通道。
+- UI/渲染共享 `FrameClock`。
+- 动画期间命中测试采样当前值。
+
+**验收**
+
+- UI 线程卡顿 100ms 时合成器动画仍流畅。
+- 动画期间命中/视觉一致。
+- 合成通道不触发重排/重绘。
+
+---
+
+## 阶段 7：窗口、异步布局与多线程（M6）
+
+### S7.1 窗口模式、DWM、边框画刷、背景
+
+**目标**：Normal/TitleBarless/Borderless/Popup/ToolWindow 与 Win11 DWM 能力。
+
+**新增/修改文件**
+
+- `include/jewel/ui/window_mode.hpp`
+- `include/jewel/ui/window_backdrop.hpp`
+- `include/jewel/ui/window_capabilities.hpp`
+- `include/jewel/ui/window.hpp`（扩展）
+- `include/jewel/ui/window_options.hpp`（扩展）
+- `src/ui/window.cpp`
+- `src/platform/win32/win32_window.cpp`（扩展）
+- `src/platform/win32/dwm_chrome.cpp`
+- `src/platform/win32/win32_capabilities.cpp`
+- `tests/unit/window/window_options_tests.cpp`
+- `tests/manual/window_modes.md`
+
+**类/函数**
+
+- `WindowMode`、`WindowCornerPreference`、`WindowFeature`、`WindowCapabilities`。
+- `Window::mode/layered/backdrop/borderBrush/cornerPreference/capabilities/supports/effective*`。
+- DWM：`DWMWA_BORDER_COLOR`、`DWMWA_SYSTEMBACKDROP_TYPE`、corner、dark mode。
+- `borderBrush` 仅接受 `SolidBrush`，非纯色拒绝并诊断。
+- Win10 回退 `None`；Borderless 可选 `WS_EX_LAYERED`。
+
+**验收**
+
+- 五种模式创建、缩放/拖拽/任务栏/owner 行为正确。
+- Win11 边框/背景生效；Win10 no-op/回退。
+- 非纯色 borderBrush 不生效且有诊断。
+
+### S7.2 异步布局管线
+
+**目标**：viewport 立即更新，全量布局在 Compute lane 完成。
+
+**新增/修改文件**
+
+- `src/ui/layout_async.cpp`
+- `src/ui/layout_scheduler.cpp`
+- `src/ui/layout_commit.cpp`
+- `src/ui/layout_snapshot.cpp`（扩展结构共享）
+- `src/ui/layout_result.cpp`（epoch/提交）
+- `src/ui/window.cpp`（`layoutPending`/resize）
+- `src/render/scene_builder.cpp`（`resizeTransform`）
+- `src/render/vulkan/swapchain.cpp`（异步 resize）
+- `tests/unit/ui/async_layout_tests.cpp`
+- `tests/perf/resize.cpp`
+- `tests/manual/resize_stress.md`
+
+**类/函数**
+
+- `LayoutScheduler`：latest-wins、epoch、`stop_token` 取消。
+- `LayoutSnapshot` 持久树/结构共享；`LayoutResult` 原子提交。
+- `ViewportState`、`resizeTransform`、`layoutPending`。
+- UI-affinity 整窗回退时间片布局。
+- swapchain 异步重建、`VK_ERROR_OUT_OF_DATE_KHR`。
+
+**验收**
+
+- resize 时视口立即更新；UI 线程无全量布局。
+- 连续 resize 不排队、不提交过期结果。
+- 布局未完成时视觉/命中一致。
+- 压力测试无撕裂/花屏/泄漏。
+
+### S7.3 多窗口与服务
+
+**目标**：Application 作为应用实体，多窗口共享设备/UI 线程。
+
+**新增/修改文件**
+
+- `include/jewel/ui/service.hpp`
+- `src/ui/application.cpp`（扩展）
+- `src/ui/window_registry.cpp`
+- `src/ui/service.cpp`
+- `src/render/vulkan/device.cpp`（共享设备）
+- `tests/unit/window/multi_window_tests.cpp`
+- `samples/multi_window.cpp`
+
+**类/函数**
+
+- `Application::windows()`、窗口注册/跟踪、退出策略。
+- `Service` 生命周期、`onStart/onStop`。
+- 多窗口共享 Vulkan 设备，每窗口独立 swapchain。
+- 最后一个窗口关闭/后台驻留策略。
+
+**验收**
+
+- 4 窗口共享设备；关闭无资源泄漏。
+- 多窗口各自 DPI/动画/输入正确。
+- 服务停止顺序确定。
+
+### S7.4 bindless、并行录制、批处理优化
+
+**目标**：达到 draw call/CPU 帧预算。
+
+**新增/修改文件**
+
+- `src/render/vulkan/descriptor_heap.cpp`
+- `src/render/vulkan/bindless.cpp`
+- `src/render/vulkan/secondary_command_buffer.cpp`
+- `src/render/vulkan/frame_graph.cpp`
+- `src/render/batcher.cpp`
+- `src/render/vulkan/pipeline_cache.cpp`
+- `tests/perf/batching.cpp`
+- `tests/perf/multithread_record.cpp`
+
+**类/函数**
+
+- `DescriptorHeap`、bindless 纹理索引。
+- 并行次级命令缓冲、chunk 状态、屏障边界。
+- 静态/动态批处理、实例环缓冲。
+- 管线缓存持久化/异步编译。
+- 无 bindless 降级。
+
+**验收**
+
+- 4K@120Hz 目标场景达标；draw call ≤32/64。
+- 4 线程并行录制无验证层错误。
+- 无 bindless 设备功能完整。
+
+### S7.5 GPU SDF 可选加速
+
+**目标**：大/动态/冷启动路径的 GPU compute 加速。
+
+**新增/修改文件**
+
+- `src/render/vulkan/sdf_compute.cpp`
+- `src/render/sdf_policy.cpp`
+- `shaders/sdf.comp.hlsl`
+- `tests/perf/gpu_sdf.cpp`
+- `docs/design/02-graphics.md`（阈值更新）
+
+**类/函数**
+
+- `SdfPolicy`：按分辨率/未命中路径数/设备能力选择 CPU/GPU。
+- GPU compute 写 R8 图集，同编码/缓存键。
+- 失败回退 CPU。
+
+**验收**
+
+- GPU/CPU SDF 视觉一致；无回读。
+- 大路径/动态路径基准优于 CPU。
+- 不支持 compute 时自动回退。
+
+---
+
+## 阶段 8：打磨、无障碍与发布（M7）
+
+### S8.1 IME、无障碍、键盘导航
+
+**新增/修改文件**
+
+- `src/platform/win32/win32_ime.cpp`
+- `src/platform/win32/win32_accessibility.cpp`
+- `include/jewel/ui/automation.hpp`
+- `src/ui/accessibility.cpp`
+- `include/jewel/ui/controls/text_box.hpp`（IME 扩展）
+- `tests/manual/ime_cjk.md`
+- `tests/unit/ui/accessibility_tests.cpp`
+
+**功能**
+
+- TSF/IME 组合、候选窗定位、提交/取消。
+- UIA 名称/角色/值/模式。
+- 键盘导航、焦点可视化、屏幕阅读器。
+
+**验收**
+
+- 中/日/韩 IME 组合正确。
+- 键盘可完成主要流程；UIA 树可读。
+- 高对比度/减弱动效/缩放正确。
+
+### S8.2 Golden、性能、模糊测试门禁
+
+**新增/修改文件**
+
+- `tests/golden/**`（补齐矩阵）
+- `tests/perf/**`
+- `tests/fuzz/**`
+- `scripts/run_golden.ps1`
+- `scripts/run_perf.ps1`
+- `.github/workflows/ci.yml`（或等价 CI）
+
+**功能**
+
+- Golden：MD3/Fluent2 × Light/Dark/HighContrast × DPI。
+- Perf：4K@120、启动、内存、draw call。
+- Fuzz：路径/布尔/SVG/输入。
+- 无 GPU CI 使用 lavapipe/SwiftShader。
+
+**验收**
+
+- 全部测试纳入 CI；性能回归阈值生效。
+- 72 小时压力测试零验证层错误。
+- 参考图变更需人工确认。
+
+### S8.3 打包、ABI 与许可证
+
+**新增/修改文件**
+
+- `cmake/JewelConfig.cmake.in`
+- `cmake/Packaging.cmake`
+- `cmake/InstallHeaders.cmake`
+- `THIRD_PARTY_NOTICES.md`
+- `LICENSE`（如确定）
+- `docs/BUILDING.md`
+- `docs/API_STABILITY.md`
+
+**功能**
+
+- `find_package(JewelUI CONFIG)`；安装 headers/libs/PDB/CMake config。
+- 静态库默认；共享库 ABI 检查可选。
+- FreeType/HarfBuzz/Vulkan 许可证打包。
+- 版本宏/SemVer/扩展 API 版本。
+
+**验收**
+
+- 干净安装后示例可构建运行。
+- 发布包包含许可证与 CMake config。
+- 体积预算：静态库 ≤12MB，示例 ≤8MB（不含字体）。
+
+### S8.4 示例、文档与发布检查
+
+**新增/修改文件**
+
+- `samples/counter/`
+- `samples/gallery/`
+- `samples/custom_theme/`
+- `samples/multi_window/`
+- `docs/GETTING_STARTED.md`
+- `docs/DESIGN.md` 文档索引
+- `CHANGELOG.md`
+
+**功能**
+
+- 计数器、表单、动画、SVG 图标、多窗口、主题切换示例。
+- 快速开始、构建、部署、已知限制。
+- 发布检查清单与变更日志。
+
+**验收**
+
+- 示例全部构建运行；`main` 保持一行。
+- 文档索引/链接有效；发布检查通过。
+- 首个可发布设计预览版本打 tag。
+
+---
+
+## 5. 建议的首批任务
+
+按顺序开始，不跳步：
+
+1. **S0.1** 工程骨架与构建矩阵。
+2. **S0.2** Object/Ref/Result/Log。
+3. **S0.3** Property/Collection/Binding/Computed。
+4. **S0.4** Dispatcher/Scheduler/Task/FrameClock。
+5. **S0.5** Platform API + Win32 窗口壳。
+6. **S0.6** Render API + Vulkan 清屏。
+7. **S0.7** Application/CommandLine/最小 Window。
+
+S0.7 完成后，`main` 一行启动、窗口出现、清屏成功，才进入图形/文本/UI 的并行开发。
+
+---
+
+## 6. 风险与前置决策
+
+| 风险 | 影响 | 计划中的应对 |
+| --- | --- | --- |
+| FreeType/HarfBuzz 源码裁剪与构建复杂度 | M2 延期、二进制膨胀 | S2.1 单独成步；先跑通全量，再逐模块裁剪；CI 校验符号 |
+| Vulkan 驱动差异/无 GPU CI | 花屏、Golden 不稳定 | 特性分层、lavapipe/SwiftShader、验证层、设备矩阵 |
+| 路径布尔数值鲁棒性 | 几何错误/崩溃 | S5.3 定点吸附 + 扫描线 + 随机模糊测试；失败回退 SDF CSG |
+| 异步布局快照 API 对自定义控件不友好 | 生态适配成本 | S3.3 先落地快照结构；S7.2 提供 UI-affinity 回退；S8 前完成 `LayoutNode` API 评审 |
+| DWM 版本/分层窗口限制 | 窗口背景/透明不可用 | S7.1 能力探测 + Win10 回退；文档明确限制 |
+| 设计语言包/模板 API 膨胀 | 维护/ABI 风险 | S4.4/S4.6 后冻结模板 API；每版本回归双风格 Golden |
+| 性能预算被后期效果拖垮 | 120Hz 不达标 | M1/M4/M6 每阶段跑 Perf；S6.4/S7.4 设门禁 |
+
+### 6.1 需要尽早确认的决策
+
+1. `fd2` 是否确定为 Fluent Design 2（当前按 Fluent2 解释）。
+2. 首批发布是否只支持 Windows x64（当前计划按此执行，其他平台留接口）。
+3. 是否随框架提供图标字体/默认字体（影响 S4/S8 资源打包）。
+4. 自定义控件 `LayoutNode` 纯快照 API 的公开形态（影响 S7.2 与 S4.5）。
+5. 静态库为默认交付；共享库 ABI 是否作为首个发布目标。
+
+---
+
+## 7. 进度记录方式
+
+- 每个步骤完成后，在本文对应标题下追加 `状态：完成（commit <hash>）`。
+- 设计偏差先更新 `docs/design/**`，再改实现；不允许代码与设计长期分叉。
+- 每个里程碑结束运行一次完整验证：
+
+```powershell
+cmake --preset windows-msvc-debug
+cmake --build --preset windows-msvc-debug
+ctest --preset windows-msvc-debug --output-on-failure
+```
