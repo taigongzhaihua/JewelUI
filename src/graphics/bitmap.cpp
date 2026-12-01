@@ -1,5 +1,7 @@
 #include <jewel/graphics/bitmap.hpp>
 
+#include <platform/api/image_codec.hpp>
+
 #include <utility>
 #include <vector>
 
@@ -10,6 +12,18 @@ struct Bitmap::Data {
     bool premultiplied = false;
     std::vector<std::uint8_t> rgba;
 };
+
+namespace {
+
+Bitmap fromDecoded(const platform::ImageData& decoded) {
+    if (decoded.width == 0 || decoded.height == 0 || decoded.rgba.empty()) {
+        return Bitmap{};
+    }
+    return Bitmap::fromPixels(
+        Size{static_cast<float>(decoded.width), static_cast<float>(decoded.height)}, decoded.rgba);
+}
+
+} // namespace
 
 Bitmap Bitmap::fromPixels(Size pixelSize, std::span<const std::uint8_t> rgba,
                            bool premultiplied) {
@@ -33,14 +47,27 @@ Bitmap Bitmap::fromPixels(Size pixelSize, std::span<const std::uint8_t> rgba,
 }
 
 Result<Bitmap> Bitmap::loadFromFile(std::string_view path) {
-    return Error{ErrorCode::Unsupported,
-                 "bitmap decoding arrives with the WIC integration; '" + std::string(path) +
-                     "' was not loaded"};
+    const Result<platform::ImageData> decoded = platform::decodeImageFromFile(path);
+    if (!decoded) {
+        return decoded.error();
+    }
+    Bitmap bitmap = fromDecoded(*decoded);
+    if (bitmap.isEmpty()) {
+        return Error{ErrorCode::ParseError, "the file decoded to an empty image"};
+    }
+    return bitmap;
 }
 
-Result<Bitmap> Bitmap::decode(std::span<const std::byte>) {
-    return Error{ErrorCode::Unsupported,
-                 "bitmap decoding arrives with the WIC integration"};
+Result<Bitmap> Bitmap::decode(std::span<const std::byte> encoded) {
+    const Result<platform::ImageData> decoded = platform::decodeImageFromMemory(encoded);
+    if (!decoded) {
+        return decoded.error();
+    }
+    Bitmap bitmap = fromDecoded(*decoded);
+    if (bitmap.isEmpty()) {
+        return Error{ErrorCode::ParseError, "the buffer decoded to an empty image"};
+    }
+    return bitmap;
 }
 
 Size Bitmap::pixelSize() const noexcept {

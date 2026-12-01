@@ -39,6 +39,7 @@ add_library(jewel_platform_api STATIC "${PROJECT_SOURCE_DIR}/src/platform/api/mo
 # matching back end ever exists.
 add_library(jewel_platform_win32 STATIC
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_dpi.cpp"
+    "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_image.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_input.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_platform.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_surface.cpp"
@@ -70,7 +71,8 @@ foreach(module IN LISTS JEWEL_MODULE_TARGETS)
     jewel_apply_ipo(${module})
 endforeach()
 
-target_link_libraries(jewel_platform_win32 PRIVATE jewel_platform_api jewel_core user32 ole32 shell32)
+target_link_libraries(jewel_platform_win32 PRIVATE jewel_platform_api jewel_core user32 ole32
+    shell32 windowscodecs)
 target_compile_definitions(jewel_platform_win32 PRIVATE UNICODE _UNICODE)
 # Surface creation is the only Vulkan-aware part of the platform layer and it
 # lives in a single translation unit.
@@ -79,6 +81,10 @@ target_link_libraries(jewel_platform_win32 PRIVATE jewel_vulkan_headers)
 target_link_libraries(jewel_render_vulkan
     PRIVATE jewel_render_api jewel_platform_api jewel_core jewel_vulkan_headers)
 jewel_add_render_shaders(jewel_render_vulkan "${CMAKE_CURRENT_BINARY_DIR}/shaders")
+
+# Graphics decodes through the platform's imaging API (WIC on Windows), so it
+# depends on the internal codec interface, not on any OS headers.
+target_link_libraries(jewel_graphics PRIVATE jewel_core jewel_platform_api)
 
 # The UI layer drives the platform back end and the render service; the design
 # language define tells Application which pack this build ships.

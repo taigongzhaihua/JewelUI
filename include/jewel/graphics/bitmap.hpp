@@ -31,8 +31,10 @@ public:
     static Bitmap fromPixels(Size pixelSize, std::span<const std::uint8_t> rgba,
                              bool premultiplied = false);
 
-    /// Decoding arrives with the WIC integration; both loaders currently return
-    /// ErrorCode::Unsupported.
+    /// Decodes through the platform's imaging API (WIC on Windows), which stays
+    /// behind an internal interface so other platforms plug in their own decoder.
+    /// Formats: whatever WIC supports - PNG, JPEG, BMP, GIF (first frame), TIFF,
+    /// and WebP when the codec is installed.
     static Result<Bitmap> loadFromFile(std::string_view path);
     static Result<Bitmap> decode(std::span<const std::byte> encoded);
 

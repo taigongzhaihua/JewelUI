@@ -1,4 +1,5 @@
 add_executable(jewel_graphics_tests
+    bitmap_tests.cpp
     brush_tests.cpp
     color_tests.cpp
     geometry_tests.cpp
@@ -7,6 +8,8 @@ add_executable(jewel_graphics_tests
 
 target_link_libraries(jewel_graphics_tests PRIVATE
     jewel_graphics
+    jewel_platform_win32
+    jewel_platform_api
     jewel_core
     jewel_catch2
     jewel_language

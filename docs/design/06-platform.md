@@ -123,17 +123,18 @@ S0.5 只落地"窗口壳"所需的最小闭合回路：创建窗口、显示、�
 | `IWindow` | `nativeHandle`、`show`/`hide`/`close`/`isClosed`、`setTitle`/`setSize`/`setAlwaysOnTop`、`size`/`clientSize`/`dpiScale`/`display`、`setInputSink`、`createSurface`/`destroySurface`（S0.6） | `setBackdrop`/`setBorderColor`/`setCornerPreference`/`capabilities`（S0.7） |
 | `IInputSink` | `onPointerEvent`/`onKeyEvent`/`onTextEvent`/`onFocusEvent`/`onDpiChanged`/`onResized`/`onCloseRequested` | `onImeEvent`（S3.x）、`onThemeChanged`（S0.7） |
 | `IPlatform` | `initialize`、`shutdown`、`createWindow`、`runMessageLoop`、`quit` | `windowCapabilities`、`clipboard`、`fileDialogs`、`themeWatcher`、`monitors`、`accessibility` |
+| 自由函数 | `createPlatform()`、`commandLineArguments()`、`decodeImageFromFile()`/`decodeImageFromMemory()`（S1.2，WIC） | 文件对话框、剪贴板等随各自里程碑加入 |
 实现约定：
 
 - `Size`/`Point`/`Rect` 暂定义在内部头 `src/platform/api/display.hpp`；S1.1 引入公开几何类型后统一，避免当下就固化错误的公开形态。
 - 消息循环当前为阻塞 `GetMessageW` + `Translate/DispatchMessageW`，`WM_QUIT` 或最后一个窗口销毁即返回；`MsgWaitForMultipleObjectsEx` 与 Dispatcher 唤醒事件在 S0.7 接入 `Application`（含帧驱动）时替换。
 - `quit()` 记录 `initialize()` 时的 UI 线程 ID 并 `PostThreadMessageW(uiThreadId, WM_QUIT, ...)`；`PostQuitMessage` 只对调用线程的队列生效，跨线程调用不会唤醒消息循环。
 - `WindowMode` 均按 §4.2 创建：`Normal`/`ToolWindow` 用 `WS_OVERLAPPEDWINDOW`，`TitleBarless` 用 `WS_POPUP | WS_THICKFRAME | WS_SYSMENU`，`Borderless` 用 `WS_POPUP`，`Popup` 额外加 `WS_EX_TOOLWINDOW`。自绘标题栏所需的 `WM_NCCALCSIZE`/`WM_NCHITTEST`/`WM_GETMINMAXINFO` 命中测试在 S0.7 随自定义标题栏实现。
-- 输入在 UI 线程翻译：鼠标消息 → `PointerEvent`（坐标为 DIP，滚轮按行折算），`WM_CHAR` 的 UTF-16 码元转 UTF-8 交给 `TextEvent`，`WM_SETFOCUS`/`WM_KILLFOCUS` → `FocusEvent`。`WM_DPICHANGED` 应用建议矩形并回传新的缩放比。
-- 平台层不缓存显示器与主题状态：`display()` 每次按 `MonitorFromWindow` 现查，避免多显示器热插拔后的陈旧数据。
+- 输入在 UI 线程翻译：鼠标消息 → `PointerEvent`（坐标为 DIP，滚轮按行折算），`WM_CHAR` 的 UTF-16 码元转 UTF-8 交给 `TextEvent`，`WM_SETFOCUS`/`WM_KILLFOCUS` → `FocusEvent`。`WM_DPICHANGED` 应用建议矩形并回传新的缩放比。- 平台层不缓存显示器与主题状态：`display()` 每次按 `MonitorFromWindow` 现查，避免多显示器热插拔后的陈旧数据。
 - 表面创建（S0.6）：`createSurface(VkInstance)` 由渲染线程调用，Win32 实现只读取 `HWND`、用 `GetModuleHandleW` 作 `hinstance`，`vulkan-1.dll` 在首次使用时加载；Vulkan 声明只出现在 `win32_surface.cpp`，窗口接口保持不透明句柄。`destroySurface` 复用创建时记录的实例。
 - 命令行（S0.7）：`platform::commandLineArguments()` 用 `CommandLineToArgvW(GetCommandLineW())` 取全进程参数并转 UTF-8（首元素为可执行文件路径），供 `Application::run()` 在未收到 `argc/argv` 时使用；解析发生在平台与渲染初始化之前。
 - 绘制归属（S0.7 修复）：GPU 呈现的窗口类不注册背景画刷、也不带 `CS_HREDRAW|CS_VREDRAW`，`WM_ERASEBKGND` 直接返回 1，`WM_PAINT` 只用 `BeginPaint/EndPaint` 校验更新区。否则拖动缩放时系统会用类画刷重绘客户区，在交换链重建的空档闪出纯色。
+- 图片解码（S1.2）：内部接口 `src/platform/api/image_codec.hpp` 声明 `decodeImageFromFile/decodeImageFromMemory`，Win32 实现 `win32_image.cpp` 用 WIC（`windowscodecs.lib`），输出统一为直通 RGBA8；图形层完全不出现 WIC/OS 类型，换平台只需替换该实现。
 
 ---
 

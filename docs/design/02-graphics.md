@@ -274,7 +274,7 @@ struct AcrylicBrush {                       // 半透明 + 背景模糊 + 单像
 | `transformed` | 渐变/贴图画刷按 `transform.then(T)` 叠加；纯色与背景画刷不受影响 | 着色器中的逆变换 |
 | 退化变换 | `hasDegenerateTransform()` 检测 `|det| <= 1e-6`；着色阶段的纯色回退随材质系统落地 | 绘制时回退 |
 | 渐变规范化 | 构建 `Brush` 时排序、裁剪到 0..1、强制单调不减；空 stops → `none()`，单色/等色 stops → `SolidBrush` | LUT 烘焙（512×RGBA16F） |
-| `Bitmap` | 不可变 RGBA8 像素句柄，`fromPixels/pixelSize/pixels/isPremultiplied`；相等与哈希按**共享缓冲身份**（即上传缓存键） | `loadFromFile/decode`（WIC 解码在 S2 的图片管线） |
+| `Bitmap` | 不可变 RGBA8 像素句柄，`fromPixels/pixelSize/pixels/isPremultiplied`；相等与哈希按**共享缓冲身份**（即上传缓存键）；`loadFromFile/decode` 经内部平台解码接口实现（Windows 走 WIC，输出统一为直通 RGBA8） | 图集打包、mip 生成、HDR 图像、异步解码 lane |
 | `ImageBrush` | 源矩形越界自动裁剪、Stretch/Tile/九宫格/采样方式/tint/UV 变换参与相等与哈希 | 图集打包、采样器状态对象 |
 
 实现约定：
@@ -801,6 +801,14 @@ struct SvgImage {
 - 支持 PNG/JPEG/BMP/GIF（首帧）/WebP（可选）；Windows 首版可走 WIC。
 - 颜色空间：sRGB 纹理；HDR 图像后续支持。
 - 图集条目带 2px 边距，避免采样溢出；mip 链按需生成。
+
+解码边界（M1-S1.2 起）：`Bitmap::loadFromFile/decode` 不直接调用 WIC，而是调用内部接口 `platform/api/image_codec.hpp` 的
+`decodeImageFromFile/decodeImageFromMemory`；Windows 实现位于 `src/platform/win32/win32_image.cpp`，其余平台只需提供同名实现。约束：
+
+- 输出统一为**直通（非预乘）RGBA8**、行优先紧凑排列、sRGB 编码；`Bitmap::isPremultiplied()` 因此为 false，预乘在 GPU 上传时完成。
+- WIC 需要 COM：解码函数自行 `CoInitializeEx(MTA)`，若调用线程已处于其它套间（UI 线程为 STA）则直接复用而不是失败。
+- 单边超过 16384 像素的图拒绝解码（`Unsupported`），避免恶意文件触发无界分配。
+- 错误映射：文件不存在/无权限 → `IoError`；格式不支持/头部损坏 → `Unsupported`；其余解码失败 → `ParseError`。测试覆盖了有效 PNG、文件加载、垃圾字节、截断数据与缺失文件。
 
 ---
 

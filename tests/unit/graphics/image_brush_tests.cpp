@@ -5,8 +5,6 @@
 #include <jewel/graphics/image_brush.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 
-#include <array>
-#include <cstddef>
 #include <vector>
 
 namespace {
@@ -40,55 +38,6 @@ Bitmap makeBitmap() {
 }
 
 } // namespace
-
-TEST_CASE("Bitmaps hold tightly packed RGBA8", "[bitmap]") {
-    const Bitmap bitmap = makeBitmap();
-    REQUIRE_FALSE(bitmap.isEmpty());
-    CHECK(bitmap.pixelSize() == Size{2.0f, 2.0f});
-    CHECK_FALSE(bitmap.isPremultiplied());
-    CHECK(bitmap.pixels().size() == 16);
-    CHECK(bitmap.pixels()[0] == 255);
-    CHECK(bitmap.pixels()[3] == 255);
-
-    const std::vector<std::uint8_t> pixels = checkerPixels();
-    const Bitmap opaque = Bitmap::fromPixels(Size{2.0f, 2.0f}, pixels, true);
-    CHECK(opaque.isPremultiplied());
-}
-
-TEST_CASE("Mismatched or empty pixel buffers are rejected", "[bitmap]") {
-    const std::vector<std::uint8_t> pixels = checkerPixels();
-
-    CHECK(Bitmap::fromPixels(Size{3.0f, 2.0f}, pixels).isEmpty());
-    CHECK(Bitmap::fromPixels(Size{0.0f, 0.0f}, {}).isEmpty());
-    CHECK(Bitmap::fromPixels(Size{-1.0f, 2.0f}, pixels).isEmpty());
-}
-
-TEST_CASE("Bitmap equality is identity, matching the upload cache", "[bitmap]") {
-    const Bitmap first = makeBitmap();
-    const Bitmap copy = first;
-    const Bitmap second = makeBitmap();
-
-    CHECK(first == copy);
-    CHECK(first.hash() == copy.hash());
-    // Two decodes of the same bytes are different uploads.
-    CHECK(first != second);
-    CHECK(first.pixels().data() != second.pixels().data());
-
-    const Bitmap empty;
-    CHECK(empty.isEmpty());
-    CHECK(empty != first);
-}
-
-TEST_CASE("Decoding is not available yet", "[bitmap]") {
-    const auto decoded = Bitmap::decode({});
-    REQUIRE_FALSE(decoded);
-    CHECK(decoded.error().code == jewel::ErrorCode::Unsupported);
-
-    const auto loaded = Bitmap::loadFromFile("assets/icon.png");
-    REQUIRE_FALSE(loaded);
-    CHECK(loaded.error().code == jewel::ErrorCode::Unsupported);
-    CHECK(loaded.error().message.find("icon.png") != std::string::npos);
-}
 
 TEST_CASE("An image brush defaults to the whole image", "[imagebrush]") {
     const ImageBrush image{.image = makeBitmap()};
