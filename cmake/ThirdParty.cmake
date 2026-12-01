@@ -11,7 +11,7 @@ target_include_directories(jewel_vulkan_headers INTERFACE
 
 # Vendored libraries are built with warnings disabled, without exceptions or
 # RTTI where upstream allows it, and never export their include directories to
-# consumers. FreeType/HarfBuzz arrive in M2.
+# consumers. FreeType and HarfBuzz live in FreeType.cmake and HarfBuzz.cmake.
 function(jewel_mark_third_party target)
     if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
         target_compile_options(${target} PRIVATE /W0)
@@ -22,3 +22,6 @@ function(jewel_mark_third_party target)
         CXX_CLANG_TIDY ""
         INTERPROCEDURAL_OPTIMIZATION OFF)
 endfunction()
+
+include(FreeType)
+include(HarfBuzz)

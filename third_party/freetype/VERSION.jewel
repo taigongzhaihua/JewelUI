@@ -1,0 +1,32 @@
+name: FreeType
+version: 2.13.3
+license: FTL OR GPL-2.0-only
+source: https://github.com/freetype/freetype
+tag: VER-2-13-3
+updated: 2026-12-01
+
+archive:
+  url: https://github.com/freetype/freetype/archive/refs/tags/VER-2-13-3.tar.gz
+  sha256: bc5c898e4756d373e0d991bab053036c5eb2aa7c0d5c67e8662ddc6da40c4103
+
+# Subset of the upstream tree; the module selection is documented in
+# cmake/FreeType.cmake and third_party/freetype/jewel/ftmodule.h.
+layout:
+  - docs/FTL.TXT, docs/GPLv2.TXT, LICENSE.TXT
+  - include/**                      (public headers, upstream)
+  - src/base/*.c, src/base/*.h      (core; only the extensions listed in the cmake file are built)
+  - src/{autofit,cff,psaux,pshinter,psnames,sfnt,smooth,sdf,truetype,gzip}/*.{c,h}
+  - jewel/ftmodule.h                (JewelUI's trimmed module list)
+
+tree:
+  files: 326                 # VERSION.jewel itself is excluded
+  # sha256 over the sorted "<relative path>/<LF><sha256 of file>" records joined
+  # with LF and no trailing newline (UTF-8, forward slashes, ordinal sort).
+  sha256: 177fefc95f689e5da986f4329a17ef7357bc7b4d3b3184b3fef684fe055e1ad1
+
+notes: |
+  Built as one static library with FT_CONFIG_MODULES_H pointed at
+  jewel/ftmodule.h. zlib (WOFF), bzip2, libpng, brotli and the harfbuzz
+  autofit integration stay off, so the library has no external dependency.
+  Re-vendoring: unpack the archive, copy the paths above, update the archive
+  and tree hashes, and keep the module list in sync with cmake/FreeType.cmake.

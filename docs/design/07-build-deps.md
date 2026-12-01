@@ -32,7 +32,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 - 暴露 `std::unique_ptr<Impl>` 的完整类型（析构必须在 .cpp 中定义）；
 - 宏污染（除 `JEWEL_*` 外不定义通用宏）。
 
-编辑器配置：`.vscode/c_cpp_properties.json` 需要 `compilerPath` 指向实际使用的 `cl.exe`，IntelliSense 才能查到 MSVC 与 Windows SDK 的标准库路径（否则任何包含 `<cstdint>` 的头都会报 include 错误）；`includePath` 需覆盖 `include`、`src`（内部头以 `#include <platform/...>` 形式引用）、`third_party/catch2` 与 `third_party/vulkan-headers/include`。`compilerPath` 钉住具体工具集版本，升级 Visual Studio 后需同步更新。
+编辑器配置：`.vscode/c_cpp_properties.json` 需要 `compilerPath` 指向实际使用的 `cl.exe`，IntelliSense 才能查到 MSVC 与 Windows SDK 的标准库路径（否则任何包含 `<cstdint>` 的头都会报 include 错误）；`includePath` 需覆盖 `include`、`src`（内部头以 `#include <platform/...>` 形式引用）、`third_party/catch2`、`third_party/vulkan-headers/include`，以及 `third_party/freetype/include`（`<ft2build.h>`）与 `third_party/harfbuzz/src`（`<hb.h>`、`<hb-ft.h>`）——后两者只影响 `src/text` 的 IntelliSense，不会进入公开 include 路径。`compilerPath` 钉住具体工具集版本，升级 Visual Studio 后需同步更新。
 
 ### 1.2 强制检查
 
@@ -65,9 +65,9 @@ CI 步骤：
 | Vulkan Headers | 渲染 API 声明 | 源码 vendoring | `src/render/vulkan`、`src/platform/win32/win32_surface.cpp` | 不链接 SDK |
 | Vulkan Loader | 运行时加载 `vulkan-1.dll` | 内部加载器（volk 风格） | 内部 | 无硬链接依赖 |
 | VMA | GPU 内存分配 | 源码 vendoring（可选） | `src/render/vulkan` | 或自研分配器 |
-| FreeType | 字形光栅化 | 源码 vendoring | `src/text`、`src/detail` | 静态库，模块裁剪 |
-| HarfBuzz | 文本整形 | 源码 vendoring | `src/text`、`src/detail` | 静态库，特性裁剪 |
-| zlib | 字体/SVG 压缩（可选） | 源码 vendoring | 内部 | 若 FT 需要 gzip |
+| FreeType | 字形光栅化 | 源码 vendoring（2.13.3） | `src/text` | 静态库 `jewel_freetype`，模块裁剪 |
+| HarfBuzz | 文本整形 | 源码 vendoring（8.5.0） | `src/text` | 静态库 `jewel_harfbuzz`，特性裁剪 |
+| zlib | WOFF 解压 | FreeType 内置子集（`src/gzip`） | `jewel_freetype` 内部 | 不引入外部 zlib |
 | DirectWrite | 系统字体枚举 | 系统库 | `src/platform/win32` | 仅枚举，不整形 |
 | WIC | 图片解码（Windows） | 系统库 | `src/platform/win32` | PNG/JPEG 等 |
 | DXC / glslang | 着色器编译 | 构建工具（固定版本） | 构建期 | SPIR-V 产物入库 |
@@ -87,26 +87,30 @@ CI 步骤：
 ```text
 third_party/
 ├─ freetype/
-│  ├─ src/...                # 固定版本源码快照
-│  ├─ include/...
-│  ├─ LICENSE
-│  └─ VERSION.jewel          # 版本、来源 URL、哈希、更新日期
+│  ├─ include/...            # 上游公开头（仅 jewel_freetype 内部可见）
+│  ├─ src/{base,autofit,cff,psaux,pshinter,psnames,sfnt,smooth,sdf,truetype,gzip}/
+│  ├─ jewel/ftmodule.h       # JewelUI 的裁剪模块表
+│  ├─ docs/FTL.TXT, docs/GPLv2.TXT, LICENSE.TXT
+│  └─ VERSION.jewel          # 版本、来源 URL、树哈希、更新日期
 ├─ harfbuzz/
-│  ├─ src/...
-│  ├─ LICENSE
+│  ├─ src/...                # 上游源码快照（含 unity 单元 harfbuzz.cc）
+│  ├─ COPYING
 │  └─ VERSION.jewel
-├─ vulkan/
+├─ vulkan-headers/
 │  ├─ include/vulkan/...
 │  └─ VERSION.jewel
+├─ catch2/                   # 测试依赖，不进入发布产物
+├─ notices/                  # 上游许可全文（按需补充）
+├─ THIRD_PARTY_NOTICES.md    # 汇总声明，随包分发
 └─ patches/                  # 仅在必要时，带说明与上游链接
 ```
 
 规则：
 
 - 固定版本快照（非浮动 submodule）；更新需单独 PR，附带测试结果。
-- 修改上游源码必须以减少补丁为目标；补丁文件命名 `NNNN-description.patch`。
-- 保留 LICENSE，发布产物附带第三方声明。
-- 版本文件记录 SHA-256，CI 校验一致性。
+- 修改上游源码必须以减少补丁为目标；补丁文件命名 `NNNN-description.patch`。当前 FreeType/HarfBuzz 均为**未打补丁**的上游快照，裁剪只通过独立配置文件（`jewel/ftmodule.h`）与宏完成。
+- 保留许可文件；发布产物附带 `THIRD_PARTY_NOTICES.md`。
+- `VERSION.jewel` 记录 tag、归档 URL 与归档 SHA-256，并额外记录**树哈希**：把除 `VERSION.jewel` 外每个文件的"相对路径（正斜杠）+ LF + 文件 SHA-256 小写十六进制"作为一条记录，按相对路径序号排序后用 LF 连接（**结尾不加换行**），整体取 SHA-256。树哈希覆盖裁剪后的实际内容，归档哈希只覆盖下载来源；CI 校验树哈希。
 - 禁止在公开头文件中包含 `third_party` 路径。
 
 ---
@@ -115,93 +119,110 @@ third_party/
 
 ### 4.1 目标
 
-- Release 静态库；无异常、无 RTTI 依赖（按库默认配置）。
+- Release 静态库；按库默认配置，不使用 C++ 异常与 RTTI。
 - 仅编译所需模块；未使用函数在最终链接时被裁剪。
-- 与 JewelUI 使用相同的运行库配置与 LTO 设置。
+- 与 JewelUI 使用相同的运行库配置（`JEWEL_STATIC_CRT` 一致）；LTO 只在框架/示例/测试目标启用，见 4.4。
 
-### 4.2 FreeType 配置
+工程约束：
+
+- 根 `CMakeLists.txt` 声明 `LANGUAGES C CXX`：FreeType 是 C 源码，`jewel_freetype` 因此是 C 目标。
+- 两个库都用 `jewel_mark_third_party()` 标记：`/W0`（或 `-w`），不链接 `jewel_warnings`、`jewel_language`，即第三方代码不参与 `/W4 /WX`。
+- include 目录一律 **PRIVATE**：FT/HB 类型不泄漏，`tests/header_hygiene` 校验公开头不含 `freetype|ft2build|harfbuzz|hb.h`。
+- 唯一对外入口是 `src/text/library.hpp`（`jewel::detail`），只用 `void*` 与 `std::string_view` 交流。
+
+### 4.2 FreeType 配置（`cmake/FreeType.cmake`）
+
+模块表是唯一的裁剪开关，由 `FT_CONFIG_MODULES_H` 指向自定义头：
 
 ```c
-// ftmodule.h（自定义，仅保留所需模块）
+// third_party/freetype/jewel/ftmodule.h
 FT_USE_MODULE( FT_Module_Class, autofit_module_class )
 FT_USE_MODULE( FT_Driver_ClassRec, tt_driver_class )
 FT_USE_MODULE( FT_Driver_ClassRec, cff_driver_class )
+FT_USE_MODULE( FT_Module_Class, psaux_module_class )
+FT_USE_MODULE( FT_Module_Class, psnames_module_class )
+FT_USE_MODULE( FT_Module_Class, pshinter_module_class )
 FT_USE_MODULE( FT_Module_Class, sfnt_module_class )
 FT_USE_MODULE( FT_Renderer_Class, ft_smooth_renderer_class )
+FT_USE_MODULE( FT_Renderer_Class, ft_sdf_renderer_class )
+FT_USE_MODULE( FT_Renderer_Class, ft_bitmap_sdf_renderer_class )
 ```
 
-编译选项：
+源文件按模块的 entry 文件挑选（每个 driver/模块都有自己的聚合 `.c`，由它内部 include 其余源）：
 
 ```cmake
 target_compile_definitions(jewel_freetype PRIVATE
     FT2_BUILD_LIBRARY
-    FT_CONFIG_OPTION_USE_ZLIB=0          # 除非需要 gzip 字体
-    FT_CONFIG_OPTION_USE_BZIP2=0
-    FT_CONFIG_OPTION_USE_PNG=0
-    FT_CONFIG_OPTION_USE_HARFBUZZ=0
-    FT_CONFIG_OPTION_SYSTEM_ZLIB=0
-    FT_DEBUG_LEVEL_ERROR=0
-    FT_DEBUG_LEVEL_TRACE=0
-)
+    "FT_CONFIG_MODULES_H=<jewel/ftmodule.h>"
+    _CRT_SECURE_NO_WARNINGS)
+target_include_directories(jewel_freetype PRIVATE
+    third_party/freetype/include
+    third_party/freetype)        # 解析 <jewel/ftmodule.h>
 ```
 
-- 关闭 Type1/CID/PCF/BDF/WinFNT 等未使用驱动。
-- 若需要 COLR/CPAL 与可变字体，保留 `ftcolor`、`ftvariation` 相关模块。
-- 不使用 `FT_CONFIG_OPTION_USE_HARFBUZZ`，避免与 HarfBuzz 循环依赖（整形由 HB 完成，FT 仅光栅化）。
+- 核心：`src/base` 的 `ftbase/ftinit/ftsystem/ftdebug` 加 `ftbbox/ftbitmap/ftglyph/ftmm/ftstroke/ftsynth/fttype1/ftfstype/ftgasp`。
+- 驱动/模块：`truetype.c`、`cff.c`（含 CFF2）、`sfnt.c`、`psaux.c`、`pshinter.c`、`psnames.c`、`autofit.c`。
+- 光栅器：`smooth.c`（灰度覆盖率）与 `sdf.c`，后者同时提供 `sdf` 与 `bsdf` 两个渲染器。
+- `src/gzip/ftgzip.c` **必须**参与编译：`FT_CONFIG_OPTION_USE_ZLIB` 在 2.13.3 的 `ftoption.h` 里默认开启，`sfnt.c` 无条件引用 `FT_Gzip_Uncompress`。该目录是 FreeType 自带的 zlib 子集，不引入外部依赖。
+- 裁剪掉的驱动：Type1（`type1`）、CID、PFR、Type 42、WinFNT、PCF、BDF；`raster1` 光栅器亦不编译。这些都通过运行期 `FT_Get_Module` 断言缺失来回归（`tests/unit/text/library_tests.cpp`）。
+- 不定义 `FT_CONFIG_OPTION_USE_HARFBUZZ`：避免与 HarfBuzz 循环依赖（整形由 HB 完成，FT 只负责光栅化）。
+- `bzip2`、`libpng`、`brotli` 集成保持默认关闭，因此整库无外部依赖。
 
-### 4.3 HarfBuzz 配置
+### 4.3 HarfBuzz 配置（`cmake/HarfBuzz.cmake`）
+
+HarfBuzz 8.5.0 提供 unity 单元 `src/harfbuzz.cc`（包含除 subset 外的全部源），裁剪因此是纯宏开关，文件列表不会漂移：
 
 ```cmake
-# 宏名随 HarfBuzz 版本略有差异；以所用版本的 hb-config.hh 为准
+add_library(jewel_harfbuzz STATIC src/harfbuzz.cc)
 target_compile_definitions(jewel_harfbuzz PRIVATE
-    HB_NO_AAT
+    HAVE_FREETYPE            # 编译 hb-ft.cc
+    HB_NO_AAT                # AAT（Apple）整形
     HB_NO_GRAPHITE2
-    HB_NO_GLIB
-    HB_NO_GOBJECT
-    HB_NO_ICU
-    HB_NO_FREETYPE
-    HB_NO_SUBSET              # 不做字体子集化
-    HB_NO_DRAW                # 轮廓绘制由 FreeType 负责
-    HB_EXPERIMENTAL_API=0
-)
+    HB_NO_UNISCRIBE
+    HB_NO_DIRECTWRITE
+    HB_NO_GDI
+    HB_NO_CORETEXT
+    HB_NO_GETENV             # 不受环境变量影响
+    HB_NO_ATEXIT)            # 不注册 atexit 钩子
 ```
 
-- 保留 OpenType shaper 与常用复杂脚本 shaper（Arabic、Indic、Khmer、Myanmar、Thai、Hangul、Hebrew 等）。
-- 保留可变字体与 OT 特性。
+- `HAVE_FREETYPE` 必须显式定义：`hb-ft.cc` 完全由该宏控制，缺失时 `hb_ft_font_create_referenced` 等符号不存在，整形会静默退回内置 font funcs，度量和 kerning 与 FreeType 不一致。`jewel_text` 暴露 `hasHarfBuzzFreeTypeSupport()` 并对其断言。
+- 因为 `hb-ft.h` 无条件 `#include <ft2build.h>`，HarfBuzz 的 include 目录必须带上 `third_party/freetype/include`（仍为 PRIVATE）。
+- `hb-config.hh`、`hb-version.h` 随快照签入，构建不依赖 Python/meson；`cmake/HarfBuzz.cmake` 在配置期检查 `hb-version.h` 存在。
+- 保留 OpenType shaper 与全部复杂脚本 shaper（Arabic、Indic、Khmer、Myanmar、Thai、Hangul、Hebrew 等），保留可变字体与 OT 特性。
 - 不定义 `HB_NO_MT`：HarfBuzz 对象本身线程安全（独立 buffer/font）。
-- 若最终体积仍偏大，可按脚本进一步裁剪（需回归测试）。
+- subset、draw、GLib/GOBject/ICU 上游即为可选，此处从不配置。若体积仍需压缩，可加 `HB_NO_SUBSET`/`HB_NO_DRAW`，需回归整形结果。
+- 未引入的 shaper 用 `hb_shape_list_shapers()` 断言（只应出现 `ot`）。
 
 ### 4.4 编译与裁剪
 
-```cmake
-# 函数级裁剪
-target_compile_options(jewel_freetype PRIVATE
-    $<$<CXX_COMPILER_ID:MSVC>:/Gy /Gw>
-    $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffunction-sections -fdata-sections>
-)
-set_target_properties(jewel_freetype PROPERTIES
-    INTERPROCEDURAL_OPTIMIZATION_RELEASE ON
-    C_VISIBILITY_PRESET hidden
-    POSITION_INDEPENDENT_CODE ON
-)
-```
-
-链接（作用于最终可执行文件/共享库；静态库本身不执行链接）：
+现状（M2-S2.1）：两个库都以默认的静态库目标构建，选项由 `jewel_mark_third_party()` 统一处理：
 
 ```cmake
-target_link_options(jewel_samples PRIVATE
-    $<$<CXX_COMPILER_ID:MSVC>:/OPT:REF /OPT:ICF /LTCG>
-    $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wl,--gc-sections -flto>
-)
+# cmake/ThirdParty.cmake
+function(jewel_mark_third_party target)
+    target_compile_options(${target} PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/W0>)
+    set_target_properties(${target} PROPERTIES
+        CXX_CLANG_TIDY ""
+        INTERPROCEDURAL_OPTIMIZATION OFF)
+endfunction()
 ```
 
-说明：`/OPT:REF`、`--gc-sections` 必须出现在最终链接步骤；`jewel` 的 CMake config 提供可选的 `JewelUI::link_options` 接口目标，应用可自行决定是否启用 LTO。
+- 第三方代码**不接入** `jewel_warnings` / `jewel_language`：`/W4 /WX` 只作用于框架、测试与示例，vendored 源码以 `/W0` 编译（并额外加 `_CRT_SECURE_NO_WARNINGS`，因为 FT/HB 用 `fopen` 等 CRT 函数）。
+- 第三方目标**不参与 LTO**：FT/HB 都是 C 代码、没有跨目标内联收益，而 `/OPT:REF` 已按 COMDAT 丢弃未引用的成员；`JEWEL_USE_LTO=ON` 只让框架/示例/测试目标带上 `/GL`，链接期仍是同一个 `/LTCG` + `/OPT:REF /OPT:ICF`。混用 `/GL` 与非 `/GL` 目标为 MSVC 支持的组合，Release 预设（`JEWEL_USE_LTO=ON`）已验证可构建、可测试。
+- 最终链接选项由 `jewel_link_options` 提供：`/guard:cf`、`$<NOT:$<CONFIG:Debug>>:/OPT:REF /OPT:ICF>`；非 MSVC 用 `-Wl,--gc-sections`。
 
-验证裁剪：
+验证裁剪（可重复执行）：
 
-- `dumpbin /symbols jewel.lib | findstr FT_`（MSVC）或 `llvm-nm -C`（Clang）：确认未引用模块（如 Type1）符号不存在。
-- 生成 map 文件，统计 FreeType/HarfBuzz 贡献的字节数。
-- 预算：最终静态库（Release x64）≤ 12 MB；示例可执行 ≤ 8 MB（含 SPIR-V 与默认资源，不含字体）。
+```powershell
+dumpbin /symbols jewel_freetype.lib | Select-String 'ft_sdf|tt_driver|type1|pcf|bdf|winfnt|raster1'
+dumpbin /symbols jewel_harfbuzz.lib | Select-String 'uniscribe|directwrite|graphite2|_hb_aat|coretext'
+```
+
+- 期望：`jewel_freetype.lib` 出现 `tt_driver_class`/`cff_driver_class`/`sfnt_module_class`/`autofit_module_class`/`psnames`/`psaux`/`pshinter`/`smooth`/`sdf`/`bsdf` 符号，且不含 `type1`/`pcf`/`bdf`/`winfnt`/`t42`/`pfr`/`cid`/`raster1`。
+- 期望：`jewel_harfbuzz.lib` 含 `hb_shape`、`_hb_ot_layout` 与 `hb_ft_font_create_referenced`（`HAVE_FREETYPE` 生效），且不含 `uniscribe`/`directwrite`/`graphite2`/`_hb_aat`/`coretext`。
+- 运行期等价断言在 `tests/unit/text/library_tests.cpp`（ctest 组 `text.thirdparty`）：`FT_Get_Module` 逐个检查已编译/已裁剪模块，`hb_shape_list_shapers()` 只返回 `ot`，`hasHarfBuzzFreeTypeSupport()` 断言 hb-ft 链接存在。符号扫描是"构建期裁剪"的人工复验，`ctest` 是 CI 复验。
+- 预算（未变）：最终静态库（Release x64）≤ 12 MB；示例可执行 ≤ 8 MB（含 SPIR-V 与默认资源，不含字体）。当前尚未冻结体积基线，M2 末随字体栈完整化后补测量。
 - 设计语言包按编译期选择链接；未选中的包（如未启用的 fluent2）不出现在二进制。
 
 ---
@@ -237,6 +258,11 @@ jewel_platform_win32    # Win32 实现
 jewel                   # 聚合静态库（对外，链接一个设计语言包）
 jewel_tests             # 单元/Golden/Perf（不发布）
 jewel_samples           # 示例（不发布）
+
+# third_party（INTERFACE / STATIC，不导出 include）
+jewel_vulkan_headers    # INTERFACE，仅 Vulkan 头
+jewel_freetype          # STATIC，裁剪后的 FreeType
+jewel_harfbuzz          # STATIC，裁剪后的 HarfBuzz
 ```
 
 依赖方向（严格单向）：
@@ -299,7 +325,7 @@ Clang/ClangCL：
 | --- | --- |
 | core | Property 并发、Computed 依赖、Dispatcher 顺序、Task 取消 |
 | graphics | SDF 数值、布尔运算、路径解析、SVG 解析、命中测试 |
-| text | 整形、断行、光标、回退、双向 |
+| text | 整形、断行、光标、回退、双向；第三方裁剪断言（模块/shaper/hb-ft 桥） |
 | ui | 布局、协调、动画时间线、状态机 |
 | style | token 覆盖、对比度、模板快照、硬编码扫描、主题切换 |
 | customization | ControlTemplate 优先级/部件/状态保留、Behavior 生命周期/顺序、自定义控件 |
@@ -425,7 +451,9 @@ target_link_libraries(app PRIVATE JewelUI::jewel)
 - [ ] 公开头文件在仅 `-I include` 下可独立编译，无第三方依赖。
 - [ ] `header_hygiene` 与符号扫描 CI 通过。
 - [ ] Release 静态库 ≤ 12 MB；示例可执行 ≤ 8 MB。
-- [ ] 未使用的 FreeType 模块符号不出现在最终二进制（map 文件验证）。
+- [ ] 未使用的 FreeType 模块符号不出现在最终二进制（`dumpbin /symbols` 或 map 文件验证）。
+- [ ] `VERSION.jewel` 的树哈希与工作区一致（CI 脚本校验）。
+- [ ] HarfBuzz 保留 `hb-ft` 桥（`HAVE_FREETYPE`），未编入 shaper 只有 `ot`。
 - [ ] 单元/Golden/模糊/性能四类测试全部纳入 CI。
 - [ ] 干净构建（8 核）≤ 60s，增量构建 ≤ 15s。
 - [ ] 共享库模式在支持的编译器矩阵上 ABI 检查通过。

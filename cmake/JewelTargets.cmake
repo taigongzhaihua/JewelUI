@@ -26,7 +26,7 @@ add_library(jewel_graphics STATIC
     "${PROJECT_SOURCE_DIR}/src/graphics/shape.cpp"
     "${PROJECT_SOURCE_DIR}/src/graphics/stroke.cpp"
     "${PROJECT_SOURCE_DIR}/src/graphics/transform.cpp")
-add_library(jewel_text STATIC "${PROJECT_SOURCE_DIR}/src/text/module.cpp")
+add_library(jewel_text STATIC "${PROJECT_SOURCE_DIR}/src/text/library.cpp")
 add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/application.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/command_line.cpp"
@@ -93,6 +93,13 @@ jewel_add_render_shaders(jewel_render_vulkan "${CMAKE_CURRENT_BINARY_DIR}/shader
 # Graphics decodes through the platform's imaging API (WIC on Windows), so it
 # depends on the internal codec interface, not on any OS headers.
 target_link_libraries(jewel_graphics PRIVATE jewel_core jewel_platform_api)
+
+# Text owns the vendored FreeType/HarfBuzz stack; their headers stay inside this
+# translation unit and never reach a public header.
+target_link_libraries(jewel_text PRIVATE jewel_core jewel_freetype jewel_harfbuzz)
+target_include_directories(jewel_text PRIVATE
+    "${JEWEL_FREETYPE_DIR}/include"
+    "${JEWEL_HARFBUZZ_DIR}/src")
 
 # The scene builder flattens Shapes and Brushes into instances, so the render API
 # needs the graphics primitives.

@@ -30,6 +30,7 @@ endforeach()
 
 add_subdirectory(graphics)
 add_subdirectory(ui)
+add_subdirectory(text)
 
 if(JEWEL_PLATFORM STREQUAL "win32")
     add_subdirectory(platform)

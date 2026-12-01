@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.25)
 project(JewelUI
     VERSION 0.1.0
     DESCRIPTION "Declarative, GPU-driven C++20 desktop UI framework"
-    LANGUAGES CXX)
+    LANGUAGES C CXX)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(JEWEL_TOP_LEVEL ON)

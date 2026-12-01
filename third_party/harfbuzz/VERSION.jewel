@@ -1,0 +1,30 @@
+name: HarfBuzz
+version: 8.5.0
+license: MIT
+source: https://github.com/harfbuzz/harfbuzz
+tag: 8.5.0
+updated: 2026-12-01
+
+archive:
+  # The GitHub release tarball ships the generated hb-version.h; this archive is
+  # the source tag, which carries the same pre-generated header in src/.
+  url: https://github.com/harfbuzz/harfbuzz/archive/refs/tags/8.5.0.tar.gz
+
+layout:
+  - COPYING
+  - src/**                          (upstream sources and headers, including the
+                                     checked-in hb-config.hh and hb-version.h)
+
+tree:
+  files: 458                 # VERSION.jewel itself is excluded
+  # sha256 over the sorted "<relative path>/<LF><sha256 of file>" records joined
+  # with LF and no trailing newline (UTF-8, forward slashes, ordinal sort).
+  sha256: 5f147637cd5bb4d777b6f557113a0ec8bc3dae1350f7127ef2169625befb291e
+
+notes: |
+  Built from the unity translation unit src/harfbuzz.cc. Trimming is expressed
+  as HB_NO_* defines in cmake/HarfBuzz.cmake (no AAT, Graphite, Uniscribe,
+  DirectWrite, GDI or CoreText shaper; no environment or atexit hooks) rather
+  than by pruning files. Subsetting lives in sources the unity build does not
+  include, so it is absent from the library.
+  hb-ft (the FreeType integration) is kept: shaping runs on an FT_Face.
