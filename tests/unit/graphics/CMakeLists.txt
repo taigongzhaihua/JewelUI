@@ -6,6 +6,7 @@ add_executable(jewel_graphics_tests
     image_brush_tests.cpp
     sdf_tests.cpp
     shape_tests.cpp
+    stroke_tests.cpp
     transform_tests.cpp)
 
 target_include_directories(jewel_graphics_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
@@ -21,6 +22,6 @@ target_link_libraries(jewel_graphics_tests PRIVATE
 
 jewel_apply_ipo(jewel_graphics_tests)
 
-foreach(group bitmap brush color geometry imagebrush sdf shape transform)
+foreach(group bitmap brush color geometry imagebrush sdf shape stroke transform)
     add_test(NAME "graphics.${group}" COMMAND jewel_graphics_tests "[${group}]")
 endforeach()

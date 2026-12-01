@@ -170,22 +170,30 @@ struct SceneSnapshot {
 
 ### 4.1 实例数据（Shape）
 
-S1.4 落地的布局（`src/render/api/instance.hpp` 与 `shaders/ui.hlsl` 的 `Instance` 逐字段对应，`static_assert` 锁定 320 字节与每 16 字节偏移）：
+S1.4 落地、S1.5 扩展后的布局（`src/render/api/instance.hpp` 与 `shaders/ui.hlsl` 的 `Instance` 逐字段对应，`static_assert` 锁定 480 字节与每 16 字节偏移）：
 
 ```text
-struct InstanceData {           // 320 字节，16 字节对齐
+struct InstanceData {           // 480 字节，16 字节对齐
     float localBounds[4];       // x, y, w, h（局部空间，未变换）
     float radii[4];             // 圆角：左上、右上、右下、左下
     float smoothing[4];         // 逐角平滑，顺序同上
     float transform[4];         // 2x2 线性部分，列主序 m11 m12 m21 m22
     float translation[4];       // dx, dy, opacity, 保留
-    float edges[8][4];          // 凸多边形半平面（nx, ny, offset, 保留）
+    float edges[8][4];          // 凸多边形半平面：nx, ny, offset, 切线原点
     float stopColors[4][4];     // 渐变停止色，线性直通 alpha
     float stopOffsets[4];       // 停止位置，升序
     float axis[4];              // 线性：start.xy/end.xy；径向：center.xy/radius.xy
     float extra[4];             // 径向焦点.xy、spread、有效停止数
+    float stroke[4];            // 描边宽度、dash 段数、dash 相位、标志位
+    float dashPattern[4];       // on/off 段长
+    float borderWidths[4];      // 上、右、下、左
+    float borderColors[4][4];   // 上、右、下、左
+    float edgeStarts[8];        // 每条多边形边起点的累计弧长
+    float metrics[4];           // x：轮廓周长
 };
 ```
+
+标志位：bit 0 表示描边宽度不随形状缩放，bit 1..4 分别是上/右/下/左四条边框的非缩放标志。
 
 - 后续里程碑增补 `lutOffset`、`textureIndex`、`clipState`、`edgeBrush` 等字段时按 16 字节对齐追加，`static_assert` 同步更新。
 - 实例写入**每帧环形缓冲**（host-visible + 持久映射，`VK_BUFFER_USAGE_STORAGE_BUFFER_BIT`），三帧在飞各持一个槽位，避免每帧分配。
@@ -244,8 +252,9 @@ struct GlyphInstance {
 | --- | --- | --- |
 | `SDF_KIND` | Box / Ellipse / ConvexPolygon | S1.4 已用（0/1/2） |
 | `MATERIAL_KIND` | Solid / Linear / Radial | S1.4 已用（0/1/2） |
+| `PAINT_KIND` | Fill / Stroke / Border | S1.5 已用（0/1/2）：描边带宽 `|sd| - w/2`；边框 = 外轮廓减内轮廓，逐边选色 |
 | `CLIP_MODE` | None / Scissor / Sdf8 / Mask / Stencil | 未声明：矩形裁剪走动态 scissor，不需着色器变体；SDF 裁剪随裁剪栈（M2）引入 |
-| `EDGE_MODE` | None / FourEdge | 未声明：四边独立描边属 S1.5 |
+| `EDGE_MODE` | None / FourEdge | 由 `PAINT_KIND=Border` 覆盖，不再单独存在：四边独立边框就是"外轮廓 - 逐边内缩的内轮廓" |
 | `TEXT_MODE` | Grayscale / Sdf / Color | 未声明：文本属 M2 |
 
 - 变体数量控制在 ~64；未命中变体在后台异步编译，先用占位管线。
@@ -260,19 +269,20 @@ struct GlyphInstance {
 - 无 bindless 时：每批绑定一个有界描述符集（16–32 纹理），超出切批；功能一致，性能下降。
 - S1.4 现状：每帧一个描述符集，仅绑定实例存储缓冲（binding 0）；纹理/LUT 绑定随图集与渐变 LUT 落地。
 
-### 5.5 当前实现范围（M1-S1.4）
+### 5.5 当前实现范围（M1-S1.4 / S1.5）
 
-S1.4 打通 `Shape` + `Brush` → GPU 绘制，CPU 侧 `buildScene()` 与 GPU 侧批次记录分离。
+S1.4 打通 `Shape` + `Brush` → GPU 绘制，CPU 侧 `buildScene()` 与 GPU 侧批次记录分离；S1.5 增加描边档位。
 
 | 能力 | 已实现 | 待补齐 |
 | --- | --- | --- |
-| 场景 | `SceneSnapshot{clearColor, epoch, viewport, dpiScale, items}`，`ShapeItem{shape, brush, transform, opacity, clip}`；画家顺序即绘制顺序 | 图层、遮罩、脏区、动画通道 |
-| 扁平化 | `src/render/scene_builder.cpp`：`describeShape` 折叠变换节点 → 视口剔除 → 画刷/形状分类 → 实例化，输出 `Instances + DrawBatches + SceneStats` | 路径/遮罩回退、几何缓存 |
+| 场景 | `SceneSnapshot{clearColor, epoch, viewport, dpiScale, items}`；`ShapeItem{shape, brush, transform, opacity, clip, paint, stroke, border}`；一个 item 就是一次绘制，填充 + 描边发布为两个 item；画家顺序即绘制顺序 | 图层、遮罩、脏区、动画通道 |
+| 扁平化 | `src/render/scene_builder.cpp`：`describeShape` 折叠变换节点 → 视口剔除（描边时按半宽外扩）→ 画刷/形状/绘制模式分类 → 实例化，输出 `Instances + DrawBatches + SceneStats`；同时算出轮廓周长、多边形边长累计与切线原点供 dash 使用 | 路径/遮罩回退、几何缓存 |
 | 形状 | Box（含圆角/平滑）、Ellipse、凸多边形（≤8 边）；布尔树与凹多边形计入 `dropped` | 布尔/凹多边形烘焙为路径 SDF 纹理 |
 | 画刷 | Solid、Linear、Radial（含焦点双圆心与 spread）；>4 停止重采样为 4 个；画刷自带变换未支持时降级为纯色 | Sweep、Image、Blur、Acrylic、渐变 LUT、画刷变换求逆 |
-| 合批 | 相邻同键项合并为一个实例化 draw（`BatchKey{MdfKind, MaterialKind, scissor}`）；只有 scissor 变化才切批 | 图层/图集/裁剪栈维度的合批 |
+| 绘制模式 | Fill、Stroke（闭合轮廓上等宽带宽，可虚线）、Border（四边独立宽度 + 每边一色，内外轮廓相减，角部无缝隙） | 端点/连接几何、每边渐变、每边虚线、椭圆/多边形边框 |
+| 合批 | 相邻同键项合并为一个实例化 draw（`BatchKey{ShapePaint, SdfKind, MaterialKind, scissor}`）；只有 scissor 变化才切批 | 图层/图集/裁剪栈维度的合批 |
 | 裁剪 | `ShapeItem::clip` → 像素对齐的 scissor；覆盖全目标的裁剪不切批；完全在目标外的项剔除 | 圆角/形状裁剪、最多 8 层裁剪栈、遮罩 |
-| 管线 | 一个共享 pipeline layout + 每变体缓存的图形管线；三角带 4 顶点/实例、动态 viewport/scissor、直通 alpha 混合、无顶点输入 | 管线缓存序列化、异步编译、MSAA 路径 |
+| 管线 | 一个共享 pipeline layout + 每变体缓存的图形管线（三个特化常量同样传给顶点阶段，描边需要它外扩四边形）；三角带 4 顶点/实例、动态 viewport/scissor、直通 alpha 混合 | 管线缓存序列化、异步编译、MSAA 路径 |
 | 离屏 | `createOffscreenTarget()`/`encodeOffscreen()`/`readPixels()`（`R8G8B8A8_SRGB` + 回读缓冲），供 golden 测试使用 | 分辨率缩放、HDR、离屏层合成 |
 | 诊断 | `SceneStats{submitted, drawn, dropped, clipped}`；`validationErrorCount()` 供测试断言 | `FrameStats`、GPU 时间戳、批次直方图 |
 
@@ -292,8 +302,11 @@ float coverage = saturate(0.5 - d / width);
 ```
 
 - 距离在**局部空间**求值，导数取同一局部空间的屏幕导数，因此旋转与非均匀缩放都自动得到正确的一像素过渡带；`fwidth(d)` 与 `length(float2(ddx(d), ddy(d)))` 在此等价，后者省去一次 `abs`。
-- 四边形在顶点着色器按 `局部包围盒 + 2 设备像素` 外扩，保证过渡带不会被几何裁掉；外扩量按线性部分的最小列长换算到局部空间（保守）。
-- 极细描边：`width = max(width, aa)`，并按比例降低 alpha（S1.5）。
+- 描边（`PAINT_KIND=Stroke`）在同一带宽公式上换成 `d = |sd| - w/2`；`StrokeScaling::NonScaling` 时半宽乘 `dpiScale * 一像素距离`，把 DIP 宽度换算成局部宽度，因此屏幕宽度不随形状缩放。
+- 四边边框（`PAINT_KIND=Border`）先算外层 SDF，再用"逐边内缩的矩形 + 逐角收缩的半径"算内层 SDF，取 `max(sdOuter, -sdInner)`，按最近边（`qx > qy`）选边色。
+- 虚线用轮廓弧长 `s` 做 mask：像素对应的弧长步长取 `length(float2(ddx(s), ddy(s)))`，段两端各有一像素的软过渡；`offset` 只改实例数据。
+- 四边形在顶点着色器按 `局部包围盒 + 2 设备像素（+ 描边半宽）` 外扩，保证过渡带不会被几何裁掉；外扩量按线性部分的最小列长换算到局部空间（保守）。
+- 极细描边：`width = max(width, aa)`，并按比例降低 alpha（S1.5 未实现）。
 
 ### 6.2 路径 SDF 纹理
 

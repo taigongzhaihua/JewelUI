@@ -27,6 +27,18 @@ enum class MaterialKind : std::uint32_t {
 inline constexpr std::uint32_t kMaxPolygonEdges = 8;
 /// Gradient stops an instance carries. Longer gradients are resampled.
 inline constexpr std::uint32_t kMaxGradientStops = 4;
+/// Dash pattern runs an instance carries. Longer patterns render solid.
+inline constexpr std::uint32_t kMaxDashRuns = 4;
+
+/// How the item paints the outline. Also a specialization constant, so a stroke
+/// never mixes with a fill inside one draw.
+enum class ShapePaint : std::uint32_t {
+    Fill = 0,
+    /// A band of constant width centred on the outline.
+    Stroke = 1,
+    /// Four independently configured edges sharing one continuous band.
+    Border = 2,
+};
 
 /// One GPU instance of the SDF quad, laid out exactly like `Instance` in
 /// shaders/ui.hlsl. Every member starts on a 16-byte boundary so the HLSL
@@ -47,8 +59,8 @@ struct alignas(16) InstanceData {
     /// dx, dy, opacity, unused.
     float translation[4];
 
-    /// Convex half planes: nx, ny, offset, unused. Unused slots hold a large
-    /// positive offset so they never win the maximum.
+    /// Convex half planes: nx, ny, offset, tangent origin. Unused slots hold a
+    /// zero normal and a large positive offset so they never win the maximum.
     float edges[kMaxPolygonEdges][4];
 
     /// Gradient stop colours in linear straight-alpha space.
@@ -61,10 +73,24 @@ struct alignas(16) InstanceData {
     float axis[4];
     /// Radial focal point.xy, gradient spread, active stop count.
     float extra[4];
+
+    /// Stroke width in local DIP, active dash run count, dash phase, flags
+    /// (bit 0: the stroke width is non-scaling).
+    float stroke[4];
+    /// Dash runs as on/off lengths; zero padded past the active count.
+    float dashPattern[kMaxDashRuns];
+    /// Border widths: top, right, bottom, left in local DIP.
+    float borderWidths[4];
+    /// Border edge colours: top, right, bottom, left.
+    float borderColors[4][4];
+    /// Cumulative arc length at the start of each polygon edge.
+    float edgeStarts[kMaxPolygonEdges];
+    /// Outline perimeter, then three spare slots.
+    float metrics[4];
 };
 
 static_assert(std::is_trivially_copyable_v<InstanceData>);
-static_assert(sizeof(InstanceData) == 320, "InstanceData must match shaders/ui.hlsl");
+static_assert(sizeof(InstanceData) == 480, "InstanceData must match shaders/ui.hlsl");
 static_assert(offsetof(InstanceData, localBounds) == 0);
 static_assert(offsetof(InstanceData, radii) == 16);
 static_assert(offsetof(InstanceData, smoothing) == 32);
@@ -75,5 +101,11 @@ static_assert(offsetof(InstanceData, stopColors) == 208);
 static_assert(offsetof(InstanceData, stopOffsets) == 272);
 static_assert(offsetof(InstanceData, axis) == 288);
 static_assert(offsetof(InstanceData, extra) == 304);
+static_assert(offsetof(InstanceData, stroke) == 320);
+static_assert(offsetof(InstanceData, dashPattern) == 336);
+static_assert(offsetof(InstanceData, borderWidths) == 352);
+static_assert(offsetof(InstanceData, borderColors) == 368);
+static_assert(offsetof(InstanceData, edgeStarts) == 432);
+static_assert(offsetof(InstanceData, metrics) == 464);
 
 } // namespace jewel::render

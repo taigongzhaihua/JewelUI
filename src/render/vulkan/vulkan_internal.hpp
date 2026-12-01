@@ -165,7 +165,8 @@ void endColorTarget(const VulkanApi& api, VkCommandBuffer commandBuffer, VkImage
 struct ScenePushConstants {
     float dipToNdc[2] = {0.0f, 0.0f};
     float paddingDip = 0.0f;
-    float unused = 0.0f;
+    /// Device pixels per DIP, for strokes that must not scale with the shape.
+    float dpiScale = 1.0f;
 };
 
 /// Host visible, persistently mapped instance storage. One per frame in flight so
@@ -183,6 +184,7 @@ struct ScenePipelineKey {
     VkFormat format = VK_FORMAT_UNDEFINED;
     SdfKind sdfKind = SdfKind::Box;
     MaterialKind materialKind = MaterialKind::Solid;
+    ShapePaint paint = ShapePaint::Fill;
 
     auto operator<=>(const ScenePipelineKey&) const = default;
 };
@@ -291,8 +293,8 @@ public:
 
     // --- Scene resources (pipeline.cpp, descriptor_set.cpp, instance_buffer.cpp)
     Result<VkPipelineLayout> scenePipelineLayout();
-    Result<VkPipeline> scenePipeline(VkFormat format, SdfKind sdfKind,
-                                     MaterialKind materialKind);
+    Result<VkPipeline> scenePipeline(VkFormat format, SdfKind sdfKind, MaterialKind materialKind,
+                                     ShapePaint paint);
     void destroyScenePipelines();
 
     Result<void> ensureSceneDescriptorSet();

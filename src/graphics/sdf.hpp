@@ -28,4 +28,8 @@ float sdPolygon(Point point, std::span<const Point> points, FillRule rule) noexc
 /// factor that keeps a transformed distance from overestimating.
 float minScaleFactor(const Transform2D& transform) noexcept;
 
+/// Largest singular value: how far a local length can stretch in scene space.
+/// Used to pad culling bounds around wide strokes.
+float maxScaleFactor(const Transform2D& transform) noexcept;
+
 } // namespace jewel::detail

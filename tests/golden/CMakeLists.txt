@@ -1,6 +1,10 @@
-add_executable(jewel_golden_tests sdf/basic_shapes.cpp)
+add_executable(jewel_golden_tests
+    sdf/basic_shapes.cpp
+    sdf/stroke_basic.cpp)
 
-target_include_directories(jewel_golden_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_include_directories(jewel_golden_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}")
 
 target_link_libraries(jewel_golden_tests PRIVATE
     jewel_render_vulkan
@@ -15,6 +19,6 @@ target_link_libraries(jewel_golden_tests PRIVATE
 
 jewel_apply_ipo(jewel_golden_tests)
 
-foreach(group sdf device)
+foreach(group sdf stroke device)
     add_test(NAME "golden.${group}" COMMAND jewel_golden_tests "[golden][${group}]")
 endforeach()

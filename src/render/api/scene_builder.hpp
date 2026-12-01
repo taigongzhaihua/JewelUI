@@ -12,6 +12,7 @@ namespace jewel::render {
 struct BatchKey {
     SdfKind sdfKind = SdfKind::Box;
     MaterialKind materialKind = MaterialKind::Solid;
+    ShapePaint paint = ShapePaint::Fill;
     /// Scissor rectangle in device pixels; only meaningful when `clipped`.
     bool clipped = false;
     std::int32_t left = 0;

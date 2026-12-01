@@ -1,12 +1,15 @@
 #include <render/api/scene_builder.hpp>
 
+#include "graphics/sdf.hpp"
 #include "graphics/shape_desc.hpp"
+#include "graphics/stroke_metrics.hpp"
 
 #include <jewel/graphics/gradient_brush.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <vector>
 
 namespace jewel::render {
@@ -19,6 +22,13 @@ constexpr float kAaPaddingPixels = 2.0f;
 
 /// Keeps unused polygon half planes out of the maximum in the fragment shader.
 constexpr float kUnusedEdgeOffset = 1e20f;
+
+/// Instance flag bits shared with shaders/ui.hlsl.
+constexpr std::uint32_t kFlagStrokeNonScaling = 1u << 0;
+constexpr std::uint32_t kFlagBorderNonScalingTop = 1u << 1;
+constexpr std::uint32_t kFlagBorderNonScalingRight = 1u << 2;
+constexpr std::uint32_t kFlagBorderNonScalingBottom = 1u << 3;
+constexpr std::uint32_t kFlagBorderNonScalingLeft = 1u << 4;
 
 bool intersects(const Rect& a, const Rect& b) noexcept {
     return a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom();
@@ -77,56 +87,7 @@ std::uint32_t fillStops(const std::vector<jewel::GradientStop>& stops, InstanceD
     return kMaxGradientStops;
 }
 
-void clearEdges(float (&edges)[kMaxPolygonEdges][4]) {
-    for (std::uint32_t index = 0; index < kMaxPolygonEdges; ++index) {
-        edges[index][0] = 0.0f;
-        edges[index][1] = 0.0f;
-        edges[index][2] = kUnusedEdgeOffset;
-        edges[index][3] = 0.0f;
-    }
-}
-
-/// Outward half planes of a convex polygon, winding agnostic.
-void fillEdges(const std::vector<jewel::Point>& points, float (&edges)[kMaxPolygonEdges][4]) {
-    clearEdges(edges);
-    if (points.size() < 3) {
-        return;
-    }
-
-    jewel::Point centroid{};
-    for (const jewel::Point& point : points) {
-        centroid.x += point.x;
-        centroid.y += point.y;
-    }
-    centroid.x /= static_cast<float>(points.size());
-    centroid.y /= static_cast<float>(points.size());
-
-    const std::size_t count = std::min<std::size_t>(points.size(), kMaxPolygonEdges);
-    for (std::size_t index = 0; index < count; ++index) {
-        const jewel::Point& from = points[index];
-        const jewel::Point& to = points[(index + 1) % points.size()];
-        const float dx = to.x - from.x;
-        const float dy = to.y - from.y;
-        const float length = std::sqrt(dx * dx + dy * dy);
-        if (length <= 1e-6f) {
-            continue;
-        }
-        // Perpendicular, then flipped so the centroid (always inside a convex
-        // polygon) is behind the plane.
-        float nx = -dy / length;
-        float ny = dx / length;
-        if (nx * (centroid.x - from.x) + ny * (centroid.y - from.y) > 0.0f) {
-            nx = -nx;
-            ny = -ny;
-        }
-        edges[index][0] = nx;
-        edges[index][1] = ny;
-        edges[index][2] = nx * from.x + ny * from.y;
-        edges[index][3] = 0.0f;
-    }
-}
-
-/// First stop of a gradient, used when the brush has to degrade to a solid.
+/// First stop of a gradient, used when a brush has to degrade to a solid.
 jewel::Color firstStopColor(const jewel::Brush& brush) {
     if (const jewel::LinearGradientBrush* linear = brush.asLinearGradient();
         linear != nullptr && !linear->stops.empty()) {
@@ -137,6 +98,153 @@ jewel::Color firstStopColor(const jewel::Brush& brush) {
         return radial->stops.front().color;
     }
     return jewel::Color{};
+}
+
+/// One flat colour for paint that has to collapse: solids keep theirs, gradients
+/// degrade to their first stop, backgrounds cannot be represented at all.
+std::optional<jewel::Color> flatColorOf(const jewel::Brush& brush) {
+    if (const jewel::SolidBrush* solid = brush.asSolid(); solid != nullptr) {
+        return solid->color;
+    }
+    if (brush.type() == jewel::BrushType::Linear || brush.type() == jewel::BrushType::Radial) {
+        return firstStopColor(brush);
+    }
+    return std::nullopt;
+}
+
+void writeColor(float (&target)[4], const jewel::Color& color) {
+    target[0] = color.r;
+    target[1] = color.g;
+    target[2] = color.b;
+    target[3] = color.a;
+}
+
+void clearEdges(InstanceData& instance) {
+    for (std::uint32_t index = 0; index < kMaxPolygonEdges; ++index) {
+        instance.edges[index][0] = 0.0f;
+        instance.edges[index][1] = 0.0f;
+        instance.edges[index][2] = kUnusedEdgeOffset;
+        instance.edges[index][3] = 0.0f;
+        instance.edgeStarts[index] = 0.0f;
+    }
+    instance.metrics[0] = 0.0f;
+}
+
+/// Half planes, tangent origins and cumulative arc lengths of a convex polygon.
+///
+/// The points are rewound clockwise (y grows downwards) so the fragment shader can
+/// walk the outline in a single direction and dashes stay continuous.
+void fillPolygon(const std::vector<jewel::Point>& points, InstanceData& instance) {
+    clearEdges(instance);
+    if (points.size() < 3) {
+        return;
+    }
+
+    std::vector<jewel::Point> ordered(points.begin(),
+                                      points.begin() + static_cast<std::ptrdiff_t>(
+                                                           std::min<std::size_t>(points.size(),
+                                                                                kMaxPolygonEdges)));
+    float twiceArea = 0.0f;
+    for (std::size_t index = 0; index < ordered.size(); ++index) {
+        const jewel::Point& from = ordered[index];
+        const jewel::Point& to = ordered[(index + 1) % ordered.size()];
+        twiceArea += from.x * to.y - to.x * from.y;
+    }
+    if (twiceArea < 0.0f) {
+        std::reverse(ordered.begin(), ordered.end());
+    }
+
+    jewel::Point centroid{};
+    for (const jewel::Point& point : ordered) {
+        centroid.x += point.x;
+        centroid.y += point.y;
+    }
+    centroid.x /= static_cast<float>(ordered.size());
+    centroid.y /= static_cast<float>(ordered.size());
+
+    float start = 0.0f;
+    for (std::size_t index = 0; index < ordered.size(); ++index) {
+        const jewel::Point& from = ordered[index];
+        const jewel::Point& to = ordered[(index + 1) % ordered.size()];
+        const float dx = to.x - from.x;
+        const float dy = to.y - from.y;
+        const float length = std::sqrt(dx * dx + dy * dy);
+        instance.edgeStarts[index] = start;
+        if (length <= 1e-6f) {
+            continue;
+        }
+        // Clockwise winding puts the outward normal at (dy, -dx); the centroid test
+        // only guards against a polygon whose area cancelled out.
+        float nx = dy / length;
+        float ny = -dx / length;
+        if (nx * (centroid.x - from.x) + ny * (centroid.y - from.y) > 0.0f) {
+            nx = -nx;
+            ny = -ny;
+        }
+        const float tx = -ny;
+        const float ty = nx;
+        instance.edges[index][0] = nx;
+        instance.edges[index][1] = ny;
+        instance.edges[index][2] = nx * from.x + ny * from.y;
+        // Origin of the arc-length parameter along this edge's tangent.
+        instance.edges[index][3] = tx * from.x + ty * from.y;
+        start += length;
+    }
+    instance.metrics[0] = start;
+}
+
+/// Outline length of the primitive, in local DIP.
+float outlineLength(jewel::detail::RenderableShapeKind kind,
+                    const jewel::detail::ShapeDescription& description) {
+    switch (kind) {
+    case jewel::detail::RenderableShapeKind::Box:
+        return jewel::detail::roundedBoxPerimeter(
+            {description.localBounds.width, description.localBounds.height},
+            description.radii.topLeft);
+    case jewel::detail::RenderableShapeKind::Ellipse:
+        return jewel::detail::ellipsePerimeter({description.localBounds.width * 0.5f,
+                                                description.localBounds.height * 0.5f});
+    case jewel::detail::RenderableShapeKind::ConvexPolygon:
+        return jewel::detail::polygonPerimeter(description.points);
+    default:
+        return 0.0f;
+    }
+}
+
+/// Dashes need a well defined arc length along the outline. A box qualifies while
+/// its corners share one radius and no smoothing bends them.
+bool dashesSupported(jewel::detail::RenderableShapeKind kind,
+                     const jewel::detail::ShapeDescription& description) {
+    if (kind != jewel::detail::RenderableShapeKind::Box) {
+        return true;
+    }
+    const jewel::CornerRadii& radii = description.radii;
+    const bool equalRadii = radii.topLeft == radii.topRight &&
+                            radii.topRight == radii.bottomRight &&
+                            radii.bottomRight == radii.bottomLeft;
+    const jewel::CornerSmoothing& smoothing = description.smoothing;
+    const bool plainCorners = smoothing.topLeft == 0.0f && smoothing.topRight == 0.0f &&
+                              smoothing.bottomRight == 0.0f && smoothing.bottomLeft == 0.0f;
+    return equalRadii && plainCorners;
+}
+
+/// Packs a dash pattern into the instance and returns the active run count. Zero
+/// means "draw solid": too many runs for the instance layout, or no dash at all.
+std::uint32_t packDash(const jewel::DashStyle& dash, InstanceData& instance) {
+    const std::vector<float> runs = dash.normalizedPattern();
+    if (runs.empty() || runs.size() > kMaxDashRuns) {
+        return 0;
+    }
+    float period = 0.0f;
+    for (std::uint32_t index = 0; index < runs.size(); ++index) {
+        instance.dashPattern[index] = runs[index];
+        period += runs[index];
+    }
+    if (!(period > 0.0f)) {
+        return 0;
+    }
+    instance.stroke[2] = dash.offset;
+    return static_cast<std::uint32_t>(runs.size());
 }
 
 } // namespace
@@ -157,7 +265,6 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
     const jewel::Rect viewport{0.0f, 0.0f, scene.viewport.width, scene.viewport.height};
     const std::int32_t targetRight = pixelCeil(viewport.right(), dpiScale);
     const std::int32_t targetBottom = pixelCeil(viewport.bottom(), dpiScale);
-    const float padding = kAaPaddingPixels / dpiScale;
 
     built.instances.reserve(scene.items.size());
     built.batches.reserve(8);
@@ -167,10 +274,6 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
             jewel::detail::describeShape(item.shape);
         if (description.kind == jewel::detail::RenderableShapeKind::Empty ||
             description.kind == jewel::detail::RenderableShapeKind::Unsupported) {
-            ++built.stats.dropped;
-            continue;
-        }
-        if (item.brush.isNone()) {
             ++built.stats.dropped;
             continue;
         }
@@ -191,12 +294,60 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
             continue;
         }
 
+        // Paint-specific validation comes first: a stroke or a border carries its
+        // own paint, so `item.brush` being empty means nothing for them.
+        const jewel::Brush* paint = &item.brush;
+        float paintOpacity = item.opacity;
+        switch (item.paint) {
+        case ShapePaint::Fill:
+            if (item.brush.isNone()) {
+                ++built.stats.dropped;
+                continue;
+            }
+            paintOpacity *= item.brush.opacity();
+            break;
+        case ShapePaint::Stroke:
+            if (item.stroke.isEmpty()) {
+                ++built.stats.dropped;
+                continue;
+            }
+            paint = &item.stroke.brush;
+            paintOpacity *= item.stroke.brush.opacity();
+            break;
+        case ShapePaint::Border:
+            if (item.border.isEmpty()) {
+                ++built.stats.dropped;
+                continue;
+            }
+            if (sdfKind != SdfKind::Box) {
+                // Borders are the box outline minus an inset box; ellipses and
+                // polygons would need an offset outline that does not exist yet.
+                ++built.stats.dropped;
+                continue;
+            }
+            paintOpacity *= item.border.opacity;
+            break;
+        }
+
+        const float opacity = std::clamp(paintOpacity, 0.0f, 1.0f);
+        if (opacity <= 0.0f) {
+            ++built.stats.dropped;
+            continue;
+        }
+
         const jewel::Transform2D combined = description.transform.then(item.transform);
         if (!combined.isInvertible()) {
             ++built.stats.dropped;
             continue;
         }
 
+        // A stroke reaches outside the outline, so the culling bounds grow by half
+        // its width stretched into scene space.
+        float padding = kAaPaddingPixels / dpiScale;
+        if (item.paint == ShapePaint::Stroke) {
+            padding += item.stroke.effectiveWidth() * 0.5f *
+                       jewel::detail::maxScaleFactor(combined);
+        }
         jewel::Rect bounds = combined.transformBounds(description.localBounds);
         bounds = jewel::Rect{bounds.x - padding, bounds.y - padding, bounds.width + 2.0f * padding,
                              bounds.height + 2.0f * padding};
@@ -205,14 +356,9 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
             continue;
         }
 
-        const float opacity = std::clamp(item.opacity * item.brush.opacity(), 0.0f, 1.0f);
-        if (opacity <= 0.0f) {
-            ++built.stats.dropped;
-            continue;
-        }
-
         BatchKey key;
         key.sdfKind = sdfKind;
+        key.paint = item.paint;
         if (item.clip.has_value()) {
             const std::int32_t left = std::max(pixelFloor(item.clip->x, dpiScale), 0);
             const std::int32_t top = std::max(pixelFloor(item.clip->y, dpiScale), 0);
@@ -242,10 +388,20 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
         instance.localBounds[2] = description.localBounds.width;
         instance.localBounds[3] = description.localBounds.height;
 
-        instance.radii[0] = description.radii.topLeft;
-        instance.radii[1] = description.radii.topRight;
-        instance.radii[2] = description.radii.bottomRight;
-        instance.radii[3] = description.radii.bottomLeft;
+        jewel::CornerRadii radii = description.radii;
+        if (item.paint == ShapePaint::Border) {
+            // Border radii default to the shape's corners, corner by corner.
+            const jewel::CornerRadii& requested = item.border.radii;
+            radii.topLeft = requested.topLeft != 0.0f ? requested.topLeft : radii.topLeft;
+            radii.topRight = requested.topRight != 0.0f ? requested.topRight : radii.topRight;
+            radii.bottomRight =
+                requested.bottomRight != 0.0f ? requested.bottomRight : radii.bottomRight;
+            radii.bottomLeft = requested.bottomLeft != 0.0f ? requested.bottomLeft : radii.bottomLeft;
+        }
+        instance.radii[0] = radii.topLeft;
+        instance.radii[1] = radii.topRight;
+        instance.radii[2] = radii.bottomRight;
+        instance.radii[3] = radii.bottomLeft;
 
         instance.smoothing[0] = description.smoothing.topLeft;
         instance.smoothing[1] = description.smoothing.topRight;
@@ -262,80 +418,124 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
         instance.translation[3] = 0.0f;
 
         if (sdfKind == SdfKind::ConvexPolygon) {
-            fillEdges(description.points, instance.edges);
+            fillPolygon(description.points, instance);
         } else {
-            clearEdges(instance.edges);
+            clearEdges(instance);
+            instance.metrics[0] = outlineLength(description.kind, description);
         }
 
-        jewel::Color solid{1.0f, 1.0f, 1.0f, 1.0f};
-        float spread = 0.0f;
-        std::uint32_t stopCount = 1;
-
-        switch (item.brush.type()) {
-        case jewel::BrushType::Solid: {
-            if (const jewel::SolidBrush* brush = item.brush.asSolid(); brush != nullptr) {
-                solid = brush->color;
+        // Paint: the border takes one flat colour per edge, everything else samples
+        // the brush through the material path.
+        if (item.paint == ShapePaint::Border) {
+            struct EdgeSource {
+                const jewel::EdgeStroke* stroke;
+                std::uint32_t flag;
+            };
+            const EdgeSource edges[4] = {
+                {&item.border.top, kFlagBorderNonScalingTop},
+                {&item.border.right, kFlagBorderNonScalingRight},
+                {&item.border.bottom, kFlagBorderNonScalingBottom},
+                {&item.border.left, kFlagBorderNonScalingLeft},
+            };
+            std::uint32_t flags = 0;
+            for (std::uint32_t index = 0; index < 4; ++index) {
+                const jewel::EdgeStroke& edge = *edges[index].stroke;
+                const float width = edge.effectiveWidth();
+                instance.borderWidths[index] = width;
+                // An edge may carry its own uniform opacity; folding it into the
+                // colour keeps one instance-wide opacity for the whole border.
+                jewel::Color color = flatColorOf(edge.brush).value_or(jewel::Color{});
+                color.a *= edge.brush.opacity();
+                writeColor(instance.borderColors[index], color);
+                if (width > 0.0f && edge.scaling == jewel::StrokeScaling::NonScaling) {
+                    flags |= edges[index].flag;
+                }
             }
+            instance.stroke[3] = static_cast<float>(flags);
             key.materialKind = MaterialKind::Solid;
-            break;
-        }
-        case jewel::BrushType::Linear: {
-            const jewel::LinearGradientBrush* linear = item.brush.asLinearGradient();
-            // The brush transform maps gradient space; without an inverse in the
-            // shader a transformed brush degrades to its first stop rather than
-            // painting the wrong colour.
-            if (linear == nullptr || linear->transform != jewel::Transform2D::identity()) {
-                solid = firstStopColor(item.brush);
-                key.materialKind = MaterialKind::Solid;
-                break;
-            }
-            stopCount = fillStops(linear->stops, instance);
-            spread = static_cast<float>(linear->spread);
-            instance.axis[0] = linear->start.x;
-            instance.axis[1] = linear->start.y;
-            instance.axis[2] = linear->end.x;
-            instance.axis[3] = linear->end.y;
-            instance.extra[0] = linear->start.x;
-            instance.extra[1] = linear->start.y;
-            key.materialKind = MaterialKind::Linear;
-            break;
-        }
-        case jewel::BrushType::Radial: {
-            const jewel::RadialGradientBrush* radial = item.brush.asRadialGradient();
-            if (radial == nullptr || radial->transform != jewel::Transform2D::identity()) {
-                solid = firstStopColor(item.brush);
-                key.materialKind = MaterialKind::Solid;
-                break;
-            }
-            stopCount = fillStops(radial->stops, instance);
-            spread = static_cast<float>(radial->spread);
-            instance.axis[0] = radial->center.x;
-            instance.axis[1] = radial->center.y;
-            instance.axis[2] = radial->radius.width;
-            instance.axis[3] = radial->radius.height;
-            instance.extra[0] = radial->origin.x;
-            instance.extra[1] = radial->origin.y;
-            key.materialKind = MaterialKind::Radial;
-            break;
-        }
-        default:
-            // Sweep, image and background brushes need resources the pipeline
-            // does not bind yet.
-            ++built.stats.dropped;
-            continue;
-        }
+        } else {
+            jewel::Color solid{1.0f, 1.0f, 1.0f, 1.0f};
+            float spread = 0.0f;
+            std::uint32_t stopCount = 1;
 
-        if (key.materialKind == MaterialKind::Solid) {
-            stopCount = 1;
-            spread = 0.0f;
-            instance.stopOffsets[0] = 0.0f;
-            instance.stopColors[0][0] = solid.r;
-            instance.stopColors[0][1] = solid.g;
-            instance.stopColors[0][2] = solid.b;
-            instance.stopColors[0][3] = solid.a;
+            switch (paint->type()) {
+            case jewel::BrushType::Solid: {
+                if (const jewel::SolidBrush* brush = paint->asSolid(); brush != nullptr) {
+                    solid = brush->color;
+                }
+                key.materialKind = MaterialKind::Solid;
+                break;
+            }
+            case jewel::BrushType::Linear: {
+                const jewel::LinearGradientBrush* linear = paint->asLinearGradient();
+                // The brush transform maps gradient space; without an inverse in the
+                // shader a transformed brush degrades to its first stop rather than
+                // painting the wrong colour.
+                if (linear == nullptr || linear->transform != jewel::Transform2D::identity()) {
+                    solid = firstStopColor(*paint);
+                    key.materialKind = MaterialKind::Solid;
+                    break;
+                }
+                stopCount = fillStops(linear->stops, instance);
+                spread = static_cast<float>(linear->spread);
+                instance.axis[0] = linear->start.x;
+                instance.axis[1] = linear->start.y;
+                instance.axis[2] = linear->end.x;
+                instance.axis[3] = linear->end.y;
+                instance.extra[0] = linear->start.x;
+                instance.extra[1] = linear->start.y;
+                key.materialKind = MaterialKind::Linear;
+                break;
+            }
+            case jewel::BrushType::Radial: {
+                const jewel::RadialGradientBrush* radial = paint->asRadialGradient();
+                if (radial == nullptr || radial->transform != jewel::Transform2D::identity()) {
+                    solid = firstStopColor(*paint);
+                    key.materialKind = MaterialKind::Solid;
+                    break;
+                }
+                stopCount = fillStops(radial->stops, instance);
+                spread = static_cast<float>(radial->spread);
+                instance.axis[0] = radial->center.x;
+                instance.axis[1] = radial->center.y;
+                instance.axis[2] = radial->radius.width;
+                instance.axis[3] = radial->radius.height;
+                instance.extra[0] = radial->origin.x;
+                instance.extra[1] = radial->origin.y;
+                key.materialKind = MaterialKind::Radial;
+                break;
+            }
+            default:
+                // Sweep, image and background brushes need resources the pipeline
+                // does not bind yet.
+                ++built.stats.dropped;
+                continue;
+            }
+
+            if (key.materialKind == MaterialKind::Solid) {
+                stopCount = 1;
+                spread = 0.0f;
+                instance.stopOffsets[0] = 0.0f;
+                writeColor(instance.stopColors[0], solid);
+            }
+            instance.extra[2] = spread;
+            instance.extra[3] = static_cast<float>(stopCount);
+
+            if (item.paint == ShapePaint::Stroke) {
+                const jewel::StrokeStyle& style = item.stroke;
+                instance.stroke[0] = style.effectiveWidth();
+                if (style.scaling == jewel::StrokeScaling::NonScaling) {
+                    instance.stroke[3] = static_cast<float>(kFlagStrokeNonScaling);
+                }
+                if (dashesSupported(description.kind, description)) {
+                    // Dash lengths live in DIP along the outline, so a pattern that
+                    // should close on itself is fitted to the perimeter first.
+                    const jewel::DashStyle dash =
+                        style.dash.adjustedForPerimeter(instance.metrics[0]);
+                    instance.stroke[1] = static_cast<float>(packDash(dash, instance));
+                }
+            }
         }
-        instance.extra[2] = spread;
-        instance.extra[3] = static_cast<float>(stopCount);
 
         const std::uint32_t instanceIndex = static_cast<std::uint32_t>(built.instances.size());
         built.instances.push_back(instance);

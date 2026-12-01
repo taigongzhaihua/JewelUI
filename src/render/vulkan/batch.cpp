@@ -29,6 +29,7 @@ Result<void> VulkanDevice::recordBatches(VkCommandBuffer commandBuffer, const Bu
     // same way and only the origin is offset.
     push.dipToNdc[1] = 2.0f * scale / static_cast<float>(extent.height);
     push.paddingDip = 2.0f / scale;
+    push.dpiScale = scale;
 
     VkDescriptorSet descriptorSet = instanceBuffers_[slot].descriptorSet;
     api_->vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout.value(), 0,
@@ -42,7 +43,7 @@ Result<void> VulkanDevice::recordBatches(VkCommandBuffer commandBuffer, const Bu
 
     for (const DrawBatch& batch : scene.batches) {
         const Result<VkPipeline> pipeline =
-            scenePipeline(format, batch.key.sdfKind, batch.key.materialKind);
+            scenePipeline(format, batch.key.sdfKind, batch.key.materialKind, batch.key.paint);
         if (!pipeline) {
             return pipeline.error();
         }

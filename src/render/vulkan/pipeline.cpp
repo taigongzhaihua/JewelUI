@@ -30,6 +30,7 @@ VkShaderModule createModule(const VulkanApi& api, VkDevice device, const std::ui
 struct SceneSpecialization {
     std::uint32_t sdfKind = 0;
     std::uint32_t materialKind = 0;
+    std::uint32_t paint = 0;
 };
 
 } // namespace
@@ -77,8 +78,8 @@ Result<VkPipelineLayout> VulkanDevice::scenePipelineLayout() {
 }
 
 Result<VkPipeline> VulkanDevice::scenePipeline(VkFormat format, SdfKind sdfKind,
-                                               MaterialKind materialKind) {
-    const ScenePipelineKey key{format, sdfKind, materialKind};
+                                               MaterialKind materialKind, ShapePaint paint) {
+    const ScenePipelineKey key{format, sdfKind, materialKind, paint};
     if (const auto found = scenePipelines_.find(key); found != scenePipelines_.end()) {
         return found->second;
     }
@@ -101,14 +102,18 @@ Result<VkPipeline> VulkanDevice::scenePipeline(VkFormat format, SdfKind sdfKind,
     }
 
     const SceneSpecialization specialization{static_cast<std::uint32_t>(sdfKind),
-                                             static_cast<std::uint32_t>(materialKind)};
-    std::array<VkSpecializationMapEntry, 2> entries{};
+                                             static_cast<std::uint32_t>(materialKind),
+                                             static_cast<std::uint32_t>(paint)};
+    std::array<VkSpecializationMapEntry, 3> entries{};
     entries[0].constantID = 0;
     entries[0].offset = offsetof(SceneSpecialization, sdfKind);
     entries[0].size = sizeof(std::uint32_t);
     entries[1].constantID = 1;
     entries[1].offset = offsetof(SceneSpecialization, materialKind);
     entries[1].size = sizeof(std::uint32_t);
+    entries[2].constantID = 2;
+    entries[2].offset = offsetof(SceneSpecialization, paint);
+    entries[2].size = sizeof(std::uint32_t);
 
     VkSpecializationInfo specializationInfo{};
     specializationInfo.mapEntryCount = static_cast<std::uint32_t>(entries.size());
@@ -126,6 +131,8 @@ Result<VkPipeline> VulkanDevice::scenePipeline(VkFormat format, SdfKind sdfKind,
     stages[1].module = pixelShader;
     stages[1].pName = "PSMain";
     stages[1].pSpecializationInfo = &specializationInfo;
+    // The vertex shader also reads PAINT_KIND, to grow the quad around a stroke.
+    stages[0].pSpecializationInfo = &specializationInfo;
 
     VkPipelineVertexInputStateCreateInfo vertexInput{};
     vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;

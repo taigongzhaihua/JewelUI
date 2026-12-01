@@ -163,4 +163,16 @@ float minScaleFactor(const Transform2D& transform) noexcept {
     return std::sqrt(std::max(0.0f, smallest));
 }
 
+float maxScaleFactor(const Transform2D& transform) noexcept {
+    const float a = transform.m11;
+    const float b = transform.m12;
+    const float c = transform.m21;
+    const float d = transform.m22;
+    const float trace = a * a + b * b + c * c + d * d;
+    const float determinant = a * d - b * c;
+    const float discriminant = std::sqrt(std::max(0.0f, trace * trace - 4.0f * determinant * determinant));
+    const float largest = (trace + discriminant) * 0.5f;
+    return std::sqrt(std::max(0.0f, largest));
+}
+
 } // namespace jewel::detail

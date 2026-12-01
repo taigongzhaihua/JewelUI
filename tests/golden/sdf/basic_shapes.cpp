@@ -1,4 +1,4 @@
-// Golden image checks for the SDF pipeline.
+// Golden image checks for the SDF fill pipeline.
 //
 // The reference here is analytic rather than a checked-in image: every case
 // compares the rendered coverage against the shape's exact area, and interior
@@ -9,29 +9,19 @@
 
 #include <catch_amalgamated.hpp>
 
-#include <jewel/graphics/box_shape.hpp>
-#include <jewel/graphics/color.hpp>
 #include <jewel/graphics/ellipse_shape.hpp>
 #include <jewel/graphics/gradient_brush.hpp>
 #include <jewel/graphics/polygon_shape.hpp>
-#include <jewel/graphics/solid_brush.hpp>
-#include <platform/api/platform.hpp>
-#include <render/api/render_device.hpp>
+
+#include "support/golden_fixture.hpp"
 
 #include <cmath>
-#include <cstdlib>
-#include <fstream>
-#include <memory>
 #include <numbers>
-#include <string>
-#include <vector>
 
 namespace {
 
-using jewel::BoxShape;
-using jewel::Brush;
-using jewel::Color;
-using jewel::CornerRadii;
+using namespace jewel::golden;
+
 using jewel::EllipseShape;
 using jewel::GradientStop;
 using jewel::LinearGradientBrush;
@@ -41,45 +31,10 @@ using jewel::Rect;
 using jewel::Shape;
 using jewel::SolidBrush;
 using jewel::Transform2D;
-using jewel::platform::IWindow;
-using jewel::render::IOffscreenTarget;
-using jewel::render::IRenderDevice;
-using jewel::render::ISwapchain;
-using jewel::render::SceneSnapshot;
-using jewel::render::ShapeItem;
-using jewel::render::SwapchainDesc;
 
-constexpr std::uint32_t kTargetSize = 128;
 const Color kBlack = Color::fromHex(0x000000);
 const Color kWhite = Color::fromHex(0xFFFFFF);
 const Color kAccent = Color::fromHex(0x3366CC);
-
-struct Image {
-    std::uint32_t width = 0;
-    std::uint32_t height = 0;
-    std::vector<std::uint8_t> pixels;
-
-    std::size_t index(int x, int y) const {
-        return (static_cast<std::size_t>(y) * width + static_cast<std::size_t>(x)) * 4u;
-    }
-    std::uint8_t channel(int x, int y, int component) const {
-        return pixels[index(x, y) + static_cast<std::size_t>(component)];
-    }
-    /// Linear coverage of a white shape painted over a black background.
-    double coverage(int x, int y) const {
-        return jewel::linearFromSrgb(static_cast<float>(channel(x, y, 0)) / 255.0f);
-    }
-    /// Total covered area in pixels.
-    double area() const {
-        double total = 0.0;
-        for (std::uint32_t y = 0; y < height; ++y) {
-            for (std::uint32_t x = 0; x < width; ++x) {
-                total += coverage(static_cast<int>(x), static_cast<int>(y));
-            }
-        }
-        return total;
-    }
-};
 
 /// Bounds of the partially covered pixels, where anti-aliasing shows up.
 jewel::Rect softBand(const Image& image) {
@@ -105,199 +60,10 @@ jewel::Rect softBand(const Image& image) {
                        static_cast<float>(right - left + 1), static_cast<float>(bottom - top + 1)};
 }
 
-void writeBmp(const Image& image, const std::string& path) {
-    std::ofstream file(path, std::ios::binary);
-    if (!file) {
-        return;
-    }
-    const std::uint32_t pixelBytes = image.width * 4u * image.height;
-    const std::uint32_t fileSize = 54 + pixelBytes;
-    const std::uint8_t header[54] = {
-        'B', 'M',
-        static_cast<std::uint8_t>(fileSize), static_cast<std::uint8_t>(fileSize >> 8),
-        static_cast<std::uint8_t>(fileSize >> 16), static_cast<std::uint8_t>(fileSize >> 24),
-        0, 0, 0, 0, 54, 0, 0, 0, 40, 0, 0, 0,
-        static_cast<std::uint8_t>(image.width), static_cast<std::uint8_t>(image.width >> 8),
-        static_cast<std::uint8_t>(image.width >> 16), static_cast<std::uint8_t>(image.width >> 24),
-        static_cast<std::uint8_t>(image.height), static_cast<std::uint8_t>(image.height >> 8),
-        static_cast<std::uint8_t>(image.height >> 16), static_cast<std::uint8_t>(image.height >> 24),
-        1, 0, 32, 0, 0, 0, 0, 0,
-        static_cast<std::uint8_t>(pixelBytes), static_cast<std::uint8_t>(pixelBytes >> 8),
-        static_cast<std::uint8_t>(pixelBytes >> 16), static_cast<std::uint8_t>(pixelBytes >> 24),
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-    file.write(reinterpret_cast<const char*>(header), sizeof(header));
-    // BMP rows run bottom to top and store BGRA.
-    std::vector<std::uint8_t> row(static_cast<std::size_t>(image.width) * 4u);
-    for (std::uint32_t y = 0; y < image.height; ++y) {
-        const int source = static_cast<int>(image.height - 1 - y);
-        for (std::uint32_t x = 0; x < image.width; ++x) {
-            row[x * 4u + 0u] = image.channel(static_cast<int>(x), source, 2);
-            row[x * 4u + 1u] = image.channel(static_cast<int>(x), source, 1);
-            row[x * 4u + 2u] = image.channel(static_cast<int>(x), source, 0);
-            row[x * 4u + 3u] = 255;
-        }
-        file.write(reinterpret_cast<const char*>(row.data()),
-                   static_cast<std::streamsize>(row.size()));
-    }
-}
-
-/// Reads JEWEL_GOLDEN_OUT without tripping the MSVC deprecation of getenv.
-std::string outputDirectory() {
-#if defined(_MSC_VER)
-    char* value = nullptr;
-    std::size_t length = 0;
-    if (_dupenv_s(&value, &length, "JEWEL_GOLDEN_OUT") != 0 || value == nullptr) {
-        return {};
-    }
-    std::string directory(value);
-    std::free(value);
-    return directory;
-#else
-    const char* value = std::getenv("JEWEL_GOLDEN_OUT");
-    return value != nullptr ? std::string(value) : std::string{};
-#endif
-}
-
-/// Platform, device, swapchain and off-screen target. Skips the test when the
-/// machine has no Vulkan device.
-struct GoldenFixture {
-    GoldenFixture() {
-        platform = jewel::platform::createPlatform();
-        if (!platform || !platform->initialize({})) {
-            failure = "platform initialization failed";
-            return;
-        }
-        jewel::platform::WindowDesc windowDesc;
-        windowDesc.title = "JewelUI golden tests";
-        windowDesc.size = {160.0f, 160.0f};
-        window = platform->createWindow(windowDesc);
-        if (!window) {
-            failure = "window creation failed";
-            return;
-        }
-        device = jewel::render::createRenderDevice();
-        if (!device) {
-            failure = "no render backend";
-            return;
-        }
-        if (const jewel::Result<void> initialized = device->initialize({}); !initialized) {
-            failure = initialized.error().message;
-            device.reset();
-            return;
-        }
-        // The physical device is only chosen once a surface exists.
-        window->show();
-        SwapchainDesc swapchainDesc;
-        swapchainDesc.window = window.get();
-        swapchainDesc.width = static_cast<std::uint32_t>(window->clientSize().width);
-        swapchainDesc.height = static_cast<std::uint32_t>(window->clientSize().height);
-        auto createdSwapchain = device->createSwapchain(swapchainDesc);
-        if (!createdSwapchain) {
-            failure = createdSwapchain.error().message;
-            device.reset();
-            return;
-        }
-        swapchain = std::move(createdSwapchain).value();
-
-        jewel::render::OffscreenDesc offscreenDesc;
-        offscreenDesc.width = kTargetSize;
-        offscreenDesc.height = kTargetSize;
-        auto createdTarget = device->createOffscreenTarget(offscreenDesc);
-        if (!createdTarget) {
-            failure = createdTarget.error().message;
-            device.reset();
-            return;
-        }
-        target = std::move(createdTarget).value();
-    }
-
-    ~GoldenFixture() {
-        target.reset();
-        swapchain.reset();
-        if (device) {
-            device->shutdown();
-        }
-        window.reset();
-        if (platform) {
-            platform->shutdown();
-        }
-    }
-
-    GoldenFixture(const GoldenFixture&) = delete;
-    GoldenFixture& operator=(const GoldenFixture&) = delete;
-
-    bool ready() const { return device != nullptr && target != nullptr; }
-
-    Image render(SceneSnapshot scene) {
-        scene.viewport = {static_cast<float>(kTargetSize), static_cast<float>(kTargetSize)};
-        scene.dpiScale = 1.0f;
-        scene.clearColor = {0.0f, 0.0f, 0.0f, 1.0f};
-        REQUIRE(device->encodeOffscreen(*target, scene));
-
-        Image image;
-        image.width = target->width();
-        image.height = target->height();
-        image.pixels.resize(static_cast<std::size_t>(image.width) * image.height * 4u);
-        REQUIRE(target->readPixels(image.pixels));
-        return image;
-    }
-
-    std::unique_ptr<jewel::platform::IPlatform> platform;
-    std::unique_ptr<IWindow> window;
-    std::unique_ptr<IRenderDevice> device;
-    std::unique_ptr<ISwapchain> swapchain;
-    std::unique_ptr<IOffscreenTarget> target;
-    std::string failure;
-};
-
-GoldenFixture& fixture() {
-    static GoldenFixture instance;
-    if (!instance.ready()) {
-        static bool warned = false;
-        if (!warned) {
-            warned = true;
-            WARN("render device unavailable: " << instance.failure);
-        }
-    }
-    return instance;
-}
-
-void dump(const Image& image, const std::string& label) {
-    const std::string directory = outputDirectory();
-    if (directory.empty()) {
-        return;
-    }
-    writeBmp(image, directory + "\\" + label + ".bmp");
-}
-
-ShapeItem item(Shape shape, Brush brush, Transform2D transform = Transform2D::identity()) {
-    ShapeItem shapeItem;
-    shapeItem.shape = std::move(shape);
-    shapeItem.brush = std::move(brush);
-    shapeItem.transform = transform;
-    return shapeItem;
-}
-
-/// A box that occupies `bounds` in its local space: the box's own size reaches the
-/// far edge and the insets push its near edge to the requested origin.
-Shape box(const Rect& bounds, float radius = 0.0f) {
-    BoxShape shape;
-    shape.size = {bounds.x + bounds.width, bounds.y + bounds.height};
-    shape.edgeInsets = {bounds.x, bounds.y, 0.0f, 0.0f};
-    shape.corners = CornerRadii::uniform(radius);
-    return static_cast<Shape>(shape);
-}
-
-/// Compares a rendered channel with the sRGB encoding of a linear value.
-void checkChannel(std::uint8_t actual, float expectedLinear, int tolerance = 2) {
-    const float expected = jewel::srgbFromLinear(expectedLinear) * 255.0f;
-    CHECK(std::abs(static_cast<int>(actual) - static_cast<int>(std::lround(expected))) <= tolerance);
-}
-
 } // namespace
 
 TEST_CASE("A solid box covers its analytic area", "[golden][sdf]") {
-    GoldenFixture& g = fixture();
+    Fixture& g = fixture();
     if (!g.ready()) {
         return;
     }
@@ -332,7 +98,7 @@ TEST_CASE("A solid box covers its analytic area", "[golden][sdf]") {
 }
 
 TEST_CASE("A rounded box keeps circular corners", "[golden][sdf]") {
-    GoldenFixture& g = fixture();
+    Fixture& g = fixture();
     if (!g.ready()) {
         return;
     }
@@ -351,7 +117,7 @@ TEST_CASE("A rounded box keeps circular corners", "[golden][sdf]") {
 }
 
 TEST_CASE("A circle covers pi r squared and stays symmetric", "[golden][sdf]") {
-    GoldenFixture& g = fixture();
+    Fixture& g = fixture();
     if (!g.ready()) {
         return;
     }
@@ -372,7 +138,7 @@ TEST_CASE("A circle covers pi r squared and stays symmetric", "[golden][sdf]") {
 }
 
 TEST_CASE("A convex polygon covers its analytic area", "[golden][sdf]") {
-    GoldenFixture& g = fixture();
+    Fixture& g = fixture();
     if (!g.ready()) {
         return;
     }
@@ -392,7 +158,7 @@ TEST_CASE("A convex polygon covers its analytic area", "[golden][sdf]") {
 }
 
 TEST_CASE("Rotation keeps the AA band on the true boundary", "[golden][sdf]") {
-    GoldenFixture& g = fixture();
+    Fixture& g = fixture();
     if (!g.ready()) {
         return;
     }
@@ -437,7 +203,7 @@ TEST_CASE("Rotation keeps the AA band on the true boundary", "[golden][sdf]") {
 }
 
 TEST_CASE("Non-uniform scale keeps the boundary and the coverage area", "[golden][sdf]") {
-    GoldenFixture& g = fixture();
+    Fixture& g = fixture();
     if (!g.ready()) {
         return;
     }
@@ -476,7 +242,7 @@ TEST_CASE("Non-uniform scale keeps the boundary and the coverage area", "[golden
 }
 
 TEST_CASE("A linear gradient interpolates in linear space", "[golden][sdf]") {
-    GoldenFixture& g = fixture();
+    Fixture& g = fixture();
     if (!g.ready()) {
         return;
     }
@@ -500,7 +266,7 @@ TEST_CASE("A linear gradient interpolates in linear space", "[golden][sdf]") {
 }
 
 TEST_CASE("A radial gradient starts at the focal point and ends at the radius", "[golden][sdf]") {
-    GoldenFixture& g = fixture();
+    Fixture& g = fixture();
     if (!g.ready()) {
         return;
     }
@@ -526,7 +292,7 @@ TEST_CASE("A radial gradient starts at the focal point and ends at the radius", 
 }
 
 TEST_CASE("Overlapping translucent shapes blend source over", "[golden][sdf]") {
-    GoldenFixture& g = fixture();
+    Fixture& g = fixture();
     if (!g.ready()) {
         return;
     }
@@ -546,7 +312,7 @@ TEST_CASE("Overlapping translucent shapes blend source over", "[golden][sdf]") {
 }
 
 TEST_CASE("A clip rectangle limits drawing without breaking the batch", "[golden][sdf]") {
-    GoldenFixture& g = fixture();
+    Fixture& g = fixture();
     if (!g.ready()) {
         return;
     }
@@ -568,7 +334,7 @@ TEST_CASE("A clip rectangle limits drawing without breaking the batch", "[golden
 }
 
 TEST_CASE("Off-screen rendering reports no validation errors", "[golden][device]") {
-    GoldenFixture& g = fixture();
+    Fixture& g = fixture();
     if (!g.ready()) {
         return;
     }

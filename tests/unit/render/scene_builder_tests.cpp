@@ -3,12 +3,15 @@
 #include <render/api/instance.hpp>
 #include <render/api/scene_builder.hpp>
 
+#include <jewel/graphics/border_style.hpp>
 #include <jewel/graphics/box_shape.hpp>
+#include <jewel/graphics/dash_style.hpp>
 #include <jewel/graphics/ellipse_shape.hpp>
 #include <jewel/graphics/gradient_brush.hpp>
 #include <jewel/graphics/group_shape.hpp>
 #include <jewel/graphics/polygon_shape.hpp>
 #include <jewel/graphics/solid_brush.hpp>
+#include <jewel/graphics/stroke_style.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -389,4 +392,211 @@ TEST_CASE("Pixel helpers round outwards", "[scenebuilder]") {
     CHECK(jewel::render::pixelFloor(10.2f, 1.0f) == 10);
     CHECK(jewel::render::pixelCeil(10.2f, 1.0f) == 11);
     CHECK(jewel::render::pixelCeil(-1.2f, 1.0f) == -1);
+}
+
+TEST_CASE("A stroke item carries its own width, paint and key", "[scenebuilder][stroke]") {
+    SceneSnapshot scene = sceneOf(200.0f, 200.0f);
+
+    ShapeItem strokeItem;
+    strokeItem.shape = box(80.0f, 40.0f, 10.0f);
+    // `brush` is ignored for strokes; the style's brush is the paint.
+    strokeItem.brush = Brush::none();
+    strokeItem.paint = jewel::render::ShapePaint::Stroke;
+    strokeItem.stroke.width = 6.0f;
+    strokeItem.stroke.brush = SolidBrush{Color{0.25f, 0.5f, 0.75f, 1.0f}};
+    strokeItem.transform = Transform2D::translation({20.0f, 30.0f});
+    scene.items.push_back(strokeItem);
+
+    const BuiltScene built = buildScene(scene);
+    REQUIRE(built.instances.size() == 1);
+    CHECK(built.batches.front().key.paint == jewel::render::ShapePaint::Stroke);
+    CHECK(built.batches.front().key.materialKind == jewel::render::MaterialKind::Solid);
+
+    const jewel::render::InstanceData& instance = built.instances.front();
+    CHECK(instance.stroke[0] == 6.0f);
+    CHECK(instance.stroke[1] == 0.0f);  // solid
+    CHECK(instance.stroke[3] == 0.0f);  // scaling with the shape
+    CHECK(instance.stopColors[0][0] == 0.25f);
+    // The outline length is available for dash fitting: two 60 DIP runs, two 20 DIP
+    // runs and four quarter arcs of radius 10.
+    CHECK(instance.metrics[0] == Catch::Approx(2.0f * 60.0f + 2.0f * 20.0f +
+                                               2.0f * 3.14159265f * 10.0f));
+}
+
+TEST_CASE("Dashes are packed into the instance, long ones fall back to solid",
+          "[scenebuilder][stroke]") {
+    SceneSnapshot scene = sceneOf(200.0f, 200.0f);
+
+    ShapeItem dashed;
+    dashed.shape = box(100.0f, 100.0f);
+    dashed.paint = jewel::render::ShapePaint::Stroke;
+    dashed.stroke.width = 4.0f;
+    dashed.stroke.brush = SolidBrush{Color{1.0f, 1.0f, 1.0f, 1.0f}};
+    dashed.stroke.dash.pattern = {6.0f, 4.0f};
+    dashed.stroke.dash.offset = 3.0f;
+    scene.items.push_back(dashed);
+
+    // An odd count duplicates, which no longer fits: that renders solid.
+    ShapeItem odd = dashed;
+    odd.stroke.dash.pattern = {6.0f, 4.0f, 2.0f};
+    scene.items.push_back(odd);
+
+    // Four runs fit exactly.
+    ShapeItem four = dashed;
+    four.stroke.dash.pattern = {8.0f, 2.0f, 2.0f, 2.0f};
+    scene.items.push_back(four);
+
+    const BuiltScene built = buildScene(scene);
+    REQUIRE(built.instances.size() == 3);
+
+    const jewel::render::InstanceData& two = built.instances[0];
+    CHECK(two.stroke[1] == 2.0f);
+    CHECK(two.dashPattern[0] == 6.0f);
+    CHECK(two.dashPattern[1] == 4.0f);
+    CHECK(two.stroke[2] == 3.0f);
+
+    CHECK(built.instances[1].stroke[1] == 0.0f);
+    CHECK(built.instances[2].stroke[1] == 4.0f);
+    CHECK(built.instances[2].dashPattern[3] == 2.0f);
+}
+
+TEST_CASE("adjustToPerimeter fits the dash to the outline", "[scenebuilder][stroke]") {
+    SceneSnapshot scene = sceneOf(200.0f, 200.0f);
+
+    ShapeItem dashed;
+    // A 100x100 box with no radius has a perimeter of 400.
+    dashed.shape = box(100.0f, 100.0f);
+    dashed.paint = jewel::render::ShapePaint::Stroke;
+    dashed.stroke.width = 4.0f;
+    dashed.stroke.brush = SolidBrush{Color{1.0f, 1.0f, 1.0f, 1.0f}};
+    dashed.stroke.dash.pattern = {7.0f, 3.0f};
+    dashed.stroke.dash.adjustToPerimeter = true;
+    scene.items.push_back(dashed);
+
+    const BuiltScene built = buildScene(scene);
+    REQUIRE(built.instances.size() == 1);
+    const jewel::render::InstanceData& instance = built.instances.front();
+    // 400 / 10 is already a whole number of periods, so nothing is rescaled.
+    CHECK(instance.dashPattern[0] == Catch::Approx(7.0f));
+    CHECK(instance.dashPattern[1] == Catch::Approx(3.0f));
+
+    // A 96 wide box gives 384, which is 38.4 periods of 10: the pattern grows by
+    // 384 / 380 so the seam closes.
+    SceneSnapshot uneven = sceneOf(200.0f, 200.0f);
+    ShapeItem adjusted = dashed;
+    adjusted.shape = box(96.0f, 96.0f);
+    uneven.items.push_back(adjusted);
+    const BuiltScene even = buildScene(uneven);
+    REQUIRE(even.instances.size() == 1);
+    const float scale = 384.0f / 380.0f;
+    CHECK(even.instances.front().metrics[0] == Catch::Approx(384.0f));
+    CHECK(even.instances.front().dashPattern[0] == Catch::Approx(7.0f * scale));
+    CHECK(even.instances.front().dashPattern[1] == Catch::Approx(3.0f * scale));
+}
+
+TEST_CASE("A border carries four widths, colours and scaling flags", "[scenebuilder][stroke]") {
+    SceneSnapshot scene = sceneOf(200.0f, 200.0f);
+
+    ShapeItem bordered;
+    bordered.shape = box(100.0f, 60.0f, 8.0f);
+    bordered.brush = Brush::none();
+    bordered.paint = jewel::render::ShapePaint::Border;
+    bordered.border.top.width = 4.0f;
+    bordered.border.top.brush = SolidBrush{Color{1.0f, 0.0f, 0.0f, 1.0f}};
+    bordered.border.right.width = 8.0f;
+    bordered.border.right.brush = SolidBrush{Color{0.0f, 1.0f, 0.0f, 1.0f}};
+    bordered.border.right.scaling = jewel::StrokeScaling::NonScaling;
+    bordered.border.bottom.width = 2.0f;
+    bordered.border.bottom.brush = SolidBrush{Color{0.0f, 0.0f, 1.0f, 1.0f}};
+    bordered.border.left.width = 6.0f;
+    bordered.border.left.brush = SolidBrush{Color{1.0f, 1.0f, 0.0f, 1.0f}};
+    bordered.border.opacity = 0.5f;
+    scene.items.push_back(bordered);
+
+    // Borders only exist for box outlines.
+    ShapeItem onCircle;
+    onCircle.shape = static_cast<Shape>(jewel::EllipseShape{});
+    onCircle.paint = jewel::render::ShapePaint::Border;
+    onCircle.border.top.width = 2.0f;
+    onCircle.border.top.brush = SolidBrush{Color{1.0f, 1.0f, 1.0f, 1.0f}};
+    scene.items.push_back(onCircle);
+
+    const BuiltScene built = buildScene(scene);
+    REQUIRE(built.instances.size() == 1);
+    CHECK(built.stats.dropped == 1);
+    CHECK(built.batches.front().key.paint == jewel::render::ShapePaint::Border);
+    CHECK(built.batches.front().key.materialKind == jewel::render::MaterialKind::Solid);
+
+    const jewel::render::InstanceData& instance = built.instances.front();
+    CHECK(instance.borderWidths[0] == 4.0f);
+    CHECK(instance.borderWidths[1] == 8.0f);
+    CHECK(instance.borderWidths[2] == 2.0f);
+    CHECK(instance.borderWidths[3] == 6.0f);
+    CHECK(instance.borderColors[0][0] == 1.0f);
+    CHECK(instance.borderColors[1][1] == 1.0f);
+    CHECK(instance.borderColors[2][2] == 1.0f);
+    CHECK(instance.borderColors[3][0] == 1.0f);
+    // Only the right edge is non-scaling: flag bit 2.
+    CHECK(static_cast<std::uint32_t>(instance.stroke[3]) == (1u << 2));
+    CHECK(instance.translation[2] == Catch::Approx(0.5f));
+}
+
+TEST_CASE("A stroke widens the culling bounds", "[scenebuilder][stroke]") {
+    // The outline sits entirely left of the viewport, but a wide stroke reaches in.
+    const Shape offset = box(20.0f, 20.0f, 0.0f).transformed(Transform2D::translation({-30.0f, 40.0f}));
+
+    SceneSnapshot fillScene = sceneOf(100.0f, 100.0f);
+    fillScene.items.push_back(solidItem(offset, Color{1.0f, 1.0f, 1.0f, 1.0f}));
+    CHECK(buildScene(fillScene).instances.empty());
+
+    SceneSnapshot strokeScene = sceneOf(100.0f, 100.0f);
+    ShapeItem strokeItem;
+    strokeItem.shape = offset;
+    strokeItem.paint = jewel::render::ShapePaint::Stroke;
+    strokeItem.stroke.width = 30.0f;
+    strokeItem.stroke.brush = SolidBrush{Color{1.0f, 1.0f, 1.0f, 1.0f}};
+    strokeScene.items.push_back(strokeItem);
+    CHECK(buildScene(strokeScene).instances.size() == 1);
+}
+
+TEST_CASE("Polygon edges carry a tangent origin and cumulative lengths",
+          "[scenebuilder][stroke][polygon]") {
+    const std::vector<Point> points{{10.0f, 10.0f}, {90.0f, 10.0f}, {90.0f, 50.0f}, {10.0f, 50.0f}};
+
+    for (const bool reverse : {false, true}) {
+        PolygonShape polygon;
+        polygon.points = points;
+        if (reverse) {
+            std::reverse(polygon.points.begin(), polygon.points.end());
+        }
+
+        SceneSnapshot scene = sceneOf(128.0f, 128.0f);
+        ShapeItem strokeItem;
+        strokeItem.shape = static_cast<Shape>(polygon);
+        strokeItem.paint = jewel::render::ShapePaint::Stroke;
+        strokeItem.stroke.width = 4.0f;
+        strokeItem.stroke.brush = SolidBrush{Color{1.0f, 1.0f, 1.0f, 1.0f}};
+        strokeItem.stroke.dash.pattern = {8.0f, 4.0f};
+        scene.items.push_back(strokeItem);
+
+        const BuiltScene built = buildScene(scene);
+        REQUIRE(built.instances.size() == 1);
+        const jewel::render::InstanceData& instance = built.instances.front();
+
+        // 80 + 40 + 80 + 40 = 240 whatever the winding.
+        CHECK(instance.metrics[0] == Catch::Approx(240.0f));
+        CHECK(instance.edgeStarts[0] == 0.0f);
+        CHECK(instance.edgeStarts[1] == Catch::Approx(80.0f));
+        CHECK(instance.edgeStarts[2] == Catch::Approx(120.0f));
+        CHECK(instance.edgeStarts[3] == Catch::Approx(200.0f));
+
+        // The first edge runs along the top from left to right after the rewind,
+        // so its outward normal points up.
+        CHECK(instance.edges[0][0] == 0.0f);
+        CHECK(instance.edges[0][1] == -1.0f);
+        CHECK(instance.edges[0][2] == -10.0f);
+        // A point 30 DIP along the top edge projects 30 from the edge start.
+        CHECK(instance.edges[0][3] == Catch::Approx(10.0f));
+        CHECK(instance.stroke[1] == 2.0f);
+    }
 }

@@ -24,6 +24,7 @@ add_library(jewel_graphics STATIC
     "${PROJECT_SOURCE_DIR}/src/graphics/image_brush.cpp"
     "${PROJECT_SOURCE_DIR}/src/graphics/sdf.cpp"
     "${PROJECT_SOURCE_DIR}/src/graphics/shape.cpp"
+    "${PROJECT_SOURCE_DIR}/src/graphics/stroke.cpp"
     "${PROJECT_SOURCE_DIR}/src/graphics/transform.cpp")
 add_library(jewel_text STATIC "${PROJECT_SOURCE_DIR}/src/text/module.cpp")
 add_library(jewel_ui STATIC
