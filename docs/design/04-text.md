@@ -18,7 +18,7 @@
 
 ```text
 公开 API
-  FontFamily / Font / TextStyle / TextLayout / TextBlock
+  FontFamily / Font / TextStyle / TextDecoration / TextLayout / TextBlock
         │
         ▼
 文本引擎（内部）
@@ -27,7 +27,7 @@
   ├─ Shaper             HarfBuzz 整形、特性、簇映射
   ├─ Rasterizer         FreeType 灰度光栅、SDF 生成、彩色字形
   ├─ GlyphAtlas         灰度/SDF/彩色图集、LRU
-  └─ TextLayout         断行、对齐、度量、命中、光标
+  └─ TextLayout         断行、对齐、度量、命中、光标、装饰线
         │
         ▼
 渲染器（分册 03）
@@ -39,6 +39,7 @@
 - FreeType/HarfBuzz 头文件只允许出现在 `src/text` 与 `src/detail`。
 - 公开头文件中的字体类型均为不透明句柄（PIMPL）。
 - FreeType/HarfBuzz 均为静态链接；符号默认隐藏。
+- 文本模块依赖 `jewel_graphics`（`TextStyle` 携带 `Brush`、`TextDecoration` 携带 `DashStyle`），但不依赖渲染 API；把布局变成字形实例的桥（`src/text/text_scene.*`）只用到 `render/api` 的头文件类型，S3.4 的 `PaintContext` 落地后会取代它。
 
 ---
 
@@ -403,59 +404,95 @@ struct TextDecoration {
 struct TextStyle {
     Font font = Font::systemUI(14.0f);
     Brush foreground;                       // 空 = 继承主题前景色
-    float lineHeight = 1.2f;                // 倍数；也可用绝对行高
+    float lineHeight = 1.2f;                // 倍数
+    float fixedLineHeight = 0.0f;           // DIP；>0 时覆盖倍数
     TextAlignment alignment = TextAlignment::Start;
     TextWrapping wrapping = TextWrapping::Wrap;
     TextTrimming trimming = TextTrimming::None;
     std::uint32_t maxLines = 0;             // 0 = 不限
-    std::vector<FontFeature> features;
-    std::vector<TextDecoration> decorations;
     float letterSpacing = 0.0f;             // DIP
     float wordSpacing = 0.0f;
+    std::vector<TextDecoration> decorations;
 };
 
 struct TextMetrics {
-    float width;
+    float width;                            // 对齐用的盒子宽（maxWidth 或最宽行）
     float height;
-    float baseline;
+    float baseline;                         // 首行基线
     float lineHeight;
+    float ascent;
+    float descent;
+};
+
+struct TextLine {
+    std::size_t beginByte;
+    std::size_t endByte;                    // 不含换行符
+    Rect bounds;
+    float baseline;
+    float width;                            // 不含悬挂的尾随空格
 };
 
 struct TextHitResult {
-    std::size_t byteOffset;       // 最近的字节位置
+    std::size_t byteOffset;       // 最近的字节位置（总是 cluster 起点）
     bool trailing;                // 是否偏向该字节之后
     bool inside;                  // 是否落在文本区域内
+};
+
+struct TextDecorationRect {
+    Rect bounds;
+    TextDecorationLine line;
+    std::size_t decoration;       // 索引 TextStyle::decorations
 };
 
 class TextLayout {
 public:
     static TextLayout create(std::string_view utf8,
                              const TextStyle& style,
-                             float maxWidth,
-                             float dpiScale);
+                             float maxWidth = 0.0f,
+                             float dpiScale = 1.0f);
+
+    bool empty() const;
+    std::string_view text() const;
+    const TextStyle& style() const;
+    float dpiScale() const;
+    float maxWidth() const;
 
     TextMetrics metrics() const;
     float width() const;
     float height() const;
     std::size_t lineCount() const;
-
-    void paint(PaintContext& ctx, Point origin) const;
+    std::span<const TextLine> lines() const;
 
     TextHitResult hitTest(Point localPoint) const;
     Rect caretRect(std::size_t byteOffset, bool trailing = false) const;
-    Rect selectionRect(std::size_t startByte, std::size_t endByte) const;
+    std::vector<Rect> selectionRect(std::size_t startByte, std::size_t endByte) const;
+    std::span<const TextDecorationRect> decorationRects() const;
+
+    std::size_t hash() const;               // 载荷身份，便于比较/缓存
 };
 ```
 
-装饰线：
+- **`paint()` 推到 S3.4**：绘制入口需要 `PaintContext`（分册 05 §6.1）。在它落地前，`src/text/text_scene.*` 的 `buildTextScene(layout, glyphCache, origin, options)` 把布局的光栅化结果转成 `render::GlyphItem` + `AtlasPageSnapshot`，golden 测试与渲染器都走这一条路径；S3.4 的 `PaintContext::drawText` 只需换成在 `DisplayList` 上追加同样的字形。
+- **OpenType 特性只存在于 `Font`**（`Font::withFeatures`/`withVariations`），`TextStyle` 不再重复携带 `features`，否则两处会不一致。
+- 装饰线：
 
 - 支持多条：下划线、上划线、删除线可同时存在；每条独立画刷、厚度、偏移、虚线样式。
 - 厚度/偏移为 DIP；0 表示读取字体 `post` 表度量（缺失时使用与字号相关的保守常量）。
 - 默认画刷为空时使用 `TextStyle.foreground`；主题切换时自动跟随。
 - `PaintContext::drawText(layout, origin, brush)` 传入的 brush 优先于 `TextStyle.foreground`；装饰线空画刷使用解析后的前景。
 - 绘制顺序：选择高亮 → 字形 → 装饰线；装饰线不改变行高/基线，不参与命中测试。
-- 装饰线宽度按行/run 裁剪；换行时每行独立绘制；虚线走 `DashStyle` 的 SDF 路径。
-- `TextLayout` 可暴露 `decorationRects` 供自定义绘制/调试；常规情况由 `paint()` 统一绘制。
+- 装饰线宽度按行裁剪（`line.width`，不含悬挂的尾随空格）；换行时每行独立绘制；虚线走 `DashStyle` 的 SDF 路径（S2.4 尚未接线）。
+- `decorationRects` 已公开：`(bounds, line, decoration 索引)`，画刷/虚线由调用方按索引从 `TextStyle::decorations` 取，因此布局不需要知道画刷内容。
+
+#### 6.1.1 当前实现范围（M2-S2.4）
+
+- 落点：`include/jewel/text/{text_style,text_layout,text_decoration}.hpp` + `src/text/{text_layout,line_breaker,text_metrics}.cpp`，`TextLayout` 的载荷是 `src/text/text_layout_data.hpp` 里的 `LayoutData`（公开头只前置声明）。
+- **位置以 cluster 为单位**：整形结果按 HarfBuzz cluster 归并成 `LayoutCluster`（含起止字节、x、advance、基线），字形只存相对 cluster 的偏移 `dx/dy`。光标位置只能是 cluster 起点，命中与绘制因此天然一致；连字和组合字符不会被拆开。
+- **命中**：`hitTest` 先按 `y / lineHeight` 选行，再在行内按 cluster 的 x 区间找最近边界，返回 `(cluster 起点字节, trailing)`；`caretRect(offset, trailing)` 用同一套 cluster 边界求 x，所以 `hitTest(caretRect(o).x)` 一定回到 `o`。
+- **装饰线**：`underlinePosition/underlineThickness` 取 `post`/`OS/2` 度量（`FontFace::decorationMetrics`），删除线默认落在 x-height 中线，上划线默认贴行框顶；厚度下限是 1 设备像素（`1 / dpiScale` DIP），所以细线在高 DPI 下不会消失。
+- **缓存**：键 = `TextStyle::key()`（含 Font 键、行高、对齐/换行/裁剪、最大行数、字距、每条装饰线的线型/厚度/偏移/画刷哈希）+ 文本 + `maxWidth` + `dpiScale`；LRU 上限 64 条，`detail::layoutCacheStats()/clearLayoutCache()/setLayoutCacheCapacity()` 供测试与诊断使用。
+- **不可变**：`TextLayout` 是共享载荷的值类型，`create()` 命中的是同一份 `LayoutData`，布局 worker 与 UI 线程可同时读取（已有并发读取测试）。
+- 未做：双向算法（当前按逻辑顺序绘制，RTL 文本顺序错误）、字素簇级光标（UAX #29）、两端对齐的 CJK 字间距、装饰线的虚线与 `skipInk`、`PaintContext::drawText`（S3.4）。
 
 ### 6.2 断行
 
@@ -466,12 +503,29 @@ public:
 - 省略号：按字符/词裁剪，预留省略号宽度；与 `maxLines` 协同。
 - 两端对齐（Justify）：调整空格与字符间距；CJK 可调整字间距（后续）。
 
+#### 6.2.1 当前实现范围（M2-S2.4，`src/text/line_breaker.cpp`）
+
+- 断行在 **cluster 列表**上做，纯函数 `breakLines(clusters, maxWidth, wrapping)` 不依赖字体，因此规则可以单独测（`[layout][breaker]`）。
+- 机会点（`isBreakOpportunity`）：空格之后、连字符（`-`、`‐`、`‒`、`–`、`—`、软连字符）之后、宽字符（CJK/假名/谚文/全角）两侧；禁止出现在组合记号/变体选择符/ZWJ/emoji 肤色修饰符之前，也禁止出现在收尾标点之前或起始括号之后（`（「【` 等与 `）」】、。，！？` 等）。
+- 贪心填充：溢出时回到本行最后一个机会点；`Wrap` 在没有机会点时按字符断行（长词/长 CJK 串），`WrapWholeWords` 则让该词溢出。行尾空格悬挂：留在行内但不计入 `line.width`，也不再参与对齐。
+- 强制换行：`\n`、`\r`、`\r\n`（只算一次）、U+2028、U+2029；连续换行会保留空行（`lineCount` 与 `height` 都算）。
+- 行高统一由所有用到的字体决定：`ascent = max(face ascender)`、`descent = max(face descender)`，`lineHeight = max(ascent + descent + lineGap, style.lineHeight * fontSize)`，`fixedLineHeight > 0` 时改用它但不小于 `ascent + descent`；半行距（half leading）分在上下，`baseline = (lineHeight - (ascent+descent)) / 2 + ascent`。
+- 省略号：`maxLines` 截断或最后一行溢出且 `trimming != None` 时才触发；用最后一个保留 cluster 的字体整形 `…`，按"保留宽度 + 省略号宽度 ≤ maxWidth"退字，`WordEllipsis` 再退到最近的空格边界。省略号 cluster 的字节范围是零宽（不改变文本偏移）。
+- 未做：制表符按 4 空格展开（当前按字体给的 advance）、`Justify` 的 CJK 字间距（只拉伸空格）、按词/行的省略号压缩预留（当前按字符退字）。
+
 ### 6.3 度量
 
 - 基线、ascent/descent、行间距、首行偏移。
 - 字形级 bearing/advance 来自 FreeType/HarfBuzz；布局使用整形结果，不重复测量。
 - 文本控件参与父布局的 `Measure`：返回 `min(maxWidth, 内容宽)` 与行高总和。
 - 缓存：相同（文本、样式、宽度、DPI、语言）命中 `TextLayout` 缓存。
+
+#### 6.3.1 当前实现范围（M2-S2.4，`src/text/text_metrics.cpp`）
+
+- `lineMetrics(faces, style, dpiScale)` 产出一份**整个布局共用**的纵向度量（见 6.2.1），所以中英混排时 Latin 行与 CJK 行的基线间距一致；没有可缩放字体时退化为 0.8em/0.2em。
+- `decorationRule(...)` 把一条 `TextDecoration` 换成 `(y, thickness)`：下划线默认 `baseline + underlinePosition`，删除线默认 `baseline - xHeight/2 - thickness/2`，上划线默认行框顶；显式 `offset > 0` 时改用调用方给的值。
+- 语言标签与 bidi 方向未参与缓存键（都还没影响结果）。
+- `width()` 采用"盒子宽"语义：给了 `maxWidth` 就是 `maxWidth`，否则是最宽一行的 `width`；单行自身的宽度在 `TextLine::width`（不含悬挂空格）。空文本、无效字体或整形失败返回空布局（`lineCount() == 0`）。
 
 ### 6.4 富文本（v2）
 
@@ -489,6 +543,12 @@ public:
 - **字素簇**：使用 UAX #29 扩展字素簇边界，避免光标落在组合字符中间。
 - **整词/整行选择**：按 UAX #29 词边界；双击/三击手势由控件层提供。
 - **文本内的 SDF 命中**：不做逐像素 Alpha 命中，避免选择抖动。
+
+当前实现（M2-S2.4）：
+
+- 光标位置等于 `LayoutCluster` 边界，`hitTest` 返回的 `byteOffset` 一定是某个簇的起点，`trailing` 表示点在簇的右半。`caretRect(offset, trailing)` 用同一份簇边界求 x，`selectionRect` 只是每行求一次左右边界，因此选择高亮、光标与字形位置不会互相漂移。
+- 行的垂直范围是 `[i * lineHeight, (i + 1) * lineHeight)`；块外点击返回最近行的最近簇并置 `inside = false`，调用方可据此决定是否结束拖选。
+- 未做：字素簇边界（UAX #29 的扩展字素簇，当前依赖整形器给出的簇）、双向视觉顺序、整词/整行选择。
 
 ---
 
@@ -584,3 +644,19 @@ HarfBuzz 裁剪（`cmake/HarfBuzz.cmake`，unity 单元 `src/harfbuzz.cc`）：
 - [x] 缺字上报：`missingGlyphs()` 返回码点与脚本，私有区码点稳定触发 tofu。
 - [x] 回退 run 切分：单一族一段、脚本边界切段、显式回退先于全局链、最后手段链兜底。
 - [x] 合成判定与策略否决；emoji 组优先 color face；诊断模式只用一个 run。
+
+已达成（M2-S2.3，`ctest` 组 `text.shaping`、`text.rasterizer`、`golden.text`）：
+
+- [x] Latin/CJK 整形位置正确，簇保持 UTF-8 字节偏移（见 §4.2.1）。
+- [x] 小字号灰度清晰；SDF 字形在缩放/旋转下与灰度覆盖同一包围盒（golden `text_sdf`）。
+- [x] 10,000 字形混两种图集格式仍只有 2 个 draw（`render.scenebuilder`）。
+- [x] 灰度与 SDF 模式切换无布局差异（两者共享同一份布局与几何）。
+
+已达成（M2-S2.4，`ctest` 组 `text.layout` 与 `golden.text`，共 22 个用例）：
+
+- [x] 中英混排宽度/行高正确：所有字体共用一份纵向度量，CJK 全角字符占一个 em，混排行共用基线。
+- [x] 装饰线在缩放/DPI 下位置正确：`golden.text` 的 `text_underline_dpi1/dpi2` 用例比较了同一条下划线在 1x/2x 下的行位置与覆盖面积（面积比 4:1）。
+- [x] 文本布局缓存命中：同文本/样式/宽度/DPI 第二次调用命中缓存并返回同一载荷（`hash()` 相同）。
+- [x] 布局 worker 可读取不可变 `TextLayout`：四个线程并发读取度量、命中与光标结果与主线程一致。
+- [x] 文本命中与绘制一致：`hitTest` 与 `caretRect` 都走 cluster 边界，反向验证每个簇的起点能把自己命中回来。
+- [ ] 双向文本与字素簇级光标（S2.4 未做，见 §6.1.1）；装饰线虚线/`skipInk` 未接线。

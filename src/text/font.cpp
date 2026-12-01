@@ -493,12 +493,7 @@ std::vector<FontManager::MissingGlyph> FontManager::missingGlyphs(const Font& fo
     }
 
     detail::TextEngine& engine = detail::TextEngine::instance();
-    detail::ItemizeOptions options;
-    options.policy = engine.policy();
-    options.globalFallback = engine.globalFallback();
-    options.scriptFallback = [](std::string_view script) {
-        return detail::TextEngine::instance().defaultFallback(script);
-    };
+    detail::ItemizeOptions options = engine.itemizeOptions();
     const detail::ItemizeResult result = detail::itemizeText(utf8, font, engine, options);
     missing.reserve(result.missing.size());
     for (const detail::MissingCodepoint& entry : result.missing) {

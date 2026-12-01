@@ -73,6 +73,20 @@ public:
     /// Metrics of a scalable face scaled to `pixelSize`; empty for bitmap faces.
     VerticalMetrics verticalMetrics(float pixelSize) const noexcept;
 
+    /// Sizes the decorations need, in pixels for `pixelSize`. Zero for bitmap faces
+    /// and for fonts without the `post`/OS/2 entries, which makes the text layout
+    /// fall back to size relative constants.
+    struct DecorationMetrics {
+        /// Baseline to the top edge of the underline bar, positive *below* the
+        /// baseline.
+        float underlinePosition = 0.0f;
+        float underlineThickness = 0.0f;
+        /// Lowercase x height; the strikethrough defaults to its middle.
+        float xHeight = 0.0f;
+    };
+
+    DecorationMetrics decorationMetrics(float pixelSize) const noexcept;
+
 private:
     FontFace() = default;
 

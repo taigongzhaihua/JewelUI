@@ -34,8 +34,12 @@ add_library(jewel_text STATIC
     "${PROJECT_SOURCE_DIR}/src/text/glyph_atlas.cpp"
     "${PROJECT_SOURCE_DIR}/src/text/glyph_cache.cpp"
     "${PROJECT_SOURCE_DIR}/src/text/library.cpp"
+    "${PROJECT_SOURCE_DIR}/src/text/line_breaker.cpp"
     "${PROJECT_SOURCE_DIR}/src/text/rasterizer.cpp"
-    "${PROJECT_SOURCE_DIR}/src/text/shaper.cpp")
+    "${PROJECT_SOURCE_DIR}/src/text/shaper.cpp"
+    "${PROJECT_SOURCE_DIR}/src/text/text_layout.cpp"
+    "${PROJECT_SOURCE_DIR}/src/text/text_metrics.cpp"
+    "${PROJECT_SOURCE_DIR}/src/text/text_scene.cpp")
 add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/application.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/command_line.cpp"
@@ -107,9 +111,10 @@ target_link_libraries(jewel_graphics PRIVATE jewel_core jewel_platform_api)
 
 # Text owns the vendored FreeType/HarfBuzz stack; their headers stay inside this
 # translation unit and never reach a public header. System font enumeration goes
-# through the platform's font database, not through DirectWrite directly.
-target_link_libraries(jewel_text PRIVATE jewel_core jewel_platform_api jewel_freetype
-    jewel_harfbuzz)
+# through the platform's font database, not through DirectWrite directly. Text
+# styles carry Brushes, so the text module links the graphics primitives.
+target_link_libraries(jewel_text PRIVATE jewel_core jewel_graphics jewel_platform_api
+    jewel_freetype jewel_harfbuzz)
 target_include_directories(jewel_text PRIVATE
     "${JEWEL_FREETYPE_DIR}/include"
     "${JEWEL_HARFBUZZ_DIR}/src")

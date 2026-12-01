@@ -1,7 +1,8 @@
 add_executable(jewel_golden_tests
     sdf/basic_shapes.cpp
     sdf/stroke_basic.cpp
-    text/basic_text.cpp)
+    text/basic_text.cpp
+    text/decorations.cpp)
 
 target_include_directories(jewel_golden_tests PRIVATE
     "${PROJECT_SOURCE_DIR}/src"

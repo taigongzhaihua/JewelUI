@@ -47,6 +47,10 @@ public:
     FontFallbackPolicy policy();
     void setPolicy(FontFallbackPolicy policy);
 
+    /// Itemization options that consult this engine's policy and chains, so text
+    /// layout and the missing glyph report behave the same way.
+    ItemizeOptions itemizeOptions();
+
     std::vector<std::string> installedFamilies();
     void clearCache();
 

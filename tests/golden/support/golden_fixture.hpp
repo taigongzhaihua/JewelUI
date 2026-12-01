@@ -197,16 +197,31 @@ struct Fixture {
     bool ready() const { return device != nullptr && target != nullptr; }
 
     Image render(render::SceneSnapshot scene) {
-        scene.viewport = {static_cast<float>(kTargetSize), static_cast<float>(kTargetSize)};
-        scene.dpiScale = 1.0f;
+        return render(std::move(scene), kTargetSize, 1.0f);
+    }
+
+    /// Renders into a fresh square target of `size` device pixels. `dpiScale`
+    /// converts scene DIP to device pixels, so a 128 pixel target at 2x covers
+    /// 64 DIP and every length in the scene keeps its physical size.
+    Image render(render::SceneSnapshot scene, std::uint32_t size, float dpiScale) {
+        render::OffscreenDesc offscreenDesc;
+        offscreenDesc.width = size;
+        offscreenDesc.height = size;
+        auto created = device->createOffscreenTarget(offscreenDesc);
+        REQUIRE(created.hasValue());
+        auto offscreen = std::move(created).value();
+
+        const float scale = dpiScale > 0.0f ? dpiScale : 1.0f;
+        scene.viewport = {static_cast<float>(size) / scale, static_cast<float>(size) / scale};
+        scene.dpiScale = scale;
         scene.clearColor = {0.0f, 0.0f, 0.0f, 1.0f};
-        REQUIRE(device->encodeOffscreen(*target, scene));
+        REQUIRE(device->encodeOffscreen(*offscreen, scene));
 
         Image image;
-        image.width = target->width();
-        image.height = target->height();
+        image.width = offscreen->width();
+        image.height = offscreen->height();
         image.pixels.resize(static_cast<std::size_t>(image.width) * image.height * 4u);
-        REQUIRE(target->readPixels(image.pixels));
+        REQUIRE(offscreen->readPixels(image.pixels));
         return image;
     }
 

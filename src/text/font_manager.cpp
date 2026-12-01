@@ -450,6 +450,16 @@ void TextEngine::setPolicy(FontFallbackPolicy policy) {
     policy_ = std::move(policy);
 }
 
+ItemizeOptions TextEngine::itemizeOptions() {
+    ItemizeOptions options;
+    options.policy = policy();
+    options.globalFallback = globalFallback();
+    options.scriptFallback = [](std::string_view script) {
+        return TextEngine::instance().defaultFallback(script);
+    };
+    return options;
+}
+
 std::vector<std::string> TextEngine::installedFamilies() {
     return platform::systemFontFamilyNames();
 }

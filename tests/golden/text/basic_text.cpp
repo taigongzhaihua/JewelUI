@@ -4,6 +4,8 @@
 
 #include <jewel/text/font.hpp>
 #include <jewel/text/font_family.hpp>
+#include <jewel/text/text_layout.hpp>
+#include <jewel/text/text_style.hpp>
 
 #include <algorithm>
 #include <catch_amalgamated.hpp>
@@ -14,18 +16,19 @@
 #include <vector>
 
 #include "support/golden_fixture.hpp"
-#include "text/font_manager.hpp"
 #include "text/glyph_cache.hpp"
-#include "text/shaper.hpp"
+#include "text/text_scene.hpp"
 
 namespace {
 
 namespace render = jewel::render;
 
+using jewel::TextLayout;
+using jewel::TextStyle;
+using jewel::detail::buildTextScene;
 using jewel::detail::GlyphCache;
-using jewel::detail::GlyphEntry;
 using jewel::detail::GlyphFormat;
-using jewel::detail::Shaper;
+using jewel::detail::TextPaintOptions;
 
 std::string testFontPath() {
     const std::filesystem::path path = std::filesystem::path("C:/Windows/Fonts") / "segoeui.ttf";
@@ -36,37 +39,27 @@ std::string testFontPath() {
     return path.string();
 }
 
-/// One line of text turned into a scene: the glyph item plus the atlas pages it
-/// samples.
+/// One line of text turned into a scene: the glyph items plus the atlas pages they
+/// sample, laid out by TextLayout.
 struct TextScene {
-    render::GlyphItem item;
+    TextLayout layout;
+    std::vector<render::GlyphItem> items;
     std::vector<render::AtlasPageSnapshot> pages;
+    /// Baseline in device independent pixels, measured from the scene top.
+    float baseline = 0.0f;
     /// Advance of the whole line in DIP.
     float advance = 0.0f;
 };
 
-render::GlyphFormat toRenderFormat(GlyphFormat format) {
-    switch (format) {
-    case GlyphFormat::Distance:
-        return render::GlyphFormat::Distance;
-    case GlyphFormat::Color:
-        return render::GlyphFormat::Color;
-    case GlyphFormat::Alpha8:
-        break;
-    }
-    return render::GlyphFormat::Alpha8;
-}
-
-/// Lays out `text` as a single line with its baseline at `origin`, rasterizing
-/// through `cache`. Subpixel position goes into the bitmap, so the quad snaps to
+/// Lays out `text` as a single line with its top left at `origin`, rasterizing
+/// through `cache`. Subpixel position goes into the bitmap, so the quads snap to
 /// the device pixel grid.
 TextScene layoutLine(const std::string& text,
                      float size,
                      jewel::Point origin,
                      float dpiScale,
                      GlyphFormat format,
-                     GlyphCache& cache,
-                     Shaper& shaper) {
+                     GlyphCache& cache) {
     TextScene scene;
     const std::string path = testFontPath();
     if (path.empty()) {
@@ -76,73 +69,36 @@ TextScene layoutLine(const std::string& text,
     if (!family) {
         return scene;
     }
-    const jewel::Font font = jewel::Font::fromFamily(family.value(), size);
-    const std::shared_ptr<jewel::detail::FontFace> face =
-        jewel::detail::openFace(family.value(), font);
-    if (face == nullptr) {
+
+    TextStyle style;
+    style.font = jewel::Font::fromFamily(family.value(), size);
+    style.wrapping = jewel::TextWrapping::NoWrap;
+    scene.layout = TextLayout::create(text, style, 0.0f, dpiScale);
+    if (scene.layout.empty()) {
         return scene;
     }
-    const jewel::Result<jewel::detail::ShapedRun> shaped = shaper.shape(face, font, text, "Latn");
-    if (!shaped) {
+
+    TextPaintOptions options;
+    options.format = format;
+    options.color = jewel::Color{1.0f, 1.0f, 1.0f, 1.0f};
+    jewel::Result<jewel::detail::TextSceneData> built =
+        buildTextScene(scene.layout, cache, origin, options);
+    if (!built) {
+        FAIL("text could not be turned into a scene: " << built.error().message);
         return scene;
     }
-
-    const auto pageSize = static_cast<float>(cache.atlas().pageSize());
-    const float pixelSize = size * dpiScale;
-    float pen = 0.0f;
-    for (const jewel::detail::ShapedGlyph& glyph : shaped.value().glyphs) {
-        const float devicePen = (origin.x + pen) * dpiScale;
-        const float snapped = std::floor(devicePen);
-        const float subpixelX = devicePen - snapped;
-
-        const jewel::Result<GlyphEntry> entry =
-            cache.acquire(face, glyph.glyphId, pixelSize, format, subpixelX, 0.0f);
-        if (!entry) {
-            FAIL("glyph " << glyph.glyphId << " could not be acquired: " << entry.error().message);
-        }
-        if (entry.value().width == 0 || entry.value().height == 0) {
-            pen += glyph.xAdvance;
-            continue;
-        }
-
-        render::GlyphQuad quad;
-        quad.bounds = jewel::Rect{0.0f,
-                                  0.0f,
-                                  static_cast<float>(entry.value().width) / dpiScale,
-                                  static_cast<float>(entry.value().height) / dpiScale};
-        quad.uv = jewel::Rect{static_cast<float>(entry.value().rect.x) / pageSize,
-                              static_cast<float>(entry.value().rect.y) / pageSize,
-                              static_cast<float>(entry.value().rect.width) / pageSize,
-                              static_cast<float>(entry.value().rect.height) / pageSize};
-        quad.transform = jewel::Transform2D::identity();
-        quad.transform.dx = (snapped + static_cast<float>(entry.value().left)) / dpiScale;
-        quad.transform.dy = origin.y + static_cast<float>(entry.value().top) / dpiScale;
-        quad.layer = (entry.value().page - 1) % render::kMaxAtlasLayers;
-        quad.color = jewel::Color{1.0f, 1.0f, 1.0f, 1.0f};
-        scene.item.glyphs.push_back(quad);
-
-        pen += glyph.xAdvance;
-    }
-
-    scene.advance = shaped.value().advanceX;
-    scene.item.format = toRenderFormat(format);
-    for (const jewel::detail::AtlasPage& page : cache.atlas().pages()) {
-        render::AtlasPageSnapshot snapshot;
-        snapshot.id = page.id;
-        snapshot.width = page.width;
-        snapshot.height = page.height;
-        snapshot.format = toRenderFormat(page.format);
-        snapshot.layer = (page.id - 1) % render::kMaxAtlasLayers;
-        snapshot.version = page.version;
-        snapshot.pixels = std::make_shared<const std::vector<std::uint8_t>>(page.pixels);
-        scene.pages.push_back(std::move(snapshot));
-    }
+    scene.items = std::move(built.value().items);
+    scene.pages = std::move(built.value().pages);
+    scene.baseline = origin.y + scene.layout.metrics().baseline;
+    scene.advance = scene.layout.width();
     return scene;
 }
 
 render::SceneSnapshot sceneWith(const TextScene& text) {
     render::SceneSnapshot scene;
-    scene.glyphs.push_back(text.item);
+    for (const render::GlyphItem& item : text.items) {
+        scene.glyphs.push_back(item);
+    }
     scene.atlasPages = text.pages;
     return scene;
 }
@@ -241,10 +197,10 @@ TEST_CASE("Grayscale glyphs paint inside their advance box", "[golden][text]") {
 
     GlyphCache cache;
     cache.beginFrame(1);
-    Shaper shaper;
-    const TextScene text = layoutLine(
-        "Hi", 24.0f, jewel::Point{12.0f, 60.0f}, 1.0f, GlyphFormat::Alpha8, cache, shaper);
-    REQUIRE(text.item.glyphs.size() == 2);
+    const TextScene text =
+        layoutLine("Hi", 24.0f, jewel::Point{12.0f, 12.0f}, 1.0f, GlyphFormat::Alpha8, cache);
+    REQUIRE(text.items.size() == 1);
+    REQUIRE(text.items[0].glyphs.size() == 2);
     REQUIRE(text.advance > 0.0f);
 
     const jewel::golden::Image image = fixture.render(sceneWith(text));
@@ -255,10 +211,11 @@ TEST_CASE("Grayscale glyphs paint inside their advance box", "[golden][text]") {
     // Ink stays within the advance box, allowing one pixel of anti-aliasing.
     CHECK(ink.left >= 11);
     CHECK(ink.right <= static_cast<int>(std::ceil(12.0f + text.advance)) + 1);
-    // The baseline sits at y = 60, so glyphs rise above it and barely descend.
-    CHECK(ink.top < 60);
-    CHECK(ink.top > 60 - 32);
-    CHECK(ink.bottom <= 62);
+    // Glyphs rise above the baseline and barely descend past it.
+    const float baseline = text.baseline;
+    CHECK(ink.top < static_cast<int>(baseline));
+    CHECK(ink.top > static_cast<int>(baseline) - 32);
+    CHECK(ink.bottom <= static_cast<int>(std::ceil(baseline)) + 2);
     // Two capital-ish glyphs at 24px cover a plausible area: not empty, and far
     // from a filled rectangle.
     CHECK(ink.area > 60.0);
@@ -276,14 +233,19 @@ TEST_CASE("Spaces advance without painting", "[golden][text]") {
 
     GlyphCache cache;
     cache.beginFrame(1);
-    Shaper shaper;
-    const TextScene text = layoutLine(
-        "   ", 24.0f, jewel::Point{12.0f, 60.0f}, 1.0f, GlyphFormat::Alpha8, cache, shaper);
-    CHECK(text.item.glyphs.empty());
-    CHECK(text.advance > 0.0f);
+    const TextScene text =
+        layoutLine("   ", 24.0f, jewel::Point{12.0f, 12.0f}, 1.0f, GlyphFormat::Alpha8, cache);
+    REQUIRE(text.items.empty()); // glyphs with no bitmap start no run
 
     const jewel::golden::Image image = fixture.render(sceneWith(text));
     CHECK(measureInk(image).empty());
+
+    // Interior spaces do advance: "a  b" is wider than "ab".
+    const TextScene tight =
+        layoutLine("ab", 24.0f, jewel::Point{12.0f, 12.0f}, 1.0f, GlyphFormat::Alpha8, cache);
+    const TextScene spaced =
+        layoutLine("a  b", 24.0f, jewel::Point{12.0f, 12.0f}, 1.0f, GlyphFormat::Alpha8, cache);
+    CHECK(spaced.advance > tight.advance);
 }
 
 TEST_CASE("Distance glyphs match the coverage footprint", "[golden][text]") {
@@ -297,27 +259,15 @@ TEST_CASE("Distance glyphs match the coverage footprint", "[golden][text]") {
 
     GlyphCache coverageCache;
     coverageCache.beginFrame(1);
-    Shaper coverageShaper;
-    const TextScene coverage = layoutLine("Og",
-                                          24.0f,
-                                          jewel::Point{12.0f, 60.0f},
-                                          1.0f,
-                                          GlyphFormat::Alpha8,
-                                          coverageCache,
-                                          coverageShaper);
-    REQUIRE_FALSE(coverage.item.glyphs.empty());
+    const TextScene coverage = layoutLine(
+        "Og", 24.0f, jewel::Point{12.0f, 12.0f}, 1.0f, GlyphFormat::Alpha8, coverageCache);
+    REQUIRE_FALSE(coverage.items.empty());
 
     GlyphCache distanceCache;
     distanceCache.beginFrame(1);
-    Shaper distanceShaper;
-    const TextScene distance = layoutLine("Og",
-                                          24.0f,
-                                          jewel::Point{12.0f, 60.0f},
-                                          1.0f,
-                                          GlyphFormat::Distance,
-                                          distanceCache,
-                                          distanceShaper);
-    REQUIRE_FALSE(distance.item.glyphs.empty());
+    const TextScene distance = layoutLine(
+        "Og", 24.0f, jewel::Point{12.0f, 12.0f}, 1.0f, GlyphFormat::Distance, distanceCache);
+    REQUIRE_FALSE(distance.items.empty());
 
     const InkBounds coverageInk = measureInk(fixture.render(sceneWith(coverage)));
     const jewel::golden::Image distanceImage = fixture.render(sceneWith(distance));
@@ -346,17 +296,15 @@ TEST_CASE("Doubling the size roughly quadruples the ink", "[golden][text]") {
 
     GlyphCache smallCache;
     smallCache.beginFrame(1);
-    Shaper smallShaper;
-    const TextScene small = layoutLine(
-        "O", 20.0f, jewel::Point{20.0f, 80.0f}, 1.0f, GlyphFormat::Alpha8, smallCache, smallShaper);
-    REQUIRE_FALSE(small.item.glyphs.empty());
+    const TextScene small =
+        layoutLine("O", 20.0f, jewel::Point{20.0f, 8.0f}, 1.0f, GlyphFormat::Alpha8, smallCache);
+    REQUIRE_FALSE(small.items.empty());
 
     GlyphCache largeCache;
     largeCache.beginFrame(1);
-    Shaper largeShaper;
-    const TextScene large = layoutLine(
-        "O", 40.0f, jewel::Point{20.0f, 80.0f}, 1.0f, GlyphFormat::Alpha8, largeCache, largeShaper);
-    REQUIRE_FALSE(large.item.glyphs.empty());
+    const TextScene large =
+        layoutLine("O", 40.0f, jewel::Point{20.0f, 8.0f}, 1.0f, GlyphFormat::Alpha8, largeCache);
+    REQUIRE_FALSE(large.items.empty());
 
     const InkBounds smallInk = measureInk(fixture.render(sceneWith(small)));
     const InkBounds largeInk = measureInk(fixture.render(sceneWith(large)));

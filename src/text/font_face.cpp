@@ -143,4 +143,21 @@ FontFace::VerticalMetrics FontFace::verticalMetrics(float pixelSize) const noexc
     return metrics;
 }
 
+FontFace::DecorationMetrics FontFace::decorationMetrics(float pixelSize) const noexcept {
+    DecorationMetrics metrics;
+    if (!scalable_ || unitsPerEm_ == 0 || pixelSize <= 0.0f) {
+        return metrics;
+    }
+    const auto scale = pixelSize / static_cast<float>(unitsPerEm_);
+    // `post` stores the underline as a negative distance above the baseline, which
+    // flips into "how far below the baseline the bar starts".
+    metrics.underlinePosition = -static_cast<float>(face_->underline_position) * scale;
+    metrics.underlineThickness = static_cast<float>(face_->underline_thickness) * scale;
+    if (const auto* os2 = static_cast<const TT_OS2*>(FT_Get_Sfnt_Table(face_, FT_SFNT_OS2));
+        os2 != nullptr && os2->version != 0xFFFF && os2->sxHeight > 0) {
+        metrics.xHeight = static_cast<float>(os2->sxHeight) * scale;
+    }
+    return metrics;
+}
+
 } // namespace jewel::detail
