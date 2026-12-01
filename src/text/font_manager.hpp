@@ -91,4 +91,9 @@ std::string memoryBlobKey(std::size_t size, std::uint64_t hash);
 /// 64 bit FNV-1a, used to identity in-memory fonts.
 std::uint64_t hashBytes(std::span<const std::byte> bytes) noexcept;
 
+/// Best face of `family` for `font`, or null when none of its faces loads.
+std::shared_ptr<FontFace> openFace(const FontFamily& family, const Font& font);
+/// Glyph index of `codepoint` in `face`, or 0 when the face does not map it.
+std::uint32_t glyphIndexFor(const std::shared_ptr<FontFace>& face, char32_t codepoint);
+
 } // namespace jewel::detail

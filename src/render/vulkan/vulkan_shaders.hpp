@@ -18,4 +18,11 @@ extern const std::size_t UiVSSize;
 extern const std::uint8_t UiPS[];
 extern const std::size_t UiPSSize;
 
+// Embedded SPIR-V produced from shaders/text.hlsl. GLYPH_FORMAT picks coverage,
+// distance or color sampling.
+extern const std::uint8_t TextVS[];
+extern const std::size_t TextVSSize;
+extern const std::uint8_t TextPS[];
+extern const std::size_t TextPSSize;
+
 } // namespace jewel::render::vulkan

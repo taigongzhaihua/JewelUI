@@ -1,6 +1,9 @@
-// One descriptor set per frame in flight. The set layout has a single storage
-// buffer binding that holds the frame's instances; image and LUT bindings arrive
-// with the texture and gradient heaps.
+// One descriptor set per frame in flight and per instance stream. Both the shape
+// pass and the glyph pass use the same layout: binding 0 is the instance storage
+// buffer, bindings 1 and 2 are the coverage and color atlas arrays. The shape
+// pipeline never samples the arrays, but writing both keeps every set complete.
+
+#include <array>
 
 #include "render/vulkan/vulkan_internal.hpp"
 
@@ -18,6 +21,9 @@ void VulkanDevice::destroySceneDescriptors() {
     for (InstanceBuffer& slot : instanceBuffers_) {
         slot.descriptorSet = VK_NULL_HANDLE;
     }
+    for (InstanceBuffer& slot : glyphBuffers_) {
+        slot.descriptorSet = VK_NULL_HANDLE;
+    }
     if (sceneSetLayout_ != VK_NULL_HANDLE) {
         api_->vkDestroyDescriptorSetLayout(device_, sceneSetLayout_, nullptr);
         sceneSetLayout_ = VK_NULL_HANDLE;
@@ -28,33 +34,46 @@ Result<void> VulkanDevice::ensureSceneDescriptorSet() {
     if (sceneDescriptorPool_ != VK_NULL_HANDLE) {
         return {};
     }
+    // The atlas arrays are referenced by the sets, so they have to exist first.
+    if (const Result<void> atlas = ensureAtlasTextures(); !atlas) {
+        return atlas;
+    }
 
-    VkDescriptorSetLayoutBinding binding{};
-    binding.binding = 0;
-    binding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    binding.descriptorCount = 1;
-    binding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+    std::array<VkDescriptorSetLayoutBinding, 3> bindings{};
+    bindings[0].binding = 0;
+    bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    bindings[0].descriptorCount = 1;
+    bindings[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+    for (std::uint32_t index = 1; index < bindings.size(); ++index) {
+        bindings[index].binding = index;
+        bindings[index].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        bindings[index].descriptorCount = 1;
+        bindings[index].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    }
 
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    layoutInfo.bindingCount = 1;
-    layoutInfo.pBindings = &binding;
-    if (const Result<void> created =
-            check(api_->vkCreateDescriptorSetLayout(device_, &layoutInfo, nullptr, &sceneSetLayout_),
-                  "vkCreateDescriptorSetLayout");
+    layoutInfo.bindingCount = static_cast<std::uint32_t>(bindings.size());
+    layoutInfo.pBindings = bindings.data();
+    if (const Result<void> created = check(
+            api_->vkCreateDescriptorSetLayout(device_, &layoutInfo, nullptr, &sceneSetLayout_),
+            "vkCreateDescriptorSetLayout");
         !created) {
         return created;
     }
 
-    VkDescriptorPoolSize size{};
-    size.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    size.descriptorCount = kFramesInFlight;
+    constexpr std::uint32_t kSets = kFramesInFlight * 2;
+    std::array<VkDescriptorPoolSize, 2> sizes{};
+    sizes[0].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    sizes[0].descriptorCount = kSets;
+    sizes[1].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    sizes[1].descriptorCount = kSets * 2;
 
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    poolInfo.maxSets = kFramesInFlight;
-    poolInfo.poolSizeCount = 1;
-    poolInfo.pPoolSizes = &size;
+    poolInfo.maxSets = kSets;
+    poolInfo.poolSizeCount = static_cast<std::uint32_t>(sizes.size());
+    poolInfo.pPoolSizes = sizes.data();
     if (const Result<void> created =
             check(api_->vkCreateDescriptorPool(device_, &poolInfo, nullptr, &sceneDescriptorPool_),
                   "vkCreateDescriptorPool");
@@ -62,23 +81,50 @@ Result<void> VulkanDevice::ensureSceneDescriptorSet() {
         return created;
     }
 
-    std::array<VkDescriptorSetLayout, kFramesInFlight> layouts{};
+    std::array<VkDescriptorSetLayout, kSets> layouts{};
     layouts.fill(sceneSetLayout_);
     VkDescriptorSetAllocateInfo allocate{};
     allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
     allocate.descriptorPool = sceneDescriptorPool_;
-    allocate.descriptorSetCount = kFramesInFlight;
+    allocate.descriptorSetCount = kSets;
     allocate.pSetLayouts = layouts.data();
 
-    std::array<VkDescriptorSet, kFramesInFlight> sets{};
-    if (const Result<void> allocated = check(
-            api_->vkAllocateDescriptorSets(device_, &allocate, sets.data()), "vkAllocateDescriptorSets");
+    std::array<VkDescriptorSet, kSets> sets{};
+    if (const Result<void> allocated =
+            check(api_->vkAllocateDescriptorSets(device_, &allocate, sets.data()),
+                  "vkAllocateDescriptorSets");
         !allocated) {
         return allocated;
     }
     for (std::uint32_t slot = 0; slot < kFramesInFlight; ++slot) {
         instanceBuffers_[slot].descriptorSet = sets[slot];
+        glyphBuffers_[slot].descriptorSet = sets[kFramesInFlight + slot];
     }
+
+    // Bindings 1 and 2 never change: the arrays live as long as the device.
+    std::array<VkDescriptorImageInfo, 2> images{};
+    images[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    images[0].imageView = coverageAtlas_.view;
+    images[0].sampler = atlasSampler_;
+    images[1].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    images[1].imageView = colorAtlas_.view;
+    images[1].sampler = atlasSampler_;
+
+    std::array<VkWriteDescriptorSet, kSets * 2> writes{};
+    std::size_t writeCount = 0;
+    for (const VkDescriptorSet set : sets) {
+        for (std::uint32_t index = 0; index < images.size(); ++index) {
+            VkWriteDescriptorSet& write = writes[writeCount++];
+            write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            write.dstSet = set;
+            write.dstBinding = index + 1;
+            write.descriptorCount = 1;
+            write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            write.pImageInfo = &images[index];
+        }
+    }
+    api_->vkUpdateDescriptorSets(
+        device_, static_cast<std::uint32_t>(writeCount), writes.data(), 0, nullptr);
     return {};
 }
 

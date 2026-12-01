@@ -1,16 +1,15 @@
-#include <render/api/scene_builder.hpp>
-
-#include "graphics/sdf.hpp"
-#include "graphics/shape_desc.hpp"
-#include "graphics/stroke_metrics.hpp"
-
 #include <jewel/graphics/gradient_brush.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <render/api/scene_builder.hpp>
 #include <vector>
+
+#include "graphics/sdf.hpp"
+#include "graphics/shape_desc.hpp"
+#include "graphics/stroke_metrics.hpp"
 
 namespace jewel::render {
 
@@ -140,10 +139,10 @@ void fillPolygon(const std::vector<jewel::Point>& points, InstanceData& instance
         return;
     }
 
-    std::vector<jewel::Point> ordered(points.begin(),
-                                      points.begin() + static_cast<std::ptrdiff_t>(
-                                                           std::min<std::size_t>(points.size(),
-                                                                                kMaxPolygonEdges)));
+    std::vector<jewel::Point> ordered(
+        points.begin(),
+        points.begin() +
+            static_cast<std::ptrdiff_t>(std::min<std::size_t>(points.size(), kMaxPolygonEdges)));
     float twiceArea = 0.0f;
     for (std::size_t index = 0; index < ordered.size(); ++index) {
         const jewel::Point& from = ordered[index];
@@ -202,8 +201,8 @@ float outlineLength(jewel::detail::RenderableShapeKind kind,
             {description.localBounds.width, description.localBounds.height},
             description.radii.topLeft);
     case jewel::detail::RenderableShapeKind::Ellipse:
-        return jewel::detail::ellipsePerimeter({description.localBounds.width * 0.5f,
-                                                description.localBounds.height * 0.5f});
+        return jewel::detail::ellipsePerimeter(
+            {description.localBounds.width * 0.5f, description.localBounds.height * 0.5f});
     case jewel::detail::RenderableShapeKind::ConvexPolygon:
         return jewel::detail::polygonPerimeter(description.points);
     default:
@@ -259,7 +258,7 @@ std::int32_t pixelFloor(float dip, float dpiScale) noexcept {
 
 BuiltScene buildScene(const SceneSnapshot& scene) {
     BuiltScene built;
-    built.stats.submitted = static_cast<std::uint32_t>(scene.items.size());
+    built.stats.submitted = static_cast<std::uint32_t>(scene.items.size() + scene.glyphs.size());
 
     const float dpiScale = scene.dpiScale > 0.0f ? scene.dpiScale : 1.0f;
     const jewel::Rect viewport{0.0f, 0.0f, scene.viewport.width, scene.viewport.height};
@@ -268,6 +267,11 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
 
     built.instances.reserve(scene.items.size());
     built.batches.reserve(8);
+    std::size_t glyphCount = 0;
+    for (const GlyphItem& glyphItem : scene.glyphs) {
+        glyphCount += glyphItem.glyphs.size();
+    }
+    built.glyphInstances.reserve(glyphCount);
 
     for (const ShapeItem& item : scene.items) {
         const jewel::detail::ShapeDescription description =
@@ -345,11 +349,13 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
         // its width stretched into scene space.
         float padding = kAaPaddingPixels / dpiScale;
         if (item.paint == ShapePaint::Stroke) {
-            padding += item.stroke.effectiveWidth() * 0.5f *
-                       jewel::detail::maxScaleFactor(combined);
+            padding +=
+                item.stroke.effectiveWidth() * 0.5f * jewel::detail::maxScaleFactor(combined);
         }
         jewel::Rect bounds = combined.transformBounds(description.localBounds);
-        bounds = jewel::Rect{bounds.x - padding, bounds.y - padding, bounds.width + 2.0f * padding,
+        bounds = jewel::Rect{bounds.x - padding,
+                             bounds.y - padding,
+                             bounds.width + 2.0f * padding,
                              bounds.height + 2.0f * padding};
         if (!intersects(bounds, viewport)) {
             ++built.stats.dropped;
@@ -396,7 +402,8 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
             radii.topRight = requested.topRight != 0.0f ? requested.topRight : radii.topRight;
             radii.bottomRight =
                 requested.bottomRight != 0.0f ? requested.bottomRight : radii.bottomRight;
-            radii.bottomLeft = requested.bottomLeft != 0.0f ? requested.bottomLeft : radii.bottomLeft;
+            radii.bottomLeft =
+                requested.bottomLeft != 0.0f ? requested.bottomLeft : radii.bottomLeft;
         }
         instance.radii[0] = radii.topLeft;
         instance.radii[1] = radii.topRight;
@@ -431,6 +438,7 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
                 const jewel::EdgeStroke* stroke;
                 std::uint32_t flag;
             };
+
             const EdgeSource edges[4] = {
                 {&item.border.top, kFlagBorderNonScalingTop},
                 {&item.border.right, kFlagBorderNonScalingRight},
@@ -549,6 +557,85 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
             batch.firstInstance = instanceIndex;
             batch.instanceCount = 1;
             built.batches.push_back(batch);
+        }
+    }
+
+    // Glyphs paint after the shapes (see SceneSnapshot::glyphs). They batch on
+    // format and clip only: the atlas page is an array layer, so switching pages
+    // does not break a draw.
+    for (const GlyphItem& item : scene.glyphs) {
+        for (const GlyphQuad& quad : item.glyphs) {
+            if (quad.bounds.width <= 0.0f || quad.bounds.height <= 0.0f) {
+                ++built.stats.glyphsDropped;
+                continue;
+            }
+
+            BatchKey key;
+            key.kind = DrawKind::Glyph;
+            key.glyphFormat = item.format;
+            if (item.clip.has_value()) {
+                const std::int32_t left = std::max(pixelFloor(item.clip->x, dpiScale), 0);
+                const std::int32_t top = std::max(pixelFloor(item.clip->y, dpiScale), 0);
+                const std::int32_t right =
+                    std::min(pixelCeil(item.clip->right(), dpiScale), targetRight);
+                const std::int32_t bottom =
+                    std::min(pixelCeil(item.clip->bottom(), dpiScale), targetBottom);
+                if (right <= left || bottom <= top) {
+                    ++built.stats.glyphsDropped;
+                    continue;
+                }
+                if (left > 0 || top > 0 || right < targetRight || bottom < targetBottom) {
+                    key.clipped = true;
+                    key.left = left;
+                    key.top = top;
+                    key.right = right;
+                    key.bottom = bottom;
+                }
+            }
+
+            // Culling uses the conservative axis aligned bounds of the transformed
+            // quad, which covers rotation, scale and the translation.
+            const jewel::Rect bounds = quad.transform.transformBounds(quad.bounds);
+            if (!intersects(bounds, viewport)) {
+                ++built.stats.glyphsDropped;
+                continue;
+            }
+
+            GlyphInstance instance{};
+            instance.rect[0] = quad.bounds.x;
+            instance.rect[1] = quad.bounds.y;
+            instance.rect[2] = quad.bounds.width;
+            instance.rect[3] = quad.bounds.height;
+            instance.uv[0] = quad.uv.x;
+            instance.uv[1] = quad.uv.y;
+            instance.uv[2] = quad.uv.x + quad.uv.width;
+            instance.uv[3] = quad.uv.y + quad.uv.height;
+            instance.transform[0] = quad.transform.m11;
+            instance.transform[1] = quad.transform.m12;
+            instance.transform[2] = quad.transform.m21;
+            instance.transform[3] = quad.transform.m22;
+            instance.color[0] = quad.color.r;
+            instance.color[1] = quad.color.g;
+            instance.color[2] = quad.color.b;
+            instance.color[3] = quad.color.a;
+            instance.translation[0] = quad.transform.dx;
+            instance.translation[1] = quad.transform.dy;
+            instance.layer = quad.layer;
+            instance.flags = static_cast<std::uint32_t>(item.format);
+
+            const std::uint32_t index = static_cast<std::uint32_t>(built.glyphInstances.size());
+            built.glyphInstances.push_back(instance);
+            ++built.stats.glyphs;
+
+            if (!built.batches.empty() && built.batches.back().key == key) {
+                ++built.batches.back().instanceCount;
+            } else {
+                DrawBatch batch;
+                batch.key = key;
+                batch.firstInstance = index;
+                batch.instanceCount = 1;
+                built.batches.push_back(batch);
+            }
         }
     }
 

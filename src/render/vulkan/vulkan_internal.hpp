@@ -106,7 +106,10 @@ inline constexpr std::uint32_t kFramesInFlight = 3;
     X(vkDestroyImage)                                                                              \
     X(vkGetImageMemoryRequirements)                                                                \
     X(vkBindImageMemory)                                                                           \
+    X(vkCreateSampler)                                                                             \
+    X(vkDestroySampler)                                                                            \
     X(vkCmdCopyImageToBuffer)                                                                      \
+    X(vkCmdCopyBufferToImage)                                                                      \
     X(vkCmdPipelineBarrier)                                                                        \
     X(vkCmdBeginRendering)                                                                         \
     X(vkCmdEndRendering)                                                                           \
@@ -177,6 +180,32 @@ struct InstanceBuffer {
     void* mapped = nullptr;
     VkDeviceSize capacity = 0;
     VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
+};
+
+/// Layer budget of one atlas texture array; matches render::kMaxAtlasLayers.
+inline constexpr std::uint32_t kAtlasLayers = kMaxAtlasLayers;
+/// Atlas page edge the backend allocates. The CPU atlas defaults to the same size.
+inline constexpr std::uint32_t kAtlasPageSize = 1024;
+
+/// One atlas texture array plus the upload bookkeeping.
+struct AtlasTexture {
+    VkImage image = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    VkImageView view = VK_NULL_HANDLE;
+    VkFormat format = VK_FORMAT_UNDEFINED;
+    VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    /// Page edge in pixels; snapshots larger than this are skipped.
+    std::uint32_t extent = 0;
+    /// Uploaded version per page id, so unchanged pages are skipped.
+    std::map<std::uint32_t, std::uint64_t> uploadedVersion;
+};
+
+/// Identifies one specialization of the glyph pipeline.
+struct GlyphPipelineKey {
+    VkFormat format = VK_FORMAT_UNDEFINED;
+    GlyphFormat glyphFormat = GlyphFormat::Alpha8;
+
+    auto operator<=>(const GlyphPipelineKey&) const = default;
 };
 
 /// Identifies one specialization of the scene pipeline.
@@ -297,12 +326,27 @@ public:
                                      ShapePaint paint);
     void destroyScenePipelines();
 
+    /// Glyph pipeline variants live beside the scene ones and share the set layout.
+    Result<VkPipelineLayout> glyphPipelineLayout();
+    Result<VkPipeline> glyphPipeline(VkFormat format, GlyphFormat glyphFormat);
+
+    /// Creates the sampler and the two atlas texture arrays on first use.
+    Result<void> ensureAtlasTextures();
+
     Result<void> ensureSceneDescriptorSet();
     void destroySceneDescriptors();
 
     /// Uploads the instances for `slot` and points its descriptor set at them.
     Result<void> uploadInstances(std::uint32_t slot, std::span<const InstanceData> instances);
     void destroyInstanceBuffers();
+
+    // --- Glyph resources (text_atlas.cpp)
+    /// Uploads the glyph quads for `slot` into its own storage buffer.
+    Result<void> uploadGlyphs(std::uint32_t slot, std::span<const GlyphInstance> glyphs);
+    /// Copies every changed atlas page into the texture arrays. Runs as its own
+    /// submission, so callers must upload before recording a frame.
+    Result<void> uploadAtlasPages(const std::vector<AtlasPageSnapshot>& pages);
+    void destroyGlyphResources();
 
     /// Records the batches of an already uploaded scene into an open rendering
     /// scope. `dpiScale` sets the anti-aliasing fringe.
@@ -343,6 +387,16 @@ private:
     VkDescriptorPool sceneDescriptorPool_ = VK_NULL_HANDLE;
     std::map<ScenePipelineKey, VkPipeline> scenePipelines_;
     std::array<InstanceBuffer, kFramesInFlight> instanceBuffers_{};
+
+    // Glyph pass: its own layout, pipelines, instance buffers and atlas arrays. All
+    // of it shares the descriptor set layout with the scene pass.
+    VkPipelineLayout glyphLayout_ = VK_NULL_HANDLE;
+    std::map<GlyphPipelineKey, VkPipeline> glyphPipelines_;
+    std::array<InstanceBuffer, kFramesInFlight> glyphBuffers_{};
+    VkSampler atlasSampler_ = VK_NULL_HANDLE;
+    /// Coverage and distance pages share one R8 array; color pages use an RGBA8 one.
+    AtlasTexture coverageAtlas_;
+    AtlasTexture colorAtlas_;
     VkCommandPool utilityPool_ = VK_NULL_HANDLE;
     VkFence utilityFence_ = VK_NULL_HANDLE;
 

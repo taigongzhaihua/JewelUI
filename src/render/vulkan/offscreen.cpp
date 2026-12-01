@@ -1,9 +1,9 @@
 // Off-screen colour targets and their readback. Used by the golden image tests
 // today; the compositor reuses the same path for layers and backdrop effects.
 
-#include "render/vulkan/vulkan_internal.hpp"
-
 #include <cstring>
+
+#include "render/vulkan/vulkan_internal.hpp"
 
 namespace jewel::render::vulkan {
 
@@ -18,12 +18,14 @@ class VulkanOffscreenTarget final : public IOffscreenTarget {
 public:
     VulkanOffscreenTarget(VulkanDevice& device, const OffscreenImage& image)
         : device_(device), image_(image) {}
+
     ~VulkanOffscreenTarget() override { destroy(); }
 
     VulkanOffscreenTarget(const VulkanOffscreenTarget&) = delete;
     VulkanOffscreenTarget& operator=(const VulkanOffscreenTarget&) = delete;
 
     std::uint32_t width() const override { return image_.extent.width; }
+
     std::uint32_t height() const override { return image_.extent.height; }
 
     Result<void> readPixels(std::span<std::uint8_t> destination) override;
@@ -70,9 +72,8 @@ Result<void> VulkanOffscreenTarget::readPixels(std::span<std::uint8_t> destinati
     bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     VkBuffer buffer = VK_NULL_HANDLE;
-    if (const Result<void> created =
-            check(api.vkCreateBuffer(device_.device(), &bufferInfo, nullptr, &buffer),
-                  "vkCreateBuffer");
+    if (const Result<void> created = check(
+            api.vkCreateBuffer(device_.device(), &bufferInfo, nullptr, &buffer), "vkCreateBuffer");
         !created) {
         return created;
     }
@@ -80,7 +81,9 @@ Result<void> VulkanOffscreenTarget::readPixels(std::span<std::uint8_t> destinati
     VkMemoryRequirements requirements{};
     api.vkGetBufferMemoryRequirements(device_.device(), buffer, &requirements);
     const std::optional<std::uint32_t> type =
-        findMemoryType(api, device_.physicalDevice(), requirements.memoryTypeBits,
+        findMemoryType(api,
+                       device_.physicalDevice(),
+                       requirements.memoryTypeBits,
                        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     if (!type.has_value()) {
         api.vkDestroyBuffer(device_.device(), buffer, nullptr);
@@ -103,8 +106,8 @@ Result<void> VulkanOffscreenTarget::readPixels(std::span<std::uint8_t> destinati
         api.vkDestroyBuffer(device_.device(), buffer, nullptr);
         api.vkFreeMemory(device_.device(), memory, nullptr);
     };
-    if (const Result<void> bound =
-            check(api.vkBindBufferMemory(device_.device(), buffer, memory, 0), "vkBindBufferMemory");
+    if (const Result<void> bound = check(
+            api.vkBindBufferMemory(device_.device(), buffer, memory, 0), "vkBindBufferMemory");
         !bound) {
         release();
         return bound;
@@ -124,8 +127,8 @@ Result<void> VulkanOffscreenTarget::readPixels(std::span<std::uint8_t> destinati
     copy.imageSubresource = VkImageSubresourceLayers{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     copy.imageOffset = VkOffset3D{0, 0, 0};
     copy.imageExtent = VkExtent3D{image_.extent.width, image_.extent.height, 1};
-    api.vkCmdCopyImageToBuffer(commandBuffer, image_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                               buffer, 1, &copy);
+    api.vkCmdCopyImageToBuffer(
+        commandBuffer, image_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer, 1, &copy);
 
     VkBufferMemoryBarrier barrier{};
     barrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
@@ -136,8 +139,16 @@ Result<void> VulkanOffscreenTarget::readPixels(std::span<std::uint8_t> destinati
     barrier.buffer = buffer;
     barrier.offset = 0;
     barrier.size = VK_WHOLE_SIZE;
-    api.vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                             VK_PIPELINE_STAGE_HOST_BIT, 0, 0, nullptr, 1, &barrier, 0, nullptr);
+    api.vkCmdPipelineBarrier(commandBuffer,
+                             VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             VK_PIPELINE_STAGE_HOST_BIT,
+                             0,
+                             0,
+                             nullptr,
+                             1,
+                             &barrier,
+                             0,
+                             nullptr);
 
     if (const Result<void> submitted = device_.endUtilityCommands(commandBuffer); !submitted) {
         release();
@@ -157,8 +168,8 @@ Result<void> VulkanOffscreenTarget::readPixels(std::span<std::uint8_t> destinati
     return {};
 }
 
-Result<std::unique_ptr<IOffscreenTarget>> VulkanDevice::createOffscreenTarget(
-    const OffscreenDesc& desc) {
+Result<std::unique_ptr<IOffscreenTarget>>
+VulkanDevice::createOffscreenTarget(const OffscreenDesc& desc) {
     checkOwnerThread("createOffscreenTarget");
     if (device_ == VK_NULL_HANDLE) {
         return Error{ErrorCode::InvalidHandle,
@@ -202,16 +213,14 @@ Result<std::unique_ptr<IOffscreenTarget>> VulkanDevice::createOffscreenTarget(
     allocate.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     allocate.allocationSize = requirements.size;
     allocate.memoryTypeIndex = *type;
-    if (const Result<void> allocated =
-            check(api_->vkAllocateMemory(device_, &allocate, nullptr, &image.memory),
-                  "vkAllocateMemory");
+    if (const Result<void> allocated = check(
+            api_->vkAllocateMemory(device_, &allocate, nullptr, &image.memory), "vkAllocateMemory");
         !allocated) {
         api_->vkDestroyImage(device_, image.image, nullptr);
         return allocated.error();
     }
-    if (const Result<void> bound =
-            check(api_->vkBindImageMemory(device_, image.image, image.memory, 0),
-                  "vkBindImageMemory");
+    if (const Result<void> bound = check(
+            api_->vkBindImageMemory(device_, image.image, image.memory, 0), "vkBindImageMemory");
         !bound) {
         api_->vkDestroyImage(device_, image.image, nullptr);
         api_->vkFreeMemory(device_, image.memory, nullptr);
@@ -224,9 +233,8 @@ Result<std::unique_ptr<IOffscreenTarget>> VulkanDevice::createOffscreenTarget(
     viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
     viewInfo.format = image.format;
     viewInfo.subresourceRange = kColorRange;
-    if (const Result<void> created =
-            check(api_->vkCreateImageView(device_, &viewInfo, nullptr, &image.view),
-                  "vkCreateImageView");
+    if (const Result<void> created = check(
+            api_->vkCreateImageView(device_, &viewInfo, nullptr, &image.view), "vkCreateImageView");
         !created) {
         api_->vkDestroyImage(device_, image.image, nullptr);
         api_->vkFreeMemory(device_, image.memory, nullptr);
@@ -263,6 +271,12 @@ Result<void> VulkanDevice::encodeOffscreen(IOffscreenTarget& target, const Scene
     if (const Result<void> uploaded = uploadInstances(slot, built.instances); !uploaded) {
         return uploaded;
     }
+    if (const Result<void> glyphs = uploadGlyphs(slot, built.glyphInstances); !glyphs) {
+        return glyphs;
+    }
+    if (const Result<void> atlas = uploadAtlasPages(scene.atlasPages); !atlas) {
+        return atlas;
+    }
 
     Result<VkCommandBuffer> commands = beginUtilityCommands();
     if (!commands) {
@@ -272,7 +286,8 @@ Result<void> VulkanDevice::encodeOffscreen(IOffscreenTarget& target, const Scene
 
     const OffscreenImage& image = offscreen->image();
     beginColorTarget(*api_, commandBuffer, image.image, image.view, image.extent);
-    drawClearTriangle(*api_, commandBuffer, image.extent, scene.clearColor, pipeline_, pipelineLayout_);
+    drawClearTriangle(
+        *api_, commandBuffer, image.extent, scene.clearColor, pipeline_, pipelineLayout_);
     const Result<void> batches =
         recordBatches(commandBuffer, built, slot, image.format, image.extent, scene.dpiScale);
     if (!batches) {

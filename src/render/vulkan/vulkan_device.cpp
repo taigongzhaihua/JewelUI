@@ -1,9 +1,9 @@
-#include "render/vulkan/vulkan_internal.hpp"
-#include "render/vulkan/vulkan_shaders.hpp"
-
 #include <array>
 #include <cstring>
 #include <optional>
+
+#include "render/vulkan/vulkan_internal.hpp"
+#include "render/vulkan/vulkan_shaders.hpp"
 
 namespace jewel::render::vulkan {
 
@@ -50,7 +50,8 @@ std::vector<VkExtensionProperties> instanceExtensions(const VulkanApi& api) {
         return {};
     }
     std::vector<VkExtensionProperties> extensions(count);
-    if (api.vkEnumerateInstanceExtensionProperties(nullptr, &count, extensions.data()) != VK_SUCCESS) {
+    if (api.vkEnumerateInstanceExtensionProperties(nullptr, &count, extensions.data()) !=
+        VK_SUCCESS) {
         return {};
     }
     extensions.resize(count);
@@ -76,7 +77,8 @@ bool hasLayer(const VulkanApi& api, const char* name) {
 
 /// Higher is better; -1 rejects the device.
 int scoreDevice(const VkPhysicalDeviceProperties& properties,
-                const VkPhysicalDeviceMemoryProperties& memory, bool preferred) {
+                const VkPhysicalDeviceMemoryProperties& memory,
+                bool preferred) {
     if (VK_API_VERSION_MAJOR(properties.apiVersion) < kRequiredVulkanMajor ||
         (VK_API_VERSION_MAJOR(properties.apiVersion) == kRequiredVulkanMajor &&
          VK_API_VERSION_MINOR(properties.apiVersion) < kRequiredVulkanMinor)) {
@@ -150,9 +152,9 @@ Result<void> VulkanDevice::createInstance(const DeviceDesc& desc) {
         }
     }
 
-    const bool wantValidation =
-        desc.enableValidation && hasExtension(available, VK_EXT_DEBUG_UTILS_EXTENSION_NAME) &&
-        hasLayer(*api_, kValidationLayer);
+    const bool wantValidation = desc.enableValidation &&
+                                hasExtension(available, VK_EXT_DEBUG_UTILS_EXTENSION_NAME) &&
+                                hasLayer(*api_, kValidationLayer);
     if (desc.enableValidation && !wantValidation) {
         jewel::log(jewel::LogLevel::Warning,
                    "Vulkan validation was requested but the layer or VK_EXT_debug_utils is "
@@ -206,8 +208,8 @@ Result<void> VulkanDevice::createInstance(const DeviceDesc& desc) {
         messenger.pfnUserCallback = &debugCallback;
         messenger.pUserData = this;
         if (api_->vkCreateDebugUtilsMessengerEXT == nullptr ||
-            api_->vkCreateDebugUtilsMessengerEXT(instance_, &messenger, nullptr,
-                                                 &debugMessenger_) != VK_SUCCESS) {
+            api_->vkCreateDebugUtilsMessengerEXT(
+                instance_, &messenger, nullptr, &debugMessenger_) != VK_SUCCESS) {
             debugMessenger_ = VK_NULL_HANDLE;
             jewel::log(jewel::LogLevel::Warning,
                        "Vulkan validation is enabled but the debug messenger could not be created");
@@ -219,10 +221,10 @@ Result<void> VulkanDevice::createInstance(const DeviceDesc& desc) {
 Result<void> VulkanDevice::ensureDevice(VkSurfaceKHR surface) {
     if (device_ != VK_NULL_HANDLE) {
         VkBool32 supported = VK_FALSE;
-        if (const Result<void> queried = check(
-                api_->vkGetPhysicalDeviceSurfaceSupportKHR(physicalDevice_, queueFamily_, surface,
-                                                          &supported),
-                "vkGetPhysicalDeviceSurfaceSupportKHR");
+        if (const Result<void> queried =
+                check(api_->vkGetPhysicalDeviceSurfaceSupportKHR(
+                          physicalDevice_, queueFamily_, surface, &supported),
+                      "vkGetPhysicalDeviceSurfaceSupportKHR");
             !queried) {
             return queried;
         }
@@ -262,9 +264,9 @@ Result<void> VulkanDevice::pickPhysicalDevice(VkSurfaceKHR surface) {
         VkPhysicalDeviceMemoryProperties memory{};
         api_->vkGetPhysicalDeviceMemoryProperties(candidate, &memory);
 
-        const bool preferred = !desc_.preferredDevice.empty() &&
-                               std::string(properties.deviceName)
-                                       .find(desc_.preferredDevice) != std::string::npos;
+        const bool preferred =
+            !desc_.preferredDevice.empty() &&
+            std::string(properties.deviceName).find(desc_.preferredDevice) != std::string::npos;
         const int score = scoreDevice(properties, memory, preferred);
         if (score < 0) {
             continue;
@@ -302,8 +304,7 @@ Result<void> VulkanDevice::pickPhysicalDevice(VkSurfaceKHR surface) {
             info_.driverVersion = properties.driverVersion;
             info_.vendorId = properties.vendorID;
             info_.deviceId = properties.deviceID;
-            info_.discrete =
-                properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
+            info_.discrete = properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
         }
     }
 
@@ -351,9 +352,9 @@ Result<void> VulkanDevice::createLogicalDevice() {
     createInfo.enabledExtensionCount = static_cast<std::uint32_t>(extensions.size());
     createInfo.ppEnabledExtensionNames = extensions.data();
 
-    if (const Result<void> created = check(
-            api_->vkCreateDevice(physicalDevice_, &createInfo, nullptr, &device_),
-            "vkCreateDevice");
+    if (const Result<void> created =
+            check(api_->vkCreateDevice(physicalDevice_, &createInfo, nullptr, &device_),
+                  "vkCreateDevice");
         !created) {
         device_ = VK_NULL_HANDLE;
         return created;
@@ -428,8 +429,11 @@ Result<void> VulkanDevice::encodeFrameImpl(ISwapchain& target, const SceneSnapsh
     }
 
     std::uint32_t imageIndex = 0;
-    const VkResult acquired = api_->vkAcquireNextImageKHR(device_, swapchain->handle(), UINT64_MAX,
-                                                          frame.imageAvailable, VK_NULL_HANDLE,
+    const VkResult acquired = api_->vkAcquireNextImageKHR(device_,
+                                                          swapchain->handle(),
+                                                          UINT64_MAX,
+                                                          frame.imageAvailable,
+                                                          VK_NULL_HANDLE,
                                                           &imageIndex);
     if (acquired == VK_ERROR_OUT_OF_DATE_KHR) {
         return swapchain->rebuild(true);
@@ -440,8 +444,8 @@ Result<void> VulkanDevice::encodeFrameImpl(ISwapchain& target, const SceneSnapsh
         return check(acquired, "vkAcquireNextImageKHR");
     }
 
-    if (const Result<void> reset = check(api_->vkResetFences(device_, 1, &frame.inFlight),
-                                         "vkResetFences");
+    if (const Result<void> reset =
+            check(api_->vkResetFences(device_, 1, &frame.inFlight), "vkResetFences");
         !reset) {
         return reset;
     }
@@ -466,18 +470,32 @@ Result<void> VulkanDevice::encodeFrameImpl(ISwapchain& target, const SceneSnapsh
     if (const Result<void> uploaded = uploadInstances(frameIndex_, built.instances); !uploaded) {
         return uploaded;
     }
+    if (const Result<void> glyphs = uploadGlyphs(frameIndex_, built.glyphInstances); !glyphs) {
+        return glyphs;
+    }
+    // Atlas pages are uploaded before the frame command buffer is recorded: the
+    // upload runs as its own waiting submission, which keeps staging memory out of
+    // the frame lifetime.
+    if (const Result<void> atlas = uploadAtlasPages(scene.atlasPages); !atlas) {
+        return atlas;
+    }
 
     const VkExtent2D extent = swapchain->extent();
-    beginColorTarget(*api_, frame.commandBuffer, swapchain->images()[imageIndex],
-                     swapchain->imageViews()[imageIndex], extent);
-    drawClearTriangle(*api_, frame.commandBuffer, extent, scene.clearColor, pipeline_,
-                      pipelineLayout_);
-    if (const Result<void> batches = recordBatches(frame.commandBuffer, built, frameIndex_,
-                                                   swapchain->format(), extent, scene.dpiScale);
+    beginColorTarget(*api_,
+                     frame.commandBuffer,
+                     swapchain->images()[imageIndex],
+                     swapchain->imageViews()[imageIndex],
+                     extent);
+    drawClearTriangle(
+        *api_, frame.commandBuffer, extent, scene.clearColor, pipeline_, pipelineLayout_);
+    if (const Result<void> batches = recordBatches(
+            frame.commandBuffer, built, frameIndex_, swapchain->format(), extent, scene.dpiScale);
         !batches) {
         return batches;
     }
-    endColorTarget(*api_, frame.commandBuffer, swapchain->images()[imageIndex],
+    endColorTarget(*api_,
+                   frame.commandBuffer,
+                   swapchain->images()[imageIndex],
                    VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
 
     if (const Result<void> ended =
@@ -552,6 +570,7 @@ void VulkanDevice::shutdown() {
         api_->vkDeviceWaitIdle(device_);
         destroyPipeline();
         destroyScenePipelines();
+        destroyGlyphResources();
         destroySceneDescriptors();
         destroyInstanceBuffers();
         if (utilityPool_ != VK_NULL_HANDLE) {
@@ -603,7 +622,9 @@ void VulkanDevice::checkOwnerThread(std::string_view what) const {
 
 namespace {
 
-VkShaderModule createShaderModule(const VulkanApi& api, VkDevice device, const std::uint8_t* code,
+VkShaderModule createShaderModule(const VulkanApi& api,
+                                  VkDevice device,
+                                  const std::uint8_t* code,
                                   std::size_t size) {
     VkShaderModuleCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
@@ -624,8 +645,7 @@ Result<void> VulkanDevice::ensurePipeline(VkFormat format) {
     }
     destroyPipeline();
 
-    const VkShaderModule vertexShader =
-        createShaderModule(*api_, device_, ClearVS, ClearVSSize);
+    const VkShaderModule vertexShader = createShaderModule(*api_, device_, ClearVS, ClearVSSize);
     const VkShaderModule pixelShader = createShaderModule(*api_, device_, ClearPS, ClearPSSize);
     if (vertexShader == VK_NULL_HANDLE || pixelShader == VK_NULL_HANDLE) {
         if (vertexShader != VK_NULL_HANDLE) {
@@ -646,9 +666,9 @@ Result<void> VulkanDevice::ensurePipeline(VkFormat format) {
     layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     layoutInfo.pushConstantRangeCount = 1;
     layoutInfo.pPushConstantRanges = &pushRange;
-    Result<void> result = check(
-        api_->vkCreatePipelineLayout(device_, &layoutInfo, nullptr, &pipelineLayout_),
-        "vkCreatePipelineLayout");
+    Result<void> result =
+        check(api_->vkCreatePipelineLayout(device_, &layoutInfo, nullptr, &pipelineLayout_),
+              "vkCreatePipelineLayout");
 
     if (result) {
         std::array<VkPipelineShaderStageCreateInfo, 2> stages{};
@@ -721,8 +741,8 @@ Result<void> VulkanDevice::ensurePipeline(VkFormat format) {
         pipelineInfo.layout = pipelineLayout_;
         pipelineInfo.renderPass = VK_NULL_HANDLE;
 
-        result = check(api_->vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pipelineInfo,
-                                                       nullptr, &pipeline_),
+        result = check(api_->vkCreateGraphicsPipelines(
+                           device_, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &pipeline_),
                        "vkCreateGraphicsPipelines");
         if (result) {
             pipelineFormat_ = format;

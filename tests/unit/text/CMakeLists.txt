@@ -1,7 +1,9 @@
 add_executable(jewel_text_tests
     fallback_tests.cpp
     font_tests.cpp
-    library_tests.cpp)
+    library_tests.cpp
+    rasterizer_tests.cpp
+    shaping_tests.cpp)
 
 target_include_directories(jewel_text_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
 
@@ -16,6 +18,6 @@ target_link_libraries(jewel_text_tests PRIVATE
 
 jewel_apply_ipo(jewel_text_tests)
 
-foreach(group fallback font text thirdparty)
+foreach(group fallback font rasterizer shaping text thirdparty)
     add_test(NAME "text.${group}" COMMAND jewel_text_tests "[${group}]")
 endforeach()

@@ -202,20 +202,26 @@ struct InstanceData {           // 480 字节，16 字节对齐
 
 ### 4.2 文本实例
 
+S2.3 落地的布局（`src/render/api/instance.hpp` 与 `shaders/text.hlsl` 的 `Glyph` 逐字段对应，`static_assert` 锁定 80 字节）：
+
 ```text
-struct GlyphInstance {
-    float transform[6];
-    float uv[4];                // 图集页内 UV
-    float position[2];          // 子像素位置
-    float scale[2];
-    uint32 atlasPage;
-    uint32 flags;               // 灰度/SDF/彩色
-    float color[4];             // 已乘画刷颜色（预乘前）
+struct GlyphInstance {          // 80 字节，16 字节对齐
+    float rect[4];              // 字形自身空间的 x, y, w, h
+    float uv[4];                // u0, v0, u1, v1
+    float transform[4];         // 2x2 线性部分，列主序 m11 m12 m21 m22
+    float color[4];             // 直通 alpha 画刷色
+    float translation[2];       // 线性变换后的场景偏移（DIP）
+    uint32 layer;               // 图集数组层
+    uint32 flags;               // GlyphFormat，与特化常量一致
 };
 ```
 
-- 同一文本 run 的字形连续排列；同图集页可跨 run 合批。
-- 字形图集页切换通过 bindless 索引完成，不打断批次。
+- 场景侧的表达是 `GlyphItem{format, clip, glyphs}` + `AtlasPageSnapshot`；`GlyphQuad` 携带自身空间的 `bounds`、`uv`、`transform`、颜色与层号，旋转/缩放/镜像都只改 `transform`。
+- **字形批次只按 (格式, 裁剪) 切分**：图集页是纹理数组的一层，`layer` 存在实例里，所以换页不打断批次（10,000 字形混合两种格式也只有 2 个 draw，见 `render.scenebuilder` 的用例）。
+- 字形通道使用独立管线（`shaders/text.hlsl`）、独立实例缓冲与描述符集；`GLYPH_FORMAT` 是唯一特化常量（0 覆盖、1 距离、2 彩色）。
+- 图集绑定为两个 `Texture2DArray`（R8 用于覆盖/距离，RGBA8 用于彩色），层数 4；描述符集与形状通道共用布局（binding 0 实例缓冲、binding 1/2 图集）。
+- 画刷目前是每字形直通色；渐变文字需要把画刷搬进实例，随富文本一起做。
+- 顺序限制：`SceneSnapshot::glyphs` 画在 `items` 之后（文字总在最上层）。真正的交错顺序要等合成器的统一 item 流（M5），届时两套列表合并。
 
 ---
 
@@ -223,16 +229,24 @@ struct GlyphInstance {
 
 ### 5.1 批次键
 
+S2.3 落地的键（`src/render/api/scene_builder.hpp` 的 `BatchKey`）：
+
 ```text
 (BatchKey) {
-    PipelineId        // uber shader 变体 + 混合 + 拓扑
-    LayerId           // 合成层
-    ClipState         // scissor / SDF clip / mask
-    AtlasPage         // 文本/小图图集页（bindless 时可为 0）
+    DrawKind          // Shape / Glyph：走哪套管线与实例缓冲
+    SdfKind           // 形状：uber shader 的 SDF_KIND
+    MaterialKind      // 形状：MATERIAL_KIND
+    ShapePaint        // 形状：PAINT_KIND
+    GlyphFormat       // 文本：特化常量 GLYPH_FORMAT
+    scissor           // 设备像素矩形 + 是否存在裁剪
 }
 ```
 
 排序稳定性：先按层序，再按管线，再按裁剪，最后按提交顺序（保证重叠正确）。
+
+- `kind` 在键中最先比较，因此形状批次与字形批次永远不合并；两者是不同的管线和实例缓冲。
+- **图集页不进入键**：页只是纹理数组的一层（`GlyphInstance::layer`），层号在实例里，所以同格式的字形无论分布在哪一页都保持提交顺序、不切批（10,000 字形混合两种格式仍是 2 个 draw）。
+- 后续里程碑往键里追加 `LayerId`（合成层）、`AtlasPage`（bindless 关闭时）与 `ClipState`（SDF 裁剪/遮罩），字段按追加顺序参与比较。
 
 ### 5.2 合批规则
 
@@ -240,8 +254,9 @@ struct GlyphInstance {
 - 轴对齐矩形裁剪优先用 scissor；scissor 变化会切批。
 - 任意 `Shape` 裁剪（圆角矩形/椭圆/圆/多边形/路径/布尔结果）用片元 SDF 或路径 SDF 纹理求值；相同 `ClipState` 内不额外切批，不同裁剪状态会切批；默认最多 8 个活动裁剪，超出转遮罩纹理。
 - 复杂布尔 `GroupShape` 先烘焙为路径/遮罩并缓存，避免在片元着色器中遍历大表达式树。
-- 文本按图集页合批；bindless 下不同页也可合并（采样器数组）。
+- **文本按图集格式合批**：`(GlyphFormat, scissor)` 相同即合并；图集页是纹理数组的层，不切批。格式混排（灰度/SDF/彩色）最多各起一个批次。bindless 下不同格式也可合并（采样器数组），当前未启用。
 - 图像按纹理索引合批；大图与小图分开。
+- 形状与文本是两套管线、两套实例缓冲，`DrawKind` 保证两者永不合并；`SceneSnapshot` 目前先形状后文本（文本总在上层），阶段 5 由合成器的统一 item 流交错。
 - 典型静态界面：背景层 1 draw + 内容层 3–8 draw + 文本 1–2 draw + 效果 2–4 draw。
 
 ### 5.3 Uber Shader
@@ -255,7 +270,7 @@ struct GlyphInstance {
 | `PAINT_KIND` | Fill / Stroke / Border | S1.5 已用（0/1/2）：描边带宽 `|sd| - w/2`；边框 = 外轮廓减内轮廓，逐边选色 |
 | `CLIP_MODE` | None / Scissor / Sdf8 / Mask / Stencil | 未声明：矩形裁剪走动态 scissor，不需着色器变体；SDF 裁剪随裁剪栈（M2）引入 |
 | `EDGE_MODE` | None / FourEdge | 由 `PAINT_KIND=Border` 覆盖，不再单独存在：四边独立边框就是"外轮廓 - 逐边内缩的内轮廓" |
-| `TEXT_MODE` | Grayscale / Sdf / Color | 未声明：文本属 M2 |
+| `TEXT_MODE` | Grayscale / Sdf / Color | 不存在：文本走独立管线（`shaders/text.hlsl`），变体由 `GLYPH_FORMAT` 特化，uber shader 不为文本增变体 |
 
 - 变体数量控制在 ~64；未命中变体在后台异步编译，先用占位管线。
 - 片元主流程：局部坐标 → SDF → coverage → 画刷采样 → 直通 alpha 输出（`SRC_ALPHA`/`ONE_MINUS_SRC_ALPHA` 混合）。
@@ -267,24 +282,25 @@ struct GlyphInstance {
 - 纹理槽分配/回收由渲染线程管理；删除延迟到帧完成（fence/timeline）。
 - 渐变 LUT 使用独立图集（RGBA16F，512 宽）；实例携带偏移。
 - 无 bindless 时：每批绑定一个有界描述符集（16–32 纹理），超出切批；功能一致，性能下降。
-- S1.4 现状：每帧一个描述符集，仅绑定实例存储缓冲（binding 0）；纹理/LUT 绑定随图集与渐变 LUT 落地。
+- 现状（S1.4 / S2.3）：每个帧槽持有两套描述符集——形状集（binding 0 实例缓冲）与字形集（binding 0 字形实例缓冲、binding 1 R8 图集数组、binding 2 RGBA8 图集数组）。图集各自的采样器固定为线性 + clamp-to-edge；纹理/LUT 的 bindless 堆随渐变 LUT 与图片落地。
 
-### 5.5 当前实现范围（M1-S1.4 / S1.5）
+### 5.5 当前实现范围（M1-S1.4 / S1.5 / S2.3）
 
-S1.4 打通 `Shape` + `Brush` → GPU 绘制，CPU 侧 `buildScene()` 与 GPU 侧批次记录分离；S1.5 增加描边档位。
+S1.4 打通 `Shape` + `Brush` → GPU 绘制，CPU 侧 `buildScene()` 与 GPU 侧批次记录分离；S1.5 增加描边档位；S2.3 增加字形通道。
 
 | 能力 | 已实现 | 待补齐 |
 | --- | --- | --- |
-| 场景 | `SceneSnapshot{clearColor, epoch, viewport, dpiScale, items}`；`ShapeItem{shape, brush, transform, opacity, clip, paint, stroke, border}`；一个 item 就是一次绘制，填充 + 描边发布为两个 item；画家顺序即绘制顺序 | 图层、遮罩、脏区、动画通道 |
-| 扁平化 | `src/render/scene_builder.cpp`：`describeShape` 折叠变换节点 → 视口剔除（描边时按半宽外扩）→ 画刷/形状/绘制模式分类 → 实例化，输出 `Instances + DrawBatches + SceneStats`；同时算出轮廓周长、多边形边长累计与切线原点供 dash 使用 | 路径/遮罩回退、几何缓存 |
+| 场景 | `SceneSnapshot{clearColor, epoch, viewport, dpiScale, items, glyphs, atlasPages}`；`ShapeItem{shape, brush, transform, opacity, clip, paint, stroke, border}`；一个 item 就是一次绘制，填充 + 描边发布为两个 item；画家顺序即绘制顺序 | 图层、遮罩、脏区、动画通道、形状与文本交错 |
+| 扁平化 | `src/render/scene_builder.cpp`：`describeShape` 折叠变换节点 → 视口剔除（描边时按半宽外扩）→ 画刷/形状/绘制模式分类 → 实例化，输出 `Instances + GlyphInstances + DrawBatches + SceneStats`；同时算出轮廓周长、多边形边长累计与切线原点供 dash 使用 | 路径/遮罩回退、几何缓存 |
 | 形状 | Box（含圆角/平滑）、Ellipse、凸多边形（≤8 边）；布尔树与凹多边形计入 `dropped` | 布尔/凹多边形烘焙为路径 SDF 纹理 |
+| 文本 | `GlyphItem{format, clip, glyphs}` → `GlyphInstance`（80 字节）；高度 ≤ 0 或完全出界的字形计入 `glyphsDropped`；图集页按 `id + version` 增量上传 | 富文本画刷（渐变文字）、装饰线、超采样与 mip |
 | 画刷 | Solid、Linear、Radial（含焦点双圆心与 spread）；>4 停止重采样为 4 个；画刷自带变换未支持时降级为纯色 | Sweep、Image、Blur、Acrylic、渐变 LUT、画刷变换求逆 |
 | 绘制模式 | Fill、Stroke（闭合轮廓上等宽带宽，可虚线）、Border（四边独立宽度 + 每边一色，内外轮廓相减，角部无缝隙） | 端点/连接几何、每边渐变、每边虚线、椭圆/多边形边框 |
-| 合批 | 相邻同键项合并为一个实例化 draw（`BatchKey{ShapePaint, SdfKind, MaterialKind, scissor}`）；只有 scissor 变化才切批 | 图层/图集/裁剪栈维度的合批 |
-| 裁剪 | `ShapeItem::clip` → 像素对齐的 scissor；覆盖全目标的裁剪不切批；完全在目标外的项剔除 | 圆角/形状裁剪、最多 8 层裁剪栈、遮罩 |
-| 管线 | 一个共享 pipeline layout + 每变体缓存的图形管线（三个特化常量同样传给顶点阶段，描边需要它外扩四边形）；三角带 4 顶点/实例、动态 viewport/scissor、直通 alpha 混合 | 管线缓存序列化、异步编译、MSAA 路径 |
+| 合批 | 相邻同键项合并为一个实例化 draw（`BatchKey{kind, sdfKind, materialKind, paint, glyphFormat, scissor}`）；形状只有 scissor 变化才切批，字形只有格式/裁剪变化才切批 | 图层/裁剪栈维度、bindless 下的格式合并 |
+| 裁剪 | `ShapeItem::clip` / `GlyphItem::clip` → 像素对齐的 scissor；覆盖全目标的裁剪不切批；完全在目标外的项剔除 | 圆角/形状裁剪、最多 8 层裁剪栈、遮罩 |
+| 管线 | 一个共享 pipeline layout + 每变体缓存的形状管线（三个特化常量同样传给顶点阶段，描边需要它外扩四边形）与字形管线（`GLYPH_FORMAT` 为唯一特化常量）；三角带 4 顶点/实例、动态 viewport/scissor、直通 alpha 混合 | 管线缓存序列化、异步编译、MSAA 路径 |
 | 离屏 | `createOffscreenTarget()`/`encodeOffscreen()`/`readPixels()`（`R8G8B8A8_SRGB` + 回读缓冲），供 golden 测试使用 | 分辨率缩放、HDR、离屏层合成 |
-| 诊断 | `SceneStats{submitted, drawn, dropped, clipped}`；`validationErrorCount()` 供测试断言 | `FrameStats`、GPU 时间戳、批次直方图 |
+| 诊断 | `SceneStats{submitted, drawn, dropped, clipped, glyphs, glyphsDropped}`；`validationErrorCount()` 供测试断言 | `FrameStats`、GPU 时间戳、批次直方图 |
 
 ---
 
@@ -328,10 +344,26 @@ float coverage = saturate(0.5 - d / max(localPerPixel, 1e-5));
 
 ### 6.3 字形
 
-- 原生字号：A8 灰度覆盖场，`coverage = texture(alpha).r`；子像素定位在实例位置中体现。
-- 缩放/旋转/大字号：SDF 字形（R8 距离），按 6.2 的方式求 coverage。
-- 彩色字形（emoji）：RGBA 图集，直接采样并预乘。
-- 文本与形状共用混合/裁剪/图层管线。
+三种字形格式在 `GlyphFormat` 中固定（与 `shaders/text.hlsl` 的 `GLYPH_FORMAT` 一致），枚举值直接进实例的 `flags`：
+
+| 格式 | 图集 | 用途 | 片元 |
+| --- | --- | --- | --- |
+| `Alpha8`(0) | R8 数组 | 原生字号灰度覆盖 | `coverage = sample` |
+| `Distance`(1) | R8 数组 | 缩放/旋转/大字号 | 见下方距离覆盖公式 |
+| `Color`(2) | RGBA8 数组 | 彩色字形（emoji） | `tint = texel.rgb, coverage = texel.a` |
+
+- 灰度位图由 FreeType `FT_RENDER_MODE_NORMAL` 产出，子像素定位体现在实例位置上；命中测试用同一份 `geometryOf` 的 `bitmap_left/bitmap_top`。
+- **距离场编码与符号约定**：`FT_RENDER_MODE_SDF` 输出 8 位值，128 是轮廓，`(value - 128) / 127 * spread` 得到以像素为单位的距离，**正值在字形内侧**（依据 `freetype.h` 对 `FT_RENDER_MODE_SDF` 的说明；`src/sdf/ftsdfcommon.c` 内部注释的约定相反，不能照抄）。`spread` 固定为 `kGlyphSdfSpread = 8`；渲染器给位图四周加 `spread` 像素 padding 并回填 `bitmap_left/top`，所以四边形本身已覆盖过渡带，顶点阶段不需要再外扩。
+- coverage 用屏幕空间梯度归一化，缩放、旋转、非均匀缩放下过渡带都保持一像素：
+
+```hlsl
+float inside = (sample * 255.0 - 128.0) / 127.0 * 8.0;
+float gradient = max(length(float2(ddx(inside), ddy(inside))), 1e-6);
+float coverage = saturate(0.5 + inside / gradient);
+```
+
+- 文本与形状共用混合（直通 alpha）、scissor 裁剪与目标附件，但走独立管线与独立实例缓冲（见 4.2、5.1）。
+- 彩色字形的 COLRv0 图层本轮不合成：请求 SDF 但只能拿到 CBDT/CBLC 位图时，光栅化器按**实际产出格式**回报 `RasterizedGlyph::format`，缓存按该格式建页，避免用距离管线采样彩色位图。
 
 ### 6.4 图像
 
@@ -455,14 +487,22 @@ Acrylic 输出
 
 | 图集 | 格式 | 默认大小 | 淘汰 |
 | --- | --- | --- | --- |
-| 字形灰度 | R8 | 4096² × 1–4 页 | LRU（按帧使用） |
-| 字形 SDF | R8 | 2048² | LRU |
-| 彩色字形 | RGBA8 | 2048² | LRU |
+| 字形覆盖 | R8 | 1024² × 2 页（渲染侧可占纹理数组 1–4 层） | 整页 LRU（按 `lastUsedFrame`） |
+| 字形 SDF | R8 | 1024² × 2 页 | 整页 LRU |
+| 彩色字形 | RGBA8 | 1024² × 2 页 | 整页 LRU |
 | 路径 SDF | R8 | 4096² | LRU + LOD |
 | 小图 | RGBA8/sRGB | 4096² | LRU |
 | 渐变 LUT | RGBA16F | 512×512 | 环形复用 |
 
+S2.3 实现的字形图集（`src/text/glyph_atlas.*`、`glyph_cache.*`）：
+
+- 每种格式一个 `GlyphAtlas`，页为方图，默认 1024²、上限 2 页；页已满时按 `lastUsedFrame` 让出最久未用的一整页（`recycle` 清空但保持 `version` 单调递增，渲染侧因此会重传）。
+- 页内用 shelf（货架）分配器，字形间留 1 像素间隔，线性采样不会沾到邻居覆盖。
+- **页 id 进程内唯一**（原子递增）：渲染侧按 `id` 缓存已上传内容，两个缓存实例若撞 id，第二个场景会采样到第一个的字形。`AtlasPageSnapshot.id + version` 决定是否需要重传，静态帧只付一次指针拷贝。
+- 上传走独立的 one-shot 命令缓冲（`text_atlas.cpp`）并等待完成，避免 staging 内存跨帧存活。
+- 渲染侧的纹理数组固定 4 层（`kMaxAtlasLayers`），R8 与 RGBA8 各一个数组；`GlyphQuad::layer` 选层，越界的字形被后端静默丢弃。
 - 图集分配使用 Skyline/MaxRects；碎片率 > 30% 时整理/重建。
+- 图集页切换通过 bindless 索引，不产生额外 draw；当前用纹理数组层号达到同样效果。
 - 图集页切换通过 bindless 索引，不产生额外 draw。
 
 ---

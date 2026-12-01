@@ -1,6 +1,7 @@
 add_executable(jewel_golden_tests
     sdf/basic_shapes.cpp
-    sdf/stroke_basic.cpp)
+    sdf/stroke_basic.cpp
+    text/basic_text.cpp)
 
 target_include_directories(jewel_golden_tests PRIVATE
     "${PROJECT_SOURCE_DIR}/src"
@@ -10,6 +11,7 @@ target_link_libraries(jewel_golden_tests PRIVATE
     jewel_render_vulkan
     jewel_render_api
     jewel_graphics
+    jewel_text
     jewel_platform_win32
     jewel_platform_api
     jewel_core
@@ -19,6 +21,6 @@ target_link_libraries(jewel_golden_tests PRIVATE
 
 jewel_apply_ipo(jewel_golden_tests)
 
-foreach(group sdf stroke device)
+foreach(group sdf stroke text device)
     add_test(NAME "golden.${group}" COMMAND jewel_golden_tests "[golden][${group}]")
 endforeach()

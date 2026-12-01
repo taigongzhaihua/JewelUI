@@ -302,6 +302,17 @@ hb_shape()
 - 渲染变换（拉伸/旋转/镜像/平移）作用在字形实例矩阵上；布局、光标与选择仍按逻辑文本顺序。
 - 镜像文本由负行列式变换实现；SDF 字形与灰度字形均适用，不重建布局。
 
+#### 4.2.1 当前实现范围（M2-S2.3，`src/text/shaper.cpp`）
+
+- 通过 hb-ft 桥接（`hb_ft_font_create_referenced`）复用 S2.2 打开的 `FT_Face`：整形与光栅化看到同一份字体，度量与 kerning 不会两处不一致。
+- **尺寸设置**：hb-ft 的 advance 走 `FT_Get_Advance`，需要 FT face 上已有字符尺寸；因此每次整形前先 `FT_Set_Char_Size(0, size*64)`，再把 `hb_font_set_scale(26.6)` 设成同一值，HarfBuzz 输出的 26.6 定点数除以 64 即得 DIP。缺这一步时 advance 全是 0（S2.3 首版的真实缺陷）。
+- 缓存：`(FT_Face*, 26.6 尺寸) → hb_font_t`，用 `hb_font_t` 自带的 advance 缓存；`hb_buffer_t` 每次整形独立。
+- 载入标志固定为 `FT_LOAD_NO_BITMAP | FT_LOAD_TARGET_LIGHT`；簇映射保持 UTF-8 字节偏移（`hb_buffer_add_utf8` 的 offset 即 run 内字节偏移），连字后多个码点共享起始字节。
+- 脚本由 §3.3 的 run 标签映射为 ISO 15924（`hb_script_from_iso15924_tag`），空标签交给 `hb_buffer_guess_segment_properties`。
+- `Font.features()` 直接转成 `hb_feature_t`（`liga`/`kern`/`tnum` 等，`value = 0` 即关闭）。
+- 线程：整形与光栅化共用 `faceMutex()`，因为 hb-ft 会按需 `FT_Load_Glyph`，与光栅化写同一 `FT_Face`。字形/整形缓存本身在各自锁内，可并发。
+- 未做：双向算法与 NFC（S2.4 之前仍按逻辑顺序），语言标签，逐 run 的 fallback 拼接（S3 起由 TextLayout 负责组装）。
+
 ---
 
 ## 5. 光栅化
@@ -311,7 +322,7 @@ hb_shape()
 - `FT_LOAD_TARGET_LIGHT` + 轻微 hinting（小字号锐利）；大字号可用 `FT_LOAD_NO_HINTING`。
 - 轮廓字体使用 `FT_LOAD_NO_BITMAP`：不使用内嵌点阵，保证任意缩放一致。
 - 彩色位图字体（CBDT/CBLC、sbix）单独走 `FT_LOAD_COLOR`，不使用 `FT_LOAD_NO_BITMAP`。
-- 渲染模式：`FT_RENDER_MODE_NORMAL`（8 位灰度）。
+- 渲染模式：`FT_RENDER_MODE_NORMAL`（8 位灰度）；SDF 用 `FT_RENDER_MODE_SDF`。
 - 子像素定位：通过 `FT_Set_Transform` 平移 26.6 定点；不启用 LCD 次像素渲染。
 - Gamma：灰度值视为线性覆盖；合成在线性空间完成。
 
@@ -323,16 +334,16 @@ hb_shape()
 
 ### 5.3 SDF 字形（按需）
 
-- 由 A8 覆盖图生成精确欧氏距离场（8SSEDT），范围默认 8–16 像素。
+- 由 FreeType 内置 SDF 渲染器（`FT_RENDER_MODE_SDF`，S2.1 编入的 `sdf`/`bsdf` 模块）生成，范围由 `spread` 决定（默认 8 像素）。
 - 适用：文本缩放/旋转动画、超大字号、3D 变换、需要描边/发光的效果。
-- 生成在 Compute lane；缓存键包含字形 ID、字号桶、范围。
-- 渲染时按分册 03 的 SDF 路径求 coverage；边缘质量与形状一致。
+- 生成在 CPU 光栅化路径；缓存键包含字形 ID、字号桶、格式。GPU compute 生成留到 M5。
+- 渲染时按分册 03 §6.3 的 SDF 路径求 coverage；边缘质量与形状一致。
 
 ### 5.4 彩色字形
 
-- `FT_LOAD_COLOR`；支持 COLR/CPAL（分层矢量）与 CBDT/CBLC（位图）。
-- 彩色字形进入 RGBA8 图集；按预乘 Alpha 合成。
-- COLR 字形可逐层着色（用于主题化 emoji 的有限场景）；默认保持原色。
+- `FT_LOAD_COLOR`；支持 CBDT/CBLC 位图与 sbix（FreeType 给出 `FT_PIXEL_MODE_BGRA`）。
+- 彩色字形进入 RGBA8 图集；位图是预乘 BGRA，入库时反预乘为直通 RGBA，让渲染器只用一种 straight-alpha 混合。
+- COLR/CPAL v0 是矢量分层，FreeType 不负责合成：当前回退到灰度覆盖，逐层着色留到彩色 emoji 专项。
 - SVG-in-OpenType（`SVG ` 表）暂不支持，回退到位图或轮廓。
 
 ### 5.5 字形缓存
@@ -347,6 +358,23 @@ GlyphKey {
 - 图集条目记录：页、UV、尺寸、bearing、advance、生成时间、最后使用帧。
 - LRU 淘汰；当前帧使用中的条目不淘汰。
 - 图集页满时新建页；页数上限可配置；超出时淘汰最旧页。
+
+#### 5.5.1 当前实现范围（M2-S2.3）
+
+`src/text/rasterizer.cpp`、`glyph_cache.cpp`、`glyph_atlas.cpp` 落地了灰度、SDF、彩色三条光栅化路径与缓存/图集：
+
+| 项 | 实现 |
+| --- | --- |
+| 灰度 | `FT_LOAD_NO_BITMAP \| FT_LOAD_TARGET_LIGHT` → `FT_Render_Glyph(FT_RENDER_MODE_NORMAL)`，输出 `FT_PIXEL_MODE_GRAY` 单字节覆盖；bitmap 的 `pitch` 可能是负值，逐行拷贝 |
+| SDF | 同一个 outline 走 `FT_Render_Glyph(FT_RENDER_MODE_SDF)`，由 S2.1 编入的 `sdf`/`bsdf` 渲染器处理，`spread` 默认 8（`Rasterizer::setSdfSpread` 可调）。**编码约定以 `freetype.h` 的 `FT_RENDER_MODE_SDF` 注释为准：`value - 128` 为负是字形外侧、为正是在内侧**（内部 `ftsdfcommon.c` 的注释写反过，别被它误导——S2.3 首版因为按反的约定写 shader，把整个 padding 区域涂成了实心块） |
+| 彩色 | `FT_LOAD_COLOR`；只有 CBDT/CBLC/sbix 这类位图字体给出 `FT_PIXEL_MODE_BGRA`，此时把**预乘 BGRA 反预乘为直通 RGBA8**（渲染器只用一种 straight-alpha 混合）。COLRv0 是矢量分层，FreeType 不合成，于是 `rasterize` 回退成灰度并把 `RasterizedGlyph::format` 如实改成 `Alpha8`（`GlyphCache` 按实际格式建页，渲染器按条目格式采样） |
+| 子像素 | `FT_Set_Transform` 平移 26.6 定点，量化 1/4 像素（x、y 各自成桶）；每次光栅化后复位 transform，避免污染下一次 |
+| 字型度量 | `left = bitmap_left`、`top = -bitmap_top`（y 向下、相对基线），SDF 的 padding 由 FreeType 在 `bitmap_left/top` 里已补偿 |
+| 缓存键 | `(FontFace*, glyphId, 像素尺寸 1/4 桶, 子像素 1/4 桶 x/y, 格式)`；`GlyphCache` 一把锁，`beginFrame` 推进 LRU 计数 |
+| 图集 | 1024² 页、每格式最多 2 页；shelf allocator，条目四周留 1 px padding 防双线性采样串色；页 id **进程内唯一**（渲染器按 id+version 判定是否重传，两个 cache 实例撞 id 会让第二个场景采样到第一个的字形）；页满且达到上限时回收整页并把它的条目一起丢掉 |
+| 内存 | 页缓冲是 `std::vector<std::uint8_t>`（A8/SDF 1 字节/像素，彩色 4 字节）；场景快照用 `shared_ptr` 指向页缓冲，只有 version 变化时后端才重传 |
+
+未做：可变字体实例坐标进入缓存键、彩色 COLR 分层合成、GPU 侧 SDF 生成、字形图集碎片整理（碎片率统计留到 M5 的预算里）。
 
 ---
 

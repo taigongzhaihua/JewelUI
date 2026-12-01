@@ -108,4 +108,52 @@ static_assert(offsetof(InstanceData, borderColors) == 368);
 static_assert(offsetof(InstanceData, edgeStarts) == 432);
 static_assert(offsetof(InstanceData, metrics) == 464);
 
+/// How a glyph atlas page is sampled. Baked into the glyph pipeline as a
+/// specialization constant, and stored per instance as `flags`.
+enum class GlyphFormat : std::uint32_t {
+    /// R8 coverage: the red channel is the glyph's alpha.
+    Alpha8 = 0,
+    /// R8 signed distance as FreeType writes it: 128 is the outline, larger is
+    /// inside the glyph, smaller outside. The shader converts the value back into
+    /// a pixel distance before taking coverage.
+    Distance = 1,
+    /// RGBA8 straight alpha, used for color bitmaps.
+    Color = 2,
+};
+
+/// Spread of the SDF encoding in pixels. FreeType's SDF renderer writes
+/// `128 +- distance / spread * 127`, so the shader needs the same constant the
+/// rasterizer used.
+inline constexpr float kGlyphSdfSpread = 8.0f;
+
+/// One positioned glyph quad. Laid out exactly like `Glyph` in
+/// shaders/text.hlsl: 80 bytes, 16-byte aligned blocks.
+struct alignas(16) GlyphInstance {
+    /// x, y, width, height of the quad in the glyph's own space.
+    float rect[4];
+    /// u0, v0, u1, v1 inside the atlas page.
+    float uv[4];
+    /// Linear part of glyph -> scene, column major: m11, m12, m21, m22.
+    float transform[4];
+    /// Straight-alpha paint colour.
+    float color[4];
+
+    /// Scene offset applied after the linear transform (DIP).
+    float translation[2];
+    /// Atlas array layer the quad samples, 0..3.
+    std::uint32_t layer = 0;
+    /// GlyphFormat of the page this quad samples.
+    std::uint32_t flags = 0;
+};
+
+static_assert(std::is_trivially_copyable_v<GlyphInstance>);
+static_assert(sizeof(GlyphInstance) == 80, "GlyphInstance must match shaders/text.hlsl");
+static_assert(offsetof(GlyphInstance, rect) == 0);
+static_assert(offsetof(GlyphInstance, uv) == 16);
+static_assert(offsetof(GlyphInstance, transform) == 32);
+static_assert(offsetof(GlyphInstance, color) == 48);
+static_assert(offsetof(GlyphInstance, translation) == 64);
+static_assert(offsetof(GlyphInstance, layer) == 72);
+static_assert(offsetof(GlyphInstance, flags) == 76);
+
 } // namespace jewel::render

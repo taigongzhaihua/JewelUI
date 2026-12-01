@@ -1,8 +1,3 @@
-#include <catch_amalgamated.hpp>
-
-#include <render/api/instance.hpp>
-#include <render/api/scene_builder.hpp>
-
 #include <jewel/graphics/border_style.hpp>
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/dash_style.hpp>
@@ -14,8 +9,11 @@
 #include <jewel/graphics/stroke_style.hpp>
 
 #include <algorithm>
+#include <catch_amalgamated.hpp>
 #include <cmath>
 #include <limits>
+#include <render/api/instance.hpp>
+#include <render/api/scene_builder.hpp>
 #include <vector>
 
 namespace {
@@ -161,8 +159,9 @@ TEST_CASE("Items the pipeline cannot draw are dropped", "[scenebuilder]") {
     scene.items.push_back(solidItem(static_cast<Shape>(group), Color{1.0f, 1.0f, 1.0f, 1.0f}));
 
     // Outside the viewport.
-    scene.items.push_back(
-        solidItem(box(10.0f, 10.0f), Color{1.0f, 1.0f, 1.0f, 1.0f}, Transform2D::translation({400.0f, 0.0f})));
+    scene.items.push_back(solidItem(box(10.0f, 10.0f),
+                                    Color{1.0f, 1.0f, 1.0f, 1.0f},
+                                    Transform2D::translation({400.0f, 0.0f})));
 
     const BuiltScene built = buildScene(scene);
     CHECK(built.instances.empty());
@@ -175,7 +174,8 @@ TEST_CASE("Painter order is kept and only adjacent equal keys merge", "[scenebui
     const Color white{1.0f, 1.0f, 1.0f, 1.0f};
 
     scene.items.push_back(solidItem(box(10.0f, 10.0f), white));
-    scene.items.push_back(solidItem(box(10.0f, 10.0f), white, Transform2D::translation({20.0f, 0.0f})));
+    scene.items.push_back(
+        solidItem(box(10.0f, 10.0f), white, Transform2D::translation({20.0f, 0.0f})));
 
     LinearGradientBrush gradient;
     gradient.stops = {GradientStop{0.0f, Color{1.0f, 0.0f, 0.0f, 1.0f}},
@@ -184,7 +184,8 @@ TEST_CASE("Painter order is kept and only adjacent equal keys merge", "[scenebui
     gradientItem.brush = gradient;
     scene.items.push_back(gradientItem);
 
-    scene.items.push_back(solidItem(box(10.0f, 10.0f), white, Transform2D::translation({0.0f, 40.0f})));
+    scene.items.push_back(
+        solidItem(box(10.0f, 10.0f), white, Transform2D::translation({0.0f, 40.0f})));
 
     const BuiltScene built = buildScene(scene);
     REQUIRE(built.instances.size() == 4);
@@ -348,8 +349,8 @@ TEST_CASE("Radial gradients keep the focal point", "[scenebuilder]") {
                     GradientStop{1.0f, Color{0.0f, 0.0f, 0.0f, 1.0f}}};
 
     SceneSnapshot scene = sceneOf(100.0f, 100.0f);
-    ShapeItem item = solidItem(
-        static_cast<Shape>(EllipseShape{Rect{0.0f, 0.0f, 80.0f, 80.0f}}), Color{});
+    ShapeItem item =
+        solidItem(static_cast<Shape>(EllipseShape{Rect{0.0f, 0.0f, 80.0f, 80.0f}}), Color{});
     item.brush = radial;
     scene.items.push_back(item);
 
@@ -414,13 +415,13 @@ TEST_CASE("A stroke item carries its own width, paint and key", "[scenebuilder][
 
     const jewel::render::InstanceData& instance = built.instances.front();
     CHECK(instance.stroke[0] == 6.0f);
-    CHECK(instance.stroke[1] == 0.0f);  // solid
-    CHECK(instance.stroke[3] == 0.0f);  // scaling with the shape
+    CHECK(instance.stroke[1] == 0.0f); // solid
+    CHECK(instance.stroke[3] == 0.0f); // scaling with the shape
     CHECK(instance.stopColors[0][0] == 0.25f);
     // The outline length is available for dash fitting: two 60 DIP runs, two 20 DIP
     // runs and four quarter arcs of radius 10.
-    CHECK(instance.metrics[0] == Catch::Approx(2.0f * 60.0f + 2.0f * 20.0f +
-                                               2.0f * 3.14159265f * 10.0f));
+    CHECK(instance.metrics[0] ==
+          Catch::Approx(2.0f * 60.0f + 2.0f * 20.0f + 2.0f * 3.14159265f * 10.0f));
 }
 
 TEST_CASE("Dashes are packed into the instance, long ones fall back to solid",
@@ -543,7 +544,8 @@ TEST_CASE("A border carries four widths, colours and scaling flags", "[scenebuil
 
 TEST_CASE("A stroke widens the culling bounds", "[scenebuilder][stroke]") {
     // The outline sits entirely left of the viewport, but a wide stroke reaches in.
-    const Shape offset = box(20.0f, 20.0f, 0.0f).transformed(Transform2D::translation({-30.0f, 40.0f}));
+    const Shape offset =
+        box(20.0f, 20.0f, 0.0f).transformed(Transform2D::translation({-30.0f, 40.0f}));
 
     SceneSnapshot fillScene = sceneOf(100.0f, 100.0f);
     fillScene.items.push_back(solidItem(offset, Color{1.0f, 1.0f, 1.0f, 1.0f}));
@@ -599,4 +601,75 @@ TEST_CASE("Polygon edges carry a tangent origin and cumulative lengths",
         CHECK(instance.edges[0][3] == Catch::Approx(10.0f));
         CHECK(instance.stroke[1] == 2.0f);
     }
+}
+
+TEST_CASE("Glyphs batch by format and clip only", "[scenebuilder][glyph]") {
+    SceneSnapshot scene;
+    scene.viewport = Size{512.0f, 256.0f};
+
+    jewel::render::GlyphItem item;
+    item.format = jewel::render::GlyphFormat::Alpha8;
+    for (int index = 0; index < 4; ++index) {
+        jewel::render::GlyphQuad quad;
+        quad.bounds = Rect{0.0f, 0.0f, 8.0f, 12.0f};
+        quad.uv = Rect{0.0f, 0.0f, 0.01f, 0.01f};
+        quad.transform = Transform2D::translation(Point{4.0f + 10.0f * index, 20.0f});
+        // Alternating pages must not split the batch: the page is an array layer.
+        quad.layer = static_cast<std::uint32_t>(index % 2);
+        item.glyphs.push_back(quad);
+    }
+    scene.glyphs.push_back(item);
+
+    const BuiltScene built = buildScene(scene);
+    CHECK(built.glyphInstances.size() == 4);
+    REQUIRE(built.batches.size() == 1);
+    CHECK(built.batches[0].key.kind == jewel::render::DrawKind::Glyph);
+    CHECK(built.batches[0].instanceCount == 4);
+    CHECK(built.stats.glyphs == 4);
+
+    // The glyph instance mirrors the quad: local box, uv, transform and layer.
+    const jewel::render::GlyphInstance& glyph = built.glyphInstances.at(1);
+    CHECK(glyph.rect[2] == Catch::Approx(8.0f));
+    CHECK(glyph.rect[3] == Catch::Approx(12.0f));
+    CHECK(glyph.uv[2] == Catch::Approx(0.01f));
+    CHECK(glyph.translation[0] == Catch::Approx(14.0f));
+    CHECK(glyph.translation[1] == Catch::Approx(20.0f));
+    CHECK(glyph.layer == 1);
+    CHECK(glyph.flags == static_cast<std::uint32_t>(jewel::render::GlyphFormat::Alpha8));
+}
+
+TEST_CASE("Ten thousand glyphs stay within two draws", "[scenebuilder][glyph]") {
+    SceneSnapshot scene;
+    scene.viewport = Size{1024.0f, 1024.0f};
+
+    // Half coverage, half distance glyphs: the two formats are the only thing that
+    // may split the batch, so this is the worst case for a text heavy frame.
+    for (const jewel::render::GlyphFormat format :
+         {jewel::render::GlyphFormat::Alpha8, jewel::render::GlyphFormat::Distance}) {
+        jewel::render::GlyphItem item;
+        item.format = format;
+        item.glyphs.reserve(5000);
+        for (int index = 0; index < 5000; ++index) {
+            jewel::render::GlyphQuad quad;
+            quad.bounds = Rect{0.0f, 0.0f, 10.0f, 14.0f};
+            quad.uv = Rect{0.0f, 0.0f, 0.01f, 0.01f};
+            quad.transform = Transform2D::translation(
+                Point{20.0f + 12.0f * (index % 80), 20.0f + 16.0f * (index / 80)});
+            quad.layer = static_cast<std::uint32_t>(index % 4);
+            item.glyphs.push_back(quad);
+        }
+        scene.glyphs.push_back(std::move(item));
+    }
+
+    const BuiltScene built = buildScene(scene);
+    CHECK(built.glyphInstances.size() == 10000);
+    CHECK(built.batches.size() <= 2);
+    CHECK(built.stats.glyphs == 10000);
+
+    std::uint32_t total = 0;
+    for (const jewel::render::DrawBatch& batch : built.batches) {
+        CHECK(batch.key.kind == jewel::render::DrawKind::Glyph);
+        total += batch.instanceCount;
+    }
+    CHECK(total == 10000);
 }

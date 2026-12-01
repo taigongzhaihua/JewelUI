@@ -474,8 +474,7 @@ bool TextEngine::providesColorEmoji(const FontFamily& family, const Font& font) 
     return match.face != nullptr && match.face->hasColor();
 }
 
-ResolvedFace TextEngine::matchFace(const FontFamily& family, const Font& font) {
-    ResolvedFace resolved;
+ResolvedFace TextEngine::matchFace(const FontFamily& family, const Font& font) {    ResolvedFace resolved;
     resolved.family = family;
 
     const std::vector<std::shared_ptr<FontFace>> faces = facesOf(family);
@@ -493,6 +492,14 @@ ResolvedFace TextEngine::matchFace(const FontFamily& family, const Font& font) {
     resolved.syntheticBold = synthesis.bold;
     resolved.syntheticOblique = synthesis.oblique;
     return resolved;
+}
+
+std::shared_ptr<FontFace> openFace(const FontFamily& family, const Font& font) {
+    return TextEngine::instance().matchFace(family, font).face;
+}
+
+std::uint32_t glyphIndexFor(const std::shared_ptr<FontFace>& face, char32_t codepoint) {
+    return face == nullptr ? 0 : face->glyphIndex(codepoint);
 }
 
 } // namespace jewel::detail

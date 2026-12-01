@@ -1,17 +1,18 @@
 #pragma once
 
-#include <cstdint>
-#include <optional>
-#include <vector>
-
 #include <jewel/graphics/border_style.hpp>
 #include <jewel/graphics/brush.hpp>
+#include <jewel/graphics/color.hpp>
 #include <jewel/graphics/geometry.hpp>
 #include <jewel/graphics/shape.hpp>
 #include <jewel/graphics/stroke_style.hpp>
 #include <jewel/graphics/transform.hpp>
 
+#include <cstdint>
+#include <memory>
+#include <optional>
 #include <render/api/instance.hpp>
+#include <vector>
 
 namespace jewel::render {
 
@@ -49,6 +50,48 @@ struct ShapeItem {
     BorderStyle border;
 };
 
+/// A positioned glyph quad sampling a region of an atlas page.
+struct GlyphQuad {
+    /// Quad in the glyph's own space; usually (0, 0, width, height) in DIP.
+    Rect bounds{};
+    /// Normalized region inside the page.
+    Rect uv{};
+    /// Glyph space to scene space (DIP); rotation and scale live here.
+    Transform2D transform = Transform2D::identity();
+    /// Straight-alpha paint.
+    Color color{1.0f, 1.0f, 1.0f, 1.0f};
+    /// Atlas array layer to sample, 0..3. Chosen by whoever builds the atlas.
+    std::uint32_t layer = 0;
+};
+
+/// Glyphs that share one atlas format and clip rectangle; they batch together.
+struct GlyphItem {
+    GlyphFormat format = GlyphFormat::Alpha8;
+    /// Axis aligned clip in scene space, applied as a scissor rectangle.
+    std::optional<Rect> clip;
+    /// Glyphs in submission order.
+    std::vector<GlyphQuad> glyphs;
+};
+
+/// Atlas layers one texture array holds. Producers must keep GlyphQuad::layer and
+/// AtlasPageSnapshot::layer below this; the backend silently drops the rest.
+inline constexpr std::uint32_t kMaxAtlasLayers = 4;
+
+/// Snapshot of one CPU atlas page. The backend re-uploads a page only when its
+/// version changed, so a static frame costs nothing but a pointer copy.
+struct AtlasPageSnapshot {
+    /// Producer side page id; only used to track uploaded versions.
+    std::uint32_t id = 0;
+    /// Array layer the page lives in, 0..3. GlyphQuad::layer selects it.
+    std::uint32_t layer = 0;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    GlyphFormat format = GlyphFormat::Alpha8;
+    std::uint64_t version = 0;
+    /// Tightly packed rows: 1 byte per pixel for Alpha8/Distance, 4 for Color.
+    std::shared_ptr<const std::vector<std::uint8_t>> pixels;
+};
+
 /// Immutable per-frame description handed to the render thread. Layers, clip
 /// stacks and damage regions arrive with the compositor.
 struct SceneSnapshot {
@@ -63,6 +106,11 @@ struct SceneSnapshot {
     float dpiScale = 1.0f;
     /// Painter's order: later items cover earlier ones.
     std::vector<ShapeItem> items;
+    /// Glyph runs. They paint after `items`: interleaving shapes and text needs the
+    /// compositor's unified item stream (M5), so until then text always sits on top.
+    std::vector<GlyphItem> glyphs;
+    /// Atlas pages referenced by `glyphs`, keyed by GlyphQuad::page.
+    std::vector<AtlasPageSnapshot> atlasPages;
 };
 
 } // namespace jewel::render

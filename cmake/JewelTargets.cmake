@@ -31,7 +31,11 @@ add_library(jewel_text STATIC
     "${PROJECT_SOURCE_DIR}/src/text/font.cpp"
     "${PROJECT_SOURCE_DIR}/src/text/font_face.cpp"
     "${PROJECT_SOURCE_DIR}/src/text/font_manager.cpp"
-    "${PROJECT_SOURCE_DIR}/src/text/library.cpp")
+    "${PROJECT_SOURCE_DIR}/src/text/glyph_atlas.cpp"
+    "${PROJECT_SOURCE_DIR}/src/text/glyph_cache.cpp"
+    "${PROJECT_SOURCE_DIR}/src/text/library.cpp"
+    "${PROJECT_SOURCE_DIR}/src/text/rasterizer.cpp"
+    "${PROJECT_SOURCE_DIR}/src/text/shaper.cpp")
 add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/application.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/command_line.cpp"
@@ -59,6 +63,7 @@ add_library(jewel_render_vulkan STATIC
     "${PROJECT_SOURCE_DIR}/src/render/vulkan/descriptor_set.cpp"
     "${PROJECT_SOURCE_DIR}/src/render/vulkan/instance_buffer.cpp"
     "${PROJECT_SOURCE_DIR}/src/render/vulkan/offscreen.cpp"
+    "${PROJECT_SOURCE_DIR}/src/render/vulkan/text_atlas.cpp"
     "${PROJECT_SOURCE_DIR}/src/render/vulkan/pipeline.cpp"
     "${PROJECT_SOURCE_DIR}/src/render/vulkan/vulkan_command.cpp"
     "${PROJECT_SOURCE_DIR}/src/render/vulkan/vulkan_device.cpp"
