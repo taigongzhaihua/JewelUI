@@ -15,10 +15,14 @@
 - 前向声明与不透明句柄（PIMPL）；
 - `JEWEL_API`、版本宏、`static_assert`。
 
-每个公开头文件包含：
+每个公开头文件包含语言级别断言（MSVC 在未加 `/Zc:__cplusplus` 时 `__cplusplus` 恒为 `199711L`，因此取其 `_MSVC_LANG`）：
 
 ```cpp
+#if defined(_MSVC_LANG)
+static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
+#else
 static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
+#endif
 ```
 
 禁止：
@@ -244,6 +248,7 @@ ui + style_<selected> ← jewel
 - `JEWEL_PLATFORM`（`win32`/`linux`/`macos`）与 `JEWEL_RENDERER`（`vulkan`）为缓存变量。
 - `JEWEL_DESIGN`（`md3` 默认 / `fluent2` / `fd2` / `custom`）、`JEWEL_DESIGN_MULTI`、`JEWEL_DESIGN_TARGET` 控制外观风格。
 - `JEWEL_BUILD_TESTS`、`JEWEL_BUILD_SAMPLES`、`JEWEL_ENABLE_VULKAN_VALIDATION`、`JEWEL_ENABLE_ACCESSIBILITY`、`JEWEL_USE_LTO`、`JEWEL_STATIC_CRT` 可配置。
+- `JEWEL_WARNINGS_AS_ERRORS`（默认 `ON`）控制框架代码的 `-Werror` 基线，便于本地临时排查；CI 必须保持 `ON`。
 - 生成头 `jewel/style/active_design.hpp` 只包含所选包的声明；未选中的风格包不参与链接。
 
 ### 6.1 编译选项

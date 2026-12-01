@@ -253,7 +253,7 @@ JewelUI/
 
 | # | 需求 | 落点 | 分册 |
 | --- | --- | --- | --- |
-| 1 | 使用者至少 C++20 | 公开头文件 `static_assert(__cplusplus >= 202002L)`；CMake `cxx_std_20` | 07 |
+| 1 | 使用者至少 C++20 | 公开头文件语言级别断言（`__cplusplus`，MSVC 取 `_MSVC_LANG`）；CMake `cxx_std_20` | 07 |
 | 2 | 框架 C++20 编写 | 全代码基线；协程、`std::jthread`、`concepts`、`span` | 01/07 |
 | 3 | 首支持 Windows，预留多平台 | `IPlatform`/`IWindow`/`ISurface` 抽象；Win32 独立模块 | 06 |
 | 4 | Vulkan + 多线程渲染 + 批处理 | 渲染线程、并行次级命令缓冲、实例化合批、bindless | 03 |

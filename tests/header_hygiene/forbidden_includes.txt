@@ -1,0 +1,12 @@
+# ECMAScript regular expressions matched case-insensitively against every line
+# of the public headers. Anything that would drag a third-party or platform
+# dependency into include/jewel must fail the build.
+vulkan
+freetype
+ft2build
+harfbuzz
+hb\.h
+windows\.h
+dwmapi
+win32
+third_party
