@@ -24,7 +24,12 @@ public:
     Object& operator=(const Object&) = delete;
     virtual ~Object();
 
+    void addRef() const noexcept;
+    void release() const noexcept;
     std::uint32_t refCount() const noexcept;   // 仅诊断用
+
+    std::string_view debugName() const noexcept;
+    void setDebugName(std::string name);
 
 protected:
     Object() noexcept;
@@ -36,7 +41,10 @@ protected:
 约定：
 
 - `Object` 只提供**侵入式引用计数**，不提供虚 `clone`、不提供 RTTI 依赖（内部可用 `typeid` 做元素匹配，但公开 API 不要求）。
-- 引用计数为原子操作；`retain`/`release` 为 `noexcept`。
+- 构造即持有一个引用；`Ref<T>(T*)` 接管该引用，拷贝递增、移动转移。
+- 引用计数为原子操作；`addRef`/`release` 为 `noexcept`。
+- 计数值与弱引用控制块均为实现细节：公开头只出现前向声明与 `WeakRef` 使用的两个内部查询函数。
+- Debug 名在对象发布给其他线程前设置；发布后只读访问是安全的。
 - 最后一个引用释放时析构发生在**释放线程**；对线程归属对象（`DispatcherObject`）要求最后一个引用必须在归属线程释放（调试期断言）。
 
 ### 1.3 智能句柄 `Ref<T>` / `WeakRef<T>`

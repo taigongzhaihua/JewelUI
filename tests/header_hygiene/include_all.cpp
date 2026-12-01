@@ -3,6 +3,12 @@
 
 #include <jewel/core/export.hpp>
 #include <jewel/core/version.hpp>
+#include <jewel/core/log.hpp>
+#include <jewel/core/result.hpp>
+#include <jewel/core/object.hpp>
+#include <jewel/core/ref.hpp>
+#include <jewel/core/dispatcher.hpp>
+#include <jewel/core/dispatcher_object.hpp>
 #include <jewel/jewel.hpp>
 
 #include <cstdio>

@@ -84,6 +84,8 @@ include(DesignSelection)
 include(ThirdParty)
 include(JewelTargets)
 
+add_subdirectory(third_party)
+
 if(JEWEL_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)

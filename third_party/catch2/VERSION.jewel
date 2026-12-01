@@ -1,0 +1,15 @@
+name: Catch2
+version: 3.7.1
+license: BSL-1.0
+source: https://github.com/catchorg/Catch2
+updated: 2026-12-01
+
+files:
+  catch_amalgamated.hpp: 91d47e2ddfb2949df22ff582d6c292554184da743e11d3811dcdd06b5b0a159b
+  catch_amalgamated.cpp: 450fc5f213a87668f0f48c91a2afa4f4226186fef453d36e6fa3bc184ccdb9ba
+  LICENSE.txt: c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566
+
+urls:
+  catch_amalgamated.hpp: https://github.com/catchorg/Catch2/releases/download/v3.7.1/catch_amalgamated.hpp
+  catch_amalgamated.cpp: https://github.com/catchorg/Catch2/releases/download/v3.7.1/catch_amalgamated.cpp
+  LICENSE.txt: https://raw.githubusercontent.com/catchorg/Catch2/v3.7.1/LICENSE.txt

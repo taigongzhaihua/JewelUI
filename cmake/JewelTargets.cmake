@@ -3,7 +3,13 @@ include_guard(GLOBAL)
 # Module targets. Each one owns a directory under src/ and only exposes the
 # public header root; internal and third-party include paths stay PRIVATE.
 
-add_library(jewel_core STATIC "${PROJECT_SOURCE_DIR}/src/core/version.cpp")
+add_library(jewel_core STATIC
+    "${PROJECT_SOURCE_DIR}/src/core/dispatcher.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/dispatcher_object.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/log.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/object.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/result.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/version.cpp")
 add_library(jewel_graphics STATIC "${PROJECT_SOURCE_DIR}/src/graphics/module.cpp")
 add_library(jewel_text STATIC "${PROJECT_SOURCE_DIR}/src/text/module.cpp")
 add_library(jewel_ui STATIC "${PROJECT_SOURCE_DIR}/src/ui/module.cpp")
@@ -21,7 +27,9 @@ set(JEWEL_MODULE_TARGETS
     jewel_platform_api)
 
 foreach(module IN LISTS JEWEL_MODULE_TARGETS)
-    target_include_directories(${module} PUBLIC "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>")
+    target_include_directories(${module}
+        PUBLIC "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
+        PRIVATE "${PROJECT_SOURCE_DIR}/src")
     target_link_libraries(${module} PUBLIC jewel_language PRIVATE jewel_warnings)
     jewel_apply_ipo(${module})
 endforeach()

@@ -1,0 +1,22 @@
+add_executable(jewel_core_tests
+    core/dispatcher_tests.cpp
+    core/log_tests.cpp
+    core/object_tests.cpp
+    core/ref_tests.cpp
+    core/result_tests.cpp)
+
+target_include_directories(jewel_core_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}")
+
+target_link_libraries(jewel_core_tests PRIVATE
+    jewel_core
+    jewel_catch2
+    jewel_language
+    jewel_warnings)
+
+jewel_apply_ipo(jewel_core_tests)
+
+foreach(group object ref result log dispatcher)
+    add_test(NAME "core.${group}" COMMAND jewel_core_tests "[${group}]")
+endforeach()
