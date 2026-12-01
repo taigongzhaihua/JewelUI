@@ -9,8 +9,8 @@
     {
       "name": "base",
       "hidden": true,
-      "binaryDir": "${sourceDir}/build/${presetName}",
-      "installDir": "${sourceDir}/out/install/${presetName}",
+      "binaryDir": "${sourceDir}/../JewelUI-build/${presetName}",
+      "installDir": "${sourceDir}/../JewelUI-build/${presetName}/install",
       "cacheVariables": {
         "JEWEL_PLATFORM": "win32",
         "JEWEL_RENDERER": "vulkan",

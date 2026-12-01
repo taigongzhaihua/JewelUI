@@ -51,15 +51,17 @@ set(JEWEL_DESIGN_TARGET "" CACHE STRING "Custom design pack CMake target")
 
 ```powershell
 # 默认：MD3
-cmake -S . -B build -DJEWEL_DESIGN=md3
+cmake --preset windows-msvc-release -DJEWEL_DESIGN=md3
 
 # Fluent 2（fd2 为别名）
-cmake -S . -B build -DJEWEL_DESIGN=fluent2
-cmake -S . -B build -DJEWEL_DESIGN=fd2
+cmake --preset windows-msvc-release -DJEWEL_DESIGN=fluent2
+cmake --preset windows-msvc-release -DJEWEL_DESIGN=fd2
 
 # 自定义风格包
-cmake -S . -B build -DJEWEL_DESIGN=custom -DJEWEL_DESIGN_TARGET=my_style
+cmake --preset windows-msvc-release -DJEWEL_DESIGN=custom -DJEWEL_DESIGN_TARGET=my_style
 ```
+
+> 构建目录由预设决定（`../JewelUI-build/<preset>`），不在源码树内创建 `build/`。
 
 ### 3.2 目标与生成头
 
@@ -73,7 +75,7 @@ jewel_style_<custom>   # 第三方/应用自定义包
 构建时生成：
 
 ```cpp
-// build/generated/jewel/style/active_design.hpp
+// <binaryDir>/generated/jewel/style/active_design.hpp
 #pragma once
 #include <jewel/style/md3.hpp>
 
@@ -364,7 +366,7 @@ struct Theme {
 ### 6.3 选择
 
 ```powershell
-cmake -S . -B build -DJEWEL_DESIGN=fluent2   # 或 fd2
+cmake --preset windows-msvc-release -DJEWEL_DESIGN=fluent2   # 或 fd2
 ```
 
 - `WindowBackdrop::Auto` 解析为 `Mica`；Win11 build 22621+ 生效，否则回退 `None`/纯色。
@@ -510,7 +512,7 @@ target_compile_features(my_style PUBLIC cxx_std_20)
 ```
 
 ```powershell
-cmake -S . -B build -DJEWEL_DESIGN=custom -DJEWEL_DESIGN_TARGET=my_style
+cmake --preset windows-msvc-release -DJEWEL_DESIGN=custom -DJEWEL_DESIGN_TARGET=my_style
 ```
 
 生成头将包含 `<mydesign/design.hpp>` 并设置 `ActiveDesign = mydesign::Design`。
