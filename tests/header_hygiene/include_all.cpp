@@ -25,6 +25,13 @@
 #include <jewel/graphics/color.hpp>
 #include <jewel/graphics/geometry.hpp>
 #include <jewel/graphics/transform.hpp>
+#include <jewel/graphics/bitmap.hpp>
+#include <jewel/graphics/brush.hpp>
+#include <jewel/graphics/solid_brush.hpp>
+#include <jewel/graphics/gradient_brush.hpp>
+#include <jewel/graphics/image_brush.hpp>
+#include <jewel/graphics/blur_brush.hpp>
+#include <jewel/graphics/acrylic_brush.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/window_options.hpp>
 #include <jewel/ui/window.hpp>

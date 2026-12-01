@@ -264,6 +264,25 @@ struct AcrylicBrush {                       // 半透明 + 背景模糊 + 单像
 - 图层透明度与画刷 alpha 相乘；嵌套图层透明度不重复预乘。
 - 透明像素不写入深度（2D 无深度），但参与混合排序。
 
+### 2.5 当前实现范围（M1-S1.2）
+
+| 能力 | 已实现 | 待补齐 |
+| --- | --- | --- |
+| `Brush` 载体 | `shared_ptr<const Data>` 类型擦除，不可变、拷贝共享载荷；`type()/asSolid()/asLinearGradient()/asRadialGradient()/asSweepGradient()/asImage()/asBlur()/asAcrylic()` | `CustomBrush`（内部扩展，暂不对公开 API 开放） |
+| 相等与缓存键 | 内容相等（`opacity` + 载荷逐字段）+ `hash()`，可直接作为材质/管线缓存键 | 与 LUT 图集槽位绑定 |
+| `withOpacity` | 统一存于 `Data::opacity`（0..1，逐次相乘并裁剪），由合成阶段统一乘到 alpha | 着色器内预乘 |
+| `transformed` | 渐变/贴图画刷按 `transform.then(T)` 叠加；纯色与背景画刷不受影响 | 着色器中的逆变换 |
+| 退化变换 | `hasDegenerateTransform()` 检测 `|det| <= 1e-6`；着色阶段的纯色回退随材质系统落地 | 绘制时回退 |
+| 渐变规范化 | 构建 `Brush` 时排序、裁剪到 0..1、强制单调不减；空 stops → `none()`，单色/等色 stops → `SolidBrush` | LUT 烘焙（512×RGBA16F） |
+| `Bitmap` | 不可变 RGBA8 像素句柄，`fromPixels/pixelSize/pixels/isPremultiplied`；相等与哈希按**共享缓冲身份**（即上传缓存键） | `loadFromFile/decode`（WIC 解码在 S2 的图片管线） |
+| `ImageBrush` | 源矩形越界自动裁剪、Stretch/Tile/九宫格/采样方式/tint/UV 变换参与相等与哈希 | 图集打包、采样器状态对象 |
+
+实现约定：
+
+- **每个画刷结构体必须定义 `operator==`**：`std::variant` 比较各分型时会调用它；缺失时编译器会退而使用 `operator Brush()`，导致 Brush 比较无限递归（S1.2 已踩过并修复）。头文件里对此有注释提醒。
+- 公开头只依赖标准库与自身头文件；`Bitmap` 不含任何解码器类型。
+- 绘制入口只接受 `Brush`：`Color` 不能隐式转换为 `Brush`，`SolidBrush`/`ImageBrush` 等可以（有编译期断言守护）。
+
 ---
 
 ## 3. SDF 形状系统
