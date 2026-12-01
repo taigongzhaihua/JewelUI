@@ -1,0 +1,285 @@
+#include <jewel/graphics/shape.hpp>
+
+#include "graphics/sdf.hpp"
+#include "graphics/shape_internal.hpp"
+
+#include <jewel/graphics/box_shape.hpp>
+#include <jewel/graphics/ellipse_shape.hpp>
+#include <jewel/graphics/group_shape.hpp>
+#include <jewel/graphics/polygon_shape.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <memory>
+#include <optional>
+#include <span>
+#include <utility>
+#include <vector>
+
+namespace jewel {
+
+namespace {
+
+constexpr float kInfinity = std::numeric_limits<float>::infinity();
+
+Rect unionBounds(const Rect& a, const Rect& b) noexcept {
+    if (a.width <= 0.0f || a.height <= 0.0f) {
+        return b;
+    }
+    if (b.width <= 0.0f || b.height <= 0.0f) {
+        return a;
+    }
+    const float left = std::min(a.x, b.x);
+    const float top = std::min(a.y, b.y);
+    const float right = std::max(a.right(), b.right());
+    const float bottom = std::max(a.bottom(), b.bottom());
+    return Rect{left, top, right - left, bottom - top};
+}
+
+Rect intersectBounds(const Rect& a, const Rect& b) noexcept {
+    const float left = std::max(a.x, b.x);
+    const float top = std::max(a.y, b.y);
+    const float right = std::min(a.right(), b.right());
+    const float bottom = std::min(a.bottom(), b.bottom());
+    if (right <= left || bottom <= top) {
+        return Rect{};
+    }
+    return Rect{left, top, right - left, bottom - top};
+}
+
+class BoxNode final : public detail::ShapeNode {
+public:
+    explicit BoxNode(const BoxShape& box)
+        : bounds_(box.insetBounds()), radii_(box.corners), smoothing_(box.smoothing) {}
+
+    Rect bounds() const noexcept override { return bounds_; }
+
+    float distance(Point point) const noexcept override {
+        return detail::sdRoundedBox(point, bounds_, radii_, smoothing_);
+    }
+
+private:
+    Rect bounds_;
+    CornerRadii radii_;
+    CornerSmoothing smoothing_;
+};
+
+class EllipseNode final : public detail::ShapeNode {
+public:
+    explicit EllipseNode(Rect bounds) : bounds_(bounds) {}
+
+    Rect bounds() const noexcept override { return bounds_; }
+
+    float distance(Point point) const noexcept override {
+        return detail::sdEllipse(point, bounds_);
+    }
+
+private:
+    Rect bounds_;
+};
+
+class PolygonNode final : public detail::ShapeNode {
+public:
+    PolygonNode(std::vector<Point> points, FillRule rule)
+        : points_(std::move(points)), rule_(rule) {
+        float minX = points_.front().x;
+        float maxX = minX;
+        float minY = points_.front().y;
+        float maxY = minY;
+        for (const Point& point : points_) {
+            minX = std::min(minX, point.x);
+            maxX = std::max(maxX, point.x);
+            minY = std::min(minY, point.y);
+            maxY = std::max(maxY, point.y);
+        }
+        bounds_ = Rect{minX, minY, maxX - minX, maxY - minY};
+    }
+
+    Rect bounds() const noexcept override { return bounds_; }
+
+    float distance(Point point) const noexcept override {
+        return detail::sdPolygon(point, std::span<const Point>{points_}, rule_);
+    }
+
+private:
+    std::vector<Point> points_;
+    FillRule rule_;
+    Rect bounds_;
+};
+
+class TransformedNode final : public detail::ShapeNode {
+public:
+    TransformedNode(Shape base, const Transform2D& transform, const Transform2D& inverse)
+        : base_(std::move(base)), inverse_(inverse),
+          scale_(detail::minScaleFactor(transform)) {
+        bounds_ = transform.transformBounds(base_.bounds());
+    }
+
+    Rect bounds() const noexcept override { return bounds_; }
+
+    float distance(Point point) const noexcept override {
+        // The sign is exact under any invertible affine map; the magnitude is
+        // scaled conservatively so it never overestimates.
+        return base_.distance(inverse_.transformPoint(point)) * scale_;
+    }
+
+private:
+    Shape base_;
+    Transform2D inverse_;
+    float scale_ = 1.0f;
+    Rect bounds_;
+};
+
+class GroupNode final : public detail::ShapeNode {
+public:
+    GroupNode(Shape a, Shape b, BooleanOp op)
+        : a_(std::move(a)), b_(std::move(b)), op_(op) {
+        switch (op_) {
+        case BooleanOp::Union:
+        case BooleanOp::Exclude:
+            bounds_ = unionBounds(a_.bounds(), b_.bounds());
+            break;
+        case BooleanOp::Intersect:
+            bounds_ = intersectBounds(a_.bounds(), b_.bounds());
+            break;
+        case BooleanOp::Subtract:
+            bounds_ = a_.bounds();
+            break;
+        }
+    }
+
+    Rect bounds() const noexcept override { return bounds_; }
+
+    float distance(Point point) const noexcept override {
+        const float da = a_.distance(point);
+        const float db = b_.distance(point);
+        switch (op_) {
+        case BooleanOp::Union:
+            return std::min(da, db);
+        case BooleanOp::Intersect:
+            return std::max(da, db);
+        case BooleanOp::Subtract:
+            return std::max(da, -db);
+        case BooleanOp::Exclude:
+            // (a and not b) or (b and not a)
+            return std::min(std::max(da, -db), std::max(db, -da));
+        }
+        return kInfinity;
+    }
+
+private:
+    Shape a_;
+    Shape b_;
+    BooleanOp op_;
+    Rect bounds_;
+};
+
+} // namespace
+
+Rect Shape::bounds() const noexcept {
+    return node_ != nullptr ? node_->bounds() : Rect{};
+}
+
+bool Shape::contains(Point point) const {
+    return node_ != nullptr && node_->distance(point) < 0.0f;
+}
+
+float Shape::distance(Point point) const {
+    return node_ != nullptr ? node_->distance(point) : kInfinity;
+}
+
+Shape Shape::transformed(const Transform2D& transform) const {
+    if (node_ == nullptr || transform == Transform2D::identity()) {
+        return *this;
+    }
+    const std::optional<Transform2D> inverse = transform.inverse();
+    if (!inverse.has_value()) {
+        // A degenerate transform collapses the shape to nothing rather than
+        // producing infinities in hit testing.
+        return Shape{};
+    }
+    return Shape{std::make_shared<TransformedNode>(*this, transform, *inverse)};
+}
+
+Shape Shape::operator|(const Shape& other) const {
+    if (node_ == nullptr) {
+        return other;
+    }
+    if (other.node_ == nullptr) {
+        return *this;
+    }
+    return Shape{std::make_shared<GroupNode>(*this, other, BooleanOp::Union)};
+}
+
+Shape Shape::operator&(const Shape& other) const {
+    if (node_ == nullptr || other.node_ == nullptr) {
+        return Shape{};
+    }
+    return Shape{std::make_shared<GroupNode>(*this, other, BooleanOp::Intersect)};
+}
+
+Shape Shape::operator-(const Shape& other) const {
+    if (node_ == nullptr) {
+        return Shape{};
+    }
+    if (other.node_ == nullptr) {
+        return *this;
+    }
+    return Shape{std::make_shared<GroupNode>(*this, other, BooleanOp::Subtract)};
+}
+
+Shape Shape::operator^(const Shape& other) const {
+    if (node_ == nullptr) {
+        return other;
+    }
+    if (other.node_ == nullptr) {
+        return *this;
+    }
+    return Shape{std::make_shared<GroupNode>(*this, other, BooleanOp::Exclude)};
+}
+
+Rect BoxShape::insetBounds() const noexcept {
+    const float left = std::max(edgeInsets.left, 0.0f);
+    const float top = std::max(edgeInsets.top, 0.0f);
+    const float width = std::max(size.width - left - std::max(edgeInsets.right, 0.0f), 0.0f);
+    const float height = std::max(size.height - top - std::max(edgeInsets.bottom, 0.0f), 0.0f);
+    return Rect{left, top, width, height};
+}
+
+BoxShape::operator Shape() const {
+    if (insetBounds().width <= 0.0f || insetBounds().height <= 0.0f) {
+        return Shape{};
+    }
+    return Shape{std::make_shared<BoxNode>(*this)};
+}
+
+EllipseShape::operator Shape() const {
+    if (bounds.width <= 0.0f || bounds.height <= 0.0f) {
+        return Shape{};
+    }
+    return Shape{std::make_shared<EllipseNode>(bounds)};
+}
+
+PolygonShape::operator Shape() const {
+    if (points.size() < 3) {
+        return Shape{};
+    }
+    return Shape{std::make_shared<PolygonNode>(points, fillRule)};
+}
+
+GroupShape::operator Shape() const {
+    switch (op) {
+    case BooleanOp::Union:
+        return a | b;
+    case BooleanOp::Intersect:
+        return a & b;
+    case BooleanOp::Subtract:
+        return a - b;
+    case BooleanOp::Exclude:
+        return a ^ b;
+    }
+    return Shape{};
+}
+
+} // namespace jewel

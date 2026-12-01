@@ -35,6 +35,11 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/graphics/image_brush.hpp>
 #include <jewel/graphics/blur_brush.hpp>
 #include <jewel/graphics/acrylic_brush.hpp>
+#include <jewel/graphics/shape.hpp>
+#include <jewel/graphics/box_shape.hpp>
+#include <jewel/graphics/ellipse_shape.hpp>
+#include <jewel/graphics/polygon_shape.hpp>
+#include <jewel/graphics/group_shape.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/window_options.hpp>
 #include <jewel/ui/window.hpp>
