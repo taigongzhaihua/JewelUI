@@ -15,3 +15,9 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/ref.hpp>
 #include <jewel/core/dispatcher.hpp>
 #include <jewel/core/dispatcher_object.hpp>
+#include <jewel/core/subscription.hpp>
+#include <jewel/core/property.hpp>
+#include <jewel/core/computed.hpp>
+#include <jewel/core/observable_object.hpp>
+#include <jewel/core/observable_collection.hpp>
+#include <jewel/core/binding.hpp>

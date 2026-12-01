@@ -7,6 +7,7 @@ static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #endif
 
+#include <exception>
 #include <string_view>
 
 #include <jewel/core/export.hpp>
@@ -31,6 +32,11 @@ namespace detail {
 /// aborts; tests may replace it through the internal assertion hook.
 JEWEL_API void assertionFailed(const char* expression, const char* file, int line,
                                const char* function) noexcept;
+
+/// Reports an exception that escaped a user callback. Callback exceptions never
+/// propagate to the caller of set(); the default implementation logs at Error
+/// and Application::onUnhandledException replaces it.
+JEWEL_API void reportUnhandledException(std::exception_ptr error) noexcept;
 
 } // namespace detail
 

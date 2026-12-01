@@ -9,6 +9,7 @@
 #include <string>
 
 #include "detail/assertion_hook.hpp"
+#include "detail/exception_hook.hpp"
 
 #if defined(_WIN32)
 #if !defined(WIN32_LEAN_AND_MEAN)
@@ -25,6 +26,7 @@ namespace {
 
 std::atomic<LogLevel> g_minLevel{LogLevel::Info};
 std::atomic<detail::AssertionSink> g_assertionSink{nullptr};
+std::atomic<detail::UnhandledExceptionHandler> g_exceptionHandler{nullptr};
 std::mutex g_logMutex;
 
 void writeLine(const char* text, std::size_t length) noexcept {
@@ -99,6 +101,34 @@ void assertionFailed(const char* expression, const char* file, int line,
 
 void setAssertionSink(AssertionSink sink) noexcept {
     g_assertionSink.store(sink, std::memory_order_release);
+}
+
+void reportUnhandledException(std::exception_ptr error) noexcept {
+    if (const UnhandledExceptionHandler handler = g_exceptionHandler.load(std::memory_order_acquire);
+        handler != nullptr) {
+        handler(error);
+        return;
+    }
+
+    const char* message = "unknown exception";
+    try {
+        if (error != nullptr) {
+            std::rethrow_exception(error);
+        }
+    } catch (const std::exception& exception) {
+        message = exception.what();
+    } catch (...) {
+    }
+
+    try {
+        log(LogLevel::Error, std::string("unhandled exception: ") + message);
+    } catch (...) {
+        // Reporting must never throw out of a noexcept callback boundary.
+    }
+}
+
+void setUnhandledExceptionHandler(UnhandledExceptionHandler handler) noexcept {
+    g_exceptionHandler.store(handler, std::memory_order_release);
 }
 
 } // namespace detail

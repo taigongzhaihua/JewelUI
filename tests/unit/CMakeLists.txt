@@ -1,7 +1,11 @@
 add_executable(jewel_core_tests
+    core/binding_tests.cpp
+    core/collection_tests.cpp
+    core/computed_tests.cpp
     core/dispatcher_tests.cpp
     core/log_tests.cpp
     core/object_tests.cpp
+    core/property_tests.cpp
     core/ref_tests.cpp
     core/result_tests.cpp)
 
@@ -17,6 +21,6 @@ target_link_libraries(jewel_core_tests PRIVATE
 
 jewel_apply_ipo(jewel_core_tests)
 
-foreach(group object ref result log dispatcher)
+foreach(group binding collection computed dispatcher log object property ref result)
     add_test(NAME "core.${group}" COMMAND jewel_core_tests "[${group}]")
 endforeach()

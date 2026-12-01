@@ -9,6 +9,14 @@
 #include <jewel/core/ref.hpp>
 #include <jewel/core/dispatcher.hpp>
 #include <jewel/core/dispatcher_object.hpp>
+#include <jewel/core/subscription.hpp>
+#include <jewel/core/property.hpp>
+#include <jewel/core/computed.hpp>
+#include <jewel/core/observable_object.hpp>
+#include <jewel/core/observable_collection.hpp>
+#include <jewel/core/binding.hpp>
+#include <jewel/core/detail/dependency.hpp>
+#include <jewel/core/detail/property_core.hpp>
 #include <jewel/jewel.hpp>
 
 #include <cstdio>

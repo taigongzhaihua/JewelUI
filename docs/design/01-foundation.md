@@ -229,6 +229,8 @@ auto computed(F&& fn);                             // 返回 Computed<std::invok
 
 - 求值时在线程局部设置"追踪上下文"；`Property::get`、`Computed::get`、`ObservableCollection::snapshot` 记录依赖。
 - 任一依赖变更将 `Computed` 标记为 dirty，并通知其订阅者（惰性重算，合并同帧多次失效）。
+- `subscribe` 时若尚未求值会先求值一次，保证依赖在建订阅时即已建立。
+- 依赖失效沿 Computed 链向上传递，链上的下游值同样被标记为 dirty。
 - 禁止在 `Computed` 内写属性或执行 I/O；调试期检测并报错。
 - 依赖集合使用弱引用，避免生命周期泄漏。
 
@@ -243,7 +245,11 @@ public:
     using value_type = T;
 
     BindingMode mode() const noexcept;
+    bool isConnected() const noexcept;             // 源对象是否仍存活
+    bool canWrite() const noexcept;                // TwoWay/OneWayToSource 且源可写
     T value() const;                               // 当前快照（任意线程）
+
+    void write(T value) const;                     // 写回通道；不可写时为空操作
 
     [[nodiscard]] Subscription subscribe(std::function<void(const T&)> fn);
 
@@ -284,7 +290,7 @@ template <class T> Binding<T> constant(T value);
 
 - `Binding` 是**只读生产者 + 可选写回通道**；控件属性接受 `Binding<T>` 时自动订阅。
 - 订阅回调可能发生在任意线程；控件侧订阅必须经 `Dispatcher::post` 合并到 UI 线程（见 2.6）。
-- 绑定源使用弱引用；源销毁后绑定进入 `Disconnected` 状态，控件保留最后值（可配置回退值）。
+- 绑定源使用弱引用；源销毁后绑定进入 `Disconnected` 状态（`isConnected()` 变为 false，控件每帧检查，至多 1 帧内断开），订阅随控制块失效，不残留回调；控件保留最后值（可配置回退值）。
 - 多次变更在同一帧内合并：每个（绑定，控件属性）对维护 dirty 标志，每帧最多应用一次。
 - 双向绑定的写回路径：控件值变化 → 绑定写回 `Property::set` → 其他订阅者收到通知；写回可配置校验与防抖。
 
