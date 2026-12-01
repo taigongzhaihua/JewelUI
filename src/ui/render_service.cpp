@@ -31,7 +31,7 @@ public:
     };
 
     struct Command {
-        enum class Kind { CreateSurface, DestroySurface, ResizeSurface, ClearColor };
+        enum class Kind { CreateSurface, DestroySurface, RenderOnce, ResizeSurface, ClearColor };
 
         Kind kind = Kind::CreateSurface;
         platform::IWindow* window = nullptr;
@@ -53,6 +53,8 @@ public:
     Result<std::uint64_t> createSurface(platform::IWindow& window, std::uint32_t width,
                                         std::uint32_t height);
     void destroySurface(std::uint64_t surface);
+
+    void renderOnce(std::uint64_t surface);
 
     void resizeSurface(std::uint64_t surface, std::uint32_t width, std::uint32_t height);
     void setClearColor(std::uint64_t surface, render::ClearColor color);
@@ -226,6 +228,23 @@ void RenderService::Impl::handle(render::IRenderDevice& device, Command& command
         complete(command, true, {});
         return;
     }
+    case Command::Kind::RenderOnce: {
+        const auto found = surfaces_.find(command.surface);
+        if (found == surfaces_.end() || found->second.swapchain == nullptr) {
+            complete(command, false, "the surface is gone");
+            return;
+        }
+        render::SceneSnapshot scene;
+        scene.clearColor = found->second.clearColor;
+        scene.epoch = command.surface;
+        const Result<void> encoded = device.encodeFrame(*found->second.swapchain, scene);
+        if (!encoded) {
+            complete(command, false, encoded.error().message);
+            return;
+        }
+        complete(command, true, {});
+        return;
+    }
     case Command::Kind::ResizeSurface: {
         if (const auto found = surfaces_.find(command.surface); found != surfaces_.end()) {
             found->second.swapchain->requestResize(command.width, command.height);
@@ -309,6 +328,15 @@ void RenderService::Impl::destroySurface(std::uint64_t surface) {
     }
 }
 
+void RenderService::Impl::renderOnce(std::uint64_t surface) {
+    Command command;
+    command.kind = Command::Kind::RenderOnce;
+    command.surface = surface;
+    if (const Result<std::uint64_t> done = submit(command); !done) {
+        jewel::log(jewel::LogLevel::Warning, done.error().message);
+    }
+}
+
 void RenderService::Impl::resizeSurface(std::uint64_t surface, std::uint32_t width,
                                         std::uint32_t height) {
     Command command;
@@ -353,6 +381,8 @@ Result<std::uint64_t> RenderService::createSurface(platform::IWindow& window, st
 }
 
 void RenderService::destroySurface(std::uint64_t surface) { impl_->destroySurface(surface); }
+
+void RenderService::renderOnce(std::uint64_t surface) { impl_->renderOnce(surface); }
 
 void RenderService::resizeSurface(std::uint64_t surface, std::uint32_t width, std::uint32_t height) {
     impl_->resizeSurface(surface, width, height);

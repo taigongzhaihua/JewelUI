@@ -58,6 +58,19 @@ std::optional<LRESULT> Win32Window::handleMessage(UINT message, WPARAM wParam, L
         notifyResize();
         return 0;
 
+    case WM_ERASEBKGND:
+        // The swapchain owns the client area; erasing would paint over it.
+        return 1;
+
+    case WM_PAINT: {
+        // Nothing is drawn with GDI: validating the update region keeps the
+        // window from repainting itself over the presented frame.
+        PAINTSTRUCT paint{};
+        ::BeginPaint(handle_, &paint);
+        ::EndPaint(handle_, &paint);
+        return 0;
+    }
+
     case WM_DPICHANGED: {
         const UINT dpi = HIWORD(wParam);
         applyDpiChange(dpi, *reinterpret_cast<const RECT*>(lParam));

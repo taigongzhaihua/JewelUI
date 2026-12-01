@@ -27,11 +27,14 @@ bool ensureWindowClass(HINSTANCE instance) {
 
     WNDCLASSEXW windowClass{};
     windowClass.cbSize = sizeof(windowClass);
-    windowClass.style = CS_HREDRAW | CS_VREDRAW;
+    // A GPU-presented window must never let GDI paint its client area: a class
+    // background brush plus CS_HREDRAW/CS_VREDRAW repaints on every size change
+    // and flashes over the presented frame during an interactive resize.
+    windowClass.style = 0;
     windowClass.lpfnWndProc = &Win32Window::windowProc;
     windowClass.hInstance = instance;
     windowClass.hCursor = ::LoadCursorW(nullptr, IDC_ARROW);
-    windowClass.hbrBackground = reinterpret_cast<HBRUSH>(::GetStockObject(BLACK_BRUSH));
+    windowClass.hbrBackground = nullptr;
     windowClass.lpszClassName = kWindowClassName;
 
     if (::RegisterClassExW(&windowClass) == 0 &&

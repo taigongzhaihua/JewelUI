@@ -109,6 +109,9 @@ void Window::Impl::show() {
 
     surface_ = *created;
     native_ = std::move(native);
+    // Present one frame before the window becomes visible so it never appears
+    // black while the first frame is in flight.
+    services_->render->renderOnce(surface_);
     native_->show();
     visible_ = true;
     detail::registerWindow(*owner_);

@@ -259,3 +259,29 @@ TEST_CASE("Input messages reach the sink in arrival order", "[window]") {
     window->close();
     drainThreadMessages();
 }
+
+TEST_CASE("The swapchain owns the client area, not GDI", "[window]") {
+    PlatformFixture fixture;
+    REQUIRE(fixture.ready);
+
+    auto window = fixture.platform->createWindow({});
+    if (!window) {
+        WARN("window creation is unavailable in this session");
+        return;
+    }
+    const HWND handle = handleOf(*window);
+
+    // A class background brush would repaint the window on every resize and flash
+    // over the presented frame.
+    CHECK(::GetClassLongPtrW(handle, GCLP_HBRBACKGROUND) == 0);
+    // Background erasing is swallowed instead of painted.
+    CHECK(::SendMessageW(handle, WM_ERASEBKGND, 0, 0) == 1);
+    // WM_PAINT only validates the update region.
+    ::InvalidateRect(handle, nullptr, TRUE);
+    ::SendMessageW(handle, WM_PAINT, 0, 0);
+    CHECK(::GetUpdateRect(handle, nullptr, FALSE) == FALSE);
+
+    window->setInputSink(nullptr);
+    window->close();
+    drainThreadMessages();
+}

@@ -32,6 +32,9 @@ public:
     Result<std::uint64_t> createSurface(platform::IWindow& window, std::uint32_t width,
                                         std::uint32_t height);
     void destroySurface(std::uint64_t surface);
+    /// Renders and presents one frame immediately, so a window can appear already
+    /// painted. Blocks until the render thread finished the frame.
+    void renderOnce(std::uint64_t surface);
     void resizeSurface(std::uint64_t surface, std::uint32_t width, std::uint32_t height);
     void setClearColor(std::uint64_t surface, render::ClearColor color);
 
