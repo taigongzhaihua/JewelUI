@@ -21,6 +21,7 @@ enum class BooleanOp { Union, Intersect, Subtract, Exclude };
 
 namespace detail {
 class ShapeNode;
+struct ShapeAccess;
 } // namespace detail
 
 struct BoxShape;
@@ -60,6 +61,7 @@ private:
 
     std::shared_ptr<const detail::ShapeNode> node_;
 
+    friend struct detail::ShapeAccess;
     friend struct BoxShape;
     friend struct EllipseShape;
     friend struct PolygonShape;

@@ -77,6 +77,12 @@ function(jewel_add_render_shaders target output_dir)
     jewel_compile_shader(generated
         SOURCE "${JEWEL_SHADER_SOURCE_DIR}/clear.hlsl" ENTRY ClearPS STAGE ps
         SYMBOL ClearPS OUTPUT_DIR "${output_dir}")
+    jewel_compile_shader(generated
+        SOURCE "${JEWEL_SHADER_SOURCE_DIR}/ui.hlsl" ENTRY VSMain STAGE vs
+        SYMBOL UiVS OUTPUT_DIR "${output_dir}")
+    jewel_compile_shader(generated
+        SOURCE "${JEWEL_SHADER_SOURCE_DIR}/ui.hlsl" ENTRY PSMain STAGE ps
+        SYMBOL UiPS OUTPUT_DIR "${output_dir}")
 
     target_sources(${target} PRIVATE ${generated})
 endfunction()

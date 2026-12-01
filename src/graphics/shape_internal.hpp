@@ -21,4 +21,10 @@ public:
     virtual float distance(Point point) const noexcept = 0;
 };
 
+/// Internal accessor so the renderer bridge can walk the node graph without
+/// making the node type public.
+struct ShapeAccess {
+    static const ShapeNode* get(const Shape& shape) noexcept;
+};
+
 } // namespace jewel::detail

@@ -175,7 +175,8 @@ void Window::Impl::publishViewport() {
     options_.width = client.width;
     options_.height = client.height;
     services_->render->resizeSurface(surface_, toPixels(client.width, native_->dpiScale()),
-                                     toPixels(client.height, native_->dpiScale()));
+                                     toPixels(client.height, native_->dpiScale()),
+                                     native_->dpiScale());
 }
 
 Window::Window(WindowOptions options)

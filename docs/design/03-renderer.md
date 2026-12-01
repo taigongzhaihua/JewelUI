@@ -83,9 +83,9 @@ VulkanLoader（内部动态加载 vulkan-1.dll）
 - `VK_ERROR_OUT_OF_DATE_KHR` / `VK_SUBOPTIMAL_KHR` 由渲染线程自行重建；UI 线程只更新逻辑尺寸。
 - 颜色空间：SDR 用 sRGB；HDR 查询 `VK_EXT_swapchain_colorspace`。
 
-### 2.3 当前实现范围（M0-S0.6）
+### 2.3 当前实现范围（M0-S0.6，绘制能力更新至 M1-S1.4）
 
-S0.6 打通"设备 → 交换链 → 命令提交 → 呈现"的最小闭环，只画一帧纯色。接口按目标形态定义，未实现的部分不声明。
+S0.6 打通"设备 → 交换链 → 命令提交 → 呈现"的最小闭环；S1.4 起同一帧里先清屏、再画实例化的 SDF 批次。接口按目标形态定义，未实现的部分不声明。
 
 | 能力 | 已实现 | 待补齐 |
 | --- | --- | --- |
@@ -95,8 +95,9 @@ S0.6 打通"设备 → 交换链 → 命令提交 → 呈现"的最小闭环，�
 | 逻辑设备 | 单队列族（图形 + 呈现），开启 `dynamicRendering`、`synchronization2` | 时间线信号量、独立传输队列 |
 | 交换链 | `B8G8R8A8_SRGB`→`R8G8B8A8_SRGB` 优先，`minImageCount + 1` 上限 3，FIFO 默认 / 非 vsync 时 MAILBOX，`oldSwapchain` 复用重建，`OUT_OF_DATE`/`SUBOPTIMAL` 自愈 | HDR（`R16G16B16A16_SFLOAT` + scRGB）、多窗口并发呈现 |
 | 帧 | 三帧在飞，每帧独立命令池/命令缓冲/二值信号量/栅栏 | 时间线信号量、上传切片、次级命令缓冲并行录制 |
-| 绘制 | 动态渲染 + 全屏三角形，清屏色经推送常量传入像素着色器；布局 `UNDEFINED → COLOR_ATTACHMENT_OPTIMAL → PRESENT_SRC_KHR` | 场景快照、批次、裁剪、图层 |
-| 着色器 | `shaders/clear.hlsl` 经 DXC 离线编译为 SPIR-V 并嵌入二进制 | 管线缓存持久化（M1） |
+| 绘制 | 动态渲染；清屏三角形（推送常量）+ 实例化 SDF 四边形，布局 `UNDEFINED → COLOR_ATTACHMENT_OPTIMAL → PRESENT_SRC_KHR`（离屏目标转 `TRANSFER_SRC_OPTIMAL`） | 图层、背景效果、MSAA 路径 |
+| 离屏 | `createOffscreenTarget()`/`encodeOffscreen()`/`readPixels()`：`R8G8B8A8_SRGB` 附件 + 宿主可见回读缓冲，一次同步提交 | 分层渲染、缩放、HDR |
+| 着色器 | `clear.hlsl` 与 `ui.hlsl` 经 DXC 离线编译为 SPIR-V 并嵌入二进制 | 管线缓存持久化、异步编译 |
 | 诊断 | 校验层消息转 `jewel::log`；`validationErrorCount()` 供测试断言；`isDeviceLost()` 检测设备丢失 | `FrameStats`、GPU 时间戳 |
 
 实现约定：
@@ -130,6 +131,7 @@ UI 线程                                 渲染线程
 - **帧上下文**：每帧独立命令池、实例缓冲切片、uniform 切片、描述符缓冲切片；`framesInFlight = 3`。
 - **呈现延迟**：默认 2 帧；`present_wait` 可用时精确控制。
 - **省电**：无脏区/动画/输入时跳过构建与提交，仅按需呈现。
+- **S1.4 现状**：`SceneSnapshot` 仍是语义快照（携带 `Shape`/`Brush`），扁平化为实例与批次在渲染线程内完成（纯 CPU、无 GPU 依赖，可在任意线程调用）；S3.4 的 DisplayList 落地后，扁平化前移到 UI 线程，渲染线程只消费实例与批次。快照通过 `encodeFrame()` 的常量引用同步传入，三缓冲快照槽位随多线程录制一起补齐。
 
 ---
 
@@ -168,26 +170,27 @@ struct SceneSnapshot {
 
 ### 4.1 实例数据（Shape）
 
+S1.4 落地的布局（`src/render/api/instance.hpp` 与 `shaders/ui.hlsl` 的 `Instance` 逐字段对应，`static_assert` 锁定 320 字节与每 16 字节偏移）：
+
 ```text
-struct ShapeInstance {          // 目标 128 字节内
-    float transform[6];         // 2x3 仿射
-    float localBounds[4];       // x, y, w, h（含 AA padding）
-    float sdfParams0[4];        // 尺寸/圆角/半径等
-    float sdfParams1[4];        // 内缩/平滑/描边宽度等
-    uint32  material;           // 画刷类型
-    uint32  lutOffset;          // 渐变 LUT 偏移
-    uint32  textureIndex;       // bindless 纹理索引
-    uint32  flags;              // SDF 种类、裁剪模式、边模式
-    float   opacity;
-    float   clipRect[4];        // 所有裁剪的保守交集 AABB（快速剔除）
-    uint32  clipState;          // ClipState 索引；含 Shape/规则/mask
-    uint32  edgeBrush[4];       // 四边独立描边画刷索引
+struct InstanceData {           // 320 字节，16 字节对齐
+    float localBounds[4];       // x, y, w, h（局部空间，未变换）
+    float radii[4];             // 圆角：左上、右上、右下、左下
+    float smoothing[4];         // 逐角平滑，顺序同上
+    float transform[4];         // 2x2 线性部分，列主序 m11 m12 m21 m22
+    float translation[4];       // dx, dy, opacity, 保留
+    float edges[8][4];          // 凸多边形半平面（nx, ny, offset, 保留）
+    float stopColors[4][4];     // 渐变停止色，线性直通 alpha
+    float stopOffsets[4];       // 停止位置，升序
+    float axis[4];              // 线性：start.xy/end.xy；径向：center.xy/radius.xy
+    float extra[4];             // 径向焦点.xy、spread、有效停止数
 };
 ```
 
-- 实例写入**每帧环形缓冲**（host-visible + 持久映射），避免每帧分配。
-- 大形状不拆分网格；四边形在顶点着色器中按局部包围盒展开，片元求 SDF。
-- 局部坐标到屏幕的缩放用于解析抗锯齿宽度（见 6.2）。
+- 后续里程碑增补 `lutOffset`、`textureIndex`、`clipState`、`edgeBrush` 等字段时按 16 字节对齐追加，`static_assert` 同步更新。
+- 实例写入**每帧环形缓冲**（host-visible + 持久映射，`VK_BUFFER_USAGE_STORAGE_BUFFER_BIT`），三帧在飞各持一个槽位，避免每帧分配。
+- 大形状不拆分网格；四边形在顶点着色器中按局部包围盒（外加 AA padding）展开，片元求 SDF。
+- 局部坐标到屏幕的缩放用于解析抗锯齿宽度（见 6.2）：片元用 `d = sdf(local)` 的屏幕导数 `length(float2(ddx(d), ddy(d)))` 作为一像素对应的距离，旋转/非均匀缩放自动正确。
 
 ### 4.2 文本实例
 
@@ -235,19 +238,19 @@ struct GlyphInstance {
 
 ### 5.3 Uber Shader
 
-单一 HLSL 源，经离线编译为 SPIR-V；通过**特化常量**生成有限变体：
+单一 HLSL 源（`shaders/ui.hlsl`），经离线编译为 SPIR-V；通过**特化常量**（`[[vk::constant_id]]`）生成有限变体：
 
-| 特化常量 | 取值 |
-| --- | --- |
-| `SDF_KIND` | Box / Ellipse / PathTexture / GlyphA8 / GlyphSdf / Image / AnalyticPath |
-| `MATERIAL_KIND` | Solid / Linear / Radial / Sweep / Image / Blur / Acrylic |
-| `CLIP_MODE` | None / Scissor / Sdf8 / Mask / Stencil |
-| `EDGE_MODE` | None / FourEdge |
-| `TEXT_MODE` | Grayscale / Sdf / Color |
+| 特化常量 | 取值 | 状态 |
+| --- | --- | --- |
+| `SDF_KIND` | Box / Ellipse / ConvexPolygon | S1.4 已用（0/1/2） |
+| `MATERIAL_KIND` | Solid / Linear / Radial | S1.4 已用（0/1/2） |
+| `CLIP_MODE` | None / Scissor / Sdf8 / Mask / Stencil | 未声明：矩形裁剪走动态 scissor，不需着色器变体；SDF 裁剪随裁剪栈（M2）引入 |
+| `EDGE_MODE` | None / FourEdge | 未声明：四边独立描边属 S1.5 |
+| `TEXT_MODE` | Grayscale / Sdf / Color | 未声明：文本属 M2 |
 
 - 变体数量控制在 ~64；未命中变体在后台异步编译，先用占位管线。
-- 片元主流程：局部坐标 → SDF → coverage → 画刷采样 → 裁剪 → 预乘输出。
-- 避免动态分支：材质/SDF 种类均为编译期特化。
+- 片元主流程：局部坐标 → SDF → coverage → 画刷采样 → 直通 alpha 输出（`SRC_ALPHA`/`ONE_MINUS_SRC_ALPHA` 混合）。
+- 避免动态分支：材质/SDF 种类均为编译期特化；`PipelineCache` 以 `(格式, SDF_KIND, MATERIAL_KIND)` 为键惰性创建，只编译真正用到的变体。
 
 ### 5.4 绑定无关资源
 
@@ -255,6 +258,23 @@ struct GlyphInstance {
 - 纹理槽分配/回收由渲染线程管理；删除延迟到帧完成（fence/timeline）。
 - 渐变 LUT 使用独立图集（RGBA16F，512 宽）；实例携带偏移。
 - 无 bindless 时：每批绑定一个有界描述符集（16–32 纹理），超出切批；功能一致，性能下降。
+- S1.4 现状：每帧一个描述符集，仅绑定实例存储缓冲（binding 0）；纹理/LUT 绑定随图集与渐变 LUT 落地。
+
+### 5.5 当前实现范围（M1-S1.4）
+
+S1.4 打通 `Shape` + `Brush` → GPU 绘制，CPU 侧 `buildScene()` 与 GPU 侧批次记录分离。
+
+| 能力 | 已实现 | 待补齐 |
+| --- | --- | --- |
+| 场景 | `SceneSnapshot{clearColor, epoch, viewport, dpiScale, items}`，`ShapeItem{shape, brush, transform, opacity, clip}`；画家顺序即绘制顺序 | 图层、遮罩、脏区、动画通道 |
+| 扁平化 | `src/render/scene_builder.cpp`：`describeShape` 折叠变换节点 → 视口剔除 → 画刷/形状分类 → 实例化，输出 `Instances + DrawBatches + SceneStats` | 路径/遮罩回退、几何缓存 |
+| 形状 | Box（含圆角/平滑）、Ellipse、凸多边形（≤8 边）；布尔树与凹多边形计入 `dropped` | 布尔/凹多边形烘焙为路径 SDF 纹理 |
+| 画刷 | Solid、Linear、Radial（含焦点双圆心与 spread）；>4 停止重采样为 4 个；画刷自带变换未支持时降级为纯色 | Sweep、Image、Blur、Acrylic、渐变 LUT、画刷变换求逆 |
+| 合批 | 相邻同键项合并为一个实例化 draw（`BatchKey{MdfKind, MaterialKind, scissor}`）；只有 scissor 变化才切批 | 图层/图集/裁剪栈维度的合批 |
+| 裁剪 | `ShapeItem::clip` → 像素对齐的 scissor；覆盖全目标的裁剪不切批；完全在目标外的项剔除 | 圆角/形状裁剪、最多 8 层裁剪栈、遮罩 |
+| 管线 | 一个共享 pipeline layout + 每变体缓存的图形管线；三角带 4 顶点/实例、动态 viewport/scissor、直通 alpha 混合、无顶点输入 | 管线缓存序列化、异步编译、MSAA 路径 |
+| 离屏 | `createOffscreenTarget()`/`encodeOffscreen()`/`readPixels()`（`R8G8B8A8_SRGB` + 回读缓冲），供 golden 测试使用 | 分辨率缩放、HDR、离屏层合成 |
+| 诊断 | `SceneStats{submitted, drawn, dropped, clipped}`；`validationErrorCount()` 供测试断言 | `FrameStats`、GPU 时间戳、批次直方图 |
 
 ---
 
@@ -263,15 +283,17 @@ struct GlyphInstance {
 ### 6.1 解析 SDF
 
 - Box/Ellipse/胶囊等在片元着色器中直接计算局部距离。
-- 抗锯齿：
+- 抗锯齿（`shaders/ui.hlsl` 的实现）：
 
 ```hlsl
-float aa = max(fwidth(sd), 1e-5);
-float coverage = saturate(0.5 - sd / aa);
+float d = shapeDistance(inst, local);
+float width = max(length(float2(ddx(d), ddy(d))), 1e-6);
+float coverage = saturate(0.5 - d / width);
 ```
 
-- 非均匀缩放下 `fwidth` 自动给出正确屏幕梯度；旋转不影响。
-- 极细描边：`width = max(width, aa)`，并按比例降低 alpha。
+- 距离在**局部空间**求值，导数取同一局部空间的屏幕导数，因此旋转与非均匀缩放都自动得到正确的一像素过渡带；`fwidth(d)` 与 `length(float2(ddx(d), ddy(d)))` 在此等价，后者省去一次 `abs`。
+- 四边形在顶点着色器按 `局部包围盒 + 2 设备像素` 外扩，保证过渡带不会被几何裁掉；外扩量按线性部分的最小列长换算到局部空间（保守）。
+- 极细描边：`width = max(width, aa)`，并按比例降低 alpha（S1.5）。
 
 ### 6.2 路径 SDF 纹理
 

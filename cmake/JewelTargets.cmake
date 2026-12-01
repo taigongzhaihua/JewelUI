@@ -33,7 +33,7 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/window.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/window_registry.cpp")
 add_library(jewel_style_api STATIC "${PROJECT_SOURCE_DIR}/src/style/api/module.cpp")
-add_library(jewel_render_api STATIC "${PROJECT_SOURCE_DIR}/src/render/api/module.cpp")
+add_library(jewel_render_api STATIC "${PROJECT_SOURCE_DIR}/src/render/scene_builder.cpp")
 add_library(jewel_platform_api STATIC "${PROJECT_SOURCE_DIR}/src/platform/api/module.cpp")
 
 # Platform back end. Join it to the aggregate so createPlatform() resolves for
@@ -48,6 +48,11 @@ add_library(jewel_platform_win32 STATIC
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_window.cpp")
 
 add_library(jewel_render_vulkan STATIC
+    "${PROJECT_SOURCE_DIR}/src/render/vulkan/batch.cpp"
+    "${PROJECT_SOURCE_DIR}/src/render/vulkan/descriptor_set.cpp"
+    "${PROJECT_SOURCE_DIR}/src/render/vulkan/instance_buffer.cpp"
+    "${PROJECT_SOURCE_DIR}/src/render/vulkan/offscreen.cpp"
+    "${PROJECT_SOURCE_DIR}/src/render/vulkan/pipeline.cpp"
     "${PROJECT_SOURCE_DIR}/src/render/vulkan/vulkan_command.cpp"
     "${PROJECT_SOURCE_DIR}/src/render/vulkan/vulkan_device.cpp"
     "${PROJECT_SOURCE_DIR}/src/render/vulkan/vulkan_frame.cpp"
@@ -81,12 +86,16 @@ target_compile_definitions(jewel_platform_win32 PRIVATE UNICODE _UNICODE)
 target_link_libraries(jewel_platform_win32 PRIVATE jewel_vulkan_headers)
 
 target_link_libraries(jewel_render_vulkan
-    PRIVATE jewel_render_api jewel_platform_api jewel_core jewel_vulkan_headers)
+    PRIVATE jewel_render_api jewel_platform_api jewel_graphics jewel_core jewel_vulkan_headers)
 jewel_add_render_shaders(jewel_render_vulkan "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 
 # Graphics decodes through the platform's imaging API (WIC on Windows), so it
 # depends on the internal codec interface, not on any OS headers.
 target_link_libraries(jewel_graphics PRIVATE jewel_core jewel_platform_api)
+
+# The scene builder flattens Shapes and Brushes into instances, so the render API
+# needs the graphics primitives.
+target_link_libraries(jewel_render_api PRIVATE jewel_core jewel_graphics)
 
 # The UI layer drives the platform back end and the render service; the design
 # language define tells Application which pack this build ships.

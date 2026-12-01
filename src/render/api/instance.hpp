@@ -1,0 +1,79 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <type_traits>
+
+namespace jewel::render {
+
+/// Which analytic distance function the pipeline evaluates. The value is baked
+/// into the pipeline through a specialization constant, so a batch never mixes
+/// kinds.
+enum class SdfKind : std::uint32_t {
+    Box = 0,
+    Ellipse = 1,
+    ConvexPolygon = 2,
+};
+
+/// Which paint the fragment shader applies. Also a specialization constant.
+enum class MaterialKind : std::uint32_t {
+    Solid = 0,
+    Linear = 1,
+    Radial = 2,
+};
+
+/// Half planes a convex polygon may carry. Concave polygons take the path
+/// fallback, which is not implemented yet.
+inline constexpr std::uint32_t kMaxPolygonEdges = 8;
+/// Gradient stops an instance carries. Longer gradients are resampled.
+inline constexpr std::uint32_t kMaxGradientStops = 4;
+
+/// One GPU instance of the SDF quad, laid out exactly like `Instance` in
+/// shaders/ui.hlsl. Every member starts on a 16-byte boundary so the HLSL
+/// StructuredBuffer layout is identical.
+///
+/// All lengths are DIP in the shape's local space; `transform` maps them into
+/// scene space.
+struct alignas(16) InstanceData {
+    /// x, y, width, height of the primitive's local box.
+    float localBounds[4];
+    /// Corner radii, clockwise from the top left.
+    float radii[4];
+    /// Corner smoothing, clockwise from the top left.
+    float smoothing[4];
+
+    /// Linear part of local -> scene, column major: m11, m12, m21, m22.
+    float transform[4];
+    /// dx, dy, opacity, unused.
+    float translation[4];
+
+    /// Convex half planes: nx, ny, offset, unused. Unused slots hold a large
+    /// positive offset so they never win the maximum.
+    float edges[kMaxPolygonEdges][4];
+
+    /// Gradient stop colours in linear straight-alpha space.
+    float stopColors[kMaxGradientStops][4];
+    /// Gradient stop positions, ascending, first at or below 0 and last at or
+    /// above 1 for clamp spread.
+    float stopOffsets[kMaxGradientStops];
+
+    /// Linear: start.xy, end.xy. Radial: centre.xy, radius.xy.
+    float axis[4];
+    /// Radial focal point.xy, gradient spread, active stop count.
+    float extra[4];
+};
+
+static_assert(std::is_trivially_copyable_v<InstanceData>);
+static_assert(sizeof(InstanceData) == 320, "InstanceData must match shaders/ui.hlsl");
+static_assert(offsetof(InstanceData, localBounds) == 0);
+static_assert(offsetof(InstanceData, radii) == 16);
+static_assert(offsetof(InstanceData, smoothing) == 32);
+static_assert(offsetof(InstanceData, transform) == 48);
+static_assert(offsetof(InstanceData, translation) == 64);
+static_assert(offsetof(InstanceData, edges) == 80);
+static_assert(offsetof(InstanceData, stopColors) == 208);
+static_assert(offsetof(InstanceData, stopOffsets) == 272);
+static_assert(offsetof(InstanceData, axis) == 288);
+static_assert(offsetof(InstanceData, extra) == 304);
+
+} // namespace jewel::render

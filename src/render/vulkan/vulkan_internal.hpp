@@ -12,15 +12,21 @@
 #include <vulkan/vulkan.h>
 
 #include <array>
+#include <compare>
 #include <cstdint>
+#include <map>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
 
 #include <jewel/core/result.hpp>
+#include <render/api/instance.hpp>
 #include <render/api/render_device.hpp>
+#include <render/api/scene_builder.hpp>
 #include <render/api/swapchain.hpp>
 
 namespace jewel::render::vulkan {
@@ -82,10 +88,30 @@ inline constexpr std::uint32_t kFramesInFlight = 3;
     X(vkDestroyPipelineLayout)                                                                     \
     X(vkCreateGraphicsPipelines)                                                                   \
     X(vkDestroyPipeline)                                                                           \
+    X(vkCreateBuffer)                                                                              \
+    X(vkDestroyBuffer)                                                                             \
+    X(vkGetBufferMemoryRequirements)                                                               \
+    X(vkAllocateMemory)                                                                            \
+    X(vkFreeMemory)                                                                                \
+    X(vkBindBufferMemory)                                                                          \
+    X(vkMapMemory)                                                                                 \
+    X(vkUnmapMemory)                                                                               \
+    X(vkCreateDescriptorPool)                                                                      \
+    X(vkDestroyDescriptorPool)                                                                     \
+    X(vkCreateDescriptorSetLayout)                                                                 \
+    X(vkDestroyDescriptorSetLayout)                                                                \
+    X(vkAllocateDescriptorSets)                                                                    \
+    X(vkUpdateDescriptorSets)                                                                      \
+    X(vkCreateImage)                                                                               \
+    X(vkDestroyImage)                                                                              \
+    X(vkGetImageMemoryRequirements)                                                                \
+    X(vkBindImageMemory)                                                                           \
+    X(vkCmdCopyImageToBuffer)                                                                      \
     X(vkCmdPipelineBarrier)                                                                        \
     X(vkCmdBeginRendering)                                                                         \
     X(vkCmdEndRendering)                                                                           \
     X(vkCmdBindPipeline)                                                                           \
+    X(vkCmdBindDescriptorSets)                                                                     \
     X(vkCmdPushConstants)                                                                          \
     X(vkCmdSetViewport)                                                                            \
     X(vkCmdSetScissor)                                                                             \
@@ -116,11 +142,59 @@ const char* resultName(VkResult result) noexcept;
 /// Converts a Vulkan result into a Result<void>, logging the failing call.
 Result<void> check(VkResult result, std::string_view what);
 
-/// Records the M0 clear pass: layout transitions around one fullscreen triangle
-/// painted with `color` through dynamic rendering.
-void recordClearPass(const VulkanApi& api, VkCommandBuffer commandBuffer, VkImage image,
-                     VkImageView target, VkExtent2D extent, const ClearColor& color,
-                     VkPipeline pipeline, VkPipelineLayout layout);
+/// First memory type that is supported by `typeBits` and has every property in
+/// `properties`; nullptr when none matches.
+std::optional<std::uint32_t> findMemoryType(const VulkanApi& api, VkPhysicalDevice device,
+                                            std::uint32_t typeBits,
+                                            VkMemoryPropertyFlags properties);
+
+/// Transitions `image` into COLOR_ATTACHMENT_OPTIMAL and opens a rendering scope
+/// that covers the whole extent.
+void beginColorTarget(const VulkanApi& api, VkCommandBuffer commandBuffer, VkImage image,
+                      VkImageView view, VkExtent2D extent);
+
+/// Paints the whole target with one triangle. Runs inside beginColorTarget().
+void drawClearTriangle(const VulkanApi& api, VkCommandBuffer commandBuffer, VkExtent2D extent,
+                       const ClearColor& color, VkPipeline pipeline, VkPipelineLayout layout);
+
+/// Closes the rendering scope and transitions `image` to `finalLayout`.
+void endColorTarget(const VulkanApi& api, VkCommandBuffer commandBuffer, VkImage image,
+                    VkImageLayout finalLayout);
+
+/// Per-frame uniform block the scene shader reads.
+struct ScenePushConstants {
+    float dipToNdc[2] = {0.0f, 0.0f};
+    float paddingDip = 0.0f;
+    float unused = 0.0f;
+};
+
+/// Host visible, persistently mapped instance storage. One per frame in flight so
+/// the CPU can run ahead of the GPU.
+struct InstanceBuffer {
+    VkBuffer buffer = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    void* mapped = nullptr;
+    VkDeviceSize capacity = 0;
+    VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
+};
+
+/// Identifies one specialization of the scene pipeline.
+struct ScenePipelineKey {
+    VkFormat format = VK_FORMAT_UNDEFINED;
+    SdfKind sdfKind = SdfKind::Box;
+    MaterialKind materialKind = MaterialKind::Solid;
+
+    auto operator<=>(const ScenePipelineKey&) const = default;
+};
+
+/// Colour attachment used by IOffscreenTarget implementations.
+struct OffscreenImage {
+    VkImage image = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    VkImageView view = VK_NULL_HANDLE;
+    VkExtent2D extent{0, 0};
+    VkFormat format = VK_FORMAT_UNDEFINED;
+};
 
 struct VulkanFrame {
     VkCommandPool commandPool = VK_NULL_HANDLE;
@@ -192,6 +266,9 @@ public:
     const DeviceInfo& info() const override { return info_; }
     bool isDeviceLost() const override { return deviceLost_; }
     Result<std::unique_ptr<ISwapchain>> createSwapchain(const SwapchainDesc& desc) override;
+    Result<std::unique_ptr<IOffscreenTarget>> createOffscreenTarget(
+        const OffscreenDesc& desc) override;
+    Result<void> encodeOffscreen(IOffscreenTarget& target, const SceneSnapshot& scene) override;
     Result<void> encodeFrame(ISwapchain& target, const SceneSnapshot& scene) override;
     Result<void> waitIdle() override;
 
@@ -211,6 +288,29 @@ public:
     /// Creates the clear pipeline for `format` on first use.
     Result<void> ensurePipeline(VkFormat format);
     void destroyPipeline();
+
+    // --- Scene resources (pipeline.cpp, descriptor_set.cpp, instance_buffer.cpp)
+    Result<VkPipelineLayout> scenePipelineLayout();
+    Result<VkPipeline> scenePipeline(VkFormat format, SdfKind sdfKind,
+                                     MaterialKind materialKind);
+    void destroyScenePipelines();
+
+    Result<void> ensureSceneDescriptorSet();
+    void destroySceneDescriptors();
+
+    /// Uploads the instances for `slot` and points its descriptor set at them.
+    Result<void> uploadInstances(std::uint32_t slot, std::span<const InstanceData> instances);
+    void destroyInstanceBuffers();
+
+    /// Records the batches of an already uploaded scene into an open rendering
+    /// scope. `dpiScale` sets the anti-aliasing fringe.
+    Result<void> recordBatches(VkCommandBuffer commandBuffer, const BuiltScene& scene,
+                               std::uint32_t slot, VkFormat format, VkExtent2D extent,
+                               float dpiScale);
+
+    // Synchronous one-shot submission, used by off-screen rendering and readback.
+    Result<VkCommandBuffer> beginUtilityCommands();
+    Result<void> endUtilityCommands(VkCommandBuffer commandBuffer);
 
 private:
     Result<void> createInstance(const DeviceDesc& desc);
@@ -235,6 +335,14 @@ private:
     VkPipelineLayout pipelineLayout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
     VkFormat pipelineFormat_ = VK_FORMAT_UNDEFINED;
+
+    VkPipelineLayout sceneLayout_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout sceneSetLayout_ = VK_NULL_HANDLE;
+    VkDescriptorPool sceneDescriptorPool_ = VK_NULL_HANDLE;
+    std::map<ScenePipelineKey, VkPipeline> scenePipelines_;
+    std::array<InstanceBuffer, kFramesInFlight> instanceBuffers_{};
+    VkCommandPool utilityPool_ = VK_NULL_HANDLE;
+    VkFence utilityFence_ = VK_NULL_HANDLE;
 
     std::array<VulkanFrame, kFramesInFlight> frames_{};
     std::uint32_t frameIndex_ = 0;

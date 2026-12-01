@@ -8,9 +8,24 @@ constexpr VkImageSubresourceRange kColorRange{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0
 
 } // namespace
 
-void recordClearPass(const VulkanApi& api, VkCommandBuffer commandBuffer, VkImage image,
-                     VkImageView target, VkExtent2D extent, const ClearColor& color,
-                     VkPipeline pipeline, VkPipelineLayout layout) {
+std::optional<std::uint32_t> findMemoryType(const VulkanApi& api, VkPhysicalDevice device,
+                                            std::uint32_t typeBits,
+                                            VkMemoryPropertyFlags properties) {
+    VkPhysicalDeviceMemoryProperties memory{};
+    api.vkGetPhysicalDeviceMemoryProperties(device, &memory);
+    for (std::uint32_t index = 0; index < memory.memoryTypeCount; ++index) {
+        if ((typeBits & (1u << index)) == 0) {
+            continue;
+        }
+        if ((memory.memoryTypes[index].propertyFlags & properties) == properties) {
+            return index;
+        }
+    }
+    return std::nullopt;
+}
+
+void beginColorTarget(const VulkanApi& api, VkCommandBuffer commandBuffer, VkImage image,
+                      VkImageView view, VkExtent2D extent) {
     VkImageMemoryBarrier toAttachment{};
     toAttachment.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
     toAttachment.srcAccessMask = 0;
@@ -24,12 +39,12 @@ void recordClearPass(const VulkanApi& api, VkCommandBuffer commandBuffer, VkImag
     toAttachment.image = image;
     toAttachment.subresourceRange = kColorRange;
     api.vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr, 0,
-                            nullptr, 1, &toAttachment);
+                             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr, 0,
+                             nullptr, 1, &toAttachment);
 
     VkRenderingAttachmentInfo attachment{};
     attachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-    attachment.imageView = target;
+    attachment.imageView = view;
     attachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     attachment.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
     attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -48,21 +63,37 @@ void recordClearPass(const VulkanApi& api, VkCommandBuffer commandBuffer, VkImag
     const VkRect2D scissor{VkOffset2D{0, 0}, extent};
     api.vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
     api.vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
+}
+
+void drawClearTriangle(const VulkanApi& api, VkCommandBuffer commandBuffer, VkExtent2D extent,
+                       const ClearColor& color, VkPipeline pipeline, VkPipelineLayout layout) {
+    const VkRect2D scissor{VkOffset2D{0, 0}, extent};
+    api.vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
     api.vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
     api.vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            static_cast<std::uint32_t>(sizeof(ClearColor)), &color);
     api.vkCmdDraw(commandBuffer, 3, 1, 0, 0);
+}
 
+void endColorTarget(const VulkanApi& api, VkCommandBuffer commandBuffer, VkImage image,
+                    VkImageLayout finalLayout) {
     api.vkCmdEndRendering(commandBuffer);
 
-    VkImageMemoryBarrier toPresent = toAttachment;
-    toPresent.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-    toPresent.dstAccessMask = 0;
-    toPresent.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    toPresent.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    VkImageMemoryBarrier barrier{};
+    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    barrier.dstAccessMask = finalLayout == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR
+                                ? 0
+                                : VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_MEMORY_READ_BIT;
+    barrier.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    barrier.newLayout = finalLayout;
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.image = image;
+    barrier.subresourceRange = kColorRange;
     api.vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                             VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 1,
-                             &toPresent);
+                             VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             0, 0, nullptr, 0, nullptr, 1, &barrier);
 }
 
 } // namespace jewel::render::vulkan

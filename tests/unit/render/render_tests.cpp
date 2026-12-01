@@ -1,5 +1,9 @@
 #include <catch_amalgamated.hpp>
 
+#include <jewel/graphics/box_shape.hpp>
+#include <jewel/graphics/ellipse_shape.hpp>
+#include <jewel/graphics/gradient_brush.hpp>
+#include <jewel/graphics/solid_brush.hpp>
 #include <platform/api/platform.hpp>
 #include <render/api/render_device.hpp>
 
@@ -126,6 +130,48 @@ TEST_CASE("Frames present a stable clear colour", "[render][frames]") {
         CHECK(fixture.swapchain->info().imageCount >= 2);
         CHECK(fixture.swapchain->info().width == fixture.clientWidth);
         CHECK(fixture.swapchain->info().height == fixture.clientHeight);
+    }
+    REQUIRE(fixture.device->waitIdle());
+    CHECK(fixture.device->validationErrorCount() == 0);
+}
+
+TEST_CASE("Scene items render into the swapchain without validation errors", "[render][frames]") {
+    RenderFixture fixture;
+    if (!fixture.deviceReady) {
+        WARN("render device unavailable: " << fixture.failure);
+        return;
+    }
+    REQUIRE(fixture.createSwapchain());
+
+    jewel::BoxShape panel;
+    panel.size = {200.0f, 120.0f};
+    panel.corners = jewel::CornerRadii::uniform(12.0f);
+
+    jewel::EllipseShape dot;
+    dot.bounds = {32.0f, 32.0f, 64.0f, 64.0f};
+
+    jewel::LinearGradientBrush gradient;
+    gradient.stops = {jewel::GradientStop{0.0f, jewel::Color::fromHex(0x3366CC)},
+                      jewel::GradientStop{1.0f, jewel::Color::fromHex(0xCC6633)}};
+
+    SceneSnapshot scene;
+    scene.viewport = {fixture.window->clientSize().width, fixture.window->clientSize().height};
+    scene.dpiScale = fixture.window->dpiScale();
+
+    jewel::render::ShapeItem background;
+    background.shape = panel;
+    background.brush = gradient;
+    background.transform = jewel::Transform2D::translation({16.0f, 16.0f});
+    scene.items.push_back(background);
+
+    jewel::render::ShapeItem circle;
+    circle.shape = dot;
+    circle.brush = jewel::SolidBrush{jewel::Color::fromHex(0xFFFFFF)};
+    scene.items.push_back(circle);
+
+    for (int frame = 0; frame < 6; ++frame) {
+        scene.epoch = static_cast<std::uint64_t>(frame);
+        REQUIRE(fixture.device->encodeFrame(*fixture.swapchain, scene));
     }
     REQUIRE(fixture.device->waitIdle());
     CHECK(fixture.device->validationErrorCount() == 0);

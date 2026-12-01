@@ -35,7 +35,10 @@ public:
     /// Renders and presents one frame immediately, so a window can appear already
     /// painted. Blocks until the render thread finished the frame.
     void renderOnce(std::uint64_t surface);
-    void resizeSurface(std::uint64_t surface, std::uint32_t width, std::uint32_t height);
+    /// `width`/`height` are device pixels; `dpiScale` refreshes the scene space so
+    /// moving the window to another monitor keeps DIP coordinates correct.
+    void resizeSurface(std::uint64_t surface, std::uint32_t width, std::uint32_t height,
+                       float dpiScale);
     void setClearColor(std::uint64_t surface, render::ClearColor color);
 
     /// Adapter name, empty until the first surface created the logical device.

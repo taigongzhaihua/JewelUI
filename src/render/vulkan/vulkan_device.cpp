@@ -460,9 +460,25 @@ Result<void> VulkanDevice::encodeFrameImpl(ISwapchain& target, const SceneSnapsh
         return begun;
     }
 
-    recordClearPass(*api_, frame.commandBuffer, swapchain->images()[imageIndex],
-                    swapchain->imageViews()[imageIndex], swapchain->extent(), scene.clearColor,
-                    pipeline_, pipelineLayout_);
+    // The instance buffer of this frame in flight is rewritten before the draw is
+    // recorded; three slots keep the CPU ahead of the GPU.
+    const BuiltScene built = buildScene(scene);
+    if (const Result<void> uploaded = uploadInstances(frameIndex_, built.instances); !uploaded) {
+        return uploaded;
+    }
+
+    const VkExtent2D extent = swapchain->extent();
+    beginColorTarget(*api_, frame.commandBuffer, swapchain->images()[imageIndex],
+                     swapchain->imageViews()[imageIndex], extent);
+    drawClearTriangle(*api_, frame.commandBuffer, extent, scene.clearColor, pipeline_,
+                      pipelineLayout_);
+    if (const Result<void> batches = recordBatches(frame.commandBuffer, built, frameIndex_,
+                                                   swapchain->format(), extent, scene.dpiScale);
+        !batches) {
+        return batches;
+    }
+    endColorTarget(*api_, frame.commandBuffer, swapchain->images()[imageIndex],
+                   VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
 
     if (const Result<void> ended =
             check(api_->vkEndCommandBuffer(frame.commandBuffer), "vkEndCommandBuffer");
@@ -535,6 +551,17 @@ void VulkanDevice::shutdown() {
     if (device_ != VK_NULL_HANDLE) {
         api_->vkDeviceWaitIdle(device_);
         destroyPipeline();
+        destroyScenePipelines();
+        destroySceneDescriptors();
+        destroyInstanceBuffers();
+        if (utilityPool_ != VK_NULL_HANDLE) {
+            api_->vkDestroyCommandPool(device_, utilityPool_, nullptr);
+            utilityPool_ = VK_NULL_HANDLE;
+        }
+        if (utilityFence_ != VK_NULL_HANDLE) {
+            api_->vkDestroyFence(device_, utilityFence_, nullptr);
+            utilityFence_ = VK_NULL_HANDLE;
+        }
         for (VulkanFrame& frame : frames_) {
             if (frame.commandPool != VK_NULL_HANDLE) {
                 api_->vkDestroyCommandPool(device_, frame.commandPool, nullptr);

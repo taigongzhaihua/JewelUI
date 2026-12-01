@@ -37,6 +37,7 @@ public:
         platform::IWindow* window = nullptr;
         std::uint32_t width = 0;
         std::uint32_t height = 0;
+        float dpiScale = 1.0f;
         std::uint64_t surface = 0;
         render::ClearColor color{};
         std::shared_ptr<Reply> reply;
@@ -45,6 +46,9 @@ public:
     struct SurfaceEntry {
         std::unique_ptr<render::ISwapchain> swapchain;
         render::ClearColor clearColor = defaultClearColor();
+        /// Scene coordinates are DIP; the encoder converts with dpiScale.
+        float dpiScale = 1.0f;
+        jewel::Size dipSize{};
     };
 
     Result<void> start(const render::DeviceDesc& desc);
@@ -56,7 +60,8 @@ public:
 
     void renderOnce(std::uint64_t surface);
 
-    void resizeSurface(std::uint64_t surface, std::uint32_t width, std::uint32_t height);
+    void resizeSurface(std::uint64_t surface, std::uint32_t width, std::uint32_t height,
+                       float dpiScale);
     void setClearColor(std::uint64_t surface, render::ClearColor color);
 
     std::string deviceName() const;
@@ -178,6 +183,8 @@ void RenderService::Impl::run(render::DeviceDesc desc) {
             render::SceneSnapshot scene;
             scene.clearColor = entry.clearColor;
             scene.epoch = id;
+            scene.viewport = entry.dipSize;
+            scene.dpiScale = entry.dpiScale;
             if (const Result<void> encoded = device->encodeFrame(*entry.swapchain, scene);
                 !encoded) {
                 if (encoded.error().code == ErrorCode::DeviceLost) {
@@ -215,6 +222,9 @@ void RenderService::Impl::handle(render::IRenderDevice& device, Command& command
         const std::uint64_t id = nextSurface_++;
         SurfaceEntry entry;
         entry.swapchain = std::move(created).value();
+        entry.dpiScale = command.dpiScale > 0.0f ? command.dpiScale : 1.0f;
+        entry.dipSize = {static_cast<float>(command.width) / entry.dpiScale,
+                         static_cast<float>(command.height) / entry.dpiScale};
         surfaces_.emplace(id, std::move(entry));
         {
             std::lock_guard lock(mutex_);
@@ -237,6 +247,8 @@ void RenderService::Impl::handle(render::IRenderDevice& device, Command& command
         render::SceneSnapshot scene;
         scene.clearColor = found->second.clearColor;
         scene.epoch = command.surface;
+        scene.viewport = found->second.dipSize;
+        scene.dpiScale = found->second.dpiScale;
         const Result<void> encoded = device.encodeFrame(*found->second.swapchain, scene);
         if (!encoded) {
             complete(command, false, encoded.error().message);
@@ -248,6 +260,11 @@ void RenderService::Impl::handle(render::IRenderDevice& device, Command& command
     case Command::Kind::ResizeSurface: {
         if (const auto found = surfaces_.find(command.surface); found != surfaces_.end()) {
             found->second.swapchain->requestResize(command.width, command.height);
+            if (command.dpiScale > 0.0f) {
+                found->second.dpiScale = command.dpiScale;
+            }
+            found->second.dipSize = {static_cast<float>(command.width) / found->second.dpiScale,
+                                     static_cast<float>(command.height) / found->second.dpiScale};
         }
         return;
     }
@@ -316,6 +333,7 @@ Result<std::uint64_t> RenderService::Impl::createSurface(platform::IWindow& wind
     command.window = &window;
     command.width = width;
     command.height = height;
+    command.dpiScale = window.dpiScale();
     return submit(command);
 }
 
@@ -338,12 +356,13 @@ void RenderService::Impl::renderOnce(std::uint64_t surface) {
 }
 
 void RenderService::Impl::resizeSurface(std::uint64_t surface, std::uint32_t width,
-                                        std::uint32_t height) {
+                                        std::uint32_t height, float dpiScale) {
     Command command;
     command.kind = Command::Kind::ResizeSurface;
     command.surface = surface;
     command.width = width;
     command.height = height;
+    command.dpiScale = dpiScale;
     enqueue(std::move(command));
 }
 
@@ -384,8 +403,9 @@ void RenderService::destroySurface(std::uint64_t surface) { impl_->destroySurfac
 
 void RenderService::renderOnce(std::uint64_t surface) { impl_->renderOnce(surface); }
 
-void RenderService::resizeSurface(std::uint64_t surface, std::uint32_t width, std::uint32_t height) {
-    impl_->resizeSurface(surface, width, height);
+void RenderService::resizeSurface(std::uint64_t surface, std::uint32_t width, std::uint32_t height,
+                                  float dpiScale) {
+    impl_->resizeSurface(surface, width, height, dpiScale);
 }
 
 void RenderService::setClearColor(std::uint64_t surface, render::ClearColor color) {

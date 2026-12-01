@@ -264,16 +264,17 @@ struct AcrylicBrush {                       // 半透明 + 背景模糊 + 单像
 - 图层透明度与画刷 alpha 相乘；嵌套图层透明度不重复预乘。
 - 透明像素不写入深度（2D 无深度），但参与混合排序。
 
-### 2.5 当前实现范围（M1-S1.2）
+### 2.5 当前实现范围（M1-S1.2 / S1.4 上屏部分）
 
 | 能力 | 已实现 | 待补齐 |
 | --- | --- | --- |
 | `Brush` 载体 | `shared_ptr<const Data>` 类型擦除，不可变、拷贝共享载荷；`type()/asSolid()/asLinearGradient()/asRadialGradient()/asSweepGradient()/asImage()/asBlur()/asAcrylic()` | `CustomBrush`（内部扩展，暂不对公开 API 开放） |
 | 相等与缓存键 | 内容相等（`opacity` + 载荷逐字段）+ `hash()`，可直接作为材质/管线缓存键 | 与 LUT 图集槽位绑定 |
 | `withOpacity` | 统一存于 `Data::opacity`（0..1，逐次相乘并裁剪），由合成阶段统一乘到 alpha | 着色器内预乘 |
-| `transformed` | 渐变/贴图画刷按 `transform.then(T)` 叠加；纯色与背景画刷不受影响 | 着色器中的逆变换 |
+| `transformed` | 渐变/贴图画刷按 `transform.then(T)` 叠加；纯色与背景画刷不受影响 | 着色器中的逆变换（S1.4 渲染时凡渐变画刷变换非单位矩阵即降级为第一个停止色） |
 | 退化变换 | `hasDegenerateTransform()` 检测 `|det| <= 1e-6`；着色阶段的纯色回退随材质系统落地 | 绘制时回退 |
 | 渐变规范化 | 构建 `Brush` 时排序、裁剪到 0..1、强制单调不减；空 stops → `none()`，单色/等色 stops → `SolidBrush` | LUT 烘焙（512×RGBA16F） |
+| 渐变上屏 | 停止 ≤4 个时原样上传；更多停止按 0、1/3、2/3、1 重采样为 4 个（S1.4；误差仅出现在多停止渐变，LUT 落地后取消该限制）；`spread` 的 Clamp/Repeat/Mirror 在片元中求值 | 高精度 LUT 采样、Oklab 插值 |
 | `Bitmap` | 不可变 RGBA8 像素句柄，`fromPixels/pixelSize/pixels/isPremultiplied`；相等与哈希按**共享缓冲身份**（即上传缓存键）；`loadFromFile/decode` 经内部平台解码接口实现（Windows 走 WIC，输出统一为直通 RGBA8） | 图集打包、mip 生成、HDR 图像、异步解码 lane |
 | `ImageBrush` | 源矩形越界自动裁剪、Stretch/Tile/九宫格/采样方式/tint/UV 变换参与相等与哈希 | 图集打包、采样器状态对象 |
 

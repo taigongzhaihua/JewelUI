@@ -1,6 +1,7 @@
 #include <jewel/graphics/shape.hpp>
 
 #include "graphics/sdf.hpp"
+#include "graphics/shape_desc.hpp"
 #include "graphics/shape_internal.hpp"
 
 #include <jewel/graphics/box_shape.hpp>
@@ -59,6 +60,10 @@ public:
         return detail::sdRoundedBox(point, bounds_, radii_, smoothing_);
     }
 
+    const Rect& boundsRect() const noexcept { return bounds_; }
+    const CornerRadii& radii() const noexcept { return radii_; }
+    const CornerSmoothing& smoothing() const noexcept { return smoothing_; }
+
 private:
     Rect bounds_;
     CornerRadii radii_;
@@ -74,6 +79,8 @@ public:
     float distance(Point point) const noexcept override {
         return detail::sdEllipse(point, bounds_);
     }
+
+    const Rect& boundsRect() const noexcept { return bounds_; }
 
 private:
     Rect bounds_;
@@ -102,6 +109,9 @@ public:
         return detail::sdPolygon(point, std::span<const Point>{points_}, rule_);
     }
 
+    const std::vector<Point>& pointList() const noexcept { return points_; }
+    const Rect& boundsRect() const noexcept { return bounds_; }
+
 private:
     std::vector<Point> points_;
     FillRule rule_;
@@ -111,7 +121,7 @@ private:
 class TransformedNode final : public detail::ShapeNode {
 public:
     TransformedNode(Shape base, const Transform2D& transform, const Transform2D& inverse)
-        : base_(std::move(base)), inverse_(inverse),
+        : base_(std::move(base)), transform_(transform), inverse_(inverse),
           scale_(detail::minScaleFactor(transform)) {
         bounds_ = transform.transformBounds(base_.bounds());
     }
@@ -124,8 +134,12 @@ public:
         return base_.distance(inverse_.transformPoint(point)) * scale_;
     }
 
+    const Shape& base() const noexcept { return base_; }
+    const Transform2D& baseTransform() const noexcept { return transform_; }
+
 private:
     Shape base_;
+    Transform2D transform_;
     Transform2D inverse_;
     float scale_ = 1.0f;
     Rect bounds_;
@@ -176,6 +190,14 @@ private:
 };
 
 } // namespace
+
+namespace detail {
+
+const ShapeNode* ShapeAccess::get(const Shape& shape) noexcept {
+    return shape.node_.get();
+}
+
+} // namespace detail
 
 Rect Shape::bounds() const noexcept {
     return node_ != nullptr ? node_->bounds() : Rect{};
@@ -281,5 +303,89 @@ GroupShape::operator Shape() const {
     }
     return Shape{};
 }
+
+namespace detail {
+
+namespace {
+
+/// True when every turn goes the same way; the GPU path only handles convex
+/// polygons.
+bool isConvex(std::span<const Point> points) noexcept {
+    const std::size_t count = points.size();
+    int sign = 0;
+    for (std::size_t index = 0; index < count; ++index) {
+        const Point& a = points[index];
+        const Point& b = points[(index + 1) % count];
+        const Point& c = points[(index + 2) % count];
+        const float cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+        if (cross == 0.0f) {
+            continue;
+        }
+        const int current = cross > 0.0f ? 1 : -1;
+        if (sign == 0) {
+            sign = current;
+        } else if (sign != current) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void describeNode(const ShapeNode& node, ShapeDescription& description,
+                  Transform2D& accumulated) {
+    if (const auto* box = dynamic_cast<const BoxNode*>(&node)) {
+        description.kind = RenderableShapeKind::Box;
+        description.localBounds = box->boundsRect();
+        description.radii = box->radii();
+        description.smoothing = box->smoothing();
+        description.transform = accumulated;
+        return;
+    }
+    if (const auto* ellipse = dynamic_cast<const EllipseNode*>(&node)) {
+        description.kind = RenderableShapeKind::Ellipse;
+        description.localBounds = ellipse->boundsRect();
+        description.transform = accumulated;
+        return;
+    }
+    if (const auto* polygon = dynamic_cast<const PolygonNode*>(&node)) {
+        const std::vector<Point>& points = polygon->pointList();
+        description.localBounds = polygon->boundsRect();
+        description.transform = accumulated;
+        description.kind = points.size() <= kMaxPolygonEdges && isConvex(points)
+                              ? RenderableShapeKind::ConvexPolygon
+                              : RenderableShapeKind::Unsupported;
+        if (description.kind == RenderableShapeKind::ConvexPolygon) {
+            description.points = points;
+        }
+        return;
+    }
+    if (const auto* transformed = dynamic_cast<const TransformedNode*>(&node)) {
+        accumulated = transformed->baseTransform().then(accumulated);
+        describeNode(*ShapeAccess::get(transformed->base()), description, accumulated);
+        return;
+    }
+    // Group nodes and anything unknown need the path/SDF-texture route.
+    description.kind = RenderableShapeKind::Unsupported;
+}
+
+} // namespace
+
+ShapeDescription describeShape(const Shape& shape) {
+    ShapeDescription description;
+    const ShapeNode* node = ShapeAccess::get(shape);
+    if (node == nullptr) {
+        description.kind = RenderableShapeKind::Empty;
+        return description;
+    }
+    Transform2D accumulated = Transform2D::identity();
+    describeNode(*node, description, accumulated);
+    if (!description.transform.isInvertible()) {
+        description = ShapeDescription{};
+        return description;
+    }
+    return description;
+}
+
+} // namespace detail
 
 } // namespace jewel

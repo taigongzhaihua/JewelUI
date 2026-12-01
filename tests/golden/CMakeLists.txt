@@ -1,0 +1,20 @@
+add_executable(jewel_golden_tests sdf/basic_shapes.cpp)
+
+target_include_directories(jewel_golden_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
+
+target_link_libraries(jewel_golden_tests PRIVATE
+    jewel_render_vulkan
+    jewel_render_api
+    jewel_graphics
+    jewel_platform_win32
+    jewel_platform_api
+    jewel_core
+    jewel_catch2
+    jewel_language
+    jewel_warnings)
+
+jewel_apply_ipo(jewel_golden_tests)
+
+foreach(group sdf device)
+    add_test(NAME "golden.${group}" COMMAND jewel_golden_tests "[golden][${group}]")
+endforeach()
