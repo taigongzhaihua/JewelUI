@@ -28,6 +28,8 @@ foreach(group asyncvalue binding collection computed dispatcher frameclock log o
     add_test(NAME "core.${group}" COMMAND jewel_core_tests "[${group}]")
 endforeach()
 
+add_subdirectory(ui)
+
 if(JEWEL_PLATFORM STREQUAL "win32")
     add_subdirectory(platform)
 endif()

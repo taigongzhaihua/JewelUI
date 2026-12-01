@@ -22,6 +22,11 @@
 #include <jewel/core/detail/async_call.hpp>
 #include <jewel/core/detail/dependency.hpp>
 #include <jewel/core/detail/property_core.hpp>
+#include <jewel/ui/element.hpp>
+#include <jewel/ui/window_options.hpp>
+#include <jewel/ui/window.hpp>
+#include <jewel/ui/command_line.hpp>
+#include <jewel/ui/application.hpp>
 #include <jewel/jewel.hpp>
 
 #include <cstdio>

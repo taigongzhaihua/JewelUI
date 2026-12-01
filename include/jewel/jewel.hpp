@@ -25,3 +25,8 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/scheduler.hpp>
 #include <jewel/core/async_value.hpp>
 #include <jewel/core/frame_clock.hpp>
+#include <jewel/ui/element.hpp>
+#include <jewel/ui/window_options.hpp>
+#include <jewel/ui/window.hpp>
+#include <jewel/ui/command_line.hpp>
+#include <jewel/ui/application.hpp>

@@ -1,7 +1,13 @@
 # ECMAScript regular expressions matched case-insensitively against every line
 # of the public headers. Anything that would drag a third-party or platform
 # dependency into include/jewel must fail the build.
-vulkan
+#
+# `vulkan` alone is not forbidden: RenderBackend::Vulkan is part of the public
+# API. What must never appear is an include of the Vulkan headers or a Vulkan
+# identifier (VkInstance, VK_SUCCESS, PFN_vkCreateInstance, ...).
+<vulkan
+vulkan/
+vk_
 freetype
 ft2build
 harfbuzz

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <memory>
+#include <string>
+#include <vector>
 
 #include <jewel/core/result.hpp>
 #include <platform/api/window.hpp>
@@ -35,5 +37,11 @@ public:
 
 /// Creates the platform back end for the configured JEWEL_PLATFORM.
 std::unique_ptr<IPlatform> createPlatform();
+
+/// Process command line as UTF-8, executable name first (argv layout). Filled
+/// from GetCommandLineW on Windows, so non-ASCII arguments survive; empty when
+/// the platform cannot provide it. Used when Application::run() gets no
+/// arguments.
+std::vector<std::string> commandLineArguments();
 
 } // namespace jewel::platform

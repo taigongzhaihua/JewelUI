@@ -1,5 +1,8 @@
 #include "win32_internal.hpp"
 
+// CommandLineToArgvW: WIN32_LEAN_AND_MEAN hides shlobj/shellapi declarations.
+#include <shellapi.h>
+
 #include <objbase.h>
 
 #include <atomic>
@@ -229,6 +232,23 @@ namespace jewel::platform {
 
 std::unique_ptr<IPlatform> createPlatform() {
     return std::make_unique<win32::Win32Platform>();
+}
+
+std::vector<std::string> commandLineArguments() {
+    int count = 0;
+    wchar_t** arguments = ::CommandLineToArgvW(::GetCommandLineW(), &count);
+    if (arguments == nullptr) {
+        return {};
+    }
+
+    std::vector<std::string> result;
+    result.reserve(static_cast<std::size_t>(count));
+    for (int index = 0; index < count; ++index) {
+        result.push_back(win32::toUtf8(arguments[index]));
+    }
+
+    ::LocalFree(arguments);
+    return result;
 }
 
 } // namespace jewel::platform

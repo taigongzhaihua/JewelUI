@@ -19,7 +19,12 @@ add_library(jewel_core STATIC
     "${PROJECT_SOURCE_DIR}/src/core/version.cpp")
 add_library(jewel_graphics STATIC "${PROJECT_SOURCE_DIR}/src/graphics/module.cpp")
 add_library(jewel_text STATIC "${PROJECT_SOURCE_DIR}/src/text/module.cpp")
-add_library(jewel_ui STATIC "${PROJECT_SOURCE_DIR}/src/ui/module.cpp")
+add_library(jewel_ui STATIC
+    "${PROJECT_SOURCE_DIR}/src/ui/application.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/command_line.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/render_service.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/window.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/window_registry.cpp")
 add_library(jewel_style_api STATIC "${PROJECT_SOURCE_DIR}/src/style/api/module.cpp")
 add_library(jewel_render_api STATIC "${PROJECT_SOURCE_DIR}/src/render/api/module.cpp")
 add_library(jewel_platform_api STATIC "${PROJECT_SOURCE_DIR}/src/platform/api/module.cpp")
@@ -60,7 +65,7 @@ foreach(module IN LISTS JEWEL_MODULE_TARGETS)
     jewel_apply_ipo(${module})
 endforeach()
 
-target_link_libraries(jewel_platform_win32 PRIVATE jewel_platform_api jewel_core user32 ole32)
+target_link_libraries(jewel_platform_win32 PRIVATE jewel_platform_api jewel_core user32 ole32 shell32)
 target_compile_definitions(jewel_platform_win32 PRIVATE UNICODE _UNICODE)
 # Surface creation is the only Vulkan-aware part of the platform layer and it
 # lives in a single translation unit.
@@ -69,6 +74,11 @@ target_link_libraries(jewel_platform_win32 PRIVATE jewel_vulkan_headers)
 target_link_libraries(jewel_render_vulkan
     PRIVATE jewel_render_api jewel_platform_api jewel_core jewel_vulkan_headers)
 jewel_add_render_shaders(jewel_render_vulkan "${CMAKE_CURRENT_BINARY_DIR}/shaders")
+
+# The UI layer drives the platform back end and the render service; the design
+# language define tells Application which pack this build ships.
+target_link_libraries(jewel_ui
+    PRIVATE jewel_core jewel_platform_api jewel_platform_win32 jewel_render_api jewel_style_api)
 
 # The build matrix is part of the binary identity, so it is visible to code
 # that links the corresponding module.
