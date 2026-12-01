@@ -18,6 +18,16 @@
  * Keep this list in sync with the sources in cmake/FreeType.cmake.
  */
 
+/* This is an include fragment, not a standalone header: `src/base/ftinit.c`
+ * defines FT_USE_MODULE (as an extern declaration, then as a table entry) right
+ * before including it, and the FT_Module_Class types come from ftobjs.h. Editors
+ * parse it on its own, where none of that exists, so give them an inert macro.
+ * If the fallback ever wins in a real build the module table ends up empty and
+ * tests/unit/text fails loudly, so it cannot hide a missing definition. */
+#if !defined(FT_USE_MODULE)
+#define FT_USE_MODULE(type, name)
+#endif
+
 FT_USE_MODULE( FT_Module_Class, autofit_module_class )
 FT_USE_MODULE( FT_Driver_ClassRec, tt_driver_class )
 FT_USE_MODULE( FT_Driver_ClassRec, cff_driver_class )

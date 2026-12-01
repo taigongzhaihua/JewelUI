@@ -22,7 +22,7 @@ tree:
   files: 326                 # VERSION.jewel itself is excluded
   # sha256 over the sorted "<relative path>/<LF><sha256 of file>" records joined
   # with LF and no trailing newline (UTF-8, forward slashes, ordinal sort).
-  sha256: 177fefc95f689e5da986f4329a17ef7357bc7b4d3b3184b3fef684fe055e1ad1
+  sha256: 8448e3c3b63576a431a75fd3b6ced13eb4b5dc31c83db53052de52f10aa74932
 
 notes: |
   Built as one static library with FT_CONFIG_MODULES_H pointed at
