@@ -20,6 +20,7 @@
 
 #include <platform/api/platform.hpp>
 #include <platform/api/window.hpp>
+#include <platform/win32/win32_surface.hpp>
 
 namespace jewel::platform::win32 {
 
@@ -58,7 +59,6 @@ private:
 };
 
 KeyCode keyCodeFromVirtualKey(UINT virtualKey) noexcept;
-
 class Win32Window final : public IWindow {
 public:
     Win32Window(HWND handle, float dpiScale, Size minSize) noexcept;
@@ -79,6 +79,8 @@ public:
     float dpiScale() const override;
     DisplayInfo display() const override;
     void setInputSink(IInputSink* sink) override;
+    NativeHandle createSurface(NativeHandle instance) override;
+    void destroySurface(NativeHandle surface) override;
 
 private:
     std::optional<LRESULT> handleMessage(UINT message, WPARAM wParam, LPARAM lParam);
@@ -91,6 +93,8 @@ private:
     bool closed_ = false;
     IInputSink* sink_ = nullptr;
     InputTranslator input_;
+    /// Instance the current surface was created with; opaque to the platform.
+    void* surfaceInstance_ = nullptr;
 };
 
 class Win32Platform final : public IPlatform {

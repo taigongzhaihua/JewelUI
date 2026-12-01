@@ -50,6 +50,12 @@ public:
 
     /// The sink does not outlive the window unless cleared with nullptr.
     virtual void setInputSink(IInputSink* sink) = 0;
+
+    /// Creates the native rendering surface for `instance` (a VkInstance for the
+    /// Vulkan backend). Called by the render thread: it only reads the window
+    /// handle and never changes window state. Returns an empty handle on failure.
+    virtual NativeHandle createSurface(NativeHandle instance) = 0;
+    virtual void destroySurface(NativeHandle surface) = 0;
 };
 
 } // namespace jewel::platform

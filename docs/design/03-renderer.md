@@ -83,6 +83,30 @@ VulkanLoader（内部动态加载 vulkan-1.dll）
 - `VK_ERROR_OUT_OF_DATE_KHR` / `VK_SUBOPTIMAL_KHR` 由渲染线程自行重建；UI 线程只更新逻辑尺寸。
 - 颜色空间：SDR 用 sRGB；HDR 查询 `VK_EXT_swapchain_colorspace`。
 
+### 2.3 当前实现范围（M0-S0.6）
+
+S0.6 打通"设备 → 交换链 → 命令提交 → 呈现"的最小闭环，只画一帧纯色。接口按目标形态定义，未实现的部分不声明。
+
+| 能力 | 已实现 | 待补齐 |
+| --- | --- | --- |
+| 加载器 | 进程内动态加载 `vulkan-1.dll`，`vkGetInstanceProcAddr` 解析全局/实例/设备入口，缺失时给出缺失函数名 | — |
+| 实例 | 校验层 + `VK_EXT_debug_utils`（Debug 默认开，Release 可经 `DeviceDesc` 打开）；`VK_KHR_surface`、`VK_KHR_win32_surface` | 轻量错误检查后端（Release） |
+| 物理设备 | 评分（独显 +1000、显存、名字匹配 `preferredDevice`）；要求图形队列且能向该 surface 呈现；拒绝 CPU/OTHER 设备 | 计算/传输队列分离（M1） |
+| 逻辑设备 | 单队列族（图形 + 呈现），开启 `dynamicRendering`、`synchronization2` | 时间线信号量、独立传输队列 |
+| 交换链 | `B8G8R8A8_SRGB`→`R8G8B8A8_SRGB` 优先，`minImageCount + 1` 上限 3，FIFO 默认 / 非 vsync 时 MAILBOX，`oldSwapchain` 复用重建，`OUT_OF_DATE`/`SUBOPTIMAL` 自愈 | HDR（`R16G16B16A16_SFLOAT` + scRGB）、多窗口并发呈现 |
+| 帧 | 三帧在飞，每帧独立命令池/命令缓冲/二值信号量/栅栏 | 时间线信号量、上传切片、次级命令缓冲并行录制 |
+| 绘制 | 动态渲染 + 全屏三角形，清屏色经推送常量传入像素着色器；布局 `UNDEFINED → COLOR_ATTACHMENT_OPTIMAL → PRESENT_SRC_KHR` | 场景快照、批次、裁剪、图层 |
+| 着色器 | `shaders/clear.hlsl` 经 DXC 离线编译为 SPIR-V 并嵌入二进制 | 管线缓存持久化（M1） |
+| 诊断 | 校验层消息转 `jewel::log`；`validationErrorCount()` 供测试断言；`isDeviceLost()` 检测设备丢失 | `FrameStats`、GPU 时间戳 |
+
+实现约定：
+
+- **要求 Vulkan 1.3**：动态渲染按核心特性使用，`VK_KHR_dynamic_rendering` 扩展路径与 render pass 回退随完整渲染器（M1）落地；低版本设备在 `initialize()` 返回明确错误而不是崩溃。
+- **设备延迟创建**：呈现支持必须针对具体 surface 校验，因此 `initialize()` 只建实例；逻辑设备在第一个 `createSwapchain()` 时创建（设计 §2 的 surface → 物理设备 → 设备顺序）。M0 只支持同一队列族呈现的窗口，多窗口共享设备在 M1 补齐。
+- **渲染线程独占**：`initialize()` 记录调用线程，`createSwapchain`/`encodeFrame`/`waitIdle` 在其它线程调用会抛 `LogicError`。UI 线程只通过 `SceneSnapshot` 与 `ISwapchain::requestResize` 发布数据。
+- **表面归平台层**：`ISwapchain` 通过 `IWindow::createSurface(VkInstance)` 拿到不透明句柄，渲染后端不出现任何 OS 头文件。
+- 设备丢失：任一调用返回 `VK_ERROR_DEVICE_LOST` 即置位 `isDeviceLost()`；恢复方式为 `shutdown()` + `initialize()` + 重建交换链（自动恢复在 M1 的渲染循环里实现）。
+
 ---
 
 ## 3. 帧生命周期

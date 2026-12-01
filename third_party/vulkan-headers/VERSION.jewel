@@ -1,0 +1,23 @@
+name: Vulkan-Headers
+version: 1.4.321
+license: Apache-2.0
+source: https://github.com/KhronosGroup/Vulkan-Headers
+updated: 2026-12-01
+
+files:
+  include/vulkan/vulkan.h: 007bc01393374df45208b4049c92ce4893c1f1d532ba382ad727b09bac401c0b
+  include/vulkan/vulkan_core.h: bcb5594556d6908f0fd818a486cbfed90df84db6bdac7fdec41ab2ed34bab750
+  include/vulkan/vulkan_win32.h: 16587fd6b3a8b99808cbb6716ec70d3823dc3ae5f3a6bd7e3e7950d6cc477eee
+  include/vulkan/vk_platform.h: 7083b2b14ce2858b14474bcfe0ef31354d0e78f68bbe360f54b9361db259726d
+  LICENSE.md: ac24e5ea920e4318e4d02c4086ae51f53cfb03feed06c18df1019e7ada1ec7bc
+
+urls:
+  include/vulkan/vulkan.h: https://raw.githubusercontent.com/KhronosGroup/Vulkan-Headers/v1.4.321/include/vulkan/vulkan.h
+  include/vulkan/vulkan_core.h: https://raw.githubusercontent.com/KhronosGroup/Vulkan-Headers/v1.4.321/include/vulkan/vulkan_core.h
+  include/vulkan/vulkan_win32.h: https://raw.githubusercontent.com/KhronosGroup/Vulkan-Headers/v1.4.321/include/vulkan/vulkan_win32.h
+  include/vulkan/vk_platform.h: https://raw.githubusercontent.com/KhronosGroup/Vulkan-Headers/v1.4.321/include/vulkan/vk_platform.h
+  LICENSE.md: https://raw.githubusercontent.com/KhronosGroup/Vulkan-Headers/v1.4.321/LICENSE.md
+
+notes: |
+  include/vk_video/* comes from the same release (vulkan_core.h includes it for
+  the video extensions); checksums are recorded in the vendoring commit.

@@ -82,6 +82,7 @@ endforeach()
 include(CompilerOptions)
 include(DesignSelection)
 include(ThirdParty)
+include(ShaderCompile)
 include(JewelTargets)
 
 add_subdirectory(third_party)

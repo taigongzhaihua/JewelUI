@@ -31,3 +31,7 @@ endforeach()
 if(JEWEL_PLATFORM STREQUAL "win32")
     add_subdirectory(platform)
 endif()
+
+if(JEWEL_RENDERER STREQUAL "vulkan")
+    add_subdirectory(render)
+endif()

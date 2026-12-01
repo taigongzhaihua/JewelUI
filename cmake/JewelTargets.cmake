@@ -31,7 +31,15 @@ add_library(jewel_platform_win32 STATIC
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_dpi.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_input.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_platform.cpp"
+    "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_surface.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_window.cpp")
+
+add_library(jewel_render_vulkan STATIC
+    "${PROJECT_SOURCE_DIR}/src/render/vulkan/vulkan_command.cpp"
+    "${PROJECT_SOURCE_DIR}/src/render/vulkan/vulkan_device.cpp"
+    "${PROJECT_SOURCE_DIR}/src/render/vulkan/vulkan_frame.cpp"
+    "${PROJECT_SOURCE_DIR}/src/render/vulkan/vulkan_loader.cpp"
+    "${PROJECT_SOURCE_DIR}/src/render/vulkan/vulkan_swapchain.cpp")
 
 set(JEWEL_MODULE_TARGETS
     jewel_core
@@ -40,6 +48,7 @@ set(JEWEL_MODULE_TARGETS
     jewel_ui
     jewel_style_api
     jewel_render_api
+    jewel_render_vulkan
     jewel_platform_api
     jewel_platform_win32)
 
@@ -53,12 +62,22 @@ endforeach()
 
 target_link_libraries(jewel_platform_win32 PRIVATE jewel_platform_api jewel_core user32 ole32)
 target_compile_definitions(jewel_platform_win32 PRIVATE UNICODE _UNICODE)
+# Surface creation is the only Vulkan-aware part of the platform layer and it
+# lives in a single translation unit.
+target_link_libraries(jewel_platform_win32 PRIVATE jewel_vulkan_headers)
+
+target_link_libraries(jewel_render_vulkan
+    PRIVATE jewel_render_api jewel_platform_api jewel_core jewel_vulkan_headers)
+jewel_add_render_shaders(jewel_render_vulkan "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 
 # The build matrix is part of the binary identity, so it is visible to code
 # that links the corresponding module.
 target_compile_definitions(jewel_platform_api PUBLIC JEWEL_PLATFORM_NAME="${JEWEL_PLATFORM}")
 target_compile_definitions(jewel_render_api PUBLIC JEWEL_RENDERER_NAME="${JEWEL_RENDERER}")
 target_compile_definitions(jewel_style_api PUBLIC JEWEL_DESIGN_NAME="${JEWEL_DESIGN_RESOLVED}")
+# Validation is opt-in per configuration; DeviceDesc can still force it on.
+target_compile_definitions(jewel_render_api PUBLIC
+    "JEWEL_RENDER_VALIDATION_DEFAULT=$<AND:$<BOOL:${JEWEL_ENABLE_VULKAN_VALIDATION}>,$<CONFIG:Debug>>")
 
 # Aggregate target applications link: JewelUI::jewel. Link-time tuning is
 # opt-in through JewelUI::link_options.

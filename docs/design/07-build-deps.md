@@ -60,7 +60,7 @@ CI 步骤：
 
 | 依赖 | 用途 | 引入方式 | 可见范围 | 备注 |
 | --- | --- | --- | --- | --- |
-| Vulkan Headers | 渲染 API 声明 | 源码 vendoring | `src/render/vulkan` | 不链接 SDK |
+| Vulkan Headers | 渲染 API 声明 | 源码 vendoring | `src/render/vulkan`、`src/platform/win32/win32_surface.cpp` | 不链接 SDK |
 | Vulkan Loader | 运行时加载 `vulkan-1.dll` | 内部加载器（volk 风格） | 内部 | 无硬链接依赖 |
 | VMA | GPU 内存分配 | 源码 vendoring（可选） | `src/render/vulkan` | 或自研分配器 |
 | FreeType | 字形光栅化 | 源码 vendoring | `src/text`、`src/detail` | 静态库，模块裁剪 |
@@ -207,11 +207,14 @@ target_link_options(jewel_samples PRIVATE
 ## 5. Vulkan 封装
 
 - `src/render/vulkan` 内部包含 Vulkan 头文件；公开 API 仅出现 `RenderBackend` 枚举与不透明设备信息。
-- 内部加载器按需加载 `vulkan-1.dll`；缺失时给出明确错误对话框与诊断信息。
-- 验证层：Debug 默认开启；Release 可通过环境变量/选项开启。
-- 着色器：HLSL 源 + 固定版本 DXC 编译；生成 SPIR-V 入库，CI 校验可重现。
-- 管线缓存：用户目录下的二进制缓存；版本键包含设备/驱动/着色器哈希。
+- 头文件来自 `third_party/vulkan-headers`（`include/vulkan` + `include/vk_video`，版本与校验和见该目录的 `VERSION.jewel`），通过 `jewel_vulkan_headers` INTERFACE 目标私有引入；`jewel_platform_win32` 只有一个翻译单元（`win32_surface.cpp`）用到它。
+- 内部加载器按需加载 `vulkan-1.dll`；缺失时返回带原因的错误并写日志。
+- 验证层：Debug 默认开启（`JEWEL_RENDER_VALIDATION_DEFAULT` 由 `JEWEL_ENABLE_VULKAN_VALIDATION` 与配置共同决定）；Release 可通过 `DeviceDesc::enableValidation` 打开；层缺失时降级并告警。
+- 着色器：HLSL 源在 `shaders/`，`cmake/ShaderCompile.cmake` 用 DXC（取自 `VULKAN_SDK/Bin` 或 `PATH`，可用 `-DJEWEL_DXC` 指定）在构建期编译为 SPIR-V，再由 `cmake/EmbedBinary.cmake` 生成字节数组编入二进制，运行时不需要 DXC。目标是 `-fspv-target-env=vulkan1.2`。
+- 管线缓存：用户目录下的二进制缓存；版本键包含设备/驱动/着色器哈希（M1）。
 - 不链接 Vulkan SDK 的 `vulkan-1.lib`（动态加载），降低部署依赖。
+
+构建期额外要求：配置阶段必须能找到 DXC，否则 `Shaders` 相关目标会以明确的信息失败。SPIR-V 产物入库与 CI 可重现校验随 CI 流水线一起补上（M1）。
 
 ---
 

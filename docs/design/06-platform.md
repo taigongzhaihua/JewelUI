@@ -120,7 +120,7 @@ S0.5 只落地"窗口壳"所需的最小闭合回路：创建窗口、显示、�
 | --- | --- | --- |
 | `NativeHandle` | 全部（封装 `HWND`） | — |
 | `WindowDesc` | `title`、`size`、`minSize`、`mode`、`resizable`、`centered`、`alwaysOnTop` | `layered`、`backdrop`、`borderColor`、`corner`（S0.6–S0.7） |
-| `IWindow` | `nativeHandle`、`show`/`hide`/`close`/`isClosed`、`setTitle`/`setSize`/`setAlwaysOnTop`、`size`/`clientSize`/`dpiScale`/`display`、`setInputSink` | `setBackdrop`/`setBorderColor`/`setCornerPreference`/`capabilities`（S0.6）、`createSurface`/`destroySurface`（S0.6） |
+| `IWindow` | `nativeHandle`、`show`/`hide`/`close`/`isClosed`、`setTitle`/`setSize`/`setAlwaysOnTop`、`size`/`clientSize`/`dpiScale`/`display`、`setInputSink`、`createSurface`/`destroySurface`（S0.6） | `setBackdrop`/`setBorderColor`/`setCornerPreference`/`capabilities`（S0.7） |
 | `IInputSink` | `onPointerEvent`/`onKeyEvent`/`onTextEvent`/`onFocusEvent`/`onDpiChanged`/`onResized`/`onCloseRequested` | `onImeEvent`（S3.x）、`onThemeChanged`（S0.7） |
 | `IPlatform` | `initialize`、`shutdown`、`createWindow`、`runMessageLoop`、`quit` | `windowCapabilities`、`clipboard`、`fileDialogs`、`themeWatcher`、`monitors`、`accessibility` |
 
@@ -132,6 +132,7 @@ S0.5 只落地"窗口壳"所需的最小闭合回路：创建窗口、显示、�
 - `WindowMode` 均按 §4.2 创建：`Normal`/`ToolWindow` 用 `WS_OVERLAPPEDWINDOW`，`TitleBarless` 用 `WS_POPUP | WS_THICKFRAME | WS_SYSMENU`，`Borderless` 用 `WS_POPUP`，`Popup` 额外加 `WS_EX_TOOLWINDOW`。自绘标题栏所需的 `WM_NCCALCSIZE`/`WM_NCHITTEST`/`WM_GETMINMAXINFO` 命中测试在 S0.7 随自定义标题栏实现。
 - 输入在 UI 线程翻译：鼠标消息 → `PointerEvent`（坐标为 DIP，滚轮按行折算），`WM_CHAR` 的 UTF-16 码元转 UTF-8 交给 `TextEvent`，`WM_SETFOCUS`/`WM_KILLFOCUS` → `FocusEvent`。`WM_DPICHANGED` 应用建议矩形并回传新的缩放比。
 - 平台层不缓存显示器与主题状态：`display()` 每次按 `MonitorFromWindow` 现查，避免多显示器热插拔后的陈旧数据。
+- 表面创建（S0.6）：`createSurface(VkInstance)` 由渲染线程调用，Win32 实现只读取 `HWND`、用 `GetModuleHandleW` 作 `hinstance`，`vulkan-1.dll` 在首次使用时加载；Vulkan 声明只出现在 `win32_surface.cpp`，窗口接口保持不透明句柄。`destroySurface` 复用创建时记录的实例。
 
 ---
 

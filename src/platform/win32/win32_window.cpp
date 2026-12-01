@@ -159,6 +159,15 @@ NativeHandle Win32Window::nativeHandle() const {
     return NativeHandle{handle_};
 }
 
+NativeHandle Win32Window::createSurface(NativeHandle instance) {
+    surfaceInstance_ = instance.value;
+    return win32::createVulkanSurface(handle_, instance.value);
+}
+
+void Win32Window::destroySurface(NativeHandle surface) {
+    win32::destroyVulkanSurface(surfaceInstance_, surface);
+}
+
 void Win32Window::show() {
     ::ShowWindow(handle_, SW_SHOWNORMAL);
     ::UpdateWindow(handle_);

@@ -1,0 +1,247 @@
+#pragma once
+
+#if !defined(WIN32_LEAN_AND_MEAN)
+#define WIN32_LEAN_AND_MEAN
+#endif
+#if !defined(NOMINMAX)
+#define NOMINMAX
+#endif
+
+#include <windows.h>
+
+#include <vulkan/vulkan.h>
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <vector>
+
+#include <jewel/core/result.hpp>
+#include <render/api/render_device.hpp>
+#include <render/api/swapchain.hpp>
+
+namespace jewel::render::vulkan {
+
+using jewel::Error;
+using jewel::ErrorCode;
+using jewel::Result;
+
+/// Frames the CPU may run ahead of the GPU.
+inline constexpr std::uint32_t kFramesInFlight = 3;
+
+/// Every entry point the backend uses, resolved from vulkan-1.dll at run time so
+/// no import library (and no SDK) is required to link or to run.
+#define JEWEL_VULKAN_FUNCTIONS(X)                                                                  \
+    X(vkCreateInstance)                                                                            \
+    X(vkEnumerateInstanceVersion)                                                                  \
+    X(vkEnumerateInstanceExtensionProperties)                                                      \
+    X(vkEnumerateInstanceLayerProperties)                                                          \
+    X(vkDestroyInstance)                                                                           \
+    X(vkEnumeratePhysicalDevices)                                                                  \
+    X(vkGetPhysicalDeviceProperties)                                                               \
+    X(vkGetPhysicalDeviceFeatures2)                                                                \
+    X(vkGetPhysicalDeviceMemoryProperties)                                                         \
+    X(vkGetPhysicalDeviceQueueFamilyProperties)                                                    \
+    X(vkGetPhysicalDeviceSurfaceSupportKHR)                                                        \
+    X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR)                                                   \
+    X(vkGetPhysicalDeviceSurfaceFormatsKHR)                                                        \
+    X(vkGetPhysicalDeviceSurfacePresentModesKHR)                                                   \
+    X(vkCreateDevice)                                                                              \
+    X(vkDestroyDevice)                                                                             \
+    X(vkGetDeviceQueue)                                                                            \
+    X(vkDeviceWaitIdle)                                                                            \
+    X(vkCreateDebugUtilsMessengerEXT)                                                              \
+    X(vkDestroyDebugUtilsMessengerEXT)                                                             \
+    X(vkCreateSwapchainKHR)                                                                        \
+    X(vkDestroySwapchainKHR)                                                                       \
+    X(vkGetSwapchainImagesKHR)                                                                     \
+    X(vkAcquireNextImageKHR)                                                                       \
+    X(vkQueuePresentKHR)                                                                           \
+    X(vkQueueSubmit)                                                                               \
+    X(vkQueueWaitIdle)                                                                             \
+    X(vkCreateCommandPool)                                                                         \
+    X(vkDestroyCommandPool)                                                                        \
+    X(vkAllocateCommandBuffers)                                                                    \
+    X(vkBeginCommandBuffer)                                                                        \
+    X(vkEndCommandBuffer)                                                                          \
+    X(vkResetCommandPool)                                                                          \
+    X(vkCreateSemaphore)                                                                           \
+    X(vkDestroySemaphore)                                                                          \
+    X(vkCreateFence)                                                                               \
+    X(vkDestroyFence)                                                                              \
+    X(vkWaitForFences)                                                                             \
+    X(vkResetFences)                                                                               \
+    X(vkCreateImageView)                                                                           \
+    X(vkDestroyImageView)                                                                          \
+    X(vkCreateShaderModule)                                                                        \
+    X(vkDestroyShaderModule)                                                                       \
+    X(vkCreatePipelineLayout)                                                                      \
+    X(vkDestroyPipelineLayout)                                                                     \
+    X(vkCreateGraphicsPipelines)                                                                   \
+    X(vkDestroyPipeline)                                                                           \
+    X(vkCmdPipelineBarrier)                                                                        \
+    X(vkCmdBeginRendering)                                                                         \
+    X(vkCmdEndRendering)                                                                           \
+    X(vkCmdBindPipeline)                                                                           \
+    X(vkCmdPushConstants)                                                                          \
+    X(vkCmdSetViewport)                                                                            \
+    X(vkCmdSetScissor)                                                                             \
+    X(vkCmdDraw)                                                                                   \
+    X(vkCmdBeginDebugUtilsLabelEXT)                                                                \
+    X(vkCmdEndDebugUtilsLabelEXT)
+
+struct VulkanApi {
+    HMODULE module = nullptr;
+    PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr = nullptr;
+
+#define JEWEL_VULKAN_FIELD(name) PFN_##name name = nullptr;
+    JEWEL_VULKAN_FUNCTIONS(JEWEL_VULKAN_FIELD)
+#undef JEWEL_VULKAN_FIELD
+
+    /// Resolves the instance and device entry points for `instance`. Returns
+    /// false when a required function is missing.
+    bool resolve(PFN_vkGetInstanceProcAddr getProcAddr, VkInstance instance);
+};
+
+/// Loads vulkan-1.dll once for the process. Returns nullptr and fills `error`
+/// when the loader or the entry point is unavailable. The table is a process
+/// singleton: resolve() fills in the instance-level entry points on first use.
+VulkanApi* loadVulkan(std::string& error);
+
+const char* resultName(VkResult result) noexcept;
+
+/// Converts a Vulkan result into a Result<void>, logging the failing call.
+Result<void> check(VkResult result, std::string_view what);
+
+/// Records the M0 clear pass: layout transitions around one fullscreen triangle
+/// painted with `color` through dynamic rendering.
+void recordClearPass(const VulkanApi& api, VkCommandBuffer commandBuffer, VkImage image,
+                     VkImageView target, VkExtent2D extent, const ClearColor& color,
+                     VkPipeline pipeline, VkPipelineLayout layout);
+
+struct VulkanFrame {
+    VkCommandPool commandPool = VK_NULL_HANDLE;
+    VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
+    VkSemaphore imageAvailable = VK_NULL_HANDLE;
+    VkSemaphore renderFinished = VK_NULL_HANDLE;
+    VkFence inFlight = VK_NULL_HANDLE;
+};
+
+class VulkanDevice;
+
+class VulkanSwapchain final : public ISwapchain {
+public:
+    VulkanSwapchain(const VulkanApi& api, VulkanDevice& device, const SwapchainDesc& desc);
+    ~VulkanSwapchain() override;
+
+    VulkanSwapchain(const VulkanSwapchain&) = delete;
+    VulkanSwapchain& operator=(const VulkanSwapchain&) = delete;
+
+    const SwapchainInfo& info() const override { return info_; }
+    void requestResize(std::uint32_t width, std::uint32_t height) override;
+    bool isResizePending() const override {
+        return pendingWidth_ != info_.width || pendingHeight_ != info_.height;
+    }
+
+    /// Creates the surface and the first swapchain.
+    Result<void> create();
+    /// Recreates the images. Without `force` it only runs when a resize was
+    /// requested; `force` handles surfaces that went out of date on their own
+    /// (window resize, DPI change, driver decision).
+    Result<void> rebuild(bool force = false);
+    void destroy();
+
+    VkSwapchainKHR handle() const { return swapchain_; }
+    VkFormat format() const { return format_; }
+    const std::vector<VkImageView>& imageViews() const { return imageViews_; }
+    const std::vector<VkImage>& images() const { return images_; }
+    VkExtent2D extent() const { return extent_; }
+
+private:
+    Result<void> createSurface();
+    Result<void> createImages();
+
+    const VulkanApi& api_;
+    VulkanDevice& device_;
+    SwapchainDesc desc_;
+    SwapchainInfo info_;
+
+    std::uint32_t pendingWidth_ = 0;
+    std::uint32_t pendingHeight_ = 0;
+
+    VkSurfaceKHR surface_ = VK_NULL_HANDLE;
+    VkSwapchainKHR swapchain_ = VK_NULL_HANDLE;
+    VkFormat format_ = VK_FORMAT_UNDEFINED;
+    VkExtent2D extent_{0, 0};
+    std::vector<VkImage> images_;
+    std::vector<VkImageView> imageViews_;
+};
+
+class VulkanDevice final : public IRenderDevice {
+public:
+    VulkanDevice();
+    ~VulkanDevice() override;
+
+    friend class VulkanSwapchain;
+
+    Result<void> initialize(const DeviceDesc& desc) override;
+    void shutdown() override;
+    const DeviceInfo& info() const override { return info_; }
+    bool isDeviceLost() const override { return deviceLost_; }
+    Result<std::unique_ptr<ISwapchain>> createSwapchain(const SwapchainDesc& desc) override;
+    Result<void> encodeFrame(ISwapchain& target, const SceneSnapshot& scene) override;
+    Result<void> waitIdle() override;
+
+    /// Validation messages seen since initialize(); diagnostics only.
+    std::uint32_t validationErrorCount() const override { return validationErrors_; }
+
+    // Internal accessors shared with the swapchain and frame code.
+    const VulkanApi& api() const { return *api_; }
+    VkInstance instance() const { return instance_; }
+    VkPhysicalDevice physicalDevice() const { return physicalDevice_; }
+    VkDevice device() const { return device_; }
+    VkQueue queue() const { return queue_; }
+    std::uint32_t queueFamily() const { return queueFamily_; }
+    void countValidationError() { ++validationErrors_; }
+    Result<void> noteDeviceLost();
+
+    /// Creates the clear pipeline for `format` on first use.
+    Result<void> ensurePipeline(VkFormat format);
+    void destroyPipeline();
+
+private:
+    Result<void> createInstance(const DeviceDesc& desc);
+    Result<void> ensureDevice(VkSurfaceKHR surface);
+    Result<void> pickPhysicalDevice(VkSurfaceKHR surface);
+    Result<void> createLogicalDevice();
+    Result<void> createFrameSlots();
+    Result<void> encodeFrameImpl(ISwapchain& target, const SceneSnapshot& scene);
+    void checkOwnerThread(std::string_view what) const;
+
+    VulkanApi* api_ = nullptr;
+    DeviceDesc desc_;    DeviceInfo info_;
+
+    VkInstance instance_ = VK_NULL_HANDLE;
+    VkDebugUtilsMessengerEXT debugMessenger_ = VK_NULL_HANDLE;
+
+    VkPhysicalDevice physicalDevice_ = VK_NULL_HANDLE;
+    VkDevice device_ = VK_NULL_HANDLE;
+    VkQueue queue_ = VK_NULL_HANDLE;
+    std::uint32_t queueFamily_ = 0;
+
+    VkPipelineLayout pipelineLayout_ = VK_NULL_HANDLE;
+    VkPipeline pipeline_ = VK_NULL_HANDLE;
+    VkFormat pipelineFormat_ = VK_FORMAT_UNDEFINED;
+
+    std::array<VulkanFrame, kFramesInFlight> frames_{};
+    std::uint32_t frameIndex_ = 0;
+
+    bool deviceLost_ = false;
+    std::uint32_t validationErrors_ = 0;
+    std::thread::id ownerThread_{};
+};
+
+} // namespace jewel::render::vulkan
