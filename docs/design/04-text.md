@@ -1,0 +1,500 @@
+# 04 · 文本：FreeType + HarfBuzz 文本栈
+
+本分册定义字体加载、文本整形、字形光栅化、图集、布局与命中。文本是 UI 中最高频、最容易出现质量与性能问题的部分，因此单独成册。
+
+---
+
+## 1. 目标与约束
+
+- 使用 **FreeType** 光栅化 + **HarfBuzz** 整形，二者以源码形式引入，编译为正式版静态库。
+- 支持灰度覆盖渲染与 SDF 字形渲染两种模式，按场景自动选择。
+- 支持中英混排、CJK、阿拉伯/印度系等复杂脚本（随 HarfBuzz 能力）、双向文本、字体回退、可变字体、彩色字形。
+- 文本测量/布局可在 UI 线程同步完成，也可在布局 worker 上基于不可变快照异步计算；整形与光栅化可异步；图集上传在渲染线程。
+- 不捆绑受版权保护的字体；仅使用系统字体与用户提供字体。
+
+---
+
+## 2. 架构
+
+```text
+公开 API
+  FontFamily / Font / TextStyle / TextLayout / TextBlock
+        │
+        ▼
+文本引擎（内部）
+  ├─ FontManager        字体枚举、加载、回退链、缓存
+  ├─ Itemizer           脚本分段、双向算法、字体选择
+  ├─ Shaper             HarfBuzz 整形、特性、簇映射
+  ├─ Rasterizer         FreeType 灰度光栅、SDF 生成、彩色字形
+  ├─ GlyphAtlas         灰度/SDF/彩色图集、LRU
+  └─ TextLayout         断行、对齐、度量、命中、光标
+        │
+        ▼
+渲染器（分册 03）
+  GlyphInstance → 实例化合批
+```
+
+依赖边界：
+
+- FreeType/HarfBuzz 头文件只允许出现在 `src/text` 与 `src/detail`。
+- 公开头文件中的字体类型均为不透明句柄（PIMPL）。
+- FreeType/HarfBuzz 均为静态链接；符号默认隐藏。
+
+---
+
+## 3. 字体模型
+
+### 3.1 公开类型
+
+```cpp
+enum class FontWeight { Thin = 100, Light = 300, Regular = 400,
+                        Medium = 500, SemiBold = 600, Bold = 700,
+                        ExtraBold = 800, Black = 900 };
+
+enum class FontStyle { Normal, Italic, Oblique };
+
+struct FontFeature {
+    std::uint32_t tag;          // OpenType tag，如 'liga'
+    std::uint32_t value;        // 0/1 或变体值
+};
+
+struct FontVariation {
+    std::uint32_t tag;          // 变体轴 tag，如 'wght'
+    float value;                // 轴值
+};
+
+enum class FontStretch {
+    UltraCondensed = 1, ExtraCondensed, Condensed, SemiCondensed,
+    Normal = 5,
+    SemiExpanded, Expanded, ExtraExpanded, UltraExpanded
+};
+
+enum class GenericFamily {
+    SystemUI, SansSerif, Serif, Monospace, Cursive, Fantasy, Emoji, Math
+};
+
+class FontFamily {
+public:
+    static Result<FontFamily> fromName(std::string_view familyName);
+    static Result<FontFamily> fromFile(std::string_view path, std::uint32_t faceIndex = 0);
+    static FontFamily generic(GenericFamily kind);
+    static FontFamily systemUI();
+
+    std::string_view name() const;
+    bool isValid() const;
+};
+
+class FontFamilyList {
+public:
+    FontFamilyList();
+    FontFamilyList(std::initializer_list<FontFamily> families);
+
+    FontFamilyList& add(FontFamily family);          // 追加回退
+    FontFamilyList& append(const FontFamilyList& other);
+    bool empty() const;
+    std::span<const FontFamily> families() const;
+
+    static Result<FontFamilyList> fromNames(
+        std::initializer_list<std::string_view> familyNames);   // 未找到的族跳过并记录诊断
+};
+
+class Font {
+public:
+    static Font systemDefault(float size);
+    static Font systemUI(float size);
+    static Font fromFamily(FontFamily family, float size);
+    static Font fromFamilies(FontFamilyList families, float size);
+
+    // 字族/回退
+    Font withFamilies(FontFamilyList families) const;   // 替换整个列表
+    Font withPrimaryFamily(FontFamily family) const;     // 替换首选，保留回退
+    Font withFallback(FontFamily family) const;          // 追加回退
+    Font withFallbacks(FontFamilyList families) const;   // 替换回退列表
+
+    // 字体属性
+    Font withSize(float size) const;
+    Font withWeight(FontWeight) const;
+    Font withStyle(FontStyle) const;
+    Font withStretch(FontStretch) const;
+    Font withFeatures(std::span<const FontFeature>) const;
+    Font withVariations(std::span<const FontVariation>) const;
+    Font withOpticalSize(float value) const;             // 可变字体 opsz
+    Font withSyntheticBold(bool enabled) const;
+    Font withSyntheticOblique(bool enabled) const;
+
+    // 查询
+    FontFamilyList families() const;
+    FontFamily primaryFamily() const;
+    float size() const;
+    FontWeight weight() const;
+    FontStyle style() const;
+    FontStretch stretch() const;
+};
+```
+
+- `Font` 为不可变值句柄；派生方法返回新句柄。
+- **字体族是首选属性**：`Font` 内部持有有序 `FontFamilyList`，第一项为首选，其余为回退。
+- `withPrimaryFamily` 只替换首选；`withFamilies` 替换整个回退链；`withFallback` 追加。
+- 尺寸单位为 DIP；实际像素尺寸 = `size * dpiScale`，并做子像素定位。
+- `FontStretch` 对应字体的宽度轴（`wdth`），优先匹配可变字体轴或字族内的 condensed/expanded 成员。
+- `FontVariation{tag, value}` 对应可变字体轴（`wght`、`wdth`、`opsz` 等）。
+- 未找到字族时 `fromName` 返回 `Result` 错误；`FontFamilyList::fromNames` 跳过缺失项并记录诊断，不让整个列表失败。
+
+### 3.2 `FontManager`
+
+```cpp
+struct FontFallbackPolicy {
+    bool enabled = true;
+    bool perRun = true;                 // 按脚本/覆盖切 run；false 仅用于诊断
+    bool allowSyntheticBold = true;
+    bool allowSyntheticOblique = true;
+    bool preferColorEmoji = true;
+    FontFamilyList lastResort;          // 最终尝试的字体族
+};
+
+class FontManager {
+public:
+    static FontManager& instance();
+
+    Result<FontFamily> loadFromFile(std::string_view path, std::uint32_t faceIndex = 0);
+    Result<FontFamily> loadFromMemory(std::span<const std::byte> data, std::uint32_t faceIndex = 0);
+    Result<FontFamily> findFamily(std::string_view familyName);
+
+    FontFamilyList systemUIFamilies();
+    FontFamilyList defaultFallback(std::string_view scriptTag);
+    void setFallbackChain(std::string_view scriptTag, FontFamilyList families);
+    void setGlobalFallback(FontFamilyList families);
+
+    FontFallbackPolicy fallbackPolicy() const;
+    void setFallbackPolicy(FontFallbackPolicy policy);
+
+    struct MissingGlyph {
+        char32_t codepoint;
+        std::string_view script;
+    };
+    std::vector<MissingGlyph> missingGlyphs(const Font& font, std::string_view utf8) const;
+
+    void clearCache();
+};
+```
+
+- 字体文件优先内存映射；`FT_New_Memory_Face` 共享同一 blob。
+- 系统字体枚举由平台层提供（Windows 走 DirectWrite 枚举，见分册 06），但**整形与光栅化不依赖 DirectWrite**。
+- 字体族缓存键：规范化族名 + 文件哈希 + faceIndex + 变体坐标。
+- 族名匹配忽略大小写与本地化别名；同族多字重/斜体作为同一 family 的成员缓存。
+- 加载失败返回 `Result`，不抛异常。
+
+### 3.3 字体回退
+
+回退是文本栈的一等能力，不是"最后兜底"：
+
+候选顺序：
+
+```text
+Font.families()[0]                 首选字族
+Font.families()[1..n]              用户显式回退
+script fallback chain              按脚本（Latn/Hani/Arab/...）的全局回退
+system UI families                 系统 UI 回退
+FontFallbackPolicy.lastResort      最后手段（符号/emoji 字体）
+```
+
+算法：
+
+1. **run 切分**：按脚本、双向方向、字体覆盖把文本切成 run；同一 run 尽量使用同一字体。
+2. **覆盖判定**：依次检查候选字族是否覆盖 run 中的字符；部分覆盖时在覆盖边界继续切分。
+3. **字重/字宽/斜体匹配**：在字族内按最近字重、最近字宽、斜体→倾斜→正常顺序匹配；可变字体优先使用轴值。
+4. **合成回退**：字族缺少粗体/斜体且允许时，使用合成粗体/合成倾斜；否则使用最近字重/样式。
+5. **彩色 emoji**：`preferColorEmoji` 时优先选择 COLR/CBDT 彩色字体；否则使用单色符号。
+6. **缺字**：所有候选都缺失时使用首选字体的 `.notdef`（tofu），并在调试模式记录码点与候选列表。
+7. **度量稳定**：行高/基线使用段落首选字体的垂直度量；回退字形按基线对齐，避免行高跳动。
+8. **缓存**：缓存键包含 `(FontFamilyList, script, weight, style, stretch, variations, text)`；回退结果不可变。
+9. **用户覆盖**：`TextBlock`/`TextStyle` 的 `Font` 自带回退链，优先于全局回退；应用可替换某个脚本的全局链。
+
+规则：
+
+- 回退粒度是 **run**，不逐字符切换；只有覆盖边界才切分，避免基线/字距抖动。
+- 首选字族缺失时跳过并记录诊断，不阻止后续回退。
+- 回退字体也缺失时，尝试系统最后手段字体（如 Segoe UI Symbol / Noto Sans Symbols，若存在）。
+- 回退不影响文本逻辑顺序、光标、选择与命中；字形位置由整形结果决定。
+
+---
+
+## 4. 文本分段与整形
+
+### 4.1 Itemization
+
+1. **Unicode 规范化**：内部使用 UTF-8；必要时做 NFC 规范化（可配置）。
+2. **双向算法**：实现 UBA（Unicode Bidirectional Algorithm）子集，输出视觉顺序与方向 run。
+3. **脚本分段**：按 Unicode Script 属性切分 run；同一 run 内脚本一致。
+4. **字体选择**：按 `Font.families()` 顺序检查字形覆盖，选择首个覆盖足够比例的字体；部分覆盖时在覆盖边界切分 run。
+5. **语言/特性**：根据 locale 设置 OpenType 语言标签；应用用户特性（连字、等宽数字等）。
+
+### 4.2 HarfBuzz 整形
+
+```text
+hb_blob_t      ← 字体文件内存（共享、只读）
+hb_face_t      ← blob + faceIndex
+hb_font_t      ← face + 像素/设计尺寸 + 变体坐标
+hb_buffer_t    ← UTF-8 文本 + script/language/direction + features
+hb_shape()
+  → glyph infos（glyphId, cluster, flags）
+  → positions（x_advance, y_advance, x_offset, y_offset）
+```
+
+- `hb_font_t` 按（face、尺寸、变体、缩放）缓存；`hb_buffer_t` 每次整形独立（线程安全）。
+- 特性：`liga`、`kern`、`calt`、`clig`、`onum`/`tnum`、`smcp` 等；默认开启排版常规特性。
+- 簇（cluster）映射：保留 UTF-8 字节偏移；ligature/组合字形的簇映射到起始字节，用于光标与选择。
+- 整形缓存键：`(fontId, size, variations, features, script, language, direction, text)`；LRU 上限可配置。
+- 整形在 Compute 或 IO lane 执行；布局 worker/UI 线程命中缓存时同步返回，未命中时可同步整形（HarfBuzz 通常足够快）或增量布局。
+
+### 4.3 字形定位
+
+- 水平布局：`x = penX + x_offset`；`penX += x_advance`。
+- 垂直布局（未来）：`y_advance`。
+- 子像素：最终设备位置量化到 1/4 像素（可配置 1/1、1/4、1/8）；量化桶进入字形缓存键。
+- 字形缩放：`size / unitsPerEm * pixelScale`；HarfBuzz 使用 26.6 或浮点缩放（优先浮点）。
+- 渲染变换（拉伸/旋转/镜像/平移）作用在字形实例矩阵上；布局、光标与选择仍按逻辑文本顺序。
+- 镜像文本由负行列式变换实现；SDF 字形与灰度字形均适用，不重建布局。
+
+---
+
+## 5. 光栅化
+
+### 5.1 FreeType 配置
+
+- `FT_LOAD_TARGET_LIGHT` + 轻微 hinting（小字号锐利）；大字号可用 `FT_LOAD_NO_HINTING`。
+- 轮廓字体使用 `FT_LOAD_NO_BITMAP`：不使用内嵌点阵，保证任意缩放一致。
+- 彩色位图字体（CBDT/CBLC、sbix）单独走 `FT_LOAD_COLOR`，不使用 `FT_LOAD_NO_BITMAP`。
+- 渲染模式：`FT_RENDER_MODE_NORMAL`（8 位灰度）。
+- 子像素定位：通过 `FT_Set_Transform` 平移 26.6 定点；不启用 LCD 次像素渲染。
+- Gamma：灰度值视为线性覆盖；合成在线性空间完成。
+
+### 5.2 灰度图集（默认）
+
+- 原生字号（设备像素尺寸）光栅化为 A8 位图，直接作为覆盖场。
+- 优点：小字号最锐利、成本最低；缺点：缩放/旋转会失真。
+- 适用：常规 UI 文本、无缩放动画的文本。
+
+### 5.3 SDF 字形（按需）
+
+- 由 A8 覆盖图生成精确欧氏距离场（8SSEDT），范围默认 8–16 像素。
+- 适用：文本缩放/旋转动画、超大字号、3D 变换、需要描边/发光的效果。
+- 生成在 Compute lane；缓存键包含字形 ID、字号桶、范围。
+- 渲染时按分册 03 的 SDF 路径求 coverage；边缘质量与形状一致。
+
+### 5.4 彩色字形
+
+- `FT_LOAD_COLOR`；支持 COLR/CPAL（分层矢量）与 CBDT/CBLC（位图）。
+- 彩色字形进入 RGBA8 图集；按预乘 Alpha 合成。
+- COLR 字形可逐层着色（用于主题化 emoji 的有限场景）；默认保持原色。
+- SVG-in-OpenType（`SVG ` 表）暂不支持，回退到位图或轮廓。
+
+### 5.5 字形缓存
+
+```text
+GlyphKey {
+    fontId, glyphId, pixelSizeBucket, subpixelX, subpixelY,
+    variationHash, renderMode (A8/SDF/Color), sdfRange
+}
+```
+
+- 图集条目记录：页、UV、尺寸、bearing、advance、生成时间、最后使用帧。
+- LRU 淘汰；当前帧使用中的条目不淘汰。
+- 图集页满时新建页；页数上限可配置；超出时淘汰最旧页。
+
+---
+
+## 6. 文本布局
+
+### 6.1 `TextStyle` 与 `TextLayout`
+
+- 设计语言通过 `style::TypeStyle` 提供字体族/字号/行高/字距/字重；文本栈不硬编码任何字体或尺寸（分册 08）。
+
+```cpp
+enum class TextAlignment { Start, Center, End, Justify };
+enum class TextWrapping { NoWrap, Wrap, WrapWholeWords };
+enum class TextTrimming { None, CharacterEllipsis, WordEllipsis };
+
+enum class TextDecorationLine { Underline, Overline, Strikethrough };
+
+struct TextDecoration {
+    TextDecorationLine line = TextDecorationLine::Underline;
+    Brush brush;                            // 空 = 使用前景画刷
+    float thickness = 0.0f;                 // DIP；0 = 字体度量自动
+    float offset = 0.0f;                    // DIP；0 = 字体度量自动
+    DashStyle dash;                         // 可选虚线装饰
+    bool skipInk = false;                   // 跳过下伸部（后续）
+};
+
+struct TextStyle {
+    Font font = Font::systemUI(14.0f);
+    Brush foreground;                       // 空 = 继承主题前景色
+    float lineHeight = 1.2f;                // 倍数；也可用绝对行高
+    TextAlignment alignment = TextAlignment::Start;
+    TextWrapping wrapping = TextWrapping::Wrap;
+    TextTrimming trimming = TextTrimming::None;
+    std::uint32_t maxLines = 0;             // 0 = 不限
+    std::vector<FontFeature> features;
+    std::vector<TextDecoration> decorations;
+    float letterSpacing = 0.0f;             // DIP
+    float wordSpacing = 0.0f;
+};
+
+struct TextMetrics {
+    float width;
+    float height;
+    float baseline;
+    float lineHeight;
+};
+
+struct TextHitResult {
+    std::size_t byteOffset;       // 最近的字节位置
+    bool trailing;                // 是否偏向该字节之后
+    bool inside;                  // 是否落在文本区域内
+};
+
+class TextLayout {
+public:
+    static TextLayout create(std::string_view utf8,
+                             const TextStyle& style,
+                             float maxWidth,
+                             float dpiScale);
+
+    TextMetrics metrics() const;
+    float width() const;
+    float height() const;
+    std::size_t lineCount() const;
+
+    void paint(PaintContext& ctx, Point origin) const;
+
+    TextHitResult hitTest(Point localPoint) const;
+    Rect caretRect(std::size_t byteOffset, bool trailing = false) const;
+    Rect selectionRect(std::size_t startByte, std::size_t endByte) const;
+};
+```
+
+装饰线：
+
+- 支持多条：下划线、上划线、删除线可同时存在；每条独立画刷、厚度、偏移、虚线样式。
+- 厚度/偏移为 DIP；0 表示读取字体 `post` 表度量（缺失时使用与字号相关的保守常量）。
+- 默认画刷为空时使用 `TextStyle.foreground`；主题切换时自动跟随。
+- `PaintContext::drawText(layout, origin, brush)` 传入的 brush 优先于 `TextStyle.foreground`；装饰线空画刷使用解析后的前景。
+- 绘制顺序：选择高亮 → 字形 → 装饰线；装饰线不改变行高/基线，不参与命中测试。
+- 装饰线宽度按行/run 裁剪；换行时每行独立绘制；虚线走 `DashStyle` 的 SDF 路径。
+- `TextLayout` 可暴露 `decorationRects` 供自定义绘制/调试；常规情况由 `paint()` 统一绘制。
+
+### 6.2 断行
+
+- 实现 UAX #14 子集：空格、连字符、CJK 表意字符、标点禁则、组合字符不拆。
+- 支持 `WrapWholeWords`（不拆词）与 `Wrap`（允许 CJK/长词按字符断行）。
+- 行高：`max(fontLineHeight, lineHeight * fontSize)`；首行/末行可单独配置（后续）。
+- 制表符按 4 空格宽度；连续空格保留（等宽场景）。
+- 省略号：按字符/词裁剪，预留省略号宽度；与 `maxLines` 协同。
+- 两端对齐（Justify）：调整空格与字符间距；CJK 可调整字间距（后续）。
+
+### 6.3 度量
+
+- 基线、ascent/descent、行间距、首行偏移。
+- 字形级 bearing/advance 来自 FreeType/HarfBuzz；布局使用整形结果，不重复测量。
+- 文本控件参与父布局的 `Measure`：返回 `min(maxWidth, 内容宽)` 与行高总和。
+- 缓存：相同（文本、样式、宽度、DPI、语言）命中 `TextLayout` 缓存。
+
+### 6.4 富文本（v2）
+
+- `RichTextBlock` 由多个 `TextRun` 组成，每个 run 有独立 `TextStyle`。
+- run 边界参与整形分段；跨 run 的连字/字距不保证。
+- 内联对象（图标、按钮）作为占位 run，参与行布局。
+
+---
+
+## 7. 命中、光标与选择
+
+- **命中**：点 → 行 → 字形簇 → 字节偏移；返回 `before/after` affinity。
+- **光标**：按字节偏移（或字素簇）计算矩形；双向文本按视觉顺序移动。
+- **选择**：起止字节偏移 → 多个矩形（跨行）；高亮作为形状绘制在文本下方。
+- **字素簇**：使用 UAX #29 扩展字素簇边界，避免光标落在组合字符中间。
+- **整词/整行选择**：按 UAX #29 词边界；双击/三击手势由控件层提供。
+- **文本内的 SDF 命中**：不做逐像素 Alpha 命中，避免选择抖动。
+
+---
+
+## 8. 线程模型
+
+| 操作 | 线程 | 说明 |
+| --- | --- | --- |
+| 字体文件加载/解析 | IO lane | 内存映射 + FT/HB face 创建 |
+| 整形 | CPU/IO lane | 结果不可变，缓存共享 |
+| 光栅化/SDF 生成 | CPU worker lane | 每帧预算限制，避免卡顿 |
+| 图集打包 | 渲染线程（短临界区） | 只读字形位图 |
+| 布局 | 布局 worker / UI 线程 | 在 `LayoutSnapshot` 上计算；缓存命中同步；首次可同步整形 |
+| 上传 | 渲染线程 | 批量拷贝 |
+
+- `FT_Face` 非线程安全：每个线程持有独立 face 实例（共享底层 blob），或对 face 加锁；优先独立实例。
+- `hb_font_t` 只读使用可共享；`hb_buffer_t` 每次新建。
+- 缓存使用分片锁或读写锁；整形结果不可变，读路径无锁。
+- 首帧预热的字形集合可由主题/字体配置提供。
+
+---
+
+## 9. 性能预算
+
+- 整形缓存命中率 > 95%（常规 UI）。
+- 每帧光栅化预算：2 ms（4K/120Hz 场景）；超出则推迟非可见字形。
+- 字形图集上传：每帧 ≤ 4 MB。
+- 10,000 字形布局 + 绘制：CPU ≤ 1.5 ms，GPU 合批 ≤ 2 draw。
+- 文本布局缓存命中：同一文本/宽度重复测量 ≤ 50 µs。
+
+---
+
+## 10. 授权与合规
+
+- 不随框架分发任何商业字体。
+- 示例与测试仅使用 SIL OFL/Apache 等开放许可字体，并保留许可证文件。
+- 系统字体通过平台 API 枚举，不复制字体文件。
+- 用户字体由应用负责授权；框架仅读取。
+
+---
+
+## 11. 源码引入与裁剪
+
+```text
+third_party/freetype/    固定版本源码
+third_party/harfbuzz/    固定版本源码
+```
+
+FreeType 模块裁剪（`ftmodule.h` 自定义）：
+
+- 保留：`truetype`、`cff`、`sfnt`、`smooth`、`raster`、`autofit`、`gasp`、`cff` 相关、`colr`、`variation`、`svg`（可选）。
+- 关闭：Type1、CID、PCF、BDF、Windows FNT、PS Names（若不需要）、gzip（除非 SVG/压缩字体需要）。
+- 关闭不需要的驱动与调试钩子。
+
+HarfBuzz 裁剪：
+
+- 保留 OpenType shaper 与常用复杂脚本 shaper。
+- 关闭 AAT、Graphite、ICU、GLib、GObject、FreeType 集成（直接使用 glyph ID 光栅化，避免循环依赖）。
+- 关闭未使用的 API（`HB_NO_*` 宏按需定义）。
+
+编译与链接：
+
+- 静态库；Release 配置；`/O2 /Gy /Gw`、`-O3 -ffunction-sections -fdata-sections`。
+- LTO（MSVC `/GL` + `/LTCG`；Clang `-flto`）。
+- 链接器 `/OPT:REF /OPT:ICF`、`--gc-sections`，实现函数级裁剪。
+- 符号可见性：默认隐藏；仅 JewelUI 自身导出。
+
+---
+
+## 12. 验证标准
+
+- [ ] 中英混排、CJK、阿拉伯语、天城文、泰文整形正确（与 HarfBuzz 参考输出对比）。
+- [ ] 用户可设置首选字族与有序回退链；拉丁 + CJK + emoji 混排按 run 回退，基线稳定。
+- [ ] 字重/字宽/斜体缺失时按最近匹配或合成，不中断回退链。
+- [ ] 缺字显示 tofu 并输出诊断；回退缓存命中率符合预算。
+- [ ] 下划线/上划线/删除线可多条共存，支持独立画刷、厚度、偏移与虚线。
+- [ ] 双向文本光标移动与选择符合视觉顺序。
+- [ ] 字体回退按 run 生效，基线不跳动。
+- [ ] 16px–512px 文本在 100%–200% DPI 下清晰，无可见 hinting 抖动。
+- [ ] 10,000 字形场景达到性能预算。
+- [ ] 灰度与 SDF 模式切换无布局差异（仅视觉边缘差异）。
+- [ ] 彩色 emoji 正确显示，不破坏合批。
+- [ ] 字形图集 LRU 在压力下不泄漏、不越界。
+- [ ] 字体加载失败返回明确错误，UI 回退到系统字体。

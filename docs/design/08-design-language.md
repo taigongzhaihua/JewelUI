@@ -1,0 +1,611 @@
+# 08 · 设计语言：MD3 默认与编译期替换
+
+本分册定义 JewelUI 的**外观风格（Design Language）**体系。默认风格为 **Material Design 3（MD3）**，并允许在**编译前**整体替换为其他风格（如 Fluent Design 2 / `fd2`）或自定义风格包。
+
+---
+
+## 1. 目标与约束
+
+- 默认外观为 **MD3**：颜色角色、字体尺度、形状、elevation、状态层、动效均按 Material 3 语义提供。
+- 外观风格**不是**运行时换肤：通过 CMake 在编译前选择设计语言包；未选中的包不进入二进制。
+- 运行时仍支持 Light / Dark / High Contrast、系统强调色、减弱动效与密度调整。
+- 控件实现不得硬编码颜色、字体、阴影、动效时长；圆角/间距优先 tokens，允许 4dp 网格与控件内部比例常量。
+- 设计语言只改变模板、tokens 与默认材质，不改变控件逻辑、布局协议、命中测试与线程模型。
+- 不引入第三方 UI 框架；风格包是 JewelUI 自身的静态库。
+
+---
+
+## 2. 三层模型
+
+| 层 | 决定时机 | 职责 | 示例 |
+| --- | --- | --- | --- |
+| 设计语言包 `DesignPack` | 编译前 | token 基表、标准控件模板、默认材质、图标风格、动效曲线 | `md3`、`fluent2`/`fd2`、自定义 |
+| 主题 `Theme` | 运行时 | 由设计语言解析出的 Light/Dark/HighContrast、强调色、对比度、密度、动效缩放 | 系统切换深色 |
+| 样式覆盖 `StyleOverrides` | 局部 | 单个控件的显式视觉覆盖 | 某个按钮改为危险色 |
+
+优先级（从高到低）：
+
+```text
+显式控件属性 > StyleOverrides > 控件模板 > Theme token > DesignPack 默认
+```
+
+- 设计语言是**编译期类型**，不产生运行时虚调用。
+- 主题是**运行时不可变快照**，切换时产生新版本并触发视觉失效。
+- 样式覆盖只影响视觉，不改变逻辑与布局语义。
+
+---
+
+## 3. 编译期选择机制
+
+### 3.1 CMake 选项
+
+```cmake
+set(JEWEL_DESIGN "md3" CACHE STRING "Design language: md3 | fluent2 | fd2 | custom")
+set_property(CACHE JEWEL_DESIGN PROPERTY STRINGS md3 fluent2 fd2 custom)
+
+set(JEWEL_DESIGN_MULTI OFF CACHE BOOL "Compile multiple packs for runtime selection")
+set(JEWEL_DESIGN_TARGET "" CACHE STRING "Custom design pack CMake target")
+```
+
+命令：
+
+```powershell
+# 默认：MD3
+cmake -S . -B build -DJEWEL_DESIGN=md3
+
+# Fluent 2（fd2 为别名）
+cmake -S . -B build -DJEWEL_DESIGN=fluent2
+cmake -S . -B build -DJEWEL_DESIGN=fd2
+
+# 自定义风格包
+cmake -S . -B build -DJEWEL_DESIGN=custom -DJEWEL_DESIGN_TARGET=my_style
+```
+
+### 3.2 目标与生成头
+
+```text
+jewel_style_api        # 公开 token 类型、Theme、模板契约
+jewel_style_md3        # 默认 MD3 包
+jewel_style_fluent2    # Fluent 2 / fd2 包
+jewel_style_<custom>   # 第三方/应用自定义包
+```
+
+构建时生成：
+
+```cpp
+// build/generated/jewel/style/active_design.hpp
+#pragma once
+#include <jewel/style/md3.hpp>
+
+namespace jewel::style {
+using ActiveDesign = md3::Design;
+inline constexpr std::string_view kActiveDesignName = ActiveDesign::name();
+} // namespace jewel::style
+```
+
+规则：
+
+- 每个二进制**只**链接一个设计语言包（默认）；`jewel` 通过生成头引用 `ActiveDesign`。
+- 设计语言类型通过 `if constexpr` / 模板特化使用；未使用的包被链接器 GC。
+- `JEWEL_DESIGN_MULTI=ON` 时编译多个包，可通过 `ApplicationOptions::designName` 在启动时选择；默认关闭，以保持内联、体积与可预测性。
+- 设计包不得引入全局构造/析构顺序依赖；tokens 使用 `inline constexpr` 或惰性只读表。
+
+### 3.3 版本
+
+- `JEWEL_DESIGN_API_VERSION`：token schema 与模板契约版本。
+- 同一 MAJOR 内只增 token/模板，不移除；自定义包按 MAJOR 兼容。
+- 设计包名称、版本、来源写入诊断信息与崩溃报告。
+
+---
+
+## 4. Token Schema
+
+### 4.1 语义枚举
+
+```cpp
+namespace jewel::style {
+
+enum class ColorRole {
+    Primary, OnPrimary, PrimaryContainer, OnPrimaryContainer,
+    Secondary, OnSecondary, SecondaryContainer, OnSecondaryContainer,
+    Tertiary, OnTertiary, TertiaryContainer, OnTertiaryContainer,
+    Surface, OnSurface, SurfaceVariant, OnSurfaceVariant,
+    SurfaceDim, SurfaceBright,
+    SurfaceContainerLowest, SurfaceContainerLow, SurfaceContainer,
+    SurfaceContainerHigh, SurfaceContainerHighest,
+    Outline, OutlineVariant,
+    Error, OnError, ErrorContainer, OnErrorContainer,
+    Shadow, Scrim,
+    InverseSurface, InverseOnSurface, InversePrimary
+};
+
+enum class TypeScale {
+    DisplayLarge, DisplayMedium, DisplaySmall,
+    HeadlineLarge, HeadlineMedium, HeadlineSmall,
+    TitleLarge, TitleMedium, TitleSmall,
+    BodyLarge, BodyMedium, BodySmall,
+    LabelLarge, LabelMedium, LabelSmall
+};
+
+enum class ShapeScale { None, ExtraSmall, Small, Medium, Large, ExtraLarge, Full };
+
+enum class ElevationLevel { Level0, Level1, Level2, Level3, Level4, Level5 };
+
+enum class StateLayer { Hover, Focus, Pressed, Dragged };
+
+enum class MotionToken {
+    Emphasized, EmphasizedDecelerate, EmphasizedAccelerate,
+    Standard, StandardDecelerate, StandardAccelerate, Linear
+};
+
+enum class ContrastLevel { Standard, Medium, High };
+
+} // namespace jewel::style
+```
+
+### 4.2 数据结构
+
+```cpp
+struct ColorScheme {
+    std::array<Color, kColorRoleCount> roles;   // 按 ColorRole 索引
+};
+
+struct TypeStyle {
+    Font font;                                  // 含字族/回退链/字号/字重
+    float lineHeight;                           // 倍数
+    float letterSpacing;                        // DIP
+};
+
+struct ShapeTokens {
+    float none, extraSmall, small, medium, large, extraLarge, full;
+};
+
+struct ElevationStyle {
+    Brush surface;                              // 含 tonal surface tint
+    Brush shadow;
+    float shadowBlur;
+    Point shadowOffset;
+};
+
+struct MotionSpec {
+    Duration duration;
+    Easing easing;
+};
+
+struct StateLayerTokens {
+    float hover, focus, pressed, dragged;
+};
+
+struct DesignTokens {
+    std::string_view name;
+    ColorScheme light;
+    ColorScheme dark;
+    ColorScheme highContrast;
+    std::array<TypeStyle, kTypeScaleCount> typography;
+    ShapeTokens shape;
+    std::array<ElevationStyle, kElevationCount> elevation;
+    std::array<MotionSpec, kMotionTokenCount> motion;
+    StateLayerTokens stateLayers;
+    float densityScale;                         // 1.0 = 标准
+    WindowBackdrop defaultBackdrop;
+    Color accent;                               // 默认强调色
+};
+```
+
+`DesignPack` 契约：
+
+```cpp
+template <class D>
+concept DesignPack = requires {
+    { D::name() } -> std::convertible_to<std::string_view>;
+    { D::tokens() } -> std::convertible_to<const DesignTokens&>;
+    // 标准控件模板由 D 的特化/重载提供
+};
+```
+
+### 4.3 查询 API
+
+```cpp
+struct Theme {
+    Color color(style::ColorRole role) const;
+    Brush brush(style::ColorRole role) const;
+    style::TypeStyle typography(style::TypeScale scale) const;
+    float cornerRadius(style::ShapeScale scale) const;
+    style::ElevationStyle elevation(style::ElevationLevel level) const;
+    style::MotionSpec motion(style::MotionToken token) const;
+    float stateLayerOpacity(style::StateLayer layer) const;
+    float density() const;
+    WindowBackdrop windowBackdrop() const;
+};
+```
+
+- token 是**语义**的（`Primary`、`OnSurface`），不是组件专用的（不允许 `ButtonHoverBackground` 这类一次性 token）。
+- 组件差异通过模板与状态层组合表达，避免 token 爆炸。
+- 应用可读取 token，但不应依赖某个设计语言的私有 token。
+
+---
+
+## 5. 默认设计语言：MD3
+
+### 5.1 颜色
+
+- 使用 Material 3 的语义颜色角色，提供 Light / Dark / HighContrast 三套 scheme。
+- 默认采用 baseline scheme；可选从系统强调色派生 dynamic color（见 9.2）。
+- 组件只使用角色，不直接使用十六进制色值。
+- 文本/背景对比度满足 WCAG AA（正文 ≥ 4.5:1，大字号/图形 ≥ 3:1）。
+
+### 5.2 字体尺度
+
+| Token | 字号 (DIP) | 行高 | 字重 |
+| --- | --- | --- | --- |
+| Display Large / Medium / Small | 57 / 45 / 36 | 64 / 52 / 44 | 400 |
+| Headline Large / Medium / Small | 32 / 28 / 24 | 40 / 36 / 32 | 400 |
+| Title Large / Medium / Small | 22 / 16 / 14 | 28 / 24 / 20 | 400 / 500 / 500 |
+| Body Large / Medium / Small | 16 / 14 / 12 | 24 / 20 / 16 | 400 |
+| Label Large / Medium / Small | 14 / 12 / 11 | 20 / 16 / 16 | 500 |
+
+- 默认字族：系统 UI（Win11 为 Segoe UI Variable），回退链由文本栈提供。
+- 默认 `FontFamilyList` 形如：`system-ui → Segoe UI Variable Text → 系统 CJK 字体 → Segoe UI Emoji → 符号字体`；应用可整体替换。
+- 不强制捆绑 Roboto；应用可通过 token 覆盖为品牌字体，并保留 CJK/emoji 回退。
+- 字体加载、回退与整形由分册 04 负责。
+
+### 5.3 形状
+
+| Token | 半径 (DIP) | 典型用途 |
+| --- | --- | --- |
+| None | 0 | 全宽表面 |
+| ExtraSmall | 4 | Chip、小控件 |
+| Small | 8 | 输入框、菜单 |
+| Medium | 12 | Card、Dialog（小） |
+| Large | 16 | FAB、Large Card |
+| ExtraLarge | 28 | Dialog、Bottom Sheet |
+| Full | 高度/2 | Button、Switch、Chip |
+
+### 5.4 Elevation
+
+| Level | 阴影（近似） | Surface tint |
+| --- | --- | --- |
+| 0 | 无 | 0% |
+| 1 | 1 dp | 5% |
+| 2 | 3 dp | 8% |
+| 3 | 6 dp | 11% |
+| 4 | 8 dp | 12% |
+| 5 | 12 dp | 14% |
+
+- tonal surface：在 `Surface` 上叠加 `Primary` 的 tint（按百分比），由 `ElevationStyle::surface` 提供。
+- 阴影：SDF 形状外扩 + 高斯模糊，按 `shadowBlur`/`shadowOffset` 绘制（分册 03）。
+- 阴影颜色使用 `Shadow` 角色，透明度由 elevation token 决定。
+
+### 5.5 状态层
+
+| 状态 | 透明度 |
+| --- | --- |
+| Hover | 8% |
+| Focus | 12% |
+| Pressed | 12% |
+| Dragged | 16% |
+
+- 叠加色通常为 `OnSurface`；主色控件使用 `Primary`/`OnPrimary`。
+- 状态层是合成层上的半透明画刷，动画只改变 opacity/color，不重建控件。
+- MD3 默认不使用涟漪；模板可选择启用 SDF 涟漪效果。
+
+### 5.6 动效
+
+| Token | 时长 | 曲线（近似） |
+| --- | --- | --- |
+| Emphasized | 500 ms | cubic-bezier(0.2, 0.0, 0.0, 1.0) |
+| EmphasizedDecelerate | 400 ms | cubic-bezier(0.05, 0.7, 0.1, 1.0) |
+| EmphasizedAccelerate | 200 ms | cubic-bezier(0.3, 0.0, 0.8, 0.15) |
+| Standard | 300 ms | cubic-bezier(0.2, 0.0, 0.0, 1.0) |
+| StandardDecelerate | 250 ms | cubic-bezier(0.0, 0.0, 0.0, 1.0) |
+| StandardAccelerate | 200 ms | cubic-bezier(0.3, 0.0, 1.0, 1.0) |
+| Linear | 200 ms | linear |
+
+- 动效 token 映射到动画系统（分册 05）；布局动画与合成器动画使用同一时长/曲线。
+- 系统"减弱动效"开启时，`Theme::withMotionScale(0)` 将时长缩为 0（或仅保留淡入淡出）。
+
+### 5.7 组件映射
+
+| 组件 | MD3 形态 | 关键 token |
+| --- | --- | --- |
+| Button | Filled / Tonal / Outlined / Text / Elevated | Full 形状、LabelLarge、Primary 角色、状态层 |
+| FAB | Small / Regular / Large / Extended | Large 形状、Elevation 3、PrimaryContainer |
+| Card | Elevated / Filled / Outlined | Medium 形状、SurfaceContainer、Elevation 1 |
+| TextField | Filled / Outlined | Small 形状、BodyLarge、Outline |
+| Checkbox / Radio | 标准 | ExtraSmall/Full、Primary、状态层 |
+| Switch | 标准 | Full、Primary、Outline |
+| Slider | 标准 | Full、Primary、状态层 |
+| Progress | Linear / Circular | Primary、SurfaceContainerHighest |
+| Dialog | Basic / Full-screen | ExtraLarge 形状、SurfaceContainerHigh、Elevation 3 |
+| Snackbar | 标准 | ExtraSmall 形状、InverseSurface |
+| NavigationBar / Rail / Drawer | 标准 | SurfaceContainer、SecondaryContainer |
+| TopAppBar | Small / Medium / Large | Surface、OnSurface、TitleLarge |
+| Menu / Tooltip | 标准 | ExtraSmall/Small、SurfaceContainer、Elevation 2 |
+| Chip | Assist / Filter / Input / Suggestion | Small/Full、Outline、SecondaryContainer |
+
+### 5.8 窗口与材质
+
+- 默认 `WindowBackdrop::Auto` 解析为 `None`：窗口内容使用 `Surface` 填充，符合 MD3 的 tonal surface 语义。
+- 可选 `Mica`/`Acrylic`/`Tabbed` 由应用显式开启；Win11 22H2+ 走 DWM 系统背景，Win10 回退 `None` 并保留 `Surface` 填充。
+- `Transparent` 仅用于分层/无边框窗口，需配合 `WindowMode::Borderless`；不保证 Win10 逐像素透明。
+- 阴影/圆角由 DWM 或自绘 SDF 提供；MD3 默认使用系统窗口圆角/阴影。
+
+---
+
+## 6. 替代设计语言：Fluent 2（fd2）
+
+`fluent2`（别名 `fd2`）展示同一套 token/模板契约如何表达另一种视觉语言。
+
+> 注：本文按 **Fluent Design 2** 理解 `fd2`。若 `fd2` 指其他设计规范，token/模板契约不变，仅替换该包的实现与映射表。
+
+### 6.1 Token 映射
+
+| Token | Fluent 2 实现 |
+| --- | --- |
+| ColorRole | 映射到 Fluent 的 background/layer/stroke/accent/text 语义色 |
+| TypeScale | Segoe UI Variable；Caption 12、Body 14、BodyStrong 14/600、Subtitle 20、Title 28、Display 40；CJK/emoji 走回退链 |
+| ShapeScale | Small 4、Medium 8、Large 12；控件默认 4 |
+| Elevation | 阴影 2/4/8/16；焦点为 2 px 描边而非阴影 |
+| StateLayer | Hover/Pressed 使用 subtle fill；Focus 使用 2 px accent 描边 |
+| MotionToken | Fluent accelerate/decelerate/standard 曲线；150/200/300 ms |
+| Density | 4 px 网格；控件高度 32 px |
+| defaultBackdrop | `Mica`（Win11 22H2+）；不支持时回退纯色 |
+| IconStyle | Fluent 线性/填充图标，1.5 px 描边 |
+
+### 6.2 组件差异
+
+- Button：默认 subtle 背景 + 1 px stroke；主按钮使用 accent 填充。
+- TextBox：底部 accent 下划线；焦点时显示 2 px 焦点线。
+- ToggleSwitch：胶囊轨道 + 圆形滑块，使用 accent。
+- NavigationView：左侧导航 + Mica 背景。
+- Dialog：8 px 圆角 + 阴影 + 半透明遮罩。
+- 所有控件继续使用同一 `Button`/`TextBox` 等逻辑控件，仅模板不同。
+
+### 6.3 选择
+
+```powershell
+cmake -S . -B build -DJEWEL_DESIGN=fluent2   # 或 fd2
+```
+
+- `WindowBackdrop::Auto` 解析为 `Mica`；Win11 build 22621+ 生效，否则回退 `None`/纯色。
+- Fluent 2 的 Mica/Acrylic 与分册 03 的背景捕获路径一致。
+
+---
+
+## 7. 控件模板契约
+
+### 7.1 逻辑控件与模板
+
+- 标准控件（Button、TextBox、ScrollViewer 等）是**逻辑控件**：状态、事件、无障碍、布局语义稳定。
+- 视觉树由设计语言包的**模板**提供；模板是普通 `Element`。
+- 模板部件通过名称查找：`PART_Content`、`PART_Thumb`、`PART_Track`、`PART_FocusVisual` 等。
+- 模板可声明变体（Filled/Tonal/Outlined/Text；Primary/Secondary 等），由控件属性选择。
+
+### 7.2 模板选择
+
+- 设计包提供每个标准控件的默认模板。
+- 用户可通过 `Control::templateOverride`（实例）或 `TemplateRegistry`（类型 + key）覆盖默认模板；优先级与契约见分册 09。
+- 用户模板仍使用设计语言 token，因此切换 DesignPack 时保持语义一致。
+
+设计包内部使用编译期模板提供者：
+
+```cpp
+template <class Control>
+struct TemplateProvider;                    // 设计包特化
+
+template <>
+struct TemplateProvider<Button> {
+    static Element build(const Button& button, const Theme& theme);
+};
+```
+
+- `TemplateProvider<T>` 在编译期绑定到当前 DesignPack，零虚调用。
+- 公开的用户模板类型是 `jewel::ControlTemplate`（运行时可构造、类型擦除），框架把两者统一到同一模板解析流程。
+
+### 7.3 视觉状态
+
+- 状态组：`CommonStates`、`CheckStates`、`FocusStates`、`SelectionStates`。
+- 设计包为每个状态提供视觉表现（颜色/状态层/描边/阴影/动画）。
+- 状态切换由 `VisualStateManager` 驱动；动画使用 `MotionToken`。
+- 用户模板可定义自己的状态视觉，但状态组/状态名必须符合控件契约（分册 09）。
+- 状态层与焦点环必须在浅色/深色/高对比度下均可见。
+
+### 7.4 自定义控件
+
+- 自定义控件默认不参与设计包模板；应使用 `theme()` 的 token 绘制。
+- 若需要可替换外观，可声明 `ControlTemplate<MyControl>` 并在设计包中特化。
+- 自定义控件不得硬编码颜色/圆角/字体；必须提供 token 回退。
+
+---
+
+## 8. 无硬编码规则与验证
+
+### 8.1 规则
+
+1. `src/ui`、`src/style` 中禁止出现十六进制颜色、硬编码字体、硬编码动效时长；圆角/间距优先 tokens，允许 4dp 网格与控件内部比例常量。
+2. 控件通过 `theme()` 获取 token；模板通过 `Theme` 参数获取。
+3. 例外必须标注 `// style-token-exempt: <reason>`，并在评审中说明。
+4. 新控件必须提供 token 映射测试与 Golden 图。
+
+### 8.2 CI 检查
+
+- `tools/check_style_tokens`：扫描源码中的颜色字面量、魔法数字、硬编码字体。
+- `tests/style/token_coverage`：每个 `ColorRole` 在 Light/Dark/HighContrast 均有值；每个 `TypeScale`/`ShapeScale`/`ElevationLevel`/`MotionToken` 均有定义。
+- 对比度测试：正文/大字号/图形满足 WCAG AA。
+- Golden：每个设计包 × Light/Dark × 100%/150%/200% DPI。
+- 模板快照：标准控件在 Normal/Hover/Pressed/Focused/Disabled 下的视觉树快照。
+
+---
+
+## 9. 运行时主题
+
+### 9.1 模式
+
+- `ThemeMode::Light/Dark/System`；`System` 跟随平台（分册 06）。
+- 高对比度：平台高对比度开启时强制使用 `highContrast` scheme，覆盖应用自定义颜色。
+- 对比度级别：`ContrastLevel::Standard/Medium/High`；设计包可提供对应变体。
+
+### 9.2 强调色与动态色
+
+- 平台提供系统强调色（Windows：DWM/UISettings）；`Theme::withAccent` 生成派生 scheme。
+- MD3 默认 baseline；应用可显式开启 dynamic color（从强调色生成 tonal palette）。
+- Fluent2 直接使用系统强调色作为 accent。
+- 动态色算法在内部实现（HCT/ tonal palette 可后续），不引入第三方。
+
+### 9.3 主题切换
+
+```text
+系统/应用切换主题
+  → 解析新 Theme 快照
+  → 版本号 +1
+  → 控件视觉失效
+  → 画刷/状态层动画过渡（颜色通道）
+  → 不重建控件结构
+```
+
+- 主题切换是 UI 线程操作；后台线程只更新 `Property`/`ThemeMode`。
+- 切换期间保持布局稳定；字体变化仅影响文本测量，必要时重新布局。
+
+### 9.4 减弱动效与密度
+
+- 系统减弱动效：`withMotionScale(0)`；保留必要的透明度过渡。
+- 密度：`Theme::density()` 返回缩放系数；控件使用 `density` 调整高度/间距。
+- MD3 密度范围 -3..0；Fluent2 提供 comfortable/compact 两档。
+
+---
+
+## 10. 自定义设计语言包
+
+### 10.1 实现
+
+```cpp
+namespace mydesign {
+
+struct Design {
+    static constexpr std::string_view name() { return "mydesign"; }
+    static const style::DesignTokens& tokens();
+
+    static Element buildTemplate(const Button& button, const Theme& theme);
+    static Element buildTemplate(const TextBox& textBox, const Theme& theme);
+    // ... 其他标准控件
+};
+
+} // namespace mydesign
+```
+
+要求：
+
+- 实现完整 token 表（Light/Dark/HighContrast）。
+- 覆盖全部标准控件模板，或从 MD3 模板派生并覆盖差异。
+- 提供图标风格与默认材质；不得依赖未公开内部头。
+- 通过 token 覆盖、Golden、对比度、DPI 测试。
+
+### 10.2 CMake 接入
+
+```cmake
+add_library(my_style STATIC src/design.cpp src/templates.cpp)
+target_link_libraries(my_style PUBLIC JewelUI::style_api)
+target_include_directories(my_style PUBLIC include)
+target_compile_features(my_style PUBLIC cxx_std_20)
+```
+
+```powershell
+cmake -S . -B build -DJEWEL_DESIGN=custom -DJEWEL_DESIGN_TARGET=my_style
+```
+
+生成头将包含 `<mydesign/design.hpp>` 并设置 `ActiveDesign = mydesign::Design`。
+
+### 10.3 版本与兼容
+
+- `JEWEL_DESIGN_API_VERSION` 与 JewelUI 主版本同步；token 只增不减。
+- 自定义包需声明支持的设计 API 版本；不兼容时编译期报错。
+- 多包构建下，包名必须唯一；运行时选择失败回退默认包并记录诊断。
+
+---
+
+## 11. 与其他子系统的关系
+
+| 子系统 | 关系 |
+| --- | --- |
+| 图形/画刷（02） | token 解析为 `Brush`；状态层/阴影是画刷与 SDF 效果的组合 |
+| 渲染/合成（03） | 阴影 = SDF 外扩 + 模糊；状态层 = 半透明画刷；系统 Mica/Acrylic = DWM 合成；内容内 Acrylic = 背景捕获 |
+| 文本（04） | `TypeStyle` 转为 `TextStyle`；字体族/字号/行高来自 token |
+| 动画（05） | `MotionSpec` 转为时间线与缓动；状态层动画走合成器通道 |
+| 平台（06） | 系统主题、强调色、高对比度、减弱动效、DPI 由平台层提供 |
+| 构建（07） | `JEWEL_DESIGN` 选择包；未选中的包被链接器裁剪；每包 Golden 测试 |
+
+---
+
+## 12. 示例
+
+### 12.1 查询 token
+
+```cpp
+void paintCard(PaintContext& ctx, const Theme& theme) {
+    const auto shape = theme.cornerRadius(style::ShapeScale::Medium);
+    const auto elevation = theme.elevation(style::ElevationLevel::Level2);
+
+    ctx.drawShape(
+        BoxShape{ .size = ctx.clipBounds().size, .corners = { shape, shape, shape, shape } },
+        elevation.surface);
+
+    const auto title = theme.typography(style::TypeScale::TitleMedium);
+    // TextLayout 使用 title.font / title.size / title.lineHeight ...
+}
+```
+
+### 12.2 主题覆盖
+
+```cpp
+auto theme = app.theme()
+    .withAccent(Color::fromHex(0x6750A4))
+    .withContrast(style::ContrastLevel::Medium)
+    .withMotionScale(1.0f);
+
+app.setTheme(theme);
+```
+
+### 12.3 自定义控件使用 token
+
+```cpp
+class Badge : public Control {
+protected:
+    Size measure(Size available) override {
+        const auto type = theme().typography(style::TypeScale::LabelSmall);
+        layout_ = TextLayout::create(text_, TextStyle{
+            .font = type.font,
+            .lineHeight = type.lineHeight,
+            .letterSpacing = type.letterSpacing,
+        }, available.width, dpiScale());
+
+        const float density = theme().density();
+        return { layout_.width() + 12.0f * density, layout_.height() + 4.0f * density };
+    }
+};
+```
+
+---
+
+## 13. 验证标准
+
+- [ ] 默认构建（`JEWEL_DESIGN=md3`）的全部标准控件使用 MD3 token 与模板。
+- [ ] `JEWEL_DESIGN=fluent2`（`fd2`）构建产物不包含未选中的风格包符号（链接器 GC 验证）。
+- [ ] 两种风格在 Light/Dark/HighContrast 下通过 Golden 与对比度测试。
+- [ ] 标准控件源码无硬编码颜色/圆角/字体/时长（lint 通过）。
+- [ ] 主题切换不重建控件结构，布局稳定，颜色过渡平滑。
+- [ ] 系统强调色、高对比度、减弱动效正确映射。
+- [ ] 自定义风格包仅依赖公开 `style` 头即可编译、通过 Golden。
+- [ ] 设计语言切换不改变控件逻辑、命中测试与线程行为。
+- [ ] 多包构建下运行时选择正确，缺失包回退有诊断。
+- [ ] 设计包对二进制体积的贡献可度量，未选中包为零。
+
+---
+
+## 14. 开放问题
+
+1. MD3 dynamic color 的配色算法是否首版内置，还是仅支持系统强调色派生？
+2. 是否随框架提供开源图标集（如 Material Symbols），还是仅定义 IconStyle token？
+3. 多包构建是否作为正式特性，还是仅用于设计评审/演示？
+4. 自定义设计包是否需要稳定的二进制 ABI，还是仅源码级兼容？
+5. Fluent 2 在 Win10 的纯色回退是否按控件模板差异化？
+6. 设计 token 是否需要支持组件级扩展（例如 `Button` 专属 token），还是坚持纯语义 token？

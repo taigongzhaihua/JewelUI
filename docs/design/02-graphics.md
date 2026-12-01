@@ -1,0 +1,866 @@
+# 02 · 图形系统：画刷、SDF、路径、SVG 与命中测试
+
+本分册定义 JewelUI 的图形抽象与算法。核心约束：**公开 API 的所有着色只能通过 `Brush`**；**所有几何绘制最终都由 SDF（有符号距离场）求值**；**任意几何图形可组合、可布尔运算、可精确命中**。
+
+---
+
+## 1. 坐标、单位与颜色
+
+### 1.1 坐标
+
+- 布局坐标单位为 **DIP**（device-independent pixel，96 DPI 基准），`float` 精度。
+- 渲染时统一乘以窗口缩放因子 `scale`（每显示器 DPI / 96）。
+- 形状的 SDF 在**局部坐标**求值；实例数据携带 2×3 仿射变换（含旋转/缩放/平移）。
+- 变换支持：平移、旋转、缩放、斜切、透视（透视仅用于合成层，不进入 SDF 局部空间）。
+- 非均匀缩放下的 SDF：使用 `fwidth` 自动获得屏幕空间梯度，保证抗锯齿宽度正确；描边宽度在局部空间定义。
+
+基础值类型（全部为 DIP/局部单位，POD）：
+
+```cpp
+struct Point   { float x, y; };
+struct Size    { float width, height; };
+struct Rect    { float x, y, width, height; };
+
+struct Thickness {
+    float left, top, right, bottom;
+    static Thickness all(float value);
+    static Thickness symmetric(float horizontal, float vertical);
+};
+
+struct CornerRadii {
+    float topLeft, topRight, bottomRight, bottomLeft;   // 四角独立
+};
+
+struct CornerSmoothing {
+    float topLeft, topRight, bottomRight, bottomLeft;   // 0 = 圆弧，1 = 连续曲率
+};
+
+struct EdgeInsets {
+    float left, top, right, bottom;                     // 四边独立内缩
+};
+```
+
+### 1.2 颜色
+
+```cpp
+struct Color {
+    float r, g, b, a;                      // 线性空间、非预乘
+
+    static Color fromSrgb(float r, float g, float b, float a = 1.0f);
+    static Color fromArgb(std::uint32_t argb);      // 0xAARRGGBB，sRGB
+    static Color fromHex(std::uint32_t rgb);        // 0xRRGGBB
+    Color withAlpha(float alpha) const;
+    Color toSrgb() const;
+};
+```
+
+- 内部合成使用**线性空间 + 预乘 Alpha**。
+- 8 位 sRGB 输入在加载时转换到线性；输出由 swapchain 的 sRGB 格式完成编码。
+- 渐变默认在线性空间插值；可选 `GradientInterpolation::Oklab`（后续版本）。
+- HDR：合成目标使用 `R16G16B16A16_SFLOAT`，最终按显示器能力输出 scRGB/sRGB。
+
+---
+
+## 2. 画刷 `Brush`
+
+### 2.1 统一值语义
+
+```cpp
+struct Transform2D {
+    // 列向量约定：p' = M * p
+    // | m11 m21 dx |
+    // | m12 m22 dy |
+    // |  0   0  1  |
+    float m11 = 1.0f, m12 = 0.0f;
+    float m21 = 0.0f, m22 = 1.0f;
+    float dx = 0.0f,  dy = 0.0f;
+
+    static Transform2D identity();
+    static Transform2D translation(Point delta);
+    static Transform2D scale(float sx, float sy);       // 负值即镜像
+    static Transform2D rotation(float radians);
+    static Transform2D skew(float kx, float ky);
+    static Transform2D reflection(bool flipX, bool flipY);
+    static Transform2D around(Point pivot, Transform2D transform);
+
+    Transform2D then(const Transform2D& next) const;    // 先 this，后 next
+    bool isInvertible() const noexcept;
+    float determinant() const noexcept;
+    std::optional<Transform2D> inverse() const;         // 奇异矩阵返回空
+
+    Point transformPoint(Point p) const;
+    Point transformVector(Point v) const;               // 忽略平移
+    Rect transformBounds(Rect r) const;                 // 变换后 AABB
+};
+
+struct TransformOrigin {
+    Point normalized{0.5f, 0.5f};                       // 相对控件/形状 0..1
+
+    static TransformOrigin topLeft();
+    static TransformOrigin center();
+    static TransformOrigin bottomRight();
+    static TransformOrigin custom(Point normalized);
+};
+
+enum class StrokeScaling {
+    ScaleWithShape,                                    // 默认：描边随几何缩放
+    NonScaling,                                        // SVG 的 non-scaling-stroke
+};
+```
+
+组合语义：
+
+- `A.then(B)` 表示先应用 `A`，再应用 `B`：`(A.then(B)).transformPoint(p) == B.transformPoint(A.transformPoint(p))`。
+- `around(pivot, M)` 等价于 `T(pivot).then(M).then(T(-pivot))`，用于绕中心旋转/缩放/镜像。
+- 镜像可用 `scale(-1, 1)` / `scale(1, -1)` 或 `reflection(flipX, flipY)`；负行列式会翻转绕数方向。
+- 非均匀缩放 + 旋转/斜切构成一般仿射变换；`inverse()` 用于命中测试与局部坐标反算。
+
+```cpp
+class Bitmap {
+public:
+    static Result<Bitmap> loadFromFile(std::string_view path);
+    static Result<Bitmap> decode(std::span<const std::byte> encoded);
+    Size pixelSize() const;
+    bool isPremultiplied() const;
+};
+
+class Brush {
+public:
+    Brush() noexcept;                       // 无画刷（透明）
+    static Brush none() noexcept;
+    bool isNone() const noexcept;
+    Brush withOpacity(float opacity) const;
+    Brush transformed(const Transform2D& transform) const;
+
+    // 内部分型：Solid / Linear / Radial / Sweep / Image / Blur / Acrylic / Custom
+};
+
+struct SolidBrush {
+    Color color;
+    operator Brush() const;
+};
+
+struct GradientStop {
+    float offset;                           // 0..1，单调不减
+    Color color;
+};
+
+enum class GradientSpread { Clamp, Repeat, Mirror };
+enum class GradientInterpolation { Linear, Oklab };
+
+struct LinearGradientBrush {
+    Point start{0.0f, 0.0f};                // 相对坐标（默认 0..1）
+    Point end{1.0f, 0.0f};
+    std::vector<GradientStop> stops;
+    GradientSpread spread = GradientSpread::Clamp;
+    GradientInterpolation interpolation = GradientInterpolation::Linear;
+    Transform2D transform;                  // 画刷变换（相对/绝对）
+    operator Brush() const;
+};
+
+struct RadialGradientBrush {
+    Point center{0.5f, 0.5f};
+    Size radius{0.5f, 0.5f};                // 椭圆半径
+    Point origin{0.5f, 0.5f};               // 焦点（两心径向渐变）
+    std::vector<GradientStop> stops;
+    GradientSpread spread = GradientSpread::Clamp;
+    GradientInterpolation interpolation = GradientInterpolation::Linear;
+    Transform2D transform;
+    operator Brush() const;
+};
+
+struct SweepGradientBrush {
+    Point center{0.5f, 0.5f};
+    float startAngle = 0.0f;                // 弧度
+    float endAngle = 6.2831853f;
+    std::vector<GradientStop> stops;
+    Transform2D transform;
+    operator Brush() const;
+};
+
+enum class Stretch { None, Fill, Uniform, UniformToFill };
+enum class TileMode { None, Tile, Mirror };
+enum class Interpolation { Nearest, Linear, Cubic };
+enum class EdgeMode { Clamp, Mirror, Wrap };
+
+struct NineSlice {
+    Thickness insets;                       // 四边不拉伸区域
+};
+
+struct ImageBrush {
+    Bitmap image;                           // 图像源（唯一来源）
+    Rect sourceRect{0, 0, 1, 1};            // 相对源图
+    Stretch stretch = Stretch::Fill;
+    TileMode tile = TileMode::None;
+    NineSlice nineSlice{};                  // 可选九宫格
+    Interpolation interpolation = Interpolation::Linear;
+    Transform2D transform;                  // UV/贴图变换（镜像、旋转、平移）
+    Brush tint = SolidBrush{Color::fromArgb(0xFFFFFFFF)};  // 乘色
+    operator Brush() const;
+};
+
+struct BlurBrush {                          // 背景模糊画刷
+    float radius = 16.0f;                   // DIP
+    EdgeMode edge = EdgeMode::Clamp;
+    operator Brush() const;
+};
+
+struct AcrylicBrush {                       // 半透明 + 背景模糊 + 单像素噪点
+    Color tint{0.12f, 0.12f, 0.12f, 0.72f};
+    float blurRadius = 30.0f;               // DIP
+    float noiseOpacity = 0.03f;             // 0..1
+    float noiseScale = 1.0f;                // 1.0 = 单设备像素噪点
+    float luminosity = 0.0f;                // -1..1，背景明度修正
+    float saturation = 1.0f;                // 背景饱和度修正
+    EdgeMode edge = EdgeMode::Clamp;
+    operator Brush() const;
+};
+```
+
+规则：
+
+- 所有绘制入口（`Widget::background`、`PaintContext::drawShape`、`TextBlock::foreground`、`Border`、`PaintContext::drawXxx`）只接受 `Brush`。
+- 窗口 DWM 边框同样通过 `Brush` 暴露（`Window::borderBrush`）；平台层因 DWM 只接受 `COLORREF` 才在内部解析为纯色，公开 API 不接受 `Color` 作为着色入口。
+- `Color` 仅作为画刷/主题 token 的颜色值存在，不直接出现在绘制入口；`Color` 自身的 alpha 语义由所在画刷定义。
+- `ImageBrush` 是图像绘制的唯一入口：同时封装 `Bitmap`、源矩形、Stretch/Tile/九宫格、tint 与采样方式；绘制 API 只接收 brush + 目标几何，不同时传 bitmap 与 brush。
+- 具体画刷结构体隐式转换为 `Brush`；`Brush` 为不可变值句柄，可安全跨线程复制。
+- `Brush` 相等性按内容比较，用于管线/材质缓存键。
+- 未来新增画刷（如噪波渐变、着色器画刷）不改变公开入口签名。
+
+### 2.2 画刷变换
+
+- 画刷变换类型为 2.1 中的 `Transform2D`；渐变/贴图画刷支持相对（0..1）与绝对（DIP）两种坐标模式，由 `transform` 的基准决定。
+- 画刷变换支持平移/缩放/旋转/斜切/镜像；`ImageBrush.transform` 对 UV/贴图坐标生效。
+- 画刷变换逆变换在着色器中完成；退化矩阵将被检测并回退为纯色。
+
+### 2.3 后端映射
+
+| 画刷 | 材质类型 | GPU 资源 | 备注 |
+| --- | --- | --- | --- |
+| `SolidBrush` | 常量色 | 无 | 直接进实例数据 |
+| `LinearGradientBrush` | 渐变 LUT | 渐变图集 1D | 任意 stops，插值在 LUT 生成时完成 |
+| `RadialGradientBrush` | 渐变 LUT + 径向参数 | 渐变图集 | 椭圆/焦点在着色器求解 |
+| `SweepGradientBrush` | 渐变 LUT + 角度 | 渐变图集 | `atan2` 映射 |
+| `ImageBrush` | 贴图 | Bindless 纹理 + 采样器 | 可变采样/平铺/九宫格 |
+| `BlurBrush` | 背景模糊 | 背景捕获纹理 + 模糊金字塔 | 需要合成器支持 |
+| `AcrylicBrush` | 背景模糊 + 混色 + 噪点 | 同上 + 噪点纹理 | 单像素噪点按设备像素采样 |
+| `CustomBrush` | 内部扩展 | 自定义参数 | 不对公开 API 开放 |
+
+渐变实现细节：
+
+- 每个渐变的 stops 在提交时烘焙到 **渐变 LUT**（默认 512 采样，RGBA16F），存入渐变图集；实例携带 `lutOffset` 与 `lutCount`。
+- 渐变变换在 LUT 采样前应用于局部坐标；`Spread` 通过 LUT 索引回绕/镜像实现，避免额外分支。
+- 单色渐变退化为 `SolidBrush`；`stops` 为空时透明。
+- 亚克力/模糊画刷依赖合成器层序：只能作用于"位于其下方"的内容（见分册 03）。
+
+### 2.4 画刷与透明度
+
+- `Brush::withOpacity` 在线性空间乘 alpha；预乘在着色器输出前完成。
+- 图层透明度与画刷 alpha 相乘；嵌套图层透明度不重复预乘。
+- 透明像素不写入深度（2D 无深度），但参与混合排序。
+
+---
+
+## 3. SDF 形状系统
+
+### 3.1 统一接口
+
+```cpp
+enum class FillRule { NonZero, EvenOdd };
+enum class BooleanOp { Union, Intersect, Subtract, Exclude };
+
+struct StrokeStyle;                          // 完整定义见 3.4
+struct DashStyle;                            // 完整定义见 3.4
+
+class Path {
+public:
+    class Builder {
+    public:
+        Builder& moveTo(Point);
+        Builder& lineTo(Point);
+        Builder& quadTo(Point control, Point end);
+        Builder& cubicTo(Point c1, Point c2, Point end);
+        Builder& arcTo(Size radius, float rotation, bool largeArc, bool sweep, Point end);
+        Builder& close();
+
+        // 便捷基元（内部转换为标准 verb）
+        Builder& addRect(Rect bounds);
+        Builder& addRoundedRect(Rect bounds, CornerRadii radii);
+        Builder& addEllipse(Rect bounds);
+        Path build() const;
+    };
+
+    static Builder builder();
+    Rect bounds() const;
+    bool contains(Point, FillRule) const;    // 绕数
+    float distance(Point) const;             // 边界距离（无符号 + 内外符号）
+    Path transformed(const Transform2D&) const;
+    Path stroked(const StrokeStyle&) const;  // 描边转填充
+    Path dashed(const DashStyle&) const;     // 按虚线切分为中心线子路径
+};
+
+class Shape {
+public:
+    Shape() noexcept;                        // 空形状
+    bool isEmpty() const noexcept;
+    Rect bounds() const noexcept;
+
+    bool contains(Point p) const;            // 精确内点判定
+    float distance(Point p) const;           // 有符号距离（局部坐标，内侧为负）
+    Path toPath() const;                     // 转换为路径（可能近似）
+
+    Shape transformed(const Transform2D&) const;
+
+    // 布尔组合（返回新 Shape）
+    Shape operator|(const Shape& other) const;   // 并
+    Shape operator&(const Shape& other) const;   // 交
+    Shape operator-(const Shape& other) const;   // 差
+    Shape operator^(const Shape& other) const;   // 异或
+};
+```
+
+具体形状：
+
+```cpp
+struct BoxShape {
+    Size size;
+    CornerRadii corners{};                   // 四个角独立半径
+    CornerSmoothing smoothing{};             // 四个角独立平滑度 0..1
+    EdgeInsets edgeInsets{};                 // 四边独立内缩，允许非对称四边形
+    operator Shape() const;
+};
+
+struct EllipseShape {
+    Rect bounds;                             // 支持椭圆（非等比半径）
+    operator Shape() const;
+};
+
+struct PolygonShape {
+    std::vector<Point> points;
+    FillRule fillRule = FillRule::NonZero;
+    operator Shape() const;
+};
+
+struct PathShape {
+    Path path;
+    FillRule fillRule = FillRule::NonZero;
+    operator Shape() const;
+};
+
+struct GroupShape {                          // 布尔表达式树
+    Shape a, b;
+    BooleanOp op;                            // Union / Intersect / Subtract / Exclude
+    operator Shape() const;
+};
+```
+
+### 3.2 `BoxShape`：四边四角不一致
+
+`BoxShape` 是矩形渲染的主力，原生支持：
+
+1. **四角独立圆角半径** `corners.topLeft/topRight/bottomRight/bottomLeft`。
+2. **四角独立平滑度**：0 = 圆弧，1 = 连续曲率（类 iOS squircle）。
+3. **四边独立内缩** `edgeInsets`：四条边线分别向内偏移，形成梯形/非对称四边形（仍为凸形）。
+4. **四边独立描边**（见 3.4）：每边可设置不同宽度与画刷。
+
+几何构造：
+
+- 由 `size` 与 `edgeInsets` 计算四条边线；相邻边线求交得到四个角顶点。
+- 每个角按半径 `r` 与平滑度 `s` 生成圆角/超椭圆角；直边段在切点之间。
+- 形状是**凸多边形 + 每角圆弧**的特例，SDF 有解析解。
+
+SDF：
+
+```text
+d_edge_i(p) = dot(p - q_i, n_i)          // 第 i 条边的半平面距离，n_i 为单位外法线
+d_poly(p)   = max_i d_edge_i(p)          // 凸多边形内部为负
+d_corner_j(p) = |p - c_j| - r_j          // 第 j 个角的圆弧
+sd(p) = 组合(d_poly, d_corner_j)         // 取角区域最近距离，保持符号由内部判定
+```
+
+- 四个角半径可为 0（直角）；半径超过相邻边长时按比例收缩，保证不自交。
+- `edgeInsets` 使边线不再正交；角平分线与圆弧相切点由边线夹角计算。
+- 平滑度 `s`：在圆弧与超椭圆之间插值，使用连续曲率近似；`s=1` 时采用类 squircle 多项式。
+- 作为控件背景/边框时，`size = {0, 0}` 表示由布局注入实际尺寸；显式设置则使用固定尺寸。
+
+### 3.3 其他解析 SDF
+
+| 形状 | SDF | 用途 |
+| --- | --- | --- |
+| 圆/椭圆 | 精确椭圆距离（近似解析） | 头像、指示器 |
+| 线段/折线 | 点到线段距离 | 图标、连接线 |
+| 多边形 | 半平面最大值（凸）/ 边距离 + 内外判定（凹） | 矢量图 |
+| 圆环/扇形 | 极坐标约束 | 进度环 |
+| 胶囊 | 线段 + 半径 | 标签、开关 |
+| 路径 | 缓存距离场纹理 | 任意矢量 |
+
+所有解析 SDF 同时提供 `contains` 与 `distance`，命中测试直接复用。
+
+### 3.4 描边与边框
+
+```cpp
+enum class LineCap { Butt, Round, Square };
+enum class LineJoin { Miter, Round, Bevel };
+
+struct DashStyle {
+    std::vector<float> pattern;              // DIP：on/off 交替；奇数项复制一份
+    float offset = 0.0f;                     // DIP：相位偏移，按总长取模
+    bool adjustToPerimeter = false;          // 闭合轮廓：缩放 pattern 使首尾对齐
+
+    bool isEmpty() const noexcept;           // pattern 为空或总长 <= 0
+    bool operator==(const DashStyle&) const = default;
+};
+
+struct StrokeStyle {
+    float width = 1.0f;
+    LineCap cap = LineCap::Butt;
+    LineJoin join = LineJoin::Miter;
+    float miterLimit = 4.0f;
+    DashStyle dash;                          // 空 pattern = 实线
+    StrokeScaling scaling = StrokeScaling::ScaleWithShape;
+    Brush brush = SolidBrush{Color::fromArgb(0xFF000000)};
+};
+
+struct EdgeStroke {                          // 四边独立
+    float width = 0.0f;
+    Brush brush;
+    LineCap cap = LineCap::Butt;
+    LineJoin join = LineJoin::Miter;
+    float miterLimit = 4.0f;
+    DashStyle dash;                          // 每边独立虚线
+    StrokeScaling scaling = StrokeScaling::ScaleWithShape;
+};
+
+struct BorderStyle {
+    EdgeStroke top, right, bottom, left;
+    CornerRadii radii{};                     // 未设置时继承形状圆角
+    float opacity = 1.0f;
+};
+```
+
+虚线语义：
+
+- `pattern` 按 `on, off, on, off...` 解释；起始为 on（实线段）。
+- 奇数量（如 `{6, 4, 2}`）在内部复制为 `{6, 4, 2, 6, 4, 2}`，与 SVG `stroke-dasharray` 一致。
+- 负值/零值钳制为 0；总长 <= 0 时退化为实线。
+- `offset` 对总长取模；正值沿路径方向推进。
+- 每个 dash 段应用 `cap`；原始路径拐角处应用 `join`。
+- 闭合轮廓 `adjustToPerimeter=true` 时，按周长缩放 pattern 到整数个周期，避免接缝。
+- 四边独立边框（`BorderStyle`）默认每条边从自己的起点独立排版；需要连续环绕时改用 `StrokeStyle` 对闭合轮廓描边。
+
+渲染：
+
+- 规则形状的描边在着色器中解析求值：`coverage = clamp(0.5 - (|sd| - w/2) / fwidth(sd), 0, 1)`。
+- 圆角连接/端点由 SDF 的角部距离自然处理；miter/bevel 通过解析角部区域或编译为填充路径。
+- 任意路径描边：优先将描边编译为偏移路径（填充）；圆角连接可直接用路径 SDF 双通道。
+- 四边独立边框：计算外轮廓 SDF 与内轮廓 SDF（每边独立内缩 = 独立宽度），边框区域 = `max(sdOuter, -sdInner)`；按最近边选择对应画刷，角部分按角平分线混合/斜接。
+- 虚线：`Path::dashed` 生成 on 段中心线子路径，再 `stroked()` 转填充路径；结果进入路径 SDF 缓存。
+- 简单边框可走着色器快速路径：按轮廓弧长 `s` 与 pattern 计算 dash mask；`offset` 动画无需重建几何。
+- 虚线命中测试只命中 on 段（使用展开后的填充路径，或沿弧长的 dash 区间）。
+- 最小可见宽度：设备空间宽度 < 1px 时提升到 1px 并按比例降低 alpha，避免细线消失。
+
+### 3.5 SDF 组合（CSG）
+
+- 解析组合：`min(d1, d2)`（并）、`max(d1, d2)`（交）、`max(d1, -d2)`（差）。
+- 注意：距离场布尔只对**边界距离**精确；内部距离在组合后可能偏大。用于填充 AA 时只依赖边界，足够；用于描边/模糊时改用路径布尔（3.6）。
+- 平滑并集（smooth union）可选：`smin(d1, d2, k)`，用于"果冻"效果；公开 API 暂不暴露，内部效果可用。
+
+### 3.6 路径布尔运算
+
+```cpp
+Path booleanOp(const Path& a, const Path& b, BooleanOp op,
+               FillRule ruleA = FillRule::NonZero,
+               FillRule ruleB = FillRule::NonZero);
+```
+
+算法（内部实现，不引入第三方）：
+
+1. **曲线扁平化**：按屏幕无关容差（包围盒对角线的 1e-4）自适应细分三次/二次曲线。
+2. **定点吸附**：坐标吸附到 1/4096 DIP 网格，消除浮点近共线误差。
+3. **扫描线求交**：Bentley–Ottmann 事件队列，处理交点、重叠边、顶点接触；输出平面图。
+4. **绕数分类**：对每条边采样两侧，计算相对 A/B 的绕数（按 FillRule），决定保留/翻转。
+5. **轮廓重建**：按半边结构串接输出轮廓；处理孔洞与多轮廓。
+6. **曲线回填**（增强）：未参与交点的原始曲线段保留原样；交点处按参数裁剪，减少扁平化痕迹。
+7. **结果缓存**：按（A 哈希、B 哈希、op、规则）缓存不可变 `Path`。
+
+鲁棒性策略：
+
+- 所有输入先做自交检测；自交路径按 FillRule 规范化后再运算。
+- 退化情况（零面积、重复点、完全重合）返回明确空/全量结果，不抛异常。
+- 随机模糊测试：对随机多边形/曲线组合与参考实现（栅格化 XOR）对比面积误差 < 0.1%。
+
+### 3.7 路径与几何
+
+`Path` 的公开接口见 3.1。补充约定：
+
+- 路径支持多条子路径、孔洞、开放/闭合。
+- `distance` 使用线段/曲线最近点求解 + BVH（大路径）加速。
+- `contains` 使用绕数（NonZero）或奇偶规则；命中测试与 SDF 缓存共用同一几何。
+- 路径不可变；`Builder` 是唯一构造方式；哈希按规范化后的 verb/坐标计算。
+
+### 3.8 图形变换
+
+`Shape`、`Path`、`Widget`、`Brush` 共用 `Transform2D`，但语义分层：
+
+| 层 | API | 影响布局 | 典型用途 |
+| --- | --- | --- | --- |
+| 渲染变换 | `Widget::transform` / `transformOrigin` | 否 | 悬停缩放、旋转、镜像、平移 |
+| 布局变换 | `Widget::layoutTransform` | 是（重新测量/排列） | 旋转后仍占位的容器 |
+| 几何变换 | `Shape::transformed` / `Path::transformed` | 不适用 | SVG、布尔运算、离线几何 |
+| 画刷变换 | `Brush::transformed` / `ImageBrush.transform` | 否 | 渐变/贴图 UV 的平移、旋转、镜像 |
+
+几何变换规则：
+
+- `Shape::transformed(M)` 返回新形状；平移/轴对齐缩放的解析基元保持解析 SDF，旋转/斜切/非均匀镜像可降级为路径 + SDF 纹理。
+- `Path::transformed(M)` 变换所有 verb；圆弧在非均匀缩放/斜切/镜像下转为三次曲线，保证结果仍是合法路径。
+- `transformBounds(Rect)` 返回变换后的 AABB（四个角变换后取包围盒）；旋转/斜切下是保守包围。
+- 命中测试用 `M.inverse()` 把点变换回局部空间；奇异矩阵直接视为未命中。
+- 变换只改变视觉/几何，不改变逻辑尺寸；需要影响布局时使用 `layoutTransform`。
+
+镜像：
+
+- `scale(-1, 1)` / `scale(1, -1)` / `reflection()` 产生负行列式，翻转绕数方向。
+- `NonZero` 填充在镜像后仍保持内部一致；解析 SDF 需按行列式符号翻转边法线/内外判定。
+- 路径 SDF 纹理在局部空间生成，镜像由实例矩阵完成，纹理本身不需重建。
+- 文本镜像按字形整体变换；布局、光标与选择仍按逻辑文本顺序。
+- 图像镜像通过 `ImageBrush.transform` 或控件变换实现；UV 采样随之翻转。
+
+描边缩放：
+
+```cpp
+enum class StrokeScaling { ScaleWithShape, NonScaling };
+```
+
+- `ScaleWithShape`（默认）：描边宽度、虚线长度随几何一起缩放；非均匀缩放时宽度各向异性。
+- `NonScaling`：描边宽度与虚线长度按屏幕 DIP 计算，对应 SVG `vector-effect="non-scaling-stroke"`。
+- 镜像不改变描边宽度；旋转不影响 `NonScaling` 的屏幕宽度。
+
+嵌套与合成：
+
+- 世界变换：`world = parent.world.then(local)`；实例数据只上传最终世界矩阵。
+- 渲染变换动画只更新合成器通道，不触发重排/重绘。
+- 裁剪形状随内容使用同一变换；旋转裁剪不能再用 scissor，改用 SDF clip。
+- 图层/模糊/阴影默认在屏幕空间应用（不随形状缩放）；需要随几何缩放时使用局部效果模式。
+
+SVG 映射：
+
+- `transform="translate/scale/rotate/skewX/skewY/matrix"` 组合为 `Transform2D`。
+- `transform-origin` / `transform-box` 映射为 `TransformOrigin`。
+- 负 scale 表达镜像；`vector-effect="non-scaling-stroke"` 映射为 `StrokeScaling::NonScaling`。
+
+性能：
+
+- 变换不重建路径/文本/图像；只更新实例矩阵。
+- 几何变换在编译期烘焙时，缓存键包含矩阵哈希；纯渲染变换不进入 SDF 缓存键。
+- 旋转/镜像后的脏区按变换后 AABB 计算，允许保守放大。
+- 透视/3D 变换仅用于合成层（可选），不进入 2D SDF 求值。
+
+### 3.9 SDF 生成位置：CPU 烘焙 vs GPU 求值
+
+先区分两件事：
+
+- **SDF 求值**：片元着色器每帧计算距离与覆盖；`Box`/`Ellipse`/`Capsule` 等解析基元完全在 GPU 完成。
+- **SDF 纹理生成**：把任意路径离散成可采样的距离纹理；默认在 CPU 完成并缓存，而不是每帧在 GPU 重算。
+
+| 对象 | 默认位置 | 说明 |
+| --- | --- | --- |
+| 解析基元（Box/Ellipse/Capsule/Polygon） | GPU 片元 | 无纹理生成，直接解析求距离 |
+| 任意路径 SDF | CPU 工作线程 | 烘焙到 R8 图集，LRU + LOD，上传一次复用 |
+| 原生字号字形 | CPU FreeType | A8 灰度覆盖场，按字号/DPI 缓存 |
+| 缩放/旋转字形 SDF | CPU 工作线程 | 仅在需要 SDF 字形时生成 |
+| GPU 路径 SDF | 可选 GPU compute | 大尺寸、动态路径、冷启动批量路径的加速路径 |
+
+**默认 CPU 烘焙的原因：**
+
+1. **复用远大于生成**：UI 路径大多是静态图标/边框/形状；生成一次后可跨帧、跨窗口、跨 DPI 桶复用。GPU 每帧生成会把一次性成本变成持续成本。
+2. **质量与确定性**：CPU 可以直接对贝塞尔曲线做稳定的最近点求解，处理绕数/孔洞/布尔/虚线结果；GPU 常用的 jump flooding 等近似方法在细笔画、锐角、窄缝处容易失真，或需要更高分辨率与多通道。
+3. **图集与缓存管理**：SDF 进入图集需要 padding、LOD 桶、LRU 和稳定的缓存键；CPU 侧可直接完成打包与元数据管理。GPU 生成则需要 GPU 侧分配/槽位管理，回读元数据还会引入同步。
+4. **基线兼容性**：Vulkan 1.2 最低要求下 compute 队列/异步 compute 不保证存在；CPU 路径在所有设备一致，不增加驱动分支。
+5. **帧时间可预测**：生成放在工作池，按每帧预算摊销，避免 compute→graphics 依赖、管线屏障和首帧尖峰。
+6. **小对象开销**：单个小路径的 compute dispatch 开销通常高于 CPU 生成；大量小路径逐个 dispatch 更差。
+
+**GPU 更适合的情况：**
+
+- 单个 SDF 分辨率很大（如 > 1024²）或需要高 LOD；
+- 路径每帧变化（形变、动态图表、实时布尔结果），缓存命中率低；
+- 一帧内首次出现大量路径（文档加载、冷启动），CPU 预算不足；
+- 设备 compute 能力充足，且能按批次提交、把图集常驻显存。
+
+因此设计采用 **CPU 默认 + GPU 可选加速**，而不是二选一：CPU 生成与 GPU compute 输出相同的 R8 编码、图集页与缓存键，渲染端无差异；GPU 路径不可用时自动回退 CPU。CPU 生成不得在渲染线程执行，统一走工作池 + 每帧预算；GPU 生成走 compute 队列并直接写图集，避免回读。GPU 能力分层见分册 03 §1.2。
+
+### 3.10 裁剪：任意 `Shape`
+
+裁剪直接复用 `Shape`，不引入第二套几何系统；因此矩形、圆角矩形、圆、椭圆、多边形、任意 `Path` 以及布尔运算后的 `GroupShape` 都可以作为裁剪区域。
+
+```cpp
+enum class ClipRule {
+    Intersect,      // 保留形状内部（默认）
+    Exclude         // 挖掉形状内部
+};
+
+struct Clip {
+    Shape shape;                        // Box/Ellipse/Polygon/Path/GroupShape
+    ClipRule rule = ClipRule::Intersect;
+    bool antiAlias = true;              // 边缘按 coverage 混合
+    Rect bounds() const;
+    Clip transformed(const Transform2D&) const;
+};
+```
+
+语义：
+
+- 多个 `Clip` 按**交集**组合；`Exclude` 的形状从当前区域中挖掉，可用于镂空、环形、图标遮罩。
+- 裁剪形状定义在控件局部坐标，随控件的世界变换一起变换；纯渲染变换动画不重建裁剪几何。
+- 裁剪只影响绘制与命中，不参与布局测量；`clipToBounds` 等价于再与本地 bounds 求交。
+- 裁剪边缘默认逐像素抗锯齿；`antiAlias=false` 仅用于需要硬边的特殊效果。
+- 空 `Shape` 视为无裁剪；无效/退化形状不扩大裁剪区域，并记录诊断。
+
+后端选择：
+
+| 裁剪形状 | 实现 |
+| --- | --- |
+| 轴对齐矩形 | scissor |
+| 圆角矩形/椭圆/圆/胶囊/多边形 | 片元着色器解析 SDF |
+| 任意路径/布尔结果 | 先规范化为填充路径，再走路径 SDF 纹理；缓存键包含形状哈希与 fill rule |
+| 嵌套层数多/形状极其复杂 | R8 遮罩纹理或 stencil；保留 8-bit coverage |
+| 带模糊/透明组的裁剪 | 离屏图层 + 裁剪后合成 |
+
+- 着色器默认支持最多 8 个活动裁剪记录；超出或单个布尔树过大时，在 GPU 上烘焙为遮罩纹理，行为不变、只增加一次 pass。
+- `GroupShape` 的小型解析组合可直接在着色器中做 CSG；操作数多、包含路径或布尔结果时，先烘焙为路径/遮罩，避免逐像素遍历复杂表达式树。
+- 裁剪 coverage 与内容 coverage 相乘一次；使用 mask 时不能再次做二值 stencil 边缘，避免重复抗锯齿。
+- 裁剪形状参与命中测试，使用同一规范化形状与缓存。
+
+---
+
+## 4. SVG 渲染器（自研）
+
+### 4.1 目标
+
+- 直接解析 SVG 为 JewelUI 的 `Shape` + `Brush` 场景，**不栅格化**为位图。
+- 支持图标、插画、主题换色、任意缩放清晰。
+- 安全：禁用脚本、外部实体、外部引用。
+
+### 4.2 支持范围（v1）
+
+| 类别 | 支持 |
+| --- | --- |
+| 结构 | `<svg>` `<g>` `<defs>` `<use>` `<symbol>` `<clipPath>` `<mask>` `<pattern>`（基础） |
+| 形状 | `<path>` `<rect>` `<circle>` `<ellipse>` `<line>` `<polyline>` `<polygon>` |
+| 填充 | 纯色、`<linearGradient>`、`<radialGradient>`、`fill-rule`、`opacity`、`fill-opacity` |
+| 描边 | `stroke`、`stroke-width`、`stroke-linecap`、`stroke-linejoin`、`stroke-miterlimit`、`stroke-dasharray`、`stroke-opacity` |
+| 变换 | `matrix` `translate` `scale` `rotate` `skewX` `skewY`，`transform-origin`/`transform-box`，嵌套组合；`vector-effect="non-scaling-stroke"` |
+| 视口 | `viewBox`、`preserveAspectRatio`、百分比单位（相对视口） |
+| 样式 | 呈现属性、内联 `style`；类/ID 选择器（v1.1 增强） |
+| 渐变 | `gradientUnits`、`gradientTransform`、`spreadMethod`、`xlink:href` 继承 |
+| 文本 | v2 支持 `<text>`（HarfBuzz 整形）；v1 忽略并告警 |
+
+不支持：`<script>`、外部 DTD/实体、外部图片引用、SVG 滤镜链（`feGaussianBlur` 可映射为 `BlurBrush`，其余忽略并告警）。
+
+### 4.3 编译管线
+
+```text
+SVG 文本/文件
+  │ XML 词法/语法（内部实现，无第三方）
+  ▼
+SVG DOM（轻量）
+  │ 样式解析 / 单位归一化 / viewBox 变换
+  ▼
+场景图（Shape + Brush + Clip + Opacity）
+  │ 路径规范化、渐变烘焙、主题色解析
+  ▼
+SvgDocument（不可变、可缓存）
+  ├─ VectorImage 控件
+  └─ ImageBrush（以 SVG 作为贴图源，按需缓存 SDF/纹理）
+```
+
+- 解析在 IO lane 执行；编译结果不可变，可跨线程共享。
+- 缓存键：内容哈希 + 主题调色板哈希 + 目标尺寸桶（仅影响 SDF 缓存，不影响文档）。
+- `currentColor` 映射到 `SvgPalette`；主题切换只重新解析颜色，不重解析几何。
+- `<clipPath>` 编译为 `Clip`：子形状并集作为裁剪区域，每个子形状的 `clip-rule` 映射为填充规则；`clipPathUnits` 映射为局部/对象包围盒坐标；嵌套 `clipPath` 求交。
+- `<mask>` 编译为 R8 遮罩层，不作为 `Clip` 的替代；两者可组合。
+- `VectorImage` 支持 `tint`（乘色）与 `stretch`。
+
+### 4.4 安全与限制
+
+- 禁用 DTD 与实体展开；限制嵌套深度（64）与元素数（100k）。
+- 禁止外部 URL（`http`、`file`）；`data:` 图像可选开启。
+- 所有数值做 NaN/Inf 检查；非法路径命令跳过并告警。
+- 解析失败返回 `Result<SvgDocument>`，不抛异常到 UI。
+
+---
+
+## 5. 命中测试
+
+### 5.1 精确几何命中
+
+任意 `Shape` 的几何命中由 `Shape::contains`/`Shape::distance` 提供；`Widget::hitTest` 在这些原语上叠加变换、裁剪、描边、文本/图片和视觉树顺序。
+
+```cpp
+class Widget;                                // 前向声明（完整定义见分册 05）
+
+enum class HitPart { None, Fill, Stroke, Border, Text, Image };
+
+struct HitTestOptions {
+    float tolerance = 0.0f;                 // DIP，触摸可放大
+    bool includeFill = true;
+    bool includeStroke = true;
+    bool includeBorder = true;
+    bool includeTransparent = false;        // 完全透明是否可命中
+    float imageAlphaThreshold = 0.0f;       // 图片 alpha 阈值
+    bool clipToBounds = true;
+    bool respectClip = true;                // 任意 Shape 裁剪（Intersect/Exclude）
+};
+
+struct HitTestResult {
+    Widget* target = nullptr;               // 最上层命中控件
+    Point localPoint;                       // 目标局部坐标
+    float distance = 0.0f;                  // 到边界的距离（负=内部）
+    HitPart part = HitPart::None;
+};
+```
+
+判定顺序（控件内）：
+
+1. 变换求逆；不可逆 → 未命中。
+2. 包围盒快速排除（含 tolerance 与描边扩展）。
+3. 任意 `Clip`：对每个裁剪形状做 `contains`（`Exclude` 取反），不通过 → 未命中；复杂形状复用规范化路径/BVH。
+4. 填充：控件命中几何（`hitTestShape`/`hitTestCore`）的任意 `Shape::contains(p)`；`GroupShape` 直接求布尔表达式，路径走绕数判定。
+5. 描边/边框：`|sd(p)| <= width/2 + tolerance`；虚线只命中 on 段；`StrokeScaling` 决定宽度是否随几何缩放。
+6. 若为文本：按字形簇/行框判定（见分册 04），不逐像素。
+7. 若为图片：默认矩形；可选 alpha 阈值。
+8. 返回最上层命中的 `target`、局部坐标、距离和 `HitPart`。
+
+### 5.2 视觉树遍历
+
+- 从根开始，按**绘制逆序**（最上层优先）遍历子控件。
+- 尊重 `IsHitTestVisible`、`ClipToBounds`、任意 `Clip` 与图层遮罩。
+- 子控件超出父裁剪区域：按父 `Clip` 的 `Shape::contains` 判定；视觉溢出但未被裁剪时可命中。
+- 每个控件通过 `hitTestShape` 或重写的 `hitTestCore` 提供自身几何；内置控件使用背景/边框/文本/图片几何，自定义控件可声明任意 `Shape`。
+- 同一位置有多个候选时，按绘制逆序（含 `zIndex`）取最上层；完全透明控件默认跳过，除非 `includeTransparent=true`。
+- `tolerance` 是屏幕空间容差，命中前按目标逆变换的尺度换算到局部空间；裁剪边界不因 `tolerance` 扩大。
+- 命中测试使用**几何/SDF 求值**，不采样 SDF 图集，因此结果不受 LOD、纹理分辨率或图集过滤影响。
+- 变换动画期间使用当前采样变换（UI/渲染共享时钟，见分册 05）。
+- 命中后事件按捕获→目标→冒泡路由（见分册 05）。
+
+### 5.3 加速结构
+
+- 普通容器子节点少（< 32），线性逆序即可。
+- `Canvas`/大列表构建 **BVH**（按包围盒），命中 O(log n)；结构变更时增量更新。
+- 任意 `Path`/布尔结果构建曲线段 BVH；命中时先 AABB，再求最近段/绕数。
+- `GroupShape` 缓存规范化布尔结果与 BVH；`Clip` 复用同一形状缓存。
+- 虚拟化列表只对已实例化区间做命中。
+- 大量重叠路径的精确命中可并行化（工作线程），但默认串行以避免调度开销；不可变 `Shape` 可安全跨线程查询。
+
+### 5.4 布尔与组合形状的命中
+
+- `GroupShape` 直接使用组合后的 `contains`/`distance`（布尔表达式树求值）；`contains` 用于填充命中，`distance` 仅保证边界距离可用于描边，内部距离不保证精确。
+- 描边/虚线/边框命中使用烘焙后的填充路径（`Path::stroked`/`Path::dashed`）及其 BVH，与渲染共用缓存。
+- 路径布尔结果缓存后，命中复用结果路径的 BVH。
+- 描边命中使用 `StrokeStyle` 的宽度、cap/join 规则；虚线按 dash 区间判定，只命中 on 段。
+- 任意 `Clip` 的 `contains` 与命中测试共享规范化形状；`Exclude` 反相后参与交集判定。
+
+---
+
+## 6. 图像与纹理源
+
+`Bitmap`（见 2.1）是解码后的位图句柄；`SvgImage` 是编译后的 SVG 源：
+
+```cpp
+struct SvgImage {
+    SvgDocument document;
+    Brush tint = SolidBrush{Color::fromArgb(0xFFFFFFFF)};
+    Stretch stretch = Stretch::Uniform;
+};
+```
+
+- 解码在 IO lane；上传在渲染线程；小图进入纹理图集，大图独立纹理。
+- 支持 PNG/JPEG/BMP/GIF（首帧）/WebP（可选）；Windows 首版可走 WIC。
+- 颜色空间：sRGB 纹理；HDR 图像后续支持。
+- 图集条目带 2px 边距，避免采样溢出；mip 链按需生成。
+
+---
+
+## 7. 公开 API 示例
+
+```cpp
+using namespace jewel;
+
+// 1) 四边四角不一致的卡片
+auto card = Border()
+    .background(AcrylicBrush{
+        .tint = Color::fromArgb(0xCC1E1E1E),
+        .blurRadius = 30.0f,
+        .noiseOpacity = 0.03f,
+    })
+    .shape(BoxShape{
+        .size = {320.0f, 180.0f},
+        .corners = {.topLeft = 8.0f, .topRight = 32.0f,
+                    .bottomRight = 8.0f, .bottomLeft = 0.0f},
+        .edgeInsets = {.left = 0.0f, .top = 0.0f,
+                       .right = 6.0f, .bottom = 0.0f},
+    })
+    .border(BorderStyle{
+        .top    = {.width = 1.0f, .brush = SolidBrush{Color::fromArgb(0x33FFFFFF)}},
+        .right  = {.width = 2.0f, .brush = LinearGradientBrush{ /* ... */ }},
+        .bottom = {.width = 1.0f, .brush = SolidBrush{Color::fromArgb(0x22000000)}},
+        .left   = {.width = 1.0f, .brush = SolidBrush{Color::fromArgb(0x22FFFFFF)}},
+    });
+
+// 2) 虚线描边（在自定义控件的 paint(PaintContext& ctx) 中）
+StrokeStyle dashed{
+    .width = 2.0f,
+    .cap = LineCap::Round,
+    .dash = DashStyle{
+        .pattern = { 8.0f, 4.0f },
+        .offset = 0.0f,
+        .adjustToPerimeter = true,
+    },
+    .brush = SolidBrush{Color::fromArgb(0xFF6750A4)},
+};
+
+ctx.drawShape(
+    PathShape{ Path::builder().addRoundedRect({0, 0, 240, 120}, {16, 16, 16, 16}).build() },
+    Brush::none(),
+    dashed);
+
+// 3) 路径布尔 + 渐变填充
+Path circle = Path::builder()
+    .addEllipse({0, 0, 200, 200})
+    .build();
+Path square = Path::builder()
+    .addRect({100, 0, 200, 200})
+    .build();
+
+Shape unionShape = PathShape{booleanOp(circle, square, BooleanOp::Union)};
+Shape cutout    = PathShape{booleanOp(circle, square, BooleanOp::Subtract)};
+
+// 4) SVG 图标（主题换色）
+auto icon = SvgImage{
+    .document = SvgDocument::load("assets/settings.svg").value(),
+    .tint = SolidBrush{Color::fromArgb(0xFFFFFFFF)},
+};
+
+// 5) 精确命中
+HitTestResult hit = window.hitTest({120.0f, 80.0f}, HitTestOptions{.tolerance = 4.0f});
+if (hit.target) {
+    // ...
+}
+```
+
+---
+
+## 8. 验证标准
+
+- [ ] 所有公开绘制入口只接受 `Brush`（编译期检查，无 `Color` 重载）。
+- [ ] 圆角/边框/描边在 4K、125%/150%/200% 缩放下无锯齿、无接缝。
+- [ ] `BoxShape` 四角半径、四边内缩、四边独立描边的组合快照通过 Golden 对比。
+- [ ] 1,000 组随机布尔运算无自交、无丢失轮廓；面积误差 < 0.1%。
+- [ ] 布尔结果、路径、组合形状的命中与栅格化参考一致（误差 1 像素内）。
+- [ ] 虚线 pattern/offset/cap/join 在开放路径、闭合路径、四边独立边框与 SVG `stroke-dasharray` 下表现一致。
+- [ ] 平移/拉伸/旋转/斜切/镜像后，填充、描边、命中测试与包围盒一致。
+- [ ] 镜像不改变填充规则/内部判定；非均匀缩放下 `ScaleWithShape` 与 `NonScaling` 描边表现正确。
+- [ ] 嵌套变换与裁剪组合正确；渲染变换动画不触发重排/重绘。
+- [ ] 矩形/圆角矩形/圆/椭圆/多边形/路径/布尔结果均可裁剪；边缘 AA、Exclude 挖洞与命中一致。
+- [ ] SVG 图标在 16px–1024px 缩放清晰；主题切换只更新颜色。
+- [ ] 亚克力/模糊画刷在图层移动时背景实时更新，静止时命中缓存。
+- [ ] 路径 SDF 缓存在 10k 路径压力下显存不超预算，LRU 生效。

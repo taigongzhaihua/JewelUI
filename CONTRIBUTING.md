@@ -1,0 +1,101 @@
+# 贡献指南
+
+## 提交信息规范
+
+JewelUI 采用简化版的 [Conventional Commits](https://www.conventionalcommits.org/) 格式，便于生成变更日志、筛选历史与自动化发布。
+
+### 基本格式
+
+```text
+<type>(<scope>): <summary>
+
+[optional body]
+
+[optional footer(s)]
+```
+
+示例：
+
+```text
+docs(ui): 补充窗口缩放与异步布局
+docs(renderer): 明确 SDF 生成位置与缓存策略
+feat(ui): 添加 Button 控件
+fix(renderer): 修复 swapchain 重建时的资源泄漏
+refactor(graphics)!: 统一 Brush 公开入口
+
+BREAKING CHANGE: `drawImage` 不再接受独立的 `Bitmap` 参数。
+```
+
+### type
+
+| type | 用途 |
+| --- | --- |
+| `feat` | 新功能 |
+| `fix` | 缺陷修复 |
+| `docs` | 设计文档、注释、示例说明 |
+| `refactor` | 不改变外部行为的重构 |
+| `perf` | 性能优化 |
+| `test` | 测试或测试基础设施 |
+| `build` | CMake、依赖、编译选项、打包 |
+| `ci` | CI/CD 配置 |
+| `style` | 仅格式调整，不改变逻辑 |
+| `chore` | 仓库维护、工具链杂项 |
+| `revert` | 回滚既有提交 |
+
+### scope
+
+scope 使用小写 ASCII，按主要影响范围选择：
+
+| scope | 范围 |
+| --- | --- |
+| `foundation` | 对象模型、属性、绑定、调度器、线程模型 |
+| `graphics` | 画刷、SDF、路径、SVG、命中测试、裁剪 |
+| `renderer` | Vulkan、合批、合成、资源管理 |
+| `text` | FreeType、HarfBuzz、文本布局 |
+| `ui` | Element/Widget、布局、控件、动画 |
+| `window` | 窗口模式、DWM、视口与窗口生命周期 |
+| `platform` | 平台抽象与 Win32 实现 |
+| `build` | 构建、依赖封装、测试与发布 |
+| `style` | 设计语言、主题、token |
+| `customization` | 控件模板、行为、自定义控件 |
+| `api` | 跨模块的公开 API 调整 |
+| `repo` | 仓库配置、贡献流程、工具链 |
+
+不限定 scope 时必须能清晰表达影响范围；跨多个模块的改动优先使用 `api`，或在 body 中列明范围。
+
+### 标题与正文
+
+- 标题使用祈使语气，中文或英文均可，不加句号，建议不超过 72 个字符。
+- 一个提交只做一件逻辑上的事；不要把格式化、重构和功能混在一起。
+- body 说明“为什么”和影响，不只复述 diff；建议每行不超过 72 个字符。
+- 破坏性变更必须同时使用 `!` 和 `BREAKING CHANGE:` footer。
+- 关联 issue 使用 footer，例如 `Refs: #12`、`Closes: #34`。
+- AI 辅助完成的提交保留 `Co-authored-by:` trailer。
+- 不提交构建产物、编辑器状态、缓存、日志或任何密钥；这些内容应写入 `.gitignore`。
+
+### 分支命名
+
+- `main`：稳定设计/发布分支。
+- `feat/<topic>`：新功能。
+- `fix/<topic>`：缺陷修复。
+- `docs/<topic>`：文档或设计更新。
+- `refactor/<topic>`：重构。
+
+### 提交前检查
+
+```powershell
+git status --short
+git diff --check
+```
+
+确认暂存区只包含本次提交相关的文件；文档提交至少检查 Markdown 代码围栏和表格是否完整。
+
+### 可选：提交模板
+
+启用仓库内的提交模板：
+
+```powershell
+git config commit.template .gitmessage
+```
+
+模板只提供格式提示，最终提交信息仍应遵循本规范。

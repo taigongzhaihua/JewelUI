@@ -1,0 +1,512 @@
+# 03 · 渲染器：Vulkan、多线程录制与合成
+
+本分册定义 JewelUI 的 GPU 渲染后端。目标是在 Windows 上以 Vulkan 获得稳定、可预测的帧时间，并为其他图形后端保留抽象边界。
+
+---
+
+## 1. 目标与能力分层
+
+### 1.1 目标
+
+- Vulkan 1.3 为首选，Vulkan 1.2 为最低要求。
+- UI 线程与渲染线程严格分离；渲染线程内部并行录制。
+- 实例化合批 + 绑定无关纹理，静态界面 draw call 控制在两位数。
+- 所有 SDF/文本/图像绘制进入统一管线；模糊/亚克力为合成器一等能力。
+- 设备丢失、驱动差异、窗口重建均可恢复。
+
+### 1.2 特性分层
+
+| 层级 | 能力 | 缺失时的降级 |
+| --- | --- | --- |
+| Baseline | Vulkan 1.2、render pass、二值信号量、普通描述符集 | — |
+| Enhanced | Vulkan 1.3、动态渲染、`synchronization2`、时间线信号量 | 回落 render pass / fence |
+| Bindless | `VK_EXT_descriptor_indexing`、`VK_KHR_buffer_device_address` | 有界描述符集 + 纹理槽 LRU |
+| FastPath | `VK_EXT_descriptor_buffer`、`VK_KHR_dynamic_rendering_local_read`、`VK_KHR_present_wait` | 传统更新/拷贝/呈现 |
+| Optional | `VK_EXT_memory_budget`、`VK_EXT_pipeline_creation_cache_control`、`VK_EXT_rasterization_order_attachment_access` | 估算预算/同步编译/拷贝回读 |
+| GPU SDF | 可用 compute 队列 + storage image write；按尺寸/动态性启用 | CPU 工作线程烘焙 + 上传 |
+
+设备选择：
+
+- 优先独显；允许用户/应用覆盖（`ApplicationOptions::preferredDevice`）。
+- 评分：必需特性满足 > 显存 > 是否独显 > 队列族完备性。
+- 记录设备名、驱动版本、API 版本到日志与崩溃报告。
+
+### 1.3 后端抽象
+
+- 内部接口 `IRenderDevice`、`ISwapchain`、`IFrameEncoder` 位于 `src/render/api`，不出现任何 Vulkan 类型。
+- Vulkan 实现为 `VulkanDevice`；UI/合成层只依赖抽象接口与不可变 `SceneSnapshot`。
+- 未来 D3D12/Metal 后端实现同一接口；公开 API 只暴露 `RenderBackend` 选项，不暴露后端类型。
+- 抽象接口不是稳定 ABI；第三方后端需随 JewelUI 版本编译。
+
+---
+
+## 2. 初始化与设备
+
+```text
+VulkanLoader（内部动态加载 vulkan-1.dll）
+  └─ VkInstance（验证层仅 Debug；调试回调）
+       └─ VkSurfaceKHR（每窗口，渲染线程通过平台接口创建）
+            └─ VkPhysicalDevice（能力探测 + 评分）
+                 └─ VkDevice（图形/计算/传输队列）
+                      ├─ VmaAllocator（内部分配器）
+                      ├─ PipelineCache（磁盘持久化）
+                      ├─ DescriptorHeap（bindless）
+                      └─ Swapchain（每窗口）
+```
+
+要点：
+
+- 公开头文件不出现 `Vk*`；Vulkan 头文件仅存在于 `src/render/vulkan`。
+- 实例/设备创建在渲染线程；窗口 surface 由渲染线程使用平台提供的 HWND 创建（HWND 仅作为值参数，不在渲染线程做窗口状态变更）。
+- 验证层 + `VK_EXT_debug_utils` 仅在 Debug；Release 可选用轻量错误检查。
+- 设备特性通过 `VkPhysicalDeviceFeatures2` 链查询，不做"全部开启"。
+
+### 2.1 队列
+
+| 队列 | 用途 | 要求 |
+| --- | --- | --- |
+| Graphics | 主渲染、UI 合成 | 必须 |
+| Compute | 模糊金字塔、可选 GPU SDF 生成（见 02 §3.9） | 可选，缺失则用图形队列 |
+| Transfer | 上传（若独立） | 可选，缺失则用图形队列 |
+
+- 每帧等待上一帧时间线值；队列提交串行化由渲染线程保证。
+- 上传优先使用独立传输队列 + 时间线信号量；否则在图形队列开头批量拷贝。
+
+### 2.2 交换链
+
+- 每窗口一个 `Swapchain`；`VK_PRESENT_MODE_FIFO` 默认，`MAILBOX` 可选（低延迟）。
+- 格式优先 `B8G8R8A8_SRGB` / `R8G8B8A8_SRGB`；HDR 显示器可选 `R16G16B16A16_SFLOAT` + scRGB。
+- 最小图像数 = `minImageCount + 1`，上限 3；`oldSwapchain` 复用重建。
+- 尺寸为 0（最小化）时暂停渲染；恢复时重建。
+- 窗口 resize/DPI 变化时，UI 线程立即发布新 `ViewportState`；渲染线程异步重建/更新 swapchain，**不等待布局**。
+- 连续 resize 合并为最新视口；旧 swapchain 用 `oldSwapchain` 复用，必要时延迟到下一帧重建。
+- `VK_ERROR_OUT_OF_DATE_KHR` / `VK_SUBOPTIMAL_KHR` 由渲染线程自行重建；UI 线程只更新逻辑尺寸。
+- 颜色空间：SDR 用 sRGB；HDR 查询 `VK_EXT_swapchain_colorspace`。
+
+---
+
+## 3. 帧生命周期
+
+```text
+UI 线程                                 渲染线程
+  │ build snapshot（不可变）               │
+  ├────────────── 三缓冲交换 ────────────►│
+  │                                        │ 1. 等待 frame N-2 完成
+  │                                        │ 2. 获取 swapchain 图像
+  │                                        │ 3. 上传实例/uniform/纹理
+  │                                        │ 4. 构建批次与裁剪
+  │                                        │ 5. 并行录制次级命令缓冲
+  │                                        │ 6. 提交（时间线信号量）
+  │                                        │ 7. 呈现
+  │◄──────────── 帧反馈（统计/时间）───────┤
+```
+
+- **帧快照**：UI 线程每帧产出一个 `SceneSnapshot`；渲染线程只消费最新快照。若渲染滞后，旧快照被丢弃（合并），不排队。
+- **三缓冲**：`SnapshotSlot[3]` + 原子索引；写入者不阻塞读者。
+- **帧上下文**：每帧独立命令池、实例缓冲切片、uniform 切片、描述符缓冲切片；`framesInFlight = 3`。
+- **呈现延迟**：默认 2 帧；`present_wait` 可用时精确控制。
+- **省电**：无脏区/动画/输入时跳过构建与提交，仅按需呈现。
+
+---
+
+## 4. 场景与绘制项
+
+```cpp
+struct ViewportState {
+    Size size;                               // 客户区，DIP
+    float dpiScale = 1.0f;
+    std::uint64_t epoch = 0;                 // resize/DPI 代数
+};
+
+struct SceneSnapshot {
+    FrameId frame;
+    FrameTime time;                          // 与 UI 共享的单调时间
+    ViewportState viewport;                  // 最新视口；先于布局更新
+    Size layoutSize;                         // 场景当前使用的布局尺寸
+    std::vector<Layer> layers;              // 合成层（含背景效果）
+    std::vector<DrawItem> items;            // 扁平绘制项（按层内顺序）
+    AnimationChannelTable channels;         // 合成器动画通道
+    GradientTable gradients;                // 新增/更新的渐变 LUT
+    DamageRegion damage;                    // 脏区（用于背景缓存失效）
+};
+```
+
+绘制项类型：
+
+| 类型 | 内容 | GPU 形式 |
+| --- | --- | --- |
+| `ShapeItem` | 形状实例 + 画刷 + 裁剪 | 实例化四边形 |
+| `GlyphItem` | 图集页、UV、位置、颜色 | 实例化四边形 |
+| `ImageItem` | 纹理索引、UV、九宫格/平铺 | 实例化四边形 |
+| `LayerBegin/End` | 透明度、模糊、裁剪、遮罩 | 离屏附件 |
+| `BackdropItem` | 模糊/亚克力参数、区域 | 背景捕获 + 模糊 |
+| `CustomItem` | 内部扩展（调试/未来） | 自定义管线 |
+
+### 4.1 实例数据（Shape）
+
+```text
+struct ShapeInstance {          // 目标 128 字节内
+    float transform[6];         // 2x3 仿射
+    float localBounds[4];       // x, y, w, h（含 AA padding）
+    float sdfParams0[4];        // 尺寸/圆角/半径等
+    float sdfParams1[4];        // 内缩/平滑/描边宽度等
+    uint32  material;           // 画刷类型
+    uint32  lutOffset;          // 渐变 LUT 偏移
+    uint32  textureIndex;       // bindless 纹理索引
+    uint32  flags;              // SDF 种类、裁剪模式、边模式
+    float   opacity;
+    float   clipRect[4];        // 所有裁剪的保守交集 AABB（快速剔除）
+    uint32  clipState;          // ClipState 索引；含 Shape/规则/mask
+    uint32  edgeBrush[4];       // 四边独立描边画刷索引
+};
+```
+
+- 实例写入**每帧环形缓冲**（host-visible + 持久映射），避免每帧分配。
+- 大形状不拆分网格；四边形在顶点着色器中按局部包围盒展开，片元求 SDF。
+- 局部坐标到屏幕的缩放用于解析抗锯齿宽度（见 6.2）。
+
+### 4.2 文本实例
+
+```text
+struct GlyphInstance {
+    float transform[6];
+    float uv[4];                // 图集页内 UV
+    float position[2];          // 子像素位置
+    float scale[2];
+    uint32 atlasPage;
+    uint32 flags;               // 灰度/SDF/彩色
+    float color[4];             // 已乘画刷颜色（预乘前）
+};
+```
+
+- 同一文本 run 的字形连续排列；同图集页可跨 run 合批。
+- 字形图集页切换通过 bindless 索引完成，不打断批次。
+
+---
+
+## 5. 合批与管线
+
+### 5.1 批次键
+
+```text
+(BatchKey) {
+    PipelineId        // uber shader 变体 + 混合 + 拓扑
+    LayerId           // 合成层
+    ClipState         // scissor / SDF clip / mask
+    AtlasPage         // 文本/小图图集页（bindless 时可为 0）
+}
+```
+
+排序稳定性：先按层序，再按管线，再按裁剪，最后按提交顺序（保证重叠正确）。
+
+### 5.2 合批规则
+
+- 相同管线 + 相同裁剪状态的相邻项合并为一个实例化 draw。
+- 轴对齐矩形裁剪优先用 scissor；scissor 变化会切批。
+- 任意 `Shape` 裁剪（圆角矩形/椭圆/圆/多边形/路径/布尔结果）用片元 SDF 或路径 SDF 纹理求值；相同 `ClipState` 内不额外切批，不同裁剪状态会切批；默认最多 8 个活动裁剪，超出转遮罩纹理。
+- 复杂布尔 `GroupShape` 先烘焙为路径/遮罩并缓存，避免在片元着色器中遍历大表达式树。
+- 文本按图集页合批；bindless 下不同页也可合并（采样器数组）。
+- 图像按纹理索引合批；大图与小图分开。
+- 典型静态界面：背景层 1 draw + 内容层 3–8 draw + 文本 1–2 draw + 效果 2–4 draw。
+
+### 5.3 Uber Shader
+
+单一 HLSL 源，经离线编译为 SPIR-V；通过**特化常量**生成有限变体：
+
+| 特化常量 | 取值 |
+| --- | --- |
+| `SDF_KIND` | Box / Ellipse / PathTexture / GlyphA8 / GlyphSdf / Image / AnalyticPath |
+| `MATERIAL_KIND` | Solid / Linear / Radial / Sweep / Image / Blur / Acrylic |
+| `CLIP_MODE` | None / Scissor / Sdf8 / Mask / Stencil |
+| `EDGE_MODE` | None / FourEdge |
+| `TEXT_MODE` | Grayscale / Sdf / Color |
+
+- 变体数量控制在 ~64；未命中变体在后台异步编译，先用占位管线。
+- 片元主流程：局部坐标 → SDF → coverage → 画刷采样 → 裁剪 → 预乘输出。
+- 避免动态分支：材质/SDF 种类均为编译期特化。
+
+### 5.4 绑定无关资源
+
+- `DescriptorHeap`：固定大小（如 65536）的 combined image sampler 数组；纹理索引 24 位。
+- 纹理槽分配/回收由渲染线程管理；删除延迟到帧完成（fence/timeline）。
+- 渐变 LUT 使用独立图集（RGBA16F，512 宽）；实例携带偏移。
+- 无 bindless 时：每批绑定一个有界描述符集（16–32 纹理），超出切批；功能一致，性能下降。
+
+---
+
+## 6. SDF 求值与抗锯齿
+
+### 6.1 解析 SDF
+
+- Box/Ellipse/胶囊等在片元着色器中直接计算局部距离。
+- 抗锯齿：
+
+```hlsl
+float aa = max(fwidth(sd), 1e-5);
+float coverage = saturate(0.5 - sd / aa);
+```
+
+- 非均匀缩放下 `fwidth` 自动给出正确屏幕梯度；旋转不影响。
+- 极细描边：`width = max(width, aa)`，并按比例降低 alpha。
+
+### 6.2 路径 SDF 纹理
+
+- 路径在 CPU 工作线程生成距离场，存入 R8 图集（4096²，LRU 分页）；默认策略见分册 02 §3.9。
+- GPU compute 可用且路径大/动态/冷启动批量时，可改用 GPU 生成，输出同一编码与图集页；失败回退 CPU。
+- 纹素编码：`value = clamp(sd / (2 * range) + 0.5, 0, 1)`，`range` 默认 16 纹素。
+- 片元：
+
+```hlsl
+float d = (texture(sdfAtlas, uv).r * 2.0 - 1.0) * range;
+float localPerPixel = sdfScreenScale;      // 由变换矩阵最大奇异值推导
+float coverage = saturate(0.5 - d / max(localPerPixel, 1e-5));
+```
+
+- 不使用 `fwidth(纹理采样)`，避免图集边界与 mip 造成梯度错误。
+- 纹理过滤：线性；边缘留至少 `range` 纹素的 padding（默认 16），避免距离场在边界被截断；不生成 mip（或使用保距 mip，见 8.3）。
+- LOD：按屏幕缩放选择缓存桶（1.0、1.25、1.5625…）；放大超过阈值时后台重建更高分辨率。
+- 超大路径：分块 SDF（1024² 页 + 1 纹素边界）或退化为解析基元组合。
+
+### 6.3 字形
+
+- 原生字号：A8 灰度覆盖场，`coverage = texture(alpha).r`；子像素定位在实例位置中体现。
+- 缩放/旋转/大字号：SDF 字形（R8 距离），按 6.2 的方式求 coverage。
+- 彩色字形（emoji）：RGBA 图集，直接采样并预乘。
+- 文本与形状共用混合/裁剪/图层管线。
+
+### 6.4 图像
+
+- `ImageBrush` 直接采样纹理；`Stretch`/`Tile`/九宫格在片元或 UV 计算中完成。
+- sRGB 纹理在采样时转线性（或使用 sRGB 视图）；HDR 纹理保持线性。
+
+### 6.5 虚线描边
+
+虚线不进入光栅化器的线段图元，而是转换为 SDF 覆盖：
+
+1. **展开**：`Path::dashed` 按弧长把中心线切成 on 段子路径；偶数/奇数 pattern、offset、闭合 `adjustToPerimeter` 在 CPU 完成。
+2. **描边转填充**：对每个 on 段应用 `StrokeStyle` 的 cap/join，生成填充轮廓。
+3. **SDF 缓存**：结果路径进入路径 SDF 图集；缓存键包含 `(pathHash, width, cap, join, dashPattern, dashOffset, scaleBucket)`。
+4. **快速路径**：圆角矩形/四边边框可在着色器内用轮廓弧长 `s` 计算 `dashMask(s)`，`dashOffset` 动画只更新 uniform，不重建几何。
+5. **命中**：使用展开后的填充路径或弧长区间；不可见段不命中。
+6. **限制**：单路径 dash 段数上限（如 100k）与每帧重建预算；超出时合并/降级为实线并告警。
+
+四边独立边框默认每边独立排版；需要连续环绕时使用闭合轮廓的 `StrokeStyle`。SVG 的 `stroke-dasharray`/`stroke-dashoffset` 直接映射到 `DashStyle`。
+
+### 6.6 变换与 SDF
+
+- 每个实例携带 2×3 世界变换；顶点着色器展开局部包围盒，片元插值得到局部坐标，SDF 仍在局部空间求值。
+- 平移/缩放/旋转/斜切/镜像只更新实例矩阵，不重建几何或图集。
+- 镜像（负行列式）：
+  - 解析 SDF 按行列式符号翻转边法线/内外判定；
+  - 路径 SDF 纹理在局部空间预生成，镜像由实例矩阵完成；
+  - 文本字形整体镜像，布局/命中的逻辑顺序不变。
+- 非均匀缩放：抗锯齿用变换后的局部单位/像素缩放（最大奇异值）；描边宽度按 `StrokeScaling` 决定是否随几何缩放。
+- 嵌套变换在 CPU 合成为世界矩阵；命中测试用逆矩阵回到局部坐标。
+- 旋转/斜切裁剪使用 SDF clip，不使用 scissor；裁剪形状与内容共享同一变换。
+- 图层/模糊/阴影默认在屏幕空间应用；局部效果模式可随几何缩放（由效果参数指定）。
+- 渲染变换动画只更新实例矩阵；布局变换动画在 UI 线程采样并重新布局。
+- 透视/3D 变换只作用于合成层，不进入 2D SDF 求值。
+
+---
+
+## 7. 裁剪、图层与合成
+
+### 7.1 裁剪
+
+| 裁剪类型 | 实现 | 成本 |
+| --- | --- | --- |
+| 轴对齐矩形 | scissor | 最低，但会切批 |
+| 圆角矩形/椭圆/圆/胶囊/多边形 | 片元 SDF | 低，不切批 |
+| 任意路径/布尔 `GroupShape` | 路径 SDF 纹理裁剪，或烘焙为遮罩 | 低到中 |
+| 多层/超过 8 个裁剪 | R8 遮罩纹理 / stencil | 中；可能切批 |
+| 图层裁剪（透明度/模糊） | 离屏附件 + 合成 | 高，仅必要时 |
+
+- `Clip` 栈按交集组合；`ClipRule::Exclude` 对单条裁剪取反，可用于镂空。
+- 裁剪形状随实例携带 `ClipState` 索引；scissor 仍使用保守 AABB 快速排除。
+- SDF 裁剪 coverage 与内容 coverage 相乘一次；mask 使用 8-bit coverage，不再做二值 stencil 边缘，避免重复抗锯齿。
+- 裁剪形状与内容共享世界变换；路径 SDF 在局部空间生成，裁剪动画只更新矩阵/参数。
+- 布尔结果按 `(shapeHash, fillRule, scaleBucket)` 缓存；大表达式树或路径操作先烘焙，避免逐像素遍历。
+- 图层内的裁剪在离屏渲染时应用，再按图层 opacity/blur 合成。
+- `ClipState` 是每帧构建的紧凑记录，实例只保存索引；每条 record 包含 `Analytic/PathSdf/Mask` 类型、`ClipRule`、2×3 变换、路径 SDF 纹理索引、fill rule 与 AA 标志。
+
+### 7.2 图层
+
+```text
+LayerBegin(opacity, blurRadius, clip, mask)
+   ... children ...
+LayerEnd()
+```
+
+- 图层渲染到离屏纹理（`R16G16B16A16_SFLOAT`），再按 opacity/blur 合成。
+- 图层内容未变化且无动画时，复用上一帧纹理（缓存键：内容版本 + 尺寸 + DPI）。
+- 图层嵌套深度上限 8；超出合并或降级。
+- 图层是亚克力/模糊/遮罩的载体。
+
+### 7.3 背景效果（模糊 / 亚克力）
+
+```text
+当前颜色附件
+   │ 1. 捕获目标区域（copy / local read）
+   ▼
+BackdropTexture（区域）
+   │ 2. 降采样金字塔（1/2, 1/4, 1/8）
+   │ 3. 双 Kawase / 高斯近似 上采样
+   ▼
+BlurredBackdrop
+   │ 4. 混色（tint）、明度/饱和度修正
+   │ 5. 单像素噪点（设备像素）
+   ▼
+Acrylic 输出
+```
+
+- 优先 `VK_KHR_dynamic_rendering_local_read` 直接读取当前附件；否则先 `vkCmdCopyImageToBuffer/Image` 捕获区域，ping-pong 附件。
+- 模糊半径映射到金字塔层数；半径越大层数越多；质量档位（低/中/高）控制迭代次数。
+- 噪点：64×64 R8 可平铺纹理，按 `gl_FragCoord` 1:1 采样，乘 `noiseOpacity`；可加哈希抖动避免带状。
+- 静态背景缓存：若背景脏区未与亚克力区域相交，复用上一帧模糊结果；滚动/动画时按脏区部分更新。
+- 系统级 Mica/Acrylic（Win11 22H2+）优先用 DWM 属性，减少 GPU 成本（见分册 06）；Win10 的 `WindowBackdrop` 回退 `None`，内容如需模糊需显式使用 `AcrylicBrush`/`BlurBrush`。
+- 阴影：对 SDF 形状外扩后做高斯模糊；elevation token 控制模糊半径、偏移与透明度；阴影可缓存为离屏层，内容平移时仅平移。
+- 状态层：在控件表面叠加半透明画刷，动画只改变 opacity/颜色；不重建几何，走合成器通道。
+- 涟漪：SDF 圆形裁剪 + 缩放/透明度动画，作为设计语言的可选模板效果（MD3 默认使用状态层而非涟漪）。
+
+### 7.4 混合与色彩
+
+- 预乘 Alpha：`src + dst * (1 - src.a)`。
+- 文本/形状/图像统一预乘；避免 sRGB 空间混合误差。
+- 图层合成在线性空间；最终由 swapchain sRGB 编码。
+- HDR：合成目标 `R16G16B16A16_SFLOAT`，色调映射可选。
+
+---
+
+## 8. 资源与内存
+
+### 8.1 分配器
+
+- 内部封装 VMA（或等价实现）：线性/桶分配、专用分配、延迟释放。
+- 预算：`VK_EXT_memory_budget` 可用时读取；否则按堆大小 70% 估算。
+- 超预算时按优先级驱逐：路径 SDF 缓存 → 图片缓存 → 字形图集页 → 图层缓存。
+
+### 8.2 上传
+
+- 每帧 staging ring（默认 32 MB）；批量 `vkCmdCopyBufferToImage`。
+- 纹理上传在传输队列；时间线信号量同步到图形队列。
+- 字形/路径 SDF 默认在 CPU 工作线程生成后进入上传队列；GPU SDF 可选路径直接写图集；同帧内合并。
+- 大图使用专用暂存缓冲，避免挤占 ring。
+
+### 8.3 图集
+
+| 图集 | 格式 | 默认大小 | 淘汰 |
+| --- | --- | --- | --- |
+| 字形灰度 | R8 | 4096² × 1–4 页 | LRU（按帧使用） |
+| 字形 SDF | R8 | 2048² | LRU |
+| 彩色字形 | RGBA8 | 2048² | LRU |
+| 路径 SDF | R8 | 4096² | LRU + LOD |
+| 小图 | RGBA8/sRGB | 4096² | LRU |
+| 渐变 LUT | RGBA16F | 512×512 | 环形复用 |
+
+- 图集分配使用 Skyline/MaxRects；碎片率 > 30% 时整理/重建。
+- 图集页切换通过 bindless 索引，不产生额外 draw。
+
+---
+
+## 9. 管线与着色器编译
+
+- 着色器源码在 `shaders/`，离线编译为 SPIR-V 并嵌入二进制；运行时不依赖编译器。
+- 管线缓存持久化到用户目录；版本号包含驱动/设备/着色器哈希。
+- 异步编译：首次出现的变体在渲染工作线程创建，主线程使用占位纯色管线；完成后替换。
+- `VK_EXT_pipeline_creation_cache_control` 可用时避免阻塞。
+- 管线数量监控；超过阈值告警（通常意味着变体键设计有问题）。
+
+---
+
+## 10. 多线程录制
+
+### 10.1 录制模型
+
+```text
+主渲染线程：
+  构建批次列表（顺序确定）
+  按批次组切分为 K 个 chunk
+  分发给 K 个录制工作线程
+  每个 worker：自己的 VkCommandPool + 次级命令缓冲
+  worker 完成后，主线程按顺序 vkCmdExecuteCommands
+  主线程提交 queue
+```
+
+- 次级缓冲不继承状态：render pass 使用 `VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT`；动态渲染使用 `VK_COMMAND_BUFFER_USAGE_RENDERING_CONTINUE_BIT` + `VkCommandBufferInheritanceRenderingInfo`；
+- 每个 chunk 内部状态自包含（管线、描述符、推送常量）；
+- 层与层之间串行；同层内不同批次可并行录制；
+- 障碍与布局转换由主线程在 chunk 边界统一插入。
+
+### 10.2 线程安全
+
+- `VkCommandPool` 每线程独立；禁止跨线程复用。
+- 描述符写入在录制前完成；录制期间只读。
+- 实例/uniform 缓冲按 chunk 预分配切片，避免原子写。
+- 上传与录制可重叠：上传在传输队列，录制在图形队列，信号量汇合。
+
+### 10.3 性能目标
+
+- 4 工作线程下，录制时间随批次数近线性下降；
+- 单帧批次数 < 200 时，录制开销 < 1.5 ms；
+- 批次构建无堆分配（使用帧内 arena）。
+
+---
+
+## 11. 呈现、同步与帧调度
+
+- 每帧一个时间线信号量值；CPU 等待 `frame - framesInFlight`。
+- swapchain 图像获取/呈现使用二值信号量 + 队列族所有权转移（如需要）。
+- 窗口 resize：视口更新立即生效；布局结果可能晚到。布局未提交时按 `viewport / layoutSize` 生成临时 `resizeTransform`，旧场景缩放/平移到新视口。
+- `resizeTransform` 与 UI 命中测试共用；布局提交后 `layoutSize == viewport.size`，变换恢复 identity。
+- swapchain 重建最多每帧一次；未完成时跳过该帧呈现，不阻塞 UI/布局线程。
+- `VK_KHR_present_wait` 可用时精确控制延迟；否则按 FIFO 估算。
+- 设备丢失：停止提交、销毁资源、重建设备与所有图集/管线；UI 快照重放。
+- 窗口最小化：暂停该窗口的 swapchain 与渲染，保留最后一帧。
+- 多窗口：同一设备与队列；每窗口独立 swapchain；渲染线程轮转提交，按脏区/动画决定是否重绘。
+
+---
+
+## 12. 诊断与降级
+
+### 12.1 统计
+
+- CPU：合批耗时、录制耗时、上传字节、提交耗时。
+- GPU：每 pass 时间戳（若支持）；总帧时间。
+- 计数：draw call、实例数、图集占用、缓存命中率、管线切换次数。
+- 输出到 `FrameStats`，可由应用读取或叠加显示。
+
+### 12.2 调试
+
+- `VK_EXT_debug_utils` 标记：`Frame`、`Layer`、`Batch`、`Blur`。
+- 批次可视化：按批次随机着色（调试模式）。
+- 过度绘制可视化：统计每像素绘制次数（可选 pass）。
+- RenderDoc/PIX 捕获标记。
+
+### 12.3 降级策略
+
+| 场景 | 降级 |
+| --- | --- |
+| 无 bindless | 有界描述符集，切批 |
+| 无动态渲染 | render pass |
+| 无独立传输队列 | 图形队列拷贝 |
+| 无本地读取 | 背景拷贝 + ping-pong |
+| 显存不足 | 降低图集/缓存，关闭背景模糊缓存 |
+| 驱动异常 | 禁用增强特性，重启设备 |
+
+---
+
+## 13. 验证标准
+
+- [ ] Debug 构建在验证层下运行 72 小时压力测试零错误。
+- [ ] 4K@120Hz 目标场景达到第 7 节预算（见总览）。
+- [ ] 静态界面 draw call ≤ 32；复杂界面 ≤ 64。
+- [ ] 亚克力区域在滚动时背景正确更新，静止时缓存命中率 > 90%。
+- [ ] 10,000 字形单帧合批 ≤ 2 draw。
+- [ ] 平移/拉伸/旋转/斜切/镜像后 SDF 覆盖、描边与命中一致；镜像不产生绕数错误。
+- [ ] 非均匀缩放下 `ScaleWithShape`/`NonScaling` 描边与虚线宽度正确。
+- [ ] 嵌套变换、旋转/任意 Shape 裁剪、变换动画无重排/重绘。
+- [ ] 矩形/圆角矩形/圆/椭圆/路径/布尔结果裁剪的视觉、AA 与命中一致；超过 8 层裁剪的 mask 回退正确。
+- [ ] 窗口缩放/最小化/恢复/DPI 切换无泄漏、无花屏；viewport 先更新、布局异步不阻塞 UI。
+- [ ] 设备丢失模拟（`VK_ERROR_DEVICE_LOST`）后 1 帧内恢复。
+- [ ] 无 bindless 的 Baseline 设备功能完整（允许性能下降）。
+- [ ] 管线缓存冷启动与热启动帧时间差 < 20%。
