@@ -40,6 +40,8 @@ struct EdgeInsets {
 };
 ```
 
+实现位置（M1-S1.1）：这些类型在 `include/jewel/graphics/geometry.hpp`，全部为可平凡复制（`std::is_trivially_copyable_v`）的值类型，带默认成员初始值与 `==`；`Thickness::all/symmetric` 与 `CornerRadii::uniform` 为 `constexpr` 工厂。`Rect::right()/bottom()` 由位置与尺寸推导，不做规范化。
+
 ### 1.2 颜色
 
 ```cpp
@@ -56,6 +58,8 @@ struct Color {
 
 - 内部合成使用**线性空间 + 预乘 Alpha**。
 - 8 位 sRGB 输入在加载时转换到线性；输出由 swapchain 的 sRGB 格式完成编码。
+
+实现位置（M1-S1.1）：`include/jewel/graphics/color.hpp` + `src/graphics/color.cpp`。`Color` 存储线性、非预乘分量且**不裁剪**（HDR 允许 >1）；`premultiplied()/unpremultiplied()` 供合成使用，`toSrgb()` 只用于 8 位输出与诊断。alpha 永不参与 gamma 编码。sRGB 传递函数以 `linearFromSrgb/srgbFromLinear` 公开，渲染层算 8 位清屏色用同一曲线。
 - 渐变默认在线性空间插值；可选 `GradientInterpolation::Oklab`（后续版本）。
 - HDR：合成目标使用 `R16G16B16A16_SFLOAT`，最终按显示器能力输出 scRGB/sRGB。
 
@@ -111,9 +115,10 @@ enum class StrokeScaling {
 组合语义：
 
 - `A.then(B)` 表示先应用 `A`，再应用 `B`：`(A.then(B)).transformPoint(p) == B.transformPoint(A.transformPoint(p))`。
-- `around(pivot, M)` 等价于 `T(pivot).then(M).then(T(-pivot))`，用于绕中心旋转/缩放/镜像。
+- `around(pivot, M)` 等价于 `T(-pivot).then(M).then(T(pivot))`，用于绕中心旋转/缩放/镜像。（早期草稿写成 `T(pivot)` 在前，与 `then` 的"先 this"语义冲突，已按实现修正。）
 - 镜像可用 `scale(-1, 1)` / `scale(1, -1)` 或 `reflection(flipX, flipY)`；负行列式会翻转绕数方向。
 - 非均匀缩放 + 旋转/斜切构成一般仿射变换；`inverse()` 用于命中测试与局部坐标反算。
+- 奇异判定：`|det| <= Transform2D::kSingularEpsilon`（1e-6）即视为退化，`inverse()` 返回空，命中测试据此直接判未命中，避免产生无穷大坐标。
 
 ```cpp
 class Bitmap {

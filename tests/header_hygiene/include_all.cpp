@@ -22,6 +22,9 @@
 #include <jewel/core/detail/async_call.hpp>
 #include <jewel/core/detail/dependency.hpp>
 #include <jewel/core/detail/property_core.hpp>
+#include <jewel/graphics/color.hpp>
+#include <jewel/graphics/geometry.hpp>
+#include <jewel/graphics/transform.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/window_options.hpp>
 #include <jewel/ui/window.hpp>

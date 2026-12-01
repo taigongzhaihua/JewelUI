@@ -17,7 +17,9 @@ add_library(jewel_core STATIC
     "${PROJECT_SOURCE_DIR}/src/core/scheduler.cpp"
     "${PROJECT_SOURCE_DIR}/src/core/subscription.cpp"
     "${PROJECT_SOURCE_DIR}/src/core/version.cpp")
-add_library(jewel_graphics STATIC "${PROJECT_SOURCE_DIR}/src/graphics/module.cpp")
+add_library(jewel_graphics STATIC
+    "${PROJECT_SOURCE_DIR}/src/graphics/color.cpp"
+    "${PROJECT_SOURCE_DIR}/src/graphics/transform.cpp")
 add_library(jewel_text STATIC "${PROJECT_SOURCE_DIR}/src/text/module.cpp")
 add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/application.cpp"
