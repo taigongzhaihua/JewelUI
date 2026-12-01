@@ -15,6 +15,11 @@
 #include <jewel/core/observable_object.hpp>
 #include <jewel/core/observable_collection.hpp>
 #include <jewel/core/binding.hpp>
+#include <jewel/core/task.hpp>
+#include <jewel/core/scheduler.hpp>
+#include <jewel/core/async_value.hpp>
+#include <jewel/core/frame_clock.hpp>
+#include <jewel/core/detail/async_call.hpp>
 #include <jewel/core/detail/dependency.hpp>
 #include <jewel/core/detail/property_core.hpp>
 #include <jewel/jewel.hpp>

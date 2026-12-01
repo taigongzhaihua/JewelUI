@@ -1,5 +1,13 @@
 #include <jewel/core/dispatcher.hpp>
 
+#include <algorithm>
+#include <condition_variable>
+#include <exception>
+#include <iterator>
+#include <mutex>
+#include <utility>
+#include <vector>
+
 #include <jewel/core/log.hpp>
 #include <jewel/core/result.hpp>
 
@@ -10,7 +18,13 @@ thread_local Dispatcher* t_currentDispatcher = nullptr;
 
 } // namespace
 
-Dispatcher::Dispatcher() noexcept : threadId_(std::this_thread::get_id()) {
+struct Dispatcher::Impl {
+    std::mutex mutex;
+    std::vector<std::function<void()>> queue;
+};
+
+Dispatcher::Dispatcher() noexcept
+    : impl_(std::make_shared<Impl>()), threadId_(std::this_thread::get_id()) {
     JEWEL_ASSERT(t_currentDispatcher == nullptr);
     t_currentDispatcher = this;
 }
@@ -47,6 +61,95 @@ void Dispatcher::verifyAccess() const {
 
 std::thread::id Dispatcher::threadId() const noexcept {
     return threadId_;
+}
+
+void Dispatcher::post(std::function<void()> fn) {
+    if (!fn) {
+        return;
+    }
+    const std::lock_guard<std::mutex> lock(impl_->mutex);
+    impl_->queue.push_back(std::move(fn));
+}
+
+std::size_t Dispatcher::runPending(std::size_t maxCount) {
+    JEWEL_ASSERT(checkAccess());
+
+    std::vector<std::function<void()>> batch;
+    {
+        const std::lock_guard<std::mutex> lock(impl_->mutex);
+        if (maxCount == 0 || impl_->queue.empty()) {
+            return 0;
+        }
+        const std::size_t count = std::min(maxCount, impl_->queue.size());
+        batch.reserve(count);
+        std::move(impl_->queue.begin(), impl_->queue.begin() + static_cast<std::ptrdiff_t>(count),
+                  std::back_inserter(batch));
+        impl_->queue.erase(impl_->queue.begin(),
+                           impl_->queue.begin() + static_cast<std::ptrdiff_t>(count));
+    }
+
+    for (const std::function<void()>& job : batch) {
+        try {
+            job();
+        } catch (...) {
+            detail::reportUnhandledException(std::current_exception());
+        }
+    }
+    return batch.size();
+}
+
+std::size_t Dispatcher::pendingCount() const noexcept {
+    const std::lock_guard<std::mutex> lock(impl_->mutex);
+    return impl_->queue.size();
+}
+
+void Dispatcher::invoke(std::function<void()> fn) {
+    invoke(std::move(fn), std::chrono::milliseconds(5000));
+}
+
+void Dispatcher::invoke(std::function<void()> fn, std::chrono::milliseconds timeout) {
+    if (checkAccess()) {
+        fn();
+        return;
+    }
+
+    struct Latch {
+        std::mutex mutex;
+        std::condition_variable cv;
+        bool done = false;
+        std::exception_ptr error;
+    };
+
+    auto latch = std::make_shared<Latch>();
+    post([latch, fn = std::move(fn)]() mutable {
+        std::exception_ptr error;
+        try {
+            fn();
+        } catch (...) {
+            error = std::current_exception();
+        }
+        {
+            const std::lock_guard<std::mutex> lock(latch->mutex);
+            latch->error = error;
+            latch->done = true;
+        }
+        latch->cv.notify_all();
+    });
+
+    std::unique_lock<std::mutex> lock(latch->mutex);
+    const bool completed = latch->cv.wait_for(lock, timeout, [&latch] { return latch->done; });
+    if (!completed) {
+        lock.unlock();
+        detail::assertionFailed("Dispatcher::invoke() timed out waiting for the owning thread",
+                                __FILE__, __LINE__, __func__);
+        throw LogicError("Dispatcher::invoke() timed out waiting for the owning thread");
+    }
+
+    const std::exception_ptr error = latch->error;
+    lock.unlock();
+    if (error != nullptr) {
+        std::rethrow_exception(error);
+    }
 }
 
 } // namespace jewel

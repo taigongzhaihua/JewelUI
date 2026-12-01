@@ -4,9 +4,13 @@
 #include <jewel/core/dispatcher_object.hpp>
 #include <jewel/core/ref.hpp>
 #include <jewel/core/result.hpp>
+#include <jewel/core/task.hpp>
 
+#include <atomic>
+#include <chrono>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include "support/assert_sink.hpp"
 
@@ -108,4 +112,146 @@ TEST_CASE("DispatcherObject reports cross-thread destruction", "[dispatcher]") {
 #else
     SUCCEED("assertions are compiled out of release builds");
 #endif
+}
+
+TEST_CASE("Posted work runs in order on the owning thread", "[dispatcher]") {
+    jewel::Dispatcher dispatcher;
+    std::vector<int> order;
+
+    dispatcher.post([&] { order.push_back(1); });
+    dispatcher.post([&] { order.push_back(2); });
+    dispatcher.post([&] { order.push_back(3); });
+
+    CHECK(dispatcher.pendingCount() == 3);
+    CHECK(dispatcher.runPending() == 3);
+    CHECK(order == std::vector<int>{1, 2, 3});
+    CHECK(dispatcher.pendingCount() == 0);
+}
+
+TEST_CASE("runPending honours the batch size", "[dispatcher]") {
+    jewel::Dispatcher dispatcher;
+    int ran = 0;
+    for (int i = 0; i < 5; ++i) {
+        dispatcher.post([&] { ++ran; });
+    }
+
+    CHECK(dispatcher.runPending(2) == 2);
+    CHECK(ran == 2);
+    CHECK(dispatcher.pendingCount() == 3);
+
+    CHECK(dispatcher.runPending() == 3);
+    CHECK(ran == 5);
+}
+
+TEST_CASE("Work posted from another thread runs on the owner", "[dispatcher]") {
+    jewel::Dispatcher dispatcher;
+    std::atomic<bool> posted{false};
+    std::thread::id ranOn;
+
+    std::thread worker([&] {
+        dispatcher.post([&] { ranOn = std::this_thread::get_id(); });
+        posted.store(true, std::memory_order_release);
+    });
+    worker.join();
+
+    REQUIRE(posted.load());
+    CHECK(dispatcher.runPending() == 1);
+    CHECK(ranOn == std::this_thread::get_id());
+}
+
+TEST_CASE("invoke runs inline on the owning thread", "[dispatcher]") {
+    jewel::Dispatcher dispatcher;
+    bool ran = false;
+
+    dispatcher.invoke([&] { ran = true; });
+
+    CHECK(ran);
+    CHECK(dispatcher.pendingCount() == 0);
+}
+
+TEST_CASE("invoke waits for work on the owning thread", "[dispatcher]") {
+    jewel::Dispatcher dispatcher;
+    std::atomic<bool> returned{false};
+    std::thread::id ranOn;
+
+    std::thread worker([&] {
+        dispatcher.invoke([&] { ranOn = std::this_thread::get_id(); });
+        returned.store(true, std::memory_order_release);
+    });
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!returned.load(std::memory_order_acquire) &&
+           std::chrono::steady_clock::now() < deadline) {
+        dispatcher.runPending();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    worker.join();
+
+    REQUIRE(returned.load());
+    CHECK(ranOn == std::this_thread::get_id());
+}
+
+TEST_CASE("invoke reports a deadlock instead of blocking forever", "[dispatcher]") {
+    jewel_test::AssertionRecorder recorder;
+    const jewel_test::ScopedAssertionSink sink(recorder);
+
+    jewel::Dispatcher dispatcher;
+    std::atomic<bool> timedOut{false};
+
+    std::thread worker([&] {
+        try {
+            dispatcher.invoke([] {}, std::chrono::milliseconds(20));
+        } catch (const jewel::LogicError&) {
+            timedOut.store(true);
+        }
+    });
+    worker.join();
+
+    CHECK(timedOut.load());
+    CHECK(recorder.count.load() == 1);
+}
+
+TEST_CASE("invokeAsync resumes on the owning thread", "[dispatcher]") {
+    jewel::Dispatcher dispatcher;
+    const std::thread::id ownerThread = std::this_thread::get_id();
+    std::atomic<bool> completed{false};
+    std::atomic<bool> safeToDestroy{false};
+    std::atomic<bool> resumedOnOwner{false};
+    std::atomic<int> computed{0};
+
+    std::atomic<bool> wasPending{false};
+
+    std::thread worker([&] {
+        auto body = [&]() -> jewel::Task<void> {
+            const int value = co_await dispatcher.invokeAsync([] { return 21; });
+            computed.store(value);
+            resumedOnOwner.store(std::this_thread::get_id() == ownerThread);
+            completed.store(true, std::memory_order_release);
+        };
+
+        auto task = body();
+        wasPending.store(!task.done(), std::memory_order_release);
+
+        // The owner signals after the coroutine reached its final suspension,
+        // so the handle is never released while another thread resumes it.
+        while (!safeToDestroy.load(std::memory_order_acquire)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    });
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!safeToDestroy.load(std::memory_order_acquire) &&
+           std::chrono::steady_clock::now() < deadline) {
+        dispatcher.runPending();
+        if (completed.load(std::memory_order_acquire)) {
+            safeToDestroy.store(true, std::memory_order_release);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    worker.join();
+
+    REQUIRE(completed.load());
+    CHECK(wasPending.load());
+    CHECK(computed.load() == 21);
+    CHECK(resumedOnOwner.load());
 }

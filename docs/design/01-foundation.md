@@ -337,10 +337,11 @@ class AsyncValue {
 public:
     AsyncState state() const;
     std::optional<T> value() const;
-    std::string_view error() const;
+    std::string error() const;                     // 值语义，避免视图悬空
 
     [[nodiscard]] Subscription subscribe(std::function<void(const AsyncValue&)> fn);
-    Task<void> reload();                           // 可 co_await
+    // subscribe 先以当前状态回调一次，便于控件立即渲染
+    Task<void> reload();                           // 可 co_await；依赖 IDataSource（M6 前不提供）
 };
 
 class IDataSource {
@@ -401,7 +402,10 @@ public:
 ```
 
 - `post` 为无锁 MPSC 队列（生产者任意线程，消费者唯一）；批量交换降低锁竞争。
+- `runPending(maxCount)` 由消息循环每帧调用：在锁内批量换出队列，再在调用线程按 FIFO 执行；`pendingCount()` 用于诊断与背压观察。
 - `invoke` 在 UI 线程调用自身时直接执行；渲染线程**禁止**同步 `invoke` UI 线程（防止优先级反转），只允许 `post`。
+- 跨线程 `invoke` 超时（默认 5s）先按死锁报告（断言通道输出后终止），测试可替换该通道；随后抛出 `LogicError`。
+- `invokeAsync` 在归属线程直接执行，否则投递任务并挂起，任务完成后在归属线程恢复协程。
 - 每帧处理顺序：输入 → 定时器 → 绑定 flush → 动画（UI 通道）→ Build → Layout → Paint → 提交快照。
 - 单帧任务预算可配置；超预算时剩余任务顺延到下一帧，但输入与绑定优先。
 
@@ -421,7 +425,8 @@ public:
 - **Compute**：短时 CPU 任务（几何布尔、SVG 编译、布局快照计算）。
 - **IO**：阻塞任务（文件、字体扫描、图片解码、网络）。
 - **Background**：低优先级维护（缓存清理、图集整理）。
-- 工作窃取双端队列；任务支持 `std::stop_token` 取消。
+- 每个 lane 拥有若干工作线程，各自维护双端队列：优先执行本队列尾部任务，空闲时从其他队列头部窃取。
+- 任务支持 `std::stop_token` 取消；`currentStopToken()` 返回当前线程正在执行任务的 token，供嵌套代码查询。
 - 所有 lane 的未捕获异常上报 `Application::onUnhandledException`。
 
 ### 3.4 协程 `Task<T>`
@@ -442,11 +447,13 @@ Task<void> loadAsync();                            // 使用者可返回 Task
 - 协程默认在调用线程启动，`co_await dispatcher.invokeAsync(...)` 切换到 UI 线程，`co_await Scheduler::run(Lane::IO, ...)` 切换到工作线程。
 - 取消通过 `std::stop_token` 注入；协程在挂起点检查并抛出 `OperationCancelled`（或返回 `Result`，见 5.1）。
 - 禁止在 UI 线程 `co_await` 一个永不完成的任务；调试期提供挂起超时告警。
+- `Task` 句柄必须存活到其挂起点结束：句柄析构会销毁协程帧，因此不要把仍有其他线程可恢复的 `Task` 提前丢弃；即发即弃请用 `Scheduler::post`。
 
 ### 3.5 帧时钟
 
 - `FrameClock` 由渲染线程驱动，基于 vsync 时间戳；向 UI 线程发布 `FrameTime{frameIndex, presentationTime, delta}`。
-- UI 线程与渲染线程共享**同一个单调时间基准**，因此同一动画在两个线程采样结果一致（见分册 05）。
+- UI 线程与渲染线程共享**同一个单调时间基准**（`FrameClock::now()`），因此同一动画在两个线程采样结果一致（见分册 05）。
+- `tick()` 单调递增帧号；时间戳乱序时该帧 `delta` 置零，避免动画回退。
 - 支持省电模式：无动画、无输入、无脏区时降低帧率（如 30Hz 或按需渲染）。
 
 ---

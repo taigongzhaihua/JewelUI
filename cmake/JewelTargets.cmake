@@ -4,14 +4,17 @@ include_guard(GLOBAL)
 # public header root; internal and third-party include paths stay PRIVATE.
 
 add_library(jewel_core STATIC
+    "${PROJECT_SOURCE_DIR}/src/core/async_value.cpp"
     "${PROJECT_SOURCE_DIR}/src/core/binding.cpp"
     "${PROJECT_SOURCE_DIR}/src/core/dispatcher.cpp"
     "${PROJECT_SOURCE_DIR}/src/core/dispatcher_object.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/frame_clock.cpp"
     "${PROJECT_SOURCE_DIR}/src/core/log.cpp"
     "${PROJECT_SOURCE_DIR}/src/core/object.cpp"
     "${PROJECT_SOURCE_DIR}/src/core/observable_object.cpp"
     "${PROJECT_SOURCE_DIR}/src/core/property.cpp"
     "${PROJECT_SOURCE_DIR}/src/core/result.cpp"
+    "${PROJECT_SOURCE_DIR}/src/core/scheduler.cpp"
     "${PROJECT_SOURCE_DIR}/src/core/subscription.cpp"
     "${PROJECT_SOURCE_DIR}/src/core/version.cpp")
 add_library(jewel_graphics STATIC "${PROJECT_SOURCE_DIR}/src/graphics/module.cpp")

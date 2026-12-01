@@ -55,6 +55,18 @@ public:
     explicit LogicError(const std::string& message) : std::logic_error(message) {}
 };
 
+/// Thrown when work is observed after its cancellation was requested.
+class JEWEL_API OperationCancelled : public std::exception {
+public:
+    explicit OperationCancelled(std::string message = "operation cancelled")
+        : message_(std::move(message)) {}
+
+    const char* what() const noexcept override { return message_.c_str(); }
+
+private:
+    std::string message_;
+};
+
 namespace detail {
 
 template <class T>
