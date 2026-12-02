@@ -98,6 +98,18 @@ git diff --check
 - 手工编译验证时把输出写到 `%TEMP%`，并显式指定 `/Fo`、`/Fe` 等输出路径。
 - 若仓库根出现 `build/`、`*.obj`、日志等产物，先清理再提交；`git status --short` 只能显示预期文件。
 
+### 测试支撑代码
+
+多个测试文件共用的探针与夹具统一放在 `tests/support/`，用 `#include "support/xxx.hpp"` 引入
+（`tests` 目录已加入各测试目标 include 路径），不要在每个测试文件里各写一份——副本会悄悄
+长出不同语义，例如子控件排布用父坐标还是自身坐标，让不同测试断言出互相矛盾的行为。
+
+- `support/ui_probes.hpp`：最小控件探针 `FixedSizeWidget`、`StackPanel`、`PaintProbe` 与
+  `arrangeOver()`，UI 单测与 golden 测试共用。
+- `support/test_font.hpp`：`testFontPath()`，返回系统字体路径；返回空表示跳过该用例。
+- `support/assert_sink.hpp`、`support/exception_sink.hpp`：断言/异常钩子的收集器。
+- `support/golden_fixture.hpp`：离屏渲染夹具。
+
 ### 可选：提交模板
 
 启用仓库内的提交模板：

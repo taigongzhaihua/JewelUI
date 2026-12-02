@@ -8,11 +8,9 @@
 #include <jewel/ui/widget.hpp>
 
 #include <catch_amalgamated.hpp>
-#include <string>
-#include <utility>
-#include <vector>
 
 #include "support/golden_fixture.hpp"
+#include "support/ui_probes.hpp"
 #include "ui/scene_builder.hpp"
 
 using jewel::BoxShape;
@@ -29,53 +27,12 @@ using jewel::Widget;
 using jewel::detail::SceneBuildOptions;
 using jewel::detail::SceneComposer;
 using jewel::render::SceneSnapshot;
+using jewel::test::PaintProbe;
 
 namespace {
 
-/// Paints one fixed shape in its own space, whatever slot it was arranged in.
-class BoxProbe : public Widget {
-public:
-    BoxProbe(Dispatcher& dispatcher, Shape shape, Brush brush)
-        : Widget(dispatcher), shape_(std::move(shape)), brush_(std::move(brush)) {}
-
-    static jewel::TypeId typeTag() noexcept { return typeIdOf<BoxProbe>(); }
-
-    jewel::TypeId typeId() const noexcept override { return typeTag(); }
-
-protected:
-    void paint(PaintContext& context) override { context.drawShape(shape_, brush_); }
-
-private:
-    Shape shape_;
-    Brush brush_;
-};
-
-/// Arranges every child into its own slot, which is all the golden cases need.
-class LayerStack : public Widget {
-public:
-    explicit LayerStack(Dispatcher& dispatcher) : Widget(dispatcher) {}
-
-    static jewel::TypeId typeTag() noexcept { return typeIdOf<LayerStack>(); }
-
-    jewel::TypeId typeId() const noexcept override { return typeTag(); }
-
-    LayerStack& add(Ref<Widget> child) {
-        std::vector<Ref<Widget>> next(children().begin(), children().end());
-        next.push_back(std::move(child));
-        setChildren(std::move(next));
-        return *this;
-    }
-
-protected:
-    void arrange(Rect finalRect) override {
-        // Children live in this widget's coordinates, so their slot starts at the
-        // local origin whatever the parent's placement is.
-        const Rect local{0.0f, 0.0f, finalRect.width, finalRect.height};
-        for (const Ref<Widget>& child : children()) {
-            jewel::detail::arrangeWidget(*child, local);
-        }
-    }
-};
+using BoxProbe = PaintProbe;
+using LayerStack = jewel::test::StackPanel;
 
 SceneSnapshot paint(Widget& root) {
     SceneBuildOptions options;

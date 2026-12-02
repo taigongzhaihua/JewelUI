@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "support/golden_fixture.hpp"
+#include "support/test_font.hpp"
 #include "text/glyph_cache.hpp"
 #include "text/text_scene.hpp"
 
@@ -29,15 +30,8 @@ using jewel::TextStyle;
 using jewel::detail::buildTextScene;
 using jewel::detail::GlyphCache;
 using jewel::detail::TextPaintOptions;
+using jewel::test::testFontPath;
 
-std::string testFontPath() {
-    const std::filesystem::path path = std::filesystem::path("C:/Windows/Fonts") / "segoeui.ttf";
-    std::error_code error;
-    if (!std::filesystem::exists(path, error)) {
-        return {};
-    }
-    return path.string();
-}
 
 /// One line of text turned into a scene: the glyph items plus the atlas pages they
 /// sample, laid out by TextLayout.

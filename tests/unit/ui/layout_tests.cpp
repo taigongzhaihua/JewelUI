@@ -1,12 +1,12 @@
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/widget.hpp>
 
-#include <algorithm>
 #include <catch_amalgamated.hpp>
 #include <cstdint>
 #include <thread>
-#include <utility>
 #include <vector>
+
+#include "support/ui_probes.hpp"
 
 using jewel::Dispatcher;
 using jewel::HorizontalAlignment;
@@ -24,92 +24,18 @@ using jewel::Widget;
 
 namespace {
 
-/// Leaf with a fixed content size and a counter for the layout cache assertions.
-class Leaf : public Widget {
+using Leaf = jewel::test::FixedSizeWidget;
+using Stack = jewel::test::StackPanel;
+
+/// The shared stacking probe with its own tag, so preorder assertions can name
+/// the root separately from the nested stack.
+class Frame : public Stack {
 public:
-    Leaf(Dispatcher& dispatcher, Size content) : Widget(dispatcher), content_(content) {}
-
-    static jewel::TypeId typeTag() noexcept { return typeIdOf<Leaf>(); }
-
-    jewel::TypeId typeId() const noexcept override { return typeTag(); }
-
-protected:
-    Size measure(Size availableSize) override {
-        (void)availableSize;
-        return content_;
-    }
-
-private:
-    Size content_;
-};
-
-/// Stacks its children into the same slot and reports the largest one.
-class Stack : public Widget {
-public:
-    explicit Stack(Dispatcher& dispatcher) : Widget(dispatcher) {}
-
-    static jewel::TypeId typeTag() noexcept { return typeIdOf<Stack>(); }
-
-    jewel::TypeId typeId() const noexcept override { return typeTag(); }
-
-    Stack& add(Ref<Widget> child) {
-        std::vector<Ref<Widget>> next(children().begin(), children().end());
-        next.push_back(std::move(child));
-        setChildren(std::move(next));
-        return *this;
-    }
-
-protected:
-    Size measure(Size availableSize) override {
-        Size desired{};
-        for (const Ref<Widget>& child : children()) {
-            const Size childSize = jewel::detail::measureWidget(*child, availableSize);
-            desired.width = std::max(desired.width, childSize.width);
-            desired.height = std::max(desired.height, childSize.height);
-        }
-        return desired;
-    }
-
-    void arrange(jewel::Rect finalRect) override {
-        for (const Ref<Widget>& child : children()) {
-            jewel::detail::arrangeWidget(*child, finalRect);
-        }
-    }
-};
-
-/// Root control that measures and arranges its single child in a padded box, the
-/// way a simple decorator would.
-class Frame : public Widget {
-public:
-    explicit Frame(Dispatcher& dispatcher) : Widget(dispatcher) {}
+    explicit Frame(Dispatcher& dispatcher) : Stack(dispatcher) {}
 
     static jewel::TypeId typeTag() noexcept { return typeIdOf<Frame>(); }
 
     jewel::TypeId typeId() const noexcept override { return typeTag(); }
-
-    Frame& add(Ref<Widget> value) {
-        std::vector<Ref<Widget>> next(children().begin(), children().end());
-        next.push_back(std::move(value));
-        setChildren(std::move(next));
-        return *this;
-    }
-
-protected:
-    Size measure(Size availableSize) override {
-        Size desired{};
-        for (const Ref<Widget>& child : children()) {
-            const Size childSize = jewel::detail::measureWidget(*child, availableSize);
-            desired.width = std::max(desired.width, childSize.width);
-            desired.height = std::max(desired.height, childSize.height);
-        }
-        return desired;
-    }
-
-    void arrange(jewel::Rect finalRect) override {
-        for (const Ref<Widget>& child : children()) {
-            jewel::detail::arrangeWidget(*child, finalRect);
-        }
-    }
 };
 
 LayoutStats runLayout(LayoutEngine& engine, Widget& root, Size size) {

@@ -13,7 +13,7 @@ add_executable(jewel_core_tests
 
 target_include_directories(jewel_core_tests PRIVATE
     "${PROJECT_SOURCE_DIR}/src"
-    "${CMAKE_CURRENT_SOURCE_DIR}")
+    "${PROJECT_SOURCE_DIR}/tests")
 
 target_link_libraries(jewel_core_tests PRIVATE
     jewel_core

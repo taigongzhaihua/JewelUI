@@ -8,10 +8,9 @@
 
 #include <algorithm>
 #include <catch_amalgamated.hpp>
-#include <memory>
 #include <string>
-#include <utility>
-#include <vector>
+
+#include "support/ui_probes.hpp"
 
 using jewel::Behavior;
 using jewel::BehaviorHandle;
@@ -33,58 +32,11 @@ using jewel::Thickness;
 using jewel::TypeId;
 using jewel::VerticalAlignment;
 using jewel::Widget;
+using jewel::test::FixedSizeWidget;
 
 namespace {
 
-/// Leaf with a fixed content size, so layout arithmetic can be asserted exactly.
-class FixedSizeWidget : public Widget {
-public:
-    FixedSizeWidget(Dispatcher& dispatcher, Size content) : Widget(dispatcher), content_(content) {}
-
-    TypeId typeId() const noexcept override { return typeIdOf<FixedSizeWidget>(); }
-
-protected:
-    Size measure(Size availableSize) override {
-        (void)availableSize;
-        return content_;
-    }
-
-private:
-    Size content_;
-};
-
-/// Stacks every child into the same slot and reports the largest child, which is
-/// enough structure to exercise hit testing and child arrangement.
-class StackWidget : public Widget {
-public:
-    explicit StackWidget(Dispatcher& dispatcher) : Widget(dispatcher) {}
-
-    TypeId typeId() const noexcept override { return typeIdOf<StackWidget>(); }
-
-    StackWidget& add(Ref<Widget> child) {
-        std::vector<Ref<Widget>> next(children().begin(), children().end());
-        next.push_back(std::move(child));
-        setChildren(std::move(next));
-        return *this;
-    }
-
-protected:
-    Size measure(Size availableSize) override {
-        Size desired{};
-        for (const Ref<Widget>& child : children()) {
-            const Size childSize = jewel::detail::measureWidget(*child, availableSize);
-            desired.width = std::max(desired.width, childSize.width);
-            desired.height = std::max(desired.height, childSize.height);
-        }
-        return desired;
-    }
-
-    void arrange(Rect finalRect) override {
-        for (const Ref<Widget>& child : children()) {
-            jewel::detail::arrangeWidget(*child, finalRect);
-        }
-    }
-};
+using StackWidget = jewel::test::StackPanel;
 
 /// A control that only implements measure and paint, the minimum a custom control
 /// is supposed to need.

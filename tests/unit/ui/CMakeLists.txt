@@ -8,7 +8,9 @@ add_executable(jewel_ui_tests
     widget_tests.cpp
     window_tests.cpp)
 
-target_include_directories(jewel_ui_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_include_directories(jewel_ui_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/src"
+    "${PROJECT_SOURCE_DIR}/tests")
 
 target_link_libraries(jewel_ui_tests PRIVATE
     jewel_ui

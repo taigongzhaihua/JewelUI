@@ -9,12 +9,12 @@
 #include <jewel/ui/widget.hpp>
 
 #include <catch_amalgamated.hpp>
-#include <cmath>
 #include <filesystem>
 #include <string>
-#include <utility>
 #include <vector>
 
+#include "support/test_font.hpp"
+#include "support/ui_probes.hpp"
 #include "ui/scene_builder.hpp"
 
 using jewel::Bitmap;
@@ -41,8 +41,12 @@ using jewel::Transform2D;
 using jewel::Widget;
 using jewel::detail::SceneBuildOptions;
 using jewel::detail::SceneComposer;
+using jewel::test::PaintProbe;
+using jewel::test::testFontPath;
 
 namespace {
+
+using StackProbe = jewel::test::StackPanel;
 
 Brush white() {
     return SolidBrush{Color{1.0f, 1.0f, 1.0f, 1.0f}};
@@ -52,94 +56,12 @@ Brush red() {
     return SolidBrush{Color{1.0f, 0.0f, 0.0f, 1.0f}};
 }
 
-/// Widget that records how often its paint ran and emits one rectangle.
-class PaintProbe : public Widget {
-public:
-    PaintProbe(Dispatcher& dispatcher, Size content) : Widget(dispatcher), content_(content) {
-        shape_ = rectShape(Rect{0.0f, 0.0f, content.width, content.height});
-        brush_ = white();
-    }
-
-    static jewel::TypeId typeTag() noexcept { return typeIdOf<PaintProbe>(); }
-
-    jewel::TypeId typeId() const noexcept override { return typeTag(); }
-
-    int paintCalls = 0;
-
-    PaintProbe& box(Shape shape, Brush brush) {
-        shape_ = std::move(shape);
-        brush_ = std::move(brush);
-        invalidatePaint();
-        return *this;
-    }
-
-protected:
-    Size measure(Size availableSize) override {
-        (void)availableSize;
-        return content_;
-    }
-
-    void paint(PaintContext& context) override {
-        ++paintCalls;
-        context.drawShape(shape_, brush_);
-    }
-
-private:
-    Size content_;
-    Shape shape_;
-    Brush brush_;
-};
-
-/// Stacks its children in the slot it was arranged in.
-class StackProbe : public Widget {
-public:
-    explicit StackProbe(Dispatcher& dispatcher) : Widget(dispatcher) {}
-
-    static jewel::TypeId typeTag() noexcept { return typeIdOf<StackProbe>(); }
-
-    jewel::TypeId typeId() const noexcept override { return typeTag(); }
-
-    StackProbe& add(Ref<Widget> child) {
-        std::vector<Ref<Widget>> next(children().begin(), children().end());
-        next.push_back(std::move(child));
-        setChildren(std::move(next));
-        return *this;
-    }
-
-protected:
-    Size measure(Size availableSize) override {
-        Size desired{};
-        for (const Ref<Widget>& child : children()) {
-            const Size childSize = jewel::detail::measureWidget(*child, availableSize);
-            desired.width = std::max(desired.width, childSize.width);
-            desired.height = std::max(desired.height, childSize.height);
-        }
-        return desired;
-    }
-
-    void arrange(Rect finalRect) override {
-        // Children are placed in this widget's own coordinates.
-        const Rect local{0.0f, 0.0f, finalRect.width, finalRect.height};
-        for (const Ref<Widget>& child : children()) {
-            jewel::detail::arrangeWidget(*child, local);
-        }
-    }
-};
-
 SceneBuildOptions options() {
     SceneBuildOptions build;
     build.viewport = {100.0f, 100.0f};
     return build;
 }
 
-std::string testFontPath() {
-    const std::filesystem::path path = std::filesystem::path("C:/Windows/Fonts") / "segoeui.ttf";
-    std::error_code error;
-    if (!std::filesystem::exists(path, error)) {
-        return {};
-    }
-    return path.string();
-}
 
 } // namespace
 

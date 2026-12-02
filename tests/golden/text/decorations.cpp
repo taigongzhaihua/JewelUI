@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "support/golden_fixture.hpp"
+#include "support/test_font.hpp"
 #include "text/glyph_cache.hpp"
 #include "text/text_scene.hpp"
 
@@ -42,18 +43,11 @@ using jewel::TextWrapping;
 using jewel::detail::buildTextScene;
 using jewel::detail::GlyphCache;
 using jewel::detail::TextPaintOptions;
+using jewel::test::testFontPath;
 
 const Color kGlyphColor = Color{1.0f, 1.0f, 1.0f, 1.0f};
 const Color kRuleColor = Color{1.0f, 0.0f, 0.0f, 1.0f};
 
-std::string testFontPath() {
-    const std::filesystem::path path = std::filesystem::path("C:/Windows/Fonts") / "segoeui.ttf";
-    std::error_code error;
-    if (!std::filesystem::exists(path, error)) {
-        return {};
-    }
-    return path.string();
-}
 
 TextStyle makeStyle(float size) {
     TextStyle style;

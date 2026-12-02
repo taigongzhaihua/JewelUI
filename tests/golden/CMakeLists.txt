@@ -7,7 +7,7 @@ add_executable(jewel_golden_tests
 
 target_include_directories(jewel_golden_tests PRIVATE
     "${PROJECT_SOURCE_DIR}/src"
-    "${CMAKE_CURRENT_SOURCE_DIR}")
+    "${PROJECT_SOURCE_DIR}/tests")
 
 target_link_libraries(jewel_golden_tests PRIVATE
     jewel_render_vulkan

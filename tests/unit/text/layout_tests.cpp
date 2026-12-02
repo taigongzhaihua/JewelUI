@@ -11,6 +11,7 @@
 #include <thread>
 #include <vector>
 
+#include "support/test_font.hpp"
 #include "text/line_breaker.hpp"
 #include "text/text_layout_cache.hpp"
 
@@ -27,17 +28,9 @@ using jewel::TextLine;
 using jewel::TextStyle;
 using jewel::TextTrimming;
 using jewel::TextWrapping;
+using jewel::test::testFontPath;
 
 namespace {
-
-std::string testFontPath() {
-    const std::filesystem::path path = std::filesystem::path("C:/Windows/Fonts") / "segoeui.ttf";
-    std::error_code error;
-    if (!std::filesystem::exists(path, error)) {
-        return {};
-    }
-    return path.string();
-}
 
 /// Style on a file backed family, so the tests do not depend on which font the
 /// platform happens to pick as the UI face.

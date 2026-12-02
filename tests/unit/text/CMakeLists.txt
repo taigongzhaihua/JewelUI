@@ -6,7 +6,9 @@ add_executable(jewel_text_tests
     rasterizer_tests.cpp
     shaping_tests.cpp)
 
-target_include_directories(jewel_text_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_include_directories(jewel_text_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/src"
+    "${PROJECT_SOURCE_DIR}/tests")
 
 target_link_libraries(jewel_text_tests PRIVATE
     jewel_text
