@@ -228,7 +228,7 @@ UI 线程：
 - 高频指针事件合并：同一帧内多次移动只保留最新位置，但保留按下/释放顺序。
 - 触摸/笔的 `PointerId` 用于多指手势。
 - 键盘布局变化（`WM_INPUTLANGCHANGE`）刷新键位映射与死键状态。
-- M3-S3.5 现状：`WM_MOUSEMOVE` 首次到达时 `TrackMouseEvent(TME_LEAVE)`，`WM_MOUSELEAVE` 合成一条 `PointerAction::Leave`（带最后一次 DIP 位置），UI 层据此清除悬停；指针捕获由 UI 路由保持，离开窗口不会中断拖拽。`WM_POINTER*` 统一、事件合并与死键仍待后续阶段。
+- M3-S3.5 现状：`WM_MOUSEMOVE` 首次到达时 `TrackMouseEvent(TME_LEAVE)`，`WM_MOUSELEAVE` 合成一条 `PointerAction::Leave`（带最后一次 DIP 位置），UI 层据此清除悬停；指针捕获由 UI 路由保持，离开窗口不会中断拖拽。输入词汇来自基础模块 `jewel/core/input.hpp`，平台层翻译后直接就是 UI 层消费的类型。`WM_POINTER*` 统一、事件合并与死键仍待后续阶段。
 
 ### 4.5 IME（TSF）
 

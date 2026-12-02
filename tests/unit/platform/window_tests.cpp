@@ -1,11 +1,9 @@
-#include <catch_amalgamated.hpp>
-
-#include <platform/api/platform.hpp>
-#include <platform/win32/win32_internal.hpp>
-
 #include <atomic>
+#include <catch_amalgamated.hpp>
 #include <chrono>
 #include <memory>
+#include <platform/api/platform.hpp>
+#include <platform/win32/win32_internal.hpp>
 #include <string>
 #include <thread>
 #include <vector>
@@ -215,7 +213,9 @@ TEST_CASE("DPI changes resize the window and reach the sink", "[window]") {
     window->setInputSink(&sink);
 
     RECT suggested{0, 0, 640, 480};
-    ::SendMessageW(handleOf(*window), WM_DPICHANGED, MAKEWPARAM(144, 144),
+    ::SendMessageW(handleOf(*window),
+                   WM_DPICHANGED,
+                   MAKEWPARAM(144, 144),
                    reinterpret_cast<LPARAM>(&suggested));
 
     CHECK(sink.dpiChanges == 1);
@@ -252,7 +252,7 @@ TEST_CASE("Input messages reach the sink in arrival order", "[window]") {
     CHECK(sink.keyEvents == 1);
     CHECK(sink.textEvents == 1);
     CHECK(sink.lastText == "J");
-    CHECK(sink.lastPointer.action == jewel::platform::PointerAction::Up);
+    CHECK(sink.lastPointer.action == jewel::PointerAction::Up);
     CHECK(sink.order == std::vector<std::string>{"pointer", "pointer", "pointer", "key", "text"});
 
     window->setInputSink(nullptr);

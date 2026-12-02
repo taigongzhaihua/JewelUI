@@ -21,27 +21,7 @@ std::uint32_t toPixels(float dip, float scale) {
     return scaled <= 0.0f ? 0U : static_cast<std::uint32_t>(std::lround(scaled));
 }
 
-// The platform vocabulary and the public UI vocabulary are deliberately identical,
-// so the router never needs a translation table.
-static_assert(static_cast<int>(platform::PointerButton::X2) == static_cast<int>(PointerButton::X2));
-static_assert(static_cast<int>(platform::Modifier::CapsLock) ==
-              static_cast<int>(Modifier::CapsLock));
-static_assert(static_cast<int>(platform::KeyCode::Unknown) == static_cast<int>(KeyCode::Unknown));
-static_assert(static_cast<int>(platform::KeyCode::OemBackslash) ==
-              static_cast<int>(KeyCode::OemBackslash));
-
-PointerButton toButton(platform::PointerButton button) {
-    return static_cast<PointerButton>(button);
-}
-
-Modifier toModifier(platform::Modifier modifier) {
-    return static_cast<Modifier>(modifier);
-}
-
-KeyCode toKeyCode(platform::KeyCode code) {
-    return static_cast<KeyCode>(code);
-}
-
+/// The platform event carries its own `Point`; the UI works in `jewel::Point`.
 Point toPoint(platform::Point point) {
     return Point{point.x, point.y};
 }
@@ -61,38 +41,35 @@ public:
 
         void onPointerEvent(const platform::PointerEvent& event) override {
             switch (event.action) {
-            case platform::PointerAction::Down:
-                owner_.router_.pointerDown(
-                    toPoint(event.position), toButton(event.button), toModifier(event.modifiers));
+            case PointerAction::Down:
+                owner_.router_.pointerDown(toPoint(event.position), event.button, event.modifiers);
                 break;
-            case platform::PointerAction::Up:
-                owner_.router_.pointerUp(
-                    toPoint(event.position), toButton(event.button), toModifier(event.modifiers));
+            case PointerAction::Up:
+                owner_.router_.pointerUp(toPoint(event.position), event.button, event.modifiers);
                 break;
-            case platform::PointerAction::Move:
-                owner_.router_.pointerMove(toPoint(event.position), toModifier(event.modifiers));
+            case PointerAction::Move:
+                owner_.router_.pointerMove(toPoint(event.position), event.modifiers);
                 break;
-            case platform::PointerAction::Wheel:
+            case PointerAction::Wheel:
                 owner_.router_.pointerWheel(
-                    toPoint(event.position), event.wheelDelta, toModifier(event.modifiers));
+                    toPoint(event.position), event.wheelDelta, event.modifiers);
                 break;
-            case platform::PointerAction::Leave:
+            case PointerAction::Leave:
                 // Hover is the router's own business; the platform only says the
                 // pointer left the client area.
                 owner_.router_.pointerLeave();
                 break;
-            case platform::PointerAction::Enter:
+            case PointerAction::Enter:
                 return;
             }
             owner_.present();
         }
 
         void onKeyEvent(const platform::KeyEvent& event) override {
-            if (event.action == platform::KeyAction::Down) {
-                owner_.router_.keyDown(
-                    toKeyCode(event.code), toModifier(event.modifiers), event.repeat);
+            if (event.action == KeyAction::Down) {
+                owner_.router_.keyDown(event.code, event.modifiers, event.repeat);
             } else {
-                owner_.router_.keyUp(toKeyCode(event.code), toModifier(event.modifiers));
+                owner_.router_.keyUp(event.code, event.modifiers);
             }
             owner_.present();
         }

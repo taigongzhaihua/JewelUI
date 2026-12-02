@@ -8,6 +8,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #endif
 
 #include <jewel/core/export.hpp>
+#include <jewel/core/input.hpp>
 #include <jewel/core/ref.hpp>
 #include <jewel/graphics/geometry.hpp>
 
@@ -21,144 +22,9 @@ namespace jewel {
 
 class Widget;
 
-/// Input devices a pointer event can come from.
-enum class PointerDevice : std::uint8_t { Mouse, Pen, Touch };
-
-/// What a pointer event does. `Enter`/`Leave` are produced by the router when the
-/// pointer moves onto or off a widget; the platform's window enter/leave is not
-/// forwarded.
-enum class PointerAction : std::uint8_t { Down, Up, Move, Enter, Leave, Wheel };
-
-enum class PointerButton : std::uint8_t { None, Left, Right, Middle, X1, X2 };
-
-enum class Modifier : std::uint32_t {
-    None = 0,
-    Shift = 1u << 0,
-    Control = 1u << 1,
-    Alt = 1u << 2,
-    Windows = 1u << 3,
-    CapsLock = 1u << 4,
-};
-
-constexpr Modifier operator|(Modifier lhs, Modifier rhs) noexcept {
-    return static_cast<Modifier>(static_cast<std::uint32_t>(lhs) | static_cast<std::uint32_t>(rhs));
-}
-
-constexpr bool hasModifier(Modifier set, Modifier flag) noexcept {
-    return (static_cast<std::uint32_t>(set) & static_cast<std::uint32_t>(flag)) != 0;
-}
-
-enum class KeyAction : std::uint8_t { Down, Up };
-
-/// Physical key, independent of the keyboard layout. Text is delivered separately
-/// through `TextInputEventArgs`, so a shortcut never depends on the IME.
-enum class KeyCode : std::uint16_t {
-    Unknown = 0,
-    A,
-    B,
-    C,
-    D,
-    E,
-    F,
-    G,
-    H,
-    I,
-    J,
-    K,
-    L,
-    M,
-    N,
-    O,
-    P,
-    Q,
-    R,
-    S,
-    T,
-    U,
-    V,
-    W,
-    X,
-    Y,
-    Z,
-    Digit0,
-    Digit1,
-    Digit2,
-    Digit3,
-    Digit4,
-    Digit5,
-    Digit6,
-    Digit7,
-    Digit8,
-    Digit9,
-    Escape,
-    Tab,
-    CapsLock,
-    Space,
-    Enter,
-    Backspace,
-    Left,
-    Right,
-    Up,
-    Down,
-    Home,
-    End,
-    PageUp,
-    PageDown,
-    Insert,
-    Delete,
-    F1,
-    F2,
-    F3,
-    F4,
-    F5,
-    F6,
-    F7,
-    F8,
-    F9,
-    F10,
-    F11,
-    F12,
-    ShiftLeft,
-    ShiftRight,
-    ControlLeft,
-    ControlRight,
-    AltLeft,
-    AltRight,
-    LeftWindows,
-    RightWindows,
-    Menu,
-    PrintScreen,
-    ScrollLock,
-    Pause,
-    NumLock,
-    Numpad0,
-    Numpad1,
-    Numpad2,
-    Numpad3,
-    Numpad4,
-    Numpad5,
-    Numpad6,
-    Numpad7,
-    Numpad8,
-    Numpad9,
-    NumpadAdd,
-    NumpadSubtract,
-    NumpadMultiply,
-    NumpadDivide,
-    NumpadDecimal,
-    NumpadEnter,
-    OemSemicolon,
-    OemPlus,
-    OemComma,
-    OemMinus,
-    OemPeriod,
-    OemQuestion,
-    OemTilde,
-    OemOpenBrackets,
-    OemCloseBrackets,
-    OemQuote,
-    OemBackslash
-};
+/// Routed events and their routers (design 05 §9). The vocabulary itself
+/// (`PointerAction`, `KeyCode`, `Modifier`, …) lives in the base module so the
+/// platform layer and the UI layer share one definition.
 
 /// Which leg of the route is being delivered.
 enum class RoutingPhase : std::uint8_t { Capture, Target, Bubble };

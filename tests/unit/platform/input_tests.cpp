@@ -1,11 +1,10 @@
 #include <catch_amalgamated.hpp>
-
 #include <platform/win32/win32_internal.hpp>
 
-using jewel::platform::KeyAction;
-using jewel::platform::KeyCode;
-using jewel::platform::PointerAction;
-using jewel::platform::PointerButton;
+using jewel::KeyAction;
+using jewel::KeyCode;
+using jewel::PointerAction;
+using jewel::PointerButton;
 using jewel::platform::win32::InputTranslator;
 using jewel::platform::win32::keyCodeFromVirtualKey;
 
@@ -51,7 +50,8 @@ TEST_CASE("Pointer messages become pointer events", "[input]") {
 TEST_CASE("Wheel deltas are reported in notches", "[input]") {
     InputTranslator translator;
 
-    const auto forward = translator.pointerEvent(nullptr, WM_MOUSEWHEEL, MAKEWPARAM(0, WHEEL_DELTA), 0);
+    const auto forward =
+        translator.pointerEvent(nullptr, WM_MOUSEWHEEL, MAKEWPARAM(0, WHEEL_DELTA), 0);
     REQUIRE(forward.has_value());
     CHECK(forward->action == PointerAction::Wheel);
     CHECK(forward->wheelDelta == Catch::Approx(1.0f));
