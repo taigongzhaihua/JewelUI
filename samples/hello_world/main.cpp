@@ -17,14 +17,14 @@ protected:
     }
 
     void onStart() override {
-        window_ = std::make_unique<jewel::Window>(windowOptions_);
+        window_ = jewel::Ref<jewel::Window>(new jewel::Window(windowOptions_));
         window_->show();
         jewel::log(jewel::LogLevel::Info, "window shown; close it to exit");
     }
 
 private:
     jewel::WindowOptions windowOptions_;
-    std::unique_ptr<jewel::Window> window_;
+    jewel::Ref<jewel::Window> window_;
 };
 
 int main(int argc, char* argv[]) { return jewel::Application::run<HelloApp>(argc, argv); }

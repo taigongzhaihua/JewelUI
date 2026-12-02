@@ -56,6 +56,10 @@ public:
     /// children; everything else reconciles the element's children.
     ReconcileStats reconcile(const Element& element, Widget& parent);
 
+    /// Reconciles `parent`'s children to be exactly `element`, or none when the
+    /// element is invalid. Content hosts such as `Window` use it.
+    ReconcileStats reconcileChild(const Element& element, Widget& parent);
+
     /// Stats of the most recent mount()/reconcile() call.
     const ReconcileStats& stats() const noexcept { return stats_; }
 

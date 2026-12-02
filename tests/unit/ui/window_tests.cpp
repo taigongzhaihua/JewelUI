@@ -1,0 +1,163 @@
+#include <jewel/ui/application.hpp>
+#include <jewel/ui/component.hpp>
+#include <jewel/ui/content_control.hpp>
+#include <jewel/ui/control.hpp>
+#include <jewel/ui/element.hpp>
+#include <jewel/ui/widget.hpp>
+#include <jewel/ui/window.hpp>
+
+#include <catch_amalgamated.hpp>
+#include <memory>
+#include <string>
+#include <type_traits>
+
+#include "ui/element_internal.hpp"
+#include "ui/reconciler.hpp"
+#include "ui/widget_factory.hpp"
+#include "ui/widget_internal.hpp"
+
+using jewel::Application;
+using jewel::ApplicationOptions;
+using jewel::CommandLine;
+using jewel::ContentControl;
+using jewel::Control;
+using jewel::ControlTemplate;
+using jewel::Dispatcher;
+using jewel::DispatcherObject;
+using jewel::Element;
+using jewel::Ref;
+using jewel::TypeId;
+using jewel::WeakRef;
+using jewel::Widget;
+using jewel::Window;
+using jewel::WindowOptions;
+using jewel::detail::ElementAccess;
+using jewel::detail::WidgetFactoryRegistry;
+
+namespace {
+
+// A window is a control, not a plain native-window wrapper: these are the
+// invariants the rest of the framework relies on.
+static_assert(std::is_base_of_v<ContentControl, Window>, "Window must be a ContentControl");
+static_assert(std::is_base_of_v<Control, Window>, "Window must be a Control");
+static_assert(std::is_base_of_v<Widget, Window>, "Window must be a Widget");
+static_assert(std::is_base_of_v<DispatcherObject, Window>, "Window must stay on the UI thread");
+static_assert(!std::is_copy_constructible_v<Window>, "windows are ref counted");
+static_assert(!std::is_move_constructible_v<Window>, "windows are ref counted");
+
+/// Minimal widget used as window content while the real control library is not
+/// there yet.
+class ContentProbe : public Widget {
+public:
+    explicit ContentProbe(Dispatcher& dispatcher) : Widget(dispatcher) {}
+
+    static TypeId typeTag() noexcept { return typeIdOf<ContentProbe>(); }
+
+    TypeId typeId() const noexcept override { return typeTag(); }
+};
+
+struct WindowContentProbe final : Application {
+    static inline bool checked = false;
+    static inline bool rendererUnavailable = false;
+
+protected:
+    void onConfigure(CommandLine&, ApplicationOptions& options) override {
+        options.logLevel = jewel::LogLevel::Error;
+    }
+
+    void onStart() override {
+        jewel::detail::defaultWidgetRegistry().add<ContentProbe>(ContentProbe::typeTag(),
+                                                                 "ContentProbe");
+        window_ = Ref<Window>(new Window(WindowOptions{}));
+        // Before show() the window is a control but not loaded.
+        checked = !window_->isLoaded() && window_->children().empty();
+
+        window_->content(ElementAccess::make(ContentProbe::typeTag(), "root", 0, {}, nullptr));
+        try {
+            window_->show();
+            checked = checked && window_->isVisible() && window_->isLoaded() &&
+                      window_->children().size() == 1 &&
+                      window_->children()[0]->typeId() == ContentProbe::typeTag() &&
+                      window_->children()[0]->parent() == window_.get();
+        } catch (const std::exception&) {
+            rendererUnavailable = true;
+        }
+        window_->close();
+        Application::current().requestExit(0);
+    }
+
+private:
+    Ref<Window> window_;
+};
+
+} // namespace
+
+TEST_CASE("A window is a control in the widget tree", "[window]") {
+    Dispatcher dispatcher;
+    Ref<Window> window(new Window(WindowOptions{}, dispatcher));
+
+    // Widget identity and properties are available on a window.
+    CHECK(window->typeId() != TypeId{});
+    // Window::isVisible() reports the native window; the widget flag is inherited.
+    CHECK_FALSE(window->isVisible());
+    CHECK(static_cast<const Widget&>(*window).isVisible());
+    CHECK_FALSE(window->isLoaded());
+
+    const auto visual = window->visualVersion();
+    window->opacity(0.5f);
+    CHECK(window->opacity() == 0.5f);
+    CHECK(window->visualVersion() == visual + 1);
+
+    const auto measure = window->measureVersion();
+    window->padding(jewel::Thickness::all(8.0f));
+    CHECK(window->measureVersion() == measure + 1);
+
+    // It takes part in the layout protocol like any other control.
+    jewel::detail::measureWidget(*window, jewel::Size{200.0f, 100.0f});
+    jewel::detail::arrangeWidget(*window, jewel::Rect{0.0f, 0.0f, 200.0f, 100.0f});
+    CHECK(window->layoutBounds() == (jewel::Rect{0.0f, 0.0f, 200.0f, 100.0f}));
+    CHECK(window->hitTest({10.0f, 10.0f}).target.get() == window.get());
+    CHECK_FALSE(window->hitTest({500.0f, 500.0f}).inside);
+}
+
+TEST_CASE("Window content goes through the ContentControl API", "[window]") {
+    Dispatcher dispatcher;
+    Ref<Window> window(new Window(WindowOptions{}, dispatcher));
+
+    CHECK_FALSE(window->content().isValid());
+    auto* asContentControl = static_cast<ContentControl*>(window.get());
+    REQUIRE(asContentControl != nullptr);
+    CHECK_FALSE(asContentControl->content().isValid());
+
+    window->content(ElementAccess::make(ContentProbe::typeTag(), "body", 0, {}, nullptr));
+    CHECK(window->content().isValid());
+    CHECK(window->content().key() == "body");
+    // Content is an element until the window is shown; nothing is mounted yet.
+    CHECK(window->children().empty());
+
+    window->contentTemplate(ControlTemplate{window->content()});
+    CHECK(window->contentTemplate().isValid());
+}
+
+TEST_CASE("Windows are reference counted", "[window]") {
+    Dispatcher dispatcher;
+    Ref<Window> window(new Window(WindowOptions{}, dispatcher));
+    const WeakRef<Window> weak(window);
+
+    CHECK(window->refCount() == 1);
+    CHECK_FALSE(weak.expired());
+    window = nullptr;
+    CHECK(weak.expired());
+}
+
+TEST_CASE("Showing a window mounts its content", "[window]") {
+    WindowContentProbe::checked = false;
+    WindowContentProbe::rendererUnavailable = false;
+
+    const int code = Application::run<WindowContentProbe>();
+    if (WindowContentProbe::rendererUnavailable) {
+        SKIP("no renderer available");
+    }
+    CHECK(code == 0);
+    CHECK(WindowContentProbe::checked);
+}

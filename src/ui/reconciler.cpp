@@ -79,6 +79,17 @@ ReconcileStats Reconciler::reconcile(const Element& element, Widget& parent) {
     return stats_;
 }
 
+ReconcileStats Reconciler::reconcileChild(const Element& element, Widget& parent) {
+    stats_ = ReconcileStats{};
+    if (!element.isValid()) {
+        reconcileChildren(parent, std::span<const Element>{});
+        return stats_;
+    }
+    const Element single[1] = {element};
+    reconcileChildren(parent, std::span<const Element>(single, 1));
+    return stats_;
+}
+
 void Reconciler::rebuildComponent(Component& component) {
     component.clearRebuildRequest();
     const Element built = ComponentAccess::build(component);

@@ -1,12 +1,13 @@
 #include <jewel/ui/window.hpp>
 
-#include "ui/internal.hpp"
-#include "ui/render_service.hpp"
-
-#include <platform/api/platform.hpp>
-
 #include <cmath>
+#include <platform/api/platform.hpp>
 #include <utility>
+
+#include "ui/internal.hpp"
+#include "ui/reconciler.hpp"
+#include "ui/render_service.hpp"
+#include "ui/widget_internal.hpp"
 
 namespace jewel {
 
@@ -31,7 +32,9 @@ public:
         explicit Events(Impl& owner) : owner_(owner) {}
 
         void onPointerEvent(const platform::PointerEvent&) override {}
+
         void onKeyEvent(const platform::KeyEvent&) override {}
+
         void onTextEvent(const platform::TextEvent&) override {}
 
         void onFocusEvent(const platform::FocusEvent& event) override {
@@ -43,7 +46,9 @@ public:
         }
 
         void onDpiChanged(float) override { owner_.publishViewport(); }
+
         void onResized(platform::Size) override { owner_.publishViewport(); }
+
         void onCloseRequested() override { owner_.handleCloseRequested(); }
 
     private:
@@ -55,9 +60,13 @@ public:
     void close();
     void handleCloseRequested();
     void publishViewport();
+    /// Mounts the content as the window's single child; only meaningful once the
+    /// window exists, because nothing can be laid out before that.
+    void applyContent();
 
     Window* owner_ = nullptr;
     WindowOptions options_;
+    detail::Reconciler reconciler_;
     std::unique_ptr<platform::IWindow> native_;
     std::unique_ptr<Events> events_;
     detail::HostServices* services_ = nullptr;
@@ -98,9 +107,10 @@ void Window::Impl::show() {
     native->setInputSink(events_.get());
 
     const platform::Size client = native->clientSize();
-    const auto created = services_->render->createSurface(
-        *native, toPixels(client.width, native->dpiScale()),
-        toPixels(client.height, native->dpiScale()));
+    const auto created =
+        services_->render->createSurface(*native,
+                                         toPixels(client.width, native->dpiScale()),
+                                         toPixels(client.height, native->dpiScale()));
     if (!created) {
         native->close();
         events_.reset();
@@ -109,6 +119,11 @@ void Window::Impl::show() {
 
     surface_ = *created;
     native_ = std::move(native);
+    // The window is a control now: mark it loaded, give it the monitor's DPI and
+    // mount the content before the first frame is presented.
+    detail::WidgetAccess::setLoaded(*owner_, true);
+    detail::WidgetAccess::setDpiScale(*owner_, native_->dpiScale());
+    applyContent();
     // Present one frame before the window becomes visible so it never appears
     // black while the first frame is in flight.
     services_->render->renderOnce(surface_);
@@ -145,6 +160,10 @@ void Window::Impl::close() {
     }
     events_.reset();
     services_ = nullptr;
+    // Closing unmounts the content, so no widget keeps a loaded flag it can no
+    // longer honour.
+    detail::WidgetAccess::setChildren(*owner_, {});
+    detail::WidgetAccess::setLoaded(*owner_, false);
     detail::notifyWindowClosed();
 }
 
@@ -163,6 +182,8 @@ void Window::Impl::handleCloseRequested() {
         }
         surface_ = 0;
     }
+    detail::WidgetAccess::setChildren(*owner_, {});
+    detail::WidgetAccess::setLoaded(*owner_, false);
     detail::notifyWindowClosed();
 }
 
@@ -174,13 +195,24 @@ void Window::Impl::publishViewport() {
     const platform::Size client = native_->clientSize();
     options_.width = client.width;
     options_.height = client.height;
-    services_->render->resizeSurface(surface_, toPixels(client.width, native_->dpiScale()),
+    detail::WidgetAccess::setDpiScale(*owner_, native_->dpiScale());
+    services_->render->resizeSurface(surface_,
+                                     toPixels(client.width, native_->dpiScale()),
                                      toPixels(client.height, native_->dpiScale()),
                                      native_->dpiScale());
 }
 
-Window::Window(WindowOptions options)
-    : impl_(std::make_unique<Impl>(this, std::move(options))) {}
+void Window::Impl::applyContent() {
+    if (native_ == nullptr) {
+        return;
+    }
+    reconciler_.reconcileChild(owner_->content(), *owner_);
+}
+
+Window::Window(WindowOptions options) : Window(std::move(options), Dispatcher::current()) {}
+
+Window::Window(WindowOptions options, Dispatcher& dispatcher)
+    : ContentControl(dispatcher), impl_(std::make_unique<Impl>(this, std::move(options))) {}
 
 Window::~Window() {
     if (impl_ != nullptr) {
@@ -188,35 +220,30 @@ Window::~Window() {
     }
 }
 
-Window::Window(Window&& other) noexcept = default;
-
-Window& Window::operator=(Window&& other) noexcept {
-    if (this != &other) {
-        if (impl_ != nullptr) {
-            impl_->close();
-        }
-        impl_ = std::move(other.impl_);
-        if (impl_ != nullptr) {
-            impl_->owner_ = this;
-        }
-    }
-    return *this;
-}
-
 Window& Window::show() {
     impl_->show();
     return *this;
 }
 
-void Window::hide() { impl_->hide(); }
+void Window::hide() {
+    impl_->hide();
+}
 
-void Window::close() { impl_->close(); }
+void Window::close() {
+    impl_->close();
+}
 
-bool Window::isVisible() const { return impl_->visible_; }
+bool Window::isVisible() const {
+    return impl_->visible_;
+}
 
-bool Window::isClosed() const { return impl_->closed_; }
+bool Window::isClosed() const {
+    return impl_->closed_;
+}
 
-bool Window::isActive() const { return detail::activeWindow() == this; }
+bool Window::isActive() const {
+    return detail::activeWindow() == this;
+}
 
 Window& Window::title(std::string value) {
     impl_->options_.title = value;
@@ -226,7 +253,9 @@ Window& Window::title(std::string value) {
     return *this;
 }
 
-const std::string& Window::title() const { return impl_->options_.title; }
+const std::string& Window::title() const {
+    return impl_->options_.title;
+}
 
 Window& Window::resize(float width, float height) {
     impl_->options_.width = width;
@@ -238,19 +267,26 @@ Window& Window::resize(float width, float height) {
     return *this;
 }
 
-float Window::width() const { return impl_->options_.width; }
+float Window::width() const {
+    return impl_->options_.width;
+}
 
-float Window::height() const { return impl_->options_.height; }
-
-float Window::dpiScale() const {
-    return impl_->native_ != nullptr ? impl_->native_->dpiScale() : 1.0f;
+float Window::height() const {
+    return impl_->options_.height;
 }
 
 Window& Window::content(Element value) {
-    impl_->options_.content = std::move(value);
+    ContentControl::content(std::move(value));
+    impl_->applyContent();
     return *this;
 }
 
-const Element& Window::content() const { return impl_->options_.content; }
+const Element& Window::content() const {
+    return ContentControl::content();
+}
+
+TypeId Window::typeId() const noexcept {
+    return typeIdOf<Window>();
+}
 
 } // namespace jewel

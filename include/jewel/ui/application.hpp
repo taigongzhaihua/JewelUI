@@ -14,6 +14,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <type_traits>
 #include <utility>
 
+#include <jewel/core/dispatcher.hpp>
 #include <jewel/core/export.hpp>
 #include <jewel/core/log.hpp>
 #include <jewel/ui/command_line.hpp>
@@ -50,6 +51,10 @@ public:
                       "TApp must derive from jewel::Application");
         static_assert(std::is_default_constructible_v<TApp>,
                       "TApp must be default constructible");
+        // The dispatcher owns the UI thread affiliation of every widget, so it is
+        // created before the application object and destroyed after it: windows the
+        // application still holds are released first.
+        Dispatcher dispatcher;
         TApp app;
         return app.execute(argc, argv, std::move(options));
     }

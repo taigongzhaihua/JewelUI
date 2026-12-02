@@ -61,7 +61,7 @@ protected:
     }
 
     void onStart() override {
-        window_ = std::make_unique<jewel::Window>();
+        window_ = jewel::Ref<jewel::Window>(new jewel::Window());
         try {
             window_->show();
             windowShown = window_->isVisible() && !window_->isClosed();
@@ -80,7 +80,7 @@ protected:
     }
 
 private:
-    std::unique_ptr<jewel::Window> window_;
+    jewel::Ref<jewel::Window> window_;
 };
 
 struct LevelProbe final : Application {
