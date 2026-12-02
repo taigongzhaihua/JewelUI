@@ -32,7 +32,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 - 暴露 `std::unique_ptr<Impl>` 的完整类型（析构必须在 .cpp 中定义）；
 - 宏污染（除 `JEWEL_*` 外不定义通用宏）。
 
-编辑器配置：`.vscode/c_cpp_properties.json` 需要 `compilerPath` 指向实际使用的 `cl.exe`，IntelliSense 才能查到 MSVC 与 Windows SDK 的标准库路径（否则任何包含 `<cstdint>` 的头都会报 include 错误）；`includePath` 需覆盖 `include`、`src`（内部头以 `#include <platform/...>` 形式引用）、`third_party/catch2`、`third_party/vulkan-headers/include`，以及 `third_party/freetype/include`（`<ft2build.h>`）与 `third_party/harfbuzz/src`（`<hb.h>`、`<hb-ft.h>`）——后两者只影响 `src/text` 的 IntelliSense，不会进入公开 include 路径。`compilerPath` 钉住具体工具集版本，升级 Visual Studio 后需同步更新。
+编辑器配置：`.vscode/c_cpp_properties.json` 需要 `compilerPath` 指向实际使用的 `cl.exe`，IntelliSense 才能查到 MSVC 与 Windows SDK 的标准库路径（否则任何包含 `<cstdint>` 的头都会报 include 错误）；`includePath` 需覆盖 `include`、`src`（内部头以 `#include <platform/...>` 形式引用）、`tests`（测试支撑头以 `#include <support/...>` 形式引用）、`third_party/catch2`、`third_party/vulkan-headers/include`，以及 `third_party/freetype/include`（`<ft2build.h>`）与 `third_party/harfbuzz/src`（`<hb.h>`、`<hb-ft.h>`）——后两者只影响 `src/text` 的 IntelliSense，不会进入公开 include 路径。**构建期生成的头也要列进去**：`<binaryDir>/generated`（`jewel/style/active_design.hpp` 由 `configure_file` 生成，见 08 §3.2）不在源码树里，IntelliSense 只知道 `includePath`，不读 `CMakeLists.txt`，漏掉它会让 `src/style/theme.cpp` 与任何包含 `active_design.hpp` 的文件报"找不到包含文件"；`includePath` 因此按预设各列一条 `${workspaceFolder}/../JewelUI-build/<preset>/generated`（目录不存在时 IntelliSense 会忽略该条）。`compilerPath` 钉住具体工具集版本，升级 Visual Studio 后需同步更新。
 
 ### 1.2 强制检查
 
