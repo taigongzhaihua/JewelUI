@@ -5,6 +5,7 @@
 // directly, so selecting another pack is a configure step, not a code change.
 
 #include <jewel/style/design_pack.hpp>
+@JEWEL_ACTIVE_DESIGN_INCLUDE@
 
 #include <string_view>
 

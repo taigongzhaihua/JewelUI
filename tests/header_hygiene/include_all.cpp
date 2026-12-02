@@ -69,6 +69,7 @@
 #include <jewel/style/design_pack.hpp>
 #include <jewel/style/elevation.hpp>
 #include <jewel/style/material.hpp>
+#include <jewel/style/md3.hpp>
 #include <jewel/style/motion_spec.hpp>
 #include <jewel/style/shape_scale.hpp>
 #include <jewel/style/theme.hpp>

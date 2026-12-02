@@ -1,6 +1,7 @@
 add_executable(jewel_golden_tests
     sdf/basic_shapes.cpp
     sdf/stroke_basic.cpp
+    style/md3_theme.cpp
     text/basic_text.cpp
     text/decorations.cpp
     ui/basic_paint.cpp
@@ -25,6 +26,6 @@ target_link_libraries(jewel_golden_tests PRIVATE
 
 jewel_apply_ipo(jewel_golden_tests)
 
-foreach(group sdf stroke text ui device)
+foreach(group sdf stroke style text ui device)
     add_test(NAME "golden.${group}" COMMAND jewel_golden_tests "[golden][${group}]")
 endforeach()

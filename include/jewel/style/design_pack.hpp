@@ -90,16 +90,4 @@ concept DesignPack = requires {
     { T::tokens() } -> std::convertible_to<const DesignTokens&>;
 };
 
-/// Pack the runtime uses until a real design language is selected: neutral greys
-/// with the MD3 token *structure* but no MD3 colours. S4.2 replaces it with the
-/// `md3` pack; `active_design.hpp` decides which one a binary gets.
-const DesignTokens& baselineDesignTokens() noexcept;
-
-/// The `baseline` pack as a `DesignPack` type.
-struct BaselineDesign {
-    static constexpr std::string_view name() noexcept { return "baseline"; }
-
-    static const DesignTokens& tokens() noexcept { return baselineDesignTokens(); }
-};
-
 } // namespace jewel::style

@@ -75,13 +75,35 @@ add_library(jewel_style_api STATIC
     "${PROJECT_SOURCE_DIR}/src/style/design_pack.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/theme.cpp")
 
-# The active design pack is a compile-time choice: CMake generates one header that
-# names it, and it is the only place a pack is referenced. S4.1 ships the token
-# schema plus the baseline table; S4.2 adds the md3 pack and points
-# JEWEL_DESIGN=md3 at `jewel::style::md3::Design`.
-set(JEWEL_ACTIVE_DESIGN_TYPE "jewel::style::BaselineDesign")
-message(STATUS "design pack '${JEWEL_DESIGN_RESOLVED}' uses the baseline token table until S4.2")
+# Design language packs. A pack owns its token tables and is a compile-time choice:
+# CMake generates one header naming the selected pack, and that is the only place a
+# pack is referenced (design 08 §3.2). A pack depends on the public headers and the
+# graphics/text primitives, never on jewel_style_api, so the link graph stays acyclic
+# while the API library can still resolve `ActiveDesign`.
+add_library(jewel_style_md3 STATIC
+    "${PROJECT_SOURCE_DIR}/src/style/md3/color_scheme.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/md3/md3_pack.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/md3/motion.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/md3/shape_scale.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/md3/type_scale.cpp")
+
 set(JEWEL_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+set(JEWEL_DESIGN_PACK_TARGET "")
+if(JEWEL_DESIGN_RESOLVED STREQUAL "md3")
+    set(JEWEL_DESIGN_PACK_TARGET jewel_style_md3)
+    set(JEWEL_ACTIVE_DESIGN_INCLUDE "#include <jewel/style/md3.hpp>")
+    set(JEWEL_ACTIVE_DESIGN_TYPE "jewel::style::md3::Design")
+elseif(JEWEL_DESIGN_RESOLVED STREQUAL "fluent2")
+    message(FATAL_ERROR
+        "JEWEL_DESIGN=fluent2 is not implemented yet; the Fluent 2 pack arrives in S4.6. "
+        "Use JEWEL_DESIGN=md3.")
+endif()
+if(NOT JEWEL_DESIGN_PACK_TARGET)
+    message(FATAL_ERROR
+        "JEWEL_DESIGN=${JEWEL_DESIGN_RESOLVED} needs a pack target; custom packs are wired "
+        "through JEWEL_DESIGN_TARGET in S4.6.")
+endif()
+message(STATUS "design pack      : ${JEWEL_DESIGN_RESOLVED} (${JEWEL_ACTIVE_DESIGN_TYPE})")
 configure_file("${PROJECT_SOURCE_DIR}/cmake/active_design.hpp.in"
     "${JEWEL_GENERATED_INCLUDE_DIR}/jewel/style/active_design.hpp" @ONLY)
 
@@ -166,6 +188,20 @@ target_link_libraries(jewel_render_api PRIVATE jewel_core jewel_graphics)
 target_include_directories(jewel_style_api PUBLIC
     "$<BUILD_INTERFACE:${JEWEL_GENERATED_INCLUDE_DIR}>")
 target_link_libraries(jewel_style_api PUBLIC jewel_core jewel_graphics jewel_text)
+# Only the selected pack reaches a binary: it is linked through the API library, so
+# applications and tests never name a pack target themselves.
+target_link_libraries(jewel_style_api PUBLIC ${JEWEL_DESIGN_PACK_TARGET})
+
+# Packs are built like modules (same include roots, warnings and language level) but
+# stay out of the aggregate so a second pack can never slip into a build by accident.
+foreach(pack ${JEWEL_DESIGN_PACK_TARGET})
+    target_include_directories(${pack}
+        PUBLIC "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
+        PRIVATE "${PROJECT_SOURCE_DIR}/src")
+    target_link_libraries(${pack} PUBLIC jewel_language PRIVATE jewel_warnings)
+    target_link_libraries(${pack} PUBLIC jewel_core jewel_graphics jewel_text)
+    jewel_apply_ipo(${pack})
+endforeach()
 
 # The UI layer drives the platform back end and the render service; the design
 # language define tells Application which pack this build ships. Painting turns

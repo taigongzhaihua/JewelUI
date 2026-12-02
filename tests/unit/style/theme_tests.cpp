@@ -40,7 +40,7 @@ float contrastRatio(const jewel::Color& first, const jewel::Color& second) {
 } // namespace
 
 TEST_CASE("The active design pack satisfies the pack contract", "[theme]") {
-    static_assert(DesignPack<jewel::style::BaselineDesign>);
+    static_assert(DesignPack<jewel::style::ActiveDesign>);
     CHECK(jewel::style::kActiveDesignName == jewel::style::ActiveDesign::name());
     CHECK_FALSE(jewel::style::ActiveDesign::tokens().name.empty());
     CHECK(jewel::style::ActiveDesign::tokens().name == jewel::style::kActiveDesignName);
@@ -216,10 +216,10 @@ TEST_CASE("Brushes follow the role colours", "[theme]") {
 
 namespace {
 
-/// Baseline tokens with a material on one surface role, so the material path is
-/// exercised without inventing a second pack.
+/// The active pack's tokens with a material on one surface role, so the material path
+/// is exercised without inventing a second pack.
 DesignTokens tokensWithAcrylicSurface() {
-    DesignTokens tokens = jewel::style::baselineDesignTokens();
+    DesignTokens tokens = jewel::style::ActiveDesign::tokens();
     jewel::style::SurfaceMaterial acrylic;
     acrylic.kind = jewel::style::MaterialKind::Acrylic;
     acrylic.blurRadius = 24.0f;

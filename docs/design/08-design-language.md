@@ -47,6 +47,10 @@ set(JEWEL_DESIGN_MULTI OFF CACHE BOOL "Compile multiple packs for runtime select
 set(JEWEL_DESIGN_TARGET "" CACHE STRING "Custom design pack CMake target")
 ```
 
+已实现的包：**`md3`**（S4.2）。`fluent2`/`fd2` 与 `custom` 会在 configure 阶段明确报错
+（"not implemented yet … arrives in S4.6"），而不是静默退回其它 token 表——选择了一个包就必须
+真的拿到那个包。
+
 命令：
 
 ```powershell
@@ -88,9 +92,13 @@ inline constexpr std::string_view kActiveDesignName = ActiveDesign::name();
 规则：
 
 - 每个二进制**只**链接一个设计语言包（默认）；`jewel` 通过生成头引用 `ActiveDesign`。
-- 设计语言类型通过 `if constexpr` / 模板特化使用；未使用的包被链接器 GC。
+- 包是独立目标（S4.2：`jewel_style_md3`），只依赖公开头与 graphics/text 原语，**不**依赖
+  `jewel_style_api`；`jewel_style_api` 反过来 PUBLIC 链接选中的包，用来解析 `ActiveDesign`
+  的符号——单向依赖，静态库之间不出现环。
+- 设计语言类型通过 `if constexpr` / 模板特化使用；未选中的包根本不参与编译。
 - `JEWEL_DESIGN_MULTI=ON` 时编译多个包，可通过 `ApplicationOptions::designName` 在启动时选择；默认关闭，以保持内联、体积与可预测性。
-- 设计包不得引入全局构造/析构顺序依赖；tokens 使用 `inline constexpr` 或惰性只读表。
+- 设计包不得引入全局构造/析构顺序依赖；tokens 使用 `inline constexpr` 或惰性只读表
+  （md3 用函数内静态表，见 `md3::Design::tokens()`）。
 
 ### 3.3 版本
 
@@ -246,7 +254,7 @@ struct Theme {
 
 ### 4.4 当前实现范围（M4-S4.1）
 
-落点：`include/jewel/style/{color_role,type_style,shape_scale,elevation,motion_spec,design_pack,theme}.hpp`
+落点：`include/jewel/style/{color_role,type_style,shape_scale,elevation,motion_spec,material,design_pack,theme}.hpp`
 + `src/style/{design_pack,theme}.cpp` + 构建期生成的 `jewel/style/active_design.hpp`。
 
 - **token schema**：`ColorRole`(34)/`TypeScale`(15)/`ShapeScale`(7)/`ElevationLevel`(6)/
@@ -281,18 +289,31 @@ struct Theme {
   - `withMotionScale(0)` 把所有 duration 归零（减弱动效），曲线不变；`withDensity` 覆盖间距倍数。
   - `windowBackdrop()` 直接返回包的 `defaultBackdrop`（MD3 为 `None`）。
 - **`active_design.hpp`**：CMake `configure_file` 生成到 `<binaryDir>/generated/jewel/style/`，
-  `jewel_style_api` 把它放在 PUBLIC include 路径上。**S4.1 阶段 `ActiveDesign` 指向
-  `baseline` token 表**（中性灰 + MD3 的 token 结构）；S4.2 接入 md3 包后，`JEWEL_DESIGN=md3`
-  会把它换成 `jewel::style::md3::Design`。
-- **`baseline` 包**：`baselineDesignTokens()` 用函数内静态表（无全局构造顺序依赖），
-  提供三套 scheme、MD3 的字体尺度与行高、形状、6 级 elevation、7 个动效量、状态层（8/12/12/16%）、
-  density 1.0、backdrop `None`。
+  `jewel_style_api` 把它放在 PUBLIC include 路径上。**S4.2 起 `ActiveDesign` 指向
+  `jewel::style::md3::Design`**；S4.1 的中性 `baseline` 表已删除，包只有一份（`md3`）。
+- **`md3` 包**（S4.2）：落点 `include/jewel/style/md3.hpp` +
+  `src/style/md3/{color_scheme,type_scale,shape_scale,motion,md3_pack}.cpp`，内部头
+  `src/style/md3/md3_tokens.hpp` 存放 `typeStep/elevationStep/motionStep` 构建器与各表入口，
+  所以同一张表只写一次。
+  - 颜色：MD3 baseline palette（`Primary #6750A4` 紫系），Light/Dark 两套按 MD3 规范；
+    MD3 未发布高对比方案，`highContrast` 保留同色相并推到极值（页白、文字纯黑、容器深到
+    白字、Outline 全强度）。
+  - `tests/unit/style/md3_tests.cpp` 逐对检查 11 组前景/背景的 WCAG 对比度 ≥ 4.5:1（三套
+    scheme 都查），Outline 对 Surface ≥ 3:1；这是 §5.1 "对比度满足 AA" 的可执行版本。
+  - 类型尺度、形状、elevation tint 比例、动效时长/曲线、状态层、density、backdrop 均取自
+    §5.2–§5.6，并由测试逐项对齐（改 token 忘了改测试会红）。
+  - 表面材质：MD3 是平的 tonal 表面，`surfaceMaterials` 全部保持 `Solid`；亚克力/Mica 留给
+    Fluent 2 包（S4.6）。
 - **材质层的渲染现状**：`AcrylicBrush`/`BlurBrush` 目前只到"可表达、可断言参数"这一步；
-  `render::SceneBuilder` 对这两种画刷仍是 `dropped`（需要合成器的背景捕获 + 模糊 pass，
-  见 06 渲染章节的后续里程碑）。所以主题现在就能声明亚克力表面，但在合成器落地前它不会真的
-  出现磨砂效果；在此之前控件应把 `surfaceBrush(role).flatColor()` 当作不透明回退色使用。
-- 未做：md3/fluent2 包（S4.2）、动态色/HCT、custom 包接入、`StyleOverrides`（§8.3 的控件侧
-  覆盖，随控件库）、把主题下发到 widget（`Widget::theme()`/`Application::setTheme`）、
+  `render::SceneBuilder` 对这两种画刷仍是 `dropped`（需要合成器的背景捕获 + 模糊 pass）。
+  所以主题现在就能声明亚克力表面，但在合成器落地前它不会真的出现磨砂效果；在此之前控件应把
+  `surfaceBrush(role).flatColor()` 当作不透明回退色使用。
+- **`golden.style`**：`tests/golden/style/md3_theme.cpp` 用同一组几何（页面 + Level3 卡片 +
+  主色 chip）渲染 Light/Dark/HighContrast 三帧，逐通道比对 `theme.color()`/`elevation().surface`
+  的期望值，所以"token → 画刷 → scene → GPU"整条链路的错色都会被抓到。
+- 未做：fluent2/custom 包（S4.6，选择它们目前是 configure 错误）、MD3 的 Button/TextBox/Card
+  等**控件模板**（`src/style/md3/templates/*`，依赖 S4.3 的控件与 S4.4 的模板契约）、动态色/HCT、
+  `StyleOverrides`（§8.3）、把主题下发到 widget（`Widget::theme()`/`Application::setTheme`）、
   CI 的"控件源码零硬编码颜色"扫描（需要控件存在之后再启用）。
 
 ---
@@ -305,6 +326,10 @@ struct Theme {
 - 默认采用 baseline scheme；可选从系统强调色派生 dynamic color（见 9.2）。
 - 组件只使用角色，不直接使用十六进制色值。
 - 文本/背景对比度满足 WCAG AA（正文 ≥ 4.5:1，大字号/图形 ≥ 3:1）。
+
+实现：palette 与三套 scheme 在 `src/style/md3/color_scheme.cpp`，是**唯一**出现颜色字面量的
+地方；MD3 没有官方高对比方案，`highContrast` 保留 baseline 色相并把每一对前景/背景推到极值。
+`tests/unit/style/md3_tests.cpp` 对三套 scheme 逐对断言 ≥ 4.5:1（Outline ≥ 3:1）。
 
 ### 5.2 字体尺度
 
@@ -582,7 +607,8 @@ struct Design {
 包在 `tokens()` 里描述材质，而不是把颜色表变成画刷表：
 
 ```cpp
-style::DesignTokens tokens = style::baselineDesignTokens();
+// 从一个已有的包出发，复制一份再改：token 表是不可变约定，包各自持有一份。
+style::DesignTokens tokens = style::md3::Design::tokens();
 tokens.name = "mydesign";
 
 // 标题栏/flyout 用亚克力，层叠面板用 Mica（同配方去掉噪点）。
@@ -701,7 +727,8 @@ protected:
 
 - [ ] 默认构建（`JEWEL_DESIGN=md3`）的全部标准控件使用 MD3 token 与模板。
 - [ ] `JEWEL_DESIGN=fluent2`（`fd2`）构建产物不包含未选中的风格包符号（链接器 GC 验证）。
-- [ ] 两种风格在 Light/Dark/HighContrast 下通过 Golden 与对比度测试。
+- [x] 两种风格在 Light/Dark/HighContrast 下通过 Golden 与对比度测试。
+  （S4.2：MD3 三套 scheme 的 `golden.style` 与 `style.md3` 对比度断言已就位；Fluent 2 待 S4.6）
 - [ ] 标准控件源码无硬编码颜色/圆角/字体/时长（lint 通过）。
 - [ ] 主题切换不重建控件结构，布局稳定，颜色过渡平滑。
 - [ ] 系统强调色、高对比度、减弱动效正确映射。
