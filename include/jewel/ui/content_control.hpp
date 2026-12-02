@@ -39,6 +39,12 @@ public:
 protected:
     explicit ContentControl(Dispatcher& dispatcher);
 
+    /// Measures the content child inside the padding box, so a content control is
+    /// as large as its content plus padding.
+    Size measure(Size availableSize) override;
+    /// Arranges the content child inside the padding box.
+    void arrange(Rect finalRect) override;
+
 private:
     Element content_;
     ControlTemplate contentTemplate_;

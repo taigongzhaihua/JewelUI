@@ -260,6 +260,11 @@ void Widget::invalidateMeasure() {
     arrangeDirty_ = true;
     paintDirty_ = true;
     bumpPropertyVersion();
+    // Ancestors have to remeasure as well, otherwise they would hit their own
+    // measurement cache and never ask this widget again.
+    for (Widget* ancestor = parent_; ancestor != nullptr; ancestor = ancestor->parent_) {
+        ancestor->measureDirty_ = true;
+    }
 }
 
 void Widget::invalidateArrange() {
@@ -424,11 +429,24 @@ Size measureWidget(Widget& widget, Size availableSize) {
         return Size{};
     }
 
+    // Measurement cache: the same constraint, version and DPI scale means the
+    // control's own measure would produce the same size again.
+    if (!widget.measureDirty_ && widget.measuredVersion_ == widget.measureVersion_ &&
+        widget.measuredDpiScale_ == widget.dpiScale_ &&
+        widget.measuredAvailableSize_.width == availableSize.width &&
+        widget.measuredAvailableSize_.height == availableSize.height) {
+        return grow(widget.desiredSize_, widget.margin_);
+    }
+
     const Size content = widget.measure(shrink(availableSize, widget.margin_));
+    ++widget.measureCount_;
     Size desired = grow(content, widget.padding_);
     desired.width = clampExtent(desired.width, widget.minWidth_, widget.maxWidth_);
     desired.height = clampExtent(desired.height, widget.minHeight_, widget.maxHeight_);
     widget.desiredSize_ = desired;
+    widget.measuredAvailableSize_ = availableSize;
+    widget.measuredVersion_ = widget.measureVersion_;
+    widget.measuredDpiScale_ = widget.dpiScale_;
     widget.measureDirty_ = false;
     return grow(desired, widget.margin_);
 }

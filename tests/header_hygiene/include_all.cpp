@@ -48,6 +48,7 @@
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/layout.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/content_control.hpp>
 #include <jewel/ui/component.hpp>

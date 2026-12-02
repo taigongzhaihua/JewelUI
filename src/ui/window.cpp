@@ -1,3 +1,4 @@
+#include <jewel/ui/layout.hpp>
 #include <jewel/ui/window.hpp>
 
 #include <cmath>
@@ -63,10 +64,13 @@ public:
     /// Mounts the content as the window's single child; only meaningful once the
     /// window exists, because nothing can be laid out before that.
     void applyContent();
+    /// Runs a synchronous layout pass for the current client size.
+    void applyLayout();
 
     Window* owner_ = nullptr;
     WindowOptions options_;
     detail::Reconciler reconciler_;
+    LayoutEngine layout_;
     std::unique_ptr<platform::IWindow> native_;
     std::unique_ptr<Events> events_;
     detail::HostServices* services_ = nullptr;
@@ -200,6 +204,17 @@ void Window::Impl::publishViewport() {
                                      toPixels(client.width, native_->dpiScale()),
                                      toPixels(client.height, native_->dpiScale()),
                                      native_->dpiScale());
+    // A new client size (or DPI) changes the constraint of the root; the pass is
+    // cheap where the measurement cache still matches.
+    applyLayout();
+}
+
+void Window::Impl::applyLayout() {
+    if (native_ == nullptr) {
+        return;
+    }
+    const platform::Size client = native_->clientSize();
+    layout_.layout(*owner_, Size{client.width, client.height}, native_->dpiScale());
 }
 
 void Window::Impl::applyContent() {
@@ -207,6 +222,7 @@ void Window::Impl::applyContent() {
         return;
     }
     reconciler_.reconcileChild(owner_->content(), *owner_);
+    applyLayout();
 }
 
 Window::Window(WindowOptions options) : Window(std::move(options), Dispatcher::current()) {}

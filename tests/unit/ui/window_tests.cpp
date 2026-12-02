@@ -79,6 +79,15 @@ protected:
                       window_->children().size() == 1 &&
                       window_->children()[0]->typeId() == ContentProbe::typeTag() &&
                       window_->children()[0]->parent() == window_.get();
+            // Showing the window also runs the first layout pass: the content is
+            // stretched over the client area.
+            if (!window_->children().empty()) {
+                const jewel::Rect windowBounds = window_->layoutBounds();
+                const jewel::Rect contentBounds = window_->children()[0]->layoutBounds();
+                checked = checked && windowBounds.width > 0.0f &&
+                          contentBounds.width == windowBounds.width &&
+                          contentBounds.height == windowBounds.height;
+            }
         } catch (const std::exception&) {
             rendererUnavailable = true;
         }

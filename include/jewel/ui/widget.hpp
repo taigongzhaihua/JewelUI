@@ -187,6 +187,13 @@ public:
 
     bool isPaintDirty() const noexcept { return paintDirty_; }
 
+    /// How many times this widget's own `measure()` ran. The layout cache keeps
+    /// this flat across passes when the inputs do not change.
+    std::uint64_t measureCount() const noexcept { return measureCount_; }
+
+    /// Constraint the cached `desiredSize()` was computed with.
+    Size measuredAvailableSize() const noexcept { return measuredAvailableSize_; }
+
     /// Parent in the tree, or null for a root. Not owning.
     Widget* parent() const noexcept;
 
@@ -296,6 +303,12 @@ private:
     bool loaded_ = false;
     /// Element version the reconciler last applied; 0 means "never applied".
     std::uint64_t appliedVersion_ = 0;
+
+    /// Measurement cache: the inputs the cached desiredSize_ was produced from.
+    Size measuredAvailableSize_;
+    std::uint64_t measuredVersion_ = 0;
+    float measuredDpiScale_ = 0.0f;
+    std::uint64_t measureCount_ = 0;
 
     std::uint64_t measureVersion_ = 0;
     std::uint64_t arrangeVersion_ = 0;
