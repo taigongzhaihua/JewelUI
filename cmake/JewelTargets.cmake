@@ -71,7 +71,20 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/widget_factory.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/window.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/window_registry.cpp")
-add_library(jewel_style_api STATIC "${PROJECT_SOURCE_DIR}/src/style/api/module.cpp")
+add_library(jewel_style_api STATIC
+    "${PROJECT_SOURCE_DIR}/src/style/design_pack.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/theme.cpp")
+
+# The active design pack is a compile-time choice: CMake generates one header that
+# names it, and it is the only place a pack is referenced. S4.1 ships the token
+# schema plus the baseline table; S4.2 adds the md3 pack and points
+# JEWEL_DESIGN=md3 at `jewel::style::md3::Design`.
+set(JEWEL_ACTIVE_DESIGN_TYPE "jewel::style::BaselineDesign")
+message(STATUS "design pack '${JEWEL_DESIGN_RESOLVED}' uses the baseline token table until S4.2")
+set(JEWEL_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+configure_file("${PROJECT_SOURCE_DIR}/cmake/active_design.hpp.in"
+    "${JEWEL_GENERATED_INCLUDE_DIR}/jewel/style/active_design.hpp" @ONLY)
+
 add_library(jewel_render_api STATIC "${PROJECT_SOURCE_DIR}/src/render/scene_builder.cpp")
 add_library(jewel_platform_api STATIC "${PROJECT_SOURCE_DIR}/src/platform/api/module.cpp")
 
@@ -133,7 +146,6 @@ jewel_add_render_shaders(jewel_render_vulkan "${CMAKE_CURRENT_BINARY_DIR}/shader
 # Graphics decodes through the platform's imaging API (WIC on Windows), so it
 # depends on the internal codec interface, not on any OS headers.
 target_link_libraries(jewel_graphics PRIVATE jewel_core jewel_platform_api)
-
 # Text owns the vendored FreeType/HarfBuzz stack; their headers stay inside this
 # translation unit and never reach a public header. System font enumeration goes
 # through the platform's font database, not through DirectWrite directly. Text
@@ -147,6 +159,13 @@ target_include_directories(jewel_text PRIVATE
 # The scene builder flattens Shapes and Brushes into instances, so the render API
 # needs the graphics primitives.
 target_link_libraries(jewel_render_api PRIVATE jewel_core jewel_graphics)
+
+# Typography tokens carry Fonts and colour tokens carry Brushes, so the style module
+# exposes both. Its generated active-design header has to be on the include path of
+# every consumer.
+target_include_directories(jewel_style_api PUBLIC
+    "$<BUILD_INTERFACE:${JEWEL_GENERATED_INCLUDE_DIR}>")
+target_link_libraries(jewel_style_api PUBLIC jewel_core jewel_graphics jewel_text)
 
 # The UI layer drives the platform back end and the render service; the design
 # language define tells Application which pack this build ships. Painting turns

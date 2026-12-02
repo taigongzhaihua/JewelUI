@@ -178,6 +178,18 @@ struct StateLayerTokens {
     float hover, focus, pressed, dragged;
 };
 
+/// 表面材质配方：颜色仍由 ColorScheme 提供，材质只描述"怎么画"
+enum class MaterialKind { Solid, Blur, Acrylic };
+
+struct SurfaceMaterial {
+    MaterialKind kind;                          // Solid / Blur / Acrylic（Mica = Acrylic + 无噪点）
+    float blurRadius;                           // DIP
+    float tintOpacity;                          // 覆盖在背景上的角色色不透明度
+    float noiseOpacity;                         // 0 = Mica
+    float luminosity, saturation;               // 背景亮度/饱和度修正
+    EdgeMode edge;
+};
+
 struct DesignTokens {
     std::string_view name;
     ColorScheme light;
@@ -187,6 +199,7 @@ struct DesignTokens {
     ShapeTokens shape;
     std::array<ElevationStyle, kElevationCount> elevation;
     std::array<MotionSpec, kMotionTokenCount> motion;
+    SurfaceMaterials surfaceMaterials;          // 按 ColorRole 索引，默认全 Solid
     StateLayerTokens stateLayers;
     float densityScale;                         // 1.0 = 标准
     WindowBackdrop defaultBackdrop;
@@ -210,7 +223,9 @@ concept DesignPack = requires {
 ```cpp
 struct Theme {
     Color color(style::ColorRole role) const;
-    Brush brush(style::ColorRole role) const;
+    Brush brush(style::ColorRole role) const;                   // 纯色：文字/图标/tint
+    const style::SurfaceMaterial& surfaceMaterial(style::ColorRole) const;
+    Brush surfaceBrush(style::ColorRole role) const;            // 表面填充：可能是亚克力
     style::TypeStyle typography(style::TypeScale scale) const;
     float cornerRadius(style::ShapeScale scale) const;
     style::ElevationStyle elevation(style::ElevationLevel level) const;
@@ -224,6 +239,61 @@ struct Theme {
 - token 是**语义**的（`Primary`、`OnSurface`），不是组件专用的（不允许 `ButtonHoverBackground` 这类一次性 token）。
 - 组件差异通过模板与状态层组合表达，避免 token 爆炸。
 - 应用可读取 token，但不应依赖某个设计语言的私有 token。
+- **颜色与材质分层**：`ColorScheme` 只存 `Color`（不是 `Brush`），因为模式/强调色/对比度/elevation
+  都需要逐通道运算，clear color、渐变 stop、tint 也需要颜色值；材质（亚克力/模糊）是独立的一层，
+  由 `surfaceMaterials` 描述配方、`Theme::surfaceBrush()` 合成 `AcrylicBrush`/`BlurBrush`。
+  所以"主题里用亚克力画刷"= 给某个表面角色写一条 `SurfaceMaterial`，而不是让颜色表变成 `Brush` 表。
+
+### 4.4 当前实现范围（M4-S4.1）
+
+落点：`include/jewel/style/{color_role,type_style,shape_scale,elevation,motion_spec,design_pack,theme}.hpp`
++ `src/style/{design_pack,theme}.cpp` + 构建期生成的 `jewel/style/active_design.hpp`。
+
+- **token schema**：`ColorRole`(34)/`TypeScale`(15)/`ShapeScale`(7)/`ElevationLevel`(6)/
+  `StateLayer`(4)/`MotionToken`(7)/`ContrastLevel` 全部落地，`kXxxCount` 与末位枚举用
+  `static_assert` 绑定，所以"加了角色却忘了扩表"会编译失败。
+- **`DesignTokens` / `DesignPack`**：`DesignTokens` 持有三套 `ColorScheme`、字体尺度、形状、
+  elevation、motion、状态层、density、默认 backdrop 与 accent；`DesignPack` 概念要求
+  `name()` 与 `tokens()`，包是编译期类型。
+- **`ShapeTokens`**：`Full` 不是长度，而是比例（`fullFactor`，默认 0.5），
+  `radius(scale, shorterSide)` 才能解析它；固定档位直接读 token。
+- **`ElevationStyle`**：新增 `surfaceTint`（`Primary` 混入 `Surface` 的比例）。包只描述阴影
+  与 tint 比例，`Theme` 按当前 scheme 现算 `surface`，因此同一份 token 在浅色/深色下得到不同
+  的 tonal surface，控件不需要自己混色。
+- **材质层**（`style/material.hpp`）：`SurfaceMaterial` 只描述配方（`Solid`/`Blur`/`Acrylic`、
+  blur 半径、tint 不透明度、噪点、亮度/饱和度修正、采样边缘模式），颜色一律来自该角色的
+  `ColorScheme`，因此一份配方同时服务浅色/深色/任意强调色。取用方式：
+  - `theme.surfaceBrush(role)` —— 表面**填充**：`Solid` 返回 `SolidBrush{color(role)}`，
+    `Acrylic` 返回以角色色为 tint 的 `AcrylicBrush`（`tintOpacity` 决定 tint 的 alpha），
+    `Blur` 返回 `BlurBrush`。`Mica` 不新增枚举，用 `Acrylic + noiseOpacity 0` 表达。
+  - `theme.brush(role)` —— 保持**纯色**语义（文字、图标、tint、clear color），永远不返回
+    背景材质画刷；`theme.color(role)` 也不受材质影响。
+  - `theme.surfaceMaterial(role)` —— 需要判断"这块表面是否采样背景"（例如决定要不要额外画
+    accent stroke）时读它。
+  - `withContrast(High)` 把材质表强制回 `Solid`：半透明会降低文字与背景的对比度，高对比模式
+    不采样背景；退回 `Standard` 后材质恢复（材质表存在快照里，两个方向都成立）。
+- **`Theme`**：不可变快照，拷贝共享一份派生表（`shared_ptr<const Data>`）。构造时一次性解析
+  scheme（mode + contrast）、elevation surface、按 `motionScale` 缩放后的 duration、材质表，
+  因此 `color()/elevation()/motion()/surfaceBrush()` 都是数组读。
+  - `withContrast(Medium)` 是"向高对比方案插值 50%"；`High` 直接用 `highContrast` 表。
+  - `withAccent(accent)` 覆盖由主色派生的角色（Primary/Secondary/Tertiary 及其 container、
+    InversePrimary），前景色按 WCAG 对比度在黑白之间取更优者；这是**近似**，HCT 动态色在 S4.2。
+  - `withMotionScale(0)` 把所有 duration 归零（减弱动效），曲线不变；`withDensity` 覆盖间距倍数。
+  - `windowBackdrop()` 直接返回包的 `defaultBackdrop`（MD3 为 `None`）。
+- **`active_design.hpp`**：CMake `configure_file` 生成到 `<binaryDir>/generated/jewel/style/`，
+  `jewel_style_api` 把它放在 PUBLIC include 路径上。**S4.1 阶段 `ActiveDesign` 指向
+  `baseline` token 表**（中性灰 + MD3 的 token 结构）；S4.2 接入 md3 包后，`JEWEL_DESIGN=md3`
+  会把它换成 `jewel::style::md3::Design`。
+- **`baseline` 包**：`baselineDesignTokens()` 用函数内静态表（无全局构造顺序依赖），
+  提供三套 scheme、MD3 的字体尺度与行高、形状、6 级 elevation、7 个动效量、状态层（8/12/12/16%）、
+  density 1.0、backdrop `None`。
+- **材质层的渲染现状**：`AcrylicBrush`/`BlurBrush` 目前只到"可表达、可断言参数"这一步；
+  `render::SceneBuilder` 对这两种画刷仍是 `dropped`（需要合成器的背景捕获 + 模糊 pass，
+  见 06 渲染章节的后续里程碑）。所以主题现在就能声明亚克力表面，但在合成器落地前它不会真的
+  出现磨砂效果；在此之前控件应把 `surfaceBrush(role).flatColor()` 当作不透明回退色使用。
+- 未做：md3/fluent2 包（S4.2）、动态色/HCT、custom 包接入、`StyleOverrides`（§8.3 的控件侧
+  覆盖，随控件库）、把主题下发到 widget（`Widget::theme()`/`Application::setTheme`）、
+  CI 的"控件源码零硬编码颜色"扫描（需要控件存在之后再启用）。
 
 ---
 
@@ -332,6 +402,19 @@ struct Theme {
 - `Transparent` 仅用于分层/无边框窗口，需配合 `WindowMode::Borderless`；不保证 Win10 逐像素透明。
 - 阴影/圆角由 DWM 或自绘 SDF 提供；MD3 默认使用系统窗口圆角/阴影。
 
+**窗口材质与控件材质是两件事**，分工如下：
+
+| 层 | 谁负责 | 表达 |
+| --- | --- | --- |
+| 窗口背景 | `WindowBackdrop`（DWM 系统材质） | `theme.windowBackdrop()`，由平台层交给 `DwmSetWindowAttribute` |
+| 控件表面 | `SurfaceMaterial`（自绘材质） | `theme.surfaceBrush(role)`，控件自己填 |
+| 表面色调 | `ElevationStyle`（tonal surface） | `theme.elevation(level).surface`，纯色回退与 MD3 tonal |
+
+因此"MD3 包"把 `surfaceMaterials` 全部留空（表面是平的 tonal 色），"Fluent 2 包"给
+`Surface`/`SurfaceContainer*` 写 `Acrylic`（标题栏、flyout 用亚克力）或 `Acrylic + noiseOpacity 0`
+（Mica 观感），同时保留 `defaultBackdrop = Mica` 让窗口本身也有系统材质。两者不冲突：
+系统材质负责窗口之外的世界，`surfaceBrush()` 负责窗口内部的层叠。
+
 ---
 
 ## 6. 替代设计语言：Fluent 2（fd2）
@@ -351,6 +434,7 @@ struct Theme {
 | StateLayer | Hover/Pressed 使用 subtle fill；Focus 使用 2 px accent 描边 |
 | MotionToken | Fluent accelerate/decelerate/standard 曲线；150/200/300 ms |
 | Density | 4 px 网格；控件高度 32 px |
+| surfaceMaterials | `Surface` = Acrylic（blur 30、tint 0.7、noise 0.03）；`SurfaceContainer*` = Mica（同配方 `noiseOpacity 0`） |
 | defaultBackdrop | `Mica`（Win11 22H2+）；不支持时回退纯色 |
 | IconStyle | Fluent 线性/填充图标，1.5 px 描边 |
 
@@ -494,6 +578,31 @@ struct Design {
 
 } // namespace mydesign
 ```
+
+包在 `tokens()` 里描述材质，而不是把颜色表变成画刷表：
+
+```cpp
+style::DesignTokens tokens = style::baselineDesignTokens();
+tokens.name = "mydesign";
+
+// 标题栏/flyout 用亚克力，层叠面板用 Mica（同配方去掉噪点）。
+style::SurfaceMaterial acrylic;
+acrylic.kind = style::MaterialKind::Acrylic;
+acrylic.blurRadius = 24.0f;
+acrylic.tintOpacity = 0.72f;
+tokens.surfaceMaterials[style::ColorRole::Surface] = acrylic;
+
+style::SurfaceMaterial mica = acrylic;
+mica.noiseOpacity = 0.0f;
+tokens.surfaceMaterials[style::ColorRole::SurfaceContainerHigh] = mica;
+
+// 控件侧：表面填充用 surfaceBrush，文字用 brush。
+ctx.fill(shape, theme.surfaceBrush(ColorRole::SurfaceContainerHigh));
+ctx.drawText(layout, origin, theme.brush(ColorRole::OnSurface));
+```
+
+材质的 tint 取该角色在当前 scheme 下的颜色，因此强调色、深色模式、elevation tint 自动跟随，
+不需要为每种组合再写一份配方；`withContrast(High)` 会把它强制回纯色。
 
 要求：
 

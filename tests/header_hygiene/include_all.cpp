@@ -65,6 +65,14 @@
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/panel.hpp>
+#include <jewel/style/color_role.hpp>
+#include <jewel/style/design_pack.hpp>
+#include <jewel/style/elevation.hpp>
+#include <jewel/style/material.hpp>
+#include <jewel/style/motion_spec.hpp>
+#include <jewel/style/shape_scale.hpp>
+#include <jewel/style/theme.hpp>
+#include <jewel/style/type_style.hpp>
 #include <jewel/ui/widget.hpp>
 #include <jewel/ui/window.hpp>
 #include <jewel/ui/window_options.hpp>

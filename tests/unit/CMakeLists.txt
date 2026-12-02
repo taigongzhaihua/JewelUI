@@ -29,6 +29,7 @@ foreach(group asyncvalue binding collection computed dispatcher frameclock log o
 endforeach()
 
 add_subdirectory(graphics)
+add_subdirectory(style)
 add_subdirectory(ui)
 add_subdirectory(text)
 
