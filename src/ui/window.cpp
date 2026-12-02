@@ -21,12 +21,37 @@ std::uint32_t toPixels(float dip, float scale) {
     return scaled <= 0.0f ? 0U : static_cast<std::uint32_t>(std::lround(scaled));
 }
 
+// The platform vocabulary and the public UI vocabulary are deliberately identical,
+// so the router never needs a translation table.
+static_assert(static_cast<int>(platform::PointerButton::X2) == static_cast<int>(PointerButton::X2));
+static_assert(static_cast<int>(platform::Modifier::CapsLock) ==
+              static_cast<int>(Modifier::CapsLock));
+static_assert(static_cast<int>(platform::KeyCode::Unknown) == static_cast<int>(KeyCode::Unknown));
+static_assert(static_cast<int>(platform::KeyCode::OemBackslash) ==
+              static_cast<int>(KeyCode::OemBackslash));
+
+PointerButton toButton(platform::PointerButton button) {
+    return static_cast<PointerButton>(button);
+}
+
+Modifier toModifier(platform::Modifier modifier) {
+    return static_cast<Modifier>(modifier);
+}
+
+KeyCode toKeyCode(platform::KeyCode code) {
+    return static_cast<KeyCode>(code);
+}
+
+Point toPoint(platform::Point point) {
+    return Point{point.x, point.y};
+}
+
 } // namespace
 
 class Window::Impl {
 public:
     explicit Impl(Window* owner, WindowOptions options)
-        : owner_(owner), options_(std::move(options)) {}
+        : owner_(owner), options_(std::move(options)), router_(*owner) {}
 
     /// Translates platform events into Window/registry/renderer actions. Lives on
     /// the UI thread with the window it belongs to.
@@ -34,18 +59,59 @@ public:
     public:
         explicit Events(Impl& owner) : owner_(owner) {}
 
-        void onPointerEvent(const platform::PointerEvent&) override {}
+        void onPointerEvent(const platform::PointerEvent& event) override {
+            switch (event.action) {
+            case platform::PointerAction::Down:
+                owner_.router_.pointerDown(
+                    toPoint(event.position), toButton(event.button), toModifier(event.modifiers));
+                break;
+            case platform::PointerAction::Up:
+                owner_.router_.pointerUp(
+                    toPoint(event.position), toButton(event.button), toModifier(event.modifiers));
+                break;
+            case platform::PointerAction::Move:
+                owner_.router_.pointerMove(toPoint(event.position), toModifier(event.modifiers));
+                break;
+            case platform::PointerAction::Wheel:
+                owner_.router_.pointerWheel(
+                    toPoint(event.position), event.wheelDelta, toModifier(event.modifiers));
+                break;
+            case platform::PointerAction::Leave:
+                // Hover is the router's own business; the platform only says the
+                // pointer left the client area.
+                owner_.router_.pointerLeave();
+                break;
+            case platform::PointerAction::Enter:
+                return;
+            }
+            owner_.present();
+        }
 
-        void onKeyEvent(const platform::KeyEvent&) override {}
+        void onKeyEvent(const platform::KeyEvent& event) override {
+            if (event.action == platform::KeyAction::Down) {
+                owner_.router_.keyDown(
+                    toKeyCode(event.code), toModifier(event.modifiers), event.repeat);
+            } else {
+                owner_.router_.keyUp(toKeyCode(event.code), toModifier(event.modifiers));
+            }
+            owner_.present();
+        }
 
-        void onTextEvent(const platform::TextEvent&) override {}
+        void onTextEvent(const platform::TextEvent& event) override {
+            owner_.router_.textInput(event.text);
+            owner_.present();
+        }
 
         void onFocusEvent(const platform::FocusEvent& event) override {
             if (event.focused) {
                 detail::setActiveWindow(owner_.owner_);
             } else if (detail::activeWindow() == owner_.owner_) {
                 detail::setActiveWindow(nullptr);
+                // Losing activation drops hover and capture; focus is logical and
+                // survives a window switch.
+                owner_.router_.reset();
             }
+            owner_.present();
         }
 
         void onDpiChanged(float) override { owner_.publishViewport(); }
@@ -78,6 +144,9 @@ public:
     detail::Reconciler reconciler_;
     LayoutEngine layout_;
     detail::SceneComposer composer_;
+    /// Input routing for this window's tree; created before the native window so
+    /// the first painted frame already has hover/capture/focus state.
+    InputRouter router_;
     /// Content attached as a ready made widget rather than an element.
     Ref<Widget> contentView_;
     std::unique_ptr<platform::IWindow> native_;
@@ -172,6 +241,7 @@ void Window::Impl::close() {
     }
     events_.reset();
     services_ = nullptr;
+    router_.reset();
     // Closing unmounts the content, so no widget keeps a loaded flag it can no
     // longer honour.
     detail::WidgetAccess::setChildren(*owner_, {});
@@ -196,6 +266,7 @@ void Window::Impl::handleCloseRequested() {
     }
     detail::WidgetAccess::setChildren(*owner_, {});
     detail::WidgetAccess::setLoaded(*owner_, false);
+    router_.reset();
     detail::notifyWindowClosed();
 }
 

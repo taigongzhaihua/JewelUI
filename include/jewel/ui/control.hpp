@@ -113,6 +113,9 @@ public:
 
     bool isFocusable() const noexcept { return focusable_; }
 
+    /// True while this control has keyboard focus in its window.
+    bool isFocused() const noexcept { return focused_; }
+
     const Element& toolTip() const noexcept { return toolTip_; }
 
     std::string_view templateKey() const noexcept { return templateKey_; }
@@ -144,6 +147,8 @@ protected:
     virtual void onApplyTemplate() {}
 
 private:
+    friend class detail::InputAccess;
+
     struct AttachedBehavior {
         BehaviorHandle handle;
         std::shared_ptr<Behavior> behavior;
@@ -159,6 +164,7 @@ private:
     int tabIndex_ = 0;
     bool enabled_ = true;
     bool focusable_ = true;
+    bool focused_ = false;
 };
 
 } // namespace jewel

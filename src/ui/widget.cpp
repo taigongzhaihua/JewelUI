@@ -7,6 +7,7 @@
 
 #include "ui/element_internal.hpp"
 #include "ui/paint_internal.hpp"
+#include "ui/widget_internal.hpp"
 
 namespace jewel {
 
@@ -37,36 +38,6 @@ float clampExtent(float value, float minimum, float maximum) {
         result = std::min(result, maximum);
     }
     return std::max(result, 0.0f);
-}
-
-/// Half-open containment, matching the renderer's scissor convention.
-bool insideRect(Rect rect, Point point) {
-    return point.x >= rect.x && point.x < rect.right() && point.y >= rect.y &&
-           point.y < rect.bottom();
-}
-
-/// Children in paint order: by z index, ties keep declaration order. Hit testing
-/// walks the reverse, because the last painted child is the topmost one.
-std::vector<Widget*> paintOrder(std::span<const Ref<Widget>> children) {
-    std::vector<Widget*> ordered;
-    ordered.reserve(children.size());
-    for (const Ref<Widget>& child : children) {
-        ordered.push_back(child.get());
-    }
-    std::stable_sort(ordered.begin(), ordered.end(), [](const Widget* lhs, const Widget* rhs) {
-        return lhs->zIndex() < rhs->zIndex();
-    });
-    return ordered;
-}
-
-/// Adopts a reference to `widget`; `Ref(T*)` takes ownership of one reference, so
-/// the count is bumped first.
-Ref<Widget> acquire(Widget* widget) {
-    if (widget == nullptr) {
-        return {};
-    }
-    widget->addRef();
-    return Ref<Widget>(widget);
 }
 
 } // namespace
@@ -343,61 +314,20 @@ void Widget::paint(PaintContext& context) {
     (void)context;
 }
 
-bool Widget::hitTestCore(Point localPoint,
-                         const HitTestOptions& options,
-                         HitTestResult& result) const {
-    (void)options;
-    const bool hit = !hitTestShape_.isEmpty() ? hitTestShape_.contains(localPoint)
-                                              : insideRect(localBounds(), localPoint);
-    if (hit) {
-        result.inside = true;
-        result.localPoint = localPoint;
-    }
-    return hit;
+void Widget::onPointerEvent(PointerEventArgs& args) {
+    (void)args;
 }
 
-HitTestResult Widget::hitTest(Point localPoint, const HitTestOptions& options) const {
-    HitTestResult result;
-    if ((!visible_ && !options.includeInvisible) || !hitTestVisible_) {
-        return result;
-    }
+void Widget::onKeyEvent(KeyEventArgs& args) {
+    (void)args;
+}
 
-    Point point = localPoint;
-    if (!(transform_ == Transform2D::identity())) {
-        const Transform2D effective =
-            Transform2D::around(transformOrigin_.resolve(localBounds()), transform_);
-        const std::optional<Transform2D> inverse = effective.inverse();
-        if (!inverse.has_value()) {
-            return result;
-        }
-        point = inverse->transformPoint(point);
-    }
+void Widget::onTextInput(TextInputEventArgs& args) {
+    (void)args;
+}
 
-    // Anything outside the clip cannot be hit, children included.
-    if (clipToBounds_ && !insideRect(localBounds(), point)) {
-        return result;
-    }
-    if (!clip_.isEmpty() && !clip_.contains(point)) {
-        return result;
-    }
-
-    const std::vector<Widget*> ordered = paintOrder(children_);
-    for (auto child = ordered.rbegin(); child != ordered.rend(); ++child) {
-        const Rect bounds = (*child)->layoutBounds();
-        const Point childPoint{point.x - bounds.x, point.y - bounds.y};
-        HitTestResult childHit = (*child)->hitTest(childPoint, options);
-        if (childHit) {
-            return childHit;
-        }
-    }
-
-    HitTestResult self;
-    if (hitTestCore(point, options, self)) {
-        self.target = acquire(const_cast<Widget*>(this));
-        self.localPoint = point;
-        return self;
-    }
-    return result;
+void Widget::onFocusChanged(FocusEventArgs& args) {
+    (void)args;
 }
 
 TypeId Widget::typeId() const noexcept {

@@ -1,6 +1,6 @@
-#include "win32_internal.hpp"
-
 #include <cmath>
+
+#include "win32_internal.hpp"
 
 namespace jewel::platform::win32 {
 
@@ -106,13 +106,34 @@ std::optional<LRESULT> Win32Window::handleMessage(UINT message, WPARAM wParam, L
     case WM_XBUTTONDOWN:
     case WM_XBUTTONUP:
     case WM_MOUSEWHEEL: {
+        if (!trackingMouse_) {
+            // WM_MOUSELEAVE is only delivered once per TrackMouseEvent call, so the
+            // window asks again after every leave.
+            TRACKMOUSEEVENT track{};
+            track.cbSize = sizeof(track);
+            track.dwFlags = TME_LEAVE;
+            track.hwndTrack = handle_;
+            trackingMouse_ = ::TrackMouseEvent(&track) != FALSE;
+        }
         const std::optional<PointerEvent> event =
             input_.pointerEvent(handle_, message, wParam, lParam);
         if (!event.has_value()) {
             return std::nullopt;
         }
+        lastPointer_ = event->position;
         if (sink_ != nullptr) {
             sink_->onPointerEvent(*event);
+        }
+        return 0;
+    }
+
+    case WM_MOUSELEAVE: {
+        trackingMouse_ = false;
+        if (sink_ != nullptr) {
+            PointerEvent event;
+            event.action = PointerAction::Leave;
+            event.position = lastPointer_;
+            sink_->onPointerEvent(event);
         }
         return 0;
     }
@@ -149,8 +170,12 @@ void Win32Window::applyDpiChange(UINT dpi, const RECT& suggested) {
     dpiScale_ = dpiScaleFromDpi(dpi);
     input_.setDpiScale(dpiScale_);
 
-    ::SetWindowPos(handle_, nullptr, suggested.left, suggested.top,
-                   suggested.right - suggested.left, suggested.bottom - suggested.top,
+    ::SetWindowPos(handle_,
+                   nullptr,
+                   suggested.left,
+                   suggested.top,
+                   suggested.right - suggested.left,
+                   suggested.bottom - suggested.top,
                    SWP_NOZORDER | SWP_NOACTIVATE);
 
     if (sink_ != nullptr) {
@@ -208,14 +233,26 @@ void Win32Window::setSize(Size size) {
     RECT rect{0, 0, dipToPixels(size.width, dpiScale_), dipToPixels(size.height, dpiScale_)};
     const UINT dpi = static_cast<UINT>(std::lround(dpiScale_ * 96.0f));
     ::AdjustWindowRectExForDpi(&rect,
-                               static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_STYLE)), FALSE,
-                               static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_EXSTYLE)), dpi);
-    ::SetWindowPos(handle_, nullptr, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
+                               static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_STYLE)),
+                               FALSE,
+                               static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_EXSTYLE)),
+                               dpi);
+    ::SetWindowPos(handle_,
+                   nullptr,
+                   0,
+                   0,
+                   rect.right - rect.left,
+                   rect.bottom - rect.top,
                    SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 void Win32Window::setAlwaysOnTop(bool topmost) {
-    ::SetWindowPos(handle_, topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+    ::SetWindowPos(handle_,
+                   topmost ? HWND_TOPMOST : HWND_NOTOPMOST,
+                   0,
+                   0,
+                   0,
+                   0,
                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 

@@ -19,10 +19,13 @@ jewel::Shape box(jewel::Rect rect, float radius) {
 }
 
 /// One screen that exercises the current pipeline: gradients, rounded boxes with
-/// outlines, ellipse SDFs and real text through the glyph atlas.
-class DemoPage final : public jewel::Widget {
+/// outlines, ellipse SDFs, real text through the glyph atlas and routed input.
+class DemoPage final : public jewel::Control {
 public:
-    explicit DemoPage(jewel::Dispatcher& dispatcher) : Widget(dispatcher) {}
+    explicit DemoPage(jewel::Dispatcher& dispatcher) : Control(dispatcher) {
+        focusable(true);
+        tabIndex(0);
+    }
 
     jewel::TypeId typeId() const noexcept override { return typeIdOf<DemoPage>(); }
 
@@ -39,16 +42,18 @@ protected:
         backdrop.stops = {{0.0f, color(0xFF0B1020)}, {1.0f, color(0xFF1A2743)}};
         context.drawShape(box(bounds, 0.0f), backdrop);
 
-        const float margin = 48.0f;
-        const float width = std::max(bounds.width - margin * 2.0f, 120.0f);
-        const float height = std::min(std::max(bounds.height - margin * 2.0f, 120.0f), 320.0f);
-        const jewel::Rect card{margin, margin, width, height};
+        const jewel::Rect card = cardRect(bounds);
 
+        // Pressed and hovered states only change brushes: the display list is
+        // rebuilt because the paint version moved, the geometry stays identical.
         jewel::StrokeStyle outline;
-        outline.width = 1.0f;
-        outline.brush = jewel::SolidBrush{color(0xFF2E3B57)};
+        outline.width = isFocused() ? 2.0f : 1.0f;
+        outline.brush = jewel::SolidBrush{isFocused() ? color(0xFF7C5CFF) : color(0xFF2E3B57)};
         context.drawShape(box(card, 20.0f), jewel::Brush{}, outline);
-        context.drawShape(box(card, 20.0f), jewel::SolidBrush{color(0xFF1B2436)});
+        context.drawShape(box(card, 20.0f),
+                          jewel::SolidBrush{pressed_   ? color(0xFF2B3A57)
+                                            : hovered_ ? color(0xFF222E45)
+                                                       : color(0xFF1B2436)});
 
         // Accent disc: a radial gradient clipped by an ellipse SDF.
         const float disc = std::min(card.height * 0.45f, 96.0f);
@@ -66,6 +71,14 @@ protected:
             context.drawText(
                 subtitle_, {card.x + 32.0f, card.y + 86.0f}, jewel::SolidBrush{color(0xFF9FB0CC)});
         }
+        if (!counter_.empty()) {
+            context.drawText(
+                counter_, {card.x + 32.0f, card.y + 118.0f}, jewel::SolidBrush{color(0xFF7C93B8)});
+        }
+        if (!hint_.empty()) {
+            context.drawText(
+                hint_, {card.x, bounds.height - 44.0f}, jewel::SolidBrush{color(0xFF5E708F)});
+        }
 
         // Swatches: three rounded bars along the bottom of the card.
         const float barWidth = std::min((card.width - 64.0f - 32.0f) / 3.0f, 120.0f);
@@ -78,13 +91,71 @@ protected:
                           jewel::SolidBrush{color(0xFFFFB347)});
     }
 
+    void onPointerEvent(jewel::PointerEventArgs& args) override {
+        switch (args.action) {
+        case jewel::PointerAction::Enter:
+            hovered_ = true;
+            invalidatePaint();
+            break;
+        case jewel::PointerAction::Leave:
+            hovered_ = false;
+            pressed_ = false;
+            invalidatePaint();
+            break;
+        case jewel::PointerAction::Down:
+            pressed_ = true;
+            args.handled = true;
+            invalidatePaint();
+            break;
+        case jewel::PointerAction::Up:
+            if (pressed_) {
+                pressed_ = false;
+                ++clicks_;
+                counterDirty_ = true;
+                invalidatePaint();
+            }
+            args.handled = true;
+            break;
+        default:
+            break;
+        }
+    }
+
+    void onKeyEvent(jewel::KeyEventArgs& args) override {
+        if (args.action != jewel::KeyAction::Down) {
+            return;
+        }
+        if (args.code == jewel::KeyCode::Space || args.code == jewel::KeyCode::Enter) {
+            ++clicks_;
+            counterDirty_ = true;
+            invalidatePaint();
+            args.handled = true;
+        }
+    }
+
+    void onFocusChanged(jewel::FocusEventArgs& args) override {
+        // The focus ring is drawn from `Control::isFocused()`; repaint to show it.
+        (void)args;
+        invalidatePaint();
+    }
+
 private:
-    /// Layouts carry the DPI they were shaped at, so a monitor change rebuilds them.
+    static jewel::Rect cardRect(jewel::Rect bounds) {
+        const float margin = 48.0f;
+        const float width = std::max(bounds.width - margin * 2.0f, 120.0f);
+        const float height = std::min(std::max(bounds.height - margin * 2.0f, 120.0f), 320.0f);
+        return jewel::Rect{margin, margin, width, height};
+    }
+
+    /// Layouts carry the DPI they were shaped at, so a monitor change or a new
+    /// click count rebuilds them.
     void ensureTextLayouts(float dpiScale) {
-        if (!title_.empty() && layoutDpi_ == dpiScale) {
+        if (!title_.empty() && layoutDpi_ == dpiScale && !counterDirty_) {
             return;
         }
         layoutDpi_ = dpiScale;
+        counterDirty_ = false;
+
         jewel::TextStyle heading;
         heading.font = jewel::Font::systemUI(34.0f);
         heading.wrapping = jewel::TextWrapping::NoWrap;
@@ -95,11 +166,25 @@ private:
         body.wrapping = jewel::TextWrapping::NoWrap;
         subtitle_ =
             jewel::TextLayout::create("M3 · 控件、布局与 GPU 渲染已贯通", body, 0.0f, dpiScale);
+        counter_ = jewel::TextLayout::create(
+            "已点击 " + std::to_string(clicks_) + " 次（空格/回车也算）", body, 0.0f, dpiScale);
+
+        jewel::TextStyle caption;
+        caption.font = jewel::Font::systemUI(13.0f);
+        caption.wrapping = jewel::TextWrapping::NoWrap;
+        hint_ = jewel::TextLayout::create(
+            "点击卡片计数 · Tab 切换焦点 · Esc 释放指针捕获", caption, 0.0f, dpiScale);
     }
 
     jewel::TextLayout title_;
     jewel::TextLayout subtitle_;
+    jewel::TextLayout counter_;
+    jewel::TextLayout hint_;
     float layoutDpi_ = 0.0f;
+    bool counterDirty_ = false;
+    bool hovered_ = false;
+    bool pressed_ = false;
+    int clicks_ = 0;
 };
 
 } // namespace

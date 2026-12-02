@@ -14,6 +14,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/graphics/shape.hpp>
 #include <jewel/graphics/transform.hpp>
 #include <jewel/ui/element.hpp>
+#include <jewel/ui/input.hpp>
 #include <jewel/ui/paint_context.hpp>
 
 #include <any>
@@ -31,6 +32,8 @@ class Widget;
 
 namespace detail {
 class WidgetAccess;
+class InputAccess;
+class HitTestAccess;
 struct ElementPayload;
 
 /// Framework layout/paint entry points. Widgets keep `measure`/`arrange`/`paint`
@@ -39,7 +42,6 @@ Size measureWidget(Widget& widget, Size availableSize);
 void arrangeWidget(Widget& widget, Rect slot);
 void paintWidget(Widget& widget, PaintContext& context);
 } // namespace detail
-
 enum class HorizontalAlignment { Left, Center, Right, Stretch };
 enum class VerticalAlignment { Top, Center, Bottom, Stretch };
 
@@ -208,6 +210,16 @@ public:
     /// children are tested back to front, then the widget itself.
     HitTestResult hitTest(Point localPoint, const HitTestOptions& options = {}) const;
 
+    // Input. Widgets opt in by overriding the matching handler; the router
+    // (M3-S3.5) walks the tree and converts coordinates before calling them.
+    /// Pointer capture: while captured, moves and releases go to this widget even
+    /// when the pointer leaves it. `capturePointer` is a no-op outside a shown
+    /// window.
+    void capturePointer();
+    void releasePointer();
+    /// True while this widget holds the pointer capture of its window.
+    bool hasPointerCapture() const;
+
     // Invalidation. Each channel has its own version, so a property change only
     // schedules the work it actually needs.
     void invalidateMeasure();
@@ -237,6 +249,16 @@ protected:
     /// point inside `hitTestShape()` (or the local bounds when it is empty).
     virtual bool
     hitTestCore(Point localPoint, const HitTestOptions& options, HitTestResult& result) const;
+
+    /// Routed input handlers. The default does nothing; `args.target` is this
+    /// widget, `args.phase` says which leg of the route is running. Set
+    /// `args.handled` to stop the route.
+    virtual void onPointerEvent(PointerEventArgs& args);
+    virtual void onKeyEvent(KeyEventArgs& args);
+    /// Text produced by the keyboard/IME, delivered to the focused widget only.
+    virtual void onTextInput(TextInputEventArgs& args);
+    /// Focus entering (`args.focused`) or leaving this widget.
+    virtual void onFocusChanged(FocusEventArgs& args);
 
     /// Replaces the child list. The parent owns its children; the previous ones
     /// lose their parent link.
@@ -271,6 +293,8 @@ private:
     friend void detail::arrangeWidget(Widget& widget, Rect slot);
     friend void detail::paintWidget(Widget& widget, PaintContext& context);
     friend class detail::WidgetAccess;
+    friend class detail::InputAccess;
+    friend class detail::HitTestAccess;
 
     /// Bumps every version and flag; the reconciler's element identity.
     void bumpPropertyVersion();
@@ -312,6 +336,10 @@ private:
     bool loaded_ = false;
     /// Element version the reconciler last applied; 0 means "never applied".
     std::uint64_t appliedVersion_ = 0;
+
+    /// Router of the window this widget is mounted in; only the root carries one
+    /// and children reach it through `parent()`.
+    InputRouter* inputRouter_ = nullptr;
 
     /// Cached drawing of this widget alone.
     DisplayList ownDisplayList_;

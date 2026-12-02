@@ -46,6 +46,7 @@
 #include <jewel/text/text_style.hpp>
 #include <jewel/text/text_layout.hpp>
 #include <jewel/ui/element.hpp>
+#include <jewel/ui/input.hpp>
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/widget.hpp>
 #include <jewel/ui/layout.hpp>

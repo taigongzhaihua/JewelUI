@@ -6,14 +6,41 @@
 #include <jewel/ui/component.hpp>
 #include <jewel/ui/widget.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <utility>
 #include <vector>
 
 #include "ui/element_internal.hpp"
 
 namespace jewel::detail {
+
+/// Adopts a reference to `widget`; `Ref(T*)` takes ownership of one reference, so
+/// the count is bumped first.
+inline Ref<Widget> acquireWidget(Widget* widget) {
+    if (widget == nullptr) {
+        return {};
+    }
+    widget->addRef();
+    return Ref<Widget>(widget);
+}
+
+/// Children in paint order: by z index, ties keep declaration order. Hit testing
+/// and input routing walk the reverse, because the last painted child is the
+/// topmost one.
+inline std::vector<Widget*> paintOrder(std::span<const Ref<Widget>> children) {
+    std::vector<Widget*> ordered;
+    ordered.reserve(children.size());
+    for (const Ref<Widget>& child : children) {
+        ordered.push_back(child.get());
+    }
+    std::stable_sort(ordered.begin(), ordered.end(), [](const Widget* lhs, const Widget* rhs) {
+        return lhs->zIndex() < rhs->zIndex();
+    });
+    return ordered;
+}
 
 class WidgetAccess {
 public:
