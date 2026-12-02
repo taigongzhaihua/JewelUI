@@ -21,6 +21,7 @@ using jewel::Color;
 using jewel::Dispatcher;
 using jewel::PaintContext;
 using jewel::Rect;
+using jewel::rectShape;
 using jewel::Ref;
 using jewel::Shape;
 using jewel::SolidBrush;
@@ -30,13 +31,6 @@ using jewel::detail::SceneComposer;
 using jewel::render::SceneSnapshot;
 
 namespace {
-
-Shape rectShape(Rect rect) {
-    BoxShape box;
-    box.size = {rect.x + rect.width, rect.y + rect.height};
-    box.edgeInsets = {rect.x, rect.y, 0.0f, 0.0f};
-    return static_cast<Shape>(box);
-}
 
 /// Paints one fixed shape in its own space, whatever slot it was arranged in.
 class BoxProbe : public Widget {

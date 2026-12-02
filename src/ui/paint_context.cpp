@@ -10,7 +10,6 @@ namespace jewel {
 
 namespace {
 
-using detail::isEmptyRect;
 using detail::PaintRecorder;
 
 /// Clips a scalar into 0..1 and maps NaN to "opaque", so a broken animation never
@@ -57,7 +56,7 @@ void appendCommand(PaintRecorder& recorder, PaintCommand command) {
     switch (command.kind) {
     case PaintCommandKind::PushClip: {
         const Rect shapeBounds = command.shape.transformed(command.transform).bounds();
-        recorder.clips.push_back(detail::intersectRects(shapeBounds, recorder.clipBounds()));
+        recorder.clips.push_back(shapeBounds.intersected(recorder.clipBounds()));
         recorder.blocks.push_back(command.kind);
         recorder.maxClipDepth = std::max(recorder.maxClipDepth, recorder.clips.size());
         break;
@@ -173,7 +172,7 @@ void PaintContext::drawText(const TextLayout& layout, Point origin, const Brush&
 }
 
 void PaintContext::drawImage(const ImageBrush& brush, Rect destination) {
-    if (recorder_ == nullptr || brush.image.isEmpty() || isEmptyRect(destination)) {
+    if (recorder_ == nullptr || brush.image.isEmpty() || destination.isEmpty()) {
         return;
     }
     PaintCommand command;
@@ -301,7 +300,7 @@ void PaintAccess::play(PaintContext& context,
         appendBlock(recorder, PaintCommandKind::PushLayer, groupOpacity);
     }
     recorder.transforms.push_back(recorder.transform().then(transform));
-    if (!isEmptyRect(list.data_->damage)) {
+    if (!list.data_->damage.isEmpty()) {
         recorder.addDamage(recorder.transform().transformBounds(list.data_->damage));
     }
     for (const PaintCommand& command : list.data_->commands) {

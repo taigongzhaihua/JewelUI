@@ -43,10 +43,8 @@ using jewel::render::SceneSnapshot;
 using jewel::render::ShapeItem;
 
 Shape box(float width, float height, float radius = 0.0f) {
-    BoxShape shape;
-    shape.size = {width, height};
-    shape.corners = CornerRadii::uniform(radius);
-    return static_cast<Shape>(shape);
+    return jewel::rectShape(jewel::Rect{0.0f, 0.0f, width, height},
+                            jewel::CornerRadii::uniform(radius));
 }
 
 SceneSnapshot sceneOf(float width, float height, float dpiScale = 1.0f) {

@@ -29,20 +29,6 @@ void applyDpiScale(Widget& root, float dpiScale) {
     }
 }
 
-Rect intersect(Rect lhs, Rect rhs) {
-    const float left = std::max(lhs.x, rhs.x);
-    const float top = std::max(lhs.y, rhs.y);
-    const float right = std::min(lhs.right(), rhs.right());
-    const float bottom = std::min(lhs.bottom(), rhs.bottom());
-    return Rect{left, top, std::max(right - left, 0.0f), std::max(bottom - top, 0.0f)};
-}
-
-Rect deflate(Rect rect, Thickness inset) {
-    const float width = std::max(rect.width - inset.left - inset.right, 0.0f);
-    const float height = std::max(rect.height - inset.top - inset.bottom, 0.0f);
-    return Rect{rect.x + inset.left, rect.y + inset.top, width, height};
-}
-
 /// Records one node and its subtree. Children get contiguous indices, which is
 /// what lets `LayoutResult` address nodes without widget pointers.
 void capture(const Widget& widget,
@@ -68,8 +54,8 @@ void capture(const Widget& widget,
 
     LayoutNodeResult entry;
     entry.bounds = widget.layoutBounds();
-    entry.contentBounds = deflate(entry.bounds, node.padding);
-    entry.clip = widget.clipToBounds() ? intersect(parentClip, entry.bounds) : parentClip;
+    entry.contentBounds = node.padding.deflate(entry.bounds);
+    entry.clip = widget.clipToBounds() ? parentClip.intersected(entry.bounds) : parentClip;
     entry.scrollExtent = Size{entry.contentBounds.width, entry.contentBounds.height};
     result.nodes.push_back(entry);
 

@@ -3,19 +3,18 @@
 // Shared scaffolding for the golden image tests: platform, device, off-screen
 // target, pixel helpers and the analytic checks they compare against.
 
-#include <catch_amalgamated.hpp>
-
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/color.hpp>
 #include <jewel/graphics/solid_brush.hpp>
-#include <platform/api/platform.hpp>
-#include <render/api/render_device.hpp>
 
 #include <algorithm>
+#include <catch_amalgamated.hpp>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <memory>
+#include <platform/api/platform.hpp>
+#include <render/api/render_device.hpp>
 #include <string>
 #include <vector>
 
@@ -29,6 +28,7 @@ using ::jewel::Brush;
 using ::jewel::Color;
 using ::jewel::CornerRadii;
 using ::jewel::Rect;
+using ::jewel::rectShape;
 using ::jewel::Shape;
 using ::jewel::SolidBrush;
 using ::jewel::Transform2D;
@@ -44,13 +44,16 @@ struct Image {
     std::size_t index(int x, int y) const {
         return (static_cast<std::size_t>(y) * width + static_cast<std::size_t>(x)) * 4u;
     }
+
     std::uint8_t channel(int x, int y, int component) const {
         return pixels[index(x, y) + static_cast<std::size_t>(component)];
     }
+
     /// Linear coverage of a white shape painted over a black background.
     double coverage(int x, int y) const {
         return linearFromSrgb(static_cast<float>(channel(x, y, 0)) / 255.0f);
     }
+
     /// Total covered area in pixels.
     double area() const {
         double total = 0.0;
@@ -61,13 +64,14 @@ struct Image {
         }
         return total;
     }
+
     /// Linear coverage of an opaque shape of any colour over a black background:
     /// the brightest channel is the coverage signal whatever hue was painted.
     double mask(int x, int y) const {
         float value = 0.0f;
         for (int component = 0; component < 3; ++component) {
-            value = std::max(value, linearFromSrgb(static_cast<float>(channel(x, y, component)) /
-                                                   255.0f));
+            value = std::max(value,
+                             linearFromSrgb(static_cast<float>(channel(x, y, component)) / 255.0f));
         }
         return value;
     }
@@ -80,19 +84,56 @@ inline void writeBmp(const Image& image, const std::string& path) {
     }
     const std::uint32_t pixelBytes = image.width * 4u * image.height;
     const std::uint32_t fileSize = 54 + pixelBytes;
-    const std::uint8_t header[54] = {
-        'B', 'M',
-        static_cast<std::uint8_t>(fileSize), static_cast<std::uint8_t>(fileSize >> 8),
-        static_cast<std::uint8_t>(fileSize >> 16), static_cast<std::uint8_t>(fileSize >> 24),
-        0, 0, 0, 0, 54, 0, 0, 0, 40, 0, 0, 0,
-        static_cast<std::uint8_t>(image.width), static_cast<std::uint8_t>(image.width >> 8),
-        static_cast<std::uint8_t>(image.width >> 16), static_cast<std::uint8_t>(image.width >> 24),
-        static_cast<std::uint8_t>(image.height), static_cast<std::uint8_t>(image.height >> 8),
-        static_cast<std::uint8_t>(image.height >> 16), static_cast<std::uint8_t>(image.height >> 24),
-        1, 0, 32, 0, 0, 0, 0, 0,
-        static_cast<std::uint8_t>(pixelBytes), static_cast<std::uint8_t>(pixelBytes >> 8),
-        static_cast<std::uint8_t>(pixelBytes >> 16), static_cast<std::uint8_t>(pixelBytes >> 24),
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    const std::uint8_t header[54] = {'B',
+                                     'M',
+                                     static_cast<std::uint8_t>(fileSize),
+                                     static_cast<std::uint8_t>(fileSize >> 8),
+                                     static_cast<std::uint8_t>(fileSize >> 16),
+                                     static_cast<std::uint8_t>(fileSize >> 24),
+                                     0,
+                                     0,
+                                     0,
+                                     0,
+                                     54,
+                                     0,
+                                     0,
+                                     0,
+                                     40,
+                                     0,
+                                     0,
+                                     0,
+                                     static_cast<std::uint8_t>(image.width),
+                                     static_cast<std::uint8_t>(image.width >> 8),
+                                     static_cast<std::uint8_t>(image.width >> 16),
+                                     static_cast<std::uint8_t>(image.width >> 24),
+                                     static_cast<std::uint8_t>(image.height),
+                                     static_cast<std::uint8_t>(image.height >> 8),
+                                     static_cast<std::uint8_t>(image.height >> 16),
+                                     static_cast<std::uint8_t>(image.height >> 24),
+                                     1,
+                                     0,
+                                     32,
+                                     0,
+                                     0,
+                                     0,
+                                     0,
+                                     0,
+                                     static_cast<std::uint8_t>(pixelBytes),
+                                     static_cast<std::uint8_t>(pixelBytes >> 8),
+                                     static_cast<std::uint8_t>(pixelBytes >> 16),
+                                     static_cast<std::uint8_t>(pixelBytes >> 24),
+                                     0,
+                                     0,
+                                     0,
+                                     0,
+                                     0,
+                                     0,
+                                     0,
+                                     0,
+                                     0,
+                                     0,
+                                     0,
+                                     0};
     file.write(reinterpret_cast<const char*>(header), sizeof(header));
     // BMP rows run bottom to top and store BGRA.
     std::vector<std::uint8_t> row(static_cast<std::size_t>(image.width) * 4u);
@@ -254,15 +295,11 @@ inline void dump(const Image& image, const std::string& label) {
 }
 
 inline Shape box(const Rect& bounds, float radius = 0.0f) {
-    BoxShape shape;
-    shape.size = {bounds.x + bounds.width, bounds.y + bounds.height};
-    shape.edgeInsets = {bounds.x, bounds.y, 0.0f, 0.0f};
-    shape.corners = CornerRadii::uniform(radius);
-    return static_cast<Shape>(shape);
+    return rectShape(bounds, CornerRadii::uniform(radius));
 }
 
-inline render::ShapeItem item(Shape shape, Brush brush,
-                              Transform2D transform = Transform2D::identity()) {
+inline render::ShapeItem
+item(Shape shape, Brush brush, Transform2D transform = Transform2D::identity()) {
     render::ShapeItem shapeItem;
     shapeItem.shape = std::move(shape);
     shapeItem.brush = std::move(brush);
@@ -273,7 +310,8 @@ inline render::ShapeItem item(Shape shape, Brush brush,
 /// Compares a rendered channel with the sRGB encoding of a linear value.
 inline void checkChannel(std::uint8_t actual, float expectedLinear, int tolerance = 2) {
     const float expected = srgbFromLinear(expectedLinear) * 255.0f;
-    CHECK(std::abs(static_cast<int>(actual) - static_cast<int>(std::lround(expected))) <= tolerance);
+    CHECK(std::abs(static_cast<int>(actual) - static_cast<int>(std::lround(expected))) <=
+          tolerance);
 }
 
 } // namespace jewel::golden

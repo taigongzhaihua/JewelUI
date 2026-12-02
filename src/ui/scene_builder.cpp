@@ -106,14 +106,14 @@ public:
             }
             return clips.back();
         };
-        const auto clippedOut = [&clips] { return !clips.empty() && isEmptyRect(clips.back()); };
+        const auto clippedOut = [&clips] { return !clips.empty() && clips.back().isEmpty(); };
 
         for (const PaintCommand& command : list.commands()) {
             switch (command.kind) {
             case PaintCommandKind::PushClip: {
                 Rect rect = command.shape.transformed(command.transform).bounds();
                 if (!clips.empty()) {
-                    rect = intersectRects(rect, clips.back());
+                    rect = rect.intersected(clips.back());
                 }
                 clips.push_back(rect);
                 ++stats_.clips;

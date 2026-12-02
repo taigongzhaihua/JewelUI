@@ -42,7 +42,7 @@ public:
         order.emplace_back("dpi");
     }
 
-    void onResized(jewel::platform::Size size) override {
+    void onResized(jewel::Size size) override {
         lastSize = size;
         ++resizes;
         order.emplace_back("resize");
@@ -59,7 +59,7 @@ public:
     int closeRequests = 0;
     float lastDpiScale = 0.0f;
     bool focused = false;
-    jewel::platform::Size lastSize;
+    jewel::Size lastSize;
     jewel::platform::PointerEvent lastPointer;
     jewel::platform::KeyEvent lastKey;
     std::string lastText;

@@ -29,10 +29,6 @@ constexpr std::uint32_t kFlagBorderNonScalingRight = 1u << 2;
 constexpr std::uint32_t kFlagBorderNonScalingBottom = 1u << 3;
 constexpr std::uint32_t kFlagBorderNonScalingLeft = 1u << 4;
 
-bool intersects(const Rect& a, const Rect& b) noexcept {
-    return a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom();
-}
-
 /// Samples normalised stops at `t` with clamped spread.
 jewel::Color sampleStops(const std::vector<jewel::GradientStop>& stops, float t) {
     if (stops.empty()) {
@@ -357,7 +353,7 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
                              bounds.y - padding,
                              bounds.width + 2.0f * padding,
                              bounds.height + 2.0f * padding};
-        if (!intersects(bounds, viewport)) {
+        if (!bounds.intersects(viewport)) {
             ++built.stats.dropped;
             continue;
         }
@@ -596,7 +592,7 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
             // Culling uses the conservative axis aligned bounds of the transformed
             // quad, which covers rotation, scale and the translation.
             const jewel::Rect bounds = quad.transform.transformBounds(quad.bounds);
-            if (!intersects(bounds, viewport)) {
+            if (!bounds.intersects(viewport)) {
                 ++built.stats.glyphsDropped;
                 continue;
             }

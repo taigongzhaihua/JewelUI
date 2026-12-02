@@ -11,11 +11,7 @@ jewel::Color color(std::uint32_t argb) {
 }
 
 jewel::Shape box(jewel::Rect rect, float radius) {
-    jewel::BoxShape shape;
-    shape.size = {rect.x + rect.width, rect.y + rect.height};
-    shape.edgeInsets = {rect.x, rect.y, 0.0f, 0.0f};
-    shape.corners = jewel::CornerRadii::uniform(radius);
-    return static_cast<jewel::Shape>(shape);
+    return jewel::rectShape(rect, jewel::CornerRadii::uniform(radius));
 }
 
 /// One screen that exercises the current pipeline: gradients, rounded boxes with

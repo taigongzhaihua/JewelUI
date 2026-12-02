@@ -1,3 +1,4 @@
+#include <jewel/graphics/box_shape.hpp>
 #include <jewel/ui/widget.hpp>
 
 #include <algorithm>
@@ -12,23 +13,6 @@
 namespace jewel {
 
 namespace {
-
-/// Grows with the inset; used to add margins or padding to a size.
-Size grow(Size size, Thickness inset) {
-    return Size{size.width + inset.left + inset.right, size.height + inset.top + inset.bottom};
-}
-
-/// Shrinks by the inset and never goes negative, which keeps a too small slot from
-/// producing negative extents.
-Size shrink(Size size, Thickness inset) {
-    return Size{std::max(size.width - (inset.left + inset.right), 0.0f),
-                std::max(size.height - (inset.top + inset.bottom), 0.0f)};
-}
-
-Rect deflate(Rect rect, Thickness inset) {
-    const Size size = shrink(Size{rect.width, rect.height}, inset);
-    return Rect{rect.x + inset.left, rect.y + inset.top, size.width, size.height};
-}
 
 /// Applies the min/max constraints; a non-positive maximum means unconstrained.
 float clampExtent(float value, float minimum, float maximum) {
@@ -368,12 +352,12 @@ Size measureWidget(Widget& widget, Size availableSize) {
         widget.measuredDpiScale_ == widget.dpiScale_ &&
         widget.measuredAvailableSize_.width == availableSize.width &&
         widget.measuredAvailableSize_.height == availableSize.height) {
-        return grow(widget.desiredSize_, widget.margin_);
+        return widget.margin_.grow(widget.desiredSize_);
     }
 
-    const Size content = widget.measure(shrink(availableSize, widget.margin_));
+    const Size content = widget.measure(widget.margin_.shrink(availableSize));
     ++widget.measureCount_;
-    Size desired = grow(content, widget.padding_);
+    Size desired = widget.padding_.grow(content);
     desired.width = clampExtent(desired.width, widget.minWidth_, widget.maxWidth_);
     desired.height = clampExtent(desired.height, widget.minHeight_, widget.maxHeight_);
     widget.desiredSize_ = desired;
@@ -381,11 +365,11 @@ Size measureWidget(Widget& widget, Size availableSize) {
     widget.measuredVersion_ = widget.measureVersion_;
     widget.measuredDpiScale_ = widget.dpiScale_;
     widget.measureDirty_ = false;
-    return grow(desired, widget.margin_);
+    return widget.margin_.grow(desired);
 }
 
 void arrangeWidget(Widget& widget, Rect slot) {
-    const Rect slotWithoutMargin = deflate(slot, widget.margin_);
+    const Rect slotWithoutMargin = widget.margin_.deflate(slot);
     const Size wanted = widget.desiredSize_;
     float x = slotWithoutMargin.x;
     float y = slotWithoutMargin.y;
@@ -438,7 +422,7 @@ void paintWidget(Widget& widget, PaintContext& context) {
         context.pushLayer(opacity);
     }
     if (clipped) {
-        context.pushClip(detail::rectShape(local));
+        context.pushClip(rectShape(local));
     }
     if (clipShape) {
         context.pushClip(widget.clip_);

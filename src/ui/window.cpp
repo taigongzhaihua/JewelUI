@@ -16,14 +16,11 @@ namespace jewel {
 
 namespace {
 
+/// Client sizes are device pixels; the renderer takes them as such, and the
+/// window never reports a zero extent.
 std::uint32_t toPixels(float dip, float scale) {
-    const float scaled = dip * (scale > 0.0f ? scale : 1.0f);
-    return scaled <= 0.0f ? 0U : static_cast<std::uint32_t>(std::lround(scaled));
-}
-
-/// The platform event carries its own `Point`; the UI works in `jewel::Point`.
-Point toPoint(platform::Point point) {
-    return Point{point.x, point.y};
+    const int pixels = platform::dipToPixels(dip, scale);
+    return pixels <= 0 ? 0U : static_cast<std::uint32_t>(pixels);
 }
 
 } // namespace
@@ -42,17 +39,16 @@ public:
         void onPointerEvent(const platform::PointerEvent& event) override {
             switch (event.action) {
             case PointerAction::Down:
-                owner_.router_.pointerDown(toPoint(event.position), event.button, event.modifiers);
+                owner_.router_.pointerDown(event.position, event.button, event.modifiers);
                 break;
             case PointerAction::Up:
-                owner_.router_.pointerUp(toPoint(event.position), event.button, event.modifiers);
+                owner_.router_.pointerUp(event.position, event.button, event.modifiers);
                 break;
             case PointerAction::Move:
-                owner_.router_.pointerMove(toPoint(event.position), event.modifiers);
+                owner_.router_.pointerMove(event.position, event.modifiers);
                 break;
             case PointerAction::Wheel:
-                owner_.router_.pointerWheel(
-                    toPoint(event.position), event.wheelDelta, event.modifiers);
+                owner_.router_.pointerWheel(event.position, event.wheelDelta, event.modifiers);
                 break;
             case PointerAction::Leave:
                 // Hover is the router's own business; the platform only says the
@@ -93,7 +89,7 @@ public:
 
         void onDpiChanged(float) override { owner_.publishViewport(); }
 
-        void onResized(platform::Size) override { owner_.publishViewport(); }
+        void onResized(Size) override { owner_.publishViewport(); }
 
         void onCloseRequested() override { owner_.handleCloseRequested(); }
 
@@ -165,7 +161,7 @@ void Window::Impl::show() {
     events_ = std::make_unique<Events>(*this);
     native->setInputSink(events_.get());
 
-    const platform::Size client = native->clientSize();
+    const Size client = native->clientSize();
     const auto created =
         services_->render->createSurface(*native,
                                          toPixels(client.width, native->dpiScale()),
@@ -252,7 +248,7 @@ void Window::Impl::publishViewport() {
         services_->render == nullptr) {
         return;
     }
-    const platform::Size client = native_->clientSize();
+    const Size client = native_->clientSize();
     options_.width = client.width;
     options_.height = client.height;
     detail::WidgetAccess::setDpiScale(*owner_, native_->dpiScale());
@@ -269,7 +265,7 @@ void Window::Impl::applyLayout() {
     if (native_ == nullptr) {
         return;
     }
-    const platform::Size client = native_->clientSize();
+    const Size client = native_->clientSize();
     layout_.layout(*owner_, Size{client.width, client.height}, native_->dpiScale());
     present();
 }
@@ -279,7 +275,7 @@ void Window::Impl::present() {
         services_->render == nullptr) {
         return;
     }
-    const platform::Size client = native_->clientSize();
+    const Size client = native_->clientSize();
     detail::SceneBuildOptions options;
     options.viewport = Size{client.width, client.height};
     options.dpiScale = native_->dpiScale();

@@ -4,7 +4,6 @@
 // builder. Widgets never see this header: the framework drives the transform
 // stack, plays child lists and turns a recording into a scene.
 
-#include <jewel/graphics/box_shape.hpp>
 #include <jewel/ui/paint_context.hpp>
 
 #include <algorithm>
@@ -14,47 +13,6 @@
 #include <vector>
 
 namespace jewel::detail {
-
-/// Rectangle as an analytic shape: the form clip bounds and image destinations
-/// take when they enter the display list.
-inline Shape rectShape(Rect rect) {
-    BoxShape box;
-    box.size = {rect.x + rect.width, rect.y + rect.height};
-    box.edgeInsets = {rect.x, rect.y, 0.0f, 0.0f};
-    return static_cast<Shape>(box);
-}
-
-/// Union of two rectangles; an empty rectangle is the identity.
-inline Rect uniteRects(Rect lhs, Rect rhs) {
-    if (!(lhs.width > 0.0f) || !(lhs.height > 0.0f)) {
-        return rhs;
-    }
-    if (!(rhs.width > 0.0f) || !(rhs.height > 0.0f)) {
-        return lhs;
-    }
-    const float left = std::min(lhs.x, rhs.x);
-    const float top = std::min(lhs.y, rhs.y);
-    const float right = std::max(lhs.right(), rhs.right());
-    const float bottom = std::max(lhs.bottom(), rhs.bottom());
-    return Rect{left, top, right - left, bottom - top};
-}
-
-/// Intersection of two rectangles; a zero extent means nothing is visible, which
-/// is the only rectangle an empty input can produce.
-inline Rect intersectRects(Rect lhs, Rect rhs) {
-    const float left = std::max(lhs.x, rhs.x);
-    const float top = std::max(lhs.y, rhs.y);
-    const float right = std::min(lhs.right(), rhs.right());
-    const float bottom = std::min(lhs.bottom(), rhs.bottom());
-    if (right <= left || bottom <= top) {
-        return Rect{left, top, 0.0f, 0.0f};
-    }
-    return Rect{left, top, right - left, bottom - top};
-}
-
-inline bool isEmptyRect(Rect rect) noexcept {
-    return !(rect.width > 0.0f) || !(rect.height > 0.0f);
-}
 
 /// The immutable payload behind a `DisplayList`.
 struct DisplayListData {
@@ -103,11 +61,11 @@ struct PaintRecorder {
     std::size_t layerDepth() const noexcept { return blocks.size() - clips.size(); }
 
     void addDamage(Rect rect) {
-        rect = intersectRects(rect, clipBounds());
-        if (isEmptyRect(rect)) {
+        rect = rect.intersected(clipBounds());
+        if (rect.isEmpty()) {
             return;
         }
-        damage = hasDamage ? uniteRects(damage, rect) : rect;
+        damage = hasDamage ? damage.united(rect) : rect;
         hasDamage = true;
     }
 };

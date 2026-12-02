@@ -24,9 +24,7 @@ ContentControl& ContentControl::contentTemplate(ControlTemplate value) {
 }
 
 Size ContentControl::measure(Size availableSize) {
-    const auto inner =
-        Size{std::max(availableSize.width - (padding().left + padding().right), 0.0f),
-             std::max(availableSize.height - (padding().top + padding().bottom), 0.0f)};
+    const Size inner = padding().shrink(availableSize);
     Size desired;
     for (const Ref<Widget>& child : children()) {
         const Size childSize = detail::measureWidget(*child, inner);
@@ -37,11 +35,7 @@ Size ContentControl::measure(Size availableSize) {
 }
 
 void ContentControl::arrange(Rect finalRect) {
-    const Thickness inset = padding();
-    const Size contentSize{std::max(finalRect.width - (inset.left + inset.right), 0.0f),
-                           std::max(finalRect.height - (inset.top + inset.bottom), 0.0f)};
-    const Rect content{
-        finalRect.x + inset.left, finalRect.y + inset.top, contentSize.width, contentSize.height};
+    const Rect content = padding().deflate(finalRect);
     for (const Ref<Widget>& child : children()) {
         detail::arrangeWidget(*child, content);
     }

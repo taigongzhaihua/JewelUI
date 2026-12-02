@@ -29,6 +29,7 @@ using jewel::PaintCommand;
 using jewel::PaintCommandKind;
 using jewel::PaintContext;
 using jewel::Rect;
+using jewel::rectShape;
 using jewel::Ref;
 using jewel::Shape;
 using jewel::Size;
@@ -42,13 +43,6 @@ using jewel::detail::SceneBuildOptions;
 using jewel::detail::SceneComposer;
 
 namespace {
-
-Shape rectShape(Rect rect) {
-    BoxShape box;
-    box.size = {rect.x + rect.width, rect.y + rect.height};
-    box.edgeInsets = {rect.x, rect.y, 0.0f, 0.0f};
-    return static_cast<Shape>(box);
-}
 
 Brush white() {
     return SolidBrush{Color{1.0f, 1.0f, 1.0f, 1.0f}};

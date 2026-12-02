@@ -1,13 +1,8 @@
-#include <jewel/graphics/shape.hpp>
-
-#include "graphics/sdf.hpp"
-#include "graphics/shape_desc.hpp"
-#include "graphics/shape_internal.hpp"
-
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/ellipse_shape.hpp>
 #include <jewel/graphics/group_shape.hpp>
 #include <jewel/graphics/polygon_shape.hpp>
+#include <jewel/graphics/shape.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -17,6 +12,10 @@
 #include <span>
 #include <utility>
 #include <vector>
+
+#include "graphics/sdf.hpp"
+#include "graphics/shape_desc.hpp"
+#include "graphics/shape_internal.hpp"
 
 namespace jewel {
 
@@ -61,7 +60,9 @@ public:
     }
 
     const Rect& boundsRect() const noexcept { return bounds_; }
+
     const CornerRadii& radii() const noexcept { return radii_; }
+
     const CornerSmoothing& smoothing() const noexcept { return smoothing_; }
 
 private:
@@ -110,6 +111,7 @@ public:
     }
 
     const std::vector<Point>& pointList() const noexcept { return points_; }
+
     const Rect& boundsRect() const noexcept { return bounds_; }
 
 private:
@@ -135,6 +137,7 @@ public:
     }
 
     const Shape& base() const noexcept { return base_; }
+
     const Transform2D& baseTransform() const noexcept { return transform_; }
 
 private:
@@ -147,8 +150,7 @@ private:
 
 class GroupNode final : public detail::ShapeNode {
 public:
-    GroupNode(Shape a, Shape b, BooleanOp op)
-        : a_(std::move(a)), b_(std::move(b)), op_(op) {
+    GroupNode(Shape a, Shape b, BooleanOp op) : a_(std::move(a)), b_(std::move(b)), op_(op) {
         switch (op_) {
         case BooleanOp::Union:
         case BooleanOp::Exclude:
@@ -276,6 +278,18 @@ BoxShape::operator Shape() const {
     return Shape{std::make_shared<BoxNode>(*this)};
 }
 
+Shape rectShape(Rect bounds, CornerRadii corners, CornerSmoothing smoothing) {
+    if (bounds.isEmpty()) {
+        return Shape{};
+    }
+    BoxShape box;
+    box.size = {bounds.right(), bounds.bottom()};
+    box.edgeInsets = {bounds.x, bounds.y, 0.0f, 0.0f};
+    box.corners = corners;
+    box.smoothing = smoothing;
+    return static_cast<Shape>(box);
+}
+
 EllipseShape::operator Shape() const {
     if (bounds.width <= 0.0f || bounds.height <= 0.0f) {
         return Shape{};
@@ -331,8 +345,7 @@ bool isConvex(std::span<const Point> points) noexcept {
     return true;
 }
 
-void describeNode(const ShapeNode& node, ShapeDescription& description,
-                  Transform2D& accumulated) {
+void describeNode(const ShapeNode& node, ShapeDescription& description, Transform2D& accumulated) {
     if (const auto* box = dynamic_cast<const BoxNode*>(&node)) {
         description.kind = RenderableShapeKind::Box;
         description.localBounds = box->boundsRect();
@@ -352,8 +365,8 @@ void describeNode(const ShapeNode& node, ShapeDescription& description,
         description.localBounds = polygon->boundsRect();
         description.transform = accumulated;
         description.kind = points.size() <= kMaxPolygonEdges && isConvex(points)
-                              ? RenderableShapeKind::ConvexPolygon
-                              : RenderableShapeKind::Unsupported;
+                               ? RenderableShapeKind::ConvexPolygon
+                               : RenderableShapeKind::Unsupported;
         if (description.kind == RenderableShapeKind::ConvexPolygon) {
             description.points = points;
         }

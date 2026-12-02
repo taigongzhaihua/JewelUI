@@ -31,7 +31,7 @@ TEST_CASE("DisplayInfo starts at a sane default", "[display]") {
     CHECK(info.dpiScale == 1.0f);
     CHECK_FALSE(info.hdr);
     CHECK(info.name.empty());
-    CHECK(info.workArea == jewel::platform::Rect{});
+    CHECK(info.workArea == jewel::Rect{});
 }
 
 TEST_CASE("Win32 DPI values map to scale factors", "[display]") {

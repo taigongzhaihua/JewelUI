@@ -31,4 +31,8 @@ struct BoxShape {
     operator Shape() const;
 };
 
+/// Builds the box shape covering `bounds`: the "rectangle at an absolute
+/// position" form that clips, image destinations and backgrounds all need.
+JEWEL_API Shape rectShape(Rect bounds, CornerRadii corners = {}, CornerSmoothing smoothing = {});
+
 } // namespace jewel

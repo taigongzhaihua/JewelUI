@@ -11,6 +11,7 @@
 #include <jewel/core/dispatcher_object.hpp>
 #include <jewel/core/export.hpp>
 #include <jewel/core/frame_clock.hpp>
+#include <jewel/core/geometry.hpp>
 #include <jewel/core/input.hpp>
 #include <jewel/core/log.hpp>
 #include <jewel/core/object.hpp>

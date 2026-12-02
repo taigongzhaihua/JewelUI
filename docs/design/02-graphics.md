@@ -40,7 +40,9 @@ struct EdgeInsets {
 };
 ```
 
-实现位置（M1-S1.1）：这些类型在 `include/jewel/graphics/geometry.hpp`，全部为可平凡复制（`std::is_trivially_copyable_v`）的值类型，带默认成员初始值与 `==`；`Thickness::all/symmetric` 与 `CornerRadii::uniform` 为 `constexpr` 工厂。`Rect::right()/bottom()` 由位置与尺寸推导，不做规范化。
+实现位置（M1-S1.1 起）：这些类型现在位于基础模块 `include/jewel/core/geometry.hpp`（`jewel/graphics/geometry.hpp` 转发到它），全部为可平凡复制（`std::is_trivially_copyable_v`）的值类型，带默认成员初始值与 `==`；`Thickness::all/symmetric` 与 `CornerRadii::uniform` 为 `constexpr` 工厂。`Rect::right()/bottom()` 由位置与尺寸推导，不做规范化。
+
+公共运算（避免各层重复实现）：`Rect::isEmpty/contains/intersects/intersected/united` 与 `Thickness::shrink/grow/deflate`。`contains` 是半开区间（右/下边不含），与 scissor 和命中测试一致；`intersected` 对不相交的矩形返回零尺寸矩形；`deflate` 就是“padding 盒”。平台层（`platform/api/display.hpp`）直接使用这些类型，不再有自己的一份 `Point/Size/Rect`。
 
 ### 1.2 颜色
 

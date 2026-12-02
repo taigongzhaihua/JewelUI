@@ -12,12 +12,6 @@ namespace jewel {
 
 namespace {
 
-/// Half-open containment, matching the renderer's scissor convention.
-bool insideRect(Rect rect, Point point) {
-    return point.x >= rect.x && point.x < rect.right() && point.y >= rect.y &&
-           point.y < rect.bottom();
-}
-
 /// Point in `widget`'s parent space to its own space, undoing the render transform
 /// about the transform origin. Null when the transform cannot be inverted.
 std::optional<Point> toLocal(const Widget& widget, Point point) {
@@ -56,7 +50,7 @@ bool hitTestInto(Widget& widget,
     }
 
     // Anything outside the clip cannot be hit, children included.
-    if (widget.clipToBounds() && !insideRect(widget.localBounds(), *point)) {
+    if (widget.clipToBounds() && !widget.localBounds().contains(*point)) {
         return false;
     }
     if (const Shape& clip = widget.clip(); !clip.isEmpty() && !clip.contains(*point)) {
@@ -104,7 +98,7 @@ bool Widget::hitTestCore(Point localPoint,
                          HitTestResult& result) const {
     (void)options;
     const bool hit = !hitTestShape_.isEmpty() ? hitTestShape_.contains(localPoint)
-                                              : insideRect(localBounds(), localPoint);
+                                              : localBounds().contains(localPoint);
     if (hit) {
         result.inside = true;
         result.localPoint = localPoint;
