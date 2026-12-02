@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "ui/element_internal.hpp"
+#include "ui/paint_internal.hpp"
 
 namespace jewel {
 
@@ -244,7 +245,9 @@ Widget& Widget::zIndex(int value) {
         return *this;
     }
     zIndex_ = value;
-    invalidatePaint();
+    // Reordering changes where a widget sits, not what it draws: its cached
+    // display list stays valid, so this only moves the compositor channel.
+    invalidateVisual();
     return *this;
 }
 
@@ -485,13 +488,67 @@ void paintWidget(Widget& widget, PaintContext& context) {
     if (!widget.visible_ || !(widget.opacity_ > 0.0f)) {
         return;
     }
-    widget.paint(context);
+    widget.ensureOwnDisplayList();
+
+    // The recording is in the widget's local space; the slot offset, the render
+    // transform (about its origin) and the group opacity go on top of it here, so
+    // a compositor-only change never re-records anything.
+    const Rect local = widget.localBounds();
+    const Point origin = widget.transformOrigin_.resolve(local);
+    const Transform2D localToParent =
+        Transform2D::around(origin, widget.transform_)
+            .then(Transform2D::translation(Point{widget.layoutBounds_.x, widget.layoutBounds_.y}));
+    const float opacity = std::clamp(widget.opacity_, 0.0f, 1.0f);
+    const bool layered = opacity < 1.0f;
+    const bool clipped = widget.clipToBounds_ && local.width > 0.0f && local.height > 0.0f;
+    const bool clipShape = !widget.clip_.isEmpty();
+
+    detail::PaintAccess::pushTransform(context, localToParent);
+    if (layered) {
+        context.pushLayer(opacity);
+    }
+    if (clipped) {
+        context.pushClip(detail::rectShape(local));
+    }
+    if (clipShape) {
+        context.pushClip(widget.clip_);
+    }
+    detail::PaintAccess::play(context, widget.ownDisplayList_, Transform2D::identity());
     for (Widget* child : paintOrder(widget.children_)) {
         paintWidget(*child, context);
     }
+    if (clipShape) {
+        context.popClip();
+    }
+    if (clipped) {
+        context.popClip();
+    }
+    if (layered) {
+        context.popLayer();
+    }
+    detail::PaintAccess::popTransform(context);
     widget.paintDirty_ = false;
 }
 
 } // namespace detail
+
+void Widget::recordOwnDisplayList() {
+    const Rect local = localBounds();
+    const DisplayListKey key{paintVersion_, arrangeVersion_, dpiScale_, local.width, local.height};
+    PaintContext context(Size{local.width, local.height}, dpiScale_, key);
+    paint(context);
+    ownDisplayList_ = context.finish();
+    ownDisplayListKey_ = key;
+    hasOwnDisplayList_ = true;
+}
+
+void Widget::ensureOwnDisplayList() {
+    const Rect local = localBounds();
+    const DisplayListKey key{paintVersion_, arrangeVersion_, dpiScale_, local.width, local.height};
+    if (hasOwnDisplayList_ && ownDisplayListKey_ == key) {
+        return;
+    }
+    recordOwnDisplayList();
+}
 
 } // namespace jewel

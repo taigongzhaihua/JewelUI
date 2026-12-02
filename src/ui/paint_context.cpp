@@ -1,0 +1,319 @@
+#include <jewel/ui/paint_context.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+#include "ui/paint_internal.hpp"
+
+namespace jewel {
+
+namespace {
+
+using detail::isEmptyRect;
+using detail::PaintRecorder;
+
+/// Clips a scalar into 0..1 and maps NaN to "opaque", so a broken animation never
+/// makes a widget vanish.
+float clampOpacity(float opacity) {
+    if (!std::isfinite(opacity)) {
+        return 1.0f;
+    }
+    return std::clamp(opacity, 0.0f, 1.0f);
+}
+
+/// Rectangular area a draw command can touch, in the recorder's space.
+Rect commandBounds(const PaintCommand& command) {
+    switch (command.kind) {
+    case PaintCommandKind::Shape: {
+        Rect bounds = command.shape.transformed(command.transform).bounds();
+        if (command.stroked) {
+            // The outline straddles the geometry, so it reaches half a width out.
+            const float padding = command.stroke.effectiveWidth() * 0.5f;
+            bounds = Rect{bounds.x - padding,
+                          bounds.y - padding,
+                          bounds.width + 2.0f * padding,
+                          bounds.height + 2.0f * padding};
+        }
+        return bounds;
+    }
+    case PaintCommandKind::Text:
+        if (command.text.empty()) {
+            return Rect{};
+        }
+        return command.transform.transformBounds(
+            Rect{command.origin.x, command.origin.y, command.text.width(), command.text.height()});
+    case PaintCommandKind::Image:
+        return command.transform.transformBounds(command.destination);
+    default:
+        return Rect{};
+    }
+}
+
+/// Appends one instruction and keeps the block bookkeeping in sync. A pop that
+/// does not match the innermost open block is dropped, so a display list can
+/// always be replayed with a single stack.
+void appendCommand(PaintRecorder& recorder, PaintCommand command) {
+    switch (command.kind) {
+    case PaintCommandKind::PushClip: {
+        const Rect shapeBounds = command.shape.transformed(command.transform).bounds();
+        recorder.clips.push_back(detail::intersectRects(shapeBounds, recorder.clipBounds()));
+        recorder.blocks.push_back(command.kind);
+        recorder.maxClipDepth = std::max(recorder.maxClipDepth, recorder.clips.size());
+        break;
+    }
+    case PaintCommandKind::PopClip: {
+        if (recorder.blocks.empty() || recorder.blocks.back() != PaintCommandKind::PushClip) {
+            return;
+        }
+        recorder.blocks.pop_back();
+        recorder.clips.pop_back();
+        break;
+    }
+    case PaintCommandKind::PushLayer: {
+        recorder.blocks.push_back(command.kind);
+        recorder.maxLayerDepth = std::max(recorder.maxLayerDepth, recorder.layerDepth());
+        break;
+    }
+    case PaintCommandKind::PopLayer: {
+        if (recorder.blocks.empty() || recorder.blocks.back() != PaintCommandKind::PushLayer) {
+            return;
+        }
+        recorder.blocks.pop_back();
+        break;
+    }
+    default:
+        recorder.addDamage(commandBounds(command));
+        break;
+    }
+    recorder.commands.push_back(std::move(command));
+}
+
+void appendBlock(PaintRecorder& recorder,
+                 PaintCommandKind kind,
+                 float opacity = 1.0f,
+                 float blurRadius = 0.0f) {
+    PaintCommand command;
+    command.kind = kind;
+    command.opacity = clampOpacity(opacity);
+    command.blurRadius = std::max(blurRadius, 0.0f);
+    command.transform = recorder.transform();
+    appendCommand(recorder, std::move(command));
+}
+
+} // namespace
+
+PaintContext::PaintContext() noexcept : recorder_(std::make_shared<detail::PaintRecorder>()) {}
+
+PaintContext::PaintContext(Size targetSize, float dpiScale)
+    : PaintContext(targetSize, dpiScale, DisplayListKey{}) {}
+
+PaintContext::PaintContext(Size targetSize, float dpiScale, DisplayListKey key)
+    : recorder_(std::make_shared<detail::PaintRecorder>()) {
+    recorder_->targetSize = targetSize;
+    recorder_->dpiScale = dpiScale > 0.0f ? dpiScale : 1.0f;
+    recorder_->key = key;
+}
+
+PaintContext::~PaintContext() = default;
+
+PaintContext::PaintContext(PaintContext&&) noexcept = default;
+
+PaintContext& PaintContext::operator=(PaintContext&&) noexcept = default;
+
+Size PaintContext::targetSize() const noexcept {
+    return recorder_ != nullptr ? recorder_->targetSize : Size{};
+}
+
+float PaintContext::dpiScale() const noexcept {
+    return recorder_ != nullptr ? recorder_->dpiScale : 1.0f;
+}
+
+void PaintContext::drawShape(const Shape& shape, const Brush& fill) {
+    if (recorder_ == nullptr || shape.isEmpty() || fill.isNone()) {
+        return;
+    }
+    PaintCommand command;
+    command.kind = PaintCommandKind::Shape;
+    command.shape = shape;
+    command.brush = fill;
+    command.transform = recorder_->transform();
+    appendCommand(*recorder_, std::move(command));
+}
+
+void PaintContext::drawShape(const Shape& shape, const Brush& fill, const StrokeStyle& stroke) {
+    if (recorder_ == nullptr || shape.isEmpty()) {
+        return;
+    }
+    const bool stroked = !stroke.isEmpty();
+    if (fill.isNone() && !stroked) {
+        return;
+    }
+    PaintCommand command;
+    command.kind = PaintCommandKind::Shape;
+    command.shape = shape;
+    command.brush = fill;
+    command.stroke = stroke;
+    command.stroked = stroked;
+    command.transform = recorder_->transform();
+    appendCommand(*recorder_, std::move(command));
+}
+
+void PaintContext::drawText(const TextLayout& layout, Point origin, const Brush& brush) {
+    if (recorder_ == nullptr || layout.empty() || brush.isNone()) {
+        return;
+    }
+    PaintCommand command;
+    command.kind = PaintCommandKind::Text;
+    command.text = layout;
+    command.origin = origin;
+    command.brush = brush;
+    command.transform = recorder_->transform();
+    appendCommand(*recorder_, std::move(command));
+}
+
+void PaintContext::drawImage(const ImageBrush& brush, Rect destination) {
+    if (recorder_ == nullptr || brush.image.isEmpty() || isEmptyRect(destination)) {
+        return;
+    }
+    PaintCommand command;
+    command.kind = PaintCommandKind::Image;
+    command.image = brush;
+    command.destination = destination;
+    command.transform = recorder_->transform();
+    appendCommand(*recorder_, std::move(command));
+}
+
+void PaintContext::pushClip(const Shape& shape) {
+    if (recorder_ == nullptr) {
+        return;
+    }
+    PaintCommand command;
+    command.kind = PaintCommandKind::PushClip;
+    command.shape = shape;
+    command.transform = recorder_->transform();
+    appendCommand(*recorder_, std::move(command));
+}
+
+void PaintContext::popClip() {
+    if (recorder_ == nullptr) {
+        return;
+    }
+    appendBlock(*recorder_, PaintCommandKind::PopClip);
+}
+
+void PaintContext::pushLayer(float opacity, float blurRadius) {
+    if (recorder_ == nullptr) {
+        return;
+    }
+    appendBlock(*recorder_, PaintCommandKind::PushLayer, opacity, blurRadius);
+}
+
+void PaintContext::popLayer() {
+    if (recorder_ == nullptr) {
+        return;
+    }
+    appendBlock(*recorder_, PaintCommandKind::PopLayer);
+}
+
+Transform2D PaintContext::transform() const noexcept {
+    return recorder_ != nullptr ? recorder_->transform() : Transform2D::identity();
+}
+
+Rect PaintContext::clipBounds() const noexcept {
+    return recorder_ != nullptr ? recorder_->clipBounds() : Rect{};
+}
+
+std::size_t PaintContext::clipDepth() const noexcept {
+    return recorder_ != nullptr ? recorder_->clipDepth() : 0;
+}
+
+std::size_t PaintContext::layerDepth() const noexcept {
+    return recorder_ != nullptr ? recorder_->layerDepth() : 0;
+}
+
+DisplayList PaintContext::finish() {
+    DisplayList list;
+    if (recorder_ == nullptr) {
+        return list;
+    }
+    PaintRecorder& recorder = *recorder_;
+    // A paint that left a clip or layer open would otherwise leak into the next
+    // recording; closing in reverse keeps the list replayable.
+    while (!recorder.blocks.empty()) {
+        const PaintCommandKind kind = recorder.blocks.back();
+        recorder.blocks.pop_back();
+        PaintCommand command;
+        command.kind = kind == PaintCommandKind::PushClip ? PaintCommandKind::PopClip
+                                                          : PaintCommandKind::PopLayer;
+        command.transform = recorder.transform();
+        recorder.commands.push_back(std::move(command));
+        if (kind == PaintCommandKind::PushClip && !recorder.clips.empty()) {
+            recorder.clips.pop_back();
+        }
+    }
+    auto data = std::make_shared<detail::DisplayListData>();
+    data->commands = std::move(recorder.commands);
+    data->key = recorder.key;
+    data->damage = recorder.hasDamage ? recorder.damage : Rect{};
+    data->maxClipDepth = recorder.maxClipDepth;
+    data->maxLayerDepth = recorder.maxLayerDepth;
+    for (const PaintCommand& command : data->commands) {
+        if (command.kind == PaintCommandKind::Shape || command.kind == PaintCommandKind::Text ||
+            command.kind == PaintCommandKind::Image) {
+            ++data->drawCount;
+        }
+    }
+    recorder.commands.clear();
+    recorder.hasDamage = false;
+    recorder.damage = Rect{};
+    list.data_ = std::move(data);
+    return list;
+}
+
+namespace detail {
+
+void PaintAccess::pushTransform(PaintContext& context, const Transform2D& transform) {
+    if (context.recorder_ == nullptr) {
+        return;
+    }
+    context.recorder_->transforms.push_back(context.recorder_->transform().then(transform));
+}
+
+void PaintAccess::popTransform(PaintContext& context) {
+    if (context.recorder_ == nullptr || context.recorder_->transforms.size() <= 1) {
+        return;
+    }
+    context.recorder_->transforms.pop_back();
+}
+
+void PaintAccess::play(PaintContext& context,
+                       const DisplayList& list,
+                       const Transform2D& transform,
+                       float opacity) {
+    if (context.recorder_ == nullptr || list.data_ == nullptr || list.data_->commands.empty()) {
+        return;
+    }
+    PaintRecorder& recorder = *context.recorder_;
+    const float groupOpacity = clampOpacity(opacity);
+    const bool layered = groupOpacity < 1.0f;
+    if (layered) {
+        appendBlock(recorder, PaintCommandKind::PushLayer, groupOpacity);
+    }
+    recorder.transforms.push_back(recorder.transform().then(transform));
+    if (!isEmptyRect(list.data_->damage)) {
+        recorder.addDamage(recorder.transform().transformBounds(list.data_->damage));
+    }
+    for (const PaintCommand& command : list.data_->commands) {
+        PaintCommand copy = command;
+        copy.transform = recorder.transform().then(command.transform);
+        appendCommand(recorder, std::move(copy));
+    }
+    recorder.transforms.pop_back();
+    if (layered) {
+        appendBlock(recorder, PaintCommandKind::PopLayer);
+    }
+}
+
+} // namespace detail
+} // namespace jewel

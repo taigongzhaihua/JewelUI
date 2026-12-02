@@ -46,12 +46,15 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/component.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/content_control.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/control.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/display_list.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/element.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/layout_engine.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/layout_result.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/layout_snapshot.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/paint_context.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/reconciler.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/render_service.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/scene_builder.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/widget.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/widget_factory.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/window.cpp"
@@ -134,9 +137,11 @@ target_include_directories(jewel_text PRIVATE
 target_link_libraries(jewel_render_api PRIVATE jewel_core jewel_graphics)
 
 # The UI layer drives the platform back end and the render service; the design
-# language define tells Application which pack this build ships.
+# language define tells Application which pack this build ships. Painting turns
+# text layouts into glyph runs, so the scene builder links the text module.
 target_link_libraries(jewel_ui
-    PRIVATE jewel_core jewel_platform_api jewel_platform_win32 jewel_render_api jewel_style_api)
+    PRIVATE jewel_core jewel_graphics jewel_text jewel_platform_api jewel_platform_win32
+            jewel_render_api jewel_style_api)
 
 # The build matrix is part of the binary identity, so it is visible to code
 # that links the corresponding module.

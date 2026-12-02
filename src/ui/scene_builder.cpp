@@ -1,0 +1,298 @@
+#include "ui/scene_builder.hpp"
+
+#include <jewel/graphics/box_shape.hpp>
+#include <jewel/graphics/gradient_brush.hpp>
+#include <jewel/graphics/solid_brush.hpp>
+#include <jewel/ui/widget.hpp>
+
+#include <algorithm>
+#include <iterator>
+#include <optional>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+#include "text/glyph_cache.hpp"
+#include "text/text_scene.hpp"
+#include "ui/paint_internal.hpp"
+
+namespace jewel::detail {
+
+namespace {
+
+/// Design 03 §7.2: at most eight offscreen groups are composited at a time.
+inline constexpr std::size_t kMaxSceneLayers = 8;
+
+/// Uniform colour a text command can paint with. The glyph pipeline carries one
+/// straight-alpha colour per glyph, so gradients fall back to their first stop and
+/// brushes that need bound resources report nothing instead of mispainting.
+std::optional<Color> textColor(const Brush& brush) {
+    Color color;
+    if (const SolidBrush* solid = brush.asSolid()) {
+        color = solid->color;
+    } else if (const LinearGradientBrush* linear = brush.asLinearGradient()) {
+        if (linear->stops.empty()) {
+            return std::nullopt;
+        }
+        color = linear->stops.front().color;
+    } else if (const RadialGradientBrush* radial = brush.asRadialGradient()) {
+        if (radial->stops.empty()) {
+            return std::nullopt;
+        }
+        color = radial->stops.front().color;
+    } else if (const SweepGradientBrush* sweep = brush.asSweepGradient()) {
+        if (sweep->stops.empty()) {
+            return std::nullopt;
+        }
+        color = sweep->stops.front().color;
+    } else {
+        return std::nullopt;
+    }
+    color.a *= brush.opacity();
+    return color;
+}
+
+bool sameGlyphRun(const render::GlyphItem& item,
+                  render::GlyphFormat format,
+                  const std::optional<Rect>& clip) {
+    return item.format == format && item.clip == clip;
+}
+
+} // namespace
+
+class SceneComposer::Impl {
+public:
+    render::SceneSnapshot build(const DisplayList& list, const SceneBuildOptions& options) {
+        stats_ = PaintStats{};
+        pageIds_.clear();
+        glyphs_.beginFrame(++frame_);
+
+        render::SceneSnapshot scene;
+        scene.clearColor = options.clearColor;
+        scene.epoch = options.epoch;
+        scene.viewport = options.viewport;
+        scene.layoutSize = options.viewport;
+        scene.dpiScale = options.dpiScale > 0.0f ? options.dpiScale : 1.0f;
+        if (options.incrementalDamage) {
+            scene.damage.entireTarget = false;
+            scene.damage.rects.clear();
+            scene.damage.bounds = Rect{};
+            scene.damage.add(list.damage());
+        } else {
+            scene.damage.entireTarget = true;
+            scene.damage.bounds = Rect{0.0f, 0.0f, options.viewport.width, options.viewport.height};
+        }
+
+        stats_.commands = list.size();
+        scene.items.reserve(list.drawCount());
+        scene.layers.reserve(list.maxLayerDepth());
+        scene.glyphs.reserve(2);
+
+        // Layer state: the index of the open group in `scene.layers` and the
+        // opacity product down to it. Until the backend composites layers, the
+        // product is folded into every item so the frame still looks right.
+        struct OpenLayer {
+            std::uint32_t index = 0;
+            float opacity = 1.0f;
+        };
+
+        std::vector<OpenLayer> layers;
+        std::vector<Rect> clips;
+        float layerOpacity = 1.0f;
+
+        const auto currentClip = [&clips]() -> std::optional<Rect> {
+            if (clips.empty()) {
+                return std::nullopt;
+            }
+            return clips.back();
+        };
+        const auto clippedOut = [&clips] { return !clips.empty() && isEmptyRect(clips.back()); };
+
+        for (const PaintCommand& command : list.commands()) {
+            switch (command.kind) {
+            case PaintCommandKind::PushClip: {
+                Rect rect = command.shape.transformed(command.transform).bounds();
+                if (!clips.empty()) {
+                    rect = intersectRects(rect, clips.back());
+                }
+                clips.push_back(rect);
+                ++stats_.clips;
+                break;
+            }
+            case PaintCommandKind::PopClip: {
+                if (!clips.empty()) {
+                    clips.pop_back();
+                }
+                break;
+            }
+            case PaintCommandKind::PushLayer: {
+                // Design 03 §7.2 caps the offscreen stack at 8; deeper groups are
+                // flattened into their parent so the frame still looks right.
+                if (layers.size() >= kMaxSceneLayers) {
+                    layerOpacity *= command.opacity;
+                    break;
+                }
+                render::SceneLayer layer;
+                layer.parent =
+                    layers.empty() ? render::SceneLayer::kRootLayer : layers.back().index;
+                layer.opacity = command.opacity;
+                layer.blurRadius = command.blurRadius;
+                layer.clip = currentClip();
+                layer.firstItem = static_cast<std::uint32_t>(scene.items.size());
+                layerOpacity *= command.opacity;
+                scene.layers.push_back(layer);
+                layers.push_back(
+                    OpenLayer{static_cast<std::uint32_t>(scene.layers.size() - 1), layerOpacity});
+                ++stats_.layers;
+                break;
+            }
+            case PaintCommandKind::PopLayer: {
+                if (layers.empty()) {
+                    break;
+                }
+                scene.layers[layers.back().index].itemCount =
+                    static_cast<std::uint32_t>(scene.items.size()) -
+                    scene.layers[layers.back().index].firstItem;
+                layers.pop_back();
+                layerOpacity = layers.empty() ? 1.0f : layers.back().opacity;
+                break;
+            }
+            case PaintCommandKind::Shape: {
+                if (clippedOut() || layerOpacity <= 0.0f) {
+                    ++stats_.clippedOut;
+                    break;
+                }
+                const render::ShapeItem base = shapeItem(command, currentClip(), layerOpacity);
+                if (!command.brush.isNone()) {
+                    scene.items.push_back(base);
+                    ++stats_.shapes;
+                }
+                if (command.stroked) {
+                    render::ShapeItem stroke = base;
+                    stroke.brush = Brush::none();
+                    stroke.paint = render::ShapePaint::Stroke;
+                    stroke.stroke = command.stroke;
+                    scene.items.push_back(std::move(stroke));
+                    ++stats_.strokes;
+                }
+                break;
+            }
+            case PaintCommandKind::Image: {
+                if (clippedOut() || layerOpacity <= 0.0f) {
+                    ++stats_.clippedOut;
+                    break;
+                }
+                render::ShapeItem item;
+                item.shape = rectShape(command.destination);
+                item.brush = command.image;
+                item.transform = command.transform;
+                item.opacity = layerOpacity;
+                item.clip = currentClip();
+                scene.items.push_back(std::move(item));
+                ++stats_.images;
+                break;
+            }
+            case PaintCommandKind::Text: {
+                if (clippedOut() || layerOpacity <= 0.0f) {
+                    ++stats_.clippedOut;
+                    break;
+                }
+                const std::optional<Color> color = textColor(command.brush);
+                if (!color.has_value()) {
+                    ++stats_.droppedPaints;
+                    break;
+                }
+                TextPaintOptions textOptions;
+                textOptions.format = GlyphFormat::Alpha8;
+                textOptions.color = *color;
+                textOptions.clip = currentClip();
+                Result<TextSceneData> text =
+                    buildTextScene(command.text, glyphs_, command.origin, textOptions);
+                if (!text) {
+                    ++stats_.droppedPaints;
+                    break;
+                }
+                appendText(scene, *text, command.transform, layerOpacity);
+                ++stats_.texts;
+                stats_.glyphs += text.value().glyphs;
+                break;
+            }
+            }
+        }
+
+        return scene;
+    }
+
+    const PaintStats& stats() const noexcept { return stats_; }
+
+    std::size_t atlasPageCount() const noexcept { return pageIds_.size(); }
+
+private:
+    static render::ShapeItem
+    shapeItem(const PaintCommand& command, const std::optional<Rect>& clip, float opacity) {
+        render::ShapeItem item;
+        item.shape = command.shape;
+        item.brush = command.brush;
+        item.transform = command.transform;
+        item.opacity = opacity;
+        item.clip = clip;
+        return item;
+    }
+
+    /// Places one text run in the scene: glyph transforms composed with the
+    /// command's transform, colour faded by the open layers, atlas pages collected.
+    void appendText(render::SceneSnapshot& scene,
+                    TextSceneData& text,
+                    const Transform2D& transform,
+                    float opacity) {
+        for (render::GlyphItem& run : text.items) {
+            for (render::GlyphQuad& quad : run.glyphs) {
+                quad.transform = quad.transform.then(transform);
+                quad.color.a *= opacity;
+            }
+            if (!scene.glyphs.empty() && sameGlyphRun(scene.glyphs.back(), run.format, run.clip)) {
+                std::vector<render::GlyphQuad>& target = scene.glyphs.back().glyphs;
+                target.insert(target.end(),
+                              std::make_move_iterator(run.glyphs.begin()),
+                              std::make_move_iterator(run.glyphs.end()));
+            } else {
+                scene.glyphs.push_back(std::move(run));
+            }
+        }
+        for (render::AtlasPageSnapshot& page : text.pages) {
+            if (pageIds_.insert(page.id).second) {
+                scene.atlasPages.push_back(std::move(page));
+            }
+        }
+    }
+
+    GlyphCache glyphs_;
+    std::unordered_set<std::uint32_t> pageIds_;
+    std::uint64_t frame_ = 0;
+    PaintStats stats_;
+};
+
+SceneComposer::SceneComposer() : impl_(std::make_unique<Impl>()) {}
+
+SceneComposer::~SceneComposer() = default;
+
+render::SceneSnapshot SceneComposer::build(Widget& root, const SceneBuildOptions& options) {
+    PaintContext context(options.viewport, options.dpiScale);
+    paintWidget(root, context);
+    return impl_->build(context.finish(), options);
+}
+
+render::SceneSnapshot SceneComposer::build(const DisplayList& list,
+                                           const SceneBuildOptions& options) {
+    return impl_->build(list, options);
+}
+
+const PaintStats& SceneComposer::stats() const noexcept {
+    return impl_->stats();
+}
+
+std::size_t SceneComposer::atlasPageCount() const noexcept {
+    return impl_->atlasPageCount();
+}
+
+} // namespace jewel::detail

@@ -168,6 +168,13 @@ struct SceneSnapshot {
 | `BackdropItem` | 模糊/亚克力参数、区域 | 背景捕获 + 模糊 |
 | `CustomItem` | 内部扩展（调试/未来） | 自定义管线 |
 
+M3-S3.4 落地后的 C++ 结构（`src/render/api/scene.hpp`）：
+
+- `SceneSnapshot` = `clearColor` / `epoch` / `viewport` / `layoutSize` / `dpiScale` / `items` / `layers` / `glyphs` / `atlasPages` / `channels` / `gradients` / `damage`。
+- 图层用扁平记录表达嵌套：`SceneLayer{parent, opacity, blurRadius, clip, firstItem, itemCount}`，`kRootLayer` 表示目标本身；`items` 的切片就是该层覆盖的绘制项。
+- `DamageRegion{entireTarget, bounds, rects}`；UI 侧默认整屏，`SceneBuildOptions::incrementalDamage` 打开后取录制 damage。
+- `channels`/`gradients` 仍是空占位表，等合成器（M6-S6.5）；`FrameId`/`FrameTime` 与 `ViewportState` 的封装随帧循环（M5）加入。图片目前仍以 `ShapeItem` + `ImageBrush` 表达（`ImageItem` 是后端落地纹理绑定后的目标形态）。
+
 ### 4.1 实例数据（Shape）
 
 S1.4 落地、S1.5 扩展后的布局（`src/render/api/instance.hpp` 与 `shaders/ui.hlsl` 的 `Instance` 逐字段对应，`static_assert` 锁定 480 字节与每 16 字节偏移）：

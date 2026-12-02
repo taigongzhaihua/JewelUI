@@ -194,6 +194,11 @@ public:
     /// Constraint the cached `desiredSize()` was computed with.
     Size measuredAvailableSize() const noexcept { return measuredAvailableSize_; }
 
+    /// Drawing this widget recorded for itself, children excluded (design 05 §6.2).
+    /// Empty until the first paint pass; re-recorded only when the display list key
+    /// changes, so opacity/transform/clip edits reuse the recording.
+    const DisplayList& ownDisplayList() const noexcept { return ownDisplayList_; }
+
     /// Parent in the tree, or null for a root. Not owning.
     Widget* parent() const noexcept;
 
@@ -269,6 +274,10 @@ private:
 
     /// Bumps every version and flag; the reconciler's element identity.
     void bumpPropertyVersion();
+    /// Records `paint()` into `ownDisplayList_` and stamps the cache key.
+    void recordOwnDisplayList();
+    /// Re-records only when the list's inputs moved.
+    void ensureOwnDisplayList();
 
     std::vector<Ref<Widget>> children_;
     /// Non-owning back pointer; cleared when the widget is detached or its parent
@@ -303,6 +312,11 @@ private:
     bool loaded_ = false;
     /// Element version the reconciler last applied; 0 means "never applied".
     std::uint64_t appliedVersion_ = 0;
+
+    /// Cached drawing of this widget alone.
+    DisplayList ownDisplayList_;
+    DisplayListKey ownDisplayListKey_;
+    bool hasOwnDisplayList_ = false;
 
     /// Measurement cache: the inputs the cached desiredSize_ was produced from.
     Size measuredAvailableSize_;

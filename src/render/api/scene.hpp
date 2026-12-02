@@ -8,6 +8,7 @@
 #include <jewel/graphics/stroke_style.hpp>
 #include <jewel/graphics/transform.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -92,6 +93,74 @@ struct AtlasPageSnapshot {
     std::shared_ptr<const std::vector<std::uint8_t>> pixels;
 };
 
+/// One offscreen composition group produced by `PaintContext::pushLayer`.
+///
+/// Layers nest: `parent` names the enclosing layer, `kRootLayer` means the target
+/// itself. `firstItem`/`itemCount` delimit the shape items the layer covers, in
+/// painter order, so a backend can render that slice into an offscreen texture and
+/// composite it with `opacity`/`blurRadius`. Backends that do not composite layers
+/// yet may ignore the list; the producer keeps the per-item opacity conservative
+/// so the frame still looks right.
+struct SceneLayer {
+    /// Index of the enclosing layer, or `kRootLayer` for a top level group.
+    static constexpr std::uint32_t kRootLayer = 0xFFFFFFFFu;
+
+    std::uint32_t parent = kRootLayer;
+    float opacity = 1.0f;
+    /// Gaussian-like blur radius in DIP; 0 keeps the group sharp.
+    float blurRadius = 0.0f;
+    /// Scissor rectangle in scene space that was active when the group opened.
+    std::optional<Rect> clip;
+    /// First shape item the group covers, and how many it covers.
+    std::uint32_t firstItem = 0;
+    std::uint32_t itemCount = 0;
+};
+
+/// Compositor animation channels. The table is empty until the compositor owns
+/// property animation (M6-S6.5); the field exists so producers and the render
+/// thread agree on the frame layout early.
+struct AnimationChannelTable {};
+
+/// Gradient lookup textures. Empty until the compositor resamples gradients on
+/// the render thread (M6-S6.5); until then the scene builder bakes gradient stops
+/// into the shape instances.
+struct GradientTable {};
+
+/// Area of the target that changed since the previous frame. Used to invalidate
+/// cached backdrops and scissored clears.
+struct DamageRegion {
+    /// True when the whole target has to be recomposited; `rects` is then
+    /// informational.
+    bool entireTarget = true;
+    /// Union of `rects`; empty when nothing is damaged.
+    Rect bounds;
+    /// Individual damaged rectangles. Coarse unions are allowed.
+    std::vector<Rect> rects;
+
+    /// Adds one rectangle and grows `bounds`.
+    void add(Rect rect) {
+        if (!(rect.width > 0.0f) || !(rect.height > 0.0f)) {
+            return;
+        }
+        if (rects.empty()) {
+            bounds = rect;
+        } else {
+            const float left = std::min(bounds.x, rect.x);
+            const float top = std::min(bounds.y, rect.y);
+            const float right = std::max(bounds.right(), rect.right());
+            const float bottom = std::max(bounds.bottom(), rect.bottom());
+            bounds = Rect{left, top, right - left, bottom - top};
+        }
+        rects.push_back(rect);
+    }
+
+    void clear() {
+        entireTarget = true;
+        bounds = Rect{};
+        rects.clear();
+    }
+};
+
 /// Immutable per-frame description handed to the render thread. Layers, clip
 /// stacks and damage regions arrive with the compositor.
 struct SceneSnapshot {
@@ -101,16 +170,26 @@ struct SceneSnapshot {
     std::uint64_t epoch = 0;
     /// Target size in DIP; scene coordinates are DIP too.
     Size viewport;
+    /// Layout size the scene was built from. Equal to `viewport` until layout and
+    /// presentation decouple (asynchronous resize, M6-S7.2).
+    Size layoutSize;
     /// Device pixels per DIP; the encoder converts clip rectangles and AA widths
     /// with it.
     float dpiScale = 1.0f;
     /// Painter's order: later items cover earlier ones.
     std::vector<ShapeItem> items;
+    /// Composition groups; each covers a contiguous slice of `items`.
+    std::vector<SceneLayer> layers;
     /// Glyph runs. They paint after `items`: interleaving shapes and text needs the
     /// compositor's unified item stream (M5), so until then text always sits on top.
     std::vector<GlyphItem> glyphs;
     /// Atlas pages referenced by `glyphs`, keyed by GlyphQuad::page.
     std::vector<AtlasPageSnapshot> atlasPages;
+    /// Compositor animation channels and gradient lookup textures (M6-S6.5).
+    AnimationChannelTable channels;
+    GradientTable gradients;
+    /// What changed since the previous frame.
+    DamageRegion damage;
 };
 
 } // namespace jewel::render
