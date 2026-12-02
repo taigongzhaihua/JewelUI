@@ -410,6 +410,11 @@ std::shared_ptr<const detail::ElementPayload> Widget::snapshotPayload() const {
     return nullptr;
 }
 
+void Widget::applyElement(const detail::ElementPayload& payload) {
+    // The base widget carries no declarative properties; controls override this.
+    (void)payload;
+}
+
 namespace detail {
 
 Size measureWidget(Widget& widget, Size availableSize) {

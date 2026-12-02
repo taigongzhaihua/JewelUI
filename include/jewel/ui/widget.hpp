@@ -249,6 +249,10 @@ protected:
     /// Property snapshot for the reconciler. Controls override it (M3-S3.5); the
     /// default element carries type, key, children and version only.
     virtual std::shared_ptr<const detail::ElementPayload> snapshotPayload() const;
+    /// Applies a declarative snapshot to this widget; the reconciler calls it when
+    /// the element version changed since the last apply. Controls cast the payload
+    /// to their own type and write the properties through their setters.
+    virtual void applyElement(const detail::ElementPayload& payload);
 
 private:
     friend Size detail::measureWidget(Widget& widget, Size availableSize);
@@ -290,6 +294,8 @@ private:
     Rect layoutBounds_;
     float dpiScale_ = 1.0f;
     bool loaded_ = false;
+    /// Element version the reconciler last applied; 0 means "never applied".
+    std::uint64_t appliedVersion_ = 0;
 
     std::uint64_t measureVersion_ = 0;
     std::uint64_t arrangeVersion_ = 0;

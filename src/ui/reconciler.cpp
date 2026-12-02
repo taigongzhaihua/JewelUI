@@ -1,0 +1,262 @@
+#include "ui/reconciler.hpp"
+
+#include <jewel/core/log.hpp>
+#include <jewel/ui/component.hpp>
+
+#include <algorithm>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+#include "ui/element_internal.hpp"
+#include "ui/widget_internal.hpp"
+
+namespace jewel::detail {
+
+namespace {
+
+constexpr std::size_t kNone = static_cast<std::size_t>(-1);
+
+/// Number of retained children that have to move: everything outside the longest
+/// increasing subsequence of their previous positions. Retained widgets are moved
+/// by reordering the child vector, so this is a diagnostic, not a DOM cost.
+std::size_t countMoves(std::span<const std::size_t> previousPositions) {
+    std::vector<std::size_t> tails;
+    std::size_t retained = 0;
+    for (const std::size_t position : previousPositions) {
+        if (position == kNone) {
+            continue;
+        }
+        ++retained;
+        const auto slot = std::lower_bound(tails.begin(), tails.end(), position);
+        if (slot == tails.end()) {
+            tails.push_back(position);
+        } else {
+            *slot = position;
+        }
+    }
+    return retained - tails.size();
+}
+
+bool sameOrder(std::span<const Ref<Widget>> lhs, std::span<const Ref<Widget>> rhs) {
+    if (lhs.size() != rhs.size()) {
+        return false;
+    }
+    for (std::size_t index = 0; index < lhs.size(); ++index) {
+        if (lhs[index].get() != rhs[index].get()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+Reconciler::Reconciler(WidgetFactoryRegistry& registry) : registry_(registry) {}
+
+Ref<Widget> Reconciler::mount(const Element& element, Dispatcher& dispatcher) {
+    stats_ = ReconcileStats{};
+    return mountElement(element, dispatcher, false);
+}
+
+ReconcileStats Reconciler::reconcile(const Element& element, Widget& parent) {
+    stats_ = ReconcileStats{};
+
+    if (auto* component = dynamic_cast<Component*>(&parent)) {
+        // A component's subtree always comes from its own build function, so there is
+        // nothing to do until it asks for a rebuild; the element only describes the
+        // component itself.
+        if (component->rebuildRequested()) {
+            rebuildComponent(*component);
+        }
+        return stats_;
+    }
+    if (!element.key().empty()) {
+        parent.key(element.key());
+    }
+    reconcileChildren(parent, element.children());
+    return stats_;
+}
+
+void Reconciler::rebuildComponent(Component& component) {
+    component.clearRebuildRequest();
+    const Element built = ComponentAccess::build(component);
+    const Element single[1] = {built};
+    reconcileChildren(component, std::span<const Element>(single, 1));
+}
+
+Ref<Widget> Reconciler::mountElement(const Element& element, Dispatcher& dispatcher, bool loaded) {
+    Ref<Widget> widget = registry_.create(element.type(), dispatcher);
+    if (!widget) {
+        log(LogLevel::Warning, "no widget factory is registered for this element type");
+        return {};
+    }
+    ++stats_.mounted;
+    // Routing fields live on the element, not in the payload: apply them first so a
+    // matched pass can see the key.
+    widget->key(element.key());
+
+    if (const std::shared_ptr<const ElementPayload> payload = ElementAccess::payload(element);
+        payload != nullptr) {
+        WidgetAccess::applyElement(*widget, *payload);
+    }
+    WidgetAccess::markAppliedVersion(*widget, element.version());
+
+    if (loaded) {
+        WidgetAccess::setLoaded(*widget, true);
+    }
+
+    if (auto* component = dynamic_cast<Component*>(widget.get())) {
+        rebuildComponent(*component);
+    } else {
+        reconcileChildren(*widget, element.children());
+    }
+
+    if (loaded) {
+        notifyMounted(*widget);
+    }
+    return widget;
+}
+
+void Reconciler::updateWidget(Widget& widget, const Element& element) {
+    widget.key(element.key());
+    const std::uint64_t applied = WidgetAccess::appliedVersion(widget);
+    // Version 0 means the element carries no property snapshot, so it is always
+    // applied rather than assumed unchanged.
+    if (element.version() == 0 || element.version() != applied) {
+        if (const std::shared_ptr<const ElementPayload> payload = ElementAccess::payload(element);
+            payload != nullptr) {
+            WidgetAccess::applyElement(widget, *payload);
+            ++stats_.updated;
+        }
+        WidgetAccess::markAppliedVersion(widget, element.version());
+    }
+
+    if (auto* component = dynamic_cast<Component*>(&widget)) {
+        if (component->rebuildRequested()) {
+            rebuildComponent(*component);
+        }
+        return;
+    }
+    reconcileChildren(widget, element.children());
+}
+
+void Reconciler::reconcileChildren(Widget& parent, std::span<const Element> elements) {
+    const std::span<const Ref<Widget>> currentSpan = parent.children();
+    const std::vector<Ref<Widget>> current(currentSpan.begin(), currentSpan.end());
+
+    std::vector<std::size_t> matched(elements.size(), kNone);
+    std::vector<bool> used(current.size(), false);
+
+    // 1) Keyed children match by key, wherever they moved to.
+    std::unordered_map<std::string_view, std::size_t> byKey;
+    byKey.reserve(current.size());
+    for (std::size_t index = 0; index < current.size(); ++index) {
+        const std::string_view key = current[index]->key();
+        if (key.empty()) {
+            continue;
+        }
+        if (!byKey.emplace(key, index).second) {
+            log(LogLevel::Warning,
+                "duplicate child key \"" + std::string(key) +
+                    "\"; the later widget is ignored "
+                    "for matching");
+        }
+    }
+    for (std::size_t index = 0; index < elements.size(); ++index) {
+        const std::string_view key = elements[index].key();
+        if (key.empty()) {
+            continue;
+        }
+        const auto found = byKey.find(key);
+        if (found == byKey.end() || used[found->second]) {
+            continue;
+        }
+        const std::size_t position = found->second;
+        if (current[position]->typeId() != elements[index].type()) {
+            // Same key, different type: remount instead of reusing the widget.
+            continue;
+        }
+        matched[index] = position;
+        used[position] = true;
+    }
+
+    // 2) Unkeyed children match the next unused child of the same type.
+    std::size_t cursor = 0;
+    for (std::size_t index = 0; index < elements.size(); ++index) {
+        if (matched[index] != kNone || !elements[index].key().empty()) {
+            continue;
+        }
+        while (cursor < current.size() &&
+               (used[cursor] || current[cursor]->typeId() != elements[index].type())) {
+            ++cursor;
+        }
+        if (cursor < current.size()) {
+            matched[index] = cursor;
+            used[cursor] = true;
+            ++cursor;
+        }
+    }
+
+    // 3) Keep matched widgets, mount the rest, and remember where each came from so
+    //    moves can be counted.
+    std::vector<Ref<Widget>> next;
+    next.reserve(elements.size());
+    std::vector<std::size_t> previousPositions;
+    previousPositions.reserve(elements.size());
+    for (std::size_t index = 0; index < elements.size(); ++index) {
+        if (matched[index] != kNone) {
+            Ref<Widget> widget = current[matched[index]];
+            updateWidget(*widget, elements[index]);
+            ++stats_.reused;
+            previousPositions.push_back(matched[index]);
+            next.push_back(std::move(widget));
+        } else {
+            Ref<Widget> widget =
+                mountElement(elements[index], parent.dispatcher(), parent.isLoaded());
+            if (widget) {
+                previousPositions.push_back(kNone);
+                next.push_back(std::move(widget));
+            }
+        }
+    }
+
+    // 4) Everything that was not matched leaves the tree.
+    for (std::size_t index = 0; index < current.size(); ++index) {
+        if (used[index]) {
+            continue;
+        }
+        notifyUnmounted(*current[index]);
+        ++stats_.unmounted;
+    }
+
+    stats_.moved += countMoves(previousPositions);
+
+    if (!sameOrder(next, currentSpan)) {
+        WidgetAccess::setChildren(parent, std::move(next));
+    }
+}
+
+void Reconciler::notifyMounted(Widget& widget) {
+    // Each widget is notified once, by the call that mounted it; the subtree is not
+    // walked again here.
+    if (auto* component = dynamic_cast<Component*>(&widget)) {
+        ComponentAccess::notifyMounted(*component);
+    }
+}
+
+void Reconciler::notifyUnmounted(Widget& widget) {
+    if (!widget.isLoaded()) {
+        return;
+    }
+    if (auto* component = dynamic_cast<Component*>(&widget)) {
+        ComponentAccess::notifyUnmounted(*component);
+    }
+    for (const Ref<Widget>& child : widget.children()) {
+        notifyUnmounted(*child);
+    }
+    WidgetAccess::setLoaded(widget, false);
+}
+
+} // namespace jewel::detail

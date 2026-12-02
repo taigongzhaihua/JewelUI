@@ -32,6 +32,11 @@ class ElementAccess {
 public:
     static const ElementData* get(const Element& element) noexcept { return element.data_.get(); }
 
+    /// Declarative property snapshot of `element`, or null when it carries none.
+    static std::shared_ptr<const ElementPayload> payload(const Element& element) noexcept {
+        return element.data_ != nullptr ? element.data_->payload : nullptr;
+    }
+
     static Element adopt(std::shared_ptr<const ElementData> data) {
         Element element;
         element.data_ = std::move(data);

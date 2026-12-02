@@ -1,6 +1,7 @@
 add_executable(jewel_ui_tests
     application_tests.cpp
     command_line_tests.cpp
+    reconciler_tests.cpp
     widget_tests.cpp)
 
 target_include_directories(jewel_ui_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
@@ -16,6 +17,6 @@ target_link_libraries(jewel_ui_tests PRIVATE
 
 jewel_apply_ipo(jewel_ui_tests)
 
-foreach(group application commandline widget)
+foreach(group application commandline reconciler widget)
     add_test(NAME "ui.${group}" COMMAND jewel_ui_tests "[${group}]")
 endforeach()

@@ -15,12 +15,16 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 namespace jewel {
 
+namespace detail {
+class ComponentAccess;
+} // namespace detail
+
 /// Widget whose subtree is produced by a build function (design 05 §3.3).
 ///
 /// State lives in members; `setState` mutates it and asks for a rebuild. The
-/// reconciler performs the rebuild on the next pass (M3-S3.2) — until it lands,
-/// `invalidate()` only records the request, which is what makes building a
-/// component side-effect free.
+/// reconciler calls `build()` on the next pass and reconciles the returned element
+/// as this component's only child; until then `invalidate()` only records the
+/// request, which is what keeps building side-effect free.
 class JEWEL_API Component : public Widget {
 public:
     ~Component() override;
@@ -55,6 +59,8 @@ protected:
     virtual void onUnmounted() {}
 
 private:
+    friend class detail::ComponentAccess;
+
     bool rebuildRequested_ = false;
     std::uint64_t buildVersion_ = 0;
 };

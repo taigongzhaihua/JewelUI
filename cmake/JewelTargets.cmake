@@ -47,8 +47,10 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/content_control.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/control.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/element.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/reconciler.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/render_service.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/widget.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/widget_factory.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/window.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/window_registry.cpp")
 add_library(jewel_style_api STATIC "${PROJECT_SOURCE_DIR}/src/style/api/module.cpp")
