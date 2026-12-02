@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <jewel/graphics/geometry.hpp>
+#include <jewel/graphics/polygon_shape.hpp>
 #include <jewel/graphics/shape.hpp>
 #include <jewel/graphics/transform.hpp>
 
@@ -15,14 +16,12 @@ enum class RenderableShapeKind {
     Empty,
     Box,
     Ellipse,
-    /// Convex polygon with at most kMaxPolygonEdges edges.
+    /// Convex polygon with at most `kMaxPolygonEdges` edges.
     ConvexPolygon,
     /// Boolean trees, concave polygons and anything the current GPU path cannot
     /// evaluate analytically.
     Unsupported,
 };
-
-inline constexpr std::size_t kMaxPolygonEdges = 8;
 
 struct ShapeDescription {
     RenderableShapeKind kind = RenderableShapeKind::Empty;

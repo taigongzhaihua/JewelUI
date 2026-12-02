@@ -606,7 +606,7 @@ TEST_CASE("Glyphs batch by format and clip only", "[scenebuilder][glyph]") {
     scene.viewport = Size{512.0f, 256.0f};
 
     jewel::render::GlyphItem item;
-    item.format = jewel::render::GlyphFormat::Alpha8;
+    item.format = jewel::GlyphFormat::Alpha8;
     for (int index = 0; index < 4; ++index) {
         jewel::render::GlyphQuad quad;
         quad.bounds = Rect{0.0f, 0.0f, 8.0f, 12.0f};
@@ -633,7 +633,7 @@ TEST_CASE("Glyphs batch by format and clip only", "[scenebuilder][glyph]") {
     CHECK(glyph.translation[0] == Catch::Approx(14.0f));
     CHECK(glyph.translation[1] == Catch::Approx(20.0f));
     CHECK(glyph.layer == 1);
-    CHECK(glyph.flags == static_cast<std::uint32_t>(jewel::render::GlyphFormat::Alpha8));
+    CHECK(glyph.flags == static_cast<std::uint32_t>(jewel::GlyphFormat::Alpha8));
 }
 
 TEST_CASE("Ten thousand glyphs stay within two draws", "[scenebuilder][glyph]") {
@@ -642,8 +642,8 @@ TEST_CASE("Ten thousand glyphs stay within two draws", "[scenebuilder][glyph]") 
 
     // Half coverage, half distance glyphs: the two formats are the only thing that
     // may split the batch, so this is the worst case for a text heavy frame.
-    for (const jewel::render::GlyphFormat format :
-         {jewel::render::GlyphFormat::Alpha8, jewel::render::GlyphFormat::Distance}) {
+    for (const jewel::GlyphFormat format :
+         {jewel::GlyphFormat::Alpha8, jewel::GlyphFormat::Distance}) {
         jewel::render::GlyphItem item;
         item.format = format;
         item.glyphs.reserve(5000);

@@ -9,6 +9,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 
 #include <jewel/core/export.hpp>
 #include <jewel/graphics/color.hpp>
@@ -31,7 +32,8 @@ enum class BrushType { None, Solid, Linear, Radial, Sweep, Image, Blur, Acrylic 
 
 /// Immutable, type-erased paint. Every drawing entry point takes a Brush: no API
 /// accepts a Color or a Bitmap directly, so new brush kinds never change a
-/// signature.///
+/// signature.
+///
 /// Copies are cheap (shared payload) and safe to move across threads. Equality
 /// and hash() compare content, so a Brush is a stable material cache key.
 class JEWEL_API Brush {
@@ -51,6 +53,12 @@ public:
 
     /// Uniform opacity applied on top of the payload's own alphas.
     float opacity() const noexcept;
+
+    /// The single colour this paint collapses to when only one colour is
+    /// available: solids keep theirs, gradients report their first stop, and
+    /// brushes that need bound resources (image, blur, acrylic) report nothing.
+    /// The brush's own opacity is not applied; callers fold it in when they can.
+    std::optional<Color> flatColor() const;
 
     /// The payload, or nullptr when this brush is of another type.
     const SolidBrush* asSolid() const noexcept;

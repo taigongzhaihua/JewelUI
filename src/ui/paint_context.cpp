@@ -159,16 +159,26 @@ void PaintContext::drawShape(const Shape& shape, const Brush& fill, const Stroke
 }
 
 void PaintContext::drawText(const TextLayout& layout, Point origin, const Brush& brush) {
-    if (recorder_ == nullptr || layout.empty() || brush.isNone()) {
+    if (recorder_ == nullptr || layout.empty()) {
+        return;
+    }
+    // An empty brush means "inherit": the layout carries the foreground its style
+    // declared, and only when that is empty as well is there nothing to paint.
+    const Brush& paint = brush.isNone() ? layout.foreground() : brush;
+    if (paint.isNone()) {
         return;
     }
     PaintCommand command;
     command.kind = PaintCommandKind::Text;
     command.text = layout;
     command.origin = origin;
-    command.brush = brush;
+    command.brush = paint;
     command.transform = recorder_->transform();
     appendCommand(*recorder_, std::move(command));
+}
+
+void PaintContext::drawText(const TextLayout& layout, Point origin) {
+    drawText(layout, origin, layout.foreground());
 }
 
 void PaintContext::drawImage(const ImageBrush& brush, Rect destination) {

@@ -163,10 +163,15 @@ public:
     /// Device pixels per DIP for this target.
     float dpiScale() const noexcept;
 
-    // Drawing. Empty shapes and `Brush::none()` record nothing.
+    // Drawing. Empty shapes and `Brush::none()` fill record nothing.
     void drawShape(const Shape& shape, const Brush& fill);
     void drawShape(const Shape& shape, const Brush& fill, const StrokeStyle& stroke);
+    /// Paints `layout`'s glyphs at `origin`. An empty brush falls back to
+    /// `TextStyle::foreground` as captured by the layout; when that is empty too
+    /// nothing is recorded.
     void drawText(const TextLayout& layout, Point origin, const Brush& brush);
+    /// `drawText(layout, origin, layout.foreground())`.
+    void drawText(const TextLayout& layout, Point origin);
     /// Equivalent to drawing a rectangle of `destination` with `brush`; the brush
     /// already owns the bitmap, source rectangle and stretch mode.
     void drawImage(const ImageBrush& brush, Rect destination);

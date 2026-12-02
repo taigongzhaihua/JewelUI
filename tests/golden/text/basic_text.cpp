@@ -23,11 +23,11 @@ namespace {
 
 namespace render = jewel::render;
 
+using jewel::GlyphFormat;
 using jewel::TextLayout;
 using jewel::TextStyle;
 using jewel::detail::buildTextScene;
 using jewel::detail::GlyphCache;
-using jewel::detail::GlyphFormat;
 using jewel::detail::TextPaintOptions;
 
 std::string testFontPath() {
@@ -154,12 +154,12 @@ TEST_CASE("A hand built glyph quad samples its atlas page", "[golden][text]") {
     page.layer = 0;
     page.width = kPage;
     page.height = kPage;
-    page.format = render::GlyphFormat::Alpha8;
+    page.format = GlyphFormat::Alpha8;
     page.version = 1;
     page.pixels = pixels;
 
     render::GlyphItem item;
-    item.format = render::GlyphFormat::Alpha8;
+    item.format = GlyphFormat::Alpha8;
     render::GlyphQuad quad;
     quad.bounds = jewel::Rect{0.0f, 0.0f, 8.0f, 8.0f};
     quad.uv = jewel::Rect{0.0f, 0.0f, 8.0f / kPage, 8.0f / kPage};

@@ -231,7 +231,7 @@ void Win32Window::setTitle(std::string_view title) {
 
 void Win32Window::setSize(Size size) {
     RECT rect{0, 0, dipToPixels(size.width, dpiScale_), dipToPixels(size.height, dpiScale_)};
-    const UINT dpi = static_cast<UINT>(std::lround(dpiScale_ * 96.0f));
+    const UINT dpi = static_cast<UINT>(std::lround(dpiScale_ * kReferenceDpi));
     ::AdjustWindowRectExForDpi(&rect,
                                static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_STYLE)),
                                FALSE,

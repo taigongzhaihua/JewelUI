@@ -12,22 +12,6 @@
 
 namespace jewel::detail {
 
-namespace {
-
-render::GlyphFormat toRenderFormat(GlyphFormat format) {
-    switch (format) {
-    case GlyphFormat::Distance:
-        return render::GlyphFormat::Distance;
-    case GlyphFormat::Color:
-        return render::GlyphFormat::Color;
-    case GlyphFormat::Alpha8:
-        break;
-    }
-    return render::GlyphFormat::Alpha8;
-}
-
-} // namespace
-
 std::uint32_t atlasLayer(const GlyphCache& cache, std::uint32_t pageId) {
     const std::span<const AtlasPage> pages = cache.atlas().pages();
     const AtlasPage* target = cache.atlas().page(pageId);
@@ -87,7 +71,7 @@ Result<TextSceneData> buildTextScene(const TextLayout& layout,
 
         // A glyph that could only be produced in another format starts its own run,
         // because one pipeline samples one atlas format at a time.
-        const render::GlyphFormat format = toRenderFormat(entry.value().format);
+        const GlyphFormat format = entry.value().format;
         if (scene.items.empty() || scene.items.back().format != format ||
             scene.items.back().clip != options.clip) {
             render::GlyphItem item;
@@ -122,7 +106,7 @@ Result<TextSceneData> buildTextScene(const TextLayout& layout,
         snapshot.layer = atlasLayer(cache, page.id);
         snapshot.width = page.width;
         snapshot.height = page.height;
-        snapshot.format = toRenderFormat(page.format);
+        snapshot.format = page.format;
         snapshot.version = page.version;
         snapshot.pixels = std::make_shared<const std::vector<std::uint8_t>>(page.pixels);
         scene.pages.push_back(std::move(snapshot));

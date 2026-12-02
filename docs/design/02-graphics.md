@@ -283,6 +283,7 @@ struct AcrylicBrush {                       // 半透明 + 背景模糊 + 单像
 实现约定：
 
 - **每个画刷结构体必须定义 `operator==`**：`std::variant` 比较各分型时会调用它；缺失时编译器会退而使用 `operator Brush()`，导致 Brush 比较无限递归（S1.2 已踩过并修复）。头文件里对此有注释提醒。
+- **`Brush::flatColor()` 是唯一的"单色投影"规则**：纯色返回自身颜色，渐变返回第一个停止色，需要绑定资源或无数可画的画刷（`ImageBrush`/`BlurBrush`/`AcrylicBrush`/`none()`）返回 `std::nullopt`。只有单色能力的下游（字形运行、单色 tint）必须走它，不要各自 `type()` 分支——那正是重复实现的来源。
 - 公开头只依赖标准库与自身头文件；`Bitmap` 不含任何解码器类型。
 - 绘制入口只接受 `Brush`：`Color` 不能隐式转换为 `Brush`，`SolidBrush`/`ImageBrush` 等可以（有编译期断言守护）。
 
@@ -422,6 +423,8 @@ sd(p) = 组合(d_poly, d_corner_j)         // 取角区域最近距离，保持�
 | 路径 | 缓存距离场纹理 | 任意矢量 |
 
 所有解析 SDF 同时提供 `contains` 与 `distance`，命中测试直接复用。
+
+`PolygonShape` 的边数上限是 `jewel::kMaxPolygonEdges`（`include/jewel/graphics/polygon_shape.hpp`，8 条），渲染器的实例槽位大小由它派生（`src/render/api/instance.hpp` 用 `static_cast` 取同一常量），所以公开类型与 GPU 布局不会各写一份而漂移。
 
 ### 3.4 描边与边框
 

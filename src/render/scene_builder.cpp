@@ -82,31 +82,6 @@ std::uint32_t fillStops(const std::vector<jewel::GradientStop>& stops, InstanceD
     return kMaxGradientStops;
 }
 
-/// First stop of a gradient, used when a brush has to degrade to a solid.
-jewel::Color firstStopColor(const jewel::Brush& brush) {
-    if (const jewel::LinearGradientBrush* linear = brush.asLinearGradient();
-        linear != nullptr && !linear->stops.empty()) {
-        return linear->stops.front().color;
-    }
-    if (const jewel::RadialGradientBrush* radial = brush.asRadialGradient();
-        radial != nullptr && !radial->stops.empty()) {
-        return radial->stops.front().color;
-    }
-    return jewel::Color{};
-}
-
-/// One flat colour for paint that has to collapse: solids keep theirs, gradients
-/// degrade to their first stop, backgrounds cannot be represented at all.
-std::optional<jewel::Color> flatColorOf(const jewel::Brush& brush) {
-    if (const jewel::SolidBrush* solid = brush.asSolid(); solid != nullptr) {
-        return solid->color;
-    }
-    if (brush.type() == jewel::BrushType::Linear || brush.type() == jewel::BrushType::Radial) {
-        return firstStopColor(brush);
-    }
-    return std::nullopt;
-}
-
 void writeColor(float (&target)[4], const jewel::Color& color) {
     target[0] = color.r;
     target[1] = color.g;
@@ -448,7 +423,7 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
                 instance.borderWidths[index] = width;
                 // An edge may carry its own uniform opacity; folding it into the
                 // colour keeps one instance-wide opacity for the whole border.
-                jewel::Color color = flatColorOf(edge.brush).value_or(jewel::Color{});
+                jewel::Color color = edge.brush.flatColor().value_or(jewel::Color{});
                 color.a *= edge.brush.opacity();
                 writeColor(instance.borderColors[index], color);
                 if (width > 0.0f && edge.scaling == jewel::StrokeScaling::NonScaling) {
@@ -476,7 +451,7 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
                 // shader a transformed brush degrades to its first stop rather than
                 // painting the wrong colour.
                 if (linear == nullptr || linear->transform != jewel::Transform2D::identity()) {
-                    solid = firstStopColor(*paint);
+                    solid = paint->flatColor().value_or(jewel::Color{});
                     key.materialKind = MaterialKind::Solid;
                     break;
                 }
@@ -494,7 +469,7 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
             case jewel::BrushType::Radial: {
                 const jewel::RadialGradientBrush* radial = paint->asRadialGradient();
                 if (radial == nullptr || radial->transform != jewel::Transform2D::identity()) {
-                    solid = firstStopColor(*paint);
+                    solid = paint->flatColor().value_or(jewel::Color{});
                     key.materialKind = MaterialKind::Solid;
                     break;
                 }

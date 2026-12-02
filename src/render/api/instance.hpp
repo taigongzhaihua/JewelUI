@@ -1,5 +1,8 @@
 #pragma once
 
+#include <jewel/graphics/glyph_format.hpp>
+#include <jewel/graphics/polygon_shape.hpp>
+
 #include <cstddef>
 #include <cstdint>
 #include <type_traits>
@@ -22,9 +25,21 @@ enum class MaterialKind : std::uint32_t {
     Radial = 2,
 };
 
-/// Half planes a convex polygon may carry. Concave polygons take the path
-/// fallback, which is not implemented yet.
-inline constexpr std::uint32_t kMaxPolygonEdges = 8;
+// The shader contract: these numbers are the specialization constants
+// `SDF_KIND`/`MATERIAL_KIND` in shaders/ui.hlsl. Pinning them here turns an
+// accidental renumbering into a build error instead of a wrong image.
+static_assert(static_cast<std::uint32_t>(SdfKind::Box) == 0);
+static_assert(static_cast<std::uint32_t>(SdfKind::Ellipse) == 1);
+static_assert(static_cast<std::uint32_t>(SdfKind::ConvexPolygon) == 2);
+static_assert(static_cast<std::uint32_t>(MaterialKind::Solid) == 0);
+static_assert(static_cast<std::uint32_t>(MaterialKind::Linear) == 1);
+static_assert(static_cast<std::uint32_t>(MaterialKind::Radial) == 2);
+
+/// Half planes a convex polygon may carry, from the shared shape limit so the
+/// tessellator and the instance layout can never drift apart. Concave polygons
+/// take the path fallback, which is not implemented yet.
+inline constexpr std::uint32_t kMaxPolygonEdges =
+    static_cast<std::uint32_t>(jewel::kMaxPolygonEdges);
 /// Gradient stops an instance carries. Longer gradients are resampled.
 inline constexpr std::uint32_t kMaxGradientStops = 4;
 /// Dash pattern runs an instance carries. Longer patterns render solid.
@@ -108,18 +123,9 @@ static_assert(offsetof(InstanceData, borderColors) == 368);
 static_assert(offsetof(InstanceData, edgeStarts) == 432);
 static_assert(offsetof(InstanceData, metrics) == 464);
 
-/// How a glyph atlas page is sampled. Baked into the glyph pipeline as a
-/// specialization constant, and stored per instance as `flags`.
-enum class GlyphFormat : std::uint32_t {
-    /// R8 coverage: the red channel is the glyph's alpha.
-    Alpha8 = 0,
-    /// R8 signed distance as FreeType writes it: 128 is the outline, larger is
-    /// inside the glyph, smaller outside. The shader converts the value back into
-    /// a pixel distance before taking coverage.
-    Distance = 1,
-    /// RGBA8 straight alpha, used for color bitmaps.
-    Color = 2,
-};
+/// How a glyph atlas page is sampled. The value comes from the shared glyph
+/// format and is baked into the glyph pipeline as a specialization constant, so
+/// the renderer and the rasterizer can never disagree.
 
 /// Spread of the SDF encoding in pixels. FreeType's SDF renderer writes
 /// `128 +- distance / spread * 127`, so the shader needs the same constant the

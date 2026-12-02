@@ -103,7 +103,15 @@ public:
 
     /// The text this layout was built from.
     std::string_view text() const noexcept;
+    /// The layout-affecting style. Layouts are shared between styles that differ
+    /// only in paint-only members, so `TextStyle::foreground` here belongs to
+    /// whichever call created the cached payload; `foreground()` is the value that
+    /// paint resolves.
     const TextStyle& style() const noexcept;
+    /// `TextStyle::foreground` of the call that produced this layout. Kept per
+    /// value because it has no effect on geometry, so the payload stays shared.
+    /// An empty brush means "inherit the theme foreground".
+    const Brush& foreground() const noexcept;
     float dpiScale() const noexcept;
     /// Wrapping width the layout was created with.
     float maxWidth() const noexcept;
@@ -134,6 +142,7 @@ public:
 private:
     friend class detail::TextLayoutAccess;
     std::shared_ptr<const detail::LayoutData> data_;
+    Brush foreground_;
 };
 
 } // namespace jewel

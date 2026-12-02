@@ -613,7 +613,7 @@ TextLayout::create(std::string_view utf8, const TextStyle& style, float maxWidth
     appendFloat(key, scale);
 
     if (std::shared_ptr<const detail::LayoutData> cached = layoutCache().find(key)) {
-        return detail::TextLayoutAccess::adopt(std::move(cached));
+        return detail::TextLayoutAccess::adopt(std::move(cached), style.foreground);
     }
 
     std::size_t hash = static_cast<std::size_t>(0xCBF29CE484222325ULL);
@@ -628,7 +628,7 @@ TextLayout::create(std::string_view utf8, const TextStyle& style, float maxWidth
         return TextLayout{};
     }
     layoutCache().store(key, data);
-    return detail::TextLayoutAccess::adopt(std::move(data));
+    return detail::TextLayoutAccess::adopt(std::move(data), style.foreground);
 }
 
 std::string_view TextLayout::text() const noexcept {
@@ -641,6 +641,8 @@ const TextStyle& TextLayout::style() const noexcept {
     const detail::LayoutData* data = detail::TextLayoutAccess::get(*this);
     return data != nullptr ? data->style : kEmptyStyle;
 }
+
+const Brush& TextLayout::foreground() const noexcept { return foreground_; }
 
 float TextLayout::dpiScale() const noexcept {
     const detail::LayoutData* data = detail::TextLayoutAccess::get(*this);

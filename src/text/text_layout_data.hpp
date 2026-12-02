@@ -68,9 +68,10 @@ class TextLayoutAccess {
 public:
     static const LayoutData* get(const TextLayout& layout) noexcept { return layout.data_.get(); }
 
-    static TextLayout adopt(std::shared_ptr<const LayoutData> data) {
+    static TextLayout adopt(std::shared_ptr<const LayoutData> data, Brush foreground) {
         TextLayout layout;
         layout.data_ = std::move(data);
+        layout.foreground_ = std::move(foreground);
         return layout;
     }
 };

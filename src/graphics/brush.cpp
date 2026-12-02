@@ -205,6 +205,31 @@ float Brush::opacity() const noexcept {
     return data_ != nullptr ? data_->opacity : 1.0f;
 }
 
+std::optional<Color> Brush::flatColor() const {
+    if (data_ == nullptr) {
+        return std::nullopt;
+    }
+    if (const auto* solid = std::get_if<SolidBrush>(&data_->payload)) {
+        return solid->color;
+    }
+    const auto firstStop = [](const auto& gradient) -> std::optional<Color> {
+        if (gradient.stops.empty()) {
+            return std::nullopt;
+        }
+        return gradient.stops.front().color;
+    };
+    if (const auto* linear = std::get_if<LinearGradientBrush>(&data_->payload)) {
+        return firstStop(*linear);
+    }
+    if (const auto* radial = std::get_if<RadialGradientBrush>(&data_->payload)) {
+        return firstStop(*radial);
+    }
+    if (const auto* sweep = std::get_if<SweepGradientBrush>(&data_->payload)) {
+        return firstStop(*sweep);
+    }
+    return std::nullopt;
+}
+
 Brush Brush::withOpacity(float opacity) const {
     if (data_ == nullptr || opacity == 1.0f) {
         return *this;

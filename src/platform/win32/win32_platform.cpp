@@ -171,7 +171,7 @@ std::unique_ptr<IWindow> Win32Platform::createWindow(const WindowDesc& desc) {
     }
 
     const float systemScale = dpiScaleFromDpi(::GetDpiForSystem());
-    const UINT systemDpi = static_cast<UINT>(std::lround(systemScale * 96.0f));
+    const UINT systemDpi = static_cast<UINT>(std::lround(systemScale * kReferenceDpi));
 
     DWORD style = styleFor(desc.mode);
     const DWORD exStyle = extendedStyleFor(desc);

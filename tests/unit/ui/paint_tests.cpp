@@ -411,6 +411,54 @@ TEST_CASE("Text commands rasterize into glyph runs", "[paint]") {
     CHECK(*scene.glyphs[0].clip == (Rect{0.0f, 0.0f, 50.0f, 50.0f}));
 }
 
+TEST_CASE("Text draws with the layout's own foreground brush", "[paint]") {
+    const std::string path = testFontPath();
+    if (path.empty()) {
+        WARN("no system font available; skipping the style foreground case");
+        return;
+    }
+    const jewel::Result<jewel::FontFamily> family = jewel::FontFamily::fromFile(path);
+    REQUIRE(family.hasValue());
+    TextStyle style;
+    style.font = jewel::Font::fromFamily(family.value(), 16.0f);
+
+    // The style owns the tint, so a layout without one paints nothing.
+    const TextLayout plain = TextLayout::create("Jewel", style, 0.0f, 1.0f);
+    REQUIRE_FALSE(plain.empty());
+    CHECK(plain.foreground().isNone());
+    PaintContext empty(Size{100.0f, 100.0f});
+    empty.drawText(plain, jewel::Point{0.0f, 0.0f});
+    empty.drawText(plain, jewel::Point{0.0f, 0.0f}, Brush::none());
+    CHECK(empty.finish().size() == 0);
+
+    style.foreground = Brush{SolidBrush{Color::fromHex(0x3366CC)}}.withOpacity(0.5f);
+    const TextLayout styled = TextLayout::create("Jewel", style, 0.0f, 1.0f);
+    REQUIRE_FALSE(styled.empty());
+    // The geometry payload is shared with `plain`, but the paint-only foreground is
+    // per layout value.
+    CHECK(styled.hash() == plain.hash());
+    CHECK(styled.foreground() == style.foreground);
+
+    PaintContext context(Size{100.0f, 100.0f});
+    context.drawText(styled, jewel::Point{4.0f, 5.0f});
+    // An explicit brush wins over the layout's foreground.
+    context.drawText(styled, jewel::Point{4.0f, 30.0f}, white());
+    const DisplayList list = context.finish();
+    REQUIRE(list.size() == 2);
+    CHECK(list[0].kind == PaintCommandKind::Text);
+    CHECK(list[0].text.hash() == styled.hash());
+    CHECK(list[0].origin == (jewel::Point{4.0f, 5.0f}));
+    CHECK(list[0].brush == style.foreground);
+    CHECK(list[1].brush == white());
+
+    SceneComposer composer;
+    const jewel::render::SceneSnapshot scene = composer.build(list, options());
+    REQUIRE_FALSE(scene.glyphs.empty());
+    REQUIRE_FALSE(scene.glyphs[0].glyphs.empty());
+    // The composer folds brush opacity into the glyph colour.
+    CHECK(scene.glyphs[0].glyphs[0].color.a == Catch::Approx(0.5f));
+}
+
 TEST_CASE("Scene snapshots carry the target description and damage", "[paint]") {
     PaintContext context(Size{100.0f, 80.0f}, 2.0f);
     context.drawShape(rectShape(Rect{10.0f, 10.0f, 20.0f, 20.0f}), white());

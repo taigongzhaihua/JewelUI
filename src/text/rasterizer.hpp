@@ -4,6 +4,7 @@
 // bitmaps, all normalized to a single 8-bit format each.
 
 #include <jewel/core/result.hpp>
+#include <jewel/graphics/glyph_format.hpp>
 
 #include <cstdint>
 #include <memory>
@@ -15,16 +16,6 @@
 namespace jewel::detail {
 
 class FontFace;
-
-enum class GlyphFormat : std::uint8_t {
-    /// 8-bit coverage in [0, 255].
-    Alpha8,
-    /// 8-bit signed distance as FreeType's SDF renderer writes it: 128 is the
-    /// outline, larger is inside the glyph and smaller is outside.
-    Distance,
-    /// Straight alpha RGBA8.
-    Color,
-};
 
 /// Encoded value of a FreeType SDF bitmap pixel for the outline itself.
 inline constexpr std::uint8_t kSdfZero = 128;

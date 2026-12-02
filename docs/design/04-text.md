@@ -480,6 +480,7 @@ public:
 - 厚度/偏移为 DIP；0 表示读取字体 `post` 表度量（缺失时使用与字号相关的保守常量）。
 - 默认画刷为空时使用 `TextStyle.foreground`；主题切换时自动跟随。
 - `PaintContext::drawText(layout, origin, brush)` 传入的 brush 优先于 `TextStyle.foreground`；装饰线空画刷使用解析后的前景。
+- **`foreground` 由 `TextLayout` 按值携带**（`TextLayout::foreground()`，M3 去重任务补充）：前景不影响几何，所以它不在布局缓存键里，同一段文本在不同颜色下共享同一份 `LayoutData`；`layout.style().foreground` 只是"先建出这份载荷的那次调用"的样式值，绘制请不要读它，读 `layout.foreground()`。因此 `PaintContext::drawText(layout, origin)` 拿到的是本次布局声明的前景色。
 - 绘制顺序：选择高亮 → 字形 → 装饰线；装饰线不改变行高/基线，不参与命中测试。
 - 装饰线宽度按行裁剪（`line.width`，不含悬挂的尾随空格）；换行时每行独立绘制；虚线走 `DashStyle` 的 SDF 路径（S2.4 尚未接线）。
 - `decorationRects` 已公开：`(bounds, line, decoration 索引)`，画刷/虚线由调用方按索引从 `TextStyle::decorations` 取，因此布局不需要知道画刷内容。
@@ -492,7 +493,7 @@ public:
 - **装饰线**：`underlinePosition/underlineThickness` 取 `post`/`OS/2` 度量（`FontFace::decorationMetrics`），删除线默认落在 x-height 中线，上划线默认贴行框顶；厚度下限是 1 设备像素（`1 / dpiScale` DIP），所以细线在高 DPI 下不会消失。
 - **缓存**：键 = `TextStyle::key()`（含 Font 键、行高、对齐/换行/裁剪、最大行数、字距、每条装饰线的线型/厚度/偏移/画刷哈希）+ 文本 + `maxWidth` + `dpiScale`；LRU 上限 64 条，`detail::layoutCacheStats()/clearLayoutCache()/setLayoutCacheCapacity()` 供测试与诊断使用。
 - **不可变**：`TextLayout` 是共享载荷的值类型，`create()` 命中的是同一份 `LayoutData`，布局 worker 与 UI 线程可同时读取（已有并发读取测试）。
-- 未做：双向算法（当前按逻辑顺序绘制，RTL 文本顺序错误）、字素簇级光标（UAX #29）、两端对齐的 CJK 字间距、装饰线的虚线与 `skipInk`、`PaintContext::drawText`（S3.4）。
+- 未做：双向算法（当前按逻辑顺序绘制，RTL 文本顺序错误）、字素簇级光标（UAX #29）、两端对齐的 CJK 字间距、装饰线的虚线与 `skipInk`。
 
 ### 6.2 断行
 

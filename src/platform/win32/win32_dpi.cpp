@@ -3,7 +3,7 @@
 namespace jewel::platform::win32 {
 
 float dpiScaleFromDpi(UINT dpi) noexcept {
-    return dpi != 0 ? static_cast<float>(dpi) / 96.0f : 1.0f;
+    return dpi != 0 ? static_cast<float>(dpi) / kReferenceDpi : 1.0f;
 }
 
 float windowDpiScale(HWND window) noexcept {

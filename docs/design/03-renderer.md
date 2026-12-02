@@ -360,6 +360,8 @@ float coverage = saturate(0.5 - d / max(localPerPixel, 1e-5));
 | `Distance`(1) | R8 数组 | 缩放/旋转/大字号 | 见下方距离覆盖公式 |
 | `Color`(2) | RGBA8 数组 | 彩色字形（emoji） | `tint = texel.rgb, coverage = texel.a` |
 
+`GlyphFormat` 的唯一来源是 `include/jewel/graphics/glyph_format.hpp`（图形模块，光栅化与渲染都消费它），`src/text/rasterizer.hpp` 与 `src/render/api/instance.hpp` 不再各留一份副本。三个枚举值（以及 `SdfKind`/`MaterialKind`）与着色器常量的一致性由 `instance.hpp` 的 `static_assert` 绑定，改常量不改枚举会编译失败。
+
 - 灰度位图由 FreeType `FT_RENDER_MODE_NORMAL` 产出，子像素定位体现在实例位置上；命中测试用同一份 `geometryOf` 的 `bitmap_left/bitmap_top`。
 - **距离场编码与符号约定**：`FT_RENDER_MODE_SDF` 输出 8 位值，128 是轮廓，`(value - 128) / 127 * spread` 得到以像素为单位的距离，**正值在字形内侧**（依据 `freetype.h` 对 `FT_RENDER_MODE_SDF` 的说明；`src/sdf/ftsdfcommon.c` 内部注释的约定相反，不能照抄）。`spread` 固定为 `kGlyphSdfSpread = 8`；渲染器给位图四周加 `spread` 像素 padding 并回填 `bitmap_left/top`，所以四边形本身已覆盖过渡带，顶点阶段不需要再外扩。
 - coverage 用屏幕空间梯度归一化，缩放、旋转、非均匀缩放下过渡带都保持一像素：

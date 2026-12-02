@@ -24,36 +24,19 @@ namespace {
 inline constexpr std::size_t kMaxSceneLayers = 8;
 
 /// Uniform colour a text command can paint with. The glyph pipeline carries one
-/// straight-alpha colour per glyph, so gradients fall back to their first stop and
-/// brushes that need bound resources report nothing instead of mispainting.
+/// straight-alpha colour per glyph, so brushes that need bound resources report
+/// nothing instead of mispainting; `Brush::flatColor` supplies the rule.
 std::optional<Color> textColor(const Brush& brush) {
-    Color color;
-    if (const SolidBrush* solid = brush.asSolid()) {
-        color = solid->color;
-    } else if (const LinearGradientBrush* linear = brush.asLinearGradient()) {
-        if (linear->stops.empty()) {
-            return std::nullopt;
-        }
-        color = linear->stops.front().color;
-    } else if (const RadialGradientBrush* radial = brush.asRadialGradient()) {
-        if (radial->stops.empty()) {
-            return std::nullopt;
-        }
-        color = radial->stops.front().color;
-    } else if (const SweepGradientBrush* sweep = brush.asSweepGradient()) {
-        if (sweep->stops.empty()) {
-            return std::nullopt;
-        }
-        color = sweep->stops.front().color;
-    } else {
+    std::optional<Color> color = brush.flatColor();
+    if (!color.has_value()) {
         return std::nullopt;
     }
-    color.a *= brush.opacity();
+    color->a *= brush.opacity();
     return color;
 }
 
 bool sameGlyphRun(const render::GlyphItem& item,
-                  render::GlyphFormat format,
+                  GlyphFormat format,
                   const std::optional<Rect>& clip) {
     return item.format == format && item.clip == clip;
 }

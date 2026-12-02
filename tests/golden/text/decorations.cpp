@@ -31,6 +31,7 @@ namespace render = jewel::render;
 
 using namespace jewel::golden;
 
+using jewel::GlyphFormat;
 using jewel::Point;
 using jewel::TextDecoration;
 using jewel::TextDecorationLine;
@@ -40,7 +41,6 @@ using jewel::TextStyle;
 using jewel::TextWrapping;
 using jewel::detail::buildTextScene;
 using jewel::detail::GlyphCache;
-using jewel::detail::GlyphFormat;
 using jewel::detail::TextPaintOptions;
 
 const Color kGlyphColor = Color{1.0f, 1.0f, 1.0f, 1.0f};

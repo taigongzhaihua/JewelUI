@@ -4,6 +4,7 @@
 #include <jewel/graphics/blur_brush.hpp>
 #include <jewel/graphics/brush.hpp>
 #include <jewel/graphics/gradient_brush.hpp>
+#include <jewel/graphics/image_brush.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 
 #include <type_traits>
@@ -19,6 +20,7 @@ using jewel::BrushType;
 using jewel::Color;
 using jewel::GradientSpread;
 using jewel::GradientStop;
+using jewel::ImageBrush;
 using jewel::LinearGradientBrush;
 using jewel::Point;
 using jewel::RadialGradientBrush;
@@ -146,6 +148,35 @@ TEST_CASE("Degenerate gradients collapse to simpler brushes", "[brush]") {
     RadialGradientBrush radial;
     radial.stops = {GradientStop{0.25f, Color::fromHex(0x445566)}};
     CHECK(static_cast<Brush>(radial).type() == BrushType::Solid);
+}
+
+TEST_CASE("flatColor reports the single colour a brush paints with", "[brush]") {
+    CHECK(Brush{SolidBrush{Color::fromHex(0x336699)}}.flatColor() == Color::fromHex(0x336699));
+
+    // A real gradient has no one colour. Callers that can only paint a uniform
+    // colour (glyph runs, single-colour tints) take the first stop, which is what
+    // the gradient starts from, so they show a sensible approximation.
+    LinearGradientBrush linear;
+    linear.stops = {GradientStop{0.2f, Color::fromHex(0xFF8800)},
+                    GradientStop{1.0f, Color::fromHex(0x0088FF)}};
+    CHECK(Brush{linear}.flatColor() == Color::fromHex(0xFF8800));
+
+    RadialGradientBrush radial;
+    radial.stops = {GradientStop{0.0f, Color::fromHex(0x112233)},
+                    GradientStop{1.0f, Color::fromHex(0x445566)}};
+    CHECK(Brush{radial}.flatColor() == Color::fromHex(0x112233));
+
+    SweepGradientBrush sweep;
+    sweep.stops = {GradientStop{0.0f, Color::fromHex(0xAA0011)},
+                   GradientStop{1.0f, Color::fromHex(0x00AA11)}};
+    CHECK(Brush{sweep}.flatColor() == Color::fromHex(0xAA0011));
+
+    // Brushes that need a bound resource, or paint nothing, have no single colour.
+    CHECK_FALSE(Brush{}.flatColor().has_value());
+    CHECK_FALSE(Brush::none().flatColor().has_value());
+    CHECK_FALSE(Brush{BlurBrush{}}.flatColor().has_value());
+    CHECK_FALSE(Brush{AcrylicBrush{}}.flatColor().has_value());
+    CHECK_FALSE(Brush{ImageBrush{}}.flatColor().has_value());
 }
 
 TEST_CASE("Gradient brushes expose their geometry", "[brush]") {

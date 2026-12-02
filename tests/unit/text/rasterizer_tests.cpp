@@ -15,11 +15,11 @@
 using jewel::Font;
 using jewel::FontFamily;
 using jewel::GenericFamily;
+using jewel::GlyphFormat;
 using jewel::detail::FaceStyleInfo;
 using jewel::detail::FontFace;
 using jewel::detail::GlyphCache;
 using jewel::detail::GlyphEntry;
-using jewel::detail::GlyphFormat;
 using jewel::detail::RasterizedGlyph;
 using jewel::detail::Rasterizer;
 using jewel::detail::sdfValueToPixels;
