@@ -1,11 +1,12 @@
 #pragma once
 
+#include <jewel/core/result.hpp>
+
 #include <cstdint>
 #include <memory>
-#include <string>
-
-#include <jewel/core/result.hpp>
 #include <render/api/render_device.hpp>
+#include <render/api/scene.hpp>
+#include <string>
 
 namespace jewel {
 
@@ -29,16 +30,20 @@ public:
     Result<void> start(const render::DeviceDesc& desc);
     void stop();
 
-    Result<std::uint64_t> createSurface(platform::IWindow& window, std::uint32_t width,
-                                        std::uint32_t height);
+    Result<std::uint64_t>
+    createSurface(platform::IWindow& window, std::uint32_t width, std::uint32_t height);
     void destroySurface(std::uint64_t surface);
-    /// Renders and presents one frame immediately, so a window can appear already
-    /// painted. Blocks until the render thread finished the frame.
-    void renderOnce(std::uint64_t surface);
+    /// Encodes `scene` for the surface right away and keeps it as the surface's
+    /// latest frame, so a window can appear already painted. Blocks until the
+    /// render thread finished the frame.
+    void renderOnce(std::uint64_t surface, const render::SceneSnapshot& scene);
+    /// Replaces the stored scene without waiting for a frame; the periodic loop
+    /// presents it on the next tick.
+    void submitScene(std::uint64_t surface, const render::SceneSnapshot& scene);
     /// `width`/`height` are device pixels; `dpiScale` refreshes the scene space so
     /// moving the window to another monitor keeps DIP coordinates correct.
-    void resizeSurface(std::uint64_t surface, std::uint32_t width, std::uint32_t height,
-                       float dpiScale);
+    void
+    resizeSurface(std::uint64_t surface, std::uint32_t width, std::uint32_t height, float dpiScale);
     void setClearColor(std::uint64_t surface, render::ClearColor color);
 
     /// Adapter name, empty until the first surface created the logical device.

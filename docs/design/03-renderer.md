@@ -132,6 +132,7 @@ UI 线程                                 渲染线程
 - **呈现延迟**：默认 2 帧；`present_wait` 可用时精确控制。
 - **省电**：无脏区/动画/输入时跳过构建与提交，仅按需呈现。
 - **S1.4 现状**：`SceneSnapshot` 仍是语义快照（携带 `Shape`/`Brush`），扁平化为实例与批次在渲染线程内完成（纯 CPU、无 GPU 依赖，可在任意线程调用）；S3.4 的 DisplayList 落地后，扁平化前移到 UI 线程，渲染线程只消费实例与批次。快照通过 `encodeFrame()` 的常量引用同步传入，三缓冲快照槽位随多线程录制一起补齐。
+- **S3.4 现状**：UI 线程已经产出完整快照（控件显示列表 → `SceneComposer` → `SceneSnapshot`），经 `RenderService::renderOnce(surface, scene)` 同步提交：渲染线程存下每个 Surface 的最新快照并立即编码一帧，之后每个 tick 继续重呈现它（resize 时用 Surface 的视口/DPI 覆盖快照字段）。这是过渡形态——真正的帧循环（脏区驱动、只在有新快照时编码、三缓冲槽位）随 M5 落地。
 
 ---
 

@@ -72,6 +72,15 @@ public:
     Window& content(Element value);
     const Element& content() const;
 
+    /// Hosts an already built widget as the window's single child.
+    ///
+    /// This is the escape hatch until the declarative builder `content(Element)`
+    /// relies on lands (S3.5/S3.6): the reconciler only mounts widgets it can
+    /// create through the factory registry, so an application that owns a concrete
+    /// widget instance (a custom view, a sample page) attaches it here. Setting an
+    /// element clears the widget and the other way round; the last call wins.
+    Window& content(Ref<Widget> view);
+
     TypeId typeId() const noexcept override;
 
 private:

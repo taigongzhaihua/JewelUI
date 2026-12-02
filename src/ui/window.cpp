@@ -4,10 +4,12 @@
 #include <cmath>
 #include <platform/api/platform.hpp>
 #include <utility>
+#include <vector>
 
 #include "ui/internal.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/render_service.hpp"
+#include "ui/scene_builder.hpp"
 #include "ui/widget_internal.hpp"
 
 namespace jewel {
@@ -66,11 +68,18 @@ public:
     void applyContent();
     /// Runs a synchronous layout pass for the current client size.
     void applyLayout();
+    /// Paints the tree, builds the frame and hands it to the render thread. The
+    /// call blocks until the frame is encoded, so `show()` can present before the
+    /// window becomes visible.
+    void present();
 
     Window* owner_ = nullptr;
     WindowOptions options_;
     detail::Reconciler reconciler_;
     LayoutEngine layout_;
+    detail::SceneComposer composer_;
+    /// Content attached as a ready made widget rather than an element.
+    Ref<Widget> contentView_;
     std::unique_ptr<platform::IWindow> native_;
     std::unique_ptr<Events> events_;
     detail::HostServices* services_ = nullptr;
@@ -128,9 +137,8 @@ void Window::Impl::show() {
     detail::WidgetAccess::setLoaded(*owner_, true);
     detail::WidgetAccess::setDpiScale(*owner_, native_->dpiScale());
     applyContent();
-    // Present one frame before the window becomes visible so it never appears
-    // black while the first frame is in flight.
-    services_->render->renderOnce(surface_);
+    // The first frame is already encoded at this point, so the window never
+    // appears black while a frame is in flight.
     native_->show();
     visible_ = true;
     detail::registerWindow(*owner_);
@@ -215,13 +223,34 @@ void Window::Impl::applyLayout() {
     }
     const platform::Size client = native_->clientSize();
     layout_.layout(*owner_, Size{client.width, client.height}, native_->dpiScale());
+    present();
+}
+
+void Window::Impl::present() {
+    if (surface_ == 0 || native_ == nullptr || services_ == nullptr ||
+        services_->render == nullptr) {
+        return;
+    }
+    const platform::Size client = native_->clientSize();
+    detail::SceneBuildOptions options;
+    options.viewport = Size{client.width, client.height};
+    options.dpiScale = native_->dpiScale();
+    options.epoch = surface_;
+    services_->render->renderOnce(surface_, composer_.build(*owner_, options));
 }
 
 void Window::Impl::applyContent() {
     if (native_ == nullptr) {
         return;
     }
-    reconciler_.reconcileChild(owner_->content(), *owner_);
+    if (contentView_ != nullptr) {
+        detail::WidgetAccess::setLoaded(*contentView_, true);
+        std::vector<Ref<Widget>> children;
+        children.push_back(contentView_);
+        detail::WidgetAccess::setChildren(*owner_, std::move(children));
+    } else {
+        reconciler_.reconcileChild(owner_->content(), *owner_);
+    }
     applyLayout();
 }
 
@@ -292,6 +321,8 @@ float Window::height() const {
 }
 
 Window& Window::content(Element value) {
+    // One content channel at a time: an element replaces a directly attached view.
+    impl_->contentView_.reset();
     ContentControl::content(std::move(value));
     impl_->applyContent();
     return *this;
@@ -299,6 +330,13 @@ Window& Window::content(Element value) {
 
 const Element& Window::content() const {
     return ContentControl::content();
+}
+
+Window& Window::content(Ref<Widget> view) {
+    ContentControl::content(Element{});
+    impl_->contentView_ = std::move(view);
+    impl_->applyContent();
+    return *this;
 }
 
 TypeId Window::typeId() const noexcept {

@@ -1,13 +1,12 @@
 #include "ui/render_service.hpp"
 
-#include <platform/api/window.hpp>
-
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <map>
 #include <mutex>
+#include <platform/api/window.hpp>
 #include <thread>
 
 namespace jewel::detail {
@@ -17,7 +16,23 @@ namespace {
 constexpr auto kFrameInterval = std::chrono::milliseconds(16);
 constexpr auto kReplyTimeout = std::chrono::seconds(5);
 
-render::ClearColor defaultClearColor() { return render::SceneSnapshot{}.clearColor; }
+render::ClearColor defaultClearColor() {
+    return render::SceneSnapshot{}.clearColor;
+}
+
+/// The scene as it has to be encoded now: the latest recording, with the viewport
+/// refreshed from the surface so a resize never samples stale geometry.
+render::SceneSnapshot frameScene(const render::SceneSnapshot& latest,
+                                 const render::ClearColor& clearColor,
+                                 jewel::Size dipSize,
+                                 float dpiScale) {
+    render::SceneSnapshot scene = latest;
+    scene.clearColor = clearColor;
+    scene.viewport = dipSize;
+    scene.dpiScale = dpiScale > 0.0f ? dpiScale : 1.0f;
+    scene.damage.entireTarget = true;
+    return scene;
+}
 
 } // namespace
 
@@ -31,7 +46,14 @@ public:
     };
 
     struct Command {
-        enum class Kind { CreateSurface, DestroySurface, RenderOnce, ResizeSurface, ClearColor };
+        enum class Kind {
+            CreateSurface,
+            DestroySurface,
+            RenderOnce,
+            SetScene,
+            ResizeSurface,
+            ClearColor
+        };
 
         Kind kind = Kind::CreateSurface;
         platform::IWindow* window = nullptr;
@@ -40,6 +62,7 @@ public:
         float dpiScale = 1.0f;
         std::uint64_t surface = 0;
         render::ClearColor color{};
+        render::SceneSnapshot scene;
         std::shared_ptr<Reply> reply;
     };
 
@@ -49,19 +72,26 @@ public:
         /// Scene coordinates are DIP; the encoder converts with dpiScale.
         float dpiScale = 1.0f;
         jewel::Size dipSize{};
+        /// Latest frame the UI thread produced; the periodic loop keeps presenting
+        /// it so a resized or uncovered window is never left blank.
+        render::SceneSnapshot scene;
     };
 
     Result<void> start(const render::DeviceDesc& desc);
     void stop();
 
-    Result<std::uint64_t> createSurface(platform::IWindow& window, std::uint32_t width,
-                                        std::uint32_t height);
+    Result<std::uint64_t>
+    createSurface(platform::IWindow& window, std::uint32_t width, std::uint32_t height);
     void destroySurface(std::uint64_t surface);
+    /// Encodes `scene` for the surface right away and keeps it as the surface's
+    /// latest frame, so the periodic loop keeps presenting content instead of an
+    /// empty clear.
+    void renderOnce(std::uint64_t surface, const render::SceneSnapshot& scene);
+    /// Replaces the stored scene without blocking on a frame.
+    void submitScene(std::uint64_t surface, const render::SceneSnapshot& scene);
 
-    void renderOnce(std::uint64_t surface);
-
-    void resizeSurface(std::uint64_t surface, std::uint32_t width, std::uint32_t height,
-                       float dpiScale);
+    void
+    resizeSurface(std::uint64_t surface, std::uint32_t width, std::uint32_t height, float dpiScale);
     void setClearColor(std::uint64_t surface, render::ClearColor color);
 
     std::string deviceName() const;
@@ -180,11 +210,11 @@ void RenderService::Impl::run(render::DeviceDesc desc) {
             if (entry.swapchain == nullptr) {
                 continue;
             }
-            render::SceneSnapshot scene;
-            scene.clearColor = entry.clearColor;
+            // Re-presenting the last recording every tick is temporary: the frame
+            // loop proper (M5) only encodes when the UI thread submitted a frame.
+            render::SceneSnapshot scene =
+                frameScene(entry.scene, entry.clearColor, entry.dipSize, entry.dpiScale);
             scene.epoch = id;
-            scene.viewport = entry.dipSize;
-            scene.dpiScale = entry.dpiScale;
             if (const Result<void> encoded = device->encodeFrame(*entry.swapchain, scene);
                 !encoded) {
                 if (encoded.error().code == ErrorCode::DeviceLost) {
@@ -244,17 +274,24 @@ void RenderService::Impl::handle(render::IRenderDevice& device, Command& command
             complete(command, false, "the surface is gone");
             return;
         }
-        render::SceneSnapshot scene;
-        scene.clearColor = found->second.clearColor;
+        found->second.scene = std::move(command.scene);
+        render::SceneSnapshot scene = frameScene(found->second.scene,
+                                                 found->second.clearColor,
+                                                 found->second.dipSize,
+                                                 found->second.dpiScale);
         scene.epoch = command.surface;
-        scene.viewport = found->second.dipSize;
-        scene.dpiScale = found->second.dpiScale;
         const Result<void> encoded = device.encodeFrame(*found->second.swapchain, scene);
         if (!encoded) {
             complete(command, false, encoded.error().message);
             return;
         }
         complete(command, true, {});
+        return;
+    }
+    case Command::Kind::SetScene: {
+        if (const auto found = surfaces_.find(command.surface); found != surfaces_.end()) {
+            found->second.scene = std::move(command.scene);
+        }
         return;
     }
     case Command::Kind::ResizeSurface: {
@@ -277,7 +314,9 @@ void RenderService::Impl::handle(render::IRenderDevice& device, Command& command
     }
 }
 
-void RenderService::Impl::complete(const Command& command, bool ok, std::string error,
+void RenderService::Impl::complete(const Command& command,
+                                   bool ok,
+                                   std::string error,
                                    std::uint64_t surface) {
     if (!command.reply) {
         return;
@@ -326,8 +365,8 @@ Result<std::uint64_t> RenderService::Impl::submit(Command command) {
 }
 
 Result<std::uint64_t> RenderService::Impl::createSurface(platform::IWindow& window,
-                                                        std::uint32_t width,
-                                                        std::uint32_t height) {
+                                                         std::uint32_t width,
+                                                         std::uint32_t height) {
     Command command;
     command.kind = Command::Kind::CreateSurface;
     command.window = &window;
@@ -346,17 +385,28 @@ void RenderService::Impl::destroySurface(std::uint64_t surface) {
     }
 }
 
-void RenderService::Impl::renderOnce(std::uint64_t surface) {
+void RenderService::Impl::renderOnce(std::uint64_t surface, const render::SceneSnapshot& scene) {
     Command command;
     command.kind = Command::Kind::RenderOnce;
     command.surface = surface;
-    if (const Result<std::uint64_t> done = submit(command); !done) {
+    command.scene = scene;
+    if (const Result<std::uint64_t> done = submit(std::move(command)); !done) {
         jewel::log(jewel::LogLevel::Warning, done.error().message);
     }
 }
 
-void RenderService::Impl::resizeSurface(std::uint64_t surface, std::uint32_t width,
-                                        std::uint32_t height, float dpiScale) {
+void RenderService::Impl::submitScene(std::uint64_t surface, const render::SceneSnapshot& scene) {
+    Command command;
+    command.kind = Command::Kind::SetScene;
+    command.surface = surface;
+    command.scene = scene;
+    enqueue(std::move(command));
+}
+
+void RenderService::Impl::resizeSurface(std::uint64_t surface,
+                                        std::uint32_t width,
+                                        std::uint32_t height,
+                                        float dpiScale) {
     Command command;
     command.kind = Command::Kind::ResizeSurface;
     command.surface = surface;
@@ -388,22 +438,38 @@ std::uint32_t RenderService::Impl::validationErrorCount() const {
 
 RenderService::RenderService() : impl_(std::make_unique<Impl>()) {}
 
-RenderService::~RenderService() { impl_->stop(); }
+RenderService::~RenderService() {
+    impl_->stop();
+}
 
-Result<void> RenderService::start(const render::DeviceDesc& desc) { return impl_->start(desc); }
+Result<void> RenderService::start(const render::DeviceDesc& desc) {
+    return impl_->start(desc);
+}
 
-void RenderService::stop() { impl_->stop(); }
+void RenderService::stop() {
+    impl_->stop();
+}
 
-Result<std::uint64_t> RenderService::createSurface(platform::IWindow& window, std::uint32_t width,
-                                                   std::uint32_t height) {
+Result<std::uint64_t>
+RenderService::createSurface(platform::IWindow& window, std::uint32_t width, std::uint32_t height) {
     return impl_->createSurface(window, width, height);
 }
 
-void RenderService::destroySurface(std::uint64_t surface) { impl_->destroySurface(surface); }
+void RenderService::destroySurface(std::uint64_t surface) {
+    impl_->destroySurface(surface);
+}
 
-void RenderService::renderOnce(std::uint64_t surface) { impl_->renderOnce(surface); }
+void RenderService::renderOnce(std::uint64_t surface, const render::SceneSnapshot& scene) {
+    impl_->renderOnce(surface, scene);
+}
 
-void RenderService::resizeSurface(std::uint64_t surface, std::uint32_t width, std::uint32_t height,
+void RenderService::submitScene(std::uint64_t surface, const render::SceneSnapshot& scene) {
+    impl_->submitScene(surface, scene);
+}
+
+void RenderService::resizeSurface(std::uint64_t surface,
+                                  std::uint32_t width,
+                                  std::uint32_t height,
                                   float dpiScale) {
     impl_->resizeSurface(surface, width, height, dpiScale);
 }
@@ -412,7 +478,9 @@ void RenderService::setClearColor(std::uint64_t surface, render::ClearColor colo
     impl_->setClearColor(surface, color);
 }
 
-std::string RenderService::deviceName() const { return impl_->deviceName(); }
+std::string RenderService::deviceName() const {
+    return impl_->deviceName();
+}
 
 std::uint32_t RenderService::validationErrorCount() const {
     return impl_->validationErrorCount();

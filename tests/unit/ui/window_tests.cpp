@@ -170,3 +170,59 @@ TEST_CASE("Showing a window mounts its content", "[window]") {
     CHECK(code == 0);
     CHECK(WindowContentProbe::checked);
 }
+
+namespace {
+
+/// Shows a window whose content is a ready made widget rather than an element.
+struct WindowViewProbe final : Application {
+    static inline bool checked = false;
+    static inline bool rendererUnavailable = false;
+
+protected:
+    void onConfigure(CommandLine&, ApplicationOptions& options) override {
+        options.logLevel = jewel::LogLevel::Error;
+    }
+
+    void onStart() override {
+        view_ = Ref<ContentProbe>(new ContentProbe(Dispatcher::current()));
+        window_ = Ref<Window>(new Window(WindowOptions{}));
+        window_->content(view_);
+        // A view is not mounted before the native window exists.
+        checked =
+            !window_->content().isValid() && window_->children().empty() && !view_->isLoaded();
+        try {
+            window_->show();
+            checked = checked && window_->children().size() == 1 &&
+                      window_->children()[0].get() == view_.get() &&
+                      view_->parent() == window_.get() && view_->isLoaded() &&
+                      view_->layoutBounds().width == window_->layoutBounds().width &&
+                      view_->layoutBounds().height == window_->layoutBounds().height;
+            // Clearing the content unmounts the view and drops its parent link.
+            window_->content(Element{});
+            checked = checked && window_->children().empty() && view_->parent() == nullptr &&
+                      !view_->isLoaded();
+        } catch (const std::exception&) {
+            rendererUnavailable = true;
+        }
+        window_->close();
+        Application::current().requestExit(0);
+    }
+
+private:
+    Ref<ContentProbe> view_;
+    Ref<Window> window_;
+};
+
+} // namespace
+
+TEST_CASE("A window hosts a ready made widget", "[window]") {
+    WindowViewProbe::checked = false;
+    WindowViewProbe::rendererUnavailable = false;
+
+    const int code = Application::run<WindowViewProbe>();
+    if (WindowViewProbe::rendererUnavailable) {
+        SKIP("no renderer available");
+    }
+    CHECK(code == 0);
+    CHECK(WindowViewProbe::checked);
+}
