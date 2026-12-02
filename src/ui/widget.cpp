@@ -247,6 +247,19 @@ void Widget::bumpPropertyVersion() {
     ++propertyVersion_;
 }
 
+void Widget::storeAttached(TypeId property, std::any value) {
+    if (!property.isValid()) {
+        return;
+    }
+    for (auto& entry : attached_) {
+        if (entry.first == property) {
+            entry.second = std::move(value);
+            return;
+        }
+    }
+    attached_.emplace_back(property, std::move(value));
+}
+
 void Widget::setChildren(std::vector<Ref<Widget>> children) {
     for (const Ref<Widget>& child : children_) {
         if (child->parent_ == this) {

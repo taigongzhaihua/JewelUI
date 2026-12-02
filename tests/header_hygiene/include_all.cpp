@@ -54,10 +54,17 @@
 #include <jewel/ui/component.hpp>
 #include <jewel/ui/content_control.hpp>
 #include <jewel/ui/control.hpp>
+#include <jewel/ui/controls/canvas.hpp>
+#include <jewel/ui/controls/dock.hpp>
+#include <jewel/ui/controls/grid.hpp>
+#include <jewel/ui/controls/scroll_viewer.hpp>
+#include <jewel/ui/controls/stack.hpp>
+#include <jewel/ui/controls/wrap.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/paint_context.hpp>
+#include <jewel/ui/panel.hpp>
 #include <jewel/ui/widget.hpp>
 #include <jewel/ui/window.hpp>
 #include <jewel/ui/window_options.hpp>

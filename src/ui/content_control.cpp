@@ -24,7 +24,7 @@ ContentControl& ContentControl::contentTemplate(ControlTemplate value) {
 }
 
 Size ContentControl::measure(Size availableSize) {
-    const Size inner = padding().shrink(availableSize);
+    const Size inner = contentConstraint(availableSize);
     Size desired;
     for (const Ref<Widget>& child : children()) {
         const Size childSize = detail::measureWidget(*child, inner);
@@ -35,7 +35,9 @@ Size ContentControl::measure(Size availableSize) {
 }
 
 void ContentControl::arrange(Rect finalRect) {
-    const Rect content = padding().deflate(finalRect);
+    (void)finalRect;
+    // Children are placed in this widget's own coordinates, not the parent's.
+    const Rect content = contentSlot();
     for (const Ref<Widget>& child : children()) {
         detail::arrangeWidget(*child, content);
     }

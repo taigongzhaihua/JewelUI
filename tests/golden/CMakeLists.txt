@@ -3,7 +3,8 @@ add_executable(jewel_golden_tests
     sdf/stroke_basic.cpp
     text/basic_text.cpp
     text/decorations.cpp
-    ui/basic_paint.cpp)
+    ui/basic_paint.cpp
+    ui/layout_controls.cpp)
 
 target_include_directories(jewel_golden_tests PRIVATE
     "${PROJECT_SOURCE_DIR}/src"

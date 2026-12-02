@@ -106,6 +106,31 @@ public:
     Widget& minHeight(float value);
     Widget& maxHeight(float value);
 
+    // Attached layout properties (design 05 §5.2).
+    /// Value of an attached property set by a container, or `fallback` when unset.
+    /// The tag identifies the property; containers expose typed accessors on top.
+    template <class T>
+    T attachedOr(TypeId property, const T& fallback) const {
+        for (const auto& entry : attached_) {
+            if (entry.first == property) {
+                if (const T* value = std::any_cast<T>(&entry.second)) {
+                    return *value;
+                }
+                return fallback;
+            }
+        }
+        return fallback;
+    }
+
+    /// Stores an attached property and schedules a layout pass. Invalidation walks
+    /// up the tree, so the container that reads it remeasures.
+    template <class T>
+    Widget& attached(TypeId property, T value) {
+        storeAttached(property, std::any(std::move(value)));
+        invalidateMeasure();
+        return *this;
+    }
+
     // Identity and bookkeeping.
     /// Stable identity among siblings, used by the reconciler (M3-S3.2).
     Widget& key(std::string_view value);
@@ -234,12 +259,15 @@ public:
     virtual TypeId typeId() const noexcept;
 
 protected:
-    /// Computes the content size for `availableSize` (margins and padding already
-    /// removed by the framework). The default asks the children nothing and
-    /// returns an empty size.
+    /// Computes the content size for `availableSize`. `measureWidget` has already
+    /// removed this widget's margin; padding is still included, so a container
+    /// subtracts it with `contentConstraint()` and the framework adds it back to
+    /// the returned size. The default asks the children nothing and returns an
+    /// empty size.
     virtual Size measure(Size availableSize);
     /// Places the children inside `finalRect`, which is this widget's bounds in the
-    /// parent's coordinates. The default does nothing; containers override it and
+    /// parent's coordinates. Children are arranged in this widget's own coordinates,
+    /// i.e. `contentSlot()`. The default does nothing; containers override it and
     /// call `detail::arrangeWidget` for each child.
     virtual void arrange(Rect finalRect);
     /// Emits this widget's own drawing. Children are painted afterwards by the
@@ -263,6 +291,17 @@ protected:
     /// Replaces the child list. The parent owns its children; the previous ones
     /// lose their parent link.
     void setChildren(std::vector<Ref<Widget>> children);
+
+    /// `availableSize` minus this widget's padding: the box `measure()` sizes its
+    /// content in. Every container uses this instead of subtracting padding by hand.
+    Size contentConstraint(Size availableSize) const noexcept {
+        return padding_.shrink(availableSize);
+    }
+
+    /// This widget's own box minus padding, in local coordinates: where `arrange()`
+    /// places its children.
+    Rect contentSlot() const noexcept { return padding_.deflate(localBounds()); }
+
     /// Called by the framework when the widget joins or leaves a mounted tree.
     void setLoaded(bool value);
     /// DPI of the hosting window; the framework sets it before layout.
@@ -298,6 +337,8 @@ private:
 
     /// Bumps every version and flag; the reconciler's element identity.
     void bumpPropertyVersion();
+    /// Stores an attached property without invalidating; `attached()` wraps it.
+    void storeAttached(TypeId property, std::any value);
     /// Records `paint()` into `ownDisplayList_` and stamps the cache key.
     void recordOwnDisplayList();
     /// Re-records only when the list's inputs moved.
@@ -310,6 +351,8 @@ private:
 
     std::string key_;
     std::any tag_;
+    /// Attached layout properties set by containers (grid cell, dock side, ...).
+    std::vector<std::pair<TypeId, std::any>> attached_;
 
     Thickness margin_;
     Thickness padding_;
