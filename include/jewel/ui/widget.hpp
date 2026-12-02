@@ -1,0 +1,316 @@
+#pragma once
+
+// MSVC reports 199711L for __cplusplus unless /Zc:__cplusplus is passed.
+#if defined(_MSVC_LANG)
+static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
+#else
+static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
+#endif
+
+#include <jewel/core/dispatcher_object.hpp>
+#include <jewel/core/export.hpp>
+#include <jewel/core/ref.hpp>
+#include <jewel/graphics/geometry.hpp>
+#include <jewel/graphics/shape.hpp>
+#include <jewel/graphics/transform.hpp>
+#include <jewel/ui/element.hpp>
+#include <jewel/ui/paint_context.hpp>
+
+#include <any>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace jewel {
+
+class Widget;
+
+namespace detail {
+class WidgetAccess;
+struct ElementPayload;
+
+/// Framework layout/paint entry points. Widgets keep `measure`/`arrange`/`paint`
+/// protected, so only the layout pass, the renderer and the tests call these.
+Size measureWidget(Widget& widget, Size availableSize);
+void arrangeWidget(Widget& widget, Rect slot);
+void paintWidget(Widget& widget, PaintContext& context);
+} // namespace detail
+
+enum class HorizontalAlignment { Left, Center, Right, Stretch };
+enum class VerticalAlignment { Top, Center, Bottom, Stretch };
+
+/// Knobs for hit testing; the defaults describe a normal pointer query.
+struct HitTestOptions {
+    /// Also hit widgets whose `visible()` is false. Debug tools use it; the input
+    /// system never does.
+    bool includeInvisible = false;
+};
+
+/// Result of a hit test. `target` is empty when nothing was hit.
+struct HitTestResult;
+
+/// Retained object of the UI tree: visual properties, the two pass layout
+/// protocol, hit testing and invalidation.
+///
+/// Widgets belong to the UI thread (they are `DispatcherObject`s). Visual setters
+/// only record values and mark the matching invalidation channel; no theme, font,
+/// texture or layout work happens until the widget is mounted and a layout pass
+/// runs, which is what keeps declarative building cheap.
+///
+/// Every setter is a no-op when the value does not change, so rebuilding a view
+/// with the same properties never schedules work.
+class JEWEL_API Widget : public DispatcherObject {
+public:
+    explicit Widget(Dispatcher& dispatcher);
+    ~Widget() override;
+
+    Widget(const Widget&) = delete;
+    Widget& operator=(const Widget&) = delete;
+
+    // Appearance and compositing. These mark the visual channel only: the layout
+    // does not change, so the compositor can animate them without a new layout.
+    /// Invisible widgets are skipped by layout, paint and hit testing.
+    Widget& visible(bool value);
+    /// Clamped to 0..1; 0 also skips painting.
+    Widget& opacity(float value);
+    /// Render transform: does not affect the size the parent allocated.
+    Widget& transform(Transform2D value);
+    /// Centre for the render transform, relative to the bounds (default 0.5, 0.5).
+    Widget& transformOrigin(TransformOrigin value);
+    /// Clips the subtree to this widget's bounds in addition to `clip`.
+    Widget& clipToBounds(bool value);
+    /// Analytic clip shape in local coordinates; an empty shape removes it.
+    Widget& clip(Shape value);
+
+    // Hit testing.
+    /// Custom hit geometry in local coordinates; empty means "the layout bounds".
+    Widget& hitTestShape(Shape value);
+    /// False makes this widget and its subtree transparent to the pointer.
+    Widget& hitTestVisible(bool value);
+
+    // Layout inputs.
+    /// Space reserved around the widget; affects the layout.
+    Widget& margin(Thickness value);
+    /// Space between the bounds and the content; affects the widget's own size.
+    Widget& padding(Thickness value);
+    Widget& horizontalAlignment(HorizontalAlignment value);
+    Widget& verticalAlignment(VerticalAlignment value);
+    Widget& minWidth(float value);
+    Widget& maxWidth(float value);
+    Widget& minHeight(float value);
+    Widget& maxHeight(float value);
+
+    // Identity and bookkeeping.
+    /// Stable identity among siblings, used by the reconciler (M3-S3.2).
+    Widget& key(std::string_view value);
+    /// Arbitrary user data; not used by the framework.
+    Widget& tag(std::any value);
+    /// Paint order inside the parent; higher paints later.
+    Widget& zIndex(int value);
+
+    // Queries.
+    bool isLoaded() const noexcept { return loaded_; }
+
+    bool isVisible() const noexcept { return visible_; }
+
+    float opacity() const noexcept { return opacity_; }
+
+    Transform2D transform() const noexcept { return transform_; }
+
+    TransformOrigin transformOrigin() const noexcept { return transformOrigin_; }
+
+    bool clipToBounds() const noexcept { return clipToBounds_; }
+
+    const Shape& clip() const noexcept { return clip_; }
+
+    const Shape& hitTestShape() const noexcept { return hitTestShape_; }
+
+    bool hitTestVisible() const noexcept { return hitTestVisible_; }
+
+    Thickness margin() const noexcept { return margin_; }
+
+    Thickness padding() const noexcept { return padding_; }
+
+    HorizontalAlignment horizontalAlignment() const noexcept { return horizontalAlignment_; }
+
+    VerticalAlignment verticalAlignment() const noexcept { return verticalAlignment_; }
+
+    float minWidth() const noexcept { return minWidth_; }
+
+    float maxWidth() const noexcept { return maxWidth_; }
+
+    float minHeight() const noexcept { return minHeight_; }
+
+    float maxHeight() const noexcept { return maxHeight_; }
+
+    std::string_view key() const noexcept { return key_; }
+
+    const std::any& tag() const noexcept { return tag_; }
+
+    int zIndex() const noexcept { return zIndex_; }
+
+    /// Size the last measure pass produced, margins excluded.
+    Size desiredSize() const noexcept { return desiredSize_; }
+
+    /// Arranged rectangle in the parent's coordinates.
+    Rect layoutBounds() const noexcept { return layoutBounds_; }
+
+    /// The same rectangle in this widget's own coordinates, i.e. at the origin.
+    Rect localBounds() const noexcept {
+        return Rect{0.0f, 0.0f, layoutBounds_.width, layoutBounds_.height};
+    }
+
+    /// DPI scale of the window this widget is mounted in; 1.0 before mounting.
+    float dpiScale() const noexcept { return dpiScale_; }
+
+    /// Bumped by the matching invalidation; the layout and paint passes compare
+    /// them against the values they cached.
+    std::uint64_t measureVersion() const noexcept { return measureVersion_; }
+
+    std::uint64_t arrangeVersion() const noexcept { return arrangeVersion_; }
+
+    std::uint64_t paintVersion() const noexcept { return paintVersion_; }
+
+    /// Compositor-only version: bumped by opacity/transform/clip changes.
+    std::uint64_t visualVersion() const noexcept { return visualVersion_; }
+
+    /// Bumped by every invalidation, so `Element::version()` can see all of them.
+    std::uint64_t propertyVersion() const noexcept { return propertyVersion_; }
+
+    bool isMeasureDirty() const noexcept { return measureDirty_; }
+
+    bool isArrangeDirty() const noexcept { return arrangeDirty_; }
+
+    bool isPaintDirty() const noexcept { return paintDirty_; }
+
+    /// Parent in the tree, or null for a root. Not owning.
+    Widget* parent() const noexcept;
+
+    std::span<const Ref<Widget>> children() const noexcept { return children_; }
+
+    /// Hits this widget's subtree. `localPoint` is in this widget's coordinates;
+    /// children are tested back to front, then the widget itself.
+    HitTestResult hitTest(Point localPoint, const HitTestOptions& options = {}) const;
+
+    // Invalidation. Each channel has its own version, so a property change only
+    // schedules the work it actually needs.
+    void invalidateMeasure();
+    void invalidateArrange();
+    void invalidatePaint();
+    void invalidateVisual();
+
+    /// Snapshots this widget as a declarative element (design 05 §2.2).
+    operator Element() const;
+
+    /// Type tag used by `Element` and the reconciler.
+    virtual TypeId typeId() const noexcept;
+
+protected:
+    /// Computes the content size for `availableSize` (margins and padding already
+    /// removed by the framework). The default asks the children nothing and
+    /// returns an empty size.
+    virtual Size measure(Size availableSize);
+    /// Places the children inside `finalRect`, which is this widget's bounds in the
+    /// parent's coordinates. The default does nothing; containers override it and
+    /// call `detail::arrangeWidget` for each child.
+    virtual void arrange(Rect finalRect);
+    /// Emits this widget's own drawing. Children are painted afterwards by the
+    /// traversal, so they cover the parent.
+    virtual void paint(PaintContext& context);
+    /// Extra hit geometry on top of the bounds and clip. The default accepts any
+    /// point inside `hitTestShape()` (or the local bounds when it is empty).
+    virtual bool
+    hitTestCore(Point localPoint, const HitTestOptions& options, HitTestResult& result) const;
+
+    /// Replaces the child list. The parent owns its children; the previous ones
+    /// lose their parent link.
+    void setChildren(std::vector<Ref<Widget>> children);
+    /// Called by the framework when the widget joins or leaves a mounted tree.
+    void setLoaded(bool value);
+    /// DPI of the hosting window; the framework sets it before layout.
+    void setDpiScale(float value);
+    /// Clears the dirty flags after a successful pass.
+    void clearMeasureDirty();
+    void clearArrangeDirty();
+    void clearPaintDirty();
+
+    /// Declares the type tag of a widget class: `typeIdOf<MyControl>()` yields a
+    /// tag unique to `MyControl`.
+    template <class Self>
+    static TypeId typeIdOf() noexcept {
+        static const char tag = 0;
+        return TypeId(&tag);
+    }
+
+    /// Property snapshot for the reconciler. Controls override it (M3-S3.5); the
+    /// default element carries type, key, children and version only.
+    virtual std::shared_ptr<const detail::ElementPayload> snapshotPayload() const;
+
+private:
+    friend Size detail::measureWidget(Widget& widget, Size availableSize);
+    friend void detail::arrangeWidget(Widget& widget, Rect slot);
+    friend void detail::paintWidget(Widget& widget, PaintContext& context);
+    friend class detail::WidgetAccess;
+
+    /// Bumps every version and flag; the reconciler's element identity.
+    void bumpPropertyVersion();
+
+    std::vector<Ref<Widget>> children_;
+    /// Non-owning back pointer; cleared when the widget is detached or its parent
+    /// is destroyed, so a widget that outlives the tree sees null.
+    Widget* parent_ = nullptr;
+
+    std::string key_;
+    std::any tag_;
+
+    Thickness margin_;
+    Thickness padding_;
+    HorizontalAlignment horizontalAlignment_ = HorizontalAlignment::Stretch;
+    VerticalAlignment verticalAlignment_ = VerticalAlignment::Stretch;
+    float minWidth_ = 0.0f;
+    float maxWidth_ = 0.0f; // 0 = unconstrained
+    float minHeight_ = 0.0f;
+    float maxHeight_ = 0.0f;
+
+    Transform2D transform_;
+    TransformOrigin transformOrigin_;
+    Shape clip_;
+    Shape hitTestShape_;
+    float opacity_ = 1.0f;
+    bool visible_ = true;
+    bool clipToBounds_ = false;
+    bool hitTestVisible_ = true;
+    int zIndex_ = 0;
+
+    Size desiredSize_;
+    Rect layoutBounds_;
+    float dpiScale_ = 1.0f;
+    bool loaded_ = false;
+
+    std::uint64_t measureVersion_ = 0;
+    std::uint64_t arrangeVersion_ = 0;
+    std::uint64_t paintVersion_ = 0;
+    std::uint64_t visualVersion_ = 0;
+    std::uint64_t propertyVersion_ = 0;
+    bool measureDirty_ = true;
+    bool arrangeDirty_ = true;
+    bool paintDirty_ = true;
+};
+
+/// Result of a hit test. `target` is empty when nothing was hit.
+struct HitTestResult {
+    Ref<Widget> target;
+    /// Point in the target's local coordinates.
+    Point localPoint;
+    /// False when the point was outside the target's shape but still inside its
+    /// subtree bounds, e.g. a clipped corner region.
+    bool inside = false;
+
+    explicit operator bool() const noexcept { return target != nullptr; }
+};
+
+} // namespace jewel
