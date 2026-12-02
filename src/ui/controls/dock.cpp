@@ -1,6 +1,8 @@
 #include <jewel/ui/controls/dock.hpp>
 
 #include <algorithm>
+#include <cstdint>
+#include <memory>
 
 #include "ui/controls/panel_support.hpp"
 
@@ -12,6 +14,12 @@ TypeId Dock::sideProperty() noexcept {
 }
 
 Dock::Dock(Dispatcher& dispatcher) : Panel(dispatcher) {}
+
+Element Dock::dock(Element child, DockSide side) {
+    return child.withAttached(
+        sideProperty(),
+        AttachedValue(static_cast<std::int64_t>(static_cast<std::uint8_t>(side))));
+}
 
 void Dock::side(Widget& child, DockSide value) {
     child.attached(sideProperty(), value);

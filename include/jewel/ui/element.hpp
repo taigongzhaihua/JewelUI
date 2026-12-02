@@ -49,6 +49,43 @@ private:
     const void* tag_ = nullptr;
 };
 
+/// Value an attached layout property carries (`Grid::row`, `Canvas::left`, ...).
+///
+/// Only the two shapes the built-in containers need: an integer (a track index, a
+/// span, or an enum's underlying value) and a real (a DIP offset). Keeping the value
+/// comparable is what lets a rebuilt declaration that carries the same attachments
+/// invalidate nothing.
+class AttachedValue {
+public:
+    constexpr AttachedValue() noexcept = default;
+
+    constexpr explicit AttachedValue(std::int64_t value) noexcept
+        : integer_(value), kind_(Kind::Integer) {}
+
+    constexpr explicit AttachedValue(float value) noexcept : real_(value), kind_(Kind::Real) {}
+
+    bool isEmpty() const noexcept { return kind_ == Kind::Empty; }
+    bool isInteger() const noexcept { return kind_ == Kind::Integer; }
+    bool isReal() const noexcept { return kind_ == Kind::Real; }
+
+    std::int64_t asInteger(std::int64_t fallback = 0) const noexcept {
+        return kind_ == Kind::Integer ? integer_ : fallback;
+    }
+
+    float asReal(float fallback = 0.0f) const noexcept {
+        return kind_ == Kind::Real ? static_cast<float>(real_) : fallback;
+    }
+
+    friend bool operator==(const AttachedValue&, const AttachedValue&) noexcept = default;
+
+private:
+    enum class Kind : std::uint8_t { Empty, Integer, Real };
+
+    Kind kind_ = Kind::Empty;
+    std::int64_t integer_ = 0;
+    double real_ = 0.0;
+};
+
 /// Immutable description of one widget in the declarative tree.
 ///
 /// Elements are cheap values that share their payload, so a rebuilt tree can be
@@ -72,6 +109,15 @@ public:
 
     /// Copy with a different key; everything else is shared.
     Element withKey(std::string_view key) const;
+
+    /// Copy carrying one extra attached layout property. Containers use it to put
+    /// `Grid::row`/`Dock::side`/`Canvas::left` on a child element; the reconciler
+    /// writes the attachments back to the mounted child.
+    Element withAttached(TypeId property, AttachedValue value) const;
+    /// Attached value of `property`, or an empty value when unset.
+    AttachedValue attached(TypeId property) const noexcept;
+    /// Number of attached properties carried.
+    std::size_t attachmentCount() const noexcept;
 
     /// True when both handles describe the same snapshot.
     friend bool operator==(const Element& lhs, const Element& rhs) noexcept {

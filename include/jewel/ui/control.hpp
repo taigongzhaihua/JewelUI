@@ -141,6 +141,8 @@ public:
 
 protected:
     explicit Control(Dispatcher& dispatcher);
+    /// Detached construction for declarative builders.
+    Control() noexcept = default;
 
     /// Called after a new template has been applied; the reconciler sequences this
     /// with template expansion.

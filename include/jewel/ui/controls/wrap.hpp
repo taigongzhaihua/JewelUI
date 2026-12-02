@@ -19,9 +19,12 @@ namespace jewel {
 /// measured size, so `spacing` and `lineSpacing` are the only knobs.
 class JEWEL_API Wrap : public Panel {
 public:
+    Wrap() noexcept = default;
     explicit Wrap(Dispatcher& dispatcher);
 
-    TypeId typeId() const noexcept override { return typeIdOf<Wrap>(); }
+    static TypeId typeTag() noexcept { return typeIdOf<Wrap>(); }
+
+    TypeId typeId() const noexcept override { return typeTag(); }
 
     /// Gap between neighbours on one line, in DIP.
     Wrap& spacing(float value);
@@ -29,12 +32,13 @@ public:
     Wrap& lineSpacing(float value);
 
     float spacing() const noexcept { return spacing_; }
-
     float lineSpacing() const noexcept { return lineSpacing_; }
 
 protected:
     Size measure(Size availableSize) override;
     void arrange(Rect finalRect) override;
+    std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
+    void applyElement(const detail::ElementPayload& payload) override;
 
 private:
     float spacing_ = 0.0f;

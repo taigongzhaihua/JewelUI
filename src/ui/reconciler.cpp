@@ -16,6 +16,19 @@ namespace jewel::detail {
 
 namespace {
 
+/// Applies the attached layout properties an element carries to the widget that was
+/// created or matched for it. Unchanged values are ignored by the widget, so a
+/// rebuilt declaration that says the same thing invalidates nothing.
+void applyAttachments(Widget& widget, const Element& element) {
+    for (const auto& entry : ElementAccess::attachments(element)) {
+        WidgetAccess::applyAttachment(widget, entry.first, entry.second);
+    }
+}
+
+} // namespace
+
+namespace {
+
 constexpr std::size_t kNone = static_cast<std::size_t>(-1);
 
 /// Number of retained children that have to move: everything outside the longest
@@ -51,6 +64,26 @@ bool sameOrder(std::span<const Ref<Widget>> lhs, std::span<const Ref<Widget>> rh
     return true;
 }
 
+/// Copies the element's own properties onto the widget that stands for it: key,
+/// payload (only when the version moved) and attached layout properties.
+void patchFromElement(Widget& widget, const Element& element, ReconcileStats& stats) {
+    if (!element.key().empty()) {
+        widget.key(element.key());
+    }
+    const std::uint64_t applied = WidgetAccess::appliedVersion(widget);
+    // Version 0 means the element carries no property snapshot, so it is always
+    // applied rather than assumed unchanged.
+    if (element.version() == 0 || element.version() != applied) {
+        if (const std::shared_ptr<const ElementPayload> payload = ElementAccess::payload(element);
+            payload != nullptr) {
+            WidgetAccess::applyElement(widget, *payload);
+            ++stats.updated;
+        }
+        WidgetAccess::markAppliedVersion(widget, element.version());
+    }
+    applyAttachments(widget, element);
+}
+
 } // namespace
 
 Reconciler::Reconciler(WidgetFactoryRegistry& registry) : registry_(registry) {}
@@ -72,8 +105,10 @@ ReconcileStats Reconciler::reconcile(const Element& element, Widget& parent) {
         }
         return stats_;
     }
-    if (!element.key().empty()) {
-        parent.key(element.key());
+    // `parent` stands for the element itself, so its own properties are patched too
+    // (a component rebuild hands back a fresh element for the same widget).
+    if (element.isValid() && element.type() == parent.typeId()) {
+        patchFromElement(parent, element, stats_);
     }
     reconcileChildren(parent, element.children());
     return stats_;
@@ -112,6 +147,7 @@ Ref<Widget> Reconciler::mountElement(const Element& element, Dispatcher& dispatc
         payload != nullptr) {
         WidgetAccess::applyElement(*widget, *payload);
     }
+    applyAttachments(*widget, element);
     WidgetAccess::markAppliedVersion(*widget, element.version());
 
     if (loaded) {
@@ -131,18 +167,7 @@ Ref<Widget> Reconciler::mountElement(const Element& element, Dispatcher& dispatc
 }
 
 void Reconciler::updateWidget(Widget& widget, const Element& element) {
-    widget.key(element.key());
-    const std::uint64_t applied = WidgetAccess::appliedVersion(widget);
-    // Version 0 means the element carries no property snapshot, so it is always
-    // applied rather than assumed unchanged.
-    if (element.version() == 0 || element.version() != applied) {
-        if (const std::shared_ptr<const ElementPayload> payload = ElementAccess::payload(element);
-            payload != nullptr) {
-            WidgetAccess::applyElement(widget, *payload);
-            ++stats_.updated;
-        }
-        WidgetAccess::markAppliedVersion(widget, element.version());
-    }
+    patchFromElement(widget, element, stats_);
 
     if (auto* component = dynamic_cast<Component*>(&widget)) {
         if (component->rebuildRequested()) {

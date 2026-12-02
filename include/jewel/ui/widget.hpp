@@ -19,10 +19,12 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 #include <any>
 #include <cstdint>
+#include <initializer_list>
 #include <memory>
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -106,28 +108,28 @@ public:
     Widget& minHeight(float value);
     Widget& maxHeight(float value);
 
+    // Declarative children (design 05 §2.2).
+    /// Replaces the declared children. Each entry is a control converted to an
+    /// element, so the list is heterogeneous; only builders use this. A mounted
+    /// widget's children come from the reconciler, not from here.
+    Widget& children(std::initializer_list<Element> value);
+    /// Children declared on this builder; empty for a mounted widget.
+    std::span<const Element> declaredChildren() const noexcept { return declaredChildren_; }
+
     // Attached layout properties (design 05 §5.2).
     /// Value of an attached property set by a container, or `fallback` when unset.
     /// The tag identifies the property; containers expose typed accessors on top.
     template <class T>
-    T attachedOr(TypeId property, const T& fallback) const {
-        for (const auto& entry : attached_) {
-            if (entry.first == property) {
-                if (const T* value = std::any_cast<T>(&entry.second)) {
-                    return *value;
-                }
-                return fallback;
-            }
-        }
-        return fallback;
+    T attachedOr(TypeId property, const T& fallback = T{}) const {
+        return fromAttached(property, fallback);
     }
 
     /// Stores an attached property and schedules a layout pass. Invalidation walks
-    /// up the tree, so the container that reads it remeasures.
+    /// up the tree, so the container that reads it remeasures. Setting the value a
+    /// second time is a no-op.
     template <class T>
     Widget& attached(TypeId property, T value) {
-        storeAttached(property, std::any(std::move(value)));
-        invalidateMeasure();
+        storeAttachedValue(property, toAttached(value));
         return *this;
     }
 
@@ -259,6 +261,12 @@ public:
     virtual TypeId typeId() const noexcept;
 
 protected:
+    /// Detached construction for declarative builders: there is no dispatcher, so
+    /// setters only record values and the element snapshot reports version 0 (the
+    /// reconciler then always applies the payload). A reconciled widget is created
+    /// attached through the factory instead.
+    Widget() noexcept = default;
+
     /// Computes the content size for `availableSize`. `measureWidget` has already
     /// removed this widget's margin; padding is still included, so a container
     /// subtracts it with `contentConstraint()` and the framework adds it back to
@@ -346,8 +354,41 @@ private:
 
     /// Bumps every version and flag; the reconciler's element identity.
     void bumpPropertyVersion();
-    /// Stores an attached property without invalidating; `attached()` wraps it.
-    void storeAttached(TypeId property, std::any value);
+    /// Writes an attached property; invalidates only when the value changed.
+    void storeAttachedValue(TypeId property, AttachedValue value);
+    /// Stored value of `property`, empty when unset.
+    AttachedValue storedAttached(TypeId property) const noexcept;
+
+    /// Maps a typed attached value onto the comparable storage form.
+    template <class T>
+    static AttachedValue toAttached(T value) noexcept {
+        if constexpr (std::is_enum_v<T>) {
+            return AttachedValue(
+                static_cast<std::int64_t>(static_cast<std::underlying_type_t<T>>(value)));
+        } else if constexpr (std::is_floating_point_v<T>) {
+            return AttachedValue(static_cast<float>(value));
+        } else {
+            return AttachedValue(static_cast<std::int64_t>(value));
+        }
+    }
+
+    /// Reads an attached value back as `T`, `fallback` when unset or of another kind.
+    template <class T>
+    T fromAttached(TypeId property, const T& fallback) const noexcept {
+        const AttachedValue stored = storedAttached(property);
+        if (stored.isEmpty()) {
+            return fallback;
+        }
+        if constexpr (std::is_enum_v<T>) {
+            using Underlying = std::underlying_type_t<T>;
+            const auto fallbackValue = static_cast<std::int64_t>(static_cast<Underlying>(fallback));
+            return static_cast<T>(static_cast<Underlying>(stored.asInteger(fallbackValue)));
+        } else if constexpr (std::is_floating_point_v<T>) {
+            return static_cast<T>(stored.asReal(static_cast<float>(fallback)));
+        } else {
+            return static_cast<T>(stored.asInteger(static_cast<std::int64_t>(fallback)));
+        }
+    }
     /// Records `paint()` into `ownDisplayList_` and stamps the cache key.
     void recordOwnDisplayList();
     /// Re-records only when the list's inputs moved.
@@ -361,7 +402,9 @@ private:
     std::string key_;
     std::any tag_;
     /// Attached layout properties set by containers (grid cell, dock side, ...).
-    std::vector<std::pair<TypeId, std::any>> attached_;
+    std::vector<std::pair<TypeId, AttachedValue>> attached_;
+    /// Children declared on a builder; a mounted widget fills `children_` instead.
+    std::vector<Element> declaredChildren_;
 
     Thickness margin_;
     Thickness padding_;

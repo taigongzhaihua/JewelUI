@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <memory>
 #include <utility>
 
 #include "ui/controls/panel_support.hpp"
+#include "ui/element_payloads.hpp"
 
 namespace jewel {
 
@@ -198,6 +200,39 @@ TypeId Grid::columnSpanProperty() noexcept {
 }
 
 Grid::Grid(Dispatcher& dispatcher) : Panel(dispatcher) {}
+
+Element Grid::cell(Element child, int row, int column, int rowSpan, int columnSpan) {
+    const auto indexOf = [](int value) {
+        return AttachedValue(static_cast<std::int64_t>((std::max)(value, 0)));
+    };
+    const auto spanOf = [](int value) {
+        return AttachedValue(static_cast<std::int64_t>(spanValue(value)));
+    };
+    return child.withAttached(rowProperty(), indexOf(row))
+        .withAttached(columnProperty(), indexOf(column))
+        .withAttached(rowSpanProperty(), spanOf(rowSpan))
+        .withAttached(columnSpanProperty(), spanOf(columnSpan));
+}
+
+std::shared_ptr<const detail::ElementPayload> Grid::snapshotPayload() const {
+    auto payload = std::make_shared<detail::GridPanelPayload>();
+    payload->capture(*this);
+    payload->columns = columns_;
+    payload->rows = rows_;
+    payload->columnSpacing = columnSpacing_;
+    payload->rowSpacing = rowSpacing_;
+    return payload;
+}
+
+void Grid::applyElement(const detail::ElementPayload& payload) {
+    Widget::applyElement(payload);
+    if (const auto* grid = dynamic_cast<const detail::GridPanelPayload*>(&payload)) {
+        columns(grid->columns);
+        rows(grid->rows);
+        columnSpacing(grid->columnSpacing);
+        rowSpacing(grid->rowSpacing);
+    }
+}
 
 Grid& Grid::columns(std::vector<GridLength> value) {
     columns_ = std::move(value);

@@ -17,6 +17,11 @@ TypeId Canvas::topProperty() noexcept {
 
 Canvas::Canvas(Dispatcher& dispatcher) : Panel(dispatcher) {}
 
+Element Canvas::place(Element child, float left, float top) {
+    return child.withAttached(leftProperty(), AttachedValue(left))
+        .withAttached(topProperty(), AttachedValue(top));
+}
+
 void Canvas::left(Widget& child, float value) {
     child.attached(leftProperty(), value);
 }

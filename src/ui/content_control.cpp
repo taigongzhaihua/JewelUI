@@ -10,10 +10,15 @@ ContentControl::ContentControl(Dispatcher& dispatcher) : Control(dispatcher) {}
 ContentControl::~ContentControl() = default;
 
 ContentControl& ContentControl::content(Element value) {
-    content_ = std::move(value);
-    // The content is mounted by the reconciler, which turns this into a child;
-    // until then only the declarative state changed.
-    invalidateMeasure();
+    content_ = value;
+    // A content control hosts exactly one child, and the declarative snapshot reads
+    // its children: keep the two in sync so `ScrollViewer().content(view)` mounts.
+    // `children()` already schedules the layout pass, so no extra invalidation here.
+    if (value.isValid()) {
+        children({value});
+    } else {
+        children({});
+    }
     return *this;
 }
 

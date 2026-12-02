@@ -845,6 +845,35 @@ JewelUI/
 
 ## 阶段 4：控件、设计语言与定制（M3/M3.5/M3.6）
 
+### S3.7 声明式构建面（S3.6 之后的补强）
+
+**目标**：`Row().spacing(8).children({...})` 式的声明树能在今天的代码上编译、挂载并 diff，
+而不是只能直接操纵保留对象。
+
+**新增/修改文件**
+
+- `include/jewel/core/dispatcher_object.hpp`：脱离模式（`isAttached()`）。
+- `include/jewel/ui/element.hpp`：`AttachedValue`、`Element::withAttached/attached`。
+- `include/jewel/ui/widget.hpp`：`children({...})`、`declaredChildren_`、通用附件存储。
+- `src/ui/element_payloads.{hpp,cpp}`：`VisualPayload` 与容器载荷。
+- `src/ui/controls/builtin_factories.{hpp,cpp}` + `src/ui/widget_factory.cpp`：内置工厂表。
+- `src/ui/reconciler.cpp`：附件回放、宿主自身属性 patch。
+- `tests/unit/ui/element_build_tests.cpp`
+
+**类/函数**
+
+- 免 Dispatcher 构造的构建器；`Widget::children(std::initializer_list<Element>)`。
+- `Grid::cell`/`Dock::dock`/`Canvas::place` 生成带附加属性的子元素。
+- `WidgetFactoryRegistry` 的内置回退。
+
+**验收**
+
+- 同一声明树 reconcile 出的几何与保留对象路径逐节点一致。
+- 相同声明重复 reconcile 零 mount/unmount/move，不同属性只 patch。
+- 内建容器无需注册即可挂载。
+
+---
+
 ### S4.1 Theme、DesignPack、tokens
 
 **目标**：运行时主题与编译期设计语言的分层。

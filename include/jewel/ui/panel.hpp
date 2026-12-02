@@ -30,7 +30,6 @@ public:
 
     Panel(const Panel&) = delete;
     Panel& operator=(const Panel&) = delete;
-
     /// Appends `child`. Order is the layout order and the paint order.
     Panel& add(Ref<Widget> child);
     /// Appends every child in `children`.
@@ -47,6 +46,7 @@ public:
 
 protected:
     explicit Panel(Dispatcher& dispatcher);
+    Panel() noexcept = default;
 };
 
 } // namespace jewel

@@ -26,6 +26,8 @@ struct ElementData {
     std::uint64_t version = 0;
     std::vector<Element> children;
     std::shared_ptr<const ElementPayload> payload;
+    /// Attached layout properties, in declaration order (design 05 §5.2).
+    std::vector<std::pair<TypeId, AttachedValue>> attachments;
 };
 
 class ElementAccess {
@@ -35,6 +37,14 @@ public:
     /// Declarative property snapshot of `element`, or null when it carries none.
     static std::shared_ptr<const ElementPayload> payload(const Element& element) noexcept {
         return element.data_ != nullptr ? element.data_->payload : nullptr;
+    }
+
+    static std::span<const std::pair<TypeId, AttachedValue>>
+    attachments(const Element& element) noexcept {
+        if (element.data_ == nullptr) {
+            return {};
+        }
+        return element.data_->attachments;
     }
 
     static Element adopt(std::shared_ptr<const ElementData> data) {

@@ -52,6 +52,13 @@ public:
         widget.applyElement(payload);
     }
 
+    /// Writes one attached layout property from an element onto the mounted widget.
+    /// `storeAttachedValue` ignores an unchanged value, so an identical rebuild
+    /// invalidates nothing.
+    static void applyAttachment(Widget& widget, TypeId property, AttachedValue value) {
+        widget.storeAttachedValue(property, value);
+    }
+
     /// Element version the reconciler last applied to `widget`.
     static std::uint64_t appliedVersion(const Widget& widget) noexcept {
         return widget.appliedVersion_;

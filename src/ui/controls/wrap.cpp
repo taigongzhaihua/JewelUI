@@ -1,8 +1,10 @@
 #include <jewel/ui/controls/wrap.hpp>
 
 #include <algorithm>
+#include <memory>
 
 #include "ui/controls/panel_support.hpp"
+#include "ui/element_payloads.hpp"
 
 namespace jewel {
 
@@ -59,6 +61,22 @@ Size flowChildren(const std::span<const Ref<Widget>> children,
 } // namespace
 
 Wrap::Wrap(Dispatcher& dispatcher) : Panel(dispatcher) {}
+
+std::shared_ptr<const detail::ElementPayload> Wrap::snapshotPayload() const {
+    auto payload = std::make_shared<detail::WrapPanelPayload>();
+    payload->capture(*this);
+    payload->spacing = spacing_;
+    payload->lineSpacing = lineSpacing_;
+    return payload;
+}
+
+void Wrap::applyElement(const detail::ElementPayload& payload) {
+    Widget::applyElement(payload);
+    if (const auto* wrap = dynamic_cast<const detail::WrapPanelPayload*>(&payload)) {
+        spacing(wrap->spacing);
+        lineSpacing(wrap->lineSpacing);
+    }
+}
 
 Wrap& Wrap::spacing(float value) {
     const float clamped = (std::max)(value, 0.0f);

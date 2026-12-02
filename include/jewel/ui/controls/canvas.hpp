@@ -21,9 +21,16 @@ namespace jewel {
 /// it usable inside a `ScrollViewer`.
 class JEWEL_API Canvas : public Panel {
 public:
+    Canvas() noexcept = default;
     explicit Canvas(Dispatcher& dispatcher);
 
-    TypeId typeId() const noexcept override { return typeIdOf<Canvas>(); }
+    static TypeId typeTag() noexcept { return typeIdOf<Canvas>(); }
+
+    TypeId typeId() const noexcept override { return typeTag(); }
+
+    /// Declarative placement: `child` at `left`/`top` inside its canvas. Same as the
+    /// attached properties below, but usable inside `children({...})`.
+    static Element place(Element child, float left, float top);
 
     /// Attached horizontal offset of `child` inside its canvas, in DIP.
     static void left(Widget& child, float value);

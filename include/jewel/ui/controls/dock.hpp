@@ -37,9 +37,16 @@ enum class DockSide : std::uint8_t {
 /// expressible without a `lastChildFill` flag.
 class JEWEL_API Dock : public Panel {
 public:
+    Dock() noexcept = default;
     explicit Dock(Dispatcher& dispatcher);
 
-    TypeId typeId() const noexcept override { return typeIdOf<Dock>(); }
+    static TypeId typeTag() noexcept { return typeIdOf<Dock>(); }
+
+    TypeId typeId() const noexcept override { return typeTag(); }
+
+    /// Declarative placement: `child` docked to `side`. Same as the attached
+    /// property below, but usable inside `children({...})`.
+    static Element dock(Element child, DockSide side);
 
     /// Attached side of `child`, `DockSide::Left` when unset.
     static void side(Widget& child, DockSide value);

@@ -12,6 +12,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/panel.hpp>
 
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 namespace jewel {
@@ -62,9 +63,12 @@ struct GridLength {
 ///   scroller still has a finite size.
 class JEWEL_API Grid : public Panel {
 public:
+    Grid() noexcept = default;
     explicit Grid(Dispatcher& dispatcher);
 
-    TypeId typeId() const noexcept override { return typeIdOf<Grid>(); }
+    static TypeId typeTag() noexcept { return typeIdOf<Grid>(); }
+
+    TypeId typeId() const noexcept override { return typeTag(); }
 
     Grid& columns(std::vector<GridLength> value);
     Grid& rows(std::vector<GridLength> value);
@@ -74,12 +78,18 @@ public:
     Grid& rowSpacing(float value);
 
     const std::vector<GridLength>& columns() const noexcept { return columns_; }
-
     const std::vector<GridLength>& rows() const noexcept { return rows_; }
-
     float columnSpacing() const noexcept { return columnSpacing_; }
-
     float rowSpacing() const noexcept { return rowSpacing_; }
+
+    /// Declarative placement: `child` placed in `row`/`column`, covering
+    /// `rowSpan`/`columnSpan` tracks. Identical to the attached properties below,
+    /// but usable inside `children({...})`.
+    static Element cell(Element child,
+                        int row,
+                        int column,
+                        int rowSpan = 1,
+                        int columnSpan = 1);
 
     static void row(Widget& child, int value);
     static void column(Widget& child, int value);
@@ -95,6 +105,8 @@ public:
 protected:
     Size measure(Size availableSize) override;
     void arrange(Rect finalRect) override;
+    std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
+    void applyElement(const detail::ElementPayload& payload) override;
 
 private:
     static TypeId rowProperty() noexcept;

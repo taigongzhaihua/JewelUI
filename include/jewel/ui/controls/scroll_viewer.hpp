@@ -45,10 +45,13 @@ enum class ScrollBarVisibility : std::uint8_t {
 /// theme tokens in M4.
 class JEWEL_API ScrollViewer : public ContentControl {
 public:
+    ScrollViewer();
     explicit ScrollViewer(Dispatcher& dispatcher);
     ~ScrollViewer() override;
 
-    TypeId typeId() const noexcept override { return typeIdOf<ScrollViewer>(); }
+    static TypeId typeTag() noexcept { return typeIdOf<ScrollViewer>(); }
+
+    TypeId typeId() const noexcept override { return typeTag(); }
 
     ScrollViewer& verticalScrollBarVisibility(ScrollBarVisibility value);
     ScrollViewer& horizontalScrollBarVisibility(ScrollBarVisibility value);
@@ -71,6 +74,7 @@ public:
     /// `content(Element)` overload takes over once the reconciler can materialize
     /// elements; the last call wins.
     ScrollViewer& content(Ref<Widget> view);
+    using ContentControl::content;
 
     /// Moves the view, clamped to the scrollable range.
     void scrollTo(Point offset);
@@ -91,6 +95,8 @@ protected:
     void paint(PaintContext& context) override;
     void onPointerEvent(PointerEventArgs& args) override;
     void onKeyEvent(KeyEventArgs& args) override;
+    std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
+    void applyElement(const detail::ElementPayload& payload) override;
 
     /// Called when scrolling moved the offset. The default does nothing; a
     /// virtualizing container overrides it to refresh the items in view.

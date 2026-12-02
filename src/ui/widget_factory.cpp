@@ -2,6 +2,8 @@
 
 #include <utility>
 
+#include "ui/controls/builtin_factories.hpp"
+
 namespace jewel::detail {
 
 void WidgetFactoryRegistry::add(TypeId type, std::string name, Factory factory) {
@@ -12,26 +14,34 @@ void WidgetFactoryRegistry::add(TypeId type, std::string name, Factory factory) 
 }
 
 bool WidgetFactoryRegistry::contains(TypeId type) const {
-    return type.isValid() && entries_.find(type.tag()) != entries_.end();
+    if (!type.isValid()) {
+        return false;
+    }
+    return entries_.find(type.tag()) != entries_.end() || builtinFactory(type) != nullptr;
 }
 
 Ref<Widget> WidgetFactoryRegistry::create(TypeId type, Dispatcher& dispatcher) const {
     if (!type.isValid()) {
         return {};
     }
-    const auto found = entries_.find(type.tag());
-    if (found == entries_.end()) {
-        return {};
+    if (const auto found = entries_.find(type.tag()); found != entries_.end()) {
+        return found->second.factory(dispatcher);
     }
-    return found->second.factory(dispatcher);
+    // Built-in controls are always mountable; a registration for the same type wins.
+    if (Factory builtin = builtinFactory(type)) {
+        return builtin(dispatcher);
+    }
+    return {};
 }
 
 std::string_view WidgetFactoryRegistry::nameOf(TypeId type) const {
     if (!type.isValid()) {
         return {};
     }
-    const auto found = entries_.find(type.tag());
-    return found != entries_.end() ? std::string_view(found->second.name) : std::string_view{};
+    if (const auto found = entries_.find(type.tag()); found != entries_.end()) {
+        return found->second.name;
+    }
+    return builtinName(type);
 }
 
 void WidgetFactoryRegistry::clear() {

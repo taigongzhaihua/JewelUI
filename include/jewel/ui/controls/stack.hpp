@@ -11,6 +11,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/panel.hpp>
 
 #include <cstdint>
+#include <memory>
 
 namespace jewel {
 
@@ -30,16 +31,18 @@ class JEWEL_API LinearPanel : public Panel {
 public:
     /// Gap between consecutive visible children, in DIP. Negative is treated as 0.
     LinearPanel& spacing(float value);
-
     float spacing() const noexcept { return spacing_; }
 
     StackAxis axis() const noexcept { return axis_; }
 
 protected:
     LinearPanel(Dispatcher& dispatcher, StackAxis axis);
+    LinearPanel() noexcept = default;
 
     Size measure(Size availableSize) override;
     void arrange(Rect finalRect) override;
+    std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
+    void applyElement(const detail::ElementPayload& payload) override;
 
 private:
     StackAxis axis_ = StackAxis::Vertical;
@@ -49,17 +52,23 @@ private:
 /// Vertical stack: children keep their measured height and share the content width.
 class JEWEL_API Column : public LinearPanel {
 public:
+    Column() noexcept = default;
     explicit Column(Dispatcher& dispatcher);
 
-    TypeId typeId() const noexcept override { return typeIdOf<Column>(); }
+    static TypeId typeTag() noexcept { return typeIdOf<Column>(); }
+
+    TypeId typeId() const noexcept override { return typeTag(); }
 };
 
 /// Horizontal stack: children keep their measured width and share the content height.
 class JEWEL_API Row : public LinearPanel {
 public:
+    Row() noexcept = default;
     explicit Row(Dispatcher& dispatcher);
 
-    TypeId typeId() const noexcept override { return typeIdOf<Row>(); }
+    static TypeId typeTag() noexcept { return typeIdOf<Row>(); }
+
+    TypeId typeId() const noexcept override { return typeTag(); }
 };
 
 /// Children stacked into the same slot (design 05 §5.2).
@@ -68,9 +77,12 @@ public:
 /// whole content box, so alignment and `zIndex` decide what covers what.
 class JEWEL_API Stack : public Panel {
 public:
+    Stack() noexcept = default;
     explicit Stack(Dispatcher& dispatcher);
 
-    TypeId typeId() const noexcept override { return typeIdOf<Stack>(); }
+    static TypeId typeTag() noexcept { return typeIdOf<Stack>(); }
+
+    TypeId typeId() const noexcept override { return typeTag(); }
 
 protected:
     Size measure(Size availableSize) override;

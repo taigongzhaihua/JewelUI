@@ -4,9 +4,11 @@
 
 #include <algorithm>
 #include <limits>
+#include <memory>
 #include <utility>
 
 #include "ui/controls/panel_support.hpp"
+#include "ui/element_payloads.hpp"
 
 namespace jewel {
 
@@ -26,10 +28,35 @@ Brush defaultThumbBrush() {
 
 } // namespace
 
+ScrollViewer::ScrollViewer() : scrollBarBrush_(defaultThumbBrush()) {
+    focusable(true);
+    clipToBounds(true);
+}
+
 ScrollViewer::ScrollViewer(Dispatcher& dispatcher)
     : ContentControl(dispatcher), scrollBarBrush_(defaultThumbBrush()) {
     focusable(true);
     clipToBounds(true);
+}
+
+std::shared_ptr<const detail::ElementPayload> ScrollViewer::snapshotPayload() const {
+    auto payload = std::make_shared<detail::ScrollViewerPayload>();
+    payload->capture(*this);
+    payload->vertical = verticalVisibility_;
+    payload->horizontal = horizontalVisibility_;
+    payload->barThickness = scrollBarThickness_;
+    payload->barBrush = scrollBarBrush_;
+    return payload;
+}
+
+void ScrollViewer::applyElement(const detail::ElementPayload& payload) {
+    Widget::applyElement(payload);
+    if (const auto* viewer = dynamic_cast<const detail::ScrollViewerPayload*>(&payload)) {
+        verticalScrollBarVisibility(viewer->vertical);
+        horizontalScrollBarVisibility(viewer->horizontal);
+        scrollBarThickness(viewer->barThickness);
+        scrollBarBrush(viewer->barBrush);
+    }
 }
 
 ScrollViewer::~ScrollViewer() = default;

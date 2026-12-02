@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <limits>
+#include <memory>
 
 #include "ui/controls/panel_support.hpp"
+#include "ui/element_payloads.hpp"
 
 namespace jewel {
 
@@ -58,7 +60,8 @@ void LinearPanel::arrange(Rect finalRect) {
     (void)finalRect;
     const bool horizontal = axis_ == StackAxis::Horizontal;
     const Rect content = contentSlot();
-
+    // Children are placed in this widget's own coordinates, so the content box origin
+    // (padding) is part of every slot offset.
     float offset = 0.0f;
     for (const Ref<Widget>& child : children()) {
         if (!child->isVisible()) {
@@ -68,8 +71,9 @@ void LinearPanel::arrange(Rect finalRect) {
         const float childMain = horizontal ? outer.width : outer.height;
         // The cross axis is the whole content box, so the child's own alignment
         // and stretch behaviour decide how it fills it.
-        const Rect slot = horizontal ? Rect{offset, 0.0f, childMain, content.height}
-                                     : Rect{0.0f, offset, content.width, childMain};
+        const Rect slot =
+            horizontal ? Rect{content.x + offset, content.y, childMain, content.height}
+                       : Rect{content.x, content.y + offset, content.width, childMain};
         detail::arrangeWidget(*child, slot);
         offset += childMain + spacing_;
     }
@@ -78,6 +82,20 @@ void LinearPanel::arrange(Rect finalRect) {
 Column::Column(Dispatcher& dispatcher) : LinearPanel(dispatcher, StackAxis::Vertical) {}
 
 Row::Row(Dispatcher& dispatcher) : LinearPanel(dispatcher, StackAxis::Horizontal) {}
+
+std::shared_ptr<const detail::ElementPayload> LinearPanel::snapshotPayload() const {
+    auto payload = std::make_shared<detail::LinearPanelPayload>();
+    payload->capture(*this);
+    payload->spacing = spacing_;
+    return payload;
+}
+
+void LinearPanel::applyElement(const detail::ElementPayload& payload) {
+    Widget::applyElement(payload);
+    if (const auto* linear = dynamic_cast<const detail::LinearPanelPayload*>(&payload)) {
+        spacing(linear->spacing);
+    }
+}
 
 Stack::Stack(Dispatcher& dispatcher) : Panel(dispatcher) {}
 

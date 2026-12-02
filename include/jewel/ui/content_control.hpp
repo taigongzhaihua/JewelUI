@@ -38,6 +38,8 @@ public:
 
 protected:
     explicit ContentControl(Dispatcher& dispatcher);
+    /// Detached construction for declarative builders.
+    ContentControl() noexcept = default;
 
     /// Measures the content child inside the padding box, so a content control is
     /// as large as its content plus padding.

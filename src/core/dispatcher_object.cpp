@@ -18,6 +18,7 @@ DispatcherObject::~DispatcherObject() {
 }
 
 Dispatcher& DispatcherObject::dispatcher() const noexcept {
+    JEWEL_ASSERT(dispatcher_ != nullptr);
     return *dispatcher_;
 }
 
@@ -27,7 +28,8 @@ bool DispatcherObject::checkAccess() const noexcept {
 
 void DispatcherObject::verifyAccess() const {
 #if !defined(NDEBUG)
-    if (!checkAccess()) {
+    // A detached object owns no thread, so there is nothing to verify.
+    if (dispatcher_ != nullptr && !checkAccess()) {
         detail::assertionFailed("DispatcherObject::checkAccess()", __FILE__, __LINE__, __func__);
     }
 #endif

@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "ui/element_internal.hpp"
+#include "ui/element_payloads.hpp"
 #include "ui/paint_internal.hpp"
 #include "ui/widget_internal.hpp"
 
@@ -247,17 +248,31 @@ void Widget::bumpPropertyVersion() {
     ++propertyVersion_;
 }
 
-void Widget::storeAttached(TypeId property, std::any value) {
+void Widget::storeAttachedValue(TypeId property, AttachedValue value) {
     if (!property.isValid()) {
         return;
     }
     for (auto& entry : attached_) {
         if (entry.first == property) {
-            entry.second = std::move(value);
+            if (entry.second == value) {
+                return;
+            }
+            entry.second = value;
+            invalidateMeasure();
             return;
         }
     }
-    attached_.emplace_back(property, std::move(value));
+    attached_.emplace_back(property, value);
+    invalidateMeasure();
+}
+
+AttachedValue Widget::storedAttached(TypeId property) const noexcept {
+    for (const auto& entry : attached_) {
+        if (entry.first == property) {
+            return entry.second;
+        }
+    }
+    return AttachedValue{};
 }
 
 void Widget::setChildren(std::vector<Ref<Widget>> children) {
@@ -332,22 +347,47 @@ TypeId Widget::typeId() const noexcept {
 }
 
 Widget::operator Element() const {
+    // A builder declares its children; a mounted widget exposes the widgets it owns.
     std::vector<Element> elements;
-    elements.reserve(children_.size());
-    for (const Ref<Widget>& child : children_) {
-        elements.push_back(static_cast<Element>(*child));
+    if (!declaredChildren_.empty()) {
+        elements = declaredChildren_;
+    } else {
+        elements.reserve(children_.size());
+        for (const Ref<Widget>& child : children_) {
+            elements.push_back(static_cast<Element>(*child));
+        }
     }
-    return detail::ElementAccess::make(
-        typeId(), key_, propertyVersion_, std::move(elements), snapshotPayload());
+    // A detached builder has no meaningful property version: the reconciler must
+    // apply its payload every time. An attached widget reports the version its
+    // setters bump, so an unchanged rebuild is skipped.
+    const std::uint64_t version = isAttached() ? propertyVersion_ : 0u;
+    Element element =
+        detail::ElementAccess::make(typeId(), key_, version, std::move(elements),
+                                   snapshotPayload());
+    for (const auto& entry : attached_) {
+        element = element.withAttached(entry.first, entry.second);
+    }
+    return element;
+}
+
+Widget& Widget::children(std::initializer_list<Element> value) {
+    declaredChildren_.assign(value.begin(), value.end());
+    invalidateMeasure();
+    return *this;
 }
 
 std::shared_ptr<const detail::ElementPayload> Widget::snapshotPayload() const {
-    return nullptr;
+    auto payload = std::make_shared<detail::VisualPayload>();
+    payload->capture(*this);
+    return payload;
 }
 
 void Widget::applyElement(const detail::ElementPayload& payload) {
-    // The base widget carries no declarative properties; controls override this.
-    (void)payload;
+    // Controls derive their own payload from VisualPayload, so the base part is
+    // picked up here and the control only adds its own fields.
+    if (const auto* visual = dynamic_cast<const detail::VisualPayload*>(&payload)) {
+        visual->applyTo(*this);
+    }
 }
 
 namespace detail {
