@@ -313,6 +313,15 @@ protected:
 
     /// Declares the type tag of a widget class: `typeIdOf<MyControl>()` yields a
     /// tag unique to `MyControl`.
+    ///
+    /// Uniqueness comes from the *address* of the static, never from its value: a
+    /// function local static in a function template is one object per instantiation,
+    /// so `typeIdOf<A>()` and `typeIdOf<B>()` point at different objects. `Self` is
+    /// deliberately unused in the body — it exists only to force a distinct
+    /// instantiation, so dropping the template parameter (or passing the same type
+    /// from two classes, e.g. a shared base) makes every tag compare equal.
+    /// Instantiations have vague linkage, so all translation units of one binary see
+    /// the same address; across a DLL boundary they would not.
     template <class Self>
     static TypeId typeIdOf() noexcept {
         static const char tag = 0;
