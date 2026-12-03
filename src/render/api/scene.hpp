@@ -23,6 +23,8 @@ struct ClearColor {
     float g = 0.0f;
     float b = 0.0f;
     float a = 1.0f;
+
+    friend bool operator==(const ClearColor&, const ClearColor&) = default;
 };
 
 /// One analytic shape painted into the scene. The UI layer produces these; the

@@ -4,6 +4,7 @@
 
 #include <jewel/core/binding.hpp>
 #include <jewel/core/property.hpp>
+#include <jewel/ui/component.hpp>
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/stack.hpp>
@@ -37,6 +38,19 @@ namespace {
 Element text(std::string value) {
     return Element(TextBlock(std::move(value)));
 }
+
+/// Stand-in for an application page: a component that only knows how to describe itself.
+class PageComponent final : public jewel::Component {
+public:
+    explicit PageComponent(Dispatcher& dispatcher) : Component(dispatcher) {}
+
+    jewel::TypeId typeId() const noexcept override { return typeIdOf<PageComponent>(); }
+
+protected:
+    Element build() override {
+        return Column().spacing(8.0f).children({Element(Button("Go")), text("body")});
+    }
+};
 
 Element gallery() {
     return Column()
@@ -81,9 +95,9 @@ TEST_CASE("A declarative control tree measures and arranges every child", "[cont
 
 TEST_CASE("Two-way bindings feed a declarative text box and label", "[controls]") {
     jewel::Property<std::string> typed{std::string("hello")};
-    const Element tree =
-        Column().children({Element(TextBox()).withBinding(TextBox::TextKey, jewel::bindTwoWay(typed)),
-                           Element(TextBlock()).withBinding(TextBlock::TextKey, jewel::bind(typed))});
+    const Element tree = Column().children(
+        {Element(TextBox()).withBinding(TextBox::TextKey, jewel::bindTwoWay(typed)),
+         Element(TextBlock()).withBinding(TextBlock::TextKey, jewel::bind(typed))});
 
     Dispatcher dispatcher;
     Reconciler reconciler;
@@ -123,4 +137,26 @@ TEST_CASE("A declared command runs when the control is activated", "[controls]")
     CHECK(clicks == 1);
     switchControl->toggle();
     CHECK(clicks == 2);
+}
+
+TEST_CASE("A component lays out the subtree it built", "[controls]") {
+    Dispatcher dispatcher;
+    Ref<PageComponent> page(new PageComponent(dispatcher));
+    Reconciler reconciler;
+
+    // Nothing else would ever ask a directly hosted component to build, so its first
+    // pass has to be pending by default.
+    CHECK(page->rebuildRequested());
+    reconciler.mountHosted(*page);
+    CHECK_FALSE(page->rebuildRequested());
+    REQUIRE(page->children().size() == 1);
+
+    // And it has to measure/arrange like a content control, otherwise the subtree
+    // stays at zero size and nothing renders.
+    jewel::detail::measureWidget(*page, jewel::Size{400.0f, 300.0f});
+    jewel::detail::arrangeWidget(*page, jewel::Rect{0.0f, 0.0f, 400.0f, 300.0f});
+    CHECK(page->desiredSize().width > 0.0f);
+    CHECK(page->desiredSize().height > 0.0f);
+    CHECK(page->children()[0]->layoutBounds().width > 0.0f);
+    CHECK(page->children()[0]->layoutBounds().height > 0.0f);
 }

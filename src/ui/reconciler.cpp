@@ -153,6 +153,16 @@ ReconcileStats Reconciler::reconcile(const Element& element, Widget& parent) {
     return stats_;
 }
 
+ReconcileStats Reconciler::mountHosted(Widget& view) {
+    stats_ = ReconcileStats{};
+    if (auto* component = dynamic_cast<Component*>(&view); component != nullptr) {
+        if (component->rebuildRequested()) {
+            rebuildComponent(*component);
+        }
+    }
+    return stats_;
+}
+
 ReconcileStats Reconciler::reconcileChild(const Element& element, Widget& parent) {
     stats_ = ReconcileStats{};
     if (!element.isValid()) {

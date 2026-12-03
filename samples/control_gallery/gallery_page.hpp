@@ -67,9 +67,13 @@ inline jewel::Element buildPage(State& state) {
                     })),
                 jewel::Element(jewel::Button("不可用"))
                     .withProperty(jewel::Control::EnabledKey, false),
-                jewel::Element(jewel::Button("强调文字"))
+                jewel::Element(jewel::Button("轮廓按钮"))
                     .withProperty(jewel::Control::StyleOverridesKey,
-                                  jewel::StyleOverrides{.foreground = accent}),
+                                  jewel::StyleOverrides{
+                                      .background = jewel::SolidBrush{color(0xFFFDF7FF)},
+                                      .foreground = accent,
+                                      .border = jewel::StrokeStyle{.width = 1.0f, .brush = accent},
+                                  }),
             }),
             text("已点击 " + std::to_string(state.clicks) + " 次",
                  jewel::style::TypeScale::BodySmall),

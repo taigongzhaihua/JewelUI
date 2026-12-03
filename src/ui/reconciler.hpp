@@ -56,6 +56,12 @@ public:
     /// children; everything else reconciles the element's children.
     ReconcileStats reconcile(const Element& element, Widget& parent);
 
+    /// Gives a directly hosted view its build pass. Hosts that attach a ready-made
+    /// widget (`Window::content(Ref<Widget>)`) bypass element reconciliation, so a
+    /// component among them would never build; this applies a pending (or first) build
+    /// and reports what it did. A plain widget is left untouched.
+    ReconcileStats mountHosted(Widget& view);
+
     /// Reconciles `parent`'s children to be exactly `element`, or none when the
     /// element is invalid. Content hosts such as `Window` use it.
     ReconcileStats reconcileChild(const Element& element, Widget& parent);

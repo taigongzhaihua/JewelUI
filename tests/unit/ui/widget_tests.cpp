@@ -481,7 +481,11 @@ TEST_CASE("Component requests a rebuild and can be cleared", "[widget]") {
     Dispatcher dispatcher;
     Ref<Counter> counter(new Counter(dispatcher));
 
+    // A fresh component has never built, so it asks for its first pass.
+    CHECK(counter->rebuildRequested());
+    counter->clearRebuildRequest();
     CHECK_FALSE(counter->rebuildRequested());
+
     const auto measure = counter->measureVersion();
 
     counter->setState([&counter] { counter->value += 2; });

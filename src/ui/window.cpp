@@ -1,8 +1,11 @@
+#include <jewel/style/color_role.hpp>
+#include <jewel/style/theme.hpp>
 #include <jewel/ui/application.hpp>
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/window.hpp>
 
 #include <cmath>
+#include <optional>
 #include <platform/api/platform.hpp>
 #include <utility>
 #include <vector>
@@ -127,6 +130,9 @@ public:
     std::unique_ptr<Events> events_;
     detail::HostServices* services_ = nullptr;
     std::uint64_t surface_ = 0;
+    /// Last clear colour pushed to the render service; the service queues a command per
+    /// call, so it is only re-sent when the theme changes.
+    std::optional<render::ClearColor> clearColor_;
     bool visible_ = false;
     bool closed_ = false;
 };
@@ -283,10 +289,26 @@ void Window::Impl::present() {
         return;
     }
     const Size client = native_->clientSize();
+    // A component that asked for a rebuild (a command or a state change) produces a new
+    // subtree here; the layout has to run again before the frame is composed.
+    if (contentView_ != nullptr && reconciler_.mountHosted(*contentView_).changed()) {
+        layout_.layout(*owner_, Size{client.width, client.height}, native_->dpiScale());
+    }
     detail::SceneBuildOptions options;
     options.viewport = Size{client.width, client.height};
     options.dpiScale = native_->dpiScale();
     options.epoch = surface_;
+    // The window paints its own backdrop: the theme surface, so a tree that does not
+    // fill the client area still sits on the application's colour instead of the
+    // renderer's default clear value. The renderer keeps the clear colour per surface,
+    // so it is set on the service rather than carried in the scene.
+    const Color surfaceColor = owner_->theme().color(style::ColorRole::Surface);
+    const render::ClearColor clearColor{surfaceColor.r, surfaceColor.g, surfaceColor.b, 1.0f};
+    if (clearColor_ != clearColor) {
+        clearColor_ = clearColor;
+        services_->render->setClearColor(surface_, clearColor);
+    }
+    options.clearColor = clearColor;
     services_->render->renderOnce(surface_, composer_.build(*owner_, options));
 }
 
@@ -299,6 +321,9 @@ void Window::Impl::applyContent() {
         std::vector<Ref<Widget>> children;
         children.push_back(contentView_);
         detail::WidgetAccess::setChildren(*owner_, std::move(children));
+        // A component among the hosted views has to produce its subtree before the first
+        // frame; element reconciliation is not involved on this path.
+        reconciler_.mountHosted(*contentView_);
     } else {
         reconciler_.reconcileChild(owner_->content(), *owner_);
     }
