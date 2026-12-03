@@ -10,6 +10,8 @@ ContentControl::ContentControl(Dispatcher& dispatcher) : Control(dispatcher) {}
 ContentControl::~ContentControl() = default;
 
 ContentControl& ContentControl::content(Element value) {
+    // One channel at a time: an element releases a directly attached view.
+    contentView_.reset();
     content_ = value;
     // A content control hosts exactly one child, and the declarative snapshot reads
     // its children: keep the two in sync so `ScrollViewer().content(view)` mounts.
@@ -19,6 +21,17 @@ ContentControl& ContentControl::content(Element value) {
     } else {
         children({});
     }
+    onContentChanged();
+    return *this;
+}
+
+ContentControl& ContentControl::content(Ref<Widget> view) {
+    // Storing only: a view is already built, so nothing here can mount it. The host
+    // does that in `onContentChanged()` when it has somewhere to put it.
+    content_ = Element{};
+    children({});
+    contentView_ = std::move(view);
+    onContentChanged();
     return *this;
 }
 

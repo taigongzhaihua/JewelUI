@@ -99,9 +99,9 @@ void ScrollViewer::writeScrollBarBrush(Brush value) {
     invalidatePaint();
 }
 
-ScrollViewer& ScrollViewer::content(Ref<Widget> view) {
-    setChildren(view ? std::vector<Ref<Widget>>{std::move(view)} : std::vector<Ref<Widget>>{});
-    return *this;
+void ScrollViewer::onContentChanged() {
+    const Ref<Widget>& view = contentView();
+    setChildren(view != nullptr ? std::vector<Ref<Widget>>{view} : std::vector<Ref<Widget>>{});
 }
 
 bool ScrollViewer::canScrollVertically() const noexcept {

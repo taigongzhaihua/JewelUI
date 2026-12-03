@@ -71,12 +71,6 @@ public:
 
     const Brush& scrollBarBrush() const noexcept { return scrollBarBrush_; }
 
-    /// Hosts an already built widget as the scrolled content. The declarative
-    /// `content(Element)` overload takes over once the reconciler can materialize
-    /// elements; the last call wins.
-    ScrollViewer& content(Ref<Widget> view);
-    using ContentControl::content;
-
     /// Moves the view, clamped to the scrollable range.
     void scrollTo(Point offset);
     /// Adds `delta` to the current offset, clamped the same way.
@@ -97,6 +91,10 @@ protected:
     void onPointerEvent(PointerEventArgs& args) override;
     void onKeyEvent(KeyEventArgs& args) override;
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
+    /// The scroller owns its content child, so a widget attached through
+    /// `content(Ref<Widget>)` is mounted here and an element one is left to the
+    /// reconciler.
+    void onContentChanged() override;
 
     /// Called when scrolling moved the offset. The default does nothing; a
     /// virtualizing container overrides it to refresh the items in view.

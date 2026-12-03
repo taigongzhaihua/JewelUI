@@ -93,6 +93,18 @@ public:
     TypeId typeId() const noexcept override { return typeIdOf<SampleContentControl>(); }
 };
 
+class HookContentControl : public ContentControl {
+public:
+    explicit HookContentControl(Dispatcher& dispatcher) : ContentControl(dispatcher) {}
+
+    TypeId typeId() const noexcept override { return typeIdOf<HookContentControl>(); }
+
+    int contentChanges = 0;
+
+protected:
+    void onContentChanged() override { ++contentChanges; }
+};
+
 class SampleControl : public Control {
 public:
     explicit SampleControl(Dispatcher& dispatcher) : Control(dispatcher) {}
@@ -475,6 +487,40 @@ TEST_CASE("ContentControl stores content until it is mounted", "[widget]") {
 
     control->contentTemplate(ControlTemplate{static_cast<Element>(*child)});
     CHECK(control->contentTemplate().isValid());
+}
+
+TEST_CASE("ContentControl records a ready made widget without mounting it", "[widget]") {
+    Dispatcher dispatcher;
+    Ref<SampleContentControl> control(new SampleContentControl(dispatcher));
+    Ref<FixedSizeWidget> view(new FixedSizeWidget(dispatcher, Size{40.0f, 20.0f}));
+
+    CHECK_FALSE(control->content().isValid());
+    control->content(view);
+    // The view is already built, so storing it is all a plain content control can do;
+    // mounting is the host's job (a window, a scroller).
+    CHECK(control->contentView().get() == view.get());
+    CHECK(control->contentView()->refCount() == 2);
+    CHECK_FALSE(control->content().isValid());
+    CHECK(control->children().empty());
+
+    // The element channel releases the view and stores the element instead.
+    control->content(static_cast<Element>(*view));
+    CHECK(control->contentView() == nullptr);
+    CHECK(control->content().isValid());
+    CHECK(view->refCount() == 1);
+}
+
+TEST_CASE("Content changes notify the host exactly once per channel", "[widget]") {
+    Dispatcher dispatcher;
+    Ref<HookContentControl> control(new HookContentControl(dispatcher));
+    Ref<FixedSizeWidget> view(new FixedSizeWidget(dispatcher, Size{10.0f, 10.0f}));
+
+    control->content(view);
+    CHECK(control->contentChanges == 1);
+    control->content(static_cast<Element>(*view));
+    CHECK(control->contentChanges == 2);
+    control->content(Element{});
+    CHECK(control->contentChanges == 3);
 }
 
 TEST_CASE("Component requests a rebuild and can be cleared", "[widget]") {

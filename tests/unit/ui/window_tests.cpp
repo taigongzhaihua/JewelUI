@@ -11,6 +11,7 @@
 #include <string>
 #include <type_traits>
 
+#include "support/ui_probes.hpp"
 #include "ui/element_internal.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/widget_factory.hpp"
@@ -146,6 +147,15 @@ TEST_CASE("Window content goes through the ContentControl API", "[window]") {
 
     window->contentTemplate(ControlTemplate{window->content()});
     CHECK(window->contentTemplate().isValid());
+
+    // The widget channel is the base class's as well: it stores the view and clears the
+    // element, and mounting still waits for the native window.
+    Ref<jewel::test::FixedSizeWidget> view(
+        new jewel::test::FixedSizeWidget(dispatcher, jewel::Size{10.0f, 10.0f}));
+    window->content(view);
+    CHECK(window->contentView().get() == view.get());
+    CHECK_FALSE(window->content().isValid());
+    CHECK(window->children().empty());
 }
 
 TEST_CASE("Windows are reference counted", "[window]") {

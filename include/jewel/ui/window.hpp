@@ -24,10 +24,10 @@ class Application;
 ///
 /// A `Window` is the root of its own widget tree: it is a `ContentControl`, so it
 /// owns visual properties, takes part in layout and hit testing, and hosts its
-/// content as its single child once shown. Constructing one only records the
-/// configuration; `show()` creates the native window, the surface and the
-/// swapchain, mounts the content and starts presenting. Every method runs on the
-/// UI thread.
+/// content — an element or a ready-made widget — as its single child once shown.
+/// Constructing one only records the configuration; `show()` creates the native
+/// window, the surface and the swapchain, mounts the content and starts presenting.
+/// Every method runs on the UI thread.
 ///
 /// `isVisible()` reports the native window; the widget level flag is
 /// `Widget::isVisible()`/`Widget::visible()`, which hides the content without
@@ -67,21 +67,12 @@ public:
     float width() const;
     float height() const;
 
-    /// Content hosted by the window. It is mounted as the window's single child
-    /// when the window is shown, and reconciled again when it changes while shown.
-    Window& content(Element value);
-    const Element& content() const;
-
-    /// Hosts an already built widget as the window's single child.
-    ///
-    /// This is the escape hatch until the declarative builder `content(Element)`
-    /// relies on lands (S3.5/S3.6): the reconciler only mounts widgets it can
-    /// create through the factory registry, so an application that owns a concrete
-    /// widget instance (a custom view, a sample page) attaches it here. Setting an
-    /// element clears the widget and the other way round; the last call wins.
-    Window& content(Ref<Widget> view);
-
     TypeId typeId() const noexcept override;
+
+protected:
+    /// The window mounts its content as soon as it has a surface, so it reacts to a
+    /// content change right away instead of waiting for the next reconcile pass.
+    void onContentChanged() override;
 
 private:
     class Impl;

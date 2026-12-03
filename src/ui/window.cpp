@@ -124,8 +124,6 @@ public:
     /// Input routing for this window's tree; created before the native window so
     /// the first painted frame already has hover/capture/focus state.
     InputRouter router_;
-    /// Content attached as a ready made widget rather than an element.
-    Ref<Widget> contentView_;
     std::unique_ptr<platform::IWindow> native_;
     std::unique_ptr<Events> events_;
     detail::HostServices* services_ = nullptr;
@@ -291,7 +289,8 @@ void Window::Impl::present() {
     const Size client = native_->clientSize();
     // A component that asked for a rebuild (a command or a state change) produces a new
     // subtree here; the layout has to run again before the frame is composed.
-    if (contentView_ != nullptr && reconciler_.mountHosted(*contentView_).changed()) {
+    const Ref<Widget>& view = owner_->contentView();
+    if (view != nullptr && reconciler_.mountHosted(*view).changed()) {
         layout_.layout(*owner_, Size{client.width, client.height}, native_->dpiScale());
     }
     detail::SceneBuildOptions options;
@@ -316,14 +315,15 @@ void Window::Impl::applyContent() {
     if (native_ == nullptr) {
         return;
     }
-    if (contentView_ != nullptr) {
-        detail::WidgetAccess::setLoaded(*contentView_, true);
+    const Ref<Widget>& view = owner_->contentView();
+    if (view != nullptr) {
+        detail::WidgetAccess::setLoaded(*view, true);
         std::vector<Ref<Widget>> children;
-        children.push_back(contentView_);
+        children.push_back(view);
         detail::WidgetAccess::setChildren(*owner_, std::move(children));
         // A component among the hosted views has to produce its subtree before the first
         // frame; element reconciliation is not involved on this path.
-        reconciler_.mountHosted(*contentView_);
+        reconciler_.mountHosted(*view);
     } else {
         reconciler_.reconcileChild(owner_->content(), *owner_);
     }
@@ -396,23 +396,8 @@ float Window::height() const {
     return impl_->options_.height;
 }
 
-Window& Window::content(Element value) {
-    // One content channel at a time: an element replaces a directly attached view.
-    impl_->contentView_.reset();
-    ContentControl::content(std::move(value));
+void Window::onContentChanged() {
     impl_->applyContent();
-    return *this;
-}
-
-const Element& Window::content() const {
-    return ContentControl::content();
-}
-
-Window& Window::content(Ref<Widget> view) {
-    ContentControl::content(Element{});
-    impl_->contentView_ = std::move(view);
-    impl_->applyContent();
-    return *this;
 }
 
 TypeId Window::typeId() const noexcept {
