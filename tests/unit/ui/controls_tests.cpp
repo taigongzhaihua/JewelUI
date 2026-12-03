@@ -204,3 +204,42 @@ TEST_CASE("A button centers its label inside its padding", "[controls]") {
     const float squeezed = labelX(hug.width * 0.5f + 8.0f);
     CHECK(squeezed == Catch::Approx(flush));
 }
+
+TEST_CASE("Style overrides layer over the widget's own values", "[controls]") {
+    Dispatcher dispatcher;
+    Ref<Button> button(new Button(dispatcher));
+    button->text("Save").padding(Thickness::all(4.0f)).opacity(0.9f);
+
+    const auto measure = button->measureVersion();
+    const auto paint = button->paintVersion();
+    button->styleOverrides(jewel::StyleOverrides{.padding = Thickness::all(12.0f),
+                                                 .opacity = 0.5f});
+    CHECK(button->padding().left == 12.0f);
+    CHECK(button->opacity() == 0.5f);
+    CHECK(button->measureVersion() > measure);
+    CHECK(button->paintVersion() > paint);
+
+    // Clearing an override restores what the widget had, instead of leaving the
+    // override's value behind.
+    button->styleOverrides(jewel::StyleOverrides{});
+    CHECK(button->padding().left == 4.0f);
+    CHECK(button->opacity() == 0.9f);
+}
+
+TEST_CASE("A paint only override leaves layout alone", "[controls]") {
+    Dispatcher dispatcher;
+    Ref<Button> button(new Button(dispatcher));
+    button->text("Save");
+
+    const auto measure = button->measureVersion();
+    const auto paint = button->paintVersion();
+    button->styleOverrides(jewel::StyleOverrides{.foreground = jewel::SolidBrush{
+                                                     jewel::Color::fromArgb(0xFF3366CC)}});
+    // Only the paint channels move: a colour cannot change the measured size.
+    CHECK(button->measureVersion() == measure);
+    CHECK(button->paintVersion() > paint);
+
+    const auto afterPaint = button->measureVersion();
+    button->styleOverrides(jewel::StyleOverrides{});
+    CHECK(button->measureVersion() == afterPaint);
+}

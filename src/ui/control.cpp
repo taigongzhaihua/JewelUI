@@ -114,17 +114,34 @@ void Control::writeStyleOverrides(StyleOverrides value) {
     if (overrides_ == value) {
         return;
     }
+    // Padding and the font reach layout; every other field is paint only.
+    const bool relayout = overrides_.padding != value.padding || overrides_.font != value.font;
     overrides_ = std::move(value);
-    // Padding and opacity are not paint-only: forward them to the property that owns
-    // them so layout and the compositor see the same value.
+    // Padding and opacity are owned by the widget properties, so an override seeds them
+    // and clearing the field puts back what it replaced. Without that a cleared override
+    // would leave its value behind for good.
     if (overrides_.padding) {
-        Widget::padding(*overrides_.padding);
+        if (!paddingBeforeOverride_) {
+            paddingBeforeOverride_ = padding();
+        }
+        padding(*overrides_.padding);
+    } else if (paddingBeforeOverride_) {
+        padding(*paddingBeforeOverride_);
+        paddingBeforeOverride_.reset();
     }
     if (overrides_.opacity) {
-        Widget::opacity(*overrides_.opacity);
+        if (!opacityBeforeOverride_) {
+            opacityBeforeOverride_ = opacity();
+        }
+        opacity(*overrides_.opacity);
+    } else if (opacityBeforeOverride_) {
+        opacity(*opacityBeforeOverride_);
+        opacityBeforeOverride_.reset();
     }
-    // A font or a brush change reaches measure (typography) and paint alike.
-    invalidateMeasure();
+    invalidatePaint();
+    if (relayout) {
+        invalidateMeasure();
+    }
 }
 
 void Control::collectProperties(std::vector<PropertyEntry>& properties) const {

@@ -273,6 +273,9 @@ private:
     Element toolTip_;
     ControlTemplate templateOverride_;
     StyleOverrides overrides_;
+    /// Values the padding/opacity overrides replaced, so clearing them can restore.
+    std::optional<Thickness> paddingBeforeOverride_;
+    std::optional<float> opacityBeforeOverride_;
     std::vector<AttachedBehavior> behaviors_;
     std::uint64_t nextBehaviorId_ = 1;
     int tabIndex_ = 0;
