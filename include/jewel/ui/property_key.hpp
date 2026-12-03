@@ -11,7 +11,10 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/type_id.hpp>
 
 #include <cstdint>
+#include <memory>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace jewel {
 
@@ -81,6 +84,20 @@ private:
     Invalidation invalidation_;
 };
 
+/// One property in an `Element`: an immediate value, or a binding to resolve at mount.
+///
+/// Both payloads are type-erased and shared, so copying an element stays cheap; `key`
+/// knows the type and is the only code that decodes them.
+struct PropertyEntry {
+    const PropertyKeyBase* key = nullptr;
+    /// Typed `T`; set for an immediate value.
+    std::shared_ptr<const void> value;
+    /// Typed `Binding<T>`; set when the property is bound.
+    std::shared_ptr<const void> binding;
+
+    bool isBinding() const noexcept { return binding != nullptr; }
+};
+
 /// Typed property key: the single place a property's write, read and bind paths live.
 ///
 /// A control declares one per property and its setter simply calls
@@ -100,10 +117,8 @@ public:
                           Reader read,
                           Binder binder,
                           Invalidation invalidation) noexcept
-        : PropertyKeyBase(name, TypeId(&detail::kPropertyValueTag<T>), invalidation),
-          apply_(apply),
-          read_(read),
-          binder_(binder) {}
+        : PropertyKeyBase(name, TypeId(&detail::kPropertyValueTag<T>), invalidation), apply_(apply),
+          read_(read), binder_(binder) {}
 
     /// True when the write changed the value, which is what gates the notification.
     bool apply(Widget& widget, const void* value) const override {
@@ -150,6 +165,9 @@ void bindPropertyThrough(Widget& widget, const PropertyKey<T>& key, const Bindin
 /// pointers `PropertyKey<T>` stores; `Write`/`Read` come in as template arguments
 /// because a captureless lambda cannot use [locals]. That keeps the key declaration
 /// free of per-property glue while still having exactly one write path.
+///
+/// `Read` has to return by value (`T () const`): a getter returning `const T&` needs a
+/// by-value sibling (`textValue()`), which is why the controls keep one.
 template <class T, class Self, void (Self::*Write)(T), T (Self::*Read)() const>
 constexpr PropertyKey<T> makeProperty(std::string_view name, Invalidation invalidation) {
     constexpr auto applier = +[](Widget& widget, const T& value) -> bool {
@@ -158,13 +176,19 @@ constexpr PropertyKey<T> makeProperty(std::string_view name, Invalidation invali
         (self.*Write)(value);
         return changed;
     };
-    constexpr auto reader = +[](const Widget& widget) -> T {
-        return (static_cast<const Self&>(widget).*Read)();
-    };
-    return PropertyKey<T>{
-        name, applier, reader, &detail::bindPropertyThrough<T>, invalidation};
+    constexpr auto reader =
+        +[](const Widget& widget) -> T { return (static_cast<const Self&>(widget).*Read)(); };
+    return PropertyKey<T>{name, applier, reader, &detail::bindPropertyThrough<T>, invalidation};
 }
 
 } // namespace detail
+
+/// Appends one immediate value for `key` to a property table (design 05 §3.4). Builders
+/// use it so a widget with many properties fills one vector instead of copying the
+/// element once per property.
+template <class T>
+void addProperty(std::vector<PropertyEntry>& properties, const PropertyKey<T>& key, T value) {
+    properties.push_back(PropertyEntry{&key, std::make_shared<const T>(std::move(value)), nullptr});
+}
 
 } // namespace jewel

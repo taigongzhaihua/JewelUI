@@ -4,7 +4,6 @@
 #include <memory>
 #include <utility>
 
-#include "ui/element_payloads.hpp"
 #include "ui/input_internal.hpp"
 
 namespace jewel {
@@ -59,28 +58,37 @@ ControlState Control::controlState() const {
 }
 
 Control& Control::enabled(bool value) {
+    return static_cast<Control&>(setProperty(EnabledKey, value));
+}
+
+void Control::writeEnabled(bool value) {
     if (enabled_ == value) {
-        return *this;
+        return;
     }
     enabled_ = value;
     // A disabled control is not interactive and its visuals depend on the flag, so
     // the recording moves; hit testing and focus skip it from here on.
     invalidatePaint();
-    return *this;
 }
 
 Control& Control::tabIndex(int value) {
+    return static_cast<Control&>(setProperty(TabIndexKey, value));
+}
+
+void Control::writeTabIndex(int value) {
     if (tabIndex_ == value) {
-        return *this;
+        return;
     }
     tabIndex_ = value;
     // Tab order is read by the focus manager, nothing to invalidate.
-    return *this;
 }
 
 Control& Control::focusable(bool value) {
+    return static_cast<Control&>(setProperty(FocusableKey, value));
+}
+
+void Control::writeFocusable(bool value) {
     focusable_ = value;
-    return *this;
 }
 
 Control& Control::toolTip(Element value) {
@@ -89,8 +97,12 @@ Control& Control::toolTip(Element value) {
 }
 
 Control& Control::styleOverrides(StyleOverrides value) {
+    return static_cast<Control&>(setProperty(StyleOverridesKey, std::move(value)));
+}
+
+void Control::writeStyleOverrides(StyleOverrides value) {
     if (overrides_ == value) {
-        return *this;
+        return;
     }
     overrides_ = std::move(value);
     // Padding and opacity are not paint-only: forward them to the property that owns
@@ -103,7 +115,14 @@ Control& Control::styleOverrides(StyleOverrides value) {
     }
     // A font or a brush change reaches measure (typography) and paint alike.
     invalidateMeasure();
-    return *this;
+}
+
+void Control::collectProperties(std::vector<PropertyEntry>& properties) const {
+    Widget::collectProperties(properties);
+    addProperty(properties, EnabledKey, enabled_);
+    addProperty(properties, FocusableKey, focusable_);
+    addProperty(properties, TabIndexKey, tabIndex_);
+    addProperty(properties, StyleOverridesKey, overrides_);
 }
 
 Brush Control::resolveBackground(const Brush& tokenFill) const {
@@ -143,24 +162,8 @@ Control& Control::templateOverride(ControlTemplate value) {
     return *this;
 }
 
-std::shared_ptr<const detail::ElementPayload> Control::snapshotPayload() const {
-    auto payload = std::make_shared<detail::ControlPayload>();
-    payload->capture(*this);
-    payload->captureControl(*this);
-    return payload;
-}
-
-void Control::applyElement(const detail::ElementPayload& payload) {
-    Widget::applyElement(payload);
-    if (const auto* control = dynamic_cast<const detail::ControlPayload*>(&payload)) {
-        enabled(control->enabled);
-        focusable(control->focusable);
-        tabIndex(control->tabIndex);
-        styleOverrides(control->styleOverrides);
-    }
-}
-
-BehaviorHandle Control::adoptBehavior(std::shared_ptr<Behavior> behavior) {    AttachedBehavior entry;
+BehaviorHandle Control::adoptBehavior(std::shared_ptr<Behavior> behavior) {
+    AttachedBehavior entry;
     entry.handle = BehaviorHandle(nextBehaviorId_++);
     entry.behavior = std::move(behavior);
     const BehaviorHandle handle = entry.handle;

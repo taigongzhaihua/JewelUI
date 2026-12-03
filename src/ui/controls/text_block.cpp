@@ -7,7 +7,6 @@
 #include <utility>
 
 #include "ui/controls/control_paint.hpp"
-#include "ui/element_payloads.hpp"
 
 namespace jewel {
 
@@ -27,21 +26,27 @@ TextBlock::TextBlock(Dispatcher& dispatcher) : Control(dispatcher) {
 }
 
 TextBlock& TextBlock::text(std::string value) {
+    return static_cast<TextBlock&>(setProperty(TextKey, std::move(value)));
+}
+
+void TextBlock::writeText(std::string value) {
     if (text_ == value) {
-        return *this;
+        return;
     }
     text_ = std::move(value);
     invalidateMeasure();
-    return *this;
 }
 
 TextBlock& TextBlock::typeScale(style::TypeScale value) {
+    return static_cast<TextBlock&>(setProperty(TypeScaleKey, value));
+}
+
+void TextBlock::writeTypeScale(style::TypeScale value) {
     if (typeScale_ == value) {
-        return *this;
+        return;
     }
     typeScale_ = value;
     invalidateMeasure();
-    return *this;
 }
 
 TextBlock& TextBlock::font(Font value) {
@@ -69,57 +74,81 @@ Brush TextBlock::foreground() const {
 }
 
 TextBlock& TextBlock::lineHeight(float multiplier) {
-    lineHeight_ = multiplier;
+    return static_cast<TextBlock&>(setProperty(LineHeightKey, std::optional<float>(multiplier)));
+}
+
+void TextBlock::writeLineHeight(std::optional<float> value) {
+    lineHeight_ = value;
     invalidateMeasure();
-    return *this;
 }
 
 TextBlock& TextBlock::letterSpacing(float dip) {
-    letterSpacing_ = dip;
+    return static_cast<TextBlock&>(setProperty(LetterSpacingKey, std::optional<float>(dip)));
+}
+
+void TextBlock::writeLetterSpacing(std::optional<float> value) {
+    letterSpacing_ = value;
     invalidateMeasure();
-    return *this;
 }
 
 TextBlock& TextBlock::alignment(TextAlignment value) {
+    return static_cast<TextBlock&>(setProperty(AlignmentKey, value));
+}
+
+void TextBlock::writeAlignment(TextAlignment value) {
     if (alignment_ == value) {
-        return *this;
+        return;
     }
     alignment_ = value;
     invalidateMeasure();
-    return *this;
 }
 
 TextBlock& TextBlock::wrapping(TextWrapping value) {
+    return static_cast<TextBlock&>(setProperty(WrappingKey, value));
+}
+
+void TextBlock::writeWrapping(TextWrapping value) {
     if (wrapping_ == value) {
-        return *this;
+        return;
     }
     wrapping_ = value;
     invalidateMeasure();
-    return *this;
 }
 
 TextBlock& TextBlock::trimming(TextTrimming value) {
+    return static_cast<TextBlock&>(setProperty(TrimmingKey, value));
+}
+
+void TextBlock::writeTrimming(TextTrimming value) {
     if (trimming_ == value) {
-        return *this;
+        return;
     }
     trimming_ = value;
     invalidateMeasure();
-    return *this;
 }
 
 TextBlock& TextBlock::maxLines(std::uint32_t value) {
+    return static_cast<TextBlock&>(setProperty(MaxLinesKey, value));
+}
+
+void TextBlock::writeMaxLines(std::uint32_t value) {
     if (maxLines_ == value) {
-        return *this;
+        return;
     }
     maxLines_ = value;
     invalidateMeasure();
-    return *this;
 }
 
 TextBlock& TextBlock::decorations(std::initializer_list<TextDecoration> value) {
-    decorations_.assign(value.begin(), value.end());
+    return static_cast<TextBlock&>(setProperty(DecorationsKey, std::vector<TextDecoration>(value)));
+}
+
+void TextBlock::writeDecorations(std::vector<TextDecoration> value) {
+    if (decorations_ == value) {
+        return;
+    }
+    decorations_ = std::move(value);
     invalidateMeasure();
-    return *this;
 }
 
 Brush TextBlock::textForeground() const {
@@ -174,11 +203,10 @@ void TextBlock::paint(PaintContext& context) {
     // carry one and with the text foreground otherwise.
     const TextStyle& style = layout_.style();
     for (const TextDecorationRect& rule : layout_.decorationRects()) {
-        const Brush paint =
-            rule.decoration < style.decorations.size() &&
-                    !style.decorations[rule.decoration].brush.isNone()
-                ? style.decorations[rule.decoration].brush
-                : textForeground();
+        const Brush paint = rule.decoration < style.decorations.size() &&
+                                    !style.decorations[rule.decoration].brush.isNone()
+                                ? style.decorations[rule.decoration].brush
+                                : textForeground();
         const Rect bounds{origin.x + rule.bounds.x,
                           origin.y + rule.bounds.y,
                           rule.bounds.width,
@@ -187,40 +215,29 @@ void TextBlock::paint(PaintContext& context) {
     }
 }
 
-std::shared_ptr<const detail::ElementPayload> TextBlock::snapshotPayload() const {
-    auto payload = std::make_shared<detail::TextBlockPayload>();
-    payload->capture(*this);
-    payload->captureControl(*this);
-    payload->text = text_;
-    payload->typeScale = typeScale_;
-    payload->lineHeight = lineHeight_;
-    payload->letterSpacing = letterSpacing_;
-    payload->alignment = alignment_;
-    payload->wrapping = wrapping_;
-    payload->trimming = trimming_;
-    payload->maxLines = maxLines_;
-    payload->decorations = decorations_;
-    return payload;
-}
+const PropertyKey<std::vector<TextDecoration>> TextBlock::DecorationsKey{
+    "TextBlock.Decorations",
+    [](Widget& widget, const std::vector<TextDecoration>& value) {
+        auto& self = static_cast<TextBlock&>(widget);
+        const bool changed = !(self.decorations_ == value);
+        self.writeDecorations(value);
+        return changed;
+    },
+    [](const Widget& widget) { return static_cast<const TextBlock&>(widget).decorations_; },
+    &detail::bindPropertyThrough<std::vector<TextDecoration>>,
+    Invalidation::Measure};
 
-void TextBlock::applyElement(const detail::ElementPayload& payload) {
-    Control::applyElement(payload);
-    if (const auto* block = dynamic_cast<const detail::TextBlockPayload*>(&payload)) {
-        text(block->text);
-        typeScale(block->typeScale);
-        if (block->lineHeight) {
-            lineHeight(*block->lineHeight);
-        }
-        if (block->letterSpacing) {
-            letterSpacing(*block->letterSpacing);
-        }
-        alignment(block->alignment);
-        wrapping(block->wrapping);
-        trimming(block->trimming);
-        maxLines(block->maxLines);
-        decorations_.assign(block->decorations.begin(), block->decorations.end());
-        invalidateMeasure();
-    }
+void TextBlock::collectProperties(std::vector<PropertyEntry>& properties) const {
+    Control::collectProperties(properties);
+    addProperty(properties, TextKey, text_);
+    addProperty(properties, TypeScaleKey, typeScale_);
+    addProperty(properties, LineHeightKey, lineHeight_);
+    addProperty(properties, LetterSpacingKey, letterSpacing_);
+    addProperty(properties, AlignmentKey, alignment_);
+    addProperty(properties, WrappingKey, wrapping_);
+    addProperty(properties, TrimmingKey, trimming_);
+    addProperty(properties, MaxLinesKey, maxLines_);
+    addProperty(properties, DecorationsKey, decorations_);
 }
 
 } // namespace jewel

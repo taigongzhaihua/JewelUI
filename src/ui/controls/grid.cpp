@@ -216,7 +216,6 @@ Element Grid::cell(Element child, int row, int column, int rowSpan, int columnSp
 
 std::shared_ptr<const detail::ElementPayload> Grid::snapshotPayload() const {
     auto payload = std::make_shared<detail::GridPanelPayload>();
-    payload->capture(*this);
     payload->columns = columns_;
     payload->rows = rows_;
     payload->columnSpacing = columnSpacing_;

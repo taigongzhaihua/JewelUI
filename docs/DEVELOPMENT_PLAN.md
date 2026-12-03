@@ -855,7 +855,7 @@ JewelUI/
 - `include/jewel/core/dispatcher_object.hpp`：脱离模式（`isAttached()`）。
 - `include/jewel/ui/element.hpp`：`AttachedValue`、`Element::withAttached/attached`。
 - `include/jewel/ui/widget.hpp`：`children({...})`、`declaredChildren_`、通用附件存储。
-- `src/ui/element_payloads.{hpp,cpp}`：`VisualPayload` 与容器载荷。
+- `src/ui/element_payloads.hpp`：容器与行为的 `ElementPayload`。
 - `src/ui/controls/builtin_factories.{hpp,cpp}` + `src/ui/widget_factory.cpp`：内置工厂表。
 - `src/ui/reconciler.cpp`：附件回放、宿主自身属性 patch。
 - `tests/unit/ui/element_build_tests.cpp`

@@ -85,7 +85,6 @@ Row::Row(Dispatcher& dispatcher) : LinearPanel(dispatcher, StackAxis::Horizontal
 
 std::shared_ptr<const detail::ElementPayload> LinearPanel::snapshotPayload() const {
     auto payload = std::make_shared<detail::LinearPanelPayload>();
-    payload->capture(*this);
     payload->spacing = spacing_;
     return payload;
 }

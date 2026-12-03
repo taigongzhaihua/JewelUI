@@ -60,7 +60,7 @@ public:
 protected:
     Size measure(Size availableSize) override;
     void paint(PaintContext& context) override;
-    void appendElementProperties(Element& element) const override;
+    void collectProperties(std::vector<PropertyEntry>& properties) const override;
 
 private:
     ImageBrush source_;

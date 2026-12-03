@@ -426,16 +426,15 @@ protected:
         return TypeId(&tag);
     }
 
-    /// Property snapshot for the reconciler. Controls override it (M3-S3.5); the
-    /// default element carries type, key, children and version only.
+    /// Property snapshot for the reconciler. Only behaviour travels here now: data
+    /// properties are keys (design 05 §3.4) and a callback has no equality to compare.
     virtual std::shared_ptr<const detail::ElementPayload> snapshotPayload() const;
-    /// Adds this widget's property table to the element the builder produces
-    /// (design 05 §3.4). Controls append their own keys here; the reconciler then
-    /// applies them through the same write path a binding uses.
-    virtual void appendElementProperties(Element& element) const;
+    /// Appends this widget's property table to the element the builder produces
+    /// (design 05 §3.4). Called once per build with one vector, so a widget with many
+    /// properties does not copy the element once per property.
+    virtual void collectProperties(std::vector<PropertyEntry>& properties) const;
     /// Applies a declarative snapshot to this widget; the reconciler calls it when
-    /// the element version changed since the last apply. Controls cast the payload
-    /// to their own type and write the properties through their setters.
+    /// the element version changed since the last apply.
     virtual void applyElement(const detail::ElementPayload& payload);
 
 private:
@@ -569,6 +568,95 @@ private:
     bool measureDirty_ = true;
     bool arrangeDirty_ = true;
     bool paintDirty_ = true;
+
+    // Raw writers behind the property keys below: the old setter bodies. Declared here
+    // because a static member initializer may only name members already declared.
+    void writeVisible(bool value);
+    void writeOpacity(float value);
+    void writeTransform(Transform2D value);
+    void writeTransformOrigin(TransformOrigin value);
+    void writeClipToBounds(bool value);
+    void writeClip(Shape value);
+    void writeHitTestShape(Shape value);
+    void writeHitTestVisible(bool value);
+    void writeMargin(Thickness value);
+    void writePadding(Thickness value);
+    void writeHorizontalAlignment(HorizontalAlignment value);
+    void writeVerticalAlignment(VerticalAlignment value);
+    void writeMinWidth(float value);
+    void writeMaxWidth(float value);
+    void writeMinHeight(float value);
+    void writeMaxHeight(float value);
+    void writeZIndex(int value);
+
+public:
+    // Property identities (design 05 §3.4). Every visual property of a widget is here:
+    // a chained setter, an Element value and a binding all write the same slot.
+    static inline const PropertyKey<bool> VisibleKey =
+        detail::makeProperty<bool, Widget, &Widget::writeVisible, &Widget::isVisible>(
+            "Widget.Visible", Invalidation::Measure);
+    static inline const PropertyKey<float> OpacityKey =
+        detail::makeProperty<float, Widget, &Widget::writeOpacity, &Widget::opacity>(
+            "Widget.Opacity", Invalidation::Visual);
+    static inline const PropertyKey<Transform2D> TransformKey =
+        detail::makeProperty<Transform2D, Widget, &Widget::writeTransform, &Widget::transform>(
+            "Widget.Transform", Invalidation::Visual);
+    static inline const PropertyKey<TransformOrigin> TransformOriginKey =
+        detail::makeProperty<TransformOrigin,
+                             Widget,
+                             &Widget::writeTransformOrigin,
+                             &Widget::transformOrigin>("Widget.TransformOrigin",
+                                                       Invalidation::Visual);
+    static inline const PropertyKey<bool> ClipToBoundsKey =
+        detail::makeProperty<bool, Widget, &Widget::writeClipToBounds, &Widget::clipToBounds>(
+            "Widget.ClipToBounds", Invalidation::Visual);
+    static inline const PropertyKey<bool> HitTestVisibleKey =
+        detail::makeProperty<bool, Widget, &Widget::writeHitTestVisible, &Widget::hitTestVisible>(
+            "Widget.HitTestVisible", Invalidation::None);
+    static inline const PropertyKey<Thickness> MarginKey =
+        detail::makeProperty<Thickness, Widget, &Widget::writeMargin, &Widget::margin>(
+            "Widget.Margin", Invalidation::Measure);
+    static inline const PropertyKey<Thickness> PaddingKey =
+        detail::makeProperty<Thickness, Widget, &Widget::writePadding, &Widget::padding>(
+            "Widget.Padding", Invalidation::Measure);
+    static inline const PropertyKey<HorizontalAlignment> HorizontalAlignmentKey =
+        detail::makeProperty<HorizontalAlignment,
+                             Widget,
+                             &Widget::writeHorizontalAlignment,
+                             &Widget::horizontalAlignment>("Widget.HorizontalAlignment",
+                                                           Invalidation::Measure);
+    static inline const PropertyKey<VerticalAlignment> VerticalAlignmentKey =
+        detail::makeProperty<VerticalAlignment,
+                             Widget,
+                             &Widget::writeVerticalAlignment,
+                             &Widget::verticalAlignment>("Widget.VerticalAlignment",
+                                                         Invalidation::Measure);
+    static inline const PropertyKey<float> MinWidthKey =
+        detail::makeProperty<float, Widget, &Widget::writeMinWidth, &Widget::minWidth>(
+            "Widget.MinWidth", Invalidation::Measure);
+    static inline const PropertyKey<float> MaxWidthKey =
+        detail::makeProperty<float, Widget, &Widget::writeMaxWidth, &Widget::maxWidth>(
+            "Widget.MaxWidth", Invalidation::Measure);
+    static inline const PropertyKey<float> MinHeightKey =
+        detail::makeProperty<float, Widget, &Widget::writeMinHeight, &Widget::minHeight>(
+            "Widget.MinHeight", Invalidation::Measure);
+    static inline const PropertyKey<float> MaxHeightKey =
+        detail::makeProperty<float, Widget, &Widget::writeMaxHeight, &Widget::maxHeight>(
+            "Widget.MaxHeight", Invalidation::Measure);
+    static inline const PropertyKey<int> ZIndexKey =
+        detail::makeProperty<int, Widget, &Widget::writeZIndex, &Widget::zIndex>(
+            "Widget.ZIndex", Invalidation::Visual);
+
+    /// Shapes have no equality, so their keys report a change when geometry is cleared
+    /// or set; a different non-empty shape still repaints without notifying.
+    static const PropertyKey<Shape> ClipKey;
+    static const PropertyKey<Shape> HitTestShapeKey;
+
+private:
+    static bool applyClip(Widget& widget, const Shape& value);
+    static Shape readClip(const Widget& widget);
+    static bool applyHitTestShape(Widget& widget, const Shape& value);
+    static Shape readHitTestShape(const Widget& widget);
 };
 
 /// Result of a hit test. `target` is empty when nothing was hit.

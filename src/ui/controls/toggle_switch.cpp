@@ -140,22 +140,20 @@ void ToggleSwitch::onKeyEvent(KeyEventArgs& args) {
     }
 }
 
-void ToggleSwitch::appendElementProperties(Element& element) const {
-    element = element.withProperty(CheckedKey, checked_);
+void ToggleSwitch::collectProperties(std::vector<PropertyEntry>& properties) const {
+    Control::collectProperties(properties);
+    addProperty(properties, CheckedKey, checked_);
 }
 
 std::shared_ptr<const detail::ElementPayload> ToggleSwitch::snapshotPayload() const {
     // Handlers are behaviour, not data: a key cannot compare `std::function`, so the
     // callback travels in the payload while every observable value lives in a key.
     auto payload = std::make_shared<detail::ToggleSwitchPayload>();
-    payload->capture(*this);
-    payload->captureControl(*this);
     payload->onToggled = toggled_;
     return payload;
 }
 
 void ToggleSwitch::applyElement(const detail::ElementPayload& payload) {
-    Control::applyElement(payload);
     if (const auto* toggle = dynamic_cast<const detail::ToggleSwitchPayload*>(&payload)) {
         onToggled(toggle->onToggled);
     }

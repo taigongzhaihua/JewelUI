@@ -41,7 +41,6 @@ ScrollViewer::ScrollViewer(Dispatcher& dispatcher)
 
 std::shared_ptr<const detail::ElementPayload> ScrollViewer::snapshotPayload() const {
     auto payload = std::make_shared<detail::ScrollViewerPayload>();
-    payload->capture(*this);
     payload->vertical = verticalVisibility_;
     payload->horizontal = horizontalVisibility_;
     payload->barThickness = scrollBarThickness_;

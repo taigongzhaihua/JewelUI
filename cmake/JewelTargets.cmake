@@ -62,7 +62,6 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/controls/wrap.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/display_list.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/element.cpp"
-    "${PROJECT_SOURCE_DIR}/src/ui/element_payloads.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/focus_manager.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/hit_test.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/input_router.cpp"

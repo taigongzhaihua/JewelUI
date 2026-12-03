@@ -70,7 +70,7 @@ public:
 protected:
     void paint(PaintContext& context) override;
     /// Properties this class declares on its element (design 05 §3.4).
-    void appendElementProperties(Element& element) const override;
+    void collectProperties(std::vector<PropertyEntry>& properties) const override;
 
 private:
     /// Explicit shape when set, the rounded rectangle of the local box otherwise.

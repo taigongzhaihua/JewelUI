@@ -80,7 +80,7 @@ protected:
     void paint(PaintContext& context) override;
     void onPointerEvent(PointerEventArgs& args) override;
     void onKeyEvent(KeyEventArgs& args) override;
-    void appendElementProperties(Element& element) const override;
+    void collectProperties(std::vector<PropertyEntry>& properties) const override;
     std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
     void applyElement(const detail::ElementPayload& payload) override;
 

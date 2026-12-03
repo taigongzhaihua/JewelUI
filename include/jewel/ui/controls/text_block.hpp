@@ -64,6 +64,22 @@ public:
 
     style::TypeScale typeScale() const noexcept { return typeScale_; }
 
+    /// Multiplier of the font size; empty when the token decides.
+    std::optional<float> lineHeight() const noexcept { return lineHeight_; }
+
+    /// Extra advance per cluster, in DIP; empty when the token decides.
+    std::optional<float> letterSpacing() const noexcept { return letterSpacing_; }
+
+    TextAlignment alignment() const noexcept { return alignment_; }
+
+    TextWrapping wrapping() const noexcept { return wrapping_; }
+
+    TextTrimming trimming() const noexcept { return trimming_; }
+
+    std::uint32_t maxLines() const noexcept { return maxLines_; }
+
+    std::vector<TextDecoration> decorations() const { return decorations_; }
+
     /// Foreground in effect: the override, or `OnSurface` from the theme.
     Brush foreground() const;
 
@@ -73,8 +89,7 @@ public:
 protected:
     Size measure(Size availableSize) override;
     void paint(PaintContext& context) override;
-    std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
-    void applyElement(const detail::ElementPayload& payload) override;
+    void collectProperties(std::vector<PropertyEntry>& properties) const override;
 
 private:
     /// Theme token plus the explicit overrides, i.e. everything that turns the text
@@ -85,6 +100,56 @@ private:
     /// with the same inputs free.
     void updateLayout(float availableWidth);
 
+    // Raw writers behind the keys below.
+    std::string textValue() const { return text_; }
+
+    void writeText(std::string value);
+    void writeTypeScale(style::TypeScale value);
+    void writeLineHeight(std::optional<float> value);
+    void writeLetterSpacing(std::optional<float> value);
+    void writeAlignment(TextAlignment value);
+    void writeWrapping(TextWrapping value);
+    void writeTrimming(TextTrimming value);
+    void writeMaxLines(std::uint32_t value);
+    void writeDecorations(std::vector<TextDecoration> value);
+
+public:
+    // Property identities (design 05 §3.4). `Font` and `Foreground` have no keys of
+    // their own: they are `StyleOverrides` fields, so they travel in that key.
+    static inline const PropertyKey<std::string> TextKey =
+        detail::makeProperty<std::string, TextBlock, &TextBlock::writeText, &TextBlock::textValue>(
+            "TextBlock.Text", Invalidation::Measure);
+    static inline const PropertyKey<style::TypeScale> TypeScaleKey =
+        detail::makeProperty<style::TypeScale,
+                             TextBlock,
+                             &TextBlock::writeTypeScale,
+                             &TextBlock::typeScale>("TextBlock.TypeScale", Invalidation::Measure);
+    static inline const PropertyKey<std::optional<float>> LineHeightKey =
+        detail::makeProperty<std::optional<float>,
+                             TextBlock,
+                             &TextBlock::writeLineHeight,
+                             &TextBlock::lineHeight>("TextBlock.LineHeight", Invalidation::Measure);
+    static inline const PropertyKey<std::optional<float>> LetterSpacingKey =
+        detail::makeProperty<std::optional<float>,
+                             TextBlock,
+                             &TextBlock::writeLetterSpacing,
+                             &TextBlock::letterSpacing>("TextBlock.LetterSpacing",
+                                                        Invalidation::Measure);
+    static inline const PropertyKey<TextAlignment> AlignmentKey = detail::
+        makeProperty<TextAlignment, TextBlock, &TextBlock::writeAlignment, &TextBlock::alignment>(
+            "TextBlock.Alignment", Invalidation::Measure);
+    static inline const PropertyKey<TextWrapping> WrappingKey = detail::
+        makeProperty<TextWrapping, TextBlock, &TextBlock::writeWrapping, &TextBlock::wrapping>(
+            "TextBlock.Wrapping", Invalidation::Measure);
+    static inline const PropertyKey<TextTrimming> TrimmingKey = detail::
+        makeProperty<TextTrimming, TextBlock, &TextBlock::writeTrimming, &TextBlock::trimming>(
+            "TextBlock.Trimming", Invalidation::Measure);
+    static inline const PropertyKey<std::uint32_t> MaxLinesKey = detail::
+        makeProperty<std::uint32_t, TextBlock, &TextBlock::writeMaxLines, &TextBlock::maxLines>(
+            "TextBlock.MaxLines", Invalidation::Measure);
+    static const PropertyKey<std::vector<TextDecoration>> DecorationsKey;
+
+private:
     std::string text_;
     style::TypeScale typeScale_ = style::TypeScale::BodyMedium;
     std::optional<float> lineHeight_;

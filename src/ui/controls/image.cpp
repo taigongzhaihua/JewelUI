@@ -57,9 +57,10 @@ void Image::paint(PaintContext& context) {
     context.drawImage(source_, contentSlot());
 }
 
-void Image::appendElementProperties(Element& element) const {
-    element = element.withProperty(SourceKey, source_);
-    element = element.withProperty(StretchKey, source_.stretch);
+void Image::collectProperties(std::vector<PropertyEntry>& properties) const {
+    Control::collectProperties(properties);
+    addProperty(properties, SourceKey, source_);
+    addProperty(properties, StretchKey, source_.stretch);
 }
 
 } // namespace jewel

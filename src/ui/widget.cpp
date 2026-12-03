@@ -1,4 +1,5 @@
 #include <jewel/graphics/box_shape.hpp>
+#include <jewel/ui/property_key.hpp>
 #include <jewel/ui/widget.hpp>
 
 #include <algorithm>
@@ -7,7 +8,6 @@
 #include <utility>
 
 #include "ui/element_internal.hpp"
-#include "ui/element_payloads.hpp"
 #include "ui/paint_internal.hpp"
 #include "ui/widget_internal.hpp"
 
@@ -38,147 +38,197 @@ Widget::~Widget() {
 }
 
 Widget& Widget::visible(bool value) {
+    return setProperty(VisibleKey, value);
+}
+
+void Widget::writeVisible(bool value) {
     if (visible_ == value) {
-        return *this;
+        return;
     }
     visible_ = value;
     invalidateMeasure();
     invalidateVisual();
-    return *this;
 }
 
 Widget& Widget::opacity(float value) {
+    // Clamping happens before the key compares, otherwise an out-of-range value would
+    // report a change the writer then discards.
+    return setProperty(OpacityKey, std::clamp(value, 0.0f, 1.0f));
+}
+
+void Widget::writeOpacity(float value) {
     const float clamped = std::clamp(value, 0.0f, 1.0f);
     if (opacity_ == clamped) {
-        return *this;
+        return;
     }
     opacity_ = clamped;
     invalidateVisual();
-    return *this;
 }
 
 Widget& Widget::transform(Transform2D value) {
+    return setProperty(TransformKey, value);
+}
+
+void Widget::writeTransform(Transform2D value) {
     if (transform_ == value) {
-        return *this;
+        return;
     }
     transform_ = value;
     invalidateVisual();
-    return *this;
 }
 
 Widget& Widget::transformOrigin(TransformOrigin value) {
+    return setProperty(TransformOriginKey, value);
+}
+
+void Widget::writeTransformOrigin(TransformOrigin value) {
     if (transformOrigin_ == value) {
-        return *this;
+        return;
     }
     transformOrigin_ = value;
     invalidateVisual();
-    return *this;
 }
 
 Widget& Widget::clipToBounds(bool value) {
+    return setProperty(ClipToBoundsKey, value);
+}
+
+void Widget::writeClipToBounds(bool value) {
     if (clipToBounds_ == value) {
-        return *this;
+        return;
     }
     clipToBounds_ = value;
     invalidateVisual();
-    return *this;
 }
 
 Widget& Widget::clip(Shape value) {
+    return setProperty(ClipKey, std::move(value));
+}
+
+void Widget::writeClip(Shape value) {
     clip_ = std::move(value);
     invalidateVisual();
-    return *this;
 }
 
 Widget& Widget::hitTestShape(Shape value) {
+    return setProperty(HitTestShapeKey, std::move(value));
+}
+
+void Widget::writeHitTestShape(Shape value) {
     hitTestShape_ = std::move(value);
     bumpPropertyVersion();
-    return *this;
 }
 
 Widget& Widget::hitTestVisible(bool value) {
+    return setProperty(HitTestVisibleKey, value);
+}
+
+void Widget::writeHitTestVisible(bool value) {
     if (hitTestVisible_ == value) {
-        return *this;
+        return;
     }
     hitTestVisible_ = value;
     bumpPropertyVersion();
-    return *this;
 }
 
 Widget& Widget::margin(Thickness value) {
+    return setProperty(MarginKey, value);
+}
+
+void Widget::writeMargin(Thickness value) {
     if (margin_ == value) {
-        return *this;
+        return;
     }
     margin_ = value;
     invalidateMeasure();
-    return *this;
 }
 
 Widget& Widget::padding(Thickness value) {
+    return setProperty(PaddingKey, value);
+}
+
+void Widget::writePadding(Thickness value) {
     if (padding_ == value) {
-        return *this;
+        return;
     }
     padding_ = value;
     invalidateMeasure();
-    return *this;
 }
 
 Widget& Widget::horizontalAlignment(HorizontalAlignment value) {
+    return setProperty(HorizontalAlignmentKey, value);
+}
+
+void Widget::writeHorizontalAlignment(HorizontalAlignment value) {
     if (horizontalAlignment_ == value) {
-        return *this;
+        return;
     }
     horizontalAlignment_ = value;
     invalidateMeasure();
-    return *this;
 }
 
 Widget& Widget::verticalAlignment(VerticalAlignment value) {
+    return setProperty(VerticalAlignmentKey, value);
+}
+
+void Widget::writeVerticalAlignment(VerticalAlignment value) {
     if (verticalAlignment_ == value) {
-        return *this;
+        return;
     }
     verticalAlignment_ = value;
     invalidateMeasure();
-    return *this;
 }
 
 Widget& Widget::minWidth(float value) {
+    return setProperty(MinWidthKey, std::max(value, 0.0f));
+}
+
+void Widget::writeMinWidth(float value) {
     const float clamped = std::max(value, 0.0f);
     if (minWidth_ == clamped) {
-        return *this;
+        return;
     }
     minWidth_ = clamped;
     invalidateMeasure();
-    return *this;
 }
 
 Widget& Widget::maxWidth(float value) {
+    return setProperty(MaxWidthKey, std::max(value, 0.0f));
+}
+
+void Widget::writeMaxWidth(float value) {
     const float clamped = std::max(value, 0.0f);
     if (maxWidth_ == clamped) {
-        return *this;
+        return;
     }
     maxWidth_ = clamped;
     invalidateMeasure();
-    return *this;
 }
 
 Widget& Widget::minHeight(float value) {
+    return setProperty(MinHeightKey, std::max(value, 0.0f));
+}
+
+void Widget::writeMinHeight(float value) {
     const float clamped = std::max(value, 0.0f);
     if (minHeight_ == clamped) {
-        return *this;
+        return;
     }
     minHeight_ = clamped;
     invalidateMeasure();
-    return *this;
 }
 
 Widget& Widget::maxHeight(float value) {
+    return setProperty(MaxHeightKey, std::max(value, 0.0f));
+}
+
+void Widget::writeMaxHeight(float value) {
     const float clamped = std::max(value, 0.0f);
     if (maxHeight_ == clamped) {
-        return *this;
+        return;
     }
     maxHeight_ = clamped;
     invalidateMeasure();
-    return *this;
 }
 
 Widget& Widget::key(std::string_view value) {
@@ -197,14 +247,17 @@ Widget& Widget::tag(std::any value) {
 }
 
 Widget& Widget::zIndex(int value) {
+    return setProperty(ZIndexKey, value);
+}
+
+void Widget::writeZIndex(int value) {
     if (zIndex_ == value) {
-        return *this;
+        return;
     }
     zIndex_ = value;
     // Reordering changes where a widget sits, not what it draws: its cached
     // display list stays valid, so this only moves the compositor channel.
     invalidateVisual();
-    return *this;
 }
 
 Widget* Widget::parent() const noexcept {
@@ -370,10 +423,6 @@ Subscription Widget::addPropertyObserver(const PropertyKeyBase& key,
     return detail::subscribeTo(observers_, id);
 }
 
-void Widget::appendElementProperties(Element& element) const {
-    (void)element;
-}
-
 namespace detail {
 
 std::uint64_t PropertyObserverList::add(const PropertyKeyBase& key,
@@ -398,9 +447,8 @@ void PropertyObserverList::notify(const PropertyKeyBase& key, const Widget& widg
 }
 
 void PropertyObserverList::removeSubscription(std::uint64_t id) noexcept {
-    const auto found = std::find_if(entries_.begin(),
-                                    entries_.end(),
-                                    [id](const Entry& entry) { return entry.id == id; });
+    const auto found = std::find_if(
+        entries_.begin(), entries_.end(), [id](const Entry& entry) { return entry.id == id; });
     if (found != entries_.end()) {
         entries_.erase(found);
     }
@@ -477,15 +525,13 @@ Widget::operator Element() const {
     // apply its payload every time. An attached widget reports the version its
     // setters bump, so an unchanged rebuild is skipped.
     const std::uint64_t version = isAttached() ? propertyVersion_ : 0u;
-    Element element =
-        detail::ElementAccess::make(typeId(), key_, version, std::move(elements),
-                                   snapshotPayload());
+    std::vector<PropertyEntry> properties;
+    collectProperties(properties);
+    Element element = detail::ElementAccess::make(
+        typeId(), key_, version, std::move(elements), snapshotPayload(), std::move(properties));
     for (const auto& entry : attached_) {
         element = element.withAttached(entry.first, entry.second);
     }
-    // Controls append their property table last, so a key and an attached layout
-    // property never fight over the same slot.
-    appendElementProperties(element);
     return element;
 }
 
@@ -493,20 +539,6 @@ Widget& Widget::children(std::initializer_list<Element> value) {
     declaredChildren_.assign(value.begin(), value.end());
     invalidateMeasure();
     return *this;
-}
-
-std::shared_ptr<const detail::ElementPayload> Widget::snapshotPayload() const {
-    auto payload = std::make_shared<detail::VisualPayload>();
-    payload->capture(*this);
-    return payload;
-}
-
-void Widget::applyElement(const detail::ElementPayload& payload) {
-    // Controls derive their own payload from VisualPayload, so the base part is
-    // picked up here and the control only adds its own fields.
-    if (const auto* visual = dynamic_cast<const detail::VisualPayload*>(&payload)) {
-        visual->applyTo(*this);
-    }
 }
 
 namespace detail {
@@ -635,6 +667,73 @@ void Widget::ensureOwnDisplayList() {
         return;
     }
     recordOwnDisplayList();
+}
+
+} // namespace jewel
+
+namespace jewel {
+
+// Shape has no equality, so its keys report a change only when geometry is cleared or
+// set; the adapters call the raw writers directly (the public setter would recurse
+// through setProperty into the adapter).
+bool Widget::applyClip(Widget& widget, const Shape& value) {
+    const bool changed = widget.clip_.isEmpty() != value.isEmpty();
+    widget.writeClip(value);
+    return changed;
+}
+
+Shape Widget::readClip(const Widget& widget) {
+    return widget.clip();
+}
+
+bool Widget::applyHitTestShape(Widget& widget, const Shape& value) {
+    const bool changed = widget.hitTestShape_.isEmpty() != value.isEmpty();
+    widget.writeHitTestShape(value);
+    return changed;
+}
+
+Shape Widget::readHitTestShape(const Widget& widget) {
+    return widget.hitTestShape();
+}
+
+const PropertyKey<Shape> Widget::ClipKey{"Widget.Clip",
+                                         &Widget::applyClip,
+                                         &Widget::readClip,
+                                         &detail::bindPropertyThrough<Shape>,
+                                         Invalidation::Visual};
+const PropertyKey<Shape> Widget::HitTestShapeKey{"Widget.HitTestShape",
+                                                 &Widget::applyHitTestShape,
+                                                 &Widget::readHitTestShape,
+                                                 &detail::bindPropertyThrough<Shape>,
+                                                 Invalidation::None};
+
+void Widget::collectProperties(std::vector<PropertyEntry>& properties) const {
+    addProperty(properties, VisibleKey, visible_);
+    addProperty(properties, OpacityKey, opacity_);
+    addProperty(properties, TransformKey, transform_);
+    addProperty(properties, TransformOriginKey, transformOrigin_);
+    addProperty(properties, ClipToBoundsKey, clipToBounds_);
+    addProperty(properties, ClipKey, clip_);
+    addProperty(properties, HitTestShapeKey, hitTestShape_);
+    addProperty(properties, HitTestVisibleKey, hitTestVisible_);
+    addProperty(properties, MarginKey, margin_);
+    addProperty(properties, PaddingKey, padding_);
+    addProperty(properties, HorizontalAlignmentKey, horizontalAlignment_);
+    addProperty(properties, VerticalAlignmentKey, verticalAlignment_);
+    addProperty(properties, MinWidthKey, minWidth_);
+    addProperty(properties, MaxWidthKey, maxWidth_);
+    addProperty(properties, MinHeightKey, minHeight_);
+    addProperty(properties, MaxHeightKey, maxHeight_);
+    addProperty(properties, ZIndexKey, zIndex_);
+}
+
+std::shared_ptr<const detail::ElementPayload> Widget::snapshotPayload() const {
+    // Data properties are keys now; only behaviour rides in a payload (design 05 §3.4).
+    return nullptr;
+}
+
+void Widget::applyElement(const detail::ElementPayload& payload) {
+    (void)payload;
 }
 
 } // namespace jewel

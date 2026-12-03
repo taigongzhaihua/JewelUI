@@ -213,10 +213,8 @@ protected:
     CornerRadii resolveCornerRadii(const CornerRadii& tokenCorners) const;
     Font resolveFont(const Font& tokenFont) const;
 
-    /// Addition of the control properties to the declarative snapshot, so a
-    /// control payload starts from `enabled`/`focusable`/`tabIndex` already applied.
-    std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
-    void applyElement(const detail::ElementPayload& payload) override;
+    /// Appends the control properties on top of the widget ones (design 05 §3.4).
+    void collectProperties(std::vector<PropertyEntry>& properties) const override;
 
 private:
     friend class detail::InputAccess;
@@ -228,6 +226,33 @@ private:
 
     BehaviorHandle adoptBehavior(std::shared_ptr<Behavior> behavior);
 
+    // Raw writers behind the control keys below.
+    void writeEnabled(bool value);
+    void writeFocusable(bool value);
+    void writeTabIndex(int value);
+    void writeStyleOverrides(StyleOverrides value);
+
+    StyleOverrides styleOverridesValue() const { return overrides_; }
+
+public:
+    // Property identities (design 05 §3.4).
+    static inline const PropertyKey<bool> EnabledKey =
+        detail::makeProperty<bool, Control, &Control::writeEnabled, &Control::isEnabled>(
+            "Control.Enabled", Invalidation::Paint);
+    static inline const PropertyKey<bool> FocusableKey =
+        detail::makeProperty<bool, Control, &Control::writeFocusable, &Control::isFocusable>(
+            "Control.Focusable", Invalidation::None);
+    static inline const PropertyKey<int> TabIndexKey =
+        detail::makeProperty<int, Control, &Control::writeTabIndex, &Control::tabIndex>(
+            "Control.TabIndex", Invalidation::None);
+    static inline const PropertyKey<StyleOverrides> StyleOverridesKey =
+        detail::makeProperty<StyleOverrides,
+                             Control,
+                             &Control::writeStyleOverrides,
+                             &Control::styleOverridesValue>("Control.StyleOverrides",
+                                                            Invalidation::Measure);
+
+private:
     std::string templateKey_;
     Element toolTip_;
     ControlTemplate templateOverride_;

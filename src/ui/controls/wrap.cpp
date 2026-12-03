@@ -64,7 +64,6 @@ Wrap::Wrap(Dispatcher& dispatcher) : Panel(dispatcher) {}
 
 std::shared_ptr<const detail::ElementPayload> Wrap::snapshotPayload() const {
     auto payload = std::make_shared<detail::WrapPanelPayload>();
-    payload->capture(*this);
     payload->spacing = spacing_;
     payload->lineSpacing = lineSpacing_;
     return payload;

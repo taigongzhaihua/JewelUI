@@ -8,6 +8,7 @@
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/button.hpp>
+#include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
 #include <jewel/ui/controls/stack.hpp>
@@ -219,4 +220,74 @@ TEST_CASE("Control data properties are keys, so elements carry them", "[property
     CHECK(column->children()[0]->getProperty(jewel::Button::TextKey) == "Save");
     CHECK(column->children()[1]->getProperty(jewel::TextBox::TextKey) == "typed");
     CHECK(column->children()[2]->getProperty(jewel::ToggleSwitch::CheckedKey));
+}
+
+TEST_CASE("Every widget visual property is a key an element can carry", "[property]") {
+    // The visual half of a widget used to live in `VisualPayload`; it is a key table
+    // now, so a declaration can address any of it by identity.
+    const Element element = Element(Border())
+                                .withProperty(Widget::MarginKey, jewel::Thickness{1, 2, 3, 4})
+                                .withProperty(Widget::OpacityKey, 0.5f)
+                                .withProperty(Widget::ZIndexKey, 7);
+
+    Dispatcher dispatcher;
+    Ref<Widget> mounted = mount(element, dispatcher);
+    CHECK(mounted->margin() == jewel::Thickness{1, 2, 3, 4});
+    CHECK(mounted->opacity() == Catch::Approx(0.5f));
+    CHECK(mounted->zIndex() == 7);
+    CHECK(mounted->getProperty(Widget::OpacityKey) == Catch::Approx(0.5f));
+}
+
+TEST_CASE("Control state properties are keys, so an element can disable a control", "[property]") {
+    // The widget, control and control specific tables have to chain: a declaration
+    // that mixes them must reach all three.
+    const Element element = Element(jewel::Button("Save"))
+                                .withProperty(Widget::MarginKey, jewel::Thickness{5, 0, 0, 0})
+                                .withProperty(jewel::Control::EnabledKey, false)
+                                .withProperty(jewel::Control::TabIndexKey, 3);
+
+    Dispatcher dispatcher;
+    Ref<Widget> mounted = mount(element, dispatcher);
+    auto* button = dynamic_cast<jewel::Button*>(mounted.get());
+    REQUIRE(button != nullptr);
+    CHECK_FALSE(button->isEnabled());
+    CHECK(button->tabIndex() == 3);
+    CHECK(button->margin() == jewel::Thickness{5, 0, 0, 0});
+}
+
+TEST_CASE("A text block carries its typography through the keys", "[property]") {
+    const Element element =
+        Element(jewel::TextBlock("label"))
+            .withProperty(jewel::TextBlock::TextKey, std::string("other"))
+            .withProperty(jewel::TextBlock::AlignmentKey, jewel::TextAlignment::Center)
+            .withProperty(jewel::TextBlock::MaxLinesKey, 2u);
+
+    Dispatcher dispatcher;
+    Ref<Widget> mounted = mount(element, dispatcher);
+    auto* block = dynamic_cast<jewel::TextBlock*>(mounted.get());
+    REQUIRE(block != nullptr);
+    CHECK(block->text() == "other");
+    CHECK(block->alignment() == jewel::TextAlignment::Center);
+    CHECK(block->maxLines() == 2u);
+}
+
+TEST_CASE("A clamped widget property does not report a change it discards", "[property]") {
+    // The setter clamps before the key compares: otherwise an out-of-range write would
+    // announce a change that the writer then throws away.
+    Dispatcher dispatcher;
+    auto border = Ref<Border>(new Border(dispatcher));
+    Ref<Widget> widget(border.get());
+    widget->addRef();
+
+    int notifications = 0;
+    const jewel::Subscription subscription =
+        widget->observeProperty(Widget::OpacityKey, [&](float) { ++notifications; });
+
+    border->opacity(2.0f);
+    CHECK(notifications == 0);
+    CHECK(widget->getProperty(Widget::OpacityKey) == Catch::Approx(1.0f));
+
+    border->opacity(0.25f);
+    CHECK(notifications == 1);
+    CHECK(widget->getProperty(Widget::OpacityKey) == Catch::Approx(0.25f));
 }

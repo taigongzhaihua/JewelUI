@@ -172,12 +172,14 @@ void Border::paint(PaintContext& context) {
     }
 }
 
-void Border::appendElementProperties(Element& element) const {
-    element = element.withProperty(BackgroundKey, background());
-    element = element.withProperty(BorderKey, border());
-    element = element.withProperty(CornerRadiusKey, cornerRadius());
+void Border::collectProperties(std::vector<PropertyEntry>& properties) const {
+    ContentControl::collectProperties(properties);
+    addProperty(properties, BackgroundKey, background());
+    addProperty(properties, BorderKey, border());
+    addProperty(properties, CornerRadiusKey, cornerRadius());
+    // An empty shape is the default; emitting it would only repaint on every patch.
     if (!shape_.isEmpty()) {
-        element = element.withProperty(ShapeKey, shape_);
+        addProperty(properties, ShapeKey, shape_);
     }
 }
 

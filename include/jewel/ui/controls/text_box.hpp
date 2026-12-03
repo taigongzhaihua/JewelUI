@@ -12,8 +12,8 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/graphics/shape.hpp>
 #include <jewel/text/text_layout.hpp>
 #include <jewel/ui/control.hpp>
-#include <jewel/ui/property_key.hpp>
 #include <jewel/ui/input.hpp>
+#include <jewel/ui/property_key.hpp>
 
 #include <cstddef>
 #include <memory>
@@ -87,7 +87,7 @@ protected:
     void onKeyEvent(KeyEventArgs& args) override;
     void onTextInput(TextInputEventArgs& args) override;
     void onFocusChanged(FocusEventArgs& args) override;
-    void appendElementProperties(Element& element) const override;
+    void collectProperties(std::vector<PropertyEntry>& properties) const override;
 
 private:
     /// Layout of `text_` (or the placeholder) inside `width`.

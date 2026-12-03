@@ -170,21 +170,19 @@ void Button::onKeyEvent(KeyEventArgs& args) {
 
 std::shared_ptr<const detail::ElementPayload> Button::snapshotPayload() const {
     auto payload = std::make_shared<detail::ButtonPayload>();
-    payload->capture(*this);
-    payload->captureControl(*this);
     payload->onClick = click_;
     return payload;
 }
 
 void Button::applyElement(const detail::ElementPayload& payload) {
-    Control::applyElement(payload);
     if (const auto* button = dynamic_cast<const detail::ButtonPayload*>(&payload)) {
         onClick(button->onClick);
     }
 }
 
-void Button::appendElementProperties(Element& element) const {
-    element = element.withProperty(TextKey, text_);
+void Button::collectProperties(std::vector<PropertyEntry>& properties) const {
+    ContentControl::collectProperties(properties);
+    addProperty(properties, TextKey, text_);
 }
 
 } // namespace jewel

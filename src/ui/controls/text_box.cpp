@@ -326,9 +326,10 @@ void TextBox::onFocusChanged(FocusEventArgs& args) {
     Control::onFocusChanged(args);
 }
 
-void TextBox::appendElementProperties(Element& element) const {
-    element = element.withProperty(TextKey, text_);
-    element = element.withProperty(PlaceholderKey, placeholder_);
+void TextBox::collectProperties(std::vector<PropertyEntry>& properties) const {
+    Control::collectProperties(properties);
+    addProperty(properties, TextKey, text_);
+    addProperty(properties, PlaceholderKey, placeholder_);
 }
 
 } // namespace jewel
