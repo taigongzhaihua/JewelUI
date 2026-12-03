@@ -30,7 +30,8 @@ std::size_t ioWorkerCount() noexcept {
     return std::max(2u, std::thread::hardware_concurrency() / 2);
 }
 
-/// Per-lane worker pool with per-worker deques and stealing from idle workers.
+// 每条通道一个工作线程池：每个线程持有自己的双端队列，空闲线程从其他
+// 线程窃取任务。
 class WorkerPool {
 public:
     explicit WorkerPool(std::size_t workerCount) {
@@ -102,7 +103,7 @@ private:
         return *best;
     }
 
-    /// Takes a job from the worker's own deque (LIFO keeps caches warm).
+    // 从本线程队列取出任务；后进先出让缓存保持热度。
     std::optional<Job> takeOwn(Worker& self) {
         const std::lock_guard<std::mutex> gate(gateMutex_);
         if (self.queue.empty()) {
@@ -113,7 +114,7 @@ private:
         return job;
     }
 
-    /// Steals the oldest job of another worker.
+    // 从其他线程窃取最旧的任务，降低长期饥饿。
     std::optional<Job> steal(Worker& self) {
         const std::lock_guard<std::mutex> gate(gateMutex_);
         for (const std::unique_ptr<Worker>& worker : workers_) {
@@ -172,7 +173,7 @@ private:
     std::vector<std::unique_ptr<Worker>> workers_;
     std::atomic<bool> stopping_{false};
 
-    // Guards every worker queue and gates the workers' idle wait.
+    // 保护全部工作队列，并控制工作线程的空闲等待。
     mutable std::mutex gateMutex_;
     std::condition_variable gateCv_;
 };

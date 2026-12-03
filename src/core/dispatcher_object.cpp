@@ -28,7 +28,7 @@ bool DispatcherObject::checkAccess() const noexcept {
 
 void DispatcherObject::verifyAccess() const {
 #if !defined(NDEBUG)
-    // A detached object owns no thread, so there is nothing to verify.
+    // 分离对象没有所属线程，因此无需校验。
     if (dispatcher_ != nullptr && !checkAccess()) {
         detail::assertionFailed("DispatcherObject::checkAccess()", __FILE__, __LINE__, __func__);
     }

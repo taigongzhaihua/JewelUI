@@ -1,6 +1,9 @@
 #pragma once
 
-// MSVC reports 199711L for __cplusplus unless /Zc:__cplusplus is passed.
+/// @file
+/// @brief 绑定到调度器线程的对象基类 `DispatcherObject`。
+
+// MSVC 在未传入 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
 static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 #else
@@ -12,32 +15,45 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 namespace jewel {
 
-/// Object bound to the thread that owns a Dispatcher.
+/// @brief 绑定到调度器线程的对象基类。
 ///
-/// Public members require access from the owning thread unless documented
-/// otherwise. The last reference must be released on that thread; a debug
-/// build asserts it. The dispatcher must outlive its objects.
+/// 除非另有说明，公开成员只能从所属线程访问。最后一个引用必须在所属线程
+/// 释放，调试构建会对此断言；调度器必须比它创建的对象存活更久。
 ///
-/// A detached object (`isAttached()` is false) has no owning thread: declarative
-/// builders use that mode to record properties without a dispatcher, and a
-/// reconciled widget is created attached. Thread checks are no-ops while detached.
+/// 分离对象（`isAttached()` 为 `false`）没有所属线程：声明式构建器用该模式
+/// 在没有调度器时记录属性，协调后的控件则始终以附加状态创建。分离状态下
+/// 线程检查全部为空操作。
+///
+/// @par 生命周期
+/// 由 `Ref<T>` 持有；销毁前必须保证 `Dispatcher` 仍然存活。
 class JEWEL_API DispatcherObject : public Object {
 public:
+    /// @brief 销毁对象；必须在所属线程释放最后一个引用。
     ~DispatcherObject() override;
 
+    /// @brief 所属调度器。
+    /// @return 调度器引用；分离对象不得调用。
     Dispatcher& dispatcher() const noexcept;
-    /// False for a builder that has not been mounted yet.
+
+    /// @brief 判断对象是否已附加到调度器。
+    /// @return 未挂载的构建器返回 `false`。
     bool isAttached() const noexcept { return dispatcher_ != nullptr; }
 
+    /// @brief 判断当前线程是否为所属线程。
+    /// @return 在所属线程或分离状态下返回 `true`。
     bool checkAccess() const noexcept;
 
-    /// Aborts in debug builds when the caller is not on the owning thread;
-    /// compiles to nothing in release builds and does nothing while detached.
+    /// @brief 校验当前线程是否为所属线程。
+    ///
+    /// 调试构建在跨线程调用时终止；发布构建为空操作；分离状态下不做检查。
     void verifyAccess() const;
 
 protected:
+    /// @brief 构造附加到指定调度器的对象。
+    /// @param[in] dispatcher 所属调度器，必须比对象存活更久。
     explicit DispatcherObject(Dispatcher& dispatcher);
-    /// Detached construction, for declarative builders.
+
+    /// @brief 构造分离对象，供声明式构建器使用。
     DispatcherObject() noexcept = default;
 
 private:

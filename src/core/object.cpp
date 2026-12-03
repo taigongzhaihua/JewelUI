@@ -15,8 +15,8 @@ bool tryAddStrongRef(const std::weak_ptr<RefCountBlock>& weak) noexcept {
         return false;
     }
 
-    // The weak handle keeps the block alive, so this loop races with the last
-    // release without touching freed memory.
+    // 弱句柄持有计数块的强引用，因此这里与最后一次 release 竞争时
+    // 计数块仍然存活，不会访问已释放内存。
     std::uint32_t count = block->strong.load(std::memory_order_acquire);
     while (count != 0) {
         if (block->strong.compare_exchange_weak(count, count + 1, std::memory_order_acq_rel,
@@ -41,6 +41,8 @@ Object::Object() noexcept : refBlock_(std::make_shared<detail::RefCountBlock>())
 Object::~Object() = default;
 
 void Object::addRef() const noexcept {
+    // 增加引用不发布新数据，relaxed 足够；release 的 acq_rel 负责
+    // 与最后一次递减建立同步，保证销毁线程看到全部写入。
     refBlock_->strong.fetch_add(1, std::memory_order_relaxed);
 }
 

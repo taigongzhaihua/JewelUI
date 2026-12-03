@@ -1,6 +1,9 @@
 #pragma once
 
-// MSVC reports 199711L for __cplusplus unless /Zc:__cplusplus is passed.
+/// @file
+/// @brief 日志级别、日志输出与断言宏。
+
+// MSVC 在未传入 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
 static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 #else
@@ -14,36 +17,71 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 namespace jewel {
 
-enum class LogLevel { Trace, Debug, Info, Warning, Error, Critical };
+/// @brief 日志级别，按严重程度递增。
+enum class LogLevel {
+    Trace,    ///< 最细粒度的跟踪信息。
+    Debug,    ///< 调试信息。
+    Info,     ///< 常规运行信息。
+    Warning,  ///< 可恢复的异常情况。
+    Error,    ///< 操作失败。
+    Critical  ///< 致命错误，通常伴随终止。
+};
 
+/// @brief 日志级别的可读名称。
+/// @param[in] level 目标级别。
+/// @return 级别名称，例如 `"Warning"`；未知值返回 `"Unknown"`。
 JEWEL_API std::string_view toString(LogLevel level) noexcept;
 
-/// Messages below this level are dropped. Defaults to LogLevel::Info.
+/// @brief 设置全局日志阈值。
+///
+/// 低于该级别的消息会被丢弃；默认级别为 `LogLevel::Info`。
+/// @param[in] level 新的日志阈值。
+/// @par 线程安全
+/// 可在任意线程调用。
 JEWEL_API void setLogLevel(LogLevel level) noexcept;
+
+/// @brief 读取全局日志阈值。
+/// @return 当前日志阈值。
+/// @par 线程安全
+/// 可在任意线程调用。
 JEWEL_API LogLevel logLevel() noexcept;
 
-/// Writes to the debugger output (Windows) and stderr. Safe to call from any
-/// thread.
+/// @brief 写出一条日志。
+///
+/// 输出到调试器（Windows）与 `stderr`。
+/// @param[in] level 消息级别。
+/// @param[in] message 消息正文。
+/// @par 线程安全
+/// 可在任意线程调用。
 JEWEL_API void log(LogLevel level, std::string_view message);
 
+/// @brief 日志与断言钩子的内部支撑。
 namespace detail {
 
-/// Reports a failed assertion. The default implementation logs at Critical and
-/// aborts; tests may replace it through the internal assertion hook.
+/// @brief 报告一次断言失败。
+///
+/// 默认实现以 `Critical` 级别记录日志后终止进程；测试可通过内部断言
+/// 钩子替换。
+/// @param[in] expression 失败的断言表达式文本。
+/// @param[in] file 断言所在的源文件路径。
+/// @param[in] line 断言所在的源文件行号。
+/// @param[in] function 断言所在的函数名。
 JEWEL_API void assertionFailed(const char* expression, const char* file, int line,
                                const char* function) noexcept;
 
-/// Reports an exception that escaped a user callback. Callback exceptions never
-/// propagate to the caller of set(); the default implementation logs at Error
-/// and Application::onUnhandledException replaces it.
+/// @brief 报告从用户回调中逃逸的异常。
+///
+/// 回调异常不会传播给 `set()` 的调用方；默认实现以 `Error` 级别记录，
+/// `Application::onUnhandledException` 可替换该行为。
+/// @param[in] error 捕获到的异常。
 JEWEL_API void reportUnhandledException(std::exception_ptr error) noexcept;
 
 } // namespace detail
 
 } // namespace jewel
 
-// Contract checks that disappear in release builds; the condition is not
-// evaluated there.
+/// @brief 调试期契约检查；发布构建中不求值。
+/// @param[in] condition 必须成立的条件。
 #if !defined(NDEBUG)
 #define JEWEL_ASSERT(condition) \
     ((condition) ? static_cast<void>(0) \
@@ -52,7 +90,8 @@ JEWEL_API void reportUnhandledException(std::exception_ptr error) noexcept;
 #define JEWEL_ASSERT(condition) static_cast<void>(0)
 #endif
 
-// Like JEWEL_ASSERT, but the condition is always evaluated.
+/// @brief 与 `JEWEL_ASSERT` 类似，但条件始终求值。
+/// @param[in] condition 必须成立的条件。
 #if !defined(NDEBUG)
 #define JEWEL_VERIFY(condition) JEWEL_ASSERT(condition)
 #else

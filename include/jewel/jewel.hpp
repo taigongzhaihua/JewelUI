@@ -1,6 +1,16 @@
 #pragma once
 
-// MSVC reports 199711L for __cplusplus unless /Zc:__cplusplus is passed.
+/// @file
+/// @brief 汇总全部公开头文件的单入口。
+///
+/// 包含本文件等价于按模块依次包含 `jewel/core`、`jewel/graphics`、
+/// `jewel/text` 与 `jewel/ui` 的全部公开头文件，适合示例与快速原型；
+/// 对编译时间敏感的目标应改为按需包含具体头文件。
+///
+/// @note 本文件不定义任何实体，只负责聚合包含。
+
+// MSVC 未开启 `/Zc:__cplusplus` 时把 `__cplusplus` 报告为 199711L，
+// 因此优先用 `_MSVC_LANG` 判断语言标准。
 #if defined(_MSVC_LANG)
 static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 #else

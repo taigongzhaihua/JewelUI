@@ -123,7 +123,7 @@ void reportUnhandledException(std::exception_ptr error) noexcept {
     try {
         log(LogLevel::Error, std::string("unhandled exception: ") + message);
     } catch (...) {
-        // Reporting must never throw out of a noexcept callback boundary.
+        // 报告路径不得从 noexcept 回调边界抛出异常。
     }
 }
 

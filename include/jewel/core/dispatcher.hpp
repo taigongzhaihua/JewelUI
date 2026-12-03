@@ -1,6 +1,9 @@
 #pragma once
 
-// MSVC reports 199711L for __cplusplus unless /Zc:__cplusplus is passed.
+/// @file
+/// @brief 线程归属与任务队列 `Dispatcher`。
+
+// MSVC 在未传入 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
 static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 #else
@@ -22,50 +25,92 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 namespace jewel {
 
-/// Owns the thread affiliation of UI objects and its work queue.
+/// @brief 管理 UI 对象的线程归属与工作队列。
 ///
-/// A dispatcher belongs to the thread that constructs it and registers itself
-/// as that thread's current dispatcher. Work queued with post()/invokeAsync()
-/// runs only while that thread calls runPending(), which is what the message
-/// loop does every frame.
+/// 调度器属于构造它的线程，并把自身注册为该线程的当前调度器。
+/// `post()`/`invokeAsync()` 排入的工作只有在该线程调用 `runPending()` 时
+/// 才执行，消息循环每帧执行一次。
+///
+/// @par 线程安全
+/// `post()`、`invoke()`、`invokeAsync()` 可在任意线程调用；其余成员仅限
+/// 所属线程。
+/// @par 生命周期
+/// 调度器必须比它创建的全部对象存活更久。
 class JEWEL_API Dispatcher {
 public:
+    /// @brief 构造调度器并注册为当前线程的调度器。
     Dispatcher() noexcept;
+
+    /// @brief 销毁调度器。
     ~Dispatcher();
 
+    /// @brief 禁止复制：调度器与线程一一对应。
     Dispatcher(const Dispatcher&) = delete;
+
+    /// @brief 禁止复制赋值：调度器与线程一一对应。
     Dispatcher& operator=(const Dispatcher&) = delete;
+
+    /// @brief 禁止移动：调度器地址是其线程标识的一部分。
     Dispatcher(Dispatcher&&) = delete;
+
+    /// @brief 禁止移动赋值：调度器地址是其线程标识的一部分。
     Dispatcher& operator=(Dispatcher&&) = delete;
 
-    /// Current thread's dispatcher. Throws LogicError when there is none.
+    /// @brief 当前线程的调度器。
+    /// @return 当前线程注册的调度器。
+    /// @throws LogicError 当前线程没有调度器时。
     static Dispatcher& current();
 
-    /// Current thread's dispatcher, or nullptr when the thread has none.
+    /// @brief 尝试取得当前线程的调度器。
+    /// @return 当前线程的调度器；没有时返回 `nullptr`。
     static Dispatcher* tryCurrent() noexcept;
 
+    /// @brief 判断当前线程是否为所属线程。
+    /// @return 是所属线程时为 `true`。
     bool checkAccess() const noexcept;
+
+    /// @brief 校验当前线程是否为所属线程。
+    ///
+    /// 调试构建在跨线程调用时终止；发布构建为空操作。
     void verifyAccess() const;
 
+    /// @brief 所属线程的标识。
+    /// @return 构造调度器的线程 ID。
     std::thread::id threadId() const noexcept;
 
-    /// Queues work for the owning thread; callable from any thread.
+    /// @brief 把工作排入所属线程的队列。
+    /// @param[in] fn 要执行的工作；不得为空。
+    /// @par 线程安全
+    /// 可在任意线程调用。
     void post(std::function<void()> fn);
 
-    /// Runs work on the owning thread and waits for it to finish. Calls from
-    /// the owning thread run inline. A cross-thread wait that exceeds the
-    /// timeout is reported as a deadlock and then throws LogicError.
+    /// @brief 在所属线程执行工作并等待完成。
+    ///
+    /// 从所属线程调用时内联执行；跨线程等待超过默认超时按死锁处理。
+    /// @param[in] fn 要执行的工作；不得为空。
+    /// @throws LogicError 跨线程等待超时或当前线程没有消息循环时。
     void invoke(std::function<void()> fn);
+
+    /// @brief 在所属线程执行工作并等待完成。
+    /// @param[in] fn 要执行的工作；不得为空。
+    /// @param[in] timeout 跨线程等待的最长时间。
+    /// @throws LogicError 跨线程等待超时或当前线程没有消息循环时。
     void invoke(std::function<void()> fn, std::chrono::milliseconds timeout);
 
-    /// Queues work for the owning thread and returns a task that completes
-    /// with its result.
+    /// @brief 把工作排入所属线程并返回其结果任务。
+    /// @tparam F 可调用对象类型。
+    /// @param[in] fn 要执行的工作。
+    /// @return 在所属线程执行完成后就绪的任务；工作异常通过任务传播。
     template <class F>
     auto invokeAsync(F&& fn) -> Task<std::invoke_result_t<F>>;
 
-    /// Executes queued work on the owning thread; returns how many items ran.
+    /// @brief 在所属线程执行已排队的工作。
+    /// @param[in] maxCount 本次最多执行的工作数。
+    /// @return 实际执行的工作数。
     std::size_t runPending(std::size_t maxCount = (std::numeric_limits<std::size_t>::max)());
 
+    /// @brief 队列中尚未执行的工作数。
+    /// @return 待执行工作数。
     std::size_t pendingCount() const noexcept;
 
 private:
