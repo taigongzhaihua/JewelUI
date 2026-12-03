@@ -1,5 +1,10 @@
 #pragma once
 
+/// @file
+/// @brief 平台字体数据库查询：按角色或名称查找已安装字体
+///
+/// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
+
 #include <jewel/core/result.hpp>
 
 #include <cstddef>
@@ -8,64 +13,73 @@
 #include <string_view>
 #include <vector>
 
+/// @brief 平台抽象层：字体数据库查询与字体文件读取
 namespace jewel::platform {
 
-/// Roles the text layer asks for when it needs a platform default. The platform
-/// decides which families fill a role, so JewelUI never hard-codes family names;
-/// a Linux backend can answer the same questions from fontconfig.
+/// @brief 文本层需要的平台默认字体角色
+///
+/// 由平台决定每个角色填哪些字体族，JewelUI 不硬编码族名；Linux 后端可以用
+/// fontconfig 回答同样的问题。
 enum class FontRole {
-    Ui,
-    SansSerif,
-    Serif,
-    Monospace,
-    Cursive,
-    Fantasy,
-    Emoji,
-    Math,
-    /// CJK text: Simplified/Traditional Han, Kana and Hangul.
-    Cjk,
-    /// Arabic script.
-    Arabic,
-    /// Monochrome symbols and icon fonts.
-    Symbol,
+    Ui,        ///< 界面正文使用的默认字体。
+    SansSerif, ///< 无衬线字体。
+    Serif,     ///< 衬线字体。
+    Monospace, ///< 等宽字体。
+    Cursive,   ///< 手写体。
+    Fantasy,   ///< 装饰字体。
+    Emoji,     ///< 彩色表情符号字体。
+    Math,      ///< 数学公式字体。
+    Cjk,       ///< CJK 文本：简体与繁体汉字、假名与谚文。
+    Arabic,    ///< 阿拉伯文。
+    Symbol,    ///< 单色符号与图标字体。
 };
 
-/// One face of a family: the file to open and the index inside a collection.
+/// @brief 字体族中的一款字面：要打开的文件与集合内的索引
 struct FontFaceFile {
-    std::string path;
-    std::uint32_t faceIndex = 0;
+    std::string path;            ///< 文件路径，UTF-8 编码。
+    std::uint32_t faceIndex = 0; ///< 集合（如 TTC）内的字面索引，单字面文件为 0。
 };
 
+/// @brief 系统字体的一个字面及其样式度量
 struct SystemFaceInfo {
-    FontFaceFile file;
-    /// OpenType usWeightClass, 100..900.
-    std::uint16_t weight = 400;
-    /// OpenType usWidthClass, 1 (ultra condensed) .. 9 (ultra expanded).
-    std::uint16_t width = 5;
-    bool italic = false;
-    bool oblique = false;
+    FontFaceFile file;          ///< 字面所在文件与集合索引。
+    std::uint16_t weight = 400; ///< OpenType `usWeightClass`，取值 100..900。
+    std::uint16_t width = 5;    ///< OpenType `usWidthClass`，1 最窄、9 最宽。
+    bool italic = false;        ///< 是否为斜体。
+    bool oblique = false;       ///< 是否为倾斜体。
 };
 
+/// @brief 系统字体族及其全部字面
 struct SystemFamilyInfo {
-    /// Canonical (localized display) family name.
-    std::string name;
-    std::vector<SystemFaceInfo> faces;
+    std::string name;                  ///< 规范名称，即本地化显示名。
+    std::vector<SystemFaceInfo> faces; ///< 该族包含的字面，顺序由字体数据库给出。
 };
 
-/// Case-insensitive lookup that also matches localized aliases. Returns
-/// ErrorCode::NotFound when the family is not installed.
+/// @brief 按名称查找已安装的字体族
+///
+/// 匹配忽略大小写，并同时匹配本地化别名。
+/// @param[in] familyName 字体族名，UTF-8 编码。
+/// @return 找到时返回该族信息；未安装时返回 `ErrorCode::NotFound`。
 Result<SystemFamilyInfo> findSystemFontFamily(std::string_view familyName);
 
-/// Installed family names, for diagnostics and font pickers.
+/// @brief 列出已安装的字体族名称
+///
+/// 供诊断与字体选择器使用，顺序未定义。
+/// @return 规范族名列表；平台无法枚举时为空。
 std::vector<std::string> systemFontFamilyNames();
 
-/// Ordered candidates for a role, best first; empty when the platform has none.
-/// Names that are not installed are already filtered out.
+/// @brief 按角色给出候选字体族，最合适的排在最前
+///
+/// 未安装的名称已被过滤，调用方可以按顺序逐个尝试。
+/// @param[in] role 需要填充的字体角色。
+/// @return 候选族名；平台没有对应字体时为空。
 std::vector<std::string> systemFontCandidates(FontRole role);
 
-/// Reads a font file into memory. Lives in the platform layer because UTF-8 paths
-/// need a platform specific conversion on Windows; the text layer only ever sees
-/// UTF-8.
+/// @brief 把字体文件读入内存
+///
+/// 留在平台层是因为 Windows 上的 UTF-8 路径需要平台特定转换，文本层只接触 UTF-8。
+/// @param[in] utf8Path 字体文件路径，UTF-8 编码。
+/// @return 文件内容；读取失败时返回平台错误。
 Result<std::vector<std::byte>> readFontFile(std::string_view utf8Path);
 
 } // namespace jewel::platform

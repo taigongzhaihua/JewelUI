@@ -1,74 +1,96 @@
 #pragma once
 
+/// @file
+/// @brief 场景压平内部接口：剔除、实例化与批次划分
+///
+/// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
+
 #include <cstdint>
 #include <render/api/instance.hpp>
 #include <render/api/scene.hpp>
 #include <vector>
 
+/// @brief 渲染层：把场景快照压平为 GPU 实例与绘制批次
 namespace jewel::render {
 
-/// What a batch draws. Glyph and shape batches use different pipelines and
-/// instance streams, so the kind leads the batch key.
-enum class DrawKind : std::uint8_t { Shape, Glyph };
+/// @brief 一个批次绘制的内容种类
+///
+/// 字形与形状使用不同的管线与实例流，因此种类排在批次键的首位。
+enum class DrawKind : std::uint8_t {
+    Shape, ///< 解析形状。
+    Glyph  ///< 字形四边形。
+};
 
-/// Everything that forces a new draw call inside one target.
+/// @brief 在同一目标内强制切换绘制调用的全部条件
 struct BatchKey {
-    DrawKind kind = DrawKind::Shape;
-    /// Shape batches only.
-    SdfKind sdfKind = SdfKind::Box;
-    MaterialKind materialKind = MaterialKind::Solid;
-    ShapePaint paint = ShapePaint::Fill;
-    /// Glyph batches only: the atlas format the pipeline samples.
-    GlyphFormat glyphFormat = GlyphFormat::Alpha8;
-    /// Scissor rectangle in device pixels; only meaningful when `clipped`.
+    DrawKind kind = DrawKind::Shape;                ///< 批次种类。
+    SdfKind sdfKind = SdfKind::Box;                 ///< 仅形状批次：距离函数种类。
+    MaterialKind materialKind = MaterialKind::Solid; ///< 仅形状批次：材质。
+    ShapePaint paint = ShapePaint::Fill;            ///< 仅形状批次：绘制部位。
+    GlyphFormat glyphFormat = GlyphFormat::Alpha8;  ///< 仅字形批次：管线采样的图集格式。
+    /// @brief 是否启用剪裁
+    ///
+    /// 为 `false` 时下面四个边界字段无意义。
     bool clipped = false;
-    std::int32_t left = 0;
-    std::int32_t top = 0;
-    std::int32_t right = 0;
-    std::int32_t bottom = 0;
+    std::int32_t left = 0;   ///< 剪裁矩形左边，单位像素。
+    std::int32_t top = 0;    ///< 剪裁矩形上边，单位像素。
+    std::int32_t right = 0;  ///< 剪裁矩形右边，单位像素。
+    std::int32_t bottom = 0; ///< 剪裁矩形下边，单位像素。
 
     friend bool operator==(const BatchKey&, const BatchKey&) = default;
 };
 
+/// @brief 一个绘制批次覆盖的实例区间
 struct DrawBatch {
-    BatchKey key;
-    /// Index into BuiltScene::instances or BuiltScene::glyphInstances, depending
-    /// on the batch kind.
+    BatchKey key; ///< 批次的绘制状态。
+    /// @brief 首个实例的下标
+    ///
+    /// 形状批次指向 `BuiltScene::instances`，字形批次指向
+    /// `BuiltScene::glyphInstances`。
     std::uint32_t firstInstance = 0;
-    std::uint32_t instanceCount = 0;
+    std::uint32_t instanceCount = 0; ///< 实例数量。
 };
 
+/// @brief 一帧的压平统计，用于诊断与性能分析
 struct SceneStats {
-    /// Items the snapshot carried.
-    std::uint32_t submitted = 0;
-    /// Items that reached the instance buffer.
-    std::uint32_t drawn = 0;
-    /// Items dropped because they cannot be drawn or cannot be seen.
-    std::uint32_t dropped = 0;
-    /// Drawn items that carry a scissor rectangle.
-    std::uint32_t clipped = 0;
-    /// Glyph quads that reached the glyph instance buffer.
-    std::uint32_t glyphs = 0;
-    /// Glyph quads dropped because they are empty or clipped away.
-    std::uint32_t glyphsDropped = 0;
+    std::uint32_t submitted = 0;     ///< 快照携带的条目数。
+    std::uint32_t drawn = 0;         ///< 进入实例缓冲的条目数。
+    std::uint32_t dropped = 0;       ///< 因不可绘制或被剔除而丢弃的条目数。
+    std::uint32_t clipped = 0;       ///< 带剪裁矩形的已绘制条目数。
+    std::uint32_t glyphs = 0;        ///< 进入字形实例缓冲的字形数。
+    std::uint32_t glyphsDropped = 0; ///< 因空或被剪掉而丢弃的字形数。
 };
 
-/// Flattened, GPU-ready form of a SceneSnapshot: instances in submission order
-/// plus the draw calls that cover them. Painting order is preserved, so adjacent
-/// items with equal keys merge and nothing is reordered.
+/// @brief `SceneSnapshot` 压平后的 GPU 就绪形式
+///
+/// 实例按提交顺序排列，绘制顺序保持不变：相邻且键相同的条目合并为一个批次，任何
+/// 条目都不会被重排。
 struct BuiltScene {
-    std::vector<InstanceData> instances;
-    std::vector<GlyphInstance> glyphInstances;
-    std::vector<DrawBatch> batches;
-    SceneStats stats;
+    std::vector<InstanceData> instances;       ///< 形状实例。
+    std::vector<GlyphInstance> glyphInstances; ///< 字形实例。
+    std::vector<DrawBatch> batches;            ///< 覆盖上述实例的绘制调用。
+    SceneStats stats;                          ///< 压平统计。
 };
 
-/// Rounds a DIP length to whole device pixels, rounding outwards so clips and
-/// bounds never shrink.
+/// @brief 把 DIP 长度向上取整到整设备像素
+///
+/// 剪裁与包围盒都向外取整，保证不会因为取整而收缩。
+/// @param[in] dip 待取整的长度，单位 DIP。
+/// @param[in] dpiScale 设备像素与 DIP 的比值。
+/// @return 不小于输入值的整数像素数。
 std::int32_t pixelCeil(float dip, float dpiScale) noexcept;
+
+/// @brief 把 DIP 长度向下取整到整设备像素
+/// @param[in] dip 待取整的长度，单位 DIP。
+/// @param[in] dpiScale 设备像素与 DIP 的比值。
+/// @return 不大于输入值的整数像素数。
 std::int32_t pixelFloor(float dip, float dpiScale) noexcept;
 
-/// Pure CPU work: culling, shape flattening, gradient resampling and batching.
+/// @brief 纯 CPU 的压平过程：剔除、形状压平、渐变重采样与分批
+///
+/// 每帧对全部条目做一次线性遍历，调用方应固定在渲染线程上调用。
+/// @param[in] scene 待压平的场景快照。
+/// @return 实例与批次；空场景返回空实例列表与空批次列表。
 BuiltScene buildScene(const SceneSnapshot& scene);
 
 } // namespace jewel::render

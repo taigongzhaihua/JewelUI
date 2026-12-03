@@ -1,7 +1,6 @@
-// DirectWrite-backed system font database. Everything DirectWrite specific lives
-// in this translation unit: the text layer only talks to
-// platform/api/font_database.hpp, so a fontconfig or CoreText backend can answer
-// the same three questions without touching FontManager.
+// // 基于 DirectWrite 的系统字体数据库。所有 DirectWrite 细节都留在此翻译单元：
+// // 文本层只与 platform/api/font_database.hpp 对话，因此 fontconfig 或 CoreText
+// // 后端无需修改 FontManager 就能回答同样三个问题。
 
 #include <jewel/core/log.hpp>
 
@@ -40,7 +39,7 @@ std::string nameAt(IDWriteLocalizedStrings& names, UINT32 index) {
     return toUtf8(std::wstring_view(buffer.data(), length));
 }
 
-/// Prefers the user's locale, then en-us, then whatever the font ships first.
+// // 优先用户区域设置，其次 en-us，最后使用字体自带的顺序。
 std::string preferredName(IDWriteLocalizedStrings& names) {
     const UINT32 count = names.GetCount();
     if (count == 0) {
@@ -59,9 +58,8 @@ std::string preferredName(IDWriteLocalizedStrings& names) {
     return nameAt(names, 0);
 }
 
-/// Resolves the on-disk path of a font file. The reference key of a local font is
-/// an opaque blob, so it is handed back to the loader that produced it instead of
-/// being interpreted directly.
+// // 解析字体文件的磁盘路径。本地字体的引用键是不透明二进制块，因此交回产生
+// // 它的加载器处理，而不是直接解释。
 std::string filePathOf(IDWriteFontFile& file) {
     ComPtr<IDWriteFontFileLoader> loader;
     if (FAILED(file.GetLoader(loader.address())) || !loader) {
@@ -70,8 +68,8 @@ std::string filePathOf(IDWriteFontFile& file) {
     ComPtr<IDWriteLocalFontFileLoader> localLoader;
     if (FAILED(loader->QueryInterface(__uuidof(IDWriteLocalFontFileLoader),
                                       reinterpret_cast<void**>(localLoader.address())))) {
-        // Fonts served by a custom loader (app packages, in-memory streams) have
-        // no path; they are not openable through the file based face cache.
+        // // 自定义加载器提供的字体（应用包、内存流）没有路径，无法通过基于文件的
+        // // 字面缓存打开。
         return {};
     }
 
@@ -120,8 +118,8 @@ bool readFace(IDWriteFont& font, SystemFaceInfo& face) {
     if (FAILED(fontFace->GetFiles(&fileCount, files.data()))) {
         return false;
     }
-    // A face normally maps to a single file; Type 1 pairs and bitmap fonts may
-    // report several, and only the first one is a font FreeType can open.
+    // // 一个字面通常对应一个文件；Type 1 配对与位图字体可能报告多个文件，只有
+    // // 第一个是 FreeType 能打开的字体。
     bool resolved = false;
     for (UINT32 i = 0; i < fileCount; ++i) {
         ComPtr<IDWriteFontFile> file;
@@ -200,8 +198,7 @@ Result<SystemFamilyInfo> lookup(std::string_view familyName) {
     return readFamily(*collection, index);
 }
 
-/// Ordered preference lists per role. Candidates that are not installed are
-/// dropped, so a role can legitimately end up empty.
+// // 每个角色的有序偏好列表。未安装的候选会被丢弃，因此角色可以合法地为空。
 std::vector<std::string> roleCandidates(FontRole role) {
     switch (role) {
     case FontRole::Ui:
@@ -221,8 +218,8 @@ std::vector<std::string> roleCandidates(FontRole role) {
     case FontRole::Math:
         return {"Cambria Math", "Segoe UI"};
     case FontRole::Cjk:
-        // UI CJK faces first: they are hinted for screen sizes, unlike the print
-        // oriented Ming/Song faces that follow.
+        // // UI 中文字面优先：它们针对屏幕尺寸做了 hinting，不同于后面面向印刷的
+        // // 明体/宋体。
         return {"Microsoft YaHei UI",
                 "Microsoft YaHei",
                 "Microsoft JhengHei UI",
@@ -246,8 +243,7 @@ std::vector<std::string> installedCandidates(const std::vector<std::string>& can
             installed.push_back(found.value().name);
         }
     }
-    // Preserve the platform preference order while dropping duplicates: several
-    // candidate names can resolve to the same canonical family.
+    // // 保持平台偏好顺序并去重：多个候选名可能解析到同一个规范字族。
     installed.erase(std::unique(installed.begin(), installed.end()), installed.end());
     return installed;
 }

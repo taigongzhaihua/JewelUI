@@ -1,7 +1,5 @@
-// Scene pipelines: one shared layout plus one cached pipeline per
-// (format, SdfKind, MaterialKind) variant. The variant is baked in through
-// specialization constants, so the fragment shader has no material or shape
-// branches at run time.
+// 场景管线：一个共享布局，加上每个 (format, SdfKind, MaterialKind) 变体一个
+// 缓存管线。变体通过特化常量烘焙，因此片元着色器运行时没有材质或形状分支。
 
 #include <array>
 #include <cstddef>
@@ -26,7 +24,7 @@ createModule(const VulkanApi& api, VkDevice device, const std::uint8_t* code, st
     return module;
 }
 
-/// Matches the constant_id numbering in shaders/ui.hlsl.
+// // 与 shaders/ui.hlsl 中的 constant_id 编号一致。
 struct SceneSpecialization {
     std::uint32_t sdfKind = 0;
     std::uint32_t materialKind = 0;
@@ -141,7 +139,7 @@ Result<VkPipeline> VulkanDevice::scenePipeline(VkFormat format,
     stages[1].module = pixelShader;
     stages[1].pName = "PSMain";
     stages[1].pSpecializationInfo = &specializationInfo;
-    // The vertex shader also reads PAINT_KIND, to grow the quad around a stroke.
+    // // 顶点着色器也读取 PAINT_KIND，用于围绕描边扩张四边形。
     stages[0].pSpecializationInfo = &specializationInfo;
 
     VkPipelineVertexInputStateCreateInfo vertexInput{};
@@ -149,7 +147,7 @@ Result<VkPipeline> VulkanDevice::scenePipeline(VkFormat format,
 
     VkPipelineInputAssemblyStateCreateInfo assembly{};
     assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    // Four vertices per instance, expanded into a quad by the vertex shader.
+    // // 每个实例四个顶点，由顶点着色器扩展为四边形。
     assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
 
     VkPipelineViewportStateCreateInfo viewport{};
@@ -160,7 +158,7 @@ Result<VkPipeline> VulkanDevice::scenePipeline(VkFormat format,
     VkPipelineRasterizationStateCreateInfo raster{};
     raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
     raster.polygonMode = VK_POLYGON_MODE_FILL;
-    // Mirrored transforms flip the winding, so culling is off.
+    // // 镜像变换会翻转缠绕方向，因此关闭背面剔除。
     raster.cullMode = VK_CULL_MODE_NONE;
     raster.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
     raster.lineWidth = 1.0f;
@@ -171,7 +169,7 @@ Result<VkPipeline> VulkanDevice::scenePipeline(VkFormat format,
 
     VkPipelineColorBlendAttachmentState blendAttachment{};
     blendAttachment.blendEnable = VK_TRUE;
-    // Straight alpha source-over; the shader folds coverage into alpha.
+    // // 直通 alpha source-over；着色器把覆盖率折进 alpha。
     blendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
     blendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
     blendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
@@ -279,8 +277,8 @@ Result<VkPipeline> VulkanDevice::glyphPipeline(VkFormat format, GlyphFormat glyp
         return Error{ErrorCode::Internal, "the glyph shaders could not be created"};
     }
 
-    // GLYPH_FORMAT is the only specialization constant; the vertex stage does not
-    // read it, but binding it to both stages is harmless and keeps one map.
+    // // GLYPH_FORMAT 是唯一的特化常量；顶点阶段不读取它，但绑定到两个阶段无害，
+    // // 且只需维护一张映射。
     const std::uint32_t specialization = static_cast<std::uint32_t>(glyphFormat);
     VkSpecializationMapEntry entry{};
     entry.constantID = 0;
@@ -327,8 +325,7 @@ Result<VkPipeline> VulkanDevice::glyphPipeline(VkFormat format, GlyphFormat glyp
     multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
     multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
 
-    // Same straight-alpha source-over blend as the shape pass, so text and shapes
-    // composite identically.
+    // // 与形状通道相同的直通 alpha source-over 混合，使文本与形状的合成一致。
     VkPipelineColorBlendAttachmentState blendAttachment{};
     blendAttachment.blendEnable = VK_TRUE;
     blendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;

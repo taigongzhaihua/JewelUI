@@ -15,21 +15,20 @@ namespace jewel::render {
 
 namespace {
 
-/// Device pixels of fringe the quad adds around the shape so anti-aliased edges
-/// are never clipped by the geometry.
+// // 四边形在形状周围额外增加的设备像素边缘，避免抗锯齿边缘被几何裁剪。
 constexpr float kAaPaddingPixels = 2.0f;
 
-/// Keeps unused polygon half planes out of the maximum in the fragment shader.
+// // 让未使用的多边形半平面不参与片元着色器中的最大值计算。
 constexpr float kUnusedEdgeOffset = 1e20f;
 
-/// Instance flag bits shared with shaders/ui.hlsl.
+// // 与 shaders/ui.hlsl 共享的实例标志位。
 constexpr std::uint32_t kFlagStrokeNonScaling = 1u << 0;
 constexpr std::uint32_t kFlagBorderNonScalingTop = 1u << 1;
 constexpr std::uint32_t kFlagBorderNonScalingRight = 1u << 2;
 constexpr std::uint32_t kFlagBorderNonScalingBottom = 1u << 3;
 constexpr std::uint32_t kFlagBorderNonScalingLeft = 1u << 4;
 
-/// Samples normalised stops at `t` with clamped spread.
+// // 在钳制 spread 后按 `t` 采样归一化色标。
 jewel::Color sampleStops(const std::vector<jewel::GradientStop>& stops, float t) {
     if (stops.empty()) {
         return jewel::Color{};
@@ -54,8 +53,7 @@ jewel::Color sampleStops(const std::vector<jewel::GradientStop>& stops, float t)
     return stops.back().color;
 }
 
-/// Fills the four stop slots, keeping short gradients exact and resampling long
-/// ones. Returns the number of active slots.
+// // 填充四个色标槽；短梯度保持精确，长梯度重采样。返回活动槽数。
 std::uint32_t fillStops(const std::vector<jewel::GradientStop>& stops, InstanceData& instance) {
     const auto write = [&instance](std::uint32_t slot, float offset, const jewel::Color& color) {
         instance.stopOffsets[slot] = offset;
@@ -100,10 +98,9 @@ void clearEdges(InstanceData& instance) {
     instance.metrics[0] = 0.0f;
 }
 
-/// Half planes, tangent origins and cumulative arc lengths of a convex polygon.
-///
-/// The points are rewound clockwise (y grows downwards) so the fragment shader can
-/// walk the outline in a single direction and dashes stay continuous.
+// // 凸多边形的半平面、切点原点与累计弧长。
+// //
+// // 顶点按顺时针重排（y 向下），使片元着色器沿单一方向遍历轮廓，虚线保持连续。
 void fillPolygon(const std::vector<jewel::Point>& points, InstanceData& instance) {
     clearEdges(instance);
     if (points.size() < 3) {
@@ -143,8 +140,7 @@ void fillPolygon(const std::vector<jewel::Point>& points, InstanceData& instance
         if (length <= 1e-6f) {
             continue;
         }
-        // Clockwise winding puts the outward normal at (dy, -dx); the centroid test
-        // only guards against a polygon whose area cancelled out.
+        // // 顺时针缠绕使外法线为 (dy, -dx)；质心测试只用于防止面积相互抵消的多边形。
         float nx = dy / length;
         float ny = -dx / length;
         if (nx * (centroid.x - from.x) + ny * (centroid.y - from.y) > 0.0f) {
@@ -156,14 +152,14 @@ void fillPolygon(const std::vector<jewel::Point>& points, InstanceData& instance
         instance.edges[index][0] = nx;
         instance.edges[index][1] = ny;
         instance.edges[index][2] = nx * from.x + ny * from.y;
-        // Origin of the arc-length parameter along this edge's tangent.
+        // // 沿该边切线的弧长参数原点。
         instance.edges[index][3] = tx * from.x + ty * from.y;
         start += length;
     }
     instance.metrics[0] = start;
 }
 
-/// Outline length of the primitive, in local DIP.
+// // 图元轮廓长度，单位局部 DIP。
 float outlineLength(jewel::detail::RenderableShapeKind kind,
                     const jewel::detail::ShapeDescription& description) {
     switch (kind) {
@@ -181,8 +177,7 @@ float outlineLength(jewel::detail::RenderableShapeKind kind,
     }
 }
 
-/// Dashes need a well defined arc length along the outline. A box qualifies while
-/// its corners share one radius and no smoothing bends them.
+// // 虚线需要轮廓上有明确定义的弧长。盒形要求四角同半径且无平滑弯曲。
 bool dashesSupported(jewel::detail::RenderableShapeKind kind,
                      const jewel::detail::ShapeDescription& description) {
     if (kind != jewel::detail::RenderableShapeKind::Box) {
@@ -198,8 +193,8 @@ bool dashesSupported(jewel::detail::RenderableShapeKind kind,
     return equalRadii && plainCorners;
 }
 
-/// Packs a dash pattern into the instance and returns the active run count. Zero
-/// means "draw solid": too many runs for the instance layout, or no dash at all.
+// // 把虚线模式打包进实例并返回活动段数。0 表示“实线”：段数超出实例布局或
+// // 没有虚线。
 std::uint32_t packDash(const jewel::DashStyle& dash, InstanceData& instance) {
     const std::vector<float> runs = dash.normalizedPattern();
     if (runs.empty() || runs.size() > kMaxDashRuns) {
@@ -269,8 +264,8 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
             continue;
         }
 
-        // Paint-specific validation comes first: a stroke or a border carries its
-        // own paint, so `item.brush` being empty means nothing for them.
+        // // 先做绘制相关校验：描边或边框自带绘制内容，因此 `item.brush` 为空对它们
+        // // 没有意义。
         const jewel::Brush* paint = &item.brush;
         float paintOpacity = item.opacity;
         switch (item.paint) {
@@ -295,8 +290,7 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
                 continue;
             }
             if (sdfKind != SdfKind::Box) {
-                // Borders are the box outline minus an inset box; ellipses and
-                // polygons would need an offset outline that does not exist yet.
+                // // 边框是盒形轮廓减去内缩盒；椭圆与多边形还需要尚不存在的偏移轮廓。
                 ++built.stats.dropped;
                 continue;
             }
@@ -316,8 +310,7 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
             continue;
         }
 
-        // A stroke reaches outside the outline, so the culling bounds grow by half
-        // its width stretched into scene space.
+        // // 描边会伸出轮廓，因此裁剪包围盒按线宽的一半在场景空间中扩张。
         float padding = kAaPaddingPixels / dpiScale;
         if (item.paint == ShapePaint::Stroke) {
             padding +=
@@ -347,8 +340,7 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
                 ++built.stats.dropped;
                 continue;
             }
-            // A clip covering the whole target costs nothing, so it must not break
-            // the batch.
+            // // 覆盖整个目标的裁剪没有成本，因此不能打断批次。
             if (left > 0 || top > 0 || right < targetRight || bottom < targetBottom) {
                 key.clipped = true;
                 key.left = left;
@@ -367,7 +359,7 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
 
         jewel::CornerRadii radii = description.radii;
         if (item.paint == ShapePaint::Border) {
-            // Border radii default to the shape's corners, corner by corner.
+            // // 边框半径默认取形状四角，逐角对应。
             const jewel::CornerRadii& requested = item.border.radii;
             radii.topLeft = requested.topLeft != 0.0f ? requested.topLeft : radii.topLeft;
             radii.topRight = requested.topRight != 0.0f ? requested.topRight : radii.topRight;
@@ -402,8 +394,7 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
             instance.metrics[0] = outlineLength(description.kind, description);
         }
 
-        // Paint: the border takes one flat colour per edge, everything else samples
-        // the brush through the material path.
+        // // 绘制：边框每条边取一个纯色，其余内容通过材质路径采样画刷。
         if (item.paint == ShapePaint::Border) {
             struct EdgeSource {
                 const jewel::EdgeStroke* stroke;
@@ -421,8 +412,8 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
                 const jewel::EdgeStroke& edge = *edges[index].stroke;
                 const float width = edge.effectiveWidth();
                 instance.borderWidths[index] = width;
-                // An edge may carry its own uniform opacity; folding it into the
-                // colour keeps one instance-wide opacity for the whole border.
+                // // 每条边可以有自己的统一不透明度；把它折进颜色，整个边框只需一个实例级
+                // // 不透明度。
                 jewel::Color color = edge.brush.flatColor().value_or(jewel::Color{});
                 color.a *= edge.brush.opacity();
                 writeColor(instance.borderColors[index], color);
@@ -447,9 +438,8 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
             }
             case jewel::BrushType::Linear: {
                 const jewel::LinearGradientBrush* linear = paint->asLinearGradient();
-                // The brush transform maps gradient space; without an inverse in the
-                // shader a transformed brush degrades to its first stop rather than
-                // painting the wrong colour.
+                // // 画刷变换映射梯度空间；若着色器没有逆变换，变换后的画刷退化为第一个
+                // // 色标，而不是绘制错误的颜色。
                 if (linear == nullptr || linear->transform != jewel::Transform2D::identity()) {
                     solid = paint->flatColor().value_or(jewel::Color{});
                     key.materialKind = MaterialKind::Solid;
@@ -485,8 +475,7 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
                 break;
             }
             default:
-                // Sweep, image and background brushes need resources the pipeline
-                // does not bind yet.
+                // // 扫描、图像与背景画刷需要管线尚未绑定的资源。
                 ++built.stats.dropped;
                 continue;
             }
@@ -507,8 +496,7 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
                     instance.stroke[3] = static_cast<float>(kFlagStrokeNonScaling);
                 }
                 if (dashesSupported(description.kind, description)) {
-                    // Dash lengths live in DIP along the outline, so a pattern that
-                    // should close on itself is fitted to the perimeter first.
+                    // // 虚线长度以 DIP 沿轮廓计，因此应先按周长拟合需要闭合的模式。
                     const jewel::DashStyle dash =
                         style.dash.adjustedForPerimeter(instance.metrics[0]);
                     instance.stroke[1] = static_cast<float>(packDash(dash, instance));
@@ -531,9 +519,8 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
         }
     }
 
-    // Glyphs paint after the shapes (see SceneSnapshot::glyphs). They batch on
-    // format and clip only: the atlas page is an array layer, so switching pages
-    // does not break a draw.
+    // // 字形在形状之后绘制（见 SceneSnapshot::glyphs）。它们只按格式与裁剪合批：
+    // // 图集页面是数组层，切换页面不会打断绘制。
     for (const GlyphItem& item : scene.glyphs) {
         for (const GlyphQuad& quad : item.glyphs) {
             if (quad.bounds.width <= 0.0f || quad.bounds.height <= 0.0f) {
@@ -564,8 +551,7 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
                 }
             }
 
-            // Culling uses the conservative axis aligned bounds of the transformed
-            // quad, which covers rotation, scale and the translation.
+            // // 裁剪使用变换后四边形的保守轴对齐包围盒，覆盖旋转、缩放与平移。
             const jewel::Rect bounds = quad.transform.transformBounds(quad.bounds);
             if (!bounds.intersects(viewport)) {
                 ++built.stats.glyphsDropped;

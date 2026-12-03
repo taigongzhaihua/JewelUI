@@ -1,5 +1,10 @@
 #pragma once
 
+/// @file
+/// @brief GPU 实例布局：着色器专化常量与逐实例缓冲结构
+///
+/// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
+
 #include <jewel/graphics/glyph_format.hpp>
 #include <jewel/graphics/polygon_shape.hpp>
 
@@ -7,27 +12,29 @@
 #include <cstdint>
 #include <type_traits>
 
+/// @brief 渲染层：着色器专化常量与 GPU 实例布局
 namespace jewel::render {
 
-/// Which analytic distance function the pipeline evaluates. The value is baked
-/// into the pipeline through a specialization constant, so a batch never mixes
-/// kinds.
+/// @brief 管线求值的解析距离函数种类
+///
+/// 取值通过专化常量烘进管线，因此一个批次不会混合不同种类。
 enum class SdfKind : std::uint32_t {
-    Box = 0,
-    Ellipse = 1,
-    ConvexPolygon = 2,
+    Box = 0,           ///< 圆角矩形。
+    Ellipse = 1,       ///< 椭圆。
+    ConvexPolygon = 2, ///< 凸多边形。
 };
 
-/// Which paint the fragment shader applies. Also a specialization constant.
+/// @brief 片元着色器应用的材质种类
+///
+/// 同样是专化常量，与 `SdfKind` 一起决定管线变体。
 enum class MaterialKind : std::uint32_t {
-    Solid = 0,
-    Linear = 1,
-    Radial = 2,
+    Solid = 0,  ///< 单色填充。
+    Linear = 1, ///< 线性渐变。
+    Radial = 2, ///< 径向渐变。
 };
 
-// The shader contract: these numbers are the specialization constants
-// `SDF_KIND`/`MATERIAL_KIND` in shaders/ui.hlsl. Pinning them here turns an
-// accidental renumbering into a build error instead of a wrong image.
+// 着色器契约：这些数值就是 shaders/ui.hlsl 中的专化常量 `SDF_KIND` 与
+// `MATERIAL_KIND`。在这里钉死编号，把意外的重新编号变成编译错误，而不是错误的图像。
 static_assert(static_cast<std::uint32_t>(SdfKind::Box) == 0);
 static_assert(static_cast<std::uint32_t>(SdfKind::Ellipse) == 1);
 static_assert(static_cast<std::uint32_t>(SdfKind::ConvexPolygon) == 2);
@@ -35,73 +42,68 @@ static_assert(static_cast<std::uint32_t>(MaterialKind::Solid) == 0);
 static_assert(static_cast<std::uint32_t>(MaterialKind::Linear) == 1);
 static_assert(static_cast<std::uint32_t>(MaterialKind::Radial) == 2);
 
-/// Half planes a convex polygon may carry, from the shared shape limit so the
-/// tessellator and the instance layout can never drift apart. Concave polygons
-/// take the path fallback, which is not implemented yet.
+/// @brief 一个实例可承载的凸多边形半平面数
+///
+/// 取自共享的形状上限，使细分器与实例布局不会各自漂移；凹多边形走路径回退，
+/// 该回退尚未实现。
 inline constexpr std::uint32_t kMaxPolygonEdges =
     static_cast<std::uint32_t>(jewel::kMaxPolygonEdges);
-/// Gradient stops an instance carries. Longer gradients are resampled.
+/// @brief 一个实例承载的渐变停靠点数，更长的渐变会被重采样
 inline constexpr std::uint32_t kMaxGradientStops = 4;
-/// Dash pattern runs an instance carries. Longer patterns render solid.
+/// @brief 一个实例承载的虚线段数，更长的虚线图案按实线绘制
 inline constexpr std::uint32_t kMaxDashRuns = 4;
 
-/// How the item paints the outline. Also a specialization constant, so a stroke
-/// never mixes with a fill inside one draw.
+/// @brief 条目绘制形状轮廓的方式
+///
+/// 同样是专化常量，因此一次绘制不会同时包含描边与填充。
 enum class ShapePaint : std::uint32_t {
-    Fill = 0,
-    /// A band of constant width centred on the outline.
+    Fill = 0, ///< 填充形状内部。
+    /// @brief 以轮廓为中心、宽度恒定的带
     Stroke = 1,
-    /// Four independently configured edges sharing one continuous band.
+    /// @brief 共用一条连续带的四条独立边
     Border = 2,
 };
 
-/// One GPU instance of the SDF quad, laid out exactly like `Instance` in
-/// shaders/ui.hlsl. Every member starts on a 16-byte boundary so the HLSL
-/// StructuredBuffer layout is identical.
+/// @brief 一个 SDF 四边形对应的 GPU 实例
 ///
-/// All lengths are DIP in the shape's local space; `transform` maps them into
-/// scene space.
+/// 布局与 shaders/ui.hlsl 中的 `Instance` 完全一致：每个成员都从 16 字节边界
+/// 开始，保证 HLSL 结构化缓冲的布局相同。
+///
+/// 所有长度都是形状局部空间中的 DIP；`transform` 把它们映射到场景空间。
+/// @return 不适用：该结构只描述内存布局，没有返回值。
 struct alignas(16) InstanceData {
-    /// x, y, width, height of the primitive's local box.
-    float localBounds[4];
-    /// Corner radii, clockwise from the top left.
-    float radii[4];
-    /// Corner smoothing, clockwise from the top left.
-    float smoothing[4];
+    float localBounds[4]; ///< 图元局部包围盒的 x、y、宽、高。
+    float radii[4];       ///< 四角半径，从左上角起顺时针。
+    float smoothing[4];   ///< 四角平滑度，从左上角起顺时针。
 
-    /// Linear part of local -> scene, column major: m11, m12, m21, m22.
-    float transform[4];
-    /// dx, dy, opacity, unused.
-    float translation[4];
+    float transform[4];   ///< 局部到场景的线性部分，列主序：m11、m12、m21、m22。
+    float translation[4]; ///< dx、dy、不透明度、未使用。
 
-    /// Convex half planes: nx, ny, offset, tangent origin. Unused slots hold a
-    /// zero normal and a large positive offset so they never win the maximum.
+    /// @brief 凸多边形的半平面
+    ///
+    /// 每个槽位为 nx、ny、偏移与切点原点；未使用的槽位存放零法线与一个很大的
+    /// 正偏移，使它们永远不会在取最大值时胜出。
     float edges[kMaxPolygonEdges][4];
 
-    /// Gradient stop colours in linear straight-alpha space.
-    float stopColors[kMaxGradientStops][4];
-    /// Gradient stop positions, ascending, first at or below 0 and last at or
-    /// above 1 for clamp spread.
+    float stopColors[kMaxGradientStops][4]; ///< 渐变停靠点颜色，线性直通 alpha 空间。
+    /// @brief 渐变停靠点位置，按升序排列
+    ///
+    /// 首项不大于 0、末项不小于 1，以支持 clamp 扩展方式。
     float stopOffsets[kMaxGradientStops];
 
-    /// Linear: start.xy, end.xy. Radial: centre.xy, radius.xy.
-    float axis[4];
-    /// Radial focal point.xy, gradient spread, active stop count.
-    float extra[4];
+    float axis[4];  ///< 线性：起点 xy、终点 xy；径向：圆心 xy、半径 xy。
+    float extra[4]; ///< 径向焦点 xy、渐变扩展方式、有效停靠点数量。
 
-    /// Stroke width in local DIP, active dash run count, dash phase, flags
-    /// (bit 0: the stroke width is non-scaling).
+    /// @brief 描边参数
+    ///
+    /// 依次为局部 DIP 单位的线宽、有效虚线段数、虚线相位与标志位
+    /// （bit 0 表示线宽不随变换缩放）。
     float stroke[4];
-    /// Dash runs as on/off lengths; zero padded past the active count.
-    float dashPattern[kMaxDashRuns];
-    /// Border widths: top, right, bottom, left in local DIP.
-    float borderWidths[4];
-    /// Border edge colours: top, right, bottom, left.
-    float borderColors[4][4];
-    /// Cumulative arc length at the start of each polygon edge.
-    float edgeStarts[kMaxPolygonEdges];
-    /// Outline perimeter, then three spare slots.
-    float metrics[4];
+    float dashPattern[kMaxDashRuns];  ///< 虚线的实线与空白长度，超出有效段数补零。
+    float borderWidths[4];            ///< 四边宽度：上、右、下、左，单位局部 DIP。
+    float borderColors[4][4];         ///< 四边颜色：上、右、下、左。
+    float edgeStarts[kMaxPolygonEdges]; ///< 每条多边形边起点处的累计弧长。
+    float metrics[4];                 ///< 轮廓周长，另含三个备用槽位。
 };
 
 static_assert(std::is_trivially_copyable_v<InstanceData>);
@@ -123,33 +125,30 @@ static_assert(offsetof(InstanceData, borderColors) == 368);
 static_assert(offsetof(InstanceData, edgeStarts) == 432);
 static_assert(offsetof(InstanceData, metrics) == 464);
 
-/// How a glyph atlas page is sampled. The value comes from the shared glyph
-/// format and is baked into the glyph pipeline as a specialization constant, so
-/// the renderer and the rasterizer can never disagree.
+/// @brief 字形图集页面的采样方式
+///
+/// 取值来自共享的字形格式，作为专化常量烘进字形管线，渲染器与光栅化器因此不会
+/// 产生分歧。
 
-/// Spread of the SDF encoding in pixels. FreeType's SDF renderer writes
-/// `128 +- distance / spread * 127`, so the shader needs the same constant the
-/// rasterizer used.
+/// @brief SDF 编码在像素上的展开宽度
+///
+/// FreeType 的 SDF 渲染器写入 `128 +- distance / spread * 127`，着色器必须使用与
+/// 光栅化器相同的常量。
 inline constexpr float kGlyphSdfSpread = 8.0f;
 
-/// One positioned glyph quad. Laid out exactly like `Glyph` in
-/// shaders/text.hlsl: 80 bytes, 16-byte aligned blocks.
+/// @brief 一个定位好的字形四边形
+///
+/// 布局与 shaders/text.hlsl 中的 `Glyph` 完全一致：80 字节，按 16 字节对齐分块。
+/// @return 不适用：该结构只描述内存布局，没有返回值。
 struct alignas(16) GlyphInstance {
-    /// x, y, width, height of the quad in the glyph's own space.
-    float rect[4];
-    /// u0, v0, u1, v1 inside the atlas page.
-    float uv[4];
-    /// Linear part of glyph -> scene, column major: m11, m12, m21, m22.
-    float transform[4];
-    /// Straight-alpha paint colour.
-    float color[4];
+    float rect[4];      ///< 四边形在字形自身空间中的 x、y、宽、高。
+    float uv[4];        ///< 图集页面内的 u0、v0、u1、v1。
+    float transform[4]; ///< 字形到场景的线性部分，列主序：m11、m12、m21、m22。
+    float color[4];     ///< 直通 alpha 的绘制颜色。
 
-    /// Scene offset applied after the linear transform (DIP).
-    float translation[2];
-    /// Atlas array layer the quad samples, 0..3.
-    std::uint32_t layer = 0;
-    /// GlyphFormat of the page this quad samples.
-    std::uint32_t flags = 0;
+    float translation[2];    ///< 线性变换之后施加的场景偏移，单位 DIP。
+    std::uint32_t layer = 0; ///< 四边形采样的图集数组层，0..3。
+    std::uint32_t flags = 0; ///< 该四边形所采样页面的 `GlyphFormat`。
 };
 
 static_assert(std::is_trivially_copyable_v<GlyphInstance>);

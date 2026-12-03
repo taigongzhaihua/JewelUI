@@ -1,5 +1,10 @@
 #pragma once
 
+/// @file
+/// @brief 编译进后端的 SPIR-V 着色器字节码。
+///
+/// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
+
 #include <cstddef>
 #include <cstdint>
 

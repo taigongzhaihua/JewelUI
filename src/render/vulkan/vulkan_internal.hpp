@@ -1,5 +1,10 @@
 #pragma once
 
+/// @file
+/// @brief Vulkan 后端的共享内部类型、加载器与设备接口。
+///
+/// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
+
 #if !defined(WIN32_LEAN_AND_MEAN)
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -122,6 +127,7 @@ inline constexpr std::uint32_t kFramesInFlight = 3;
     X(vkCmdBeginDebugUtilsLabelEXT)                                                                \
     X(vkCmdEndDebugUtilsLabelEXT)
 
+/// @brief 运行时解析的 Vulkan 入口点表。
 struct VulkanApi {
     HMODULE module = nullptr;
     PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr = nullptr;
@@ -140,6 +146,9 @@ struct VulkanApi {
 /// singleton: resolve() fills in the instance-level entry points on first use.
 VulkanApi* loadVulkan(std::string& error);
 
+/// @brief Vulkan 结果码的名称。
+/// @param[in] result 结果码。
+/// @return 可读名称；未知值返回 `"VK_UNKNOWN"`。
 const char* resultName(VkResult result) noexcept;
 
 /// Converts a Vulkan result into a Result<void>, logging the failing call.
@@ -205,6 +214,9 @@ struct GlyphPipelineKey {
     VkFormat format = VK_FORMAT_UNDEFINED;
     GlyphFormat glyphFormat = GlyphFormat::Alpha8;
 
+    /// @brief 按全部字段比较两个管线键。
+    /// @param[in] other 待比较的键。
+    /// @return 三路比较结果。
     auto operator<=>(const GlyphPipelineKey&) const = default;
 };
 
@@ -215,6 +227,9 @@ struct ScenePipelineKey {
     MaterialKind materialKind = MaterialKind::Solid;
     ShapePaint paint = ShapePaint::Fill;
 
+    /// @brief 按全部字段比较两个管线键。
+    /// @param[in] other 待比较的键。
+    /// @return 三路比较结果。
     auto operator<=>(const ScenePipelineKey&) const = default;
 };
 
@@ -227,6 +242,7 @@ struct OffscreenImage {
     VkFormat format = VK_FORMAT_UNDEFINED;
 };
 
+/// @brief 一个“飞行中”帧的命令与同步对象。
 struct VulkanFrame {
     VkCommandPool commandPool = VK_NULL_HANDLE;
     VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
@@ -235,34 +251,78 @@ struct VulkanFrame {
     VkFence inFlight = VK_NULL_HANDLE;
 };
 
+/// @brief Vulkan 设备的前向声明。
 class VulkanDevice;
 
+/// @brief Vulkan 交换链实现。
+///
+/// @par 线程安全
+/// 仅限 UI/渲染所有者线程；创建与重建必须在同一线程。
 class VulkanSwapchain final : public ISwapchain {
 public:
+    /// @brief 构造交换链描述。
+    /// @param[in] api 入口点表，必须比交换链存活更久。
+    /// @param[in] device 所属设备。
+    /// @param[in] desc 交换链参数。
     VulkanSwapchain(const VulkanApi& api, VulkanDevice& device, const SwapchainDesc& desc);
+
+    /// @brief 销毁交换链与表面。
     ~VulkanSwapchain() override;
 
+    /// @brief 禁止复制：交换链拥有原生句柄。
     VulkanSwapchain(const VulkanSwapchain&) = delete;
+
+    /// @brief 禁止复制赋值：交换链拥有原生句柄。
     VulkanSwapchain& operator=(const VulkanSwapchain&) = delete;
 
+    /// @brief 当前交换链信息。
+    /// @return 信息引用。
     const SwapchainInfo& info() const override { return info_; }
+
+    /// @brief 请求下一帧按新尺寸重建。
+    /// @param[in] width 客户区宽度，单位设备像素。
+    /// @param[in] height 客户区高度，单位设备像素。
     void requestResize(std::uint32_t width, std::uint32_t height) override;
+
+    /// @brief 是否存在待处理的尺寸变化。
+    /// @return 待处理时为 `true`。
     bool isResizePending() const override {
         return pendingWidth_ != info_.width || pendingHeight_ != info_.height;
     }
 
-    /// Creates the surface and the first swapchain.
+    /// @brief 创建表面与首个交换链。
+    /// @return 成功或错误。
     Result<void> create();
-    /// Recreates the images. Without `force` it only runs when a resize was
-    /// requested; `force` handles surfaces that went out of date on their own
-    /// (window resize, DPI change, driver decision).
+
+    /// @brief 重建交换链图像。
+    ///
+    /// 未设置 `force` 时只在请求过 resize 时执行；`force` 处理表面自行失效的
+    /// 情况（窗口 resize、DPI 变化、驱动决定）。
+    /// @param[in] force 是否强制重建。
+    /// @return 成功或错误。
     Result<void> rebuild(bool force = false);
+
+    /// @brief 销毁交换链资源。
     void destroy();
 
+    /// @brief 原生交换链句柄。
+    /// @return Vulkan 句柄；未创建时为 `VK_NULL_HANDLE`。
     VkSwapchainKHR handle() const { return swapchain_; }
+
+    /// @brief 交换链图像格式。
+    /// @return 图像格式。
     VkFormat format() const { return format_; }
+
+    /// @brief 交换链图像视图。
+    /// @return 视图列表。
     const std::vector<VkImageView>& imageViews() const { return imageViews_; }
+
+    /// @brief 交换链图像。
+    /// @return 图像列表。
     const std::vector<VkImage>& images() const { return images_; }
+
+    /// @brief 交换链范围。
+    /// @return 当前尺寸，单位设备像素。
     VkExtent2D extent() const { return extent_; }
 
 private:
@@ -285,77 +345,192 @@ private:
     std::vector<VkImageView> imageViews_;
 };
 
+/// @brief Vulkan 渲染设备实现。
+///
+/// @par 线程安全
+/// 初始化、关闭与编码必须在所有者线程；`waitIdle()` 可从其他线程调用。
+/// @par 生命周期
+/// 必须比它创建的交换链、离屏目标与场景资源存活更久。
 class VulkanDevice final : public IRenderDevice {
 public:
+    /// @brief 构造未初始化的设备。
     VulkanDevice();
+
+    /// @brief 关闭并销毁设备。
     ~VulkanDevice() override;
 
     friend class VulkanSwapchain;
 
+    /// @brief 初始化 Vulkan 实例、设备与队列。
+    /// @param[in] desc 设备参数。
+    /// @return 成功或错误。
     Result<void> initialize(const DeviceDesc& desc) override;
+
+    /// @brief 等待空闲并释放全部资源。
     void shutdown() override;
+
+    /// @brief 设备信息。
+    /// @return 信息引用。
     const DeviceInfo& info() const override { return info_; }
+
+    /// @brief 设备是否已丢失。
+    /// @return 已丢失时为 `true`。
     bool isDeviceLost() const override { return deviceLost_; }
+
+    /// @brief 创建交换链。
+    /// @param[in] desc 交换链参数。
+    /// @return 新交换链或错误。
     Result<std::unique_ptr<ISwapchain>> createSwapchain(const SwapchainDesc& desc) override;
+
+    /// @brief 创建离屏渲染目标。
+    /// @param[in] desc 目标参数。
+    /// @return 新目标或错误。
     Result<std::unique_ptr<IOffscreenTarget>> createOffscreenTarget(
         const OffscreenDesc& desc) override;
+
+    /// @brief 把场景编码到离屏目标。
+    /// @param[in,out] target 目标。
+    /// @param[in] scene 场景快照。
+    /// @return 成功或错误。
     Result<void> encodeOffscreen(IOffscreenTarget& target, const SceneSnapshot& scene) override;
+
+    /// @brief 把场景编码到交换链。
+    /// @param[in,out] target 交换链。
+    /// @param[in] scene 场景快照。
+    /// @return 成功或错误。
     Result<void> encodeFrame(ISwapchain& target, const SceneSnapshot& scene) override;
+
+    /// @brief 等待 GPU 空闲。
+    /// @return 成功或错误。
     Result<void> waitIdle() override;
 
     /// Validation messages seen since initialize(); diagnostics only.
     std::uint32_t validationErrorCount() const override { return validationErrors_; }
 
-    // Internal accessors shared with the swapchain and frame code.
+    // 与交换链和帧代码共享的内部访问器。
+    /// @brief 入口点表。
+    /// @return 入口点表引用。
     const VulkanApi& api() const { return *api_; }
+
+    /// @brief 原生实例。
+    /// @return Vulkan 实例。
     VkInstance instance() const { return instance_; }
+
+    /// @brief 物理设备。
+    /// @return 物理设备句柄。
     VkPhysicalDevice physicalDevice() const { return physicalDevice_; }
+
+    /// @brief 逻辑设备。
+    /// @return 逻辑设备句柄。
     VkDevice device() const { return device_; }
+
+    /// @brief 图形/呈现队列。
+    /// @return 队列句柄。
     VkQueue queue() const { return queue_; }
+
+    /// @brief 队列族索引。
+    /// @return 队列族索引。
     std::uint32_t queueFamily() const { return queueFamily_; }
+
+    /// @brief 记录一次验证层错误。
     void countValidationError() { ++validationErrors_; }
+
+    /// @brief 标记设备丢失并返回错误。
+    /// @return 设备丢失错误。
     Result<void> noteDeviceLost();
 
-    /// Creates the clear pipeline for `format` on first use.
+    /// @brief 首次使用时创建指定格式的清除管线。
+    /// @param[in] format 目标格式。
+    /// @return 成功或错误。
     Result<void> ensurePipeline(VkFormat format);
+
+    /// @brief 销毁清除管线。
     void destroyPipeline();
 
-    // --- Scene resources (pipeline.cpp, descriptor_set.cpp, instance_buffer.cpp)
+    // --- 场景资源（pipeline.cpp、descriptor_set.cpp、instance_buffer.cpp）
+    /// @brief 场景管线布局。
+    /// @return 管线布局或错误。
     Result<VkPipelineLayout> scenePipelineLayout();
+
+    /// @brief 取得或创建场景管线。
+    /// @param[in] format 目标格式。
+    /// @param[in] sdfKind 形状距离函数。
+    /// @param[in] materialKind 材质种类。
+    /// @param[in] paint 绘制方式。
+    /// @return 管线或错误。
     Result<VkPipeline> scenePipeline(VkFormat format, SdfKind sdfKind, MaterialKind materialKind,
                                      ShapePaint paint);
+
+    /// @brief 销毁全部场景管线。
     void destroyScenePipelines();
 
-    /// Glyph pipeline variants live beside the scene ones and share the set layout.
+    /// @brief 字形管线布局，与场景管线共享描述符集布局。
+    /// @return 管线布局或错误。
     Result<VkPipelineLayout> glyphPipelineLayout();
+
+    /// @brief 取得或创建字形管线。
+    /// @param[in] format 目标格式。
+    /// @param[in] glyphFormat 字形格式。
+    /// @return 管线或错误。
     Result<VkPipeline> glyphPipeline(VkFormat format, GlyphFormat glyphFormat);
 
-    /// Creates the sampler and the two atlas texture arrays on first use.
+    /// @brief 首次使用时创建采样器与两个图集纹理数组。
+    /// @return 成功或错误。
     Result<void> ensureAtlasTextures();
 
+    /// @brief 首次使用时创建场景描述符集。
+    /// @return 成功或错误。
     Result<void> ensureSceneDescriptorSet();
+
+    /// @brief 销毁场景描述符。
     void destroySceneDescriptors();
 
-    /// Uploads the instances for `slot` and points its descriptor set at them.
+    /// @brief 上传指定槽的实例并让描述符集指向它们。
+    /// @param[in] slot 飞行槽索引。
+    /// @param[in] instances 实例数据。
+    /// @return 成功或错误。
     Result<void> uploadInstances(std::uint32_t slot, std::span<const InstanceData> instances);
+
+    /// @brief 销毁实例缓冲。
     void destroyInstanceBuffers();
 
-    // --- Glyph resources (text_atlas.cpp)
-    /// Uploads the glyph quads for `slot` into its own storage buffer.
+    // --- 字形资源（text_atlas.cpp）
+    /// @brief 把指定槽的字形四边形上传到独立存储缓冲。
+    /// @param[in] slot 飞行槽索引。
+    /// @param[in] glyphs 字形实例。
+    /// @return 成功或错误。
     Result<void> uploadGlyphs(std::uint32_t slot, std::span<const GlyphInstance> glyphs);
-    /// Copies every changed atlas page into the texture arrays. Runs as its own
-    /// submission, so callers must upload before recording a frame.
+
+    /// @brief 把变化的图集页面复制到纹理数组。
+    ///
+    /// 作为独立提交运行，因此调用方必须在录制帧之前上传。
+    /// @param[in] pages 页面快照。
+    /// @return 成功或错误。
     Result<void> uploadAtlasPages(const std::vector<AtlasPageSnapshot>& pages);
+
+    /// @brief 销毁字形资源。
     void destroyGlyphResources();
 
-    /// Records the batches of an already uploaded scene into an open rendering
-    /// scope. `dpiScale` sets the anti-aliasing fringe.
+    /// @brief 把已上传场景的批次记录到打开的渲染作用域。
+    /// @param[in] commandBuffer 目标命令缓冲。
+    /// @param[in] scene 已构建场景。
+    /// @param[in] slot 飞行槽索引。
+    /// @param[in] format 目标格式。
+    /// @param[in] extent 目标范围。
+    /// @param[in] dpiScale 设备像素每 DIP，决定抗锯齿边缘。
+    /// @return 成功或错误。
     Result<void> recordBatches(VkCommandBuffer commandBuffer, const BuiltScene& scene,
                                std::uint32_t slot, VkFormat format, VkExtent2D extent,
                                float dpiScale);
 
-    // Synchronous one-shot submission, used by off-screen rendering and readback.
+    // 同步一次性提交，供离屏渲染与回读使用。
+    /// @brief 开始一次性命令缓冲。
+    /// @return 命令缓冲或错误。
     Result<VkCommandBuffer> beginUtilityCommands();
+
+    /// @brief 结束并提交一次性命令缓冲。
+    /// @param[in] commandBuffer 命令缓冲。
+    /// @return 成功或错误。
     Result<void> endUtilityCommands(VkCommandBuffer commandBuffer);
 
 private:

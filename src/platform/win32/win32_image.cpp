@@ -1,6 +1,6 @@
-// WIC-backed image decoding. Everything WIC specific lives in this translation
-// unit: the graphics layer only talks to platform/api/image_codec.hpp, so a
-// Linux or macOS backend can supply its own decoder without touching Bitmap.
+// // 基于 WIC 的图像解码。所有 WIC 细节都留在此翻译单元：图形层只与
+// // platform/api/image_codec.hpp 对话，因此 Linux 或 macOS 后端可以提供自己的
+// // 解码器而不必修改 Bitmap。
 
 #include "win32_internal.hpp"
 
@@ -19,8 +19,7 @@ namespace jewel::platform::win32 {
 
 namespace {
 
-/// Largest edge the decoder accepts; a hostile file must not be able to ask for
-/// an unbounded allocation.
+// // 解码器接受的最大边长；恶意文件不能借此请求无界分配。
 constexpr std::uint32_t kMaxImageDimension = 16384;
 
 Result<ImageData> imageError(HRESULT result, std::string_view what) {
@@ -51,8 +50,7 @@ ComPtr<IWICImagingFactory> createFactory() {
     return factory;
 }
 
-/// Normalises any decoded frame to straight RGBA8, which is what Bitmap and the
-/// uploader expect.
+// // 把解码帧统一为直通 RGBA8，这是 Bitmap 与上传器期望的格式。
 Result<ImageData> readFrame(IWICImagingFactory& factory, IWICBitmapDecoder& decoder) {
     ComPtr<IWICBitmapFrameDecode> frame;
     if (const HRESULT result = decoder.GetFrame(0, frame.address()); FAILED(result)) {

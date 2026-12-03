@@ -75,7 +75,7 @@ bool hasLayer(const VulkanApi& api, const char* name) {
     return false;
 }
 
-/// Higher is better; -1 rejects the device.
+// // 数值越大越好；-1 表示拒绝该设备。
 int scoreDevice(const VkPhysicalDeviceProperties& properties,
                 const VkPhysicalDeviceMemoryProperties& memory,
                 bool preferred) {
@@ -191,7 +191,7 @@ Result<void> VulkanDevice::createInstance(const DeviceDesc& desc) {
         instance_ = VK_NULL_HANDLE;
         return created;
     }
-    // Resolve the entry points that only exist once an instance does.
+    // // 解析只有实例存在后才有的入口点。
     if (!api_->resolve(api_->vkGetInstanceProcAddr, instance_)) {
         return Error{ErrorCode::Unsupported,
                      "the Vulkan loader is missing entry points required by the renderer"};
@@ -382,7 +382,7 @@ Result<std::unique_ptr<ISwapchain>> VulkanDevice::createSwapchain(const Swapchai
     }
 
     auto swapchain = std::make_unique<VulkanSwapchain>(*api_, *this, desc);
-    // The surface must exist before a physical device can be chosen.
+    // // 必须先有表面才能选择物理设备。
     if (const Result<void> created = swapchain->create(); !created) {
         return created.error();
     }
@@ -438,8 +438,7 @@ Result<void> VulkanDevice::encodeFrameImpl(ISwapchain& target, const SceneSnapsh
     if (acquired == VK_ERROR_OUT_OF_DATE_KHR) {
         return swapchain->rebuild(true);
     }
-    // VK_SUBOPTIMAL_KHR still yields a usable image; the rebuild happens after
-    // presenting it.
+    // // VK_SUBOPTIMAL_KHR 仍返回可用图像；重建在呈现之后进行。
     if (acquired != VK_SUCCESS && acquired != VK_SUBOPTIMAL_KHR) {
         return check(acquired, "vkAcquireNextImageKHR");
     }
@@ -464,8 +463,7 @@ Result<void> VulkanDevice::encodeFrameImpl(ISwapchain& target, const SceneSnapsh
         return begun;
     }
 
-    // The instance buffer of this frame in flight is rewritten before the draw is
-    // recorded; three slots keep the CPU ahead of the GPU.
+    // // 本帧飞行槽的实例缓冲在录制绘制前重写；三个槽让 CPU 领先 GPU。
     const BuiltScene built = buildScene(scene);
     if (const Result<void> uploaded = uploadInstances(frameIndex_, built.instances); !uploaded) {
         return uploaded;
@@ -473,9 +471,8 @@ Result<void> VulkanDevice::encodeFrameImpl(ISwapchain& target, const SceneSnapsh
     if (const Result<void> glyphs = uploadGlyphs(frameIndex_, built.glyphInstances); !glyphs) {
         return glyphs;
     }
-    // Atlas pages are uploaded before the frame command buffer is recorded: the
-    // upload runs as its own waiting submission, which keeps staging memory out of
-    // the frame lifetime.
+    // // 图集页面在录制帧命令缓冲之前上传：上传作为独立等待提交运行，使暂存内存
+    // // 不进入帧生命周期。
     if (const Result<void> atlas = uploadAtlasPages(scene.atlasPages); !atlas) {
         return atlas;
     }
