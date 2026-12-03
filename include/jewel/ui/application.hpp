@@ -19,6 +19,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/log.hpp>
 #include <jewel/style/theme.hpp>
 #include <jewel/ui/command_line.hpp>
+#include <jewel/ui/templates/template_registry.hpp>
 
 namespace jewel {
 
@@ -80,6 +81,10 @@ public:
 
     /// Windows created and shown through Window::show(), in creation order.
     /// The span is valid until the next window opens or closes.
+    /// Template registry every window of this application reads when it instantiates
+    /// a control (design 05 §7.5). The empty key is a type's default template.
+    TemplateRegistry& templates();
+
     std::span<Window* const> windows() const;
     Window* activeWindow() const;
 

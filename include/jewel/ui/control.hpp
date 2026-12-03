@@ -8,11 +8,14 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #endif
 
 #include <jewel/core/export.hpp>
+#include <jewel/core/subscription.hpp>
 #include <jewel/graphics/brush.hpp>
 #include <jewel/graphics/geometry.hpp>
 #include <jewel/graphics/stroke_style.hpp>
 #include <jewel/text/font.hpp>
 #include <jewel/ui/element.hpp>
+#include <jewel/ui/templates/control_template.hpp>
+#include <jewel/ui/templates/template_part.hpp>
 #include <jewel/ui/widget.hpp>
 
 #include <cstddef>
@@ -28,6 +31,10 @@ namespace jewel {
 
 class Control;
 
+namespace detail {
+class TemplateAccess;
+}
+
 /// Interaction state a control reports for its template (design 05 §8.4).
 ///
 /// This is the *interaction* vocabulary: `Checked`/`Indeterminate` are declared
@@ -42,25 +49,6 @@ enum class ControlState : std::uint8_t {
     Focused,
     Checked,
     Indeterminate
-};
-
-/// Visual tree a control instantiates to render itself (design 05 §7.3).
-///
-/// A template is an ordinary `Element`; the design language supplies the default
-/// one and `Control::templateOverride` replaces it. Expanding templates is the
-/// reconciler's job (M3-S3.2), so the value only carries the element and its key.
-class JEWEL_API ControlTemplate {
-public:
-    ControlTemplate() noexcept = default;
-
-    explicit ControlTemplate(Element content) noexcept : content_(std::move(content)) {}
-
-    bool isValid() const noexcept { return content_.isValid(); }
-
-    const Element& content() const noexcept { return content_; }
-
-private:
-    Element content_;
 };
 
 /// A reusable piece of control behavior: input handling, gestures, state
@@ -178,6 +166,18 @@ public:
 
     const ControlTemplate& templateOverride() const noexcept { return templateOverride_; }
 
+    /// True while this control draws itself through a template instance; when it
+    /// does, its own `paint()` is skipped and the template tree is what the user sees.
+    bool hasTemplateInstance() const noexcept { return templateRoot_ != nullptr; }
+
+    /// Widget this template instance mounted for part `name`, or null when the
+    /// current template does not declare it or its type is not `T`.
+    template <class T>
+    T* part(std::string_view name) const {
+        static_assert(std::is_base_of_v<Widget, T>, "a template part is a widget");
+        return dynamic_cast<T*>(findPart(name));
+    }
+
     /// Attaches a behavior of type `B`, constructed with `args`. The control owns
     /// it and destroys it on detach or when the control dies.
     template <class B, class... Args>
@@ -203,6 +203,14 @@ protected:
     /// Called after a new template has been applied; the reconciler sequences this
     /// with template expansion.
     virtual void onApplyTemplate() {}
+
+    /// Template a control ships with in code. The registry wins over it, so a design
+    /// language or an application can replace it without touching the control.
+    virtual ControlTemplate buildDefaultTemplate() const { return {}; }
+
+    /// A control that shows a template instance must not also paint its own body; the
+    /// template is the visual tree at that point.
+    bool paintsOwnVisual() const override { return templateRoot_ == nullptr; }
 
     // Override resolution. Each takes the value the control derived from its own
     // properties and the theme, and returns what actually paints; a control calls
@@ -231,8 +239,11 @@ private:
     void writeFocusable(bool value);
     void writeTabIndex(int value);
     void writeStyleOverrides(StyleOverrides value);
+    void writeTemplateKey(std::string value);
 
     StyleOverrides styleOverridesValue() const { return overrides_; }
+
+    std::string templateKeyValue() const { return templateKey_; }
 
 public:
     // Property identities (design 05 §3.4).
@@ -245,6 +256,12 @@ public:
     static inline const PropertyKey<int> TabIndexKey =
         detail::makeProperty<int, Control, &Control::writeTabIndex, &Control::tabIndex>(
             "Control.TabIndex", Invalidation::None);
+    static inline const PropertyKey<std::string> TemplateKeyKey =
+        detail::makeProperty<std::string,
+                             Control,
+                             &Control::writeTemplateKey,
+                             &Control::templateKeyValue>("Control.TemplateKey",
+                                                         Invalidation::Measure);
     static inline const PropertyKey<StyleOverrides> StyleOverridesKey =
         detail::makeProperty<StyleOverrides,
                              Control,
@@ -253,6 +270,16 @@ public:
                                                             Invalidation::Measure);
 
 private:
+    /// One part recorded when the current template was instantiated.
+    struct TemplatePartEntry {
+        std::string name;
+        Widget* widget = nullptr;
+    };
+
+    Widget* findPart(std::string_view name) const;
+
+    friend class detail::TemplateAccess;
+
     std::string templateKey_;
     Element toolTip_;
     ControlTemplate templateOverride_;
@@ -263,6 +290,19 @@ private:
     bool enabled_ = true;
     bool focusable_ = true;
     bool focused_ = false;
+
+    /// State of the template instance (design 05 §7.3). The root is also a child, so
+    /// the two references agree; parts point into that tree and are cleared with it.
+    Ref<Widget> templateRoot_;
+    ControlTemplate appliedTemplate_;
+    std::vector<TemplatePartEntry> templateParts_;
+    std::vector<Subscription> templateBindings_;
+    /// Bumped by `templateKey()`/`templateOverride()`; the reconciler compares it with
+    /// the applied value so an unchanged control never rebuilds its template.
+    std::uint64_t templateVersion_ = 0;
+    std::uint64_t appliedTemplateVersion_ = 0;
+    std::uint64_t appliedTemplateRegistryRevision_ = 0;
+    bool templateApplied_ = false;
 };
 
 } // namespace jewel

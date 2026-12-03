@@ -26,6 +26,8 @@ struct ElementPayload {
 struct ElementData {
     TypeId type;
     std::string key;
+    /// Name this element answers to inside a control template, empty otherwise.
+    std::string part;
     std::uint64_t version = 0;
     std::vector<Element> children;
     std::shared_ptr<const ElementPayload> payload;
@@ -52,6 +54,14 @@ public:
         return element.data_->attachments;
     }
 
+    /// Template part name of `element`, empty when it names none.
+    static std::string_view part(const Element& element) noexcept {
+        if (element.data_ == nullptr) {
+            return {};
+        }
+        return element.data_->part;
+    }
+
     /// Property table of `element`, empty when it carries none.
     static std::span<const PropertyEntry> properties(const Element& element) noexcept {
         if (element.data_ == nullptr) {
@@ -65,6 +75,9 @@ public:
                                 const PropertyKeyBase& key,
                                 std::shared_ptr<const void> value,
                                 std::shared_ptr<const void> binding);
+
+    /// Copy of `element` naming it `name` inside a control template.
+    static Element withPart(const Element& element, std::string_view name);
 
     static Element adopt(std::shared_ptr<const ElementData> data) {
         Element element;

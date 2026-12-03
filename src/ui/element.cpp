@@ -24,6 +24,10 @@ std::uint64_t Element::version() const noexcept {
     return data_ != nullptr ? data_->version : 0u;
 }
 
+std::string_view Element::part() const noexcept {
+    return data_ != nullptr ? std::string_view(data_->part) : std::string_view{};
+}
+
 Element Element::withKey(std::string_view key) const {
     if (data_ == nullptr) {
         return Element{};
@@ -31,6 +35,10 @@ Element Element::withKey(std::string_view key) const {
     auto data = std::make_shared<detail::ElementData>(*data_);
     data->key = key;
     return detail::ElementAccess::adopt(std::move(data));
+}
+
+Element Element::withPart(std::string_view name) const {
+    return detail::ElementAccess::withPart(*this, name);
 }
 
 Element Element::withAttached(TypeId property, AttachedValue value) const {
@@ -66,6 +74,15 @@ Element ElementAccess::withProperty(const Element& element,
         }
     }
     data->properties.push_back(PropertyEntry{&key, std::move(value), std::move(binding)});
+    return ElementAccess::adopt(std::move(data));
+}
+
+Element ElementAccess::withPart(const Element& element, std::string_view name) {
+    if (ElementAccess::get(element) == nullptr) {
+        return Element{};
+    }
+    auto data = std::make_shared<ElementData>(*ElementAccess::get(element));
+    data->part = name;
     return ElementAccess::adopt(std::move(data));
 }
 

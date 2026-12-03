@@ -371,6 +371,11 @@ protected:
     /// Emits this widget's own drawing. Children are painted afterwards by the
     /// traversal, so they cover the parent.
     virtual void paint(PaintContext& context);
+
+    /// False when the widget's own `paint()` must not run because something else
+    /// draws it: a control with a template instance paints through that tree.
+    virtual bool paintsOwnVisual() const { return true; }
+
     /// Extra hit geometry on top of the bounds and clip. The default accepts any
     /// point inside `hitTestShape()` (or the local bounds when it is empty).
     virtual bool

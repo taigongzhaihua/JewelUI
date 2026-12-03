@@ -45,7 +45,9 @@ public:
     constexpr explicit AttachedValue(float value) noexcept : real_(value), kind_(Kind::Real) {}
 
     bool isEmpty() const noexcept { return kind_ == Kind::Empty; }
+
     bool isInteger() const noexcept { return kind_ == Kind::Integer; }
+
     bool isReal() const noexcept { return kind_ == Kind::Real; }
 
     std::int64_t asInteger(std::int64_t fallback = 0) const noexcept {
@@ -86,9 +88,15 @@ public:
     std::span<const Element> children() const noexcept;
     /// Property version of the widget that produced this element.
     std::uint64_t version() const noexcept;
+    /// Name this element answers to inside a control template, empty when unset
+    /// (design 05 §7.3). `Control::part<T>()` looks the mounted widget up by it.
+    std::string_view part() const noexcept;
 
     /// Copy with a different key; everything else is shared.
     Element withKey(std::string_view key) const;
+    /// Copy naming this element inside a control template. The name travels with the
+    /// element, so a template can be inspected before it is instantiated.
+    Element withPart(std::string_view name) const;
 
     /// Copy carrying one property value (design 05 §3.4). Repeated calls accumulate,
     /// and a second call for the same key replaces the first.

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "ui/element_internal.hpp"
+#include "ui/templates/template_instantiation.hpp"
 #include "ui/widget_internal.hpp"
 
 namespace jewel::detail {
@@ -67,6 +68,21 @@ std::size_t countMoves(std::span<const std::size_t> previousPositions) {
         }
     }
     return retained - tails.size();
+}
+
+/// Applies the widget's template if it changed and answers where its element children
+/// belong: its own child list, the PART_Content part of a template instance, or nowhere
+/// when the template owns the whole tree (design 05 §7.3).
+Widget* childHost(Widget& widget) {
+    auto* control = dynamic_cast<Control*>(&widget);
+    if (control == nullptr) {
+        return &widget;
+    }
+    TemplateAccess::applyTemplate(*control);
+    if (Widget* host = TemplateAccess::contentHost(*control); host != nullptr) {
+        return host;
+    }
+    return TemplateAccess::hasInstance(*control) ? nullptr : &widget;
 }
 
 bool sameOrder(std::span<const Ref<Widget>> lhs, std::span<const Ref<Widget>> rhs) {
@@ -128,7 +144,9 @@ ReconcileStats Reconciler::reconcile(const Element& element, Widget& parent) {
     if (element.isValid() && element.type() == parent.typeId()) {
         patchFromElement(parent, element, stats_);
     }
-    reconcileChildren(parent, element.children());
+    if (Widget* host = childHost(parent); host != nullptr) {
+        reconcileChildren(*host, element.children());
+    }
     return stats_;
 }
 
@@ -175,8 +193,8 @@ Ref<Widget> Reconciler::mountElement(const Element& element, Dispatcher& dispatc
 
     if (auto* component = dynamic_cast<Component*>(widget.get())) {
         rebuildComponent(*component);
-    } else {
-        reconcileChildren(*widget, element.children());
+    } else if (Widget* host = childHost(*widget); host != nullptr) {
+        reconcileChildren(*host, element.children());
     }
 
     if (loaded) {
@@ -194,7 +212,9 @@ void Reconciler::updateWidget(Widget& widget, const Element& element) {
         }
         return;
     }
-    reconcileChildren(widget, element.children());
+    if (Widget* host = childHost(widget); host != nullptr) {
+        reconcileChildren(*host, element.children());
+    }
 }
 
 void Reconciler::reconcileChildren(Widget& parent, std::span<const Element> elements) {

@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "ui/input_internal.hpp"
+#include "ui/templates/template_instantiation.hpp"
 
 namespace jewel {
 
@@ -146,19 +147,32 @@ Font Control::resolveFont(const Font& tokenFont) const {
 }
 
 Control& Control::templateKey(std::string_view value) {
+    return static_cast<Control&>(setProperty(TemplateKeyKey, std::string(value)));
+}
+
+void Control::writeTemplateKey(std::string value) {
     if (templateKey_ == value) {
-        return *this;
+        return;
     }
-    templateKey_.assign(value);
-    // The template decides the visual tree, so the reconciler has to rebuild.
+    templateKey_.assign(std::move(value));
+    // The template decides the visual tree: bump the version so the reconciler (or the
+    // eager application below) rebuilds the instance.
+    ++templateVersion_;
     invalidateMeasure();
-    return *this;
+    if (isAttached()) {
+        detail::TemplateAccess::applyTemplate(*this);
+    }
 }
 
 Control& Control::templateOverride(ControlTemplate value) {
     templateOverride_ = std::move(value);
-    onApplyTemplate();
+    ++templateVersion_;
     invalidateMeasure();
+    // An instance lives outside the declarative snapshot, so nothing else would trigger
+    // the rebuild while the control keeps its identity.
+    if (isAttached()) {
+        detail::TemplateAccess::applyTemplate(*this);
+    }
     return *this;
 }
 

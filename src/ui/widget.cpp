@@ -654,7 +654,9 @@ void Widget::recordOwnDisplayList() {
     const Rect local = localBounds();
     const DisplayListKey key{paintVersion_, arrangeVersion_, dpiScale_, local.width, local.height};
     PaintContext context(Size{local.width, local.height}, dpiScale_, key);
-    paint(context);
+    if (paintsOwnVisual()) {
+        paint(context);
+    }
     ownDisplayList_ = context.finish();
     ownDisplayListKey_ = key;
     hasOwnDisplayList_ = true;

@@ -72,6 +72,10 @@
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/panel.hpp>
 #include <jewel/ui/property_key.hpp>
+#include <jewel/ui/templates/control_template.hpp>
+#include <jewel/ui/templates/template_binding.hpp>
+#include <jewel/ui/templates/template_part.hpp>
+#include <jewel/ui/templates/template_registry.hpp>
 #include <jewel/style/color_role.hpp>
 #include <jewel/style/design_pack.hpp>
 #include <jewel/style/elevation.hpp>

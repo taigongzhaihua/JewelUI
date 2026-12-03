@@ -99,6 +99,8 @@ const ApplicationOptions& Application::options() const { return impl_->options; 
 
 const CommandLine& Application::commandLine() const { return impl_->commandLine; }
 
+TemplateRegistry& Application::templates() { return defaultTemplateRegistry(); }
+
 std::span<Window* const> Application::windows() const { return detail::openWindows(); }
 
 Window* Application::activeWindow() const { return detail::activeWindow(); }

@@ -977,15 +977,16 @@ JewelUI/
 
 **新增/修改文件**
 
-- `include/jewel/ui/templates/property_key.hpp`
 - `include/jewel/ui/templates/control_template.hpp`
 - `include/jewel/ui/templates/template_binding.hpp`
 - `include/jewel/ui/templates/template_part.hpp`
 - `include/jewel/ui/templates/template_registry.hpp`
+- `src/ui/templates/template_instantiation.cpp`（内部头 `src/ui/templates/template_instantiation.hpp`）
 - `src/ui/templates/template_registry.cpp`
-- `src/ui/templates/template_instantiation.cpp`
 - `tests/unit/ui/template_tests.cpp`
-- `samples/custom_button_template.cpp`
+- `samples/custom_button_template/main.cpp`
+
+`PropertyKey<T>` 已在 S3.4 落地（`include/jewel/ui/property_key.hpp`），模板复用同一套 key，不再另立一份。
 
 **类/函数**
 

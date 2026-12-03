@@ -2,6 +2,7 @@
 #include <jewel/ui/component.hpp>
 #include <jewel/ui/content_control.hpp>
 #include <jewel/ui/control.hpp>
+#include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/widget.hpp>
@@ -412,8 +413,15 @@ TEST_CASE("Control properties and behaviors", "[widget]") {
     CHECK(control->templateKey() == "button");
     CHECK(control->measureVersion() == measure + 1);
 
+    // An empty template is no visual tree: nothing is instantiated, so nothing applies.
     control->templateOverride(ControlTemplate{});
+    CHECK(control->applyTemplateCount == 0);
+    CHECK_FALSE(control->hasTemplateInstance());
+
+    // A real template instantiates once and reports it through onApplyTemplate.
+    control->templateOverride(ControlTemplate(Element(jewel::Column())));
     CHECK(control->applyTemplateCount == 1);
+    CHECK(control->hasTemplateInstance());
 
     const BehaviorHandle handle = control->attach<LoggingBehavior>(log);
     REQUIRE(handle.isValid());
