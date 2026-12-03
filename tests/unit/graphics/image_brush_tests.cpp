@@ -24,7 +24,7 @@ using jewel::Thickness;
 using jewel::TileMode;
 using jewel::Transform2D;
 
-/// 2x2 checkerboard in RGBA8.
+// RGBA8 的 2x2 棋盘格。
 std::vector<std::uint8_t> checkerPixels() {
     return {
         255, 0,   0,   255, 0,   255, 0,   255,  //
@@ -73,7 +73,7 @@ TEST_CASE("The source rectangle is clamped into the image", "[imagebrush]") {
 TEST_CASE("Image brush state participates in equality and hashing", "[imagebrush]") {
     const ImageBrush base{.image = makeBitmap()};
     const Brush baseBrush = base;
-    // The same content built twice compares equal.
+    // 相同内容构造两次，比较结果相等。
     const ImageBrush same{.image = base.image};
     CHECK(static_cast<Brush>(same) == baseBrush);
     CHECK(static_cast<Brush>(same).hash() == baseBrush.hash());

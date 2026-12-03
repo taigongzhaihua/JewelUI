@@ -1,9 +1,8 @@
-// Golden check for the control gallery (design 05 §7, milestone S4.7): the exact page
-// the sample application shows is mounted through the reconciler, measured at a window
-// size and rendered off-screen, so the look of every control is verified on pixels.
+// 控件画廊的黄金检查（设计 05 §7，里程碑 S4.7）：示例应用展示的页面原样通过
+// 协调器挂载，按窗口尺寸测量后离屏渲染，因此每个控件的外观都在像素上验证。
 //
-// The tree comes from `samples/control_gallery/gallery_page.hpp`; a divergence between
-// what the sample shows and what this test verifies would fail to compile.
+// 控件树来自 `samples/control_gallery/gallery_page.hpp`；示例展示的内容与测试
+// 验证的内容一旦分叉，就会编译失败。
 
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/style/color_role.hpp>
@@ -35,7 +34,7 @@ using jewel::detail::SceneComposer;
 
 namespace {
 
-/// The page on a surface: a window paints the backdrop, an off-screen target does not.
+// 表面上的页面：窗口会绘制背景底色，离屏目标不会。
 constexpr std::uint32_t kSize = 700;
 
 Element themedPage(gallery::State& state, const Brush& surface) {
@@ -58,8 +57,8 @@ TEST_CASE("The control gallery renders with theme colors", "[golden][ui]") {
     Reconciler reconciler;
     Ref<Widget> root = reconciler.mount(themedPage(state, surface), dispatcher);
     REQUIRE(root);
-    // The window pipeline measures with the viewport, then arranges; a bare arrange
-    // would see empty desired sizes and give every child a zero-height slot.
+    // 窗口管线先按视口测量再排列；若只做排列，看到的是空的期望尺寸，每个子控件
+    // 都会得到零高度的位置。
     jewel::detail::measureWidget(*root,
                                  jewel::Size{static_cast<float>(kSize),
                                              static_cast<float>(kSize)});
@@ -76,7 +75,7 @@ TEST_CASE("The control gallery renders with theme colors", "[golden][ui]") {
         fixture.render(composer.build(*root, options), kSize, 1.0f);
     jewel::golden::dump(image, "ui_controls_md3");
 
-    // The backdrop is the theme surface, not the target's clear colour.
+    // 背景底色是主题的 surface，而不是渲染目标的清屏颜色。
     const Color surfaceColor = theme.color(jewel::style::ColorRole::Surface);
     const auto byte = [](float linear) {
         return static_cast<int>(jewel::srgbFromLinear(linear) * 255.0f + 0.5f);
@@ -85,7 +84,7 @@ TEST_CASE("The control gallery renders with theme colors", "[golden][ui]") {
     CHECK(std::abs(image.channel(2, 2, 1) - byte(surfaceColor.g)) <= 8);
     CHECK(std::abs(image.channel(2, 2, 2) - byte(surfaceColor.b)) <= 8);
 
-    // Controls really painted: plenty of pixels differ from the backdrop.
+    // 控件确实绘制了：大量像素与背景底色不同。
     std::uint64_t differing = 0;
     for (std::uint32_t y = 0; y < image.height; y += 3) {
         for (std::uint32_t x = 0; x < image.width; x += 3) {

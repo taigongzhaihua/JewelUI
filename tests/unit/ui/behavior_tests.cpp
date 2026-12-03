@@ -1,6 +1,5 @@
-// Behaviors (design 05 §7.5): a behavior sees routed events before its control, in a
-// deterministic order, and decides whether the control still acts on them. The handle
-// is the attachment, so the scope that created it owns the lifetime.
+// 行为（设计 05 §7.5）：行为按确定的顺序先于其控件看到路由事件，并决定控件
+// 是否仍要处理这些事件。句柄即挂载本身，因此创建它的作用域负责其生命周期。
 
 #include <jewel/core/ref.hpp>
 #include <jewel/ui/behaviors/behavior.hpp>
@@ -64,8 +63,8 @@ private:
     static inline const char s_tag = 0;
 };
 
-/// Logs events under `name`. The tag makes each configuration its own type, which
-/// matters because one behavior *type* may only attach once per control.
+// 以 `name` 记录事件。标签让每个配置各自成为一种类型，这点很重要，
+// 因为同一种行为*类型*在每个控件上只能挂载一次。
 template <class Tag, int Priority, bool Suppress = false, bool Stop = false>
 class Recorder final : public Behavior {
 public:
@@ -124,11 +123,11 @@ struct ChildTag;
 struct OwnedTag;
 struct LateTag;
 
-/// Attaches another behavior from onAttached, then tries to attach itself again.
+// 在 `onAttached` 中挂载另一个行为，然后再尝试挂载自身一次。
 class ChainBehavior final : public Behavior {
 public:
     void onAttached(Control& control) override {
-        // The child handle has to outlive onAttached: a dropped handle detaches again.
+        // 子句柄必须活过 `onAttached`：句柄一旦丢弃就会再次解除挂载。
         child = control.attach<Recorder<ChildTag, 0>>("child");
         attachedChild = child.isValid();
         attachedSelf = control.attach<ChainBehavior>().isValid();
@@ -177,7 +176,7 @@ TEST_CASE("Behaviors see a routed event in priority order", "[behavior]") {
     PointerEventArgs args = press();
     jewel::detail::InputAccess::dispatchPointer(*fixture.control, args);
 
-    // Higher priority first, equal priorities in attach order, the control last.
+    // 优先级高的先执行，同级按挂载顺序，控件最后。
     CHECK(joined() == "low:attach,high:attach,same:attach,high,low,same,control");
     CHECK(fixture.control->handled == 1);
 }
@@ -190,8 +189,7 @@ TEST_CASE("A handled event skips the later behaviors", "[behavior]") {
     PointerEventArgs args = press();
     jewel::detail::InputAccess::dispatchPointer(*fixture.control, args);
 
-    // "first" handled it without suppressing the control, so "second" never ran while
-    // the control still did.
+    // "first" 处理了事件但未抑制控件，因此 "second" 没有运行，控件仍然运行了。
     CHECK(joined() == "first:attach,second:attach,first,control");
     CHECK(fixture.control->handled == 1);
 }
@@ -206,7 +204,7 @@ TEST_CASE("suppressDefault decides whether the control still acts", "[behavior]"
     CHECK(joined() == "swallow:attach,swallow");
     CHECK(fixture.control->handled == 0);
 
-    // Key and focus events take the same route.
+    // 键盘事件与焦点事件走同一条路径。
     g_log.clear();
     KeyEventArgs key;
     jewel::detail::InputAccess::dispatchKey(*fixture.control, key);
@@ -238,8 +236,8 @@ TEST_CASE("A behavior may attach another type, but not itself again", "[behavior
 
     BehaviorHandle chain = fixture.control->attach<ChainBehavior>();
     REQUIRE(chain.isValid());
-    // The child attach succeeded; the self attach hit the duplicate rule, which is what
-    // stops an onAttached cycle.
+    // 子行为的挂载成功了；自挂载被去重规则拦下，正是它阻止了 `onAttached`
+    // 形成循环。
     CHECK(ChainBehavior::attachedChild);
     CHECK_FALSE(ChainBehavior::attachedSelf);
     CHECK(fixture.control->behaviorCount() == 2);
@@ -252,11 +250,11 @@ TEST_CASE("The handle owns the attachment", "[behavior]") {
         CHECK(handle.isValid());
         CHECK(fixture.control->behaviorCount() == 1);
     }
-    // Leaving the scope detached it.
+    // 离开作用域即解除挂载。
     CHECK(fixture.control->behaviorCount() == 0);
     CHECK(joined() == "owned:attach,owned:detach");
 
-    // An explicit detach consumes the handle, so its destructor has nothing left to do.
+    // 显式解除挂载会消耗句柄，因此它的析构函数无事可做。
     g_log.clear();
     BehaviorHandle explicitHandle = fixture.control->attach<Recorder<OwnedTag, 0>>("again");
     const std::uint64_t id = explicitHandle.id();
@@ -264,7 +262,7 @@ TEST_CASE("The handle owns the attachment", "[behavior]") {
     CHECK(joined() == "again:attach,again:detach");
     CHECK_FALSE(explicitHandle.isValid());
 
-    // A late detach of the same id is a no-op.
+    // 用同一 id 延迟解除挂载是空操作。
     CHECK_NOTHROW(fixture.control->detachById(id));
 }
 
@@ -274,7 +272,7 @@ TEST_CASE("Destroying the control detaches the remaining behaviors", "[behavior]
     REQUIRE(handle.isValid());
     fixture.control = nullptr;
     CHECK(joined() == "late:attach,late:detach");
-    // The handle outlived its control: it stays valid but inert.
+    // 句柄比控件活得更久：它仍然有效，但不再起作用。
     CHECK(handle.isValid());
 }
 
@@ -282,6 +280,6 @@ TEST_CASE("A control carries an accessible name without invalidating", "[behavio
     Fixture fixture;
     fixture.control->name("Save");
     CHECK(fixture.control->name() == "Save");
-    // Presentation and automation only: nothing laid out or painted depends on it.
+    // 只用于呈现与自动化：布局与绘制都不依赖它。
     CHECK(fixture.control->measureVersion() == 0);
 }

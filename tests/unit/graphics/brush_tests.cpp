@@ -36,8 +36,8 @@ std::vector<GradientStop> twoStops() {
 } // namespace
 
 TEST_CASE("Brushes are the only painting entry point", "[brush]") {
-    // Concrete brushes convert implicitly; raw colours and bitmaps must not, so
-    // no drawing API can quietly take a Color or a Bitmap.
+    // 具体画刷可以隐式转换，裸颜色和位图不可以；这样任何绘制 API
+    // 都无法悄悄接受 `Color` 或 `Bitmap`。
     static_assert(std::is_convertible_v<SolidBrush, Brush>);
     static_assert(std::is_convertible_v<LinearGradientBrush, Brush>);
     static_assert(std::is_convertible_v<BlurBrush, Brush>);
@@ -73,7 +73,7 @@ TEST_CASE("Copies share one immutable payload", "[brush]") {
     CHECK(copy == brush);
     CHECK(copy.asSolid() == brush.asSolid());
 
-    // Transforms and opacity produce new payloads instead of mutating.
+    // 变换与不透明度生成新的载荷，而不是就地修改。
     const Brush faded = brush.withOpacity(0.5f);
     CHECK(faded != brush);
     CHECK(brush.opacity() == 1.0f);
@@ -93,7 +93,7 @@ TEST_CASE("Equality and hashing follow content", "[brush]") {
     std::unordered_set<std::size_t> keys{red.hash(), redAgain.hash(), blue.hash()};
     CHECK(keys.size() == 2);
 
-    // A gradient equal in content hashes identically even when built separately.
+    // 内容相同的渐变即使分别构造，哈希值也相同。
     LinearGradientBrush linear;
     linear.stops = twoStops();
     const Brush first = linear;
@@ -113,12 +113,12 @@ TEST_CASE("Gradient stops are normalised when a brush is built", "[brush]") {
     REQUIRE(brush.asLinearGradient() != nullptr);
     const std::vector<GradientStop>& stops = brush.asLinearGradient()->stops;
     REQUIRE(stops.size() == 4);
-    CHECK(stops[0].offset == 0.0f);  // clamped from -1
+    CHECK(stops[0].offset == 0.0f);  // 由 -1 钳制而来
     CHECK(stops[1].offset == 0.4f);
     CHECK(stops[2].offset == 0.9f);
-    CHECK(stops[3].offset == 1.0f);  // clamped from 2
+    CHECK(stops[3].offset == 1.0f);  // 由 2 钳制而来
 
-    // Monotonic requirement: a lower offset after a higher one is raised.
+    // 单调性要求：位于较大偏移之后的较小偏移会被抬高。
     LinearGradientBrush descending;
     descending.stops = {GradientStop{0.8f, Color::fromHex(0xFF0000)},
                         GradientStop{0.2f, Color::fromHex(0x00FF00)}};
@@ -138,13 +138,13 @@ TEST_CASE("Degenerate gradients collapse to simpler brushes", "[brush]") {
     REQUIRE(solid.asSolid() != nullptr);
     CHECK(solid.asSolid()->color == Color::fromHex(0x336699));
 
-    // Stops that all share one colour are just a flat fill.
+    // 所有色标共用同一颜色时等价于纯色填充。
     LinearGradientBrush flat;
     flat.stops = {GradientStop{0.0f, Color::fromHex(0x112233)},
                   GradientStop{1.0f, Color::fromHex(0x112233)}};
     CHECK(static_cast<Brush>(flat).type() == BrushType::Solid);
 
-    // Two identical stops with different spread still degenerate.
+    // 两个相同的色标即使位置不同，仍然退化为纯色。
     RadialGradientBrush radial;
     radial.stops = {GradientStop{0.25f, Color::fromHex(0x445566)}};
     CHECK(static_cast<Brush>(radial).type() == BrushType::Solid);
@@ -153,9 +153,8 @@ TEST_CASE("Degenerate gradients collapse to simpler brushes", "[brush]") {
 TEST_CASE("flatColor reports the single colour a brush paints with", "[brush]") {
     CHECK(Brush{SolidBrush{Color::fromHex(0x336699)}}.flatColor() == Color::fromHex(0x336699));
 
-    // A real gradient has no one colour. Callers that can only paint a uniform
-    // colour (glyph runs, single-colour tints) take the first stop, which is what
-    // the gradient starts from, so they show a sensible approximation.
+    // 真正的渐变没有单一颜色。只能画纯色的调用方（字形批次、单色着色）
+    // 取第一个色标，也就是渐变的起点，因此得到的近似仍然合理。
     LinearGradientBrush linear;
     linear.stops = {GradientStop{0.2f, Color::fromHex(0xFF8800)},
                     GradientStop{1.0f, Color::fromHex(0x0088FF)}};
@@ -171,7 +170,7 @@ TEST_CASE("flatColor reports the single colour a brush paints with", "[brush]") 
                    GradientStop{1.0f, Color::fromHex(0x00AA11)}};
     CHECK(Brush{sweep}.flatColor() == Color::fromHex(0xAA0011));
 
-    // Brushes that need a bound resource, or paint nothing, have no single colour.
+    // 需要绑定资源的画刷，或者什么都不画的画刷，都没有单一颜色。
     CHECK_FALSE(Brush{}.flatColor().has_value());
     CHECK_FALSE(Brush::none().flatColor().has_value());
     CHECK_FALSE(Brush{BlurBrush{}}.flatColor().has_value());
@@ -211,7 +210,7 @@ TEST_CASE("Opacity multiplies and composes", "[brush]") {
     const Brush quarter = half.withOpacity(0.5f);
     CHECK(quarter.opacity() == Catch::Approx(0.25f));
 
-    // Opacity is clamped and does not disturb the payload.
+    // 不透明度会被钳制，且不改动载荷。
     CHECK(base.withOpacity(4.0f).opacity() == 1.0f);
     CHECK(half.asSolid()->color == base.asSolid()->color);
     CHECK(half != base);
@@ -234,7 +233,7 @@ TEST_CASE("transformed stacks onto the brush's own transform", "[brush]") {
     REQUIRE(brush.asLinearGradient() != nullptr);
     CHECK(brush.asLinearGradient()->transform == linear.transform.then(extra));
 
-    // Solid colours and background brushes have no space to transform.
+    // 纯色与背景画刷没有可供变换的空间。
     const Brush solid = SolidBrush{Color::fromHex(0xFFFFFF)};
     CHECK(solid.transformed(extra) == solid);
 
@@ -256,7 +255,7 @@ TEST_CASE("Degenerate brush transforms are reported", "[brush]") {
     healthy.transform = Transform2D::rotation(0.4f);
     CHECK_FALSE(static_cast<Brush>(healthy).hasDegenerateTransform());
 
-    // A transform applied later can make the brush degenerate too.
+    // 之后施加的变换同样可能让画刷退化。
     const Brush broken = static_cast<Brush>(healthy).transformed(Transform2D::scale(0.0f, 2.0f));
     CHECK(broken.hasDegenerateTransform());
 }

@@ -24,8 +24,7 @@ void checkIdentity(const Transform2D& transform) {
     CHECK(transform.dy == Catch::Approx(0.0f).margin(0.0001f));
 }
 
-/// Sign of the cross product of the transformed basis vectors: negative means the
-/// transform mirrors the geometry and flips the winding direction.
+// 变换后基向量叉积的符号：负值表示该变换镜像了几何，翻转了环绕方向。
 float windingSign(const Transform2D& transform) {
     const Point x = transform.transformVector(Point{1.0f, 0.0f});
     const Point y = transform.transformVector(Point{0.0f, 1.0f});
@@ -54,7 +53,7 @@ TEST_CASE("Factories build the documented matrices", "[transform]") {
     CHECK(rotated.x == Catch::Approx(0.0f).margin(0.0001f));
     CHECK(rotated.y == Catch::Approx(1.0f).margin(0.0001f));
 
-    // skew(kx, ky): x' = x + kx*y, y' = y + ky*x
+    // `skew(kx, ky)` 的映射：x' = x + kx*y，y' = y + ky*x
     const Transform2D shear = Transform2D::skew(2.0f, 0.5f);
     const Point sheared = shear.transformPoint(Point{1.0f, 3.0f});
     CHECK(sheared.x == Catch::Approx(7.0f));
@@ -74,7 +73,7 @@ TEST_CASE("then applies this first and next second", "[transform]") {
     const Point sequential = move.transformPoint(rotate.transformPoint(start));
     CHECK(rotate.then(move).transformPoint(start) == sequential);
 
-    // The other order differs: moving first then rotating lands elsewhere.
+    // 另一个顺序结果不同：先平移再旋转会落到别处。
     const Point reversed = rotate.transformPoint(move.transformPoint(start));
     CHECK(rotate.then(move).transformPoint(start) != reversed);
     CHECK(rotate.then(move) != move.then(rotate));
@@ -92,7 +91,7 @@ TEST_CASE("around rotates about the pivot", "[transform]") {
     CHECK(corner.x == Catch::Approx(pivot.x).margin(0.0001f));
     CHECK(corner.y == Catch::Approx(pivot.y + 10.0f).margin(0.0001f));
 
-    // Scaling around the centre keeps the centre and grows both sides.
+    // 绕中心缩放保持中心不动，两侧同时生长。
     const Transform2D grow = Transform2D::around(pivot, Transform2D::scale(2.0f, 2.0f));
     CHECK(grow.transformPoint(pivot) == pivot);
     CHECK(grow.transformPoint(Point{pivot.x + 5.0f, pivot.y}).x ==
@@ -123,12 +122,12 @@ TEST_CASE("Singular matrices report no inverse", "[transform]") {
     CHECK_FALSE(squashed.isInvertible());
     CHECK_FALSE(squashed.inverse().has_value());
 
-    // A collapsed axis is singular even when combined with other transforms.
+    // 塌缩的轴即使与其他变换复合，矩阵仍然奇异。
     const Transform2D collapsed =
         Transform2D::rotation(0.3f).then(Transform2D::scale(1.0f, 0.0f));
     CHECK_FALSE(collapsed.inverse().has_value());
 
-    // Below the epsilon threshold the matrix counts as singular.
+    // 低于 epsilon 阈值时，矩阵按奇异处理。
     const Transform2D tiny = Transform2D::scale(0.0005f, 0.0005f);
     CHECK(tiny.determinant() < Transform2D::kSingularEpsilon);
     CHECK_FALSE(tiny.isInvertible());
@@ -138,7 +137,7 @@ TEST_CASE("Vectors ignore translation", "[transform]") {
     const Transform2D transform =
         Transform2D::translation(Point{100.0f, -50.0f}).then(Transform2D::scale(2.0f, 3.0f));
     CHECK(transform.transformVector(Point{1.0f, 1.0f}) == Point{2.0f, 3.0f});
-    // translate first: (101, -49); then scale: (202, -147)
+    // 先平移：(101, -49)；再缩放：(202, -147)
     CHECK(transform.transformPoint(Point{1.0f, 1.0f}) == Point{202.0f, -147.0f});
 }
 
@@ -149,14 +148,14 @@ TEST_CASE("transformBounds returns the conservative AABB", "[transform]") {
           Rect{2.0f, 3.0f, 10.0f, 4.0f});
     CHECK(Transform2D::scale(2.0f, -1.0f).transformBounds(box) == Rect{0.0f, -4.0f, 20.0f, 4.0f});
 
-    // A quarter turn swaps width and height around the origin.
+    // 绕原点四分之一圈会交换宽度与高度。
     const Rect turned = Transform2D::rotation(kQuarterTurn).transformBounds(box);
     CHECK(turned.x == Catch::Approx(-4.0f).margin(0.0001f));
     CHECK(turned.y == Catch::Approx(0.0f).margin(0.0001f));
     CHECK(turned.width == Catch::Approx(4.0f).margin(0.0001f));
     CHECK(turned.height == Catch::Approx(10.0f).margin(0.0001f));
 
-    // 45 degrees grows the box to its diagonal extent.
+    // 45 度旋转把盒子撑到对角线尺寸。
     const Rect diagonal = Transform2D::rotation(std::numbers::pi_v<float> / 4.0f)
                               .transformBounds(Rect{0.0f, 0.0f, 2.0f, 2.0f});
     CHECK(diagonal.width == Catch::Approx(std::sqrt(8.0f)).margin(0.0001f));
@@ -168,9 +167,9 @@ TEST_CASE("Mirroring flips the winding direction", "[transform]") {
     CHECK(windingSign(Transform2D::scale(-1.0f, 1.0f)) < 0.0f);
     CHECK(windingSign(Transform2D::scale(1.0f, -1.0f)) < 0.0f);
     CHECK(windingSign(Transform2D::reflection(true, true)) > 0.0f);
-    // Rotation never flips it, however much it spins.
+    // 无论旋转多少，都不会翻转符号。
     CHECK(windingSign(Transform2D::rotation(1.234f)) > 0.0f);
-    // Two mirrors compose back to a positive determinant.
+    // 两次镜像复合成正的行列式。
     CHECK(windingSign(Transform2D::reflection(true, false).then(
               Transform2D::reflection(false, true))) > 0.0f);
 }

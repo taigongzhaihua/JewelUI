@@ -1,7 +1,6 @@
-// Control templates (design 05 §7.3/§7.5): a control can be drawn by an Element tree
-// that lives outside its code, template bindings keep parts in sync through the same
-// observer path a declarative binding uses, and replacing a template detaches the old
-// instance cleanly.
+// 控件模板（设计 05 §7.3/§7.5）：控件可以由代码之外的 `Element` 树来绘制，
+// 模板绑定沿用声明式绑定所用的观察者路径保持各部分同步，
+// 替换模板则会干净地解除旧实例。
 
 #include <jewel/core/binding.hpp>
 #include <jewel/graphics/box_shape.hpp>
@@ -32,10 +31,10 @@ using jewel::detail::Reconciler;
 
 namespace {
 
-/// A minimal button look: a border holding a label, both exposed as parts.
+// 最小的按钮外观：一个承载标签的边框，两者都作为部件暴露。
 ControlTemplate labelTemplate() {
-    // The builder's children() wins over the Element getter, so build the frame first
-    // and name it afterwards.
+    // 构建器的 `children()` 会覆盖 `Element` 的取值器，因此先搭好框架，
+    // 之后再给它命名。
     Element root = Border().children({Element(TextBlock()).withPart("PART_Label")});
     root = root.withPart("PART_Background");
     return ControlTemplate(root)
@@ -51,7 +50,7 @@ Ref<Widget> mount(const Element& element, Dispatcher& dispatcher) {
     return widget;
 }
 
-/// Registry mutations are process wide, so every test starts and ends with an empty one.
+// 注册表修改是进程级的，因此每个用例开始和结束时都保证它是空的。
 struct RegistryGuard {
     RegistryGuard() { jewel::defaultTemplateRegistry().clear(); }
 
@@ -71,13 +70,13 @@ TEST_CASE("A template instance mounts its tree and resolves parts", "[template]"
     button->templateOverride(labelTemplate());
 
     REQUIRE(button->hasTemplateInstance());
-    // The template tree replaced whatever the control painted itself.
+    // 模板树替换了控件原本自己绘制的内容。
     REQUIRE(button->children().size() == 1);
     auto* background = button->part<Border>("PART_Background");
     auto* label = button->part<TextBlock>("PART_Label");
     REQUIRE(background != nullptr);
     REQUIRE(label != nullptr);
-    // A part lookup with the wrong type reports null instead of a lie.
+    // 用错误类型查找部件会返回空指针，而不是给出错误的答案。
     CHECK(button->part<TextBox>("PART_Label") == nullptr);
     CHECK(button->part<TextBlock>("PART_Missing") == nullptr);
 }
@@ -92,12 +91,12 @@ TEST_CASE("A template binding follows the control property without rebuilding", 
 
     auto* label = button->part<TextBlock>("PART_Label");
     REQUIRE(label != nullptr);
-    // The binding pushes the current value when the template is instantiated.
+    // 模板实例化时，绑定会推送当前值。
     CHECK(label->text() == "Go");
 
     button->text("Next");
     CHECK(label->text() == "Next");
-    // Same widget: a template binding writes the target property, it does not rebuild.
+    // 仍是同一个控件：模板绑定写入目标属性，并不重建。
     CHECK(button->part<TextBlock>("PART_Label") == label);
     REQUIRE(button->children().size() == 1);
 }
@@ -116,13 +115,13 @@ TEST_CASE("Replacing a template detaches the old instance", "[template]") {
     button->templateOverride(
         ControlTemplate(replacement).part<Border>("PART_Frame", false).part<TextBox>("PART_Input"));
 
-    // The old tree is gone, so its parts no longer resolve ...
+    // 旧的树已被移除，因此它的部件不再能解析……
     CHECK(button->part<TextBlock>("PART_Label") == nullptr);
-    // ... and the new one is live.
+    // ……而新的树已经生效。
     auto* input = button->part<TextBox>("PART_Input");
     REQUIRE(input != nullptr);
-    // The old binding was unsubscribed: writing the control property must not reach the
-    // destroyed label (a stale subscription would be a use-after-free, not a wrong value).
+    // 旧绑定已被取消订阅：写入控件属性不能触达已销毁的标签
+    // （残留订阅会造成释放后使用，而不只是取到错值）。
     CHECK_NOTHROW(button->text("Later"));
     CHECK(input->text().empty());
 }
@@ -132,7 +131,7 @@ TEST_CASE("Template priority is instance, then keyed registry, then the default"
     jewel::TemplateRegistry& registry = jewel::defaultTemplateRegistry();
     Dispatcher dispatcher;
 
-    // A registry default only applies while no keyed entry and no instance exist.
+    // 只有在既没有带键条目、也没有实例覆盖时，注册表默认模板才生效。
     registry.add(Button::typeTag(), "", labelTemplate());
     Ref<Widget> fromDefault = mount(Element(Button("a")), dispatcher);
     auto* defaultButton = dynamic_cast<Button*>(fromDefault.get());
@@ -141,7 +140,7 @@ TEST_CASE("Template priority is instance, then keyed registry, then the default"
     REQUIRE(defaultButton->part<TextBlock>("PART_Label") != nullptr);
     CHECK(defaultButton->part<TextBlock>("PART_Label")->text() == "a");
 
-    // A keyed entry wins over the default for a control that selects it.
+    // 对选择了带键条目的控件而言，带键条目优先于默认模板。
     registry.add(Button::typeTag(),
                  "plain",
                  ControlTemplate(Element(Border()).withPart("PART_Box")).part<Border>("PART_Box"));
@@ -153,7 +152,7 @@ TEST_CASE("Template priority is instance, then keyed registry, then the default"
     CHECK(keyedButton->part<Border>("PART_Box") != nullptr);
     CHECK(keyedButton->part<TextBlock>("PART_Label") == nullptr);
 
-    // An instance override wins over both.
+    // 实例覆盖又优先于以上两者。
     keyedButton->templateOverride(labelTemplate());
     CHECK(keyedButton->part<TextBlock>("PART_Label") != nullptr);
     CHECK(keyedButton->part<Border>("PART_Box") == nullptr);
@@ -182,7 +181,7 @@ TEST_CASE("A control without a template keeps painting itself", "[template]") {
     Ref<Widget> widget = mount(Element(Button("plain")), dispatcher);
     auto* button = dynamic_cast<Button*>(widget.get());
     REQUIRE(button != nullptr);
-    // No template resolves, so the control is its own visual tree and owns no parts.
+    // 没有模板可解析，因此控件本身就是它的视觉树，也不持有任何部件。
     CHECK_FALSE(button->hasTemplateInstance());
     CHECK(button->part<TextBlock>("PART_Label") == nullptr);
 }

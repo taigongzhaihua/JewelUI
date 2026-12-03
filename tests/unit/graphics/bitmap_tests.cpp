@@ -14,8 +14,8 @@ namespace {
 using jewel::Bitmap;
 using jewel::Size;
 
-/// 3x2 PNG generated once and embedded so the test needs no asset files.
-/// Row 0: red, green, blue. Row 1: yellow, cyan, magenta.
+// 一次生成后内嵌的 3x2 PNG，测试因此不需要资源文件。
+// 第 0 行：红、绿、蓝；第 1 行：黄、青、品红。
 constexpr std::array<std::uint8_t, 131> kTestPng{
     0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
     0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x02, 0x08, 0x06, 0x00, 0x00, 0x00, 0x9D, 0x74, 0x66,
@@ -75,7 +75,7 @@ TEST_CASE("Bitmap equality is identity, matching the upload cache", "[bitmap]") 
 
     CHECK(first == copy);
     CHECK(first.hash() == copy.hash());
-    // Two decodes of the same bytes are different uploads.
+    // 同一份字节解码两次算两次不同的上传。
     CHECK(first != second);
     CHECK(first.pixels().data() != second.pixels().data());
 
@@ -91,23 +91,23 @@ TEST_CASE("PNG bytes decode to RGBA8 pixels", "[bitmap][decode]") {
 
     CHECK(bitmap.pixelSize() == Size{3.0f, 2.0f});
     CHECK(bitmap.pixels().size() == 24);
-    // Straight RGBA, row major: the decoder never premultiplies.
+    // 直通 RGBA、行优先：解码器从不做预乘。
     CHECK_FALSE(bitmap.isPremultiplied());
 
     const auto pixel = [&bitmap](std::size_t x, std::size_t y, std::size_t channel) {
         return bitmap.pixels()[(y * 3 + x) * 4 + channel];
     };
-    CHECK(pixel(0, 0, 0) == 255);  // red
+    CHECK(pixel(0, 0, 0) == 255);  // 红色
     CHECK(pixel(0, 0, 1) == 0);
-    CHECK(pixel(1, 0, 1) == 255);  // green
-    CHECK(pixel(2, 0, 2) == 255);  // blue
-    CHECK(pixel(0, 1, 0) == 255);  // yellow
+    CHECK(pixel(1, 0, 1) == 255);  // 绿色
+    CHECK(pixel(2, 0, 2) == 255);  // 蓝色
+    CHECK(pixel(0, 1, 0) == 255);  // 黄色
     CHECK(pixel(0, 1, 1) == 255);
-    CHECK(pixel(1, 1, 2) == 255);  // cyan
-    CHECK(pixel(2, 1, 0) == 255);  // magenta
+    CHECK(pixel(1, 1, 2) == 255);  // 青色
+    CHECK(pixel(2, 1, 0) == 255);  // 品红
     CHECK(pixel(2, 1, 2) == 255);
     for (std::size_t index = 0; index < 6; ++index) {
-        CHECK(pixel(index % 3, index / 3, 3) == 255);  // opaque
+        CHECK(pixel(index % 3, index / 3, 3) == 255);  // 不透明
     }
 }
 

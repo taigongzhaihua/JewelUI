@@ -22,8 +22,7 @@ using jewel::GenericFamily;
 
 namespace {
 
-/// Real system fonts, so the tests also prove the platform database works. The
-/// cases skip when the machine has none of them instead of failing.
+// 真实系统字体，测试因此也验证了平台字体库；机器上没有这些字体时用例跳过而非失败。
 std::string systemFontPath(const wchar_t* fileName) {
     const std::filesystem::path path = std::filesystem::path("C:/Windows/Fonts") / fileName;
     std::error_code error;
@@ -51,7 +50,7 @@ TEST_CASE("Font family names resolve canonically", "[font]") {
     REQUIRE(lower.hasValue());
     CHECK(upper.value().source() == FontFamily::Source::Name);
     CHECK(upper.value().name() == "Segoe UI");
-    // Case insensitive lookup must land on the same identity.
+    // 大小写不敏感的查找必须落到同一个身份上。
     CHECK(upper.value() == lower.value());
     CHECK(upper.value().hash() == lower.value().hash());
     CHECK(upper.value().key().rfind("name:", 0) == 0);
@@ -105,8 +104,7 @@ TEST_CASE("Generic families resolve to platform defaults", "[font]") {
     CHECK_FALSE(sans.name().empty());
     CHECK(sans.key() == "generic:1");
 
-    // Distinct categories have distinct identities even when the platform maps
-    // both to the same family.
+    // 即使平台把两类映射到同一字体族，不同类别仍有不同身份。
     CHECK(sans.key() != FontFamily::generic(GenericFamily::SystemUI).key());
 
     const FontFamily ui = FontFamily::systemUI();
@@ -128,7 +126,7 @@ TEST_CASE("Font values are immutable and hash by content", "[font]") {
     CHECK(base.weight() == FontWeight::Regular);
     CHECK(bold.key() != base.key());
 
-    // Equal content means equal identity, so caches keyed by the font behave.
+    // 内容相等即身份相等，以字体为键的缓存因此行为正确。
     const Font same = Font::fromFamily(FontFamily::generic(GenericFamily::SansSerif), 14.0f);
     CHECK(same == base);
     CHECK(same.hash() == base.hash());
@@ -139,7 +137,7 @@ TEST_CASE("Font values are immutable and hash by content", "[font]") {
     CHECK(feature != base);
     CHECK(base.features().empty());
 
-    // The default flags only allow synthesis; they do not perform it.
+    // 默认标志只允许合成，并不实际执行合成。
     CHECK(base.syntheticBold());
     CHECK(base.syntheticOblique());
     CHECK_FALSE(base.withSyntheticBold(false).syntheticBold());
@@ -153,7 +151,7 @@ TEST_CASE("A font needs a family and a positive size", "[font]") {
     const Font font = Font::fromFamily(FontFamily::generic(GenericFamily::Serif), 12.0f);
     REQUIRE(font.isValid());
     CHECK_FALSE(font.withSize(-1.0f).isValid());
-    // Mutating an invalid font stays invalid instead of producing a partial value.
+    // 对无效字体的修改仍保持无效，而不会产生半成品的值。
     CHECK_FALSE(Font{}.withSize(12.0f).isValid());
 }
 
@@ -172,7 +170,7 @@ TEST_CASE("The family chain keeps its order", "[font]") {
     REQUIRE(withAppended.families().size() == 3);
     CHECK(withAppended.families().at(2) == third);
 
-    // Replacing the primary keeps the explicit fallbacks behind it.
+    // 替换主字体族时，显式回退仍排在它之后。
     const Font replaced = font.withPrimaryFamily(third);
     REQUIRE(replaced.families().size() == 2);
     CHECK(replaced.primaryFamily() == third);
@@ -194,7 +192,7 @@ TEST_CASE("Font loading is cached and thread safe", "[font]") {
     REQUIRE(first.hasValue());
     const jewel::Result<FontFamily> second = FontManager::instance().loadFromFile(path);
     REQUIRE(second.hasValue());
-    // Same file, same face: the cache returns one identity, not a second copy.
+    // 同一文件、同一字面：缓存返回同一个身份，而不是第二份副本。
     CHECK(first.value() == second.value());
 
     const Font font = Font::fromFamily(first.value(), 16.0f);
@@ -204,7 +202,7 @@ TEST_CASE("Font loading is cached and thread safe", "[font]") {
     REQUIRE(one.face != nullptr);
     CHECK(one.face == two.face);
 
-    // Concurrent loads of the same file must share that one face as well.
+    // 并发加载同一文件也必须共享这同一个字面。
     std::vector<std::shared_ptr<jewel::detail::FontFace>> faces(8);
     std::vector<std::thread> workers;
     workers.reserve(faces.size());
@@ -244,8 +242,7 @@ TEST_CASE("Mixed Latin, CJK and emoji itemize through the real chain", "[font]")
     const jewel::detail::ItemizeResult result =
         jewel::detail::itemizeText(text, font, engine, options);
 
-    // One run per script, and no tofu: the CJK fallback chain and the emoji chain
-    // both exist on Windows.
+    // 每个书写系统一段且没有缺字：CJK 回退链与 emoji 链在 Windows 上都存在。
     REQUIRE(result.runs.size() == 3);
     CHECK(result.runs[0].script == "Latn");
     CHECK(result.runs[1].script == "Hani");
@@ -263,14 +260,13 @@ TEST_CASE("Missing glyphs are reported with their script", "[font]") {
     const Font font = Font::fromFamily(family, 16.0f);
     REQUIRE(font.isValid());
 
-    // Latin text is covered by the UI chain, and so are CJK and emoji: these are
-    // the end to end checks that the platform chains actually resolve.
+    // UI 链覆盖拉丁文本，CJK 与 emoji 亦然：这些端到端检查用来证明
+    // 平台链确实能解析出字面。
     CHECK(FontManager::instance().missingGlyphs(font, "Hello, world!").empty());
     CHECK(FontManager::instance().missingGlyphs(font, "\xE4\xB8\xAD\xE6\x96\x87").empty());
     CHECK(FontManager::instance().missingGlyphs(font, "\xF0\x9F\x98\x80").empty());
 
-    // Plane 16 private use is not mapped by any installed font; it is a stable
-    // way to get a tofu codepoint.
+    // 第 16 平面的私用区没有任何已装字体映射，是稳定获得缺字码点的方式。
     const char* const uncovered = "\xF4\x8F\xBF\xBD"; // U+10FFFD
     const std::vector<FontManager::MissingGlyph> missing =
         FontManager::instance().missingGlyphs(font, uncovered);

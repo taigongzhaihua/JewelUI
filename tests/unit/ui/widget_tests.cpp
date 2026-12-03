@@ -40,8 +40,7 @@ namespace {
 
 using StackWidget = jewel::test::StackPanel;
 
-/// A control that only implements measure and paint, the minimum a custom control
-/// is supposed to need.
+// 只实现测量与绘制的控件，这是自定义控件应被要求的最小集合。
 class Gauge : public Widget {
 public:
     explicit Gauge(Dispatcher& dispatcher) : Widget(dispatcher) {}
@@ -159,13 +158,13 @@ TEST_CASE("Visual properties only touch the compositor channel", "[widget]") {
     CHECK(widget->visualVersion() == visual + 5);
     CHECK(widget->measureVersion() == measure);
 
-    // Setting the same value again is a no-op, so a rebuilt view schedules nothing.
+    // 再次设置相同的值是空操作，重建的视图因此不会安排任何工作。
     const auto settled = widget->visualVersion();
     widget->opacity(0.5f);
     widget->clipToBounds(true);
     CHECK(widget->visualVersion() == settled);
 
-    // Out of range opacity clamps and only counts once.
+    // 越界的不透明度会被钳制，并且只计一次变化。
     widget->opacity(3.0f);
     CHECK(widget->opacity() == 1.0f);
     CHECK(widget->visualVersion() == settled + 1);
@@ -194,7 +193,7 @@ TEST_CASE("Layout properties only touch the measure channel", "[widget]") {
     CHECK(widget->isMeasureDirty());
     CHECK(widget->isArrangeDirty());
 
-    // Identity changes do not schedule layout at all, only the element version.
+    // 身份变化完全不安排布局，只推进元素版本。
     const auto property = widget->propertyVersion();
     widget->key("first");
     widget->tag(std::string("payload"));
@@ -217,7 +216,7 @@ TEST_CASE("Unmounted setters create no resources and schedule nothing", "[widget
     CHECK(widget->desiredSize().height == 0.0f);
     CHECK(widget->layoutBounds() == jewel::Rect{});
 
-    // Even a layout pass does not reach for anything outside the tree.
+    // 即使执行布局，也不会访问树之外的任何东西。
     jewel::detail::measureWidget(*widget, Size{100.0f, 100.0f});
     jewel::detail::arrangeWidget(*widget, jewel::Rect{0.0f, 0.0f, 100.0f, 100.0f});
     CHECK(dispatcher.pendingCount() == 0);
@@ -238,13 +237,13 @@ TEST_CASE("Measure applies padding, constraints and margins", "[widget]") {
     CHECK(jewel::detail::measureWidget(*widget, Size{200.0f, 200.0f}) == (Size{64.0f, 34.0f}));
     CHECK(widget->desiredSize() == (Size{60.0f, 30.0f}));
 
-    // Constraints clamp the size including padding.
+    // 约束连同内边距一起钳制尺寸。
     widget->maxWidth(40.0f).minHeight(48.0f);
     const Size constrained = jewel::detail::measureWidget(*widget, Size{200.0f, 200.0f});
     CHECK(constrained.width == 44.0f);
     CHECK(constrained.height == 52.0f);
 
-    // An invisible widget takes no space.
+    // 不可见的控件不占空间。
     widget->visible(false);
     CHECK(jewel::detail::measureWidget(*widget, Size{200.0f, 200.0f}) == (Size{}));
     CHECK(widget->desiredSize() == (Size{}));
@@ -255,7 +254,7 @@ TEST_CASE("Arrange honours alignment inside the slot", "[widget]") {
     Ref<FixedSizeWidget> widget(new FixedSizeWidget(dispatcher, Size{40.0f, 10.0f}));
     const jewel::Rect slot{10.0f, 20.0f, 100.0f, 60.0f};
 
-    // The default is Stretch: the slot is filled.
+    // 默认是 Stretch：填满槽位。
     jewel::detail::measureWidget(*widget, Size{100.0f, 60.0f});
     jewel::detail::arrangeWidget(*widget, slot);
     CHECK(widget->layoutBounds() == slot);
@@ -275,7 +274,7 @@ TEST_CASE("Arrange honours alignment inside the slot", "[widget]") {
     CHECK(widget->layoutBounds().x == 10.0f + 100.0f - 40.0f);
     CHECK(widget->layoutBounds().y == 20.0f);
 
-    // Stretched widgets larger than the slot are clipped by the slot, not grown.
+    // 比槽位更大的拉伸控件会被槽位裁剪，而不是把槽位撑大。
     widget->horizontalAlignment(HorizontalAlignment::Left);
     jewel::detail::arrangeWidget(*widget, jewel::Rect{0.0f, 0.0f, 20.0f, 60.0f});
     CHECK(widget->layoutBounds().width == 20.0f);
@@ -297,13 +296,13 @@ TEST_CASE("Hit testing returns the topmost child", "[widget]") {
     REQUIRE(hit.target.get() != nullptr);
     CHECK(hit.target.get() == top.get());
 
-    // A larger z index wins regardless of declaration order.
+    // z 索引更大的胜出，与声明顺序无关。
     bottom->zIndex(5);
     const HitTestResult stacked = panel->hitTest({50.0f, 50.0f});
     REQUIRE(stacked.target.get() != nullptr);
     CHECK(stacked.target.get() == bottom.get());
 
-    // Outside the panel nothing is hit.
+    // 面板之外不会命中任何对象。
     CHECK_FALSE(panel->hitTest({150.0f, 50.0f}).inside);
 }
 
@@ -316,19 +315,19 @@ TEST_CASE("Hit testing respects custom shapes, clips and invisibility", "[widget
     jewel::detail::measureWidget(*panel, Size{100.0f, 100.0f});
     jewel::detail::arrangeWidget(*panel, jewel::Rect{0.0f, 0.0f, 100.0f, 100.0f});
 
-    // A hit shape turns the child into a 20x20 square in its top left corner.
+    // 命中形状把子控件变成位于其左上角的 20x20 方形。
     child->hitTestShape(square(20.0f));
     CHECK(panel->hitTest({10.0f, 10.0f}).target.get() == child.get());
     const HitTestResult fallThrough = panel->hitTest({60.0f, 60.0f});
     REQUIRE(fallThrough.target.get() != nullptr);
     CHECK(fallThrough.target.get() == background.get());
 
-    // Making the child pointer transparent removes it from the hit tree.
+    // 让子控件对指针透明会把它从命中树中移除。
     child->hitTestVisible(false);
     CHECK(panel->hitTest({10.0f, 10.0f}).target.get() == background.get());
     child->hitTestVisible(true);
 
-    // An invisible child is skipped, unless the caller asks for it.
+    // 不可见的子控件会被跳过，除非调用方要求包含它。
     child->visible(false);
     CHECK(panel->hitTest({10.0f, 10.0f}).target.get() == background.get());
     HitTestOptions options;
@@ -336,12 +335,11 @@ TEST_CASE("Hit testing respects custom shapes, clips and invisibility", "[widget
     CHECK(panel->hitTest({10.0f, 10.0f}, options).target.get() == child.get());
     child->visible(true);
 
-    // Clipping the panel to its bounds rejects points outside it.
+    // 把面板裁剪到自身边界后，边界外的点不再命中。
     panel->clipToBounds(true);
     CHECK_FALSE(panel->hitTest({150.0f, 10.0f}).inside);
 
-    // A clip shape is evaluated in local coordinates: outside it neither the child
-    // nor the parent can be hit.
+    // 裁剪形状按局部坐标求值：在它之外，子控件与父控件都无法命中。
     panel->clip(square(50.0f));
     CHECK(panel->hitTest({10.0f, 10.0f}).target.get() == child.get());
     CHECK(panel->hitTest({70.0f, 70.0f}).target.get() == nullptr);
@@ -355,7 +353,7 @@ TEST_CASE("A control that only implements measure and paint works", "[widget]") 
     CHECK(gauge->measureCount == 1);
     CHECK(gauge->desiredSize() == (Size{80.0f, 24.0f}));
 
-    // No arrange override needed: the framework positions the widget in its slot.
+    // 无需重写排列：框架会把控件放进它的槽位。
     jewel::detail::arrangeWidget(*gauge, jewel::Rect{5.0f, 6.0f, 200.0f, 50.0f});
     CHECK(gauge->layoutBounds() == (jewel::Rect{5.0f, 6.0f, 200.0f, 50.0f}));
 
@@ -364,7 +362,7 @@ TEST_CASE("A control that only implements measure and paint works", "[widget]") 
     CHECK(gauge->paintCount == 1);
     CHECK(context.dpiScale() == 2.0f);
 
-    // Painting skips invisible and fully transparent widgets.
+    // 绘制会跳过不可见与完全透明的控件。
     gauge->visible(false);
     jewel::detail::paintWidget(*gauge, context);
     CHECK(gauge->paintCount == 1);
@@ -389,19 +387,19 @@ TEST_CASE("Widgets snapshot into elements", "[widget]") {
     CHECK(element.children()[0].type() == first->typeId());
     CHECK(element.children()[1].version() == second->propertyVersion());
 
-    // withKey copies and only changes the key.
+    // `withKey` 只复制并修改键。
     const Element renamed = element.withKey("other");
     CHECK(renamed.key() == "other");
     CHECK(renamed.type() == element.type());
     CHECK(renamed.children().size() == element.children().size());
     CHECK(renamed != element);
 
-    // Version follows the widget's property changes.
+    // 版本随控件的属性变化而推进。
     const std::uint64_t version = element.version();
     panel->padding(Thickness::all(2.0f));
     CHECK(static_cast<Element>(*panel).version() == version + 1);
 
-    // A default element describes nothing.
+    // 默认元素不描述任何内容。
     const Element empty;
     CHECK_FALSE(empty.isValid());
     CHECK_FALSE(empty.type().isValid());
@@ -426,12 +424,12 @@ TEST_CASE("Control properties and behaviors", "[widget]") {
     CHECK(control->templateKey() == "button");
     CHECK(control->measureVersion() == measure + 1);
 
-    // An empty template is no visual tree: nothing is instantiated, so nothing applies.
+    // 空模板不构成视觉树：不会实例化任何东西，因此也不会应用任何东西。
     control->templateOverride(ControlTemplate{});
     CHECK(control->applyTemplateCount == 0);
     CHECK_FALSE(control->hasTemplateInstance());
 
-    // A real template instantiates once and reports it through onApplyTemplate.
+    // 真正的模板只实例化一次，并通过 `onApplyTemplate` 报告。
     control->templateOverride(ControlTemplate(Element(jewel::Column())));
     CHECK(control->applyTemplateCount == 1);
     CHECK(control->hasTemplateInstance());
@@ -441,17 +439,17 @@ TEST_CASE("Control properties and behaviors", "[widget]") {
     CHECK(log.attached == 1);
     CHECK(control->behaviorCount() == 1);
 
-    // One instance per behavior type: a second attach is rejected while one is live.
+    // 每种行为类型只能有一个实例：已有实例存活时，第二次挂载会被拒绝。
     CHECK_FALSE(control->attach<LoggingBehavior>(log).isValid());
     CHECK(log.attached == 1);
 
     control->detach(std::move(handle));
     CHECK(log.detached == 1);
     CHECK(control->behaviorCount() == 0);
-    // The handle forgot the attachment when it was handed over.
+    // 句柄在被移交时已经忘掉了这次挂载。
     CHECK_FALSE(handle.isValid());
 
-    // A handle owns its attachment, so dropping it detaches.
+    // 句柄拥有它的挂载，因此丢弃句柄就会解除挂载。
     {
         BehaviorHandle owned = control->attach<LoggingBehavior>(log);
         CHECK(owned.isValid());
@@ -460,7 +458,7 @@ TEST_CASE("Control properties and behaviors", "[widget]") {
     CHECK(log.detached == 2);
     CHECK(control->behaviorCount() == 0);
 
-    // Destroying the control detaches whatever is left.
+    // 销毁控件会解除所有剩余的挂载。
     BehaviorHandle last = control->attach<LoggingBehavior>(log);
     CHECK(last.isValid());
     CHECK(control->behaviorCount() == 1);
@@ -480,7 +478,7 @@ TEST_CASE("ContentControl stores content until it is mounted", "[widget]") {
     CHECK(control->content().isValid());
     CHECK(control->measureVersion() == measure + 1);
 
-    // Without a reconciler the content is not a child yet.
+    // 没有协调器时，内容还不是子控件。
     CHECK(control->children().empty());
     jewel::detail::measureWidget(*control, Size{100.0f, 100.0f});
     CHECK(control->desiredSize() == (Size{0.0f, 0.0f}));
@@ -496,14 +494,14 @@ TEST_CASE("ContentControl records a ready made widget without mounting it", "[wi
 
     CHECK_FALSE(control->content().isValid());
     control->content(view);
-    // The view is already built, so storing it is all a plain content control can do;
-    // mounting is the host's job (a window, a scroller).
+    // 视图已经构建完成，普通内容控件只能保存它；
+    // 挂载是宿主（窗口、滚动容器）的职责。
     CHECK(control->contentView().get() == view.get());
     CHECK(control->contentView()->refCount() == 2);
     CHECK_FALSE(control->content().isValid());
     CHECK(control->children().empty());
 
-    // The element channel releases the view and stores the element instead.
+    // 元素通道会释放视图，改为保存元素。
     control->content(static_cast<Element>(*view));
     CHECK(control->contentView() == nullptr);
     CHECK(control->content().isValid());
@@ -527,7 +525,7 @@ TEST_CASE("Component requests a rebuild and can be cleared", "[widget]") {
     Dispatcher dispatcher;
     Ref<Counter> counter(new Counter(dispatcher));
 
-    // A fresh component has never built, so it asks for its first pass.
+    // 新建的组件从未构建过，因此会请求首轮构建。
     CHECK(counter->rebuildRequested());
     counter->clearRebuildRequest();
     CHECK_FALSE(counter->rebuildRequested());

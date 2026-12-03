@@ -90,7 +90,7 @@ TEST_CASE("Destroying a task destroys its frame", "[task]") {
         CHECK(destructions == 0);
     }
 
-    // Releasing a suspended task releases its frame and everything in it.
+    // 释放处于挂起状态的 task 会释放它的帧以及帧内的一切。
     CHECK(destructions == 1);
 }
 

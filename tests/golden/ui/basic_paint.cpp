@@ -1,6 +1,5 @@
-// Golden checks for the UI paint pipeline: a widget tree is recorded into display
-// lists, assembled into a scene and rendered off-screen, so ordering, clipping and
-// group opacity are verified on real pixels instead of on the scene structures.
+// UI 绘制管线的黄金检查：控件树先录制为显示列表，再组装成场景并离屏渲染，因此
+// 顺序、裁剪与组不透明度都在真实像素上验证，而不是在场景结构上验证。
 
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/solid_brush.hpp>
@@ -65,7 +64,7 @@ TEST_CASE("Widget paint order decides what covers what", "[golden][ui]") {
     const jewel::golden::Image image = fixture.render(paint(root));
     jewel::golden::dump(image, "ui_paint_order");
 
-    // Where only the red box is, red wins; the overlap belongs to the later one.
+    // 只有红盒的位置由红色胜出；重叠区归后绘制的白盒。
     CHECK(image.channel(16, 16, 0) > 200);
     CHECK(image.channel(16, 16, 1) < 40);
     CHECK(image.channel(48, 48, 0) > 200);
@@ -94,7 +93,7 @@ TEST_CASE("clipToBounds keeps the child inside its parent", "[golden][ui]") {
 
     CHECK(image.mask(24, 24) > 0.95);
     CHECK(image.mask(72, 72) > 0.95);
-    // Outside the parent's box the child's paint is cut away.
+    // 父盒子之外子控件的绘制被裁掉。
     CHECK(image.mask(8, 8) < 0.05);
     CHECK(image.mask(88, 88) < 0.05);
     CHECK(image.mask(24, 88) < 0.05);
@@ -118,7 +117,7 @@ TEST_CASE("Group opacity fades the whole subtree once", "[golden][ui]") {
     const jewel::golden::Image image = fixture.render(paint(*root));
     jewel::golden::dump(image, "ui_group_opacity");
 
-    // Half covered in linear space: the sRGB encoding of 0.5, not 0.5 * 255.
+    // 线性空间下覆盖一半：得到 0.5 的 sRGB 编码值，而不是 0.5 * 255。
     jewel::golden::checkChannel(image.channel(48, 48, 0), 0.5f, 3);
     CHECK(image.mask(120, 120) < 0.05);
 }

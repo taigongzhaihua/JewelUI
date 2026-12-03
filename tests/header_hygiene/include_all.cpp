@@ -1,5 +1,5 @@
-// Compiled against `include/` only, so any third-party or platform dependency
-// that leaks into a public header fails this translation unit.
+// 仅针对 `include/` 编译，因此任何泄漏进公开头文件的第三方或平台依赖都会让该
+// 翻译单元编译失败。
 
 #include <jewel/core/async_value.hpp>
 #include <jewel/core/binding.hpp>

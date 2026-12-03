@@ -44,13 +44,13 @@ Ref<FixedSizeWidget> leaf(Dispatcher& dispatcher, Size size) {
     return Ref<FixedSizeWidget>(new FixedSizeWidget(dispatcher, size));
 }
 
-/// Runs the two pass protocol over `root` for a box of `available`.
+// 针对 `available` 大小的盒子，对 `root` 运行两趟协议。
 void layout(Widget& root, Size available) {
     jewel::detail::measureWidget(root, available);
     jewel::detail::arrangeWidget(root, Rect{0.0f, 0.0f, available.width, available.height});
 }
 
-/// Delivers one pointer event straight to `widget` at `phase`.
+// 在 `phase` 阶段把一个指针事件直接投递给 `widget`。
 void sendWheel(Widget& widget,
                float notches,
                jewel::RoutingPhase phase = jewel::RoutingPhase::Target) {
@@ -84,9 +84,9 @@ TEST_CASE("Column stacks children along the main axis", "[layoutcontrols]") {
 
     layout(column, Size{100.0f, 100.0f});
 
-    // Height is the sum plus the two gaps; width is the widest child.
+    // 高度是子高之和加两个间隙；宽度取最宽的子控件。
     CHECK(column.desiredSize() == (Size{30.0f, 20.0f + 30.0f + 10.0f + 8.0f}));
-    // The cross axis is the whole content box, so stretched children fill it.
+    // 交叉轴方向就是整个内容框，因此被拉伸的子控件会填满它。
     CHECK(first->layoutBounds() == (Rect{0.0f, 0.0f, 100.0f, 20.0f}));
     CHECK(second->layoutBounds() == (Rect{0.0f, 24.0f, 100.0f, 30.0f}));
     CHECK(third->layoutBounds() == (Rect{0.0f, 58.0f, 100.0f, 10.0f}));
@@ -112,8 +112,8 @@ TEST_CASE("Linear panels never squeeze children along their axis", "[layoutcontr
     Row row(dispatcher);
     row.add(leaf(dispatcher, Size{40.0f, 10.0f})).add(leaf(dispatcher, Size{40.0f, 10.0f}));
 
-    // A zero or infinite constraint changes nothing: the main axis is unbounded, so
-    // the panel always reports the sum and lets the parent clip or scroll.
+    // 零或无穷大的约束都不改变结果：主轴不受限，因此面板总是报告总和，
+    // 由父级去裁剪或滚动。
     layout(row, Size{0.0f, 0.0f});
     CHECK(row.desiredSize() == (Size{80.0f, 10.0f}));
 
@@ -125,7 +125,7 @@ TEST_CASE("Linear panels never squeeze children along their axis", "[layoutcontr
     layout(column, Size{0.0f, 0.0f});
     CHECK(column.desiredSize() == (Size{10.0f, 50.0f}));
 
-    // Invisible children take no space and no gap.
+    // 不可见的子控件不占空间，也不占间隙。
     column.childAt(1)->visible(false);
     layout(column, Size{0.0f, 0.0f});
     CHECK(column.desiredSize() == (Size{10.0f, 30.0f}));
@@ -152,7 +152,7 @@ TEST_CASE("Canvas places children at their attached offsets", "[layoutcontrols]"
     Ref<FixedSizeWidget> second = leaf(dispatcher, Size{10.0f, 10.0f});
     canvas.add(first).add(second);
 
-    // Unset offsets are 0.
+    // 未设置的偏移为 0。
     CHECK(Canvas::left(*first) == 0.0f);
     CHECK(Canvas::top(*first) == 0.0f);
 
@@ -184,7 +184,7 @@ TEST_CASE("Dock hands out strips in child order", "[layoutcontrols]") {
     layout(dock, Size{100.0f, 100.0f});
 
     CHECK(left->layoutBounds() == (Rect{0.0f, 0.0f, 20.0f, 100.0f}));
-    // The top strip only spans what the left strip left over.
+    // 顶部条带只占据左侧条带剩下的范围。
     CHECK(top->layoutBounds() == (Rect{20.0f, 0.0f, 80.0f, 10.0f}));
     CHECK(fill->layoutBounds() == (Rect{20.0f, 10.0f, 80.0f, 90.0f}));
 }
@@ -201,13 +201,13 @@ TEST_CASE("Wrap breaks lines at the content width", "[layoutcontrols]") {
 
     layout(wrap, Size{100.0f, 100.0f});
 
-    // 40 + 10 + 40 = 90 fits, adding the third would need 140.
+    // 40 + 10 + 40 = 90 放得下，再加第三个则需要 140。
     CHECK(first->layoutBounds() == (Rect{0.0f, 0.0f, 40.0f, 10.0f}));
     CHECK(second->layoutBounds() == (Rect{50.0f, 0.0f, 40.0f, 20.0f}));
     CHECK(third->layoutBounds() == (Rect{0.0f, 24.0f, 40.0f, 10.0f}));
     CHECK(wrap.desiredSize() == (Size{90.0f, 20.0f + 4.0f + 10.0f}));
 
-    // Unbounded width keeps everything on one line.
+    // 宽度不受限时所有子控件排在同一行。
     layout(wrap, Size{kUnbounded, kUnbounded});
     CHECK(wrap.desiredSize() == (Size{140.0f, 20.0f}));
 }
@@ -227,7 +227,7 @@ TEST_CASE("Grid resolves pixel, auto and star tracks", "[layoutcontrols]") {
 
     layout(grid, Size{100.0f, 100.0f});
 
-    // 20 fixed + 15 auto + the leftover 65 in the star column.
+    // 20 固定 + 15 自动，剩下的 65 归星号列。
     CHECK(grid.desiredSize() == (Size{100.0f, 10.0f}));
     CHECK(pixel->layoutBounds() == (Rect{0.0f, 0.0f, 20.0f, 10.0f}));
     CHECK(automatic->layoutBounds() == (Rect{20.0f, 0.0f, 15.0f, 10.0f}));
@@ -250,7 +250,7 @@ TEST_CASE("Grid splits a spanning child over the tracks it covers", "[layoutcont
 
     layout(grid, Size{500.0f, 100.0f});
 
-    // Both auto columns see half of the spanning child, so each is 50 wide.
+    // 两个自动列各看到跨列子控件的一半，因此各宽 50。
     CHECK(Grid::columnSpan(*spanning) == 2);
     CHECK(grid.desiredSize() == (Size{105.0f, 10.0f}));
     CHECK(spanning->layoutBounds() == (Rect{0.0f, 0.0f, 105.0f, 10.0f}));
@@ -280,7 +280,7 @@ TEST_CASE("Panels own their children", "[layoutcontrols]") {
     CHECK(column.childCount() == 1);
     CHECK(column.childAt(0) == first);
     CHECK_FALSE(column.childAt(5));
-    // Structural changes always schedule a layout pass.
+    // 结构变化总是安排一次布局。
     CHECK(column.measureVersion() > version);
 
     column.addAll({second});
@@ -308,8 +308,7 @@ TEST_CASE("Attached layout properties survive and invalidate", "[layoutcontrols]
     CHECK(Grid::row(*child) == 2);
     CHECK(child->measureVersion() > version);
 
-    // Negative values are normalised: a track index cannot be negative and a span
-    // is at least one track.
+    // 负值会被规范化：轨道索引不能为负，跨度至少为一个轨道。
     Grid::column(*child, -3);
     Grid::rowSpan(*child, 0);
     CHECK(Grid::column(*child) == 0);
@@ -329,28 +328,26 @@ TEST_CASE("ScrollViewer clips and scrolls its content", "[layoutcontrols]") {
 
     layout(viewer, Size{100.0f, 100.0f});
 
-    // The vertical bar takes its thickness out of the viewport, and the content keeps
-    // its own size so it can scroll.
+    // 垂直滚动条从视口中扣除自身厚度，内容则保持原有尺寸，
+    // 这样才能滚动。
     CHECK(viewer.scrollExtent() == (Size{100.0f, 200.0f}));
     CHECK(viewer.viewport() == (Size{92.0f, 100.0f}));
-    // The bar is added on top of the viewport, so the viewer asks for what it needs
-    // to show the content and its bar.
+    // 滚动条加在视口之外，因此查看器申请的尺寸既容纳内容又容纳滚动条。
     CHECK(viewer.desiredSize() == (Size{108.0f, 100.0f}));
     CHECK(content->layoutBounds() == (Rect{0.0f, 0.0f, 100.0f, 200.0f}));
     CHECK(viewer.scrollOffset() == (jewel::Point{0.0f, 0.0f}));
 
-    // One wheel notch scrolls three lines and moves the content up. A wheel that
-    // bubbles out of the content scrolls the viewer too.
+    // 一格滚轮滚动三行并把内容上移。从内容冒泡出来的滚轮同样滚动查看器。
     sendWheel(viewer, -1.0f);
     CHECK(viewer.scrollOffset().y == 48.0f);
     sendWheel(viewer, -1.0f, jewel::RoutingPhase::Bubble);
     CHECK(viewer.scrollOffset().y == 96.0f);
 
-    // The offset is clamped to the scrollable range.
+    // 偏移被钳制在可滚动范围之内。
     viewer.scrollTo(jewel::Point{0.0f, 1000.0f});
     CHECK(viewer.scrollOffset().y == 100.0f);
 
-    // Keyboard navigation uses the same range.
+    // 键盘导航使用同一范围。
     sendKey(viewer, jewel::KeyCode::Home);
     CHECK(viewer.scrollOffset().y == 0.0f);
     sendKey(viewer, jewel::KeyCode::PageDown);
@@ -364,7 +361,7 @@ TEST_CASE("ScrollViewer clips and scrolls its content", "[layoutcontrols]") {
 TEST_CASE("ScrollViewer shows a bar only when the content overflows", "[layoutcontrols]") {
     Dispatcher dispatcher;
 
-    // Small content: no bar, no offset.
+    // 小内容：没有滚动条，也没有偏移。
     {
         ScrollViewer viewer(dispatcher);
         Ref<FixedSizeWidget> content = leaf(dispatcher, Size{50.0f, 40.0f});
@@ -376,7 +373,7 @@ TEST_CASE("ScrollViewer shows a bar only when the content overflows", "[layoutco
         CHECK(viewer.scrollOffset() == (jewel::Point{0.0f, 0.0f}));
     }
 
-    // Hidden scrolls without reserving space for a bar.
+    // Hidden 会滚动，但不为滚动条预留空间。
     {
         ScrollViewer viewer(dispatcher);
         viewer.scrollBarThickness(8.0f);
@@ -389,7 +386,7 @@ TEST_CASE("ScrollViewer shows a bar only when the content overflows", "[layoutco
         CHECK(viewer.scrollOffset().y == 48.0f);
     }
 
-    // A disabled axis does not scroll at all.
+    // 禁用的轴完全不滚动。
     {
         ScrollViewer viewer(dispatcher);
         viewer.verticalScrollBarVisibility(ScrollBarVisibility::Disabled);
@@ -400,7 +397,7 @@ TEST_CASE("ScrollViewer shows a bar only when the content overflows", "[layoutco
         CHECK(viewer.scrollExtent() == (Size{50.0f, 300.0f}));
         sendWheel(viewer, -1.0f);
         CHECK(viewer.scrollOffset().y == 0.0f);
-        // A non-scrollable axis asks for the size of its content.
+        // 不可滚动的轴按内容尺寸申请空间。
         CHECK(viewer.desiredSize().height == 300.0f);
     }
 }
@@ -428,8 +425,8 @@ TEST_CASE("A nested panel tree reuses its measurements", "[layoutcontrols]") {
     const jewel::LayoutResult second = engine.layout(*root, viewport);
     REQUIRE(second.isValid());
     const LayoutStats warm = engine.stats();
-    // Every node was served from the measurement cache: a second pass over an
-    // unchanged tree does no measuring at all, i.e. a 100% hit rate.
+    // 每个节点都由测量缓存提供：对未变化的树做第二趟布局完全不做测量，
+    // 即命中率 100%。
     CHECK(warm.measured == 0);
     CHECK(warm.reused == warm.nodes);
     CHECK(warm.nodes > 0);

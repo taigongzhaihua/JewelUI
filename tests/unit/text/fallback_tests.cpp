@@ -26,8 +26,7 @@ using jewel::detail::TextRun;
 
 namespace {
 
-/// Coverage table for one family, keyed by FontFamily::key() so the tests never
-/// touch a real font file.
+// 单个字体族的覆盖表，以 `FontFamily::key()` 为键，测试因此从不接触真实字体文件。
 struct FakeFace {
     std::vector<std::pair<char32_t, char32_t>> ranges;
     FaceStyleInfo style;
@@ -73,7 +72,7 @@ public:
     }
 };
 
-constexpr char32_t kLatinFirst = 0x0020; // space
+constexpr char32_t kLatinFirst = 0x0020; // 空格
 constexpr char32_t kLatinLast = 0x007E;
 constexpr char32_t kGreekFirst = 0x0391;
 constexpr char32_t kGreekLast = 0x03C9;
@@ -122,7 +121,7 @@ TEST_CASE("Script tags cover the common writing systems", "[fallback]") {
     CHECK(scriptOf(0x0645) == "Arab");  // م
     CHECK(scriptOf(0x05D0) == "Hebr");  // א
     CHECK(scriptOf(0x0E01) == "Thai");  // ก
-    CHECK(scriptOf(0x0301) == "Zinh");  // combining acute
+    CHECK(scriptOf(0x0301) == "Zinh");  // 组合用尖音符
     CHECK(scriptOf(0x1F600) == "Zsye"); // 😀
     CHECK(scriptOf(U' ') == "Zyyy");
     CHECK(scriptOf(U'7') == "Zyyy");
@@ -148,8 +147,7 @@ TEST_CASE("UTF-8 decoding keeps offsets and repairs invalid bytes", "[fallback]"
     CHECK(wide[2].begin == 4);
     CHECK(wide[2].end == 8);
 
-    // A truncated sequence yields one U+FFFD per leftover byte, so the offsets
-    // still cover the whole input.
+    // 被截断的序列为每个剩余字节产出一个 U+FFFD，因此偏移仍覆盖整个输入。
     const std::vector<DecodedCodepoint> broken = decodeUtf8("\xE4\xB8");
     REQUIRE(broken.size() == 2);
     for (const DecodedCodepoint& codepoint : broken) {
@@ -158,7 +156,7 @@ TEST_CASE("UTF-8 decoding keeps offsets and repairs invalid bytes", "[fallback]"
     }
     CHECK(broken.back().end == 2);
 
-    // A stray continuation byte after a valid sequence is repaired in place.
+    // 有效序列之后游离的续接字节就地修复。
     const std::vector<DecodedCodepoint> stray = decodeUtf8(std::string("\xE4\xB8\x80") + "\x80");
     REQUIRE(stray.size() == 2);
     CHECK(stray[0].value == 0x4E00);
@@ -197,7 +195,7 @@ TEST_CASE("Common and inherited codepoints merge into their neighbours", "[fallb
     CHECK(result.runs[0].script == "Latn");
     CHECK(result.runs[0].end == 9);
 
-    // A combining mark inherits the Latin run instead of starting a new one.
+    // 组合标记继承拉丁文本段，而不是另起一段。
     const ItemizeResult combined =
         itemize(std::string("e") + "\xCC\x81", makeFont(sans()), resolver, options);
     REQUIRE(combined.runs.size() == 1);
@@ -266,7 +264,7 @@ TEST_CASE("Uncovered codepoints become tofu and are reported", "[fallback]") {
     CHECK(result.missing[0].script == "Hani");
     CHECK(result.missing[0].offset == 1);
 
-    // Consecutive tofu codepoints form one run and are listed once each.
+    // 连续的缺字码点合成一段，且各自只记录一次。
     const ItemizeResult repeated = itemize(
         std::string("\xE4\xB8\xAD\xE4\xB8\xAD"), makeFont(sans()), resolver, ItemizeOptions{});
     REQUIRE(repeated.runs.size() == 1);
@@ -302,7 +300,7 @@ TEST_CASE("Emoji prefer color faces when the policy allows it", "[fallback]") {
     colored.scriptFallback = [](std::string_view script) {
         FontFamilyList chain;
         if (script == "Zsye") {
-            chain.add(serif()); // monochrome symbols first
+            chain.add(serif()); // 先尝试单色符号字体
             chain.add(emoji());
         }
         return chain;
@@ -329,13 +327,13 @@ TEST_CASE("Synthesis follows the matched face and the policy", "[fallback]") {
     CHECK(boldRun.runs[0].syntheticBold);
     CHECK_FALSE(boldRun.runs[0].syntheticOblique);
 
-    // A medium request is close enough to the regular face: nothing is faked.
+    // Medium 请求与常规字面足够接近：不伪造任何样式。
     const ItemizeResult mediumRun =
         itemize("a", makeFont(sans()).withWeight(FontWeight::Medium), resolver, options);
     REQUIRE(mediumRun.runs.size() == 1);
     CHECK_FALSE(mediumRun.runs[0].syntheticBold);
 
-    // The policy and the font can both veto synthesis.
+    // 策略与字体都可以否决合成。
     ItemizeOptions noSynthesis = options;
     noSynthesis.policy.allowSyntheticBold = false;
     const ItemizeResult vetoed = itemize("a", bold, resolver, noSynthesis);
@@ -351,7 +349,7 @@ TEST_CASE("Synthesis follows the matched face and the policy", "[fallback]") {
     REQUIRE(italic.runs.size() == 1);
     CHECK(italic.runs[0].syntheticOblique);
 
-    // An italic face needs no synthesis.
+    // 真正的斜体字面不需要合成。
     FakeResolver italicResolver;
     italicResolver.add(sans(), {{kLatinFirst, kLatinLast}}, FaceStyleInfo{400, 5, true, false});
     const ItemizeResult realItalic =
@@ -380,7 +378,7 @@ TEST_CASE("Fallback can be switched off for diagnostics", "[fallback]") {
     CHECK_FALSE(result.runs[0].tofu);
     CHECK(result.missing.empty());
 
-    // The master switch behaves the same way.
+    // 总开关的作用相同。
     options.policy.perRun = true;
     options.policy.enabled = false;
     const ItemizeResult disabled =

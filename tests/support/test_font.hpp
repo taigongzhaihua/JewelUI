@@ -1,9 +1,8 @@
 #pragma once
 
-// Path of the system font the text and paint tests rasterize with, so glyph
-// assertions sample real outlines instead of whichever face the platform picks.
-// An empty result means the machine has no such font and the case should be
-// skipped.
+// 文本与绘制测试光栅化所用的系统字体路径：字形断言因此采样真实轮廓，
+// 而不是平台任选的字体面。
+// 返回空表示本机没有该字体，相关用例应跳过。
 
 #include <filesystem>
 #include <string>

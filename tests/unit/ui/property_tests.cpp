@@ -1,6 +1,6 @@
-// The property foundation (design 05 §3.4): one key, one write path. A chained setter,
-// an Element value and a Binding<T> have to end in the same place, notify the same
-// observers, and stop observing when the widget leaves the tree.
+// 属性基础设施（设计 05 §3.4）：一个键、一条写入路径。链式设置器、
+// `Element` 值与 `Binding<T>` 必须落到同一处、通知同一批观察者，
+// 并在控件离开树时停止观察。
 
 #include <jewel/core/binding.hpp>
 #include <jewel/core/property.hpp>
@@ -55,8 +55,8 @@ Brush colour(std::uint32_t argb) {
 } // namespace
 
 TEST_CASE("A builder emits its properties on the element it produces", "[property]") {
-    // The builder stores the value, `operator Element` snapshots it through the key,
-    // and the reconciler writes it back into the mounted widget.
+    // 构建器保存值，`operator Element` 通过键对它做快照，协调器再把它写回
+    // 已挂载的控件。
     const Element element =
         Border().cornerRadius(CornerRadii{4.0f, 8.0f, 0.0f, 12.0f}).background(colour(0xFF112233));
 
@@ -78,7 +78,7 @@ TEST_CASE("An element property value goes through the key", "[property]") {
     auto* border = dynamic_cast<Border*>(mounted.get());
     REQUIRE(border != nullptr);
     CHECK(border->cornerRadius() == CornerRadii::uniform(6.0f));
-    // Reading through the key is the same value the accessor reports.
+    // 通过键读取到的值与访问器报告的值相同。
     CHECK(mounted->getProperty(Border::CornerRadiusKey) == CornerRadii::uniform(6.0f));
 }
 
@@ -110,8 +110,8 @@ TEST_CASE("Rebinding a key replaces the subscription instead of stacking it", "[
     border->setProperty(Border::BackgroundKey, colour(0xFF0000FF));
     Reconciler reconciler;
 
-    // Two reconciles of the same widget with different sources: the second binding
-    // has to replace the first, not add to it.
+    // 对同一控件用不同数据源做两次协调：第二个绑定必须替换第一个，
+    // 而不是叠加。
     Element bound = Element(Border()).withBinding(Border::BackgroundKey, jewel::bind(first));
     reconciler.reconcile(bound, *widget);
     bound = Element(Border()).withBinding(Border::BackgroundKey, jewel::bind(second));
@@ -141,7 +141,7 @@ TEST_CASE("Leaving the tree drops the binding", "[property]") {
     reconciler.reconcile(Column().children({child}), *root);
     REQUIRE(column->children().size() == 1);
 
-    // Unmounting clears subscriptions: a later write must not reach the dead widget.
+    // 卸载会清除订阅：之后的写入不能触达已销毁的控件。
     reconciler.reconcile(Column().children({}), *root);
     CHECK(column->children().empty());
     CHECK_NOTHROW(source.set(colour(0xFF0A0B0C)));
@@ -161,16 +161,16 @@ TEST_CASE("Observers hear real changes once, whichever path wrote them", "[prope
             last = value;
         });
 
-    // A chained setter writes through the same key.
+    // 链式设置器同样通过这个键写入。
     border->cornerRadius(4.0f);
     CHECK(notifications == 1);
     CHECK(last == CornerRadii::uniform(4.0f));
 
-    // Writing the same value again changes nothing and must stay silent.
+    // 再次写入相同的值不产生变化，必须保持静默。
     border->cornerRadius(4.0f);
     CHECK(notifications == 1);
 
-    // A declarative value writes through the key as well.
+    // 声明式的值也同样通过这个键写入。
     widget->setProperty(Border::CornerRadiusKey, CornerRadii::uniform(9.0f));
     CHECK(notifications == 2);
     CHECK(last == CornerRadii::uniform(9.0f));
@@ -189,10 +189,10 @@ TEST_CASE("A TwoWay binding writes control changes back to the source", "[proper
         Element(Border()).withBinding(Border::CornerRadiusKey, jewel::bindTwoWay(source)),
         *widget);
 
-    // Source -> control on mount.
+    // 挂载时：数据源 -> 控件。
     CHECK(border->cornerRadius() == CornerRadii::uniform(2.0f));
 
-    // Control -> source: the second subscription a writable binding installs.
+    // 控件 -> 数据源：可写绑定安装的第二个订阅。
     border->cornerRadius(10.0f);
     CHECK(source.get() == CornerRadii::uniform(10.0f));
 }
@@ -219,15 +219,15 @@ TEST_CASE("Control data properties are keys, so elements carry them", "[property
     CHECK(button->text() == "Save");
     CHECK(box->text() == "typed");
     CHECK(toggle->isChecked());
-    // Reading through the keys gives the same values.
+    // 通过各键读取得到相同的值。
     CHECK(column->children()[0]->getProperty(jewel::Button::TextKey) == "Save");
     CHECK(column->children()[1]->getProperty(jewel::TextBox::TextKey) == "typed");
     CHECK(column->children()[2]->getProperty(jewel::ToggleSwitch::CheckedKey));
 }
 
 TEST_CASE("Every widget visual property is a key an element can carry", "[property]") {
-    // The visual half of a widget used to live in `VisualPayload`; it is a key table
-    // now, so a declaration can address any of it by identity.
+    // 控件的视觉部分过去放在 `VisualPayload` 中；现在它是一张键表，
+    // 因此声明式写法可以按身份访问其中任意一项。
     const Element element = Element(Border())
                                 .withProperty(Widget::MarginKey, jewel::Thickness{1, 2, 3, 4})
                                 .withProperty(Widget::OpacityKey, 0.5f)
@@ -242,8 +242,8 @@ TEST_CASE("Every widget visual property is a key an element can carry", "[proper
 }
 
 TEST_CASE("Control state properties are keys, so an element can disable a control", "[property]") {
-    // The widget, control and control specific tables have to chain: a declaration
-    // that mixes them must reach all three.
+    // 控件、控制类与具体控制类的键表必须串成一条链：混合使用三者的声明
+    // 必须能触达全部三张表。
     const Element element = Element(jewel::Button("Save"))
                                 .withProperty(Widget::MarginKey, jewel::Thickness{5, 0, 0, 0})
                                 .withProperty(jewel::Control::EnabledKey, false)
@@ -275,8 +275,8 @@ TEST_CASE("A text block carries its typography through the keys", "[property]") 
 }
 
 TEST_CASE("A clamped widget property does not report a change it discards", "[property]") {
-    // The setter clamps before the key compares: otherwise an out-of-range write would
-    // announce a change that the writer then throws away.
+    // 设置器先做钳制再按键比较：否则越界写入会宣告一次变化，
+    // 而写入方随后又把它丢掉。
     Dispatcher dispatcher;
     auto border = Ref<Border>(new Border(dispatcher));
     Ref<Widget> widget(border.get());
@@ -296,8 +296,8 @@ TEST_CASE("A clamped widget property does not report a change it discards", "[pr
 }
 
 TEST_CASE("Container inputs are keys, so an element carries them", "[property]") {
-    // The container payloads are gone: spacing, tracks and scroll bar settings are
-    // properties like any other, so a declaration reaches them the same way.
+    // 容器负载已经移除：间距、轨道与滚动条设置都是普通属性，
+    // 声明式写法用同样的方式触达它们。
     Dispatcher dispatcher;
     Ref<Widget> columnWidget = mount(Column().spacing(6.0f), dispatcher);
     Ref<Widget> wrapWidget =

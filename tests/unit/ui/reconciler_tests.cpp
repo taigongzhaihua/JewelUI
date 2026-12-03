@@ -26,7 +26,7 @@ using jewel::detail::WidgetFactoryRegistry;
 
 namespace {
 
-/// Property snapshot of a label; the reconciler hands it back to `applyElement`.
+// 标签的属性快照；协调器会把它交回 `applyElement`。
 struct LabelPayload : jewel::detail::ElementPayload {
     std::string text;
     int value = 0;
@@ -92,7 +92,7 @@ public:
     TypeId typeId() const noexcept override { return typeTag(); }
 };
 
-/// Component used to check rebuild, mount and unmount notifications.
+// 用于检查重建、挂载与卸载通知的组件。
 class Ticker : public Component {
 public:
     explicit Ticker(Dispatcher& dispatcher) : Component(dispatcher) {}
@@ -126,7 +126,7 @@ WidgetFactoryRegistry makeRegistry() {
     return registry;
 }
 
-/// Element with children, no property payload.
+// 带子元素、没有属性负载的元素。
 Element group(Element child) {
     std::vector<Element> children;
     children.push_back(std::move(child));
@@ -167,14 +167,14 @@ TEST_CASE("Mounting builds the registered widget types", "[reconciler]") {
     CHECK(first->text() == "first");
     CHECK(first->key() == "a");
     CHECK(first->parent() == root->children()[0].get());
-    // Mounting applies the payload once.
+    // 挂载时应用一次负载。
     CHECK(first->applyCount == 1);
 
     const Label* second = asLabel(root->children()[1]);
     REQUIRE(second != nullptr);
     CHECK(second->text() == "second");
 
-    // The mounted tree is not loaded yet: nothing is attached to a window.
+    // 挂载后的树尚未加载：没有挂到任何窗口上。
     CHECK_FALSE(root->isLoaded());
     CHECK(reconciler.stats().mounted == 4);
     CHECK(reconciler.stats().updated == 0);
@@ -206,7 +206,7 @@ TEST_CASE("An unchanged tree reuses every widget", "[reconciler]") {
     CHECK(stats.unmounted == 0);
     CHECK(stats.updated == 0);
     CHECK(stats.moved == 0);
-    // Three children plus the label nested in the group.
+    // 三个子控件，加上组里嵌套的那个标签。
     CHECK(stats.reused == 4);
     CHECK_FALSE(stats.changed());
 
@@ -214,7 +214,7 @@ TEST_CASE("An unchanged tree reuses every widget", "[reconciler]") {
     for (std::size_t index = 0; index < before.size(); ++index) {
         CHECK(root->children()[index].get() == before[index]);
     }
-    // The version did not change, so the payload was not applied again.
+    // 版本没有变化，因此负载没有被再次应用。
     CHECK(asLabel(root->children()[0])->applyCount == applies);
 }
 
@@ -232,7 +232,7 @@ TEST_CASE("Property changes update in place without touching the structure", "[r
     Widget* const labelWidget = root->children()[0].get();
     CHECK(label->text() == "before");
 
-    // Same type, same key, new version and payload.
+    // 类型相同、键相同，版本与负载是新的。
     const Element second =
         ElementAccess::make(Panel::typeTag(), {}, 0, {labelElement("after", "a", 11)}, nullptr);
     const ReconcileStats stats = reconciler.reconcile(second, *root);
@@ -262,11 +262,11 @@ TEST_CASE("Keyed reordering keeps the widget state", "[reconciler]") {
     Widget* widgetA = root->children()[0].get();
     Widget* widgetB = root->children()[1].get();
     Widget* widgetC = root->children()[2].get();
-    // Local state that must survive the reorder.
+    // 必须在重排后保留的局部状态。
     asLabel(root->children()[1])->value = 42;
     const int appliesBefore = asLabel(root->children()[1])->applyCount;
 
-    // Reverse the order.
+    // 颠倒顺序。
     const Element reordered = ElementAccess::make(
         Panel::typeTag(),
         "root",
@@ -283,7 +283,7 @@ TEST_CASE("Keyed reordering keeps the widget state", "[reconciler]") {
     CHECK(root->children()[0].get() == widgetC);
     CHECK(root->children()[1].get() == widgetB);
     CHECK(root->children()[2].get() == widgetA);
-    // State and version tracking moved with the widget.
+    // 状态与版本跟踪随控件一起移动。
     CHECK(asLabel(root->children()[1])->value == 42);
     CHECK(asLabel(root->children()[1])->applyCount == appliesBefore);
 }
@@ -303,7 +303,7 @@ TEST_CASE("Removing a branch releases it", "[reconciler]") {
     REQUIRE(root->children().size() == 2);
 
     Ref<Widget> removed = root->children()[1];
-    REQUIRE(removed->refCount() == 2); // the test and the parent
+    REQUIRE(removed->refCount() == 2); // 测试与父控件各持一份
 
     const Element trimmed =
         ElementAccess::make(Panel::typeTag(), {}, 0, {labelElement("keep", "keep", 30)}, nullptr);
@@ -312,7 +312,7 @@ TEST_CASE("Removing a branch releases it", "[reconciler]") {
     CHECK(stats.mounted == 0);
     CHECK(stats.reused == 1);
     REQUIRE(root->children().size() == 1);
-    // Only the local handle keeps the removed branch alive.
+    // 只有本地句柄还在维持被移除分支的存活。
     CHECK(removed->refCount() == 1);
     CHECK(removed->parent() == nullptr);
 }
@@ -389,7 +389,7 @@ TEST_CASE("Components rebuild from their own build function", "[reconciler]") {
     CHECK(unchanged.updated == 0);
     CHECK_FALSE(ticker->rebuildRequested());
 
-    // A state change asks for a rebuild, which produces a new child payload.
+    // 状态变化会请求重建，从而产生新的子负载。
     ticker->counter = 7;
     ticker->setState([] {});
     CHECK(ticker->rebuildRequested());
@@ -415,9 +415,9 @@ TEST_CASE("Loading propagates to mounted components", "[reconciler]") {
     const Ref<Widget> root = reconciler.mount(tree, dispatcher);
     auto* first = dynamic_cast<Ticker*>(root->children()[0].get());
     REQUIRE(first != nullptr);
-    CHECK(first->mountCount == 0); // not loaded yet
+    CHECK(first->mountCount == 0); // 尚未加载
 
-    // Mark the tree loaded the way a window would, then insert one more component.
+    // 按窗口的做法把树标记为已加载，然后再插入一个组件。
     jewel::detail::WidgetAccess::setLoaded(*root, true);
     jewel::detail::WidgetAccess::setLoaded(*first, true);
     jewel::detail::ComponentAccess::notifyMounted(*first);
@@ -438,7 +438,7 @@ TEST_CASE("Loading propagates to mounted components", "[reconciler]") {
     CHECK(second->mountCount == 1);
     CHECK(second->isLoaded());
 
-    // Dropping the second component unmounts it.
+    // 移除第二个组件会卸载它。
     const Element shrunk =
         ElementAccess::make(Panel::typeTag(),
                             "root",
@@ -473,7 +473,7 @@ TEST_CASE("Unknown element types are skipped", "[reconciler]") {
                             nullptr);
     const Ref<Widget> root = reconciler.mount(tree, dispatcher);
     REQUIRE(root != nullptr);
-    // The unknown child is dropped, the known one still mounts.
+    // 未知的子控件被丢弃，已知的仍然挂载。
     REQUIRE(root->children().size() == 1);
     CHECK(root->children()[0]->typeId() == Label::typeTag());
     CHECK(reconciler.stats().mounted == 2);

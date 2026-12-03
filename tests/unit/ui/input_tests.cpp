@@ -34,7 +34,7 @@ struct PointerRecord {
     float wheel = 0.0f;
 };
 
-/// Control that records everything the router delivers and can consume events.
+// 记录路由器投递的一切、并能消费事件的控件。
 class InputProbe : public Control {
 public:
     explicit InputProbe(Dispatcher& dispatcher) : Control(dispatcher) {}
@@ -47,9 +47,9 @@ public:
     std::vector<KeyCode> keys;
     std::vector<bool> focus;
     std::vector<char> text;
-    /// Pointer actions this probe consumes at the target phase.
+    // 该探针在目标阶段消费的指针动作。
     std::vector<PointerAction> consume;
-    /// Key codes this probe consumes.
+    // 该探针消费的键码。
     std::vector<KeyCode> consumeKeys;
 
     void clearLog() {
@@ -88,8 +88,8 @@ protected:
     void onFocusChanged(jewel::FocusEventArgs& args) override { focus.push_back(args.focused); }
 };
 
-/// Stacks children in its own box, so hit testing and routing have a real tree.
-/// Panels are not focusable, mirroring the built-in containers.
+// 在自己的盒子里堆叠子控件，让命中测试与路由面对一棵真实的树。
+// 面板不可获得焦点，与内置容器保持一致。
 class InputPanel : public InputProbe {
 public:
     explicit InputPanel(Dispatcher& dispatcher) : InputProbe(dispatcher) { focusable(false); }
@@ -116,7 +116,7 @@ protected:
     }
 };
 
-/// Arranges `root` over a 100x100 box, which every case uses as the window.
+// 把 `root` 排列到 100x100 的盒子上，各用例都以它作为窗口。
 void layout(Widget& root) {
     jewel::detail::arrangeWidget(root, Rect{0.0f, 0.0f, 100.0f, 100.0f});
 }
@@ -135,7 +135,7 @@ TEST_CASE("Pointer input runs capture, target and bubble", "[input]") {
 
     REQUIRE(child->pointers.size() == 1);
     REQUIRE(root->pointers.size() == 2);
-    // Capture phase at the root, then the target, then bubble back to the root.
+    // 先在根上执行捕获阶段，再到目标，然后冒泡回根。
     CHECK(root->pointers[0].action == PointerAction::Down);
     CHECK(root->pointers[0].phase == RoutingPhase::Capture);
     CHECK(root->pointers[0].target == root.get());
@@ -148,7 +148,7 @@ TEST_CASE("Pointer input runs capture, target and bubble", "[input]") {
     CHECK(root->pointers[1].phase == RoutingPhase::Bubble);
     CHECK(root->pointers[1].target == root.get());
 
-    // Down captures the hit target, so the release reaches it even off-target.
+    // Down 捕获命中的目标，因此指针移出目标后抬起事件仍会送达它。
     CHECK(router.captured() == child.get());
     CHECK(child->hasPointerCapture());
     child->clearLog();
@@ -172,13 +172,12 @@ TEST_CASE("A handled event stops the route", "[input]") {
     root->consume = {PointerAction::Down};
     router.pointerDown(Point{10.0f, 10.0f});
 
-    // The capture handler consumed the press, so neither the target nor the bubble
-    // phase ran.
+    // 捕获阶段的处理函数消费了按下事件，因此目标阶段与冒泡阶段都没有运行。
     CHECK(root->pointers.size() == 1);
     CHECK(root->pointers[0].phase == RoutingPhase::Capture);
     CHECK(child->pointers.empty());
 
-    // A target handler stops the bubble but still lets the event reach the target.
+    // 目标阶段的处理函数会终止冒泡，但事件仍会先到达目标。
     root->consume.clear();
     child->consume = {PointerAction::Down};
     root->clearLog();
@@ -201,21 +200,20 @@ TEST_CASE("Moves and the release follow the pointer capture", "[input]") {
     REQUIRE(child->hasPointerCapture());
     child->clearLog();
 
-    // Outside the widget: the move still goes to the capture target, with negative
-    // local coordinates.
+    // 位于控件之外：移动事件仍送往捕获目标，并带有负的局部坐标。
     router.pointerMove(Point{150.0f, 105.0f});
     REQUIRE(child->pointers.size() == 1);
     CHECK(child->pointers[0].action == PointerAction::Move);
     CHECK(child->pointers[0].position == (Point{150.0f, 105.0f}));
 
-    // Hover does not change while captured: the moves bubble through the panel
-    // twice (capture and bubble leg) instead of reaching another target.
+    // 捕获期间悬停对象不变：移动事件两次经过面板（捕获段与冒泡段），
+    // 而不会送到另一个目标。
     CHECK_FALSE(root->pointers.empty());
     root->clearLog();
     router.pointerMove(Point{140.0f, 100.0f});
     CHECK(root->pointers.size() == 2);
 
-    // Releasing anywhere ends the capture.
+    // 在任意位置抬起都会结束捕获。
     router.pointerUp(Point{150.0f, 105.0f});
     CHECK_FALSE(child->hasPointerCapture());
     CHECK(router.captured() == nullptr);
@@ -239,20 +237,20 @@ TEST_CASE("Hover enters and leaves as the pointer moves", "[input]") {
     CHECK(child->pointers[0].action == PointerAction::Enter);
     CHECK(child->pointers[1].action == PointerAction::Move);
 
-    // Moving inside the same widget only produces moves.
+    // 在同一控件内部移动只会产生移动事件。
     child->clearLog();
     router.pointerMove(Point{20.0f, 20.0f});
     REQUIRE(child->pointers.size() == 1);
     CHECK(child->pointers[0].action == PointerAction::Move);
 
-    // Leaving the widget for the panel's own surface reports the exit.
+    // 离开该控件进入面板自身的表面会报告离开事件。
     child->clearLog();
     router.pointerMove(Point{80.0f, 80.0f});
     CHECK(router.hovered() == root.get());
     REQUIRE_FALSE(child->pointers.empty());
     CHECK(child->pointers[0].action == PointerAction::Leave);
 
-    // Leaving the window ends hover entirely.
+    // 离开窗口会彻底结束悬停。
     child->clearLog();
     router.pointerMove(Point{300.0f, 300.0f});
     CHECK(router.hovered() == nullptr);
@@ -274,7 +272,7 @@ TEST_CASE("Leaving the window clears hover but keeps a capture", "[input]") {
     CHECK(router.hovered() == nullptr);
     CHECK(child->received(PointerAction::Leave));
 
-    // A drag that leaves the window keeps its capture and gets no spurious leave.
+    // 拖拽离开窗口时捕获保持不变，也不会收到多余的离开事件。
     router.pointerDown(Point{10.0f, 10.0f});
     REQUIRE(router.captured() == child.get());
     child->clearLog();
@@ -292,7 +290,7 @@ TEST_CASE("Disabled controls are transparent to input", "[input]") {
 
     InputRouter router(*root);
     child->enabled(false);
-    // `focusable()` is the property; enablement is what makes it ineffective.
+    // `focusable()` 只是属性；真正让它失效的是可用性状态。
     CHECK(child->isFocusable());
 
     router.pointerDown(Point{10.0f, 10.0f});
@@ -301,7 +299,7 @@ TEST_CASE("Disabled controls are transparent to input", "[input]") {
     CHECK(root->pointers[0].phase == RoutingPhase::Target);
     CHECK(router.captured() == root.get());
 
-    // A disabled control cannot take focus either.
+    // 禁用的控件同样无法获得焦点。
     CHECK_FALSE(router.focus().focus(*child));
 }
 
@@ -316,12 +314,12 @@ TEST_CASE("Hit testing and routing undo render transforms", "[input]") {
     child->transform(jewel::Transform2D::translation({50.0f, 0.0f}));
 
     InputRouter router(*root);
-    // The widget paints 50 px to the right, so its original spot no longer hits it.
+    // 控件绘制时右移 50 px，因此它原来的位置不再命中它。
     router.pointerDown(Point{10.0f, 10.0f});
     CHECK(child->pointers.empty());
     router.pointerUp(Point{10.0f, 10.0f});
 
-    // Where it is drawn now, the local coordinate is the un-transformed one.
+    // 在它现在绘制的位置，局部坐标是未经变换的那个值。
     child->clearLog();
     router.pointerDown(Point{60.0f, 10.0f});
     REQUIRE(child->pointers.size() == 1);
@@ -349,30 +347,29 @@ TEST_CASE("Tab walks the focus chain and focus events bubble", "[input]") {
     CHECK(chain[1].get() == first.get());
     CHECK(chain[2].get() == second.get());
 
-    // Tab is consumed by the framework and moves focus to the first entry.
+    // 框架消费 Tab，并把焦点移到链上的第一个条目。
     CHECK(router.keyDown(KeyCode::Tab));
     CHECK(focus.focused() == third.get());
     CHECK(third->isFocused());
     REQUIRE(third->focus.size() == 1);
     CHECK(third->focus[0]);
-    // Focus changes bubble, so the container sees its descendant take focus on the
-    // capture and the bubble leg.
+    // 焦点变化事件会冒泡，因此容器在捕获段与冒泡段都能看到后代获得焦点。
     REQUIRE(root->focus.size() == 2);
     CHECK(root->focus[0]);
     CHECK(root->focus[1]);
 
-    // The next Tab advances and tells the previous widget it lost focus.
+    // 下一次 Tab 前进，并通知上一个控件它失去了焦点。
     CHECK(router.keyDown(KeyCode::Tab));
     CHECK(focus.focused() == first.get());
     CHECK_FALSE(third->isFocused());
     REQUIRE(third->focus.size() == 2);
     CHECK_FALSE(third->focus[1]);
 
-    // Shift+Tab goes back.
+    // Shift+Tab 反向移动。
     CHECK(router.keyDown(KeyCode::Tab, Modifier::Shift));
     CHECK(focus.focused() == third.get());
 
-    // A handler that consumes Tab keeps the focus where it is.
+    // 消费 Tab 的处理函数会把焦点留在原处。
     third->consumeKeys = {KeyCode::Tab};
     CHECK(router.keyDown(KeyCode::Tab));
     CHECK(focus.focused() == third.get());
@@ -397,7 +394,7 @@ TEST_CASE("Pressing a focusable control focuses it", "[input]") {
     CHECK(router.focus().focused() == child.get());
     CHECK(child->isFocused());
     router.pointerUp(Point{10.0f, 10.0f});
-    // Focus is logical: it survives the release.
+    // 焦点是逻辑状态：抬起事件之后依然保留。
     CHECK(child->isFocused());
 }
 
@@ -450,7 +447,7 @@ TEST_CASE("Focus and hover are dropped when the widget leaves the tree", "[input
     CHECK(router.focus().focused() == nullptr);
     CHECK(router.hovered() == nullptr);
 
-    // Keys fall back to the root so shortcuts still work.
+    // 按键回落到根，快捷键因此仍然可用。
     root->clearLog();
     router.keyDown(KeyCode::A);
     CHECK(root->keys.size() == 1);

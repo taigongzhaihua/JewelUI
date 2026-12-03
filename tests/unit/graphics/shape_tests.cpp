@@ -28,9 +28,8 @@ using jewel::Shape;
 using jewel::Size;
 using jewel::Transform2D;
 
-/// Reference rasterisation: the boolean of two shapes sampled through their own
-/// contains(), computed on the CPU without any SDF assumptions. An independent
-/// check of every point is done below by sweeping a grid; this is the oracle.
+// 参照实现：用两个形状各自的 `contains()` 采样它们的布尔结果，全程在 CPU 上
+// 计算，不依赖任何 SDF 假设。下面会扫网格独立检查每个点；这里是判据。
 bool referenceContains(BooleanOp op, bool inA, bool inB) {
     switch (op) {
     case BooleanOp::Union:
@@ -84,26 +83,26 @@ TEST_CASE("A rounded box agrees with its circle geometry", "[shape]") {
         BoxShape{.size = Size{40.0f, 40.0f}, .corners = CornerRadii::uniform(10.0f)};
     CHECK(rounded.bounds() == Rect{0.0f, 0.0f, 40.0f, 40.0f});
 
-    // The corner point itself is cut away, the arc centre is inside.
+    // 角点本身被切掉，圆弧圆心在内部。
     CHECK_FALSE(rounded.contains(Point{0.0f, 0.0f}));
     CHECK(rounded.contains(Point{10.0f, 10.0f}));
     CHECK(rounded.distance(Point{10.0f, 10.0f}) == Catch::Approx(-10.0f).margin(0.001f));
-    // Midpoint of an edge is exactly on the boundary.
+    // 边中点恰好落在边界上。
     CHECK(rounded.distance(Point{20.0f, 0.0f}) == Catch::Approx(0.0f).margin(0.001f));
 }
 
 TEST_CASE("Edge insets shrink the box asymmetrically", "[shape]") {
     BoxShape card;
     card.size = Size{100.0f, 50.0f};
-    card.edgeInsets = EdgeInsets{10.0f, 5.0f, 20.0f, 5.0f};  // left, top, right, bottom
+    card.edgeInsets = EdgeInsets{10.0f, 5.0f, 20.0f, 5.0f};  // 左、上、右、下
 
     const Shape shape = card;
     REQUIRE_FALSE(shape.isEmpty());
     CHECK(shape.bounds() == Rect{10.0f, 5.0f, 70.0f, 40.0f});
 
     CHECK(shape.contains(Point{40.0f, 25.0f}));
-    CHECK_FALSE(shape.contains(Point{5.0f, 25.0f}));   // inside the inset
-    CHECK_FALSE(shape.contains(Point{85.0f, 25.0f}));  // right side inset by 20
+    CHECK_FALSE(shape.contains(Point{5.0f, 25.0f}));   // 位于内缩范围之内
+    CHECK_FALSE(shape.contains(Point{85.0f, 25.0f}));  // 右侧内缩 20
     CHECK(shape.distance(Point{50.0f, 25.0f}) == Catch::Approx(-20.0f).margin(0.001f));
 }
 
@@ -145,7 +144,7 @@ TEST_CASE("Polygons report bounds, inside and nearest edge", "[shape]") {
 
 TEST_CASE("Boolean contains matches the reference rasterisation", "[shape]") {
     const Shape box = makeBox(Size{60.0f, 60.0f});          // (0,0)-(60,60)
-    const Shape circle = makeCircle(Rect{30.0f, 30.0f, 60.0f, 60.0f});  // centre (60,60)
+    const Shape circle = makeCircle(Rect{30.0f, 30.0f, 60.0f, 60.0f});  // 圆心 (60,60)
 
     struct Case {
         BooleanOp op;
@@ -161,8 +160,7 @@ TEST_CASE("Boolean contains matches the reference rasterisation", "[shape]") {
         for (int y = -10; y <= 100; y += 2) {
             for (int x = -10; x <= 100; x += 2) {
                 const Point point{static_cast<float>(x), static_cast<float>(y)};
-                // Skip points that sit on a boundary, where a one sided test can
-                // flip between implementations.
+                // 跳过落在边界上的点：在边界处，单侧测试的结果可能在两种实现之间翻转。
                 if (std::abs(box.distance(point)) < 0.5f ||
                     std::abs(circle.distance(point)) < 0.5f) {
                     continue;
@@ -215,19 +213,19 @@ TEST_CASE("Transforms keep the inside test exact", "[shape]") {
     CHECK(moved.contains(Point{350.0f, -30.0f}));
     CHECK_FALSE(moved.contains(Point{50.0f, -30.0f}));
 
-    // A quarter turn maps the 100x40 box onto a 40x100 box around the origin.
+    // 四分之一圈把 100x40 的盒子绕原点映射成 40x100 的盒子。
     const Shape turned = box.transformed(Transform2D::rotation(std::numbers::pi_v<float> / 2.0f));
     CHECK(turned.bounds().width == Catch::Approx(40.0f).margin(0.001f));
     CHECK(turned.bounds().height == Catch::Approx(100.0f).margin(0.001f));
-    CHECK(turned.contains(Point{-20.0f, 50.0f}));   // was (50,20)
+    CHECK(turned.contains(Point{-20.0f, 50.0f}));   // 原先是 (50,20)
     CHECK_FALSE(turned.contains(Point{50.0f, 20.0f}));
 
-    // Mirroring keeps the shape but flips where it is.
+    // 镜像保持形状不变，但翻转它的位置。
     const Shape mirrored = box.transformed(Transform2D::reflection(true, false));
     CHECK(mirrored.contains(Point{-50.0f, 20.0f}));
     CHECK_FALSE(mirrored.contains(Point{50.0f, 20.0f}));
 
-    // Non-uniform scale stretches both axes independently.
+    // 非等比缩放独立拉伸两个轴。
     const Shape stretched = box.transformed(Transform2D::scale(2.0f, 0.5f));
     CHECK(stretched.bounds() == Rect{0.0f, 0.0f, 200.0f, 20.0f});
     CHECK(stretched.contains(Point{190.0f, 10.0f}));
@@ -236,8 +234,7 @@ TEST_CASE("Transforms keep the inside test exact", "[shape]") {
 
 TEST_CASE("Transformed distances never overestimate", "[shape]") {
     const Shape box = makeBox(Size{100.0f, 40.0f});
-    // Stretched 4x horizontally: the distance scales by the smaller factor, so it
-    // stays a lower bound of the true distance.
+    // 水平拉伸 4 倍：距离按较小的缩放因子计算，因此始终是真实距离的下界。
     const Shape stretched = box.transformed(Transform2D::scale(4.0f, 1.0f));
     const float distance = stretched.distance(Point{200.0f, -10.0f});
     CHECK(distance == Catch::Approx(10.0f).margin(0.001f));
@@ -255,7 +252,7 @@ TEST_CASE("Identity and smooth corners round trip through Shape", "[shape]") {
                                .corners = CornerRadii{4.0f, 4.0f, 4.0f, 4.0f},
                                .smoothing = CornerSmoothing{1.0f, 1.0f, 1.0f, 1.0f}};
     CHECK_FALSE(box.isEmpty());
-    // Smooth corners reach further into the corner than a circle would.
+    // 平滑圆角比圆弧更深地探入角部。
     CHECK(box.contains(Point{1.0f, 1.0f}));
 
     const Shape unchanged = box.transformed(Transform2D::identity());

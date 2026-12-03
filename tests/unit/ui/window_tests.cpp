@@ -37,8 +37,7 @@ using jewel::detail::WidgetFactoryRegistry;
 
 namespace {
 
-// A window is a control, not a plain native-window wrapper: these are the
-// invariants the rest of the framework relies on.
+// 窗口是控件，而不是单纯的原生窗口包装：这些是框架其余部分依赖的不变式。
 static_assert(std::is_base_of_v<ContentControl, Window>, "Window must be a ContentControl");
 static_assert(std::is_base_of_v<Control, Window>, "Window must be a Control");
 static_assert(std::is_base_of_v<Widget, Window>, "Window must be a Widget");
@@ -46,8 +45,7 @@ static_assert(std::is_base_of_v<DispatcherObject, Window>, "Window must stay on 
 static_assert(!std::is_copy_constructible_v<Window>, "windows are ref counted");
 static_assert(!std::is_move_constructible_v<Window>, "windows are ref counted");
 
-/// Minimal widget used as window content while the real control library is not
-/// there yet.
+// 真实控件库尚未就绪时用作窗口内容的最小控件。
 class ContentProbe : public Widget {
 public:
     explicit ContentProbe(Dispatcher& dispatcher) : Widget(dispatcher) {}
@@ -70,7 +68,7 @@ protected:
         jewel::detail::defaultWidgetRegistry().add<ContentProbe>(ContentProbe::typeTag(),
                                                                  "ContentProbe");
         window_ = Ref<Window>(new Window(WindowOptions{}));
-        // Before show() the window is a control but not loaded.
+        // 在 `show()` 之前，窗口是控件但尚未加载。
         checked = !window_->isLoaded() && window_->children().empty();
 
         window_->content(ElementAccess::make(ContentProbe::typeTag(), "root", 0, {}, nullptr));
@@ -80,8 +78,7 @@ protected:
                       window_->children().size() == 1 &&
                       window_->children()[0]->typeId() == ContentProbe::typeTag() &&
                       window_->children()[0]->parent() == window_.get();
-            // Showing the window also runs the first layout pass: the content is
-            // stretched over the client area.
+            // 显示窗口也会执行首轮布局：内容被拉伸到客户区大小。
             if (!window_->children().empty()) {
                 const jewel::Rect windowBounds = window_->layoutBounds();
                 const jewel::Rect contentBounds = window_->children()[0]->layoutBounds();
@@ -106,9 +103,9 @@ TEST_CASE("A window is a control in the widget tree", "[window]") {
     Dispatcher dispatcher;
     Ref<Window> window(new Window(WindowOptions{}, dispatcher));
 
-    // Widget identity and properties are available on a window.
+    // 窗口上同样可以使用控件身份与属性。
     CHECK(window->typeId() != TypeId{});
-    // Window::isVisible() reports the native window; the widget flag is inherited.
+    // `Window::isVisible()` 报告原生窗口状态；控件侧的标志位继承自基类。
     CHECK_FALSE(window->isVisible());
     CHECK(static_cast<const Widget&>(*window).isVisible());
     CHECK_FALSE(window->isLoaded());
@@ -122,7 +119,7 @@ TEST_CASE("A window is a control in the widget tree", "[window]") {
     window->padding(jewel::Thickness::all(8.0f));
     CHECK(window->measureVersion() == measure + 1);
 
-    // It takes part in the layout protocol like any other control.
+    // 它像其他控件一样参与布局协议。
     jewel::detail::measureWidget(*window, jewel::Size{200.0f, 100.0f});
     jewel::detail::arrangeWidget(*window, jewel::Rect{0.0f, 0.0f, 200.0f, 100.0f});
     CHECK(window->layoutBounds() == (jewel::Rect{0.0f, 0.0f, 200.0f, 100.0f}));
@@ -142,14 +139,14 @@ TEST_CASE("Window content goes through the ContentControl API", "[window]") {
     window->content(ElementAccess::make(ContentProbe::typeTag(), "body", 0, {}, nullptr));
     CHECK(window->content().isValid());
     CHECK(window->content().key() == "body");
-    // Content is an element until the window is shown; nothing is mounted yet.
+    // 在窗口显示之前，内容只是一个元素；此时还没有挂载任何东西。
     CHECK(window->children().empty());
 
     window->contentTemplate(ControlTemplate{window->content()});
     CHECK(window->contentTemplate().isValid());
 
-    // The widget channel is the base class's as well: it stores the view and clears the
-    // element, and mounting still waits for the native window.
+    // 控件通道也来自基类：它保存视图并清空元素，
+    // 挂载仍然要等到原生窗口出现。
     Ref<jewel::test::FixedSizeWidget> view(
         new jewel::test::FixedSizeWidget(dispatcher, jewel::Size{10.0f, 10.0f}));
     window->content(view);
@@ -183,7 +180,7 @@ TEST_CASE("Showing a window mounts its content", "[window]") {
 
 namespace {
 
-/// Shows a window whose content is a ready made widget rather than an element.
+// 显示一个内容为现成控件而非元素的窗口。
 struct WindowViewProbe final : Application {
     static inline bool checked = false;
     static inline bool rendererUnavailable = false;
@@ -197,7 +194,7 @@ protected:
         view_ = Ref<ContentProbe>(new ContentProbe(Dispatcher::current()));
         window_ = Ref<Window>(new Window(WindowOptions{}));
         window_->content(view_);
-        // A view is not mounted before the native window exists.
+        // 原生窗口存在之前，视图不会被挂载。
         checked =
             !window_->content().isValid() && window_->children().empty() && !view_->isLoaded();
         try {
@@ -207,7 +204,7 @@ protected:
                       view_->parent() == window_.get() && view_->isLoaded() &&
                       view_->layoutBounds().width == window_->layoutBounds().width &&
                       view_->layoutBounds().height == window_->layoutBounds().height;
-            // Clearing the content unmounts the view and drops its parent link.
+            // 清空内容会卸载视图并断开父链接。
             window_->content(Element{});
             checked = checked && window_->children().empty() && view_->parent() == nullptr &&
                       !view_->isLoaded();

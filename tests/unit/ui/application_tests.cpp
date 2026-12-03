@@ -20,7 +20,7 @@ std::vector<std::string> arguments(std::initializer_list<std::string> values) {
     return result;
 }
 
-/// Runs Application::run with synthetic arguments.
+// 用合成参数运行 `Application::run`。
 template <class TApp>
 int runWith(std::vector<std::string> arguments_, ApplicationOptions options = {}) {
     std::vector<char*> argv;
@@ -105,7 +105,7 @@ TEST_CASE("--help and --version exit successfully without starting", "[applicati
     ConfigureProbe::configureCalls = 0;
 
     CHECK(runWith<ConfigureProbe>(arguments({"--help"})) == 0);
-    // onConfigure runs first so application options appear in the help text.
+    // `onConfigure` 先执行，应用选项因此出现在帮助文本中。
     CHECK(ConfigureProbe::configureCalls == 1);
 
     CHECK(runWith<ConfigureProbe>(arguments({"--version"})) == 0);
@@ -126,7 +126,7 @@ TEST_CASE("Built-in options fill in defaults only", "[application]") {
     CHECK(runWith<LevelProbe>(arguments({"--log-level", "debug"})) == 0);
     CHECK(LevelProbe::observed == LogLevel::Debug);
 
-    // A value passed to run() is not the default, so the built-in option leaves it.
+    // 传给 `run()` 的值不算默认值，内置选项因此不会覆盖它。
     ApplicationOptions explicitLevel;
     explicitLevel.logLevel = LogLevel::Warning;
     CHECK(runWith<LevelProbe>(arguments({"--log-level", "debug"}), explicitLevel) == 0);
@@ -157,7 +157,7 @@ concept OpensWindows = requires(T& app) { app.showWindow(); };
 } // namespace
 
 TEST_CASE("Application has no API that opens windows", "[application]") {
-    // Showing a window is Window::show() only; the application just adopts it.
+    // 只有 `Window::show()` 能打开窗口；应用只是接管它。
     static_assert(!OpensWindows<Application>);
     static_assert(!OpensWindows<jewel::Window>);
 }

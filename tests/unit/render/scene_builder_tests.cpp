@@ -62,7 +62,7 @@ ShapeItem solidItem(Shape shape, Color color, Transform2D transform = Transform2
     return item;
 }
 
-/// Evaluates the convex half planes exactly like the fragment shader does.
+// 按与片元着色器完全一致的方式求凸半平面值。
 float halfPlaneDistance(const jewel::render::InstanceData& instance, Point point) {
     float distance = -std::numeric_limits<float>::max();
     for (std::uint32_t index = 0; index < kMaxPolygonEdges; ++index) {
@@ -149,14 +149,14 @@ TEST_CASE("Items the pipeline cannot draw are dropped", "[scenebuilder]") {
     sweepItem.brush = sweep;
     scene.items.push_back(sweepItem);
 
-    // A boolean group needs the path fallback that does not exist yet.
+    // 布尔组合需要尚不存在的路径回退。
     jewel::GroupShape group;
     group.a = box(10.0f, 10.0f);
     group.b = box(5.0f, 5.0f);
     group.op = jewel::BooleanOp::Union;
     scene.items.push_back(solidItem(static_cast<Shape>(group), Color{1.0f, 1.0f, 1.0f, 1.0f}));
 
-    // Outside the viewport.
+    // 位于视口之外。
     scene.items.push_back(solidItem(box(10.0f, 10.0f),
                                     Color{1.0f, 1.0f, 1.0f, 1.0f},
                                     Transform2D::translation({400.0f, 0.0f})));
@@ -196,7 +196,7 @@ TEST_CASE("Painter order is kept and only adjacent equal keys merge", "[scenebui
     CHECK(built.batches[2].key.materialKind == jewel::render::MaterialKind::Solid);
     CHECK(built.batches[2].firstInstance == 3);
 
-    // The submission order survives: the instance at index 3 is the last drawn.
+    // 提交顺序得以保留：索引 3 的实例是最后绘制的。
     CHECK(built.instances[3].translation[1] == 40.0f);
 }
 
@@ -208,7 +208,7 @@ TEST_CASE("Clips become scissor rectangles in device pixels", "[scenebuilder]") 
     clipped.clip = Rect{10.5f, 20.25f, 30.0f, 40.0f};
     scene.items.push_back(clipped);
 
-    // A clip that covers the whole target must not break the batch.
+    // 覆盖整个目标的裁剪区域不得打断批次。
     ShapeItem full = solidItem(box(50.0f, 50.0f), white);
     full.clip = Rect{-10.0f, -10.0f, 400.0f, 400.0f};
     scene.items.push_back(full);
@@ -226,7 +226,7 @@ TEST_CASE("Clips become scissor rectangles in device pixels", "[scenebuilder]") 
     CHECK_FALSE(built.batches[1].key.clipped);
     CHECK(built.stats.clipped == 1);
 
-    // A clip entirely outside the target culls the item.
+    // 完全落在目标之外的裁剪区域会剔除该条目。
     SceneSnapshot outside = sceneOf(100.0f, 100.0f);
     ShapeItem off = solidItem(box(10.0f, 10.0f), white);
     off.clip = Rect{200.0f, 200.0f, 10.0f, 10.0f};
@@ -246,7 +246,7 @@ TEST_CASE("Shape transforms flatten into the instance matrix", "[scenebuilder]")
     const BuiltScene built = buildScene(scene);
     REQUIRE(built.instances.size() == 1);
 
-    // `item.transform` is applied after the shape's own transform.
+    // `item.transform` 在形状自身的变换之后施加。
     const Transform2D expected =
         Transform2D::rotation(0.5f).then(Transform2D::translation({50.0f, 60.0f}));
     const jewel::render::InstanceData& instance = built.instances.front();
@@ -280,8 +280,7 @@ TEST_CASE("Polygon half planes match the analytic shape", "[scenebuilder]") {
             for (float x = -5.0f; x <= 70.0f; x += 5.0f) {
                 const Point point{x, y};
                 const float fromEdges = halfPlaneDistance(instance, point);
-                // Skip the boundary band, where the analytic distance is only
-                // accurate in sign.
+                // 跳过边界带：在该区域里解析距离只有符号是准确的。
                 if (std::abs(shape.distance(point)) < 1.0f) {
                     continue;
                 }
@@ -331,7 +330,7 @@ TEST_CASE("Long gradients are resampled to four stops", "[scenebuilder]") {
     CHECK(instance.stopOffsets[1] == Catch::Approx(1.0f / 3.0f));
     CHECK(instance.stopOffsets[2] == Catch::Approx(2.0f / 3.0f));
     CHECK(instance.stopOffsets[3] == 1.0f);
-    // Resampling a linear ramp keeps the ramp.
+    // 对线性斜坡重采样仍然是线性斜坡。
     CHECK(instance.stopColors[1][0] == Catch::Approx(1.0f / 3.0f));
     CHECK(instance.stopColors[2][0] == Catch::Approx(2.0f / 3.0f));
     CHECK(instance.axis[2] == 1.0f);
@@ -398,7 +397,7 @@ TEST_CASE("A stroke item carries its own width, paint and key", "[scenebuilder][
 
     ShapeItem strokeItem;
     strokeItem.shape = box(80.0f, 40.0f, 10.0f);
-    // `brush` is ignored for strokes; the style's brush is the paint.
+    // 描边会忽略 `brush`，画笔取自样式的画刷。
     strokeItem.brush = Brush::none();
     strokeItem.paint = jewel::render::ShapePaint::Stroke;
     strokeItem.stroke.width = 6.0f;
@@ -413,11 +412,11 @@ TEST_CASE("A stroke item carries its own width, paint and key", "[scenebuilder][
 
     const jewel::render::InstanceData& instance = built.instances.front();
     CHECK(instance.stroke[0] == 6.0f);
-    CHECK(instance.stroke[1] == 0.0f); // solid
-    CHECK(instance.stroke[3] == 0.0f); // scaling with the shape
+    CHECK(instance.stroke[1] == 0.0f); // 实线
+    CHECK(instance.stroke[3] == 0.0f); // 随形状缩放
     CHECK(instance.stopColors[0][0] == 0.25f);
-    // The outline length is available for dash fitting: two 60 DIP runs, two 20 DIP
-    // runs and four quarter arcs of radius 10.
+    // 轮廓长度可用于拟合虚线：两段 60 DIP、两段 20 DIP，外加四段半径 10 的
+    // 四分之一圆弧。
     CHECK(instance.metrics[0] ==
           Catch::Approx(2.0f * 60.0f + 2.0f * 20.0f + 2.0f * 3.14159265f * 10.0f));
 }
@@ -435,12 +434,12 @@ TEST_CASE("Dashes are packed into the instance, long ones fall back to solid",
     dashed.stroke.dash.offset = 3.0f;
     scene.items.push_back(dashed);
 
-    // An odd count duplicates, which no longer fits: that renders solid.
+    // 奇数段长会复制一份，因此不再放得下：这种情形按实线渲染。
     ShapeItem odd = dashed;
     odd.stroke.dash.pattern = {6.0f, 4.0f, 2.0f};
     scene.items.push_back(odd);
 
-    // Four runs fit exactly.
+    // 四段刚好吃得下。
     ShapeItem four = dashed;
     four.stroke.dash.pattern = {8.0f, 2.0f, 2.0f, 2.0f};
     scene.items.push_back(four);
@@ -463,7 +462,7 @@ TEST_CASE("adjustToPerimeter fits the dash to the outline", "[scenebuilder][stro
     SceneSnapshot scene = sceneOf(200.0f, 200.0f);
 
     ShapeItem dashed;
-    // A 100x100 box with no radius has a perimeter of 400.
+    // 无圆角的 100x100 盒子周长为 400。
     dashed.shape = box(100.0f, 100.0f);
     dashed.paint = jewel::render::ShapePaint::Stroke;
     dashed.stroke.width = 4.0f;
@@ -475,12 +474,12 @@ TEST_CASE("adjustToPerimeter fits the dash to the outline", "[scenebuilder][stro
     const BuiltScene built = buildScene(scene);
     REQUIRE(built.instances.size() == 1);
     const jewel::render::InstanceData& instance = built.instances.front();
-    // 400 / 10 is already a whole number of periods, so nothing is rescaled.
+    // 400 / 10 本身就是整数个周期，因此不做缩放。
     CHECK(instance.dashPattern[0] == Catch::Approx(7.0f));
     CHECK(instance.dashPattern[1] == Catch::Approx(3.0f));
 
-    // A 96 wide box gives 384, which is 38.4 periods of 10: the pattern grows by
-    // 384 / 380 so the seam closes.
+    // 边长 96 的盒子周长为 384，即 38.4 个周期 10：图案按 384 / 380 放大，
+    // 接缝因此闭合。
     SceneSnapshot uneven = sceneOf(200.0f, 200.0f);
     ShapeItem adjusted = dashed;
     adjusted.shape = box(96.0f, 96.0f);
@@ -512,7 +511,7 @@ TEST_CASE("A border carries four widths, colours and scaling flags", "[scenebuil
     bordered.border.opacity = 0.5f;
     scene.items.push_back(bordered);
 
-    // Borders only exist for box outlines.
+    // 边框只对盒形轮廓存在。
     ShapeItem onCircle;
     onCircle.shape = static_cast<Shape>(jewel::EllipseShape{});
     onCircle.paint = jewel::render::ShapePaint::Border;
@@ -535,13 +534,13 @@ TEST_CASE("A border carries four widths, colours and scaling flags", "[scenebuil
     CHECK(instance.borderColors[1][1] == 1.0f);
     CHECK(instance.borderColors[2][2] == 1.0f);
     CHECK(instance.borderColors[3][0] == 1.0f);
-    // Only the right edge is non-scaling: flag bit 2.
+    // 只有右边不随形状缩放：标志位为 bit 2。
     CHECK(static_cast<std::uint32_t>(instance.stroke[3]) == (1u << 2));
     CHECK(instance.translation[2] == Catch::Approx(0.5f));
 }
 
 TEST_CASE("A stroke widens the culling bounds", "[scenebuilder][stroke]") {
-    // The outline sits entirely left of the viewport, but a wide stroke reaches in.
+    // 轮廓完全位于视口左侧，但较宽的描边会探入视口。
     const Shape offset =
         box(20.0f, 20.0f, 0.0f).transformed(Transform2D::translation({-30.0f, 40.0f}));
 
@@ -583,19 +582,18 @@ TEST_CASE("Polygon edges carry a tangent origin and cumulative lengths",
         REQUIRE(built.instances.size() == 1);
         const jewel::render::InstanceData& instance = built.instances.front();
 
-        // 80 + 40 + 80 + 40 = 240 whatever the winding.
+        // 无论环绕方向如何，80 + 40 + 80 + 40 = 240。
         CHECK(instance.metrics[0] == Catch::Approx(240.0f));
         CHECK(instance.edgeStarts[0] == 0.0f);
         CHECK(instance.edgeStarts[1] == Catch::Approx(80.0f));
         CHECK(instance.edgeStarts[2] == Catch::Approx(120.0f));
         CHECK(instance.edgeStarts[3] == Catch::Approx(200.0f));
 
-        // The first edge runs along the top from left to right after the rewind,
-        // so its outward normal points up.
+        // 重排环绕方向后，第一条边沿上边从左到右，因此其外法线指向上方。
         CHECK(instance.edges[0][0] == 0.0f);
         CHECK(instance.edges[0][1] == -1.0f);
         CHECK(instance.edges[0][2] == -10.0f);
-        // A point 30 DIP along the top edge projects 30 from the edge start.
+        // 上边向内 30 DIP 处的点，投影到边起点为 30。
         CHECK(instance.edges[0][3] == Catch::Approx(10.0f));
         CHECK(instance.stroke[1] == 2.0f);
     }
@@ -612,7 +610,7 @@ TEST_CASE("Glyphs batch by format and clip only", "[scenebuilder][glyph]") {
         quad.bounds = Rect{0.0f, 0.0f, 8.0f, 12.0f};
         quad.uv = Rect{0.0f, 0.0f, 0.01f, 0.01f};
         quad.transform = Transform2D::translation(Point{4.0f + 10.0f * index, 20.0f});
-        // Alternating pages must not split the batch: the page is an array layer.
+        // 交替的页不得拆分批：页是数组层。
         quad.layer = static_cast<std::uint32_t>(index % 2);
         item.glyphs.push_back(quad);
     }
@@ -625,7 +623,7 @@ TEST_CASE("Glyphs batch by format and clip only", "[scenebuilder][glyph]") {
     CHECK(built.batches[0].instanceCount == 4);
     CHECK(built.stats.glyphs == 4);
 
-    // The glyph instance mirrors the quad: local box, uv, transform and layer.
+    // 字形实例与四边形一一对应：本地盒子、uv、变换与层。
     const jewel::render::GlyphInstance& glyph = built.glyphInstances.at(1);
     CHECK(glyph.rect[2] == Catch::Approx(8.0f));
     CHECK(glyph.rect[3] == Catch::Approx(12.0f));
@@ -640,8 +638,8 @@ TEST_CASE("Ten thousand glyphs stay within two draws", "[scenebuilder][glyph]") 
     SceneSnapshot scene;
     scene.viewport = Size{1024.0f, 1024.0f};
 
-    // Half coverage, half distance glyphs: the two formats are the only thing that
-    // may split the batch, so this is the worst case for a text heavy frame.
+    // 一半覆盖率格式、一半距离格式的字形：只有格式差异才允许拆分批，
+    // 因此这是重文本帧的最坏情形。
     for (const jewel::GlyphFormat format :
          {jewel::GlyphFormat::Alpha8, jewel::GlyphFormat::Distance}) {
         jewel::render::GlyphItem item;

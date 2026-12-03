@@ -1,11 +1,9 @@
-// Golden checks for text decorations: the rules have to land on the positions the
-// layout computed, stay under the glyphs, and keep their physical size at any DPI
-// scale.
+// 文本装饰的黄金检查：装饰线必须落在布局计算出的位置上、位于字形之下，并在
+// 任意 DPI 缩放下保持物理尺寸。
 //
-// Everything is asserted analytically: decorations are painted in a colour no glyph
-// uses, so the rows they cover and their covered area can be measured directly. The
-// rules straddle fractional pixel rows, so the checks use the first and last touched
-// row plus the covered area instead of an exact row count.
+// 所有断言都基于解析计算：装饰用字形不会出现的颜色绘制，因此可以直接度量它覆盖的
+// 行与面积。装饰线跨越非整数像素行，所以检查使用首末触达行加覆盖面积，而不是
+// 精确的行数。
 
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/text/font.hpp>
@@ -59,8 +57,8 @@ TextStyle makeStyle(float size) {
     return style;
 }
 
-/// Scene with the glyphs of `layout` and one box per decoration rule, painted in
-/// red. Glyphs paint after shapes, so the rules never cover them.
+// 构造带 `layout` 字形的场景，每条装饰线各一个盒子，用红色绘制。字形在形状之后
+// 绘制，因此装饰线不会盖住字形。
 render::SceneSnapshot sceneWith(const TextLayout& layout, Point origin, GlyphCache& cache) {
     render::SceneSnapshot scene;
     for (const TextDecorationRect& decoration : layout.decorationRects()) {
@@ -93,8 +91,8 @@ bool isGlyph(const Image& image, int x, int y) {
     return image.channel(x, y, 0) > 20 && image.channel(x, y, 1) > 20;
 }
 
-/// What the red rules cover: first and last touched row, and the covered area in
-/// pixels (each pixel weighted by its sRGB decoded red coverage).
+// 红色装饰线的覆盖情况：首末触达行，以及以像素计的覆盖面积（每个像素按其
+// sRGB 解码后的红色覆盖率加权）。
 struct RuleInk {
     int top = -1;
     int bottom = -1;
@@ -124,7 +122,7 @@ RuleInk measureRules(const Image& image) {
     return ink;
 }
 
-/// Distinct rows that contain at least one rule pixel, top to bottom.
+// 至少包含一个装饰线像素的不同行，从上到下排列。
 std::vector<int> ruleRows(const Image& image) {
     std::vector<int> rows;
     for (int y = 0; y < static_cast<int>(image.height); ++y) {
@@ -187,18 +185,18 @@ TEST_CASE("An underline paints below the baseline", "[golden][text]") {
     const float ruleBottom = ruleTop + rule.bounds.height;
     CHECK(ink.top == static_cast<int>(std::floor(ruleTop)));
     CHECK(ink.bottom == static_cast<int>(std::ceil(ruleBottom)) - 1);
-    // No ink between the baseline and the rule: the offset is respected.
+    // 基线到装饰线之间没有墨迹：偏移量被正确采用。
     for (int y = static_cast<int>(std::floor(baseline)) + 1; y < ink.top; ++y) {
         CHECK_FALSE(isRule(image, ink.leftmost, y));
     }
-    // The covered area is the rule box, giving or taking anti-aliased edges.
+    // 覆盖面积等于装饰线盒子，误差来自抗锯齿边缘。
     CHECK(ink.area ==
           Catch::Approx(static_cast<double>(rule.bounds.width) * rule.bounds.height).epsilon(0.12));
-    // One pixel of anti-aliasing may hang off each end of the rule box.
+    // 装饰线盒子两端各可能多出一像素的抗锯齿。
     CHECK(ink.leftmost >= static_cast<int>(std::floor(origin.x + rule.bounds.x)) - 1);
     CHECK(ink.rightmost <= static_cast<int>(std::ceil(origin.x + rule.bounds.right())));
 
-    // Glyphs paint above the rule.
+    // 字形绘制在装饰线之上。
     bool sawGlyph = false;
     for (int y = 0; y < ink.top && !sawGlyph; ++y) {
         for (int x = ink.leftmost; x <= ink.rightmost && !sawGlyph; ++x) {
@@ -243,8 +241,7 @@ TEST_CASE("A strikethrough crosses the glyph body above the baseline", "[golden]
     CHECK(ink.top >= static_cast<int>(std::floor(origin.y + rule.bounds.y)));
     CHECK(ink.bottom <= static_cast<int>(std::ceil(origin.y + rule.bounds.bottom())) - 1);
 
-    // Columns where glyph ink sits both above and below the rule prove it crosses
-    // the glyph body instead of floating beside it.
+    // 装饰线上下两侧都有字形墨迹的列，证明它穿过字形本体而不是浮在旁边。
     int crossingColumns = 0;
     for (int x = 0; x < static_cast<int>(image.width); ++x) {
         if (isGlyph(image, x, ink.top - 2) && isGlyph(image, x, ink.bottom + 2)) {
@@ -265,7 +262,7 @@ TEST_CASE("Decoration thickness keeps its physical size across DPI", "[golden][t
 
     TextStyle style = makeStyle(20.0f);
     TextDecoration underline;
-    underline.thickness = 1.0f; // DIP
+    underline.thickness = 1.0f; // 单位 DIP
     underline.offset = 3.0f;
     style.decorations = {underline};
 
@@ -289,13 +286,13 @@ TEST_CASE("Decoration thickness keeps its physical size across DPI", "[golden][t
     REQUIRE_FALSE(oneXInk.empty());
     REQUIRE_FALSE(twoXInk.empty());
 
-    // Same DIP geometry: twice the device pixels per DIP means four times the area
-    // and a band that starts twice as far down the image.
+    // 几何尺寸同为 DIP：每 DIP 两倍的设备像素意味着四倍的面积，且带子在图像中
+    // 的起始位置也向下移一倍。
     CHECK(twoXInk.area == Catch::Approx(oneXInk.area * 4.0).epsilon(0.12));
     CHECK(twoXInk.top == Catch::Approx(oneXInk.top * 2.0).margin(1.0));
     CHECK(twoXInk.bottom == Catch::Approx(oneXInk.bottom * 2.0 + 1.0).margin(1.0));
-    // One DIP of thickness touches one device row at 1x (two once anti-aliasing
-    // reaches a neighbour) and twice as many at 2x.
+    // 一个 DIP 的厚度在 1x 下触及一个设备行（抗锯齿溢出到相邻行时为两个），
+    // 在 2x 下则为两倍。
     CHECK(oneXInk.height() <= 2);
     CHECK(twoXInk.height() == Catch::Approx(oneXInk.height() * 2).margin(1));
 }
@@ -338,7 +335,7 @@ TEST_CASE("Every line gets its own decorations", "[golden][text]") {
     const std::vector<int> rows = ruleRows(image);
     REQUIRE_FALSE(rows.empty());
     CHECK(countBands(rows) == static_cast<int>(layout.lineCount()));
-    // Every band starts where its line's rule starts.
+    // 每个带子的起点与其所在行的装饰线起点一致。
     std::vector<int> bandStarts;
     bandStarts.push_back(rows.front());
     for (std::size_t index = 1; index < rows.size(); ++index) {

@@ -1,9 +1,8 @@
-// Golden image checks for strokes, dashes and four-edge borders.
+// 描边、虚线与四边边框的黄金图像检查。
 //
-// The reference is analytic: a centred stroke covers exactly `perimeter * width`,
-// a dashed stroke covers the on fraction of that, and a border covers the outer
-// box minus its inset box. Both catch gaps, double blends and broken arc length
-// without storing a reference image.
+// 参照值来自解析计算：居中描边恰好覆盖 `perimeter * width`，虚线覆盖其中的实线
+// 比例，边框覆盖外框减去内缩框的面积。这些检查都能发现缝隙、重复混合与断裂的
+// 弧长，且无需存储参考图。
 
 #include <catch_amalgamated.hpp>
 
@@ -37,7 +36,7 @@ const Color kGreen = Color::fromHex(0x22CC44);
 const Color kBlue = Color::fromHex(0x2244CC);
 const Color kYellow = Color::fromHex(0xEECC22);
 
-/// A stroke item: the shape's outline painted with `width` DIP, no dashes.
+// 构造描边条目：用 `width` DIP 绘制形状轮廓，不带虚线。
 ShapeItem strokeItem(Shape shape, Color color, float width,
                      Transform2D transform = Transform2D::identity()) {
     ShapeItem shapeItem = item(std::move(shape), Brush{}, transform);
@@ -47,8 +46,7 @@ ShapeItem strokeItem(Shape shape, Color color, float width,
     return shapeItem;
 }
 
-/// Counts how many pixels along a row are covered, which measures a band that
-/// crosses the row.
+// 统计某一行上被覆盖的像素数，用于度量横跨该行的覆盖带宽度。
 int coveredAlongRow(const Image& image, int y, double threshold = 0.5) {
     int count = 0;
     for (int x = 0; x < static_cast<int>(image.width); ++x) {
@@ -67,7 +65,7 @@ TEST_CASE("A solid stroke covers perimeter times width", "[golden][stroke]") {
         return;
     }
 
-    // A 88x88 rounded box with radius 12: perimeter = 2*(64+64) + 2*pi*12.
+    // 88x88 的圆角盒，半径 12：周长 = 2*(64+64) + 2*pi*12。
     const double radius = 12.0;
     const double perimeter = 2.0 * (88.0 - 2.0 * radius) * 2.0 + 2.0 * std::numbers::pi * radius;
     const double width = 8.0;
@@ -77,13 +75,12 @@ TEST_CASE("A solid stroke covers perimeter times width", "[golden][stroke]") {
     const Image image = g.render(scene);
     dump(image, "stroke_solid");
 
-    // A centred band is the area between the outward and inward offsets, so it is
-    // exactly the centreline perimeter times the width.
+    // 居中覆盖带是外偏移与内偏移之间的面积，因此恰好等于中心线周长乘以宽度。
     CHECK(image.area() == Catch::Approx(perimeter * width).epsilon(0.02));
-    // The inside and the outside stay clear.
+    // 内外两侧都保持空白。
     CHECK(image.coverage(64, 64) < 0.02);
     CHECK(image.coverage(2, 2) < 0.02);
-    // The band straddles the outline: 16..24 on the left edge.
+    // 覆盖带横跨轮廓：左边缘位于 16..24。
     CHECK(image.coverage(18, 64) == Catch::Approx(1.0).margin(0.02));
     CHECK(image.coverage(23, 64) == Catch::Approx(1.0).margin(0.02));
     CHECK(image.coverage(15, 64) < 0.02);
@@ -97,8 +94,7 @@ TEST_CASE("Dashes follow the outline and the offset shifts them", "[golden][stro
         return;
     }
 
-    // No radius, so the outline starts at the top-left corner and runs right along
-    // the top edge: 16 on, 16 off from there.
+    // 没有圆角，轮廓从左上角开始沿上边缘向右：从该点起 16 实、16 虚。
     ShapeItem dashed = strokeItem(box({20.0f, 20.0f, 88.0f, 88.0f}), kWhite, 8.0f);
     dashed.stroke.dash.pattern = {16.0f, 16.0f};
 
@@ -107,17 +103,15 @@ TEST_CASE("Dashes follow the outline and the offset shifts them", "[golden][stro
     const Image first = g.render(scene);
     dump(first, "stroke_dash");
 
-    // The top edge band is at y in [16, 24]; sample its middle row. Arc length
-    // starts at the top-left corner, so x=64 is 44 along: on (44 mod 32 = 12),
-    // while x=40 is 20 along: off.
+    // 上边缘的覆盖带位于 y 属于 [16, 24]，取其居中一行采样。弧长从左上角起算，
+    // 因此 x=64 处已行进 44：实线（44 mod 32 = 12），而 x=40 处行进 20：虚线。
     CHECK(first.coverage(64, 20) == Catch::Approx(1.0).margin(0.03));
     CHECK(first.coverage(40, 20) < 0.03);
-    // Half of the outline is painted.
+    // 轮廓有一半被绘制。
     const double solid = 2.0 * (88.0 + 88.0) * 8.0;
     CHECK(first.area() == Catch::Approx(solid * 0.5).epsilon(0.05));
 
-    // Shifting the phase by half a period swaps on and off. Nothing but the
-    // instance data changed, so no geometry was rebuilt.
+    // 相位偏移半个周期后虚实互换。只有实例数据变化，几何没有重建。
     ShapeItem shifted = dashed;
     shifted.stroke.dash.offset = 16.0f;
     SceneSnapshot second;
@@ -136,8 +130,8 @@ TEST_CASE("Dashes continue around rounded corners", "[golden][stroke]") {
         return;
     }
 
-    // Radius 12, dash 16/16. Arc length starts at the top-left arc's end, so the
-    // top run is 0..64, the top-right arc 64..82.8 and the right run starts at 82.8.
+    // 半径 12，虚线 16/16。弧长从左上圆角的终点起算：上边直段为 0..64，
+    // 右上圆角为 64..82.8，右边直段从 82.8 开始。
     ShapeItem dashed = strokeItem(box({20.0f, 20.0f, 88.0f, 88.0f}, 12.0f), kWhite, 8.0f);
     dashed.stroke.dash.pattern = {16.0f, 16.0f};
 
@@ -146,14 +140,13 @@ TEST_CASE("Dashes continue around rounded corners", "[golden][stroke]") {
     const Image image = g.render(scene);
     dump(image, "stroke_dash_rounded");
 
-    // y=40.5 on the right edge is 91.35 along: 91.35 mod 32 = 27.35, so off. A
-    // per-side restart would put it at 8.5 and paint it, so this pins the arc
-    // length to be continuous across the corner.
+    // 右边缘上 y=40.5 处已行进 91.35：91.35 mod 32 = 27.35，属于虚线。若按边
+    // 重新起算则为 8.5 并会被绘制，因此该点固定了弧长跨圆角连续的性质。
     CHECK(image.coverage(108, 40) < 0.03);
-    // A full period further down is on again.
+    // 再往下完整一个周期后又是实线。
     CHECK(image.coverage(108, 60) == Catch::Approx(1.0).margin(0.03));
 
-    // Half the outline is painted, corners included.
+    // 轮廓有一半被绘制，圆角计入在内。
     const double perimeter = 2.0 * (88.0 - 24.0) * 2.0 + 2.0 * std::numbers::pi * 12.0;
     CHECK(image.area() == Catch::Approx(perimeter * 8.0 * 0.5).epsilon(0.05));
 }
@@ -183,18 +176,17 @@ TEST_CASE("A border stays continuous when the four edges differ", "[golden][stro
     const Image image = g.render(scene);
     dump(image, "border_edges");
 
-    // Each side shows its own colour where it owns the fragment.
-    CHECK(image.channel(64, 20, 0) > 180);  // red: high red, low green
+    // 每条边占据片元时显示自己的颜色。
+    CHECK(image.channel(64, 20, 0) > 180);  // 红：红通道高、绿通道低
     CHECK(image.channel(64, 20, 1) < 80);
-    CHECK(image.channel(111, 64, 1) > 150); // green
-    CHECK(image.channel(64, 111, 2) > 150); // blue
-    CHECK(image.channel(20, 64, 0) > 180);  // yellow: high red and green
+    CHECK(image.channel(111, 64, 1) > 150); // 绿
+    CHECK(image.channel(64, 111, 2) > 150); // 蓝
+    CHECK(image.channel(20, 64, 0) > 180);  // 黄：红、绿通道都高
     CHECK(image.channel(20, 64, 1) > 150);
     CHECK(image.mask(64, 64) < 0.02);
 
-    // The band is the outer box minus the inset box: no gaps at the corners and no
-    // edge painted twice. Measuring that needs one colour, so the same widths are
-    // rendered again in white.
+    // 覆盖带等于外框减去内缩框：角上没有缝隙，也没有边被绘制两次。度量面积需要
+    // 单一颜色，因此用相同宽度再以白色渲染一次。
     BorderStyle uniform = border;
     for (jewel::BorderEdge which : {jewel::BorderEdge::Top, jewel::BorderEdge::Right,
                                     jewel::BorderEdge::Bottom, jewel::BorderEdge::Left}) {
@@ -211,7 +203,7 @@ TEST_CASE("A border stays continuous when the four edges differ", "[golden][stro
     const double outer = 96.0 * 96.0;
     const double inner = (96.0 - 14.0 - 20.0) * (96.0 - 10.0 - 6.0);
     CHECK(measured.area() == Catch::Approx(outer - inner).epsilon(0.01));
-    // Widths are honoured: the right edge is the thickest, the inside stays clear.
+    // 各边宽度被正确采用：右边最厚，内部保持空白。
     CHECK(measured.coverage(100, 64) == Catch::Approx(1.0).margin(0.02));
     CHECK(measured.coverage(89, 64) < 0.02);
 }
@@ -222,8 +214,7 @@ TEST_CASE("Translucent border edges blend once", "[golden][stroke]") {
         return;
     }
 
-    // Four edges, same paint. Any overlap or seam would blend the corner twice and
-    // show up as 0.75 instead of 0.5.
+    // 四条边使用同一画笔。任何重叠或接缝都会让角部混合两次，显示为 0.75 而非 0.5。
     BorderStyle border;
     for (jewel::BorderEdge which : {jewel::BorderEdge::Top, jewel::BorderEdge::Right,
                                     jewel::BorderEdge::Bottom, jewel::BorderEdge::Left}) {
@@ -240,14 +231,13 @@ TEST_CASE("Translucent border edges blend once", "[golden][stroke]") {
     const Image image = g.render(scene);
     dump(image, "border_translucent");
 
-    // Straight side plus all four mitres. The corners are rounded, so the sample
-    // points sit on the diagonal just inside the band.
+    // 直边加上四个斜接角。角部是圆角，因此采样点取在覆盖带内沿对角线处。
     checkChannel(image.channel(64, 20, 0), 0.5f, 2);
     checkChannel(image.channel(28, 28, 0), 0.5f, 2);
     checkChannel(image.channel(102, 28, 0), 0.5f, 2);
     checkChannel(image.channel(102, 102, 0), 0.5f, 2);
     checkChannel(image.channel(28, 102, 0), 0.5f, 2);
-    // Inside stays clear.
+    // 内部保持空白。
     CHECK(image.coverage(64, 64) < 0.02);
 }
 
@@ -257,8 +247,7 @@ TEST_CASE("A non-scaling stroke keeps its DIP width under scale", "[golden][stro
         return;
     }
 
-    // A 40x40 box doubled: the outline lands on 40..120 and the band is measured
-    // along the middle row.
+    // 40x40 的盒子放大一倍：轮廓落在 40..120，覆盖带沿中间一行度量。
     const Transform2D doubled =
         Transform2D::scale(2.0f, 2.0f).then(Transform2D::translation({20.0f, 0.0f}));
 
@@ -278,7 +267,7 @@ TEST_CASE("A non-scaling stroke keeps its DIP width under scale", "[golden][stro
     const Image fixedImage = g.render(tilted);
     dump(fixedImage, "stroke_non_scaling");
 
-    // ScaleWithShape doubles the width with the shape; NonScaling keeps 4 DIP.
+    // `ScaleWithShape` 使宽度随形状放大一倍，`NonScaling` 保持 4 DIP。
     CHECK(coveredAlongRow(scaledImage, 44) == Catch::Approx(8.0).margin(1.5));
     CHECK(coveredAlongRow(fixedImage, 44) == Catch::Approx(4.0).margin(1.5));
 }

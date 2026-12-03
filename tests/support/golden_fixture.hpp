@@ -1,7 +1,7 @@
 #pragma once
 
-// Shared scaffolding for the golden image tests: platform, device, off-screen
-// target, pixel helpers and the analytic checks they compare against.
+// 黄金图像测试共用的脚手架：平台、设备、离屏目标、像素辅助函数，
+// 以及它们比对所用的解析式检查。
 
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/color.hpp>
@@ -22,7 +22,7 @@ namespace jewel::golden {
 
 inline constexpr std::uint32_t kTargetSize = 128;
 
-// Names the tests use unqualified once they pull in this namespace.
+// 测试引入本命名空间后即可不加限定地使用这些名字。
 using ::jewel::BoxShape;
 using ::jewel::Brush;
 using ::jewel::Color;
@@ -49,12 +49,12 @@ struct Image {
         return pixels[index(x, y) + static_cast<std::size_t>(component)];
     }
 
-    /// Linear coverage of a white shape painted over a black background.
+    // 白色形状画在黑色背景上时的线性覆盖率。
     double coverage(int x, int y) const {
         return linearFromSrgb(static_cast<float>(channel(x, y, 0)) / 255.0f);
     }
 
-    /// Total covered area in pixels.
+    // 以像素计的总覆盖面积。
     double area() const {
         double total = 0.0;
         for (std::uint32_t y = 0; y < height; ++y) {
@@ -65,8 +65,8 @@ struct Image {
         return total;
     }
 
-    /// Linear coverage of an opaque shape of any colour over a black background:
-    /// the brightest channel is the coverage signal whatever hue was painted.
+    // 任意颜色的不透明形状画在黑色背景上时的线性覆盖率：
+    // 无论画的是什么色相，最亮的通道就是覆盖率信号。
     double mask(int x, int y) const {
         float value = 0.0f;
         for (int component = 0; component < 3; ++component) {
@@ -135,7 +135,7 @@ inline void writeBmp(const Image& image, const std::string& path) {
                                      0,
                                      0};
     file.write(reinterpret_cast<const char*>(header), sizeof(header));
-    // BMP rows run bottom to top and store BGRA.
+    // BMP 的行序自下而上，像素格式为 BGRA。
     std::vector<std::uint8_t> row(static_cast<std::size_t>(image.width) * 4u);
     for (std::uint32_t y = 0; y < image.height; ++y) {
         const int source = static_cast<int>(image.height - 1 - y);
@@ -150,7 +150,7 @@ inline void writeBmp(const Image& image, const std::string& path) {
     }
 }
 
-/// Reads JEWEL_GOLDEN_OUT without tripping the MSVC deprecation of getenv.
+// 读取 `JEWEL_GOLDEN_OUT`，同时避开 MSVC 对 `getenv` 的弃用告警。
 inline std::string outputDirectory() {
 #if defined(_MSC_VER)
     char* value = nullptr;
@@ -167,8 +167,7 @@ inline std::string outputDirectory() {
 #endif
 }
 
-/// Platform, device, swapchain and off-screen target. Skips the test when the
-/// machine has no Vulkan device.
+// 平台、设备、交换链与离屏目标。本机没有 Vulkan 设备时跳过测试。
 struct Fixture {
     Fixture() {
         platform = platform::createPlatform();
@@ -194,7 +193,7 @@ struct Fixture {
             device.reset();
             return;
         }
-        // The physical device is only chosen once a surface exists.
+        // 只有存在 surface 之后才会选定物理设备。
         window->show();
         render::SwapchainDesc swapchainDesc;
         swapchainDesc.window = window.get();
@@ -241,9 +240,8 @@ struct Fixture {
         return render(std::move(scene), kTargetSize, 1.0f);
     }
 
-    /// Renders into a fresh square target of `size` device pixels. `dpiScale`
-    /// converts scene DIP to device pixels, so a 128 pixel target at 2x covers
-    /// 64 DIP and every length in the scene keeps its physical size.
+    // 渲染到 `size` 设备像素见方的新目标。`dpiScale` 把场景的 DIP 换算为设备
+    // 像素，因此 2x 下的 128 像素目标覆盖 64 DIP，场景中每个长度都保持物理大小。
     Image render(render::SceneSnapshot scene, std::uint32_t size, float dpiScale) {
         render::OffscreenDesc offscreenDesc;
         offscreenDesc.width = size;
@@ -307,7 +305,7 @@ item(Shape shape, Brush brush, Transform2D transform = Transform2D::identity()) 
     return shapeItem;
 }
 
-/// Compares a rendered channel with the sRGB encoding of a linear value.
+// 把渲染出的通道值与线性值的 sRGB 编码相比较。
 inline void checkChannel(std::uint8_t actual, float expectedLinear, int tolerance = 2) {
     const float expected = srgbFromLinear(expectedLinear) * 255.0f;
     CHECK(std::abs(static_cast<int>(actual) - static_cast<int>(std::lround(expected))) <=

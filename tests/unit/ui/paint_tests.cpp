@@ -84,14 +84,14 @@ TEST_CASE("Paint commands record geometry, paint and damage", "[paint]") {
     CHECK(list[1].stroke.width == Catch::Approx(2.0f));
     CHECK(list[1].stroke.brush.asSolid()->color.r == Catch::Approx(1.0f));
 
-    // Damage covers both rectangles; the stroke adds half its width around its box.
+    // 损伤区域覆盖两个矩形；描边在各自盒子四周再扩展半个线宽。
     const Rect damage = list.damage();
     CHECK(damage.x == Catch::Approx(10.0f));
     CHECK(damage.y == Catch::Approx(9.0f));
     CHECK(damage.right() == Catch::Approx(61.0f));
     CHECK(damage.bottom() == Catch::Approx(31.0f));
 
-    // finish() hands the recording over and leaves the context empty.
+    // `finish()` 交出录制结果，并把上下文清空。
     CHECK(context.finish().empty());
     CHECK(context.clipDepth() == 0);
     CHECK(context.layerDepth() == 0);
@@ -111,7 +111,7 @@ TEST_CASE("Clips nest, intersect and stay balanced", "[paint]") {
     context.popClip();
     CHECK(context.clipBounds() == (Rect{0.0f, 0.0f, 50.0f, 50.0f}));
 
-    // A pop without a matching push is dropped instead of unwinding the stack.
+    // 没有配对 `push` 的 `pop` 会被丢弃，而不是去展开栈。
     context.popLayer();
     CHECK(context.clipDepth() == 1);
     context.popClip();
@@ -120,7 +120,7 @@ TEST_CASE("Clips nest, intersect and stay balanced", "[paint]") {
 
     const DisplayList list = context.finish();
     CHECK(list.maxClipDepth() == 2);
-    // The drawing is clipped to the intersection, not to the outer clip.
+    // 绘制被裁剪到交集处，而不是外层裁剪区。
     CHECK(list.damage() == (Rect{25.0f, 25.0f, 25.0f, 25.0f}));
 }
 
@@ -155,11 +155,11 @@ TEST_CASE("Widget paint output is cached until its key changes", "[paint]") {
     CHECK(first.isValid());
     CHECK(probe->ownDisplayList().drawCount() == 1);
 
-    // Rebuilding the frame replays the recording.
+    // 重建帧会回放录制内容。
     composer.build(root, options());
     CHECK(probe->paintCalls == 1);
 
-    // Compositor-only changes do not re-record, but move the scene items.
+    // 仅合成器层面的变化不会重新录制，但会移动场景条目。
     probe->opacity(0.5f);
     const jewel::render::SceneSnapshot faded = composer.build(root, options());
     CHECK(probe->paintCalls == 1);
@@ -167,13 +167,13 @@ TEST_CASE("Widget paint output is cached until its key changes", "[paint]") {
     REQUIRE(faded.items.size() == 1);
     CHECK(faded.items[0].opacity == Catch::Approx(0.5f));
 
-    // A paint invalidation re-records, and the list key follows the version.
+    // 绘制失效会重新录制，列表键随之跟随版本变化。
     probe->invalidatePaint();
     composer.build(root, options());
     CHECK(probe->paintCalls == 2);
     CHECK(probe->ownDisplayList().key() != first);
 
-    // A new slot changes the geometry a paint can depend on.
+    // 新的槽位会改变绘制可能依赖的几何。
     jewel::detail::arrangeWidget(*probe, Rect{0.0f, 0.0f, 20.0f, 20.0f});
     probe->invalidateMeasure();
     composer.build(root, options());
@@ -187,7 +187,7 @@ TEST_CASE("Paint order follows the tree and the z index", "[paint]") {
     Ref<PaintProbe> high(new PaintProbe(dispatcher, Size{20.0f, 20.0f}));
     low->box(rectShape(Rect{0.0f, 0.0f, 20.0f, 20.0f}), red());
     high->box(rectShape(Rect{0.0f, 0.0f, 20.0f, 20.0f}), white());
-    // Declared high first, painted last because of its z index.
+    // 先声明的是 high，但由于 z 索引它最后绘制。
     high->zIndex(10);
     root->add(high);
     root->add(low);
@@ -202,7 +202,7 @@ TEST_CASE("Paint order follows the tree and the z index", "[paint]") {
     REQUIRE(scene.items[1].brush.asSolid() != nullptr);
     CHECK(scene.items[1].brush.asSolid()->color.g == Catch::Approx(1.0f));
 
-    // Reordering keeps both recordings alive, only the emission order changes.
+    // 重新排序后两份录制都保留，改变的只是发射顺序。
     low->zIndex(20);
     scene = composer.build(*root, options());
     REQUIRE(scene.items.size() == 2);
@@ -227,7 +227,7 @@ TEST_CASE("Slot offsets and render transforms compose down the tree", "[paint]")
     CHECK(scene.items[0].transform.dx == Catch::Approx(15.0f));
     CHECK(scene.items[0].transform.dy == Catch::Approx(25.0f));
 
-    // The render transform runs about the transform origin, relative to the slot.
+    // 渲染变换围绕变换原点、相对槽位生效。
     child->transform(Transform2D::scale(2.0f, 2.0f));
     child->transformOrigin(jewel::TransformOrigin::center());
     scene = composer.build(*root, options());
@@ -273,7 +273,7 @@ TEST_CASE("Group opacity becomes a layer and fades the items", "[paint]") {
     CHECK(scene.layers[1].parent == 0);
     CHECK(scene.layers[1].opacity == Catch::Approx(0.5f));
     REQUIRE(scene.items.size() == 1);
-    // Until the backend composites layers, the product lands on the item.
+    // 在渲染后端合成图层之前，乘积直接落在条目上。
     CHECK(scene.items[0].opacity == Catch::Approx(0.25f));
 }
 
@@ -344,8 +344,8 @@ TEST_CASE("Every glyph of a frame samples uploaded atlas pixels", "[paint]") {
     TextStyle style;
     style.font = jewel::Font::fromFamily(family.value(), 16.0f);
 
-    // Two layouts, so the second one rasterizes glyphs after the first has been turned
-    // into scene data: the atlas snapshot has to be taken once the walk is done.
+    // 两个布局，使第二个在第一个已转为场景数据之后才光栅化字形：
+    // 图集快照必须在整趟遍历结束后再取。
     const TextLayout first = TextLayout::create("Jewel", style, 0.0f, 1.0f);
     const TextLayout second = TextLayout::create("Ui", style, 0.0f, 1.0f);
     REQUIRE_FALSE(first.empty());
@@ -388,8 +388,8 @@ TEST_CASE("Every glyph of a frame samples uploaded atlas pixels", "[paint]") {
             ++sampled;
         }
     }
-    // Same format and clip, so both texts share one run; what matters is that the second
-    // layout's glyphs are in the uploaded page too.
+    // 格式与裁剪相同，因此两段文本共用一个绘制段；关键在于第二个布局的
+    // 字形也出现在上传的图集页中。
     CHECK(scene.glyphs.size() == 1);
     CHECK(sampled == composer.stats().glyphs);
     CHECK(sampled > 4);
@@ -406,7 +406,7 @@ TEST_CASE("Text draws with the layout's own foreground brush", "[paint]") {
     TextStyle style;
     style.font = jewel::Font::fromFamily(family.value(), 16.0f);
 
-    // The style owns the tint, so a layout without one paints nothing.
+    // 颜色由样式持有，因此没有前景色的布局什么也不绘制。
     const TextLayout plain = TextLayout::create("Jewel", style, 0.0f, 1.0f);
     REQUIRE_FALSE(plain.empty());
     CHECK(plain.foreground().isNone());
@@ -418,14 +418,13 @@ TEST_CASE("Text draws with the layout's own foreground brush", "[paint]") {
     style.foreground = Brush{SolidBrush{Color::fromHex(0x3366CC)}}.withOpacity(0.5f);
     const TextLayout styled = TextLayout::create("Jewel", style, 0.0f, 1.0f);
     REQUIRE_FALSE(styled.empty());
-    // The geometry payload is shared with `plain`, but the paint-only foreground is
-    // per layout value.
+    // 几何负载与 `plain` 共享，而仅用于绘制的前景色属于每个布局值各自所有。
     CHECK(styled.hash() == plain.hash());
     CHECK(styled.foreground() == style.foreground);
 
     PaintContext context(Size{100.0f, 100.0f});
     context.drawText(styled, jewel::Point{4.0f, 5.0f});
-    // An explicit brush wins over the layout's foreground.
+    // 显式画刷优先于布局自身的前景色。
     context.drawText(styled, jewel::Point{4.0f, 30.0f}, white());
     const DisplayList list = context.finish();
     REQUIRE(list.size() == 2);
@@ -439,7 +438,7 @@ TEST_CASE("Text draws with the layout's own foreground brush", "[paint]") {
     const jewel::render::SceneSnapshot scene = composer.build(list, options());
     REQUIRE_FALSE(scene.glyphs.empty());
     REQUIRE_FALSE(scene.glyphs[0].glyphs.empty());
-    // The composer folds brush opacity into the glyph colour.
+    // 合成器把画刷不透明度折算进字形颜色。
     CHECK(scene.glyphs[0].glyphs[0].color.a == Catch::Approx(0.5f));
 }
 
@@ -485,7 +484,7 @@ TEST_CASE("Layer nesting is capped at eight groups", "[paint]") {
 
     SceneComposer composer;
     const jewel::render::SceneSnapshot scene = composer.build(list, options());
-    // Deeper groups are flattened into their parent instead of exceeding the budget.
+    // 更深的组被拍平到父层，而不是超出预算。
     CHECK(scene.layers.size() == 8);
     REQUIRE(scene.items.size() == 1);
     CHECK(scene.items[0].opacity == Catch::Approx(std::pow(0.9f, 10.0f)).epsilon(1e-4));

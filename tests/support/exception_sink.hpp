@@ -7,7 +7,7 @@
 
 namespace jewel_test {
 
-/// Counts exceptions reported through the unhandled-exception hook.
+// 统计经未处理异常钩子上报的异常次数。
 struct ExceptionRecorder {
     std::atomic<int> count{0};
 
@@ -20,7 +20,7 @@ struct ExceptionRecorder {
     }
 };
 
-/// Installs the counting handler for the lifetime of the object.
+// 在对象生命周期内安装计数处理器。
 class ScopedExceptionHandler {
 public:
     explicit ScopedExceptionHandler(ExceptionRecorder& recorder) {

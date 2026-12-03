@@ -19,8 +19,7 @@ using jewel::render::IRenderDevice;
 using jewel::render::SceneSnapshot;
 using jewel::render::SwapchainDesc;
 
-/// Window plus render device, skipping the test when the machine has no Vulkan
-/// device (CI containers, headless sessions).
+// 窗口加渲染设备；本机没有 Vulkan 设备时跳过测试（CI 容器、无头会话）。
 struct RenderFixture {
     RenderFixture() {
         platform = jewel::platform::createPlatform();

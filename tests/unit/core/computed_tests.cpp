@@ -18,7 +18,7 @@ TEST_CASE("Computed values follow their dependencies", "[computed]") {
     CHECK(doubled.get() == 4);
     CHECK(evaluations == 1);
 
-    // Cached until a dependency changes.
+    // 在依赖变化之前始终使用缓存值。
     CHECK(doubled.get() == 4);
     CHECK(evaluations == 1);
 
@@ -41,12 +41,12 @@ TEST_CASE("Computed values only track the active branch", "[computed]") {
     CHECK(selected.get() == 1);
     CHECK(evaluations == 1);
 
-    // The inactive branch is not a dependency.
+    // 未激活的分支不构成依赖。
     right.set(20);
     CHECK(selected.get() == 1);
     CHECK(evaluations == 1);
 
-    // Switching the branch re-tracks dependencies.
+    // 切换分支会重新跟踪依赖。
     useLeft.set(false);
     CHECK(selected.get() == 20);
     CHECK(evaluations == 2);
@@ -72,7 +72,7 @@ TEST_CASE("Computed subscribers receive recomputed values", "[computed]") {
     CHECK(received[0] == 10);
     CHECK(doubled.get() == 10);
 
-    // Writing the same value does not invalidate the computed.
+    // 写入相同的值不会使计算值失效。
     source.set(5);
     CHECK(received.size() == 1);
 }

@@ -1,11 +1,9 @@
-// Golden image checks for the SDF fill pipeline.
+// SDF 填充管线的黄金图像检查。
 //
-// The reference here is analytic rather than a checked-in image: every case
-// compares the rendered coverage against the shape's exact area, and interior
-// pixels against the exact expected colour. That catches the failures a stored
-// image would catch (wrong winding, wrong SDF, broken AA, wrong blend) without
-// pinning the result to one GPU's rounding. Set JEWEL_GOLDEN_OUT to a directory
-// to dump the rendered targets as BMP for inspection.
+// 参照值来自解析计算而非入库的参考图：每个用例把渲染覆盖率与形状的精确面积比较，
+// 内部像素则与精确的期望颜色比较。存入参考图能发现的失败（绕向错误、SDF 错误、
+// 抗锯齿损坏、混合错误）都能被它发现，同时不会把结果钉死在某块 GPU 的舍入上。
+// 把 `JEWEL_GOLDEN_OUT` 设为目录即可将渲染目标导出为 BMP 以便查看。
 
 #include <catch_amalgamated.hpp>
 
@@ -36,7 +34,7 @@ const Color kBlack = Color::fromHex(0x000000);
 const Color kWhite = Color::fromHex(0xFFFFFF);
 const Color kAccent = Color::fromHex(0x3366CC);
 
-/// Bounds of the partially covered pixels, where anti-aliasing shows up.
+// 部分覆盖像素的包围盒，抗锯齿就出现在这些像素上。
 jewel::Rect softBand(const Image& image) {
     int left = static_cast<int>(image.width);
     int top = static_cast<int>(image.height);
@@ -69,25 +67,25 @@ TEST_CASE("A solid box covers its analytic area", "[golden][sdf]") {
     }
 
     SceneSnapshot scene;
-    // Half pixel offsets put the edges mid pixel, where anti-aliasing shows.
+    // 半像素偏移把边界放在像素中间，抗锯齿正体现在这里。
     scene.items.push_back(item(box({20.5f, 20.5f, 68.0f, 68.0f}), SolidBrush{kWhite}));
     const Image image = g.render(scene);
     dump(image, "solid_box");
 
     CHECK(image.area() == Catch::Approx(68.0 * 68.0).epsilon(0.005));
-    // Outside stays at the clear colour.
+    // 形状外部保持清屏颜色。
     CHECK(image.channel(4, 4, 0) == 0);
     CHECK(image.channel(120, 120, 2) == 0);
-    // The half covered border columns average to half coverage.
+    // 半覆盖的边界列平均下来是半个覆盖率。
     CHECK(image.coverage(20, 64) == Catch::Approx(0.5).margin(0.05));
     CHECK(image.coverage(88, 64) == Catch::Approx(0.5).margin(0.05));
-    // Anti-aliasing is one pixel wide, not a gradient smear: the partial band is
-    // the box plus one pixel on each half-covered edge column.
+    // 抗锯齿只有一像素宽，不是渐变拖影：部分覆盖带等于盒子加上两侧半覆盖
+    // 边界列各一像素。
     const jewel::Rect band = softBand(image);
     CHECK(band.width == 69.0f);
     CHECK(band.height == 69.0f);
 
-    // The interior keeps the requested colour, alpha included.
+    // 内部保持请求的颜色，含 alpha 通道。
     SceneSnapshot coloured;
     coloured.items.push_back(item(box({20.5f, 20.5f, 68.0f, 68.0f}), SolidBrush{kAccent}));
     const Image accent = g.render(coloured);
@@ -110,7 +108,7 @@ TEST_CASE("A rounded box keeps circular corners", "[golden][sdf]") {
 
     const double expected = 68.0 * 68.0 - (4.0 - std::numbers::pi) * 16.0 * 16.0;
     CHECK(image.area() == Catch::Approx(expected).epsilon(0.01));
-    // The corner of the box is cut away, the middle of each side is not.
+    // 盒子的角被切掉，每条边的中段没有。
     CHECK(image.coverage(22, 22) < 0.1);
     CHECK(image.coverage(54, 22) == Catch::Approx(1.0).margin(0.02));
     CHECK(image.coverage(54, 54) == Catch::Approx(1.0).margin(0.02));
@@ -130,7 +128,7 @@ TEST_CASE("A circle covers pi r squared and stays symmetric", "[golden][sdf]") {
     dump(image, "circle");
 
     CHECK(image.area() == Catch::Approx(std::numbers::pi * 50.0 * 50.0).epsilon(0.01));
-    // Symmetry: mirrored samples agree.
+    // 对称性：镜像位置的采样值一致。
     CHECK(image.coverage(64, 20) == Catch::Approx(image.coverage(64, 107)).margin(0.02));
     CHECK(image.coverage(20, 64) == Catch::Approx(image.coverage(107, 64)).margin(0.02));
     CHECK(image.coverage(4, 4) < 0.02);
@@ -152,7 +150,7 @@ TEST_CASE("A convex polygon covers its analytic area", "[golden][sdf]") {
 
     CHECK(image.area() == Catch::Approx(5000.0).epsilon(0.01));
     CHECK(image.coverage(64, 64) == Catch::Approx(1.0).margin(0.02));
-    // Inside the bounding box but outside the diamond.
+    // 位于包围盒内但在菱形之外。
     CHECK(image.coverage(24, 24) < 0.02);
     CHECK(image.coverage(104, 104) < 0.02);
 }
@@ -175,12 +173,10 @@ TEST_CASE("Rotation keeps the AA band on the true boundary", "[golden][sdf]") {
     const Image image = g.render(scene);
     dump(image, "rotated_box");
 
-    // Rotated by 30 degrees the covered area is still the rectangle's area, so
-    // the anti-aliasing did not smear the boundary.
+    // 旋转 30 度后覆盖面积仍是矩形的面积，说明抗锯齿没有把边界抹开。
     CHECK(image.area() == Catch::Approx(60.0 * 20.0).epsilon(0.02));
 
-    // Every partially covered pixel must sit within one pixel of the boundary the
-    // CPU shape reports for the same transform.
+    // 每个部分覆盖的像素都必须落在同一变换下 CPU 形状给出的边界一像素以内。
     const Shape placed = shape.transformed(transform);
     int partial = 0;
     int misplaced = 0;
@@ -229,8 +225,7 @@ TEST_CASE("Non-uniform scale keeps the boundary and the coverage area", "[golden
             if (value <= 0.02 || value >= 0.98) {
                 continue;
             }
-            // A non-uniform scale stretches the distance field by at most the
-            // larger factor, so allow the wider band here.
+            // 非均匀缩放最多按较大因子拉伸距离场，因此这里放宽带宽。
             const float distance =
                 placed.distance({static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f});
             if (std::abs(distance) > 3.0f) {
@@ -257,7 +252,7 @@ TEST_CASE("A linear gradient interpolates in linear space", "[golden][sdf]") {
     const Image image = g.render(scene);
     dump(image, "linear_gradient");
 
-    // Pixel centres map to 0, 0.25, 0.5 and ~0.75 across the box.
+    // 像素中心在盒内对应 0、0.25、0.5 和约 0.75。
     const auto position = [](int x) { return (static_cast<float>(x) + 0.5f - 20.0f) / 88.0f; };
     for (const int x : {20, 42, 64, 86}) {
         checkChannel(image.channel(x, 64, 0), position(x), 3);
@@ -282,12 +277,12 @@ TEST_CASE("A radial gradient starts at the focal point and ends at the radius", 
     const Image image = g.render(scene);
     dump(image, "radial_gradient");
 
-    // Around the centre the first stop dominates, near the rim the last one does.
+    // 中心附近以第一个色标为主，边缘附近以最后一个色标为主。
     CHECK(image.coverage(64, 64) > 0.9);
     CHECK(image.coverage(64, 16) < 0.1);
     CHECK(image.coverage(16, 64) < 0.1);
     CHECK(image.coverage(64, 111) < 0.1);
-    // The mid radius sits near the middle of the ramp.
+    // 半径中点落在渐变斜坡的中段附近。
     CHECK(image.coverage(64, 40) == Catch::Approx(0.5).margin(0.15));
 }
 
@@ -305,7 +300,7 @@ TEST_CASE("Overlapping translucent shapes blend source over", "[golden][sdf]") {
     const Image image = g.render(scene);
     dump(image, "blend");
 
-    // Single coverage of 0.5, then the second shape over the first.
+    // 单层覆盖为 0.5，第二层叠在第一层上。
     checkChannel(image.channel(20, 20, 0), 0.5f, 2);
     checkChannel(image.channel(100, 100, 0), 0.5f, 2);
     checkChannel(image.channel(70, 70, 0), 0.75f, 2);
@@ -325,11 +320,11 @@ TEST_CASE("A clip rectangle limits drawing without breaking the batch", "[golden
     const Image image = g.render(scene);
     dump(image, "clip");
 
-    // Inside the clip.
+    // 裁剪区内部。
     CHECK(image.coverage(30, 30) == Catch::Approx(1.0).margin(0.02));
-    // The same shape outside the clip is clipped away.
+    // 同一形状在裁剪区之外的部分被裁掉。
     CHECK(image.channel(100, 30, 0) == 0);
-    // The unclipped item below draws everywhere.
+    // 下方未裁剪的条目在任何位置都会绘制。
     CHECK(image.coverage(100, 100) == Catch::Approx(1.0).margin(0.02));
 }
 

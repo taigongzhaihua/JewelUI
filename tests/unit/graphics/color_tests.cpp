@@ -17,7 +17,7 @@ TEST_CASE("Defaults are opaque black", "[color]") {
 }
 
 TEST_CASE("sRGB input is stored linear", "[color]") {
-    // IEC 61966-2-1: 0.5 sRGB encodes 0.21404114 linear.
+    // IEC 61966-2-1：0.5 的 sRGB 值编码为 0.21404114 的线性值。
     const Color mid = Color::fromSrgb(0.5f, 0.5f, 0.5f);
     CHECK(mid.r == Catch::Approx(0.21404114f).epsilon(0.0001));
     CHECK(mid.a == 1.0f);
@@ -25,7 +25,7 @@ TEST_CASE("sRGB input is stored linear", "[color]") {
     const Color white = Color::fromSrgb(1.0f, 1.0f, 1.0f);
     CHECK(white.r == Catch::Approx(1.0f));
 
-    // The linear segment near black avoids the pow singularity.
+    // 近黑处的线性分段避开了 `pow` 的奇点。
     const Color dark = Color::fromSrgb(0.02f, 0.02f, 0.02f);
     CHECK(dark.r == Catch::Approx(0.02f / 12.92f).epsilon(0.0001));
 }
@@ -45,7 +45,7 @@ TEST_CASE("Hex colours are opaque sRGB", "[color]") {
     CHECK(red.b == 0.0f);
     CHECK(red.a == 1.0f);
 
-    // The high byte of a hex literal must not leak into alpha.
+    // 十六进制字面量的高位字节不得泄漏到 alpha。
     const Color white = Color::fromHex(0xFFFFFFu);
     CHECK(white.a == 1.0f);
     CHECK(white.r == Catch::Approx(1.0f));
@@ -72,8 +72,7 @@ TEST_CASE("Premultiplying round-trips", "[color]") {
     CHECK(restored.g == Catch::Approx(base.g).epsilon(0.0001));
     CHECK(restored.b == Catch::Approx(base.b).epsilon(0.0001));
 
-    // Premultiplying a fully transparent colour zeroes its channels, so there is
-    // nothing left to divide back out.
+    // 对完全透明的颜色做预乘会把各通道清零，之后没有东西可以再除回来。
     const Color transparent{0.2f, 0.3f, 0.4f, 0.0f};
     CHECK(transparent.premultiplied() == Color{0.0f, 0.0f, 0.0f, 0.0f});
     CHECK(transparent.premultiplied().unpremultiplied() == Color{0.0f, 0.0f, 0.0f, 0.0f});

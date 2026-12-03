@@ -31,7 +31,7 @@ std::string fontFile(const wchar_t* name) {
     return path.string();
 }
 
-/// Opens a face straight from a file, bypassing name resolution.
+// 直接从文件打开字面，绕过名称解析。
 std::shared_ptr<FontFace> openTestFace(const std::wstring& fileName) {
     const std::string path = fontFile(fileName.c_str());
     if (path.empty()) {
@@ -65,14 +65,14 @@ TEST_CASE("Latin shaping produces advances and byte clusters", "[shaping]") {
     CHECK(run.value().advanceX > 0.0f);
     CHECK_FALSE(run.value().hasMissingGlyphs);
 
-    // The reported advance is the sum of the glyph advances.
+    // 报告的步进是各字形步进之和。
     float sum = 0.0f;
     for (const auto& glyph : run.value().glyphs) {
         sum += glyph.xAdvance;
     }
     CHECK(run.value().advanceX == Catch::Approx(sum));
 
-    // Shaping is deterministic, so layout caching can rely on the result.
+    // 塑形结果是确定性的，布局缓存因此可以依赖它。
     const jewel::Result<ShapedRun> again = shaper.shape(face, font, "Hi", "Latn");
     REQUIRE(again.hasValue());
     REQUIRE(again.value().glyphs.size() == 2);
@@ -94,7 +94,7 @@ TEST_CASE("Shaping scales with the font size", "[shaping]") {
     REQUIRE(narrow.hasValue());
     REQUIRE(wide.hasValue());
     CHECK(wide.value().advanceX > narrow.value().advanceX);
-    // Twice the size is twice the advance, within a rounding step.
+    // 字号翻倍则步进翻倍，误差不超过一个舍入步长。
     CHECK(wide.value().advanceX == Catch::Approx(narrow.value().advanceX * 2.0f).epsilon(0.02));
 }
 
@@ -146,7 +146,7 @@ TEST_CASE("Features reach HarfBuzz", "[shaping]") {
     const jewel::Result<ShapedRun> split = shaper.shape(face, noLigatures, "ffi", "Latn");
     REQUIRE(plain.hasValue());
     REQUIRE(split.hasValue());
-    // Disabling `liga` must never produce more glyphs than the default.
+    // 关闭 `liga` 之后产出的字形数不会多于默认设置。
     CHECK(split.value().glyphs.size() == 3);
     CHECK(plain.value().glyphs.size() <= split.value().glyphs.size());
 }

@@ -1,6 +1,5 @@
-// Golden checks for the built-in layout containers: the scene is built from a real
-// widget tree, so what is verified is where each control ends up on screen, not just
-// the numbers the layout produced.
+// 内置布局容器的黄金检查：场景由真实控件树构建，因此验证的是每个控件在屏幕上的
+// 位置，而不只是布局产出的数字。
 
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/ui/controls/grid.hpp>
@@ -45,7 +44,7 @@ jewel::render::SceneSnapshot build(Widget& root) {
     return composer.build(root, options);
 }
 
-/// Channel of a rendered pixel, in 0..255.
+// 读取渲染像素的某个通道值，取值 0..255。
 int pixel(const jewel::golden::Image& image, int x, int y, int component) {
     return image.channel(x, y, component);
 }
@@ -72,7 +71,7 @@ TEST_CASE("A Column leaves the spacing gap empty", "[golden][ui]") {
     const jewel::golden::Image image = fixture.render(build(root));
     jewel::golden::dump(image, "layout_column");
 
-    // The first child covers rows 0..15, the gap 16..23 stays clear, green starts at 24.
+    // 第一个子控件覆盖 0..15 行，16..23 的间隔保持空白，绿色从 24 开始。
     CHECK(pixel(image, 8, 8, 0) > 200);
     CHECK(pixel(image, 8, 8, 1) < 60);
     CHECK(image.mask(8, 20) < 0.05f);
@@ -118,7 +117,7 @@ TEST_CASE("A scrolled ScrollViewer shows the content it was scrolled to", "[gold
     Dispatcher dispatcher;
     ScrollViewer viewer(dispatcher);
     viewer.horizontalScrollBarVisibility(ScrollBarVisibility::Disabled);
-    // Hidden: the content scrolls, no bar consumes viewport space.
+    // 设为隐藏：内容照常滚动，但不占用视口空间显示滚动条。
     viewer.verticalScrollBarVisibility(ScrollBarVisibility::Hidden);
 
     Ref<Column> content(new Column(dispatcher));
@@ -133,13 +132,13 @@ TEST_CASE("A scrolled ScrollViewer shows the content it was scrolled to", "[gold
     jewel::LayoutEngine engine;
     REQUIRE(engine.layout(viewer, Size{128.0f, 128.0f}).isValid());
 
-    // Without scrolling the top child is what the viewport shows.
+    // 未滚动时视口显示的是最上面的子控件。
     const jewel::golden::Image before = fixture.render(build(viewer));
     jewel::golden::dump(before, "layout_scroll_before");
     CHECK(pixel(before, 32, 8, 0) > 200);
     CHECK(pixel(before, 32, 8, 1) < 60);
 
-    // Scrolling by one child height brings the second one into view.
+    // 滚动一个子控件的高度即可让第二个进入视野。
     viewer.scrollTo(jewel::Point{0.0f, 64.0f});
     REQUIRE(engine.layout(viewer, Size{128.0f, 128.0f}).isValid());
     const jewel::golden::Image middleImage = fixture.render(build(viewer));
@@ -147,7 +146,7 @@ TEST_CASE("A scrolled ScrollViewer shows the content it was scrolled to", "[gold
     CHECK(pixel(middleImage, 32, 8, 1) > 200);
     CHECK(pixel(middleImage, 32, 8, 0) < 60);
 
-    // The offset is clamped to extent - viewport, so the last child ends the view.
+    // 偏移量被夹到 extent - viewport，画面最终停在最后一个子控件上。
     viewer.scrollTo(jewel::Point{0.0f, 1000.0f});
     REQUIRE(engine.layout(viewer, Size{128.0f, 128.0f}).isValid());
     const jewel::golden::Image after = fixture.render(build(viewer));

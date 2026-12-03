@@ -1,6 +1,5 @@
-// Budget check for the scene builder. It asserts the two things that regress
-// quietly: how many draw calls a realistic list needs, and how long flattening
-// takes. Timings are only enforced in release builds; debug runs print them.
+// 场景构建器的预算检查。它断言两件会悄悄退化的事：真实列表需要多少次绘制调用，
+// 以及扁平化需要多长时间。时间断言只在 release 构建中生效；debug 构建只打印耗时。
 
 #include <catch_amalgamated.hpp>
 
@@ -36,10 +35,9 @@ Shape roundedBox(float size, float radius) {
     return static_cast<Shape>(box);
 }
 
-/// 2000 items of two kinds, laid out like a display list: a panel layer first,
-/// then the accent layer on top. This is how the UI layer will publish items once
-/// the display list exists (grouped per pass), so it is the shape the batching
-/// budget has to handle.
+// 两种共 2000 个条目，按显示列表的方式排布：先铺面板层，再在上面叠强调色层。
+// 显示列表就绪后 UI 层会按这种方式发布条目（按通道分组），因此这正是批处理
+// 预算必须应对的形态。
 SceneSnapshot realisticScene(int count) {
     SceneSnapshot scene;
     scene.viewport = {1920.0f, 1080.0f};
@@ -85,8 +83,7 @@ TEST_CASE("A realistic layer list batches into a handful of draw calls", "[perf]
     REQUIRE(built.stats.submitted == 2000);
     REQUIRE(built.stats.drawn == 2000);
     CHECK(built.instances.size() == 2000);
-    // Panels form one batch, accents another: the count follows the number of
-    // passes, not the number of items.
+    // 面板成一个批次，强调色成另一个：批次数量跟随通道数，而不是条目数。
     CHECK(built.batches.size() == 2);
     CHECK(built.batches[0].key.materialKind == jewel::render::MaterialKind::Solid);
     CHECK(built.batches[0].instanceCount == 1000);
@@ -102,12 +99,12 @@ TEST_CASE("Interleaved kinds keep painter order instead of sorting", "[perf][bat
 
     REQUIRE(built.instances.size() == 1000);
     CHECK(built.batches.size() == 2);
-    // The first instance is still the first submitted panel, and the last is the
-    // last submitted accent: nothing was reordered to save a draw call.
+    // 第一个实例仍是最先提交的面板，最后一个是最后提交的强调色：没有为了减少
+    // 绘制调用而重排。
     CHECK(built.instances.front().localBounds[2] == 440.0f);
     CHECK(built.instances.back().localBounds[2] == 16.0f);
 
-    // Alternating kinds must split the batch rather than reordering.
+    // 交替的类型必须拆分批次，而不是重排。
     SceneSnapshot alternating;
     alternating.viewport = scene.viewport;
     for (int index = 0; index < 200; ++index) {
@@ -140,7 +137,7 @@ TEST_CASE("Adjacent items with the same key merge into one draw", "[perf][batch]
 TEST_CASE("Building a thousand instances stays fast", "[perf][timing]") {
     const SceneSnapshot scene = realisticScene(1000);
 
-    // Warm up so the first allocation does not dominate the measurement.
+    // 先预热，避免首次分配主导测量结果。
     (void)buildScene(scene);
 
     const auto start = std::chrono::steady_clock::now();
@@ -154,7 +151,7 @@ TEST_CASE("Building a thousand instances stays fast", "[perf][timing]") {
     const double perBuild = elapsed.count() / kIterations;
 
     INFO("buildScene for 2000 instances: " << perBuild << " ms");
-    // 16.6 ms is one frame at 60 Hz; building must never be the bottleneck.
+    // 16.6 ms 是 60 Hz 下的一帧；构建绝不能成为瓶颈。
 #if defined(NDEBUG)
     CHECK(perBuild < 16.0);
 #else

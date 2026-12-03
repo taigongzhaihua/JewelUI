@@ -1,6 +1,6 @@
-// The declarative build surface: a tree built with builder expressions must
-// reconcile into the same retained widgets and the same geometry as the imperative
-// path, which is what makes `Row().spacing(8).children({...})` the primary API.
+// 声明式构建入口：用构建器表达式搭建的树，必须与命令式路径协调成相同的
+// 保留控件、得到相同的几何结果，这正是 `Row().spacing(8).children({...})`
+// 成为主要 API 的原因。
 
 #include <jewel/ui/controls/canvas.hpp>
 #include <jewel/ui/controls/dock.hpp>
@@ -40,7 +40,7 @@ using jewel::detail::WidgetFactoryRegistry;
 
 namespace {
 
-/// Asserts that two subtrees ended up in exactly the same place.
+// 断言两棵子树最终落在完全相同的位置。
 void expectSameGeometry(const Widget& lhs, const Widget& rhs) {
     CHECK(lhs.layoutBounds() == rhs.layoutBounds());
     REQUIRE(lhs.children().size() == rhs.children().size());
@@ -61,7 +61,7 @@ Ref<Widget> mount(const Element& element, jewel::Dispatcher& dispatcher) {
 TEST_CASE("A declarative Row reconciles into the retained tree it describes", "[elementbuild]") {
     jewel::Dispatcher dispatcher;
 
-    // Declarative: builder expressions, no dispatcher, converted to Element.
+    // 声明式：使用构建器表达式，不涉及调度器，再转换为 `Element`。
     const Element tree = Row()
                              .spacing(8.0f)
                              .padding(Thickness::all(4.0f))
@@ -73,7 +73,7 @@ TEST_CASE("A declarative Row reconciles into the retained tree it describes", "[
     CHECK(tree.type() == Row::typeTag());
     CHECK(tree.children().size() == 2);
 
-    // Retained: the same thing built by hand.
+    // 保留式：手工搭建同样的内容。
     Ref<Row> retained(new Row(dispatcher));
     retained->spacing(8.0f).padding(Thickness::all(4.0f));
     Ref<Column> first(new Column(dispatcher));
@@ -94,7 +94,7 @@ TEST_CASE("A declarative Row reconciles into the retained tree it describes", "[
     engine.layout(*mounted, Size{100.0f, 100.0f});
     expectSameGeometry(*retained, *mounted);
 
-    // The row really did lay out: 4 padding + 10 + 8 spacing + 30.
+    // 该行确实完成了布局：4 内边距 + 10 + 8 间距 + 30。
     CHECK(mounted->children()[1]->layoutBounds().x == 22.0f);
 }
 
@@ -116,7 +116,7 @@ TEST_CASE("Grid::cell carries the attached placement through the element", "[ele
     REQUIRE(grid != nullptr);
     REQUIRE(grid->children().size() == 2);
 
-    // The attachments reached the mounted children, not the element only.
+    // 附加属性传到了挂载后的子控件，而不只停留在元素上。
     const Ref<Widget>& header = grid->children()[0];
     const Ref<Widget>& body = grid->children()[1];
     CHECK(Grid::row(*header) == 0);
@@ -128,7 +128,7 @@ TEST_CASE("Grid::cell carries the attached placement through the element", "[ele
 
     LayoutEngine engine;
     engine.layout(*grid, Size{100.0f, 60.0f});
-    // 20 fixed + 4 gap + two star columns sharing the remaining 76 as 2:1.
+    // 20 固定 + 4 间隔，其余 76 由两个星号列按 2:1 分配。
     CHECK(header->layoutBounds() == (Rect{0.0f, 0.0f, 100.0f, 10.0f}));
     CHECK(body->layoutBounds().width == Catch::Approx(76.0f));
     CHECK(body->layoutBounds().y == 10.0f);
@@ -180,7 +180,7 @@ TEST_CASE("Visual properties travel with the element", "[elementbuild]") {
 
     LayoutEngine engine;
     engine.layout(*mounted, Size{100.0f, 100.0f});
-    // Centred at its 40 DIP minimum instead of stretched across the 100.
+    // 以 40 DIP 的最小宽度居中，而不是拉伸到 100。
     CHECK(mounted->layoutBounds().width == Catch::Approx(40.0f));
 }
 
@@ -199,7 +199,7 @@ TEST_CASE("Reconciling a rebuilt declaration patches instead of remounting", "[e
     CHECK(row->spacing() == 8.0f);
     const Ref<Widget> child = row->children()[0];
 
-    // The same declaration again: nothing is mounted, unmounted or moved.
+    // 再次应用相同的声明：没有挂载、卸载或移动。
     const ReconcileStats same = reconciler.reconcile(build(8.0f), *row);
     CHECK(same.mounted == 0);
     CHECK(same.unmounted == 0);
@@ -208,7 +208,7 @@ TEST_CASE("Reconciling a rebuilt declaration patches instead of remounting", "[e
     CHECK(row->children()[0] == child);
     CHECK(row->spacing() == 8.0f);
 
-    // A changed property patches the retained widget in place.
+    // 属性变化时原地修补保留控件。
     const ReconcileStats changed = reconciler.reconcile(build(12.0f), *row);
     CHECK(changed.mounted == 0);
     CHECK(row->children()[0] == child);
@@ -242,7 +242,7 @@ TEST_CASE("Built-in containers are mountable without registering them", "[elemen
     jewel::Dispatcher dispatcher;
     WidgetFactoryRegistry registry;
 
-    // An empty registry still knows the built-in controls.
+    // 空的注册表仍然认识内置控件。
     CHECK(registry.contains(Grid::typeTag()));
     CHECK(registry.nameOf(Stack::typeTag()) == "Stack");
     CHECK(registry.nameOf(Canvas::typeTag()) == "Canvas");

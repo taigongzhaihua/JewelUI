@@ -89,7 +89,7 @@ TEST_CASE("Text messages produce UTF-8", "[input]") {
     REQUIRE(ascii.has_value());
     CHECK(ascii->text == "J");
 
-    // Surrogate pair for U+1F600 GRINNING FACE.
+    // U+1F600 GRINNING FACE 的代理对。
     CHECK_FALSE(translator.textEvent(WM_CHAR, 0xD83D).has_value());
     const auto emoji = translator.textEvent(WM_CHAR, 0xDE00);
     REQUIRE(emoji.has_value());

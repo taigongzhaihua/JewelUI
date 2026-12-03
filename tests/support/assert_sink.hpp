@@ -8,7 +8,7 @@
 
 namespace jewel_test {
 
-/// Collects assertion failures instead of aborting the test process.
+// 收集断言失败，而不是中止测试进程。
 struct AssertionRecorder {
     std::atomic<int> count{0};
     std::mutex mutex;
@@ -30,7 +30,7 @@ struct AssertionRecorder {
     }
 };
 
-/// Installs the recording sink for the lifetime of the object.
+// 在对象生命周期内安装记录用的断言接收器。
 class ScopedAssertionSink {
 public:
     explicit ScopedAssertionSink(AssertionRecorder& recorder) {

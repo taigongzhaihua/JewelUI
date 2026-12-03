@@ -1,7 +1,6 @@
-// Budget check for the layout engine. Two things regress quietly here: a cached
-// pass that still re-measures the whole tree, and a tree size where even the cached
-// pass becomes expensive. Timings are only enforced in release builds; debug runs
-// print them.
+// 布局引擎的预算检查。这里有两件事会悄悄退化：缓存通道仍在重新测量整棵树，以及
+// 树规模大到连缓存通道都变得昂贵。时间断言只在 release 构建中生效；debug 构建
+// 只打印耗时。
 
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/widget.hpp>
@@ -15,7 +14,7 @@
 
 namespace {
 
-/// List entries plus the root, the header and the list itself.
+// 列表条目数加上根、头部与列表本身。
 constexpr int kCount = 1000;
 constexpr std::size_t kNodes = static_cast<std::size_t>(kCount) + 3;
 
@@ -44,7 +43,7 @@ private:
     Size content_;
 };
 
-/// Lays its children out in a single column, which is what a list looks like.
+// 把子控件排成单列，这正是列表的形态。
 class Column : public Widget {
 public:
     explicit Column(Dispatcher& dispatcher) : Widget(dispatcher) {}
@@ -64,8 +63,7 @@ protected:
         float width = 0.0f;
         float height = 0.0f;
         for (const Ref<Widget>& child : children()) {
-            // Pass the remaining height down, so a taller viewport really changes
-            // every child's constraint.
+            // 把剩余高度逐级传下去，这样视口变高时每个子控件的约束都会真正改变。
             const Size remaining{availableSize.width,
                                  std::max(availableSize.height - height, 0.0f)};
             const Size childSize = jewel::detail::measureWidget(*child, remaining);
@@ -86,7 +84,7 @@ protected:
     }
 };
 
-/// Root with a header and a long list: 1 + 1 + count nodes.
+// 根节点带一个头部与一个长列表：1 + 1 + count 个节点。
 struct LayoutTree {
     explicit LayoutTree(Dispatcher& dispatcher, int count) : root(new Column(dispatcher)) {
         list = Ref<Column>(new Column(dispatcher));
@@ -149,12 +147,11 @@ TEST_CASE("A full layout pass stays in budget", "[perf][layout]") {
     LayoutTree tree(dispatcher, kCount);
     LayoutEngine engine;
 
-    // Warm up so the first pass's allocation is not part of the measurement.
+    // 先预热，避免首次分配进入测量结果。
     engine.layout(*tree.root, Size{1280.0f, 720.0f});
 
     const auto start = std::chrono::steady_clock::now();
-    // Every pass uses a different width, so the constraint reaches every child and
-    // nothing can be cached.
+    // 每次传使用不同宽度，使约束逐级到达每个子控件，无法命中缓存。
     for (int pass = 0; pass < 5; ++pass) {
         const float width = 1280.0f + static_cast<float>(pass + 1);
         engine.layout(*tree.root, Size{width, 720.0f});

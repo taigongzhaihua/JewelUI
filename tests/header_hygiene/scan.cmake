@@ -1,4 +1,4 @@
-# Scans the public headers for forbidden patterns.
+# 扫描公开头文件中的禁止模式。
 #
 #   cmake -DJEWEL_INCLUDE_DIR=<dir> -DJEWEL_FORBIDDEN_FILE=<file> -P scan.cmake
 

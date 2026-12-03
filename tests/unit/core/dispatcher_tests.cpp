@@ -232,8 +232,8 @@ TEST_CASE("invokeAsync resumes on the owning thread", "[dispatcher]") {
         auto task = body();
         wasPending.store(!task.done(), std::memory_order_release);
 
-        // The owner signals after the coroutine reached its final suspension,
-        // so the handle is never released while another thread resumes it.
+        // 拥有者线程在协程到达最后一次挂起之后才发出信号，
+        // 因此另一个线程恢复协程时句柄不会被释放。
         while (!safeToDestroy.load(std::memory_order_acquire)) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }

@@ -19,7 +19,7 @@ using jewel::Rect;
 
 constexpr float kTolerance = 0.001f;
 
-/// Unit square from (0,0) to (10,4).
+// 从 (0,0) 到 (10,4) 的参照矩形。
 constexpr Rect kBox{0.0f, 0.0f, 10.0f, 4.0f};
 
 } // namespace
@@ -28,23 +28,23 @@ TEST_CASE("A sharp box has the half-plane distance", "[sdf]") {
     const CornerRadii sharp{};
     const CornerSmoothing smooth{};
 
-    // Inside: distance to the nearest edge, negative.
+    // 内部：到最近边的距离，取负值。
     CHECK(jewel::detail::sdRoundedBox(Point{5.0f, 2.0f}, kBox, sharp, smooth) ==
           Catch::Approx(-2.0f).margin(kTolerance));
     CHECK(jewel::detail::sdRoundedBox(Point{1.0f, 3.5f}, kBox, sharp, smooth) ==
           Catch::Approx(-0.5f).margin(kTolerance));
 
-    // Outside, straight out from an edge.
+    // 外部，沿边的法线方向向外。
     CHECK(jewel::detail::sdRoundedBox(Point{-3.0f, 2.0f}, kBox, sharp, smooth) ==
           Catch::Approx(3.0f).margin(kTolerance));
     CHECK(jewel::detail::sdRoundedBox(Point{5.0f, 9.0f}, kBox, sharp, smooth) ==
           Catch::Approx(5.0f).margin(kTolerance));
 
-    // Outside, diagonally off a corner: Euclidean distance.
+    // 外部，沿对角线离开角点：欧氏距离。
     CHECK(jewel::detail::sdRoundedBox(Point{-3.0f, -4.0f}, kBox, sharp, smooth) ==
           Catch::Approx(5.0f).margin(kTolerance));
 
-    // Exactly on the boundary.
+    // 恰好落在边界上。
     CHECK(jewel::detail::sdRoundedBox(Point{0.0f, 2.0f}, kBox, sharp, smooth) ==
           Catch::Approx(0.0f).margin(kTolerance));
 }
@@ -53,36 +53,36 @@ TEST_CASE("Rounded corners keep the arc distance", "[sdf]") {
     const CornerRadii radii = CornerRadii::uniform(1.0f);
     const CornerSmoothing smooth{};
 
-    // One radius in from the corner is the arc centre, so the distance is -r.
+    // 从角点向内一个半径处是圆弧圆心，因此距离为 -r。
     CHECK(jewel::detail::sdRoundedBox(Point{1.0f, 1.0f}, kBox, radii, smooth) ==
           Catch::Approx(-1.0f).margin(kTolerance));
-    // Centre of the box is unaffected by the rounding.
+    // 盒子中心不受圆角影响。
     CHECK(jewel::detail::sdRoundedBox(Point{5.0f, 2.0f}, kBox, radii, smooth) ==
           Catch::Approx(-2.0f).margin(kTolerance));
-    // The very corner of the bounding box is outside by the arc inset.
+    // 包围盒的角点本身落在外部，偏移量等于圆弧内缩。
     CHECK(jewel::detail::sdRoundedBox(Point{0.0f, 0.0f}, kBox, radii, smooth) ==
           Catch::Approx(std::sqrt(2.0f) - 1.0f).margin(kTolerance));
 }
 
 TEST_CASE("Each corner uses its own radius", "[sdf]") {
-    const CornerRadii radii{2.0f, 0.0f, 0.0f, 0.0f};  // only top-left is round
+    const CornerRadii radii{2.0f, 0.0f, 0.0f, 0.0f};  // 只有左上角是圆角
     const CornerSmoothing smooth{};
 
-    // Top-left corner is cut away...
+    // 左上角被切掉……
     CHECK(jewel::detail::sdRoundedBox(Point{0.0f, 0.0f}, kBox, radii, smooth) > 0.5f);
-    // ...while the top-right corner stays sharp and exactly on the boundary.
+    // ……而右上角保持尖角，并且恰好落在边界上。
     CHECK(jewel::detail::sdRoundedBox(Point{10.0f, 0.0f}, kBox, radii, smooth) ==
           Catch::Approx(0.0f).margin(kTolerance));
     CHECK(jewel::detail::sdRoundedBox(Point{9.5f, 0.5f}, kBox, radii, smooth) < 0.0f);
 }
 
 TEST_CASE("Oversized radii are scaled down instead of overlapping", "[sdf]") {
-    // Two 8 unit radii cannot fit on a 10 unit edge; they shrink to 5 each.
+    // 两个 8 单位的半径放不进 10 单位的边；各自缩小到 5。
     const CornerRadii radii = CornerRadii::uniform(8.0f);
     const CornerSmoothing smooth{};
 
     CHECK(jewel::detail::sdRoundedBox(Point{5.0f, 2.0f}, kBox, radii, smooth) < 0.0f);
-    // The shape degenerates to a capsule; the middle of the top edge is a boundary.
+    // 形状退化成胶囊形；上边中点成为边界。
     CHECK(jewel::detail::sdRoundedBox(Point{5.0f, 0.0f}, kBox, radii, smooth) ==
           Catch::Approx(0.0f).margin(0.01f));
 }
@@ -92,8 +92,7 @@ TEST_CASE("Smoothing bends corners towards a squircle", "[sdf]") {
     const CornerSmoothing sharpSmoothing{};
     const CornerSmoothing squircle{1.0f, 1.0f, 1.0f, 1.0f};
 
-    // A point on the diagonal of the corner is outside the circular corner but
-    // inside the squircle, which reaches further out.
+    // 角点对角线上的点落在圆角之外，却落在方圆形之内，后者向外探得更远。
     const Point diagonal{0.2f, 0.2f};
     const float circle = jewel::detail::sdRoundedBox(diagonal, kBox, radii, sharpSmoothing);
     const float smooth = jewel::detail::sdRoundedBox(diagonal, kBox, radii, squircle);
@@ -101,7 +100,7 @@ TEST_CASE("Smoothing bends corners towards a squircle", "[sdf]") {
     CHECK(smooth < circle);
     CHECK(smooth < 0.0f);
 
-    // The centre and the edges keep the plain box distance.
+    // 中心与边上的点保持无圆角盒子的距离。
     CHECK(jewel::detail::sdRoundedBox(Point{5.0f, 2.0f}, kBox, radii, squircle) ==
           Catch::Approx(-2.0f).margin(kTolerance));
     CHECK(jewel::detail::sdRoundedBox(Point{-1.0f, 2.0f}, kBox, radii, squircle) ==
@@ -133,11 +132,11 @@ TEST_CASE("A circle distance is exact", "[sdf]") {
 }
 
 TEST_CASE("An ellipse keeps the correct sign and axis distances", "[sdf]") {
-    const Rect ellipse{0.0f, 0.0f, 20.0f, 10.0f};  // radii 10 x 5
+    const Rect ellipse{0.0f, 0.0f, 20.0f, 10.0f};  // 半径 10 x 5
 
     CHECK(jewel::detail::sdEllipse(Point{10.0f, 5.0f}, ellipse) ==
           Catch::Approx(-5.0f).margin(kTolerance));
-    // Exact on both axes.
+    // 两个轴向上都精确。
     CHECK(jewel::detail::sdEllipse(Point{20.0f, 5.0f}, ellipse) ==
           Catch::Approx(0.0f).margin(kTolerance));
     CHECK(jewel::detail::sdEllipse(Point{15.0f, 5.0f}, ellipse) ==
@@ -145,7 +144,7 @@ TEST_CASE("An ellipse keeps the correct sign and axis distances", "[sdf]") {
     CHECK(jewel::detail::sdEllipse(Point{10.0f, 15.0f}, ellipse) ==
           Catch::Approx(5.0f).margin(kTolerance));
 
-    // Inside and outside stay signed correctly off the axes.
+    // 离开轴线后，内外符号依然正确。
     CHECK(jewel::detail::sdEllipse(Point{11.0f, 5.0f}, ellipse) < 0.0f);
     CHECK(jewel::detail::sdEllipse(Point{18.0f, 25.0f}, ellipse) > 0.0f);
 }
@@ -163,7 +162,7 @@ TEST_CASE("Polygon distance uses the nearest edge", "[sdf]") {
 }
 
 TEST_CASE("A concave polygon keeps the correct inside", "[sdf]") {
-    // An L shape covering the bottom and left arms.
+    // 覆盖下臂与左臂的 L 形。
     const std::vector<Point> shape{{0.0f, 0.0f}, {10.0f, 0.0f}, {10.0f, 4.0f},
                                    {4.0f, 4.0f},  {4.0f, 10.0f}, {0.0f, 10.0f}};
     const std::span<const Point> points{shape};
@@ -171,16 +170,16 @@ TEST_CASE("A concave polygon keeps the correct inside", "[sdf]") {
     CHECK(jewel::detail::sdPolygon(Point{2.0f, 2.0f}, points, FillRule::NonZero) < 0.0f);
     CHECK(jewel::detail::sdPolygon(Point{8.0f, 2.0f}, points, FillRule::NonZero) < 0.0f);
     CHECK(jewel::detail::sdPolygon(Point{2.0f, 8.0f}, points, FillRule::NonZero) < 0.0f);
-    // The removed quadrant is outside; the nearest edge is the notch bottom.
+    // 被去掉的象限在外部；最近的边是缺口的底部。
     CHECK(jewel::detail::sdPolygon(Point{8.0f, 8.0f}, points, FillRule::NonZero) ==
           Catch::Approx(4.0f).margin(0.01f));
-    // Diagonally off the inner corner keeps the corner distance.
+    // 沿对角线离开内角点时保持角点距离。
     CHECK(jewel::detail::sdPolygon(Point{3.0f, 3.0f}, points, FillRule::NonZero) < 0.0f);
 }
 
 TEST_CASE("Fill rules disagree only on self overlapping polygons", "[sdf]") {
-    // A five pointed star traced with the standard crossing order: the centre is
-    // inside under NonZero and outside under EvenOdd.
+    // 按标准交叉顺序描出的五角星：中心在 NonZero 下属于内部，
+    // 在 EvenOdd 下属于外部。
     const std::vector<Point> star{{5.0f, 0.0f},  {9.51f, 9.06f}, {0.49f, 3.82f},
                                   {9.51f, 3.82f}, {0.49f, 9.06f}};
     const std::span<const Point> points{star};
@@ -202,7 +201,7 @@ TEST_CASE("The scale factor follows the smallest singular value", "[sdf]") {
           Catch::Approx(0.5f));
     CHECK(jewel::detail::minScaleFactor(Transform2D::scale(3.0f, 3.0f)) == Catch::Approx(3.0f));
     CHECK(jewel::detail::minScaleFactor(Transform2D::rotation(0.7f)) == Catch::Approx(1.0f));
-    // Mirroring has unit singular values.
+    // 镜像变换的奇异值为 1。
     CHECK(jewel::detail::minScaleFactor(Transform2D::reflection(true, false)) ==
           Catch::Approx(1.0f));
 }

@@ -43,8 +43,7 @@ std::uint8_t maximum(std::span<const std::uint8_t> pixels) {
     return pixels.empty() ? std::uint8_t{0} : *std::max_element(pixels.begin(), pixels.end());
 }
 
-/// Fraction of bytes that are inside the glyph (FreeType writes larger values
-/// inside the outline).
+// 位于字形内部的字节占比（FreeType 在轮廓内部写入更大的值）。
 double insideFraction(std::span<const std::uint8_t> pixels) {
     if (pixels.empty()) {
         return 0.0;
@@ -74,15 +73,15 @@ TEST_CASE("Grayscale rasterization produces coverage", "[rasterizer]") {
     CHECK(glyph.value().height > 0);
     REQUIRE(glyph.value().pixels.size() ==
             static_cast<std::size_t>(glyph.value().width) * glyph.value().height);
-    // Solid coverage exists somewhere inside the glyph, and the outline itself is
-    // anti-aliased rather than a hard 0/255 mask.
+    // 字形内部存在完全不透明的覆盖，且轮廓本身经过抗锯齿，
+    // 而不是硬性的 0/255 二值掩码。
     CHECK(maximum(glyph.value().pixels) > 200);
     const bool hasPartial =
         std::any_of(glyph.value().pixels.begin(),
                     glyph.value().pixels.end(),
                     [](std::uint8_t value) { return value > 0 && value < 255; });
     CHECK(hasPartial);
-    // The bitmap sits around the baseline: `top` is negative (above it).
+    // 位图围绕基线定位：`top` 为负值（位于基线之上）。
     CHECK(glyph.value().top < 0);
 }
 
@@ -138,14 +137,14 @@ TEST_CASE("Signed distance bitmaps encode the outline", "[rasterizer]") {
     CHECK(glyph.value().format == GlyphFormat::Distance);
     CHECK_FALSE(glyph.value().isEmpty());
 
-    // The SDF renderer pads the bitmap by the spread, so both signs are present and
-    // a plausible share of the pixels is inside the glyph.
+    // SDF 渲染器按扩散范围给位图加边，因此正负两种符号都存在，
+    // 且内部像素占比落在合理区间。
     const double inside = insideFraction(glyph.value().pixels);
     CHECK(inside > 0.1);
     CHECK(inside < 0.9);
 
-    // Values round trip through the documented encoding: 128 is the outline, larger
-    // values are inside the glyph and smaller ones outside.
+    // 取值按文档化的编码往返转换：128 表示轮廓，更大的值在字形内部，
+    // 更小的值在字形外部。
     CHECK(sdfValueToPixels(jewel::detail::kSdfZero) == Catch::Approx(0.0f));
     CHECK(sdfValueToPixels(jewel::detail::kSdfZero + 64) > 0.0f);
     CHECK(sdfValueToPixels(jewel::detail::kSdfZero - 64) < 0.0f);
@@ -178,8 +177,8 @@ TEST_CASE("Color glyphs rasterize as RGBA", "[rasterizer]") {
     }
     REQUIRE(glyph.hasValue());
     if (glyph.value().format != GlyphFormat::Color) {
-        // COLRv0 emoji are vector layer stacks that FreeType does not composite;
-        // the rasterizer reports the coverage bitmap it produced instead.
+        // COLRv0 emoji 是矢量图层堆叠，FreeType 不会把它们合成；
+        // 光栅化器改为报告自己生成的覆盖率位图。
         SKIP("this emoji face has no BGRA bitmap for U+1F600");
     }
     if (glyph.value().isEmpty()) {
@@ -187,7 +186,7 @@ TEST_CASE("Color glyphs rasterize as RGBA", "[rasterizer]") {
     }
     REQUIRE(glyph.value().pixels.size() ==
             static_cast<std::size_t>(glyph.value().width) * glyph.value().height * 4u);
-    // Something is painted, and the glyph keeps its color instead of turning gray.
+    // 有像素被绘制，且字形保持彩色而不是变成灰度。
     bool colored = false;
     for (std::size_t i = 0; i + 3 < glyph.value().pixels.size(); i += 4) {
         if (glyph.value().pixels[i + 3] > 8) {
@@ -215,8 +214,7 @@ TEST_CASE("Subpixel offsets move the bitmap", "[rasterizer]") {
     REQUIRE(shifted.hasValue());
     CHECK_FALSE(aligned.value().isEmpty());
     CHECK_FALSE(shifted.value().isEmpty());
-    // A half pixel shift changes the coverage distribution; the bitmap size stays
-    // within one pixel of the aligned one.
+    // 半像素偏移会改变覆盖率分布；位图尺寸与对齐时最多相差一个像素。
     bool differs = aligned.value().pixels.size() != shifted.value().pixels.size();
     for (std::size_t i = 0; !differs && i < aligned.value().pixels.size(); ++i) {
         differs = aligned.value().pixels[i] != shifted.value().pixels[i];
@@ -244,14 +242,14 @@ TEST_CASE("The glyph cache reuses atlas entries", "[rasterizer]") {
     const jewel::Result<GlyphEntry> second =
         cache.acquire(face, glyphId, 18.0f, GlyphFormat::Alpha8);
     REQUIRE(second.hasValue());
-    // Same key, same rectangle, no second rasterization.
+    // 相同的键得到相同的矩形，不会二次光栅化。
     CHECK(second.value().page == first.value().page);
     CHECK(second.value().rect.x == first.value().rect.x);
     CHECK(second.value().rect.y == first.value().rect.y);
     CHECK(cache.missCount() == 1);
     CHECK(cache.pageCount() == 1);
 
-    // The atlas page carries the coverage of the glyph at that rectangle.
+    // 图集页在该矩形处保存着这个字形的覆盖率。
     const jewel::detail::AtlasPage* page = cache.atlas().page(first.value().page);
     REQUIRE(page != nullptr);
     REQUIRE(page->pixels.size() == static_cast<std::size_t>(page->width) * page->height);
@@ -266,7 +264,7 @@ TEST_CASE("The glyph cache reuses atlas entries", "[rasterizer]") {
     }
     CHECK(peak > 200);
 
-    // Subpixel quantization buckets to 1/4 px: 0.2 and 0.3 share the same entry.
+    // 子像素量化以 1/4 px 为一档：0.2 与 0.3 共用同一个条目。
     cache.beginFrame(2);
     const jewel::Result<GlyphEntry> quarter =
         cache.acquire(face, glyphId, 18.0f, GlyphFormat::Alpha8, 0.2f, 0.0f);
@@ -286,8 +284,8 @@ TEST_CASE("Small glyphs rasterize on the pixel grid", "[rasterizer]") {
     REQUIRE(glyphId != 0);
 
     GlyphCache cache;
-    // Stems of small text are about a pixel wide, so a fractional shift would only smear
-    // them: every subpixel bucket has to land on the same grid fitted entry.
+    // 小字号文本的笔画约一个像素宽，小数位移只会让它变糊：
+    // 每个子像素档位都必须落到同一个按网格对齐的条目上。
     cache.beginFrame(1);
     const jewel::Result<GlyphEntry> smallGrid =
         cache.acquire(face, glyphId, 14.0f, GlyphFormat::Alpha8, 0.0f, 0.0f);
@@ -300,8 +298,8 @@ TEST_CASE("Small glyphs rasterize on the pixel grid", "[rasterizer]") {
     CHECK(smallShifted.value().rect.y == smallGrid.value().rect.y);
     CHECK(cache.missCount() == 1);
 
-    // Large text keeps subpixel positioning: it evens out the spacing and the stems are
-    // wide enough that the shift does not read as blur.
+    // 大字号文本保留子像素定位：它能让间距更均匀，且笔画足够宽，
+    // 位移不会被看成模糊。
     cache.beginFrame(2);
     const jewel::Result<GlyphEntry> largeGrid =
         cache.acquire(face, glyphId, 48.0f, GlyphFormat::Alpha8, 0.0f, 0.0f);
@@ -321,7 +319,7 @@ TEST_CASE("An atlas under pressure evicts instead of failing", "[rasterizer]") {
         SKIP("this machine has no segoeui.ttf");
     }
 
-    // Two tiny pages cannot hold many 48px glyphs, so eviction has to kick in.
+    // 两个很小的页装不下太多 48px 字形，因此必然触发淘汰。
     GlyphCache cache(256, 2);
     Rasterizer probe;
     const jewel::Result<RasterizedGlyph> sample =

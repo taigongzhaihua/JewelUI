@@ -32,8 +32,7 @@ using jewel::test::testFontPath;
 
 namespace {
 
-/// Style on a file backed family, so the tests do not depend on which font the
-/// platform happens to pick as the UI face.
+// 样式基于文件形式的字体族，测试因此不依赖平台恰好选中的 UI 字体。
 bool makeStyle(TextStyle& style, float size = 20.0f) {
     const std::string path = testFontPath();
     if (path.empty()) {
@@ -52,8 +51,7 @@ using jewel::detail::BreakCluster;
 using jewel::detail::BreakLine;
 using jewel::detail::breakLines;
 
-/// Clusters of a string with one codepoint each and a fixed advance, which is what
-/// the breaking rules care about.
+// 每个码点构成一个簇、步进固定，这正是断行规则关心的内容。
 std::vector<BreakCluster> clustersOf(const std::vector<char32_t>& codepoints, float advance) {
     std::vector<BreakCluster> clusters;
     clusters.reserve(codepoints.size());
@@ -77,18 +75,18 @@ std::vector<BreakCluster> clustersOf(const std::vector<char32_t>& codepoints, fl
 
 TEST_CASE("Break opportunities follow the punctuation and space rules", "[layout][breaker]") {
     CHECK(jewel::detail::isBreakOpportunity(U'a', U'b') == false);
-    // A space hangs on the line before it, so the break is after it, not before.
+    // 空格悬挂在它前面那一行的行尾，因此断点位于它之后而不是之前。
     CHECK(jewel::detail::isBreakOpportunity(U'a', U' ') == false);
     CHECK(jewel::detail::isBreakOpportunity(U' ', U'b'));
     CHECK(jewel::detail::isBreakOpportunity(U'-', U'b'));
-    // Closing punctuation sticks to the text before it.
+    // 收尾标点与前文留在同一行。
     CHECK(jewel::detail::isBreakOpportunity(U'a', U',') == false);
     CHECK(jewel::detail::isBreakOpportunity(U'中', U'。') == false);
-    // Opening punctuation sticks to the text after it.
+    // 起始标点与后文留在同一行。
     CHECK(jewel::detail::isBreakOpportunity(U'(', U'a') == false);
-    // Combining marks never start a line.
+    // 组合标记绝不位于行首。
     CHECK(jewel::detail::isBreakOpportunity(U'a', 0x0301) == false);
-    // CJK breaks anywhere it is allowed to.
+    // CJK 在允许的位置都可以断行。
     CHECK(jewel::detail::isBreakOpportunity(U'中', U'文'));
     CHECK(jewel::detail::isBreakOpportunity(U'文', U'a'));
     CHECK(jewel::detail::isBreakableSpace(U' '));
@@ -98,12 +96,12 @@ TEST_CASE("Break opportunities follow the punctuation and space rules", "[layout
 TEST_CASE("Wrapping breaks at spaces and hangs the trailing space", "[layout][breaker]") {
     const std::vector<BreakCluster> clusters =
         clustersOf({U'o', U'n', U'e', U' ', U't', U'w', U'o', U' ', U's', U'i', U'x'}, 10.0f);
-    // "one two six" is 110 DIP; at 70 DIP the break lands after the first space.
+    // "one two six" 共 110 DIP；宽度 70 DIP 时断点落在第一个空格之后。
     const std::vector<BreakLine> lines = breakLines(clusters, 70.0f, TextWrapping::Wrap);
     REQUIRE(lines.size() == 2);
     CHECK(lines[0].firstCluster == 0);
-    CHECK(lines[0].lastCluster == 4);                // includes the hanging space
-    CHECK(lines[0].advance == Catch::Approx(30.0f)); // but not its advance
+    CHECK(lines[0].lastCluster == 4);                // 包含悬挂的空格
+    CHECK(lines[0].advance == Catch::Approx(30.0f)); // 但不计入它的步进
     CHECK(lines[1].firstCluster == 4);
     CHECK(lines[1].lastCluster == clusters.size());
     CHECK(lines[1].advance == Catch::Approx(70.0f));
@@ -115,7 +113,7 @@ TEST_CASE("Mandatory breaks split lines and keep empty ones", "[layout][breaker]
     REQUIRE(lines.size() == 3);
     CHECK(lines[0].firstCluster == 0);
     CHECK(lines[0].lastCluster == 1);
-    CHECK(lines[1].firstCluster == 2); // the empty line
+    CHECK(lines[1].firstCluster == 2); // 空行
     CHECK(lines[1].lastCluster == 2);
     CHECK(lines[2].lastCluster == clusters.size());
 }
@@ -157,7 +155,7 @@ TEST_CASE("A single line reports the font metrics", "[layout]") {
     CHECK(metrics.baseline > metrics.ascent - 1e-3f);
     CHECK(metrics.baseline < metrics.lineHeight);
     CHECK(metrics.height == Catch::Approx(metrics.lineHeight));
-    // Without a wrapping width the box is as wide as the line.
+    // 没有换行宽度时，盒子与整行等宽。
     CHECK(metrics.width == Catch::Approx(layout.lines()[0].width));
 
     const TextLine& line = layout.lines()[0];
@@ -200,7 +198,7 @@ TEST_CASE("Wrapping fills lines up to the width", "[layout]") {
         CHECK(layout.lines()[index].baseline ==
               Catch::Approx(layout.metrics().baseline + index * layout.metrics().lineHeight));
     }
-    // The lines tile the text: each one starts where the previous ended.
+    // 各行平铺覆盖文本：每行都从上一行结束处开始。
     for (std::size_t index = 1; index < layout.lineCount(); ++index) {
         CHECK(layout.lines()[index].beginByte >= layout.lines()[index - 1].endByte);
     }
@@ -211,7 +209,7 @@ TEST_CASE("CJK and Latin share a baseline and wrap", "[layout]") {
     if (!makeStyle(style)) {
         SKIP("this machine has no segoeui.ttf");
     }
-    // The fallback chain has to cover the ideograph on this machine.
+    // 本机的回退链必须覆盖这个表意文字。
     if (!FontManager::instance().missingGlyphs(style.font, "\xE4\xB8\xAD").empty()) {
         SKIP("no CJK fallback is installed");
     }
@@ -219,8 +217,7 @@ TEST_CASE("CJK and Latin share a baseline and wrap", "[layout]") {
     const TextLayout single = TextLayout::create("A\xE4\xB8\xAD", style, 0.0f, 1.0f);
     REQUIRE_FALSE(single.empty());
     CHECK(single.lineCount() == 1);
-    // A full width ideograph is one em wide, so the line is wider than the Latin
-    // letter plus one em.
+    // 全角表意文字宽一个 em，因此该行比"一个拉丁字母加一个 em"更宽。
     CHECK(single.lines()[0].width > style.font.size());
 
     const TextLayout mixed =
@@ -243,7 +240,7 @@ TEST_CASE("Letter spacing widens the line", "[layout]") {
     const TextLayout spacedLayout = TextLayout::create("abcd", spaced, 0.0f, 1.0f);
     REQUIRE_FALSE(plain.empty());
     REQUIRE_FALSE(spacedLayout.empty());
-    // One extra advance per cluster.
+    // 每个簇多出一个步进。
     CHECK(spacedLayout.width() - plain.width() == Catch::Approx(8.0f).epsilon(0.02));
 }
 
@@ -276,7 +273,7 @@ TEST_CASE("maxLines trims the tail with an ellipsis", "[layout]") {
     REQUIRE_FALSE(trimmed.empty());
     CHECK(trimmed.lineCount() == 2);
     CHECK(trimmed.lines().back().width <= 120.0f + 0.01f);
-    // The kept text is a prefix of the full text.
+    // 保留的文本是完整文本的前缀。
     CHECK(trimmed.lines().back().endByte <= full.lines()[1].endByte);
 }
 
@@ -294,7 +291,7 @@ TEST_CASE("Hit testing and carets agree with the laid out glyphs", "[layout]") {
     for (std::size_t offset = 0; offset <= 3; ++offset) {
         carets.push_back(layout.caretRect(offset));
     }
-    // Carets advance left to right and stay inside the line box.
+    // 光标从左向右推进，并保持在行框之内。
     for (std::size_t offset = 1; offset < carets.size(); ++offset) {
         CHECK(carets[offset].x > carets[offset - 1].x);
     }
@@ -302,14 +299,14 @@ TEST_CASE("Hit testing and carets agree with the laid out glyphs", "[layout]") {
     CHECK(carets.back().x == Catch::Approx(line.bounds.right()));
     CHECK(carets.front().height == Catch::Approx(line.bounds.height));
 
-    // A point just inside a cluster maps back to the offset that painted it.
+    // 落在簇内部的点映射回绘制它的那个偏移。
     for (std::size_t offset = 0; offset < 3; ++offset) {
         const TextHitResult hit = layout.hitTest({carets[offset].x + 0.25f, midY});
         REQUIRE(hit.inside);
         CHECK(hit.byteOffset == offset);
         CHECK_FALSE(hit.trailing);
     }
-    // The second half of a cluster reports the caret after it.
+    // 簇的后半部分报告位于其后的光标。
     const float clusterMiddle =
         (carets[0].x + carets[1].x) * 0.5f + (carets[1].x - carets[0].x) * 0.25f;
     const TextHitResult trailing = layout.hitTest({clusterMiddle, midY});
@@ -317,7 +314,7 @@ TEST_CASE("Hit testing and carets agree with the laid out glyphs", "[layout]") {
     CHECK(trailing.trailing);
     CHECK(layout.caretRect(0, true).x == Catch::Approx(carets[1].x));
 
-    // Points outside the block still report the nearest caret.
+    // 块外的点仍报告最近的光标。
     const TextHitResult outside = layout.hitTest({carets[1].x, -5.0f});
     CHECK_FALSE(outside.inside);
     CHECK(outside.byteOffset == 1);
@@ -342,7 +339,7 @@ TEST_CASE("Selection spans one box per line", "[layout]") {
     CHECK(across.size() == layout.lineCount());
     CHECK(layout.selectionRect(4, 4).empty());
     CHECK(layout.selectionRect(5, 2).size() ==
-          layout.selectionRect(2, 5).size()); // swapped ranges still work
+          layout.selectionRect(2, 5).size()); // 端点顺序颠倒后仍有效
 }
 
 TEST_CASE("Decorations follow the baseline and the DPI scale", "[layout]") {
@@ -373,11 +370,11 @@ TEST_CASE("Decorations follow the baseline and the DPI scale", "[layout]") {
 
     const TextDecorationRect& strike = layout.decorationRects()[1];
     CHECK(strike.line == TextDecorationLine::Strikethrough);
-    CHECK(strike.bounds.bottom() < line.baseline); // above the baseline
-    CHECK(strike.bounds.y > line.bounds.y);        // but below the line top
+    CHECK(strike.bounds.bottom() < line.baseline); // 位于基线之上
+    CHECK(strike.bounds.y > line.bounds.y);        // 但在行顶之下
 
-    // Same style at 2x DPI: the rules keep their DIP geometry, so a 2 DIP line is
-    // four device pixels tall instead of two.
+    // 同一款式在 2 倍 DPI 下：规则保持 DIP 几何，因此 2 DIP 的线在设备像素上
+    // 高四个像素而不是两个。
     const TextLayout hidpi = TextLayout::create("Hg", style, 0.0f, 2.0f);
     REQUIRE(hidpi.decorationRects().size() == 2);
     CHECK(hidpi.decorationRects()[0].bounds.y == Catch::Approx(under.bounds.y).margin(0.01));
@@ -403,11 +400,11 @@ TEST_CASE("Decorations without explicit metrics use the font and stay visible", 
 
     const jewel::Rect smallRect = smallLayout.decorationRects()[0].bounds;
     const jewel::Rect largeRect = largeLayout.decorationRects()[0].bounds;
-    CHECK(smallRect.y > smallLayout.lines()[0].baseline); // below the baseline
+    CHECK(smallRect.y > smallLayout.lines()[0].baseline); // 位于基线之下
     CHECK(smallRect.height >= 1.0f);
-    CHECK(largeRect.height > smallRect.height); // thickness scales with the size
+    CHECK(largeRect.height > smallRect.height); // 粗细随字号缩放
 
-    // A 1/2 DIP thickness still paints at least one device pixel at 4x DPI.
+    // 1/2 DIP 的线宽在 4 倍 DPI 下仍至少绘制一个设备像素。
     TextStyle thin = style;
     TextDecoration line;
     line.thickness = 0.1f;
@@ -436,7 +433,7 @@ TEST_CASE("The layout cache answers repeats", "[layout]") {
     CHECK(afterSecond.misses == 1);
     CHECK(second.hash() == first.hash());
 
-    // A different width is a different layout.
+    // 不同的宽度对应不同的布局。
     const TextLayout narrow = TextLayout::create(text, style, 60.0f, 1.0f);
     CHECK(jewel::detail::layoutCacheStats().misses == 2);
     CHECK(narrow.hash() != first.hash());

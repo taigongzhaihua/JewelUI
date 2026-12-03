@@ -27,8 +27,8 @@ namespace {
 using Leaf = jewel::test::FixedSizeWidget;
 using Stack = jewel::test::StackPanel;
 
-/// The shared stacking probe with its own tag, so preorder assertions can name
-/// the root separately from the nested stack.
+// 共享的堆叠探针，但使用自己的标签，这样前序断言可以把根与嵌套的
+// 堆叠面板区分开来。
 class Frame : public Stack {
 public:
     explicit Frame(Dispatcher& dispatcher) : Stack(dispatcher) {}
@@ -58,30 +58,30 @@ TEST_CASE("A layout pass measures, arranges and captures the tree", "[layout]") 
     LayoutEngine engine;
     const LayoutResult result = engine.layout(*root, Size{200.0f, 100.0f});
     REQUIRE(result.isValid());
-    CHECK(result.size() == (Size{200.0f, 100.0f})); // stretched root
+    CHECK(result.size() == (Size{200.0f, 100.0f})); // 根被拉伸
 
     const std::span<const LayoutNode> nodes = result.snapshot().nodes();
     const std::span<const LayoutNodeResult> geometry = result.nodes();
-    REQUIRE(nodes.size() == 4); // root, first, stack, second
+    REQUIRE(nodes.size() == 4); // 根、first、stack、second
     CHECK(geometry.size() == nodes.size());
     CHECK(nodes[0].type == Frame::typeTag());
     CHECK(nodes[1].type == Leaf::typeTag());
     CHECK(nodes[2].type == Stack::typeTag());
     CHECK(nodes[3].type == Leaf::typeTag());
 
-    // Children are contiguous: the root has two, the stack has one.
+    // 子节点连续存放：根有两个，堆叠面板有一个。
     CHECK(nodes[0].firstChild == 1);
     CHECK(nodes[0].childCount == 2);
     CHECK(nodes[2].firstChild == 3);
     CHECK(nodes[2].childCount == 1);
 
-    // Every node got the slot it was arranged in.
+    // 每个节点都得到它被排列到的那个槽位。
     for (const LayoutNodeResult& node : geometry) {
         CHECK(node.bounds == (jewel::Rect{0.0f, 0.0f, 200.0f, 100.0f}));
     }
     CHECK(engine.stats().nodes == 4);
     CHECK(engine.stats().passes == 1);
-    CHECK(engine.stats().measured == 4); // nothing cached yet
+    CHECK(engine.stats().measured == 4); // 尚无缓存
     CHECK(engine.stats().reused == 0);
 }
 
@@ -137,16 +137,16 @@ TEST_CASE("Invalidating a child marks its ancestors dirty", "[layout]") {
     leaf->padding(Thickness::all(4.0f));
     CHECK(leaf->isMeasureDirty());
     CHECK(root->isMeasureDirty());
-    // Only the measure channels move; the ancestor keeps its version and just gets
-    // the dirty flag, which is what defeats its own cache probe.
+    // 只有测量通道变化：祖先保持自己的版本号，只被打上脏标记，
+    // 正是这个标记让祖先自身的缓存探测失效。
     CHECK(leaf->measureVersion() == leafVersion + 1);
     CHECK(root->measureVersion() == rootVersion);
 
     const std::uint64_t leafMeasures = leaf->measureCount();
     const LayoutStats stats = runLayout(engine, *root, Size{100.0f, 60.0f});
-    CHECK(stats.measured == 2); // the leaf and the frame that contains it
+    CHECK(stats.measured == 2); // 叶节点与包含它的框架
     CHECK(leaf->measureCount() == leafMeasures + 1);
-    // The padded leaf measures 38x18.
+    // 加上内边距后叶节点测得 38x18。
     CHECK(leaf->desiredSize() == (Size{38.0f, 18.0f}));
 }
 
@@ -158,7 +158,7 @@ TEST_CASE("Alignment places a smaller widget inside its slot", "[layout]") {
 
     LayoutEngine engine;
     engine.layout(*root, Size{100.0f, 100.0f});
-    // Stretch is the default and fills the slot.
+    // 默认是 Stretch，会填满槽位。
     CHECK(leaf->layoutBounds() == (jewel::Rect{0.0f, 0.0f, 100.0f, 100.0f}));
 
     leaf->horizontalAlignment(HorizontalAlignment::Center)
@@ -191,8 +191,8 @@ TEST_CASE("Padding, margins and content bounds are captured", "[layout]") {
 
     CHECK(node.margin == Thickness::all(3.0f));
     CHECK(node.padding == Thickness::all(5.0f));
-    CHECK(node.desiredSize == (Size{50.0f, 30.0f}));                   // content + padding
-    CHECK(geometry.bounds == (jewel::Rect{3.0f, 3.0f, 94.0f, 94.0f})); // slot minus margin
+    CHECK(node.desiredSize == (Size{50.0f, 30.0f}));                   // 内容加内边距
+    CHECK(geometry.bounds == (jewel::Rect{3.0f, 3.0f, 94.0f, 94.0f})); // 槽位减去外边距
     CHECK(geometry.contentBounds == (jewel::Rect{8.0f, 8.0f, 84.0f, 84.0f}));
     CHECK(geometry.scrollExtent == (Size{84.0f, 84.0f}));
 }
@@ -205,24 +205,24 @@ TEST_CASE("clipToBounds narrows the clip rectangle of the subtree", "[layout]") 
     panel->add(leaf);
     root->add(panel);
 
-    // Nodes are in preorder: root, panel, leaf.
+    // 节点按前序排列：根、面板、叶。
     LayoutEngine engine;
     LayoutResult plain = engine.layout(*root, Size{100.0f, 80.0f});
     CHECK(plain.nodes()[1].clip == (jewel::Rect{0.0f, 0.0f, 100.0f, 80.0f}));
 
     panel->clipToBounds(true);
     LayoutResult clipped = engine.layout(*root, Size{100.0f, 80.0f});
-    // The panel stretches, so its clip equals the viewport for now.
+    // 面板此时被拉伸，因此它的裁剪区暂时等于视口。
     CHECK(clipped.nodes()[1].clip == (jewel::Rect{0.0f, 0.0f, 100.0f, 80.0f}));
     CHECK(clipped.nodes()[2].clip == (jewel::Rect{0.0f, 0.0f, 100.0f, 80.0f}));
 
-    // Now shrink the panel: the leaf inherits the smaller clip.
+    // 现在缩小面板：叶节点继承更小的裁剪区。
     panel->horizontalAlignment(HorizontalAlignment::Left)
         .verticalAlignment(VerticalAlignment::Top)
         .padding(Thickness::all(5.0f));
     LayoutResult shrunk = engine.layout(*root, Size{100.0f, 80.0f});
     const jewel::Rect panelBounds = shrunk.nodes()[1].bounds;
-    CHECK(panelBounds.width == 30.0f); // leaf 20x20 plus 5 padding on each side
+    CHECK(panelBounds.width == 30.0f); // 叶节点 20x20 加上两侧各 5 的内边距
     CHECK(shrunk.nodes()[1].clip == panelBounds);
     CHECK(shrunk.nodes()[2].clip == panelBounds);
 }
@@ -263,7 +263,7 @@ TEST_CASE("Snapshots and results are readable from other threads", "[layout]") {
     std::vector<std::thread> workers;
     workers.reserve(same.size());
     for (std::size_t worker = 0; worker < same.size(); ++worker) {
-        // A copy of the handle is all a worker needs: no widget is touched.
+        // 工作线程只需复制句柄：不会触碰任何控件。
         workers.emplace_back([snapshotResult = result, &same, worker, nodes, expectedWidth] {
             bool ok = snapshotResult.snapshot().nodes().size() == nodes &&
                       snapshotResult.nodes().size() == nodes &&

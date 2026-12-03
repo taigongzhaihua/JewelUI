@@ -1,6 +1,5 @@
-// Golden checks for the glyph pipeline. Everything is analytic: the tests know
-// the advance width and the baseline, so they assert where ink appears and how
-// much of it there is instead of comparing against stored images.
+// 字形管线的黄金检查。所有断言都基于解析计算：测试知道推进宽度与基线，因此直接
+// 断言墨迹出现的位置与数量，不与存储的图像比较。
 
 #include <jewel/text/font.hpp>
 #include <jewel/text/font_family.hpp>
@@ -33,21 +32,19 @@ using jewel::detail::TextPaintOptions;
 using jewel::test::testFontPath;
 
 
-/// One line of text turned into a scene: the glyph items plus the atlas pages they
-/// sample, laid out by TextLayout.
+// 单行文本转换成的场景：由 TextLayout 排版出的字形条目及其采样的图集页。
 struct TextScene {
     TextLayout layout;
     std::vector<render::GlyphItem> items;
     std::vector<render::AtlasPageSnapshot> pages;
-    /// Baseline in device independent pixels, measured from the scene top.
+    // 基线位置，单位为设备无关像素，从场景顶部量起。
     float baseline = 0.0f;
-    /// Advance of the whole line in DIP.
+    // 整行的推进宽度，单位 DIP。
     float advance = 0.0f;
 };
 
-/// Lays out `text` as a single line with its top left at `origin`, rasterizing
-/// through `cache`. Subpixel position goes into the bitmap, so the quads snap to
-/// the device pixel grid.
+// 把 `text` 排成单行，左上角位于 `origin`，并经 `cache` 光栅化。亚像素位置被
+// 写入位图，因此四边形会对齐到设备像素网格。
 TextScene layoutLine(const std::string& text,
                      float size,
                      jewel::Point origin,
@@ -97,7 +94,7 @@ render::SceneSnapshot sceneWith(const TextScene& text) {
     return scene;
 }
 
-/// Bounding box and total coverage of all ink in the image.
+// 图像中全部墨迹的包围盒与总覆盖率。
 struct InkBounds {
     int left = 1 << 20;
     int top = 1 << 20;
@@ -134,7 +131,7 @@ TEST_CASE("A hand built glyph quad samples its atlas page", "[golden][text]") {
         SKIP("no render device: " << fixture.failure);
     }
 
-    // A 8x8 white block in the corner of an otherwise empty 1024 page.
+    // 在其余为空白的 1024 图集页角落放一个 8x8 的白色块。
     constexpr std::uint32_t kPage = 1024;
     auto pixels = std::make_shared<std::vector<std::uint8_t>>(kPage * kPage, std::uint8_t{0});
     for (std::uint32_t y = 0; y < 8; ++y) {
@@ -202,16 +199,15 @@ TEST_CASE("Grayscale glyphs paint inside their advance box", "[golden][text]") {
 
     const InkBounds ink = measureInk(image);
     REQUIRE_FALSE(ink.empty());
-    // Ink stays within the advance box, allowing one pixel of anti-aliasing.
+    // 墨迹留在推进框内，允许一像素的抗锯齿溢出。
     CHECK(ink.left >= 11);
     CHECK(ink.right <= static_cast<int>(std::ceil(12.0f + text.advance)) + 1);
-    // Glyphs rise above the baseline and barely descend past it.
+    // 字形升到基线之上，几乎不下探到基线以下。
     const float baseline = text.baseline;
     CHECK(ink.top < static_cast<int>(baseline));
     CHECK(ink.top > static_cast<int>(baseline) - 32);
     CHECK(ink.bottom <= static_cast<int>(std::ceil(baseline)) + 2);
-    // Two capital-ish glyphs at 24px cover a plausible area: not empty, and far
-    // from a filled rectangle.
+    // 两个约大写高度的字形在 24px 下覆盖面积合理：既不空，也远小于实心矩形。
     CHECK(ink.area > 60.0);
     CHECK(ink.area < 400.0);
 }
@@ -229,12 +225,12 @@ TEST_CASE("Spaces advance without painting", "[golden][text]") {
     cache.beginFrame(1);
     const TextScene text =
         layoutLine("   ", 24.0f, jewel::Point{12.0f, 12.0f}, 1.0f, GlyphFormat::Alpha8, cache);
-    REQUIRE(text.items.empty()); // glyphs with no bitmap start no run
+    REQUIRE(text.items.empty()); // 没有位图的字形不产生绘制段
 
     const jewel::golden::Image image = fixture.render(sceneWith(text));
     CHECK(measureInk(image).empty());
 
-    // Interior spaces do advance: "a  b" is wider than "ab".
+    // 中间的空格确实推进：`"a  b"` 比 `"ab"` 更宽。
     const TextScene tight =
         layoutLine("ab", 24.0f, jewel::Point{12.0f, 12.0f}, 1.0f, GlyphFormat::Alpha8, cache);
     const TextScene spaced =
@@ -270,8 +266,8 @@ TEST_CASE("Distance glyphs match the coverage footprint", "[golden][text]") {
 
     REQUIRE_FALSE(coverageInk.empty());
     REQUIRE_FALSE(distanceInk.empty());
-    // The SDF bitmap is padded by the spread, but the ink lands on the same pixels:
-    // same box within a pixel, and a similar covered area.
+    // SDF 位图按扩散半径加了边距，但墨迹落在同样的像素上：包围盒相差一像素
+    // 以内，覆盖面积相近。
     CHECK(std::abs(distanceInk.left - coverageInk.left) <= 1);
     CHECK(std::abs(distanceInk.right - coverageInk.right) <= 1);
     CHECK(std::abs(distanceInk.top - coverageInk.top) <= 1);

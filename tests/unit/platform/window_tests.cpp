@@ -271,12 +271,11 @@ TEST_CASE("The swapchain owns the client area, not GDI", "[window]") {
     }
     const HWND handle = handleOf(*window);
 
-    // A class background brush would repaint the window on every resize and flash
-    // over the presented frame.
+    // 窗口类若带背景画刷，每次调整大小都会重绘窗口，并盖住已呈现的帧造成闪烁。
     CHECK(::GetClassLongPtrW(handle, GCLP_HBRBACKGROUND) == 0);
-    // Background erasing is swallowed instead of painted.
+    // 背景擦除被吞掉，而不是真的绘制。
     CHECK(::SendMessageW(handle, WM_ERASEBKGND, 0, 0) == 1);
-    // WM_PAINT only validates the update region.
+    // `WM_PAINT` 只验证更新区域。
     ::InvalidateRect(handle, nullptr, TRUE);
     ::SendMessageW(handle, WM_PAINT, 0, 0);
     CHECK(::GetUpdateRect(handle, nullptr, FALSE) == FALSE);
