@@ -277,6 +277,44 @@ TEST_CASE("The glyph cache reuses atlas entries", "[rasterizer]") {
     CHECK(quarter.value().rect.x == sameQuarter.value().rect.x);
 }
 
+TEST_CASE("Small glyphs rasterize on the pixel grid", "[rasterizer]") {
+    const std::shared_ptr<FontFace> face = openTestFace(L"segoeui.ttf");
+    if (face == nullptr) {
+        SKIP("this machine has no segoeui.ttf");
+    }
+    const std::uint32_t glyphId = jewel::detail::glyphIndexFor(face, U'e');
+    REQUIRE(glyphId != 0);
+
+    GlyphCache cache;
+    // Stems of small text are about a pixel wide, so a fractional shift would only smear
+    // them: every subpixel bucket has to land on the same grid fitted entry.
+    cache.beginFrame(1);
+    const jewel::Result<GlyphEntry> smallGrid =
+        cache.acquire(face, glyphId, 14.0f, GlyphFormat::Alpha8, 0.0f, 0.0f);
+    const jewel::Result<GlyphEntry> smallShifted =
+        cache.acquire(face, glyphId, 14.0f, GlyphFormat::Alpha8, 0.5f, 0.25f);
+    REQUIRE(smallGrid.hasValue());
+    REQUIRE(smallShifted.hasValue());
+    CHECK(smallShifted.value().page == smallGrid.value().page);
+    CHECK(smallShifted.value().rect.x == smallGrid.value().rect.x);
+    CHECK(smallShifted.value().rect.y == smallGrid.value().rect.y);
+    CHECK(cache.missCount() == 1);
+
+    // Large text keeps subpixel positioning: it evens out the spacing and the stems are
+    // wide enough that the shift does not read as blur.
+    cache.beginFrame(2);
+    const jewel::Result<GlyphEntry> largeGrid =
+        cache.acquire(face, glyphId, 48.0f, GlyphFormat::Alpha8, 0.0f, 0.0f);
+    const jewel::Result<GlyphEntry> largeShifted =
+        cache.acquire(face, glyphId, 48.0f, GlyphFormat::Alpha8, 0.5f, 0.25f);
+    REQUIRE(largeGrid.hasValue());
+    REQUIRE(largeShifted.hasValue());
+    CHECK((largeShifted.value().page != largeGrid.value().page ||
+           largeShifted.value().rect.x != largeGrid.value().rect.x ||
+           largeShifted.value().rect.y != largeGrid.value().rect.y));
+    CHECK(cache.missCount() == 3);
+}
+
 TEST_CASE("An atlas under pressure evicts instead of failing", "[rasterizer]") {
     const std::shared_ptr<FontFace> face = openTestFace(L"segoeui.ttf");
     if (face == nullptr) {

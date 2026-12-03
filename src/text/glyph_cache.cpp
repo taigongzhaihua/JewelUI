@@ -16,6 +16,8 @@ namespace {
 /// pixel size so a 1% size change does not alias onto a new cache entry.
 constexpr float kSubpixelSteps = 4.0f;
 constexpr float kSizeQuantum = 0.25f;
+/// Below this pixel size glyphs are rasterized on the pixel grid, see makeKey().
+constexpr float kSubpixelSnapThreshold = 20.0f;
 
 std::uint8_t subpixelBucket(float value) {
     const float wrapped = value - std::floor(value);
@@ -57,8 +59,16 @@ GlyphKey GlyphCache::makeKey(const std::shared_ptr<FontFace>& face,
     const float quantized = std::max(1.0f, std::round(pixelSize / kSizeQuantum) * kSizeQuantum);
     key.pixelSizeQuarter =
         static_cast<std::uint16_t>(std::min(quantized * kSubpixelSteps, 65535.0f));
-    key.subpixelX = subpixelBucket(subpixelX);
-    key.subpixelY = subpixelBucket(subpixelY);
+    // Subpixel positioning keeps spacing even at large sizes, but below this size the
+    // stems are barely a pixel wide and a fractional shift only smears them across two
+    // columns. Small text is therefore always rasterized on the pixel grid.
+    if (quantized < kSubpixelSnapThreshold) {
+        key.subpixelX = 0;
+        key.subpixelY = 0;
+    } else {
+        key.subpixelX = subpixelBucket(subpixelX);
+        key.subpixelY = subpixelBucket(subpixelY);
+    }
     key.format = format;
     return key;
 }

@@ -12,9 +12,12 @@
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
 #include <jewel/ui/element.hpp>
+#include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/widget.hpp>
 
 #include <catch_amalgamated.hpp>
+
+#include <limits>
 
 #include "ui/reconciler.hpp"
 
@@ -159,4 +162,45 @@ TEST_CASE("A component lays out the subtree it built", "[controls]") {
     CHECK(page->desiredSize().height > 0.0f);
     CHECK(page->children()[0]->layoutBounds().width > 0.0f);
     CHECK(page->children()[0]->layoutBounds().height > 0.0f);
+}
+
+TEST_CASE("A button centers its label inside its padding", "[controls]") {
+    Dispatcher dispatcher;
+    Ref<Button> button(new Button(dispatcher));
+    button->text("Save");
+
+    // Records the button at one width and reports where its label landed.
+    const auto labelX = [&button](float width) {
+        jewel::detail::measureWidget(*button, jewel::Size{width, 100.0f});
+        jewel::detail::arrangeWidget(*button, jewel::Rect{0.0f, 0.0f, width, 40.0f});
+        jewel::PaintContext context{jewel::Size{width, 40.0f}};
+        jewel::detail::paintWidget(*button, context);
+        const jewel::DisplayList list = context.finish();
+        for (std::size_t index = 0; index < list.size(); ++index) {
+            if (list[index].kind == jewel::PaintCommandKind::Text) {
+                return list[index].origin.x;
+            }
+        }
+        return -1.0f;
+    };
+
+    constexpr float kUnbounded = std::numeric_limits<float>::infinity();
+    const jewel::Size hug =
+        jewel::detail::measureWidget(*button, jewel::Size{kUnbounded, kUnbounded});
+    REQUIRE(hug.width > 0.0f);
+
+    // At its own width the label fills the content box, so it starts exactly at the
+    // button's padding instead of at the surface edge.
+    const float flush = labelX(hug.width);
+    CHECK(flush > 0.0f);
+    CHECK(flush < hug.width * 0.5f);
+
+    // Extra width is split evenly: the label moves right by half of it, which is what
+    // "centred" means and what a stretched button needs.
+    const float centred = labelX(hug.width + 40.0f);
+    CHECK(centred - flush == Catch::Approx(20.0f));
+
+    // A label that does not fit is trimmed to the box and starts at the padding edge.
+    const float squeezed = labelX(hug.width * 0.5f + 8.0f);
+    CHECK(squeezed == Catch::Approx(flush));
 }

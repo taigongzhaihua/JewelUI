@@ -22,6 +22,15 @@ constexpr float kVerticalPadding = 10.0f;
 constexpr float kMinHeight = 40.0f;
 constexpr float kMinWidth = 64.0f;
 
+/// Content box of the button: its padding box inset by the control's own padding. The
+/// control owns these metrics, so they stay out of `Widget::padding` (a property).
+Rect innerBox(const Rect& paddingBox) {
+    return Rect{paddingBox.x + kHorizontalPadding,
+                paddingBox.y + kVerticalPadding,
+                (std::max)(paddingBox.width - 2.0f * kHorizontalPadding, 0.0f),
+                (std::max)(paddingBox.height - 2.0f * kVerticalPadding, 0.0f)};
+}
+
 } // namespace
 
 Button::Button(std::string text) : text_(std::move(text)) {}
@@ -93,12 +102,17 @@ Size Button::measure(Size availableSize) {
         // A content child brings its own size; the button only guarantees its minimum.
         desired = ContentControl::measure(availableSize);
     } else {
+        // A label asks for its own width and only shrinks when the button is squeezed.
+        // `TextLayout` reports the width it was given as its box width, so the natural
+        // width comes from a layout built without a width limit.
+        const TextLayout natural = labelLayout(0.0f);
         const float bounded = std::isfinite(inner.width) ? inner.width : 0.0f;
-        const float available =
-            bounded > 0.0f ? (std::max)(bounded - 2.0f * kHorizontalPadding, 0.0f) : 0.0f;
-        const TextLayout label = labelLayout(available);
-        desired = Size{label.width() + 2.0f * kHorizontalPadding,
-                       (std::max)(label.height() + 2.0f * kVerticalPadding, kMinHeight)};
+        const float available = bounded > 0.0f
+                                    ? (std::max)(bounded - 2.0f * kHorizontalPadding, 0.0f)
+                                    : natural.width();
+        const float labelWidth = (std::min)(natural.width(), available);
+        desired = Size{labelWidth + 2.0f * kHorizontalPadding,
+                       (std::max)(natural.height() + 2.0f * kVerticalPadding, kMinHeight)};
     }
     return Size{(std::max)(desired.width, kMinWidth), (std::max)(desired.height, kMinHeight)};
 }
@@ -119,10 +133,15 @@ void Button::paint(PaintContext& context) {
         context.drawShape(bounds, Brush{}, stroke);
     }
     if (!text_.empty()) {
-        const Rect content = contentSlot();
-        const TextLayout label = labelLayout(content.width);
-        const Point origin{content.x + (content.width - label.width()) * 0.5f,
-                           content.y + (content.height - label.height()) * 0.5f};
+        const Rect inner = innerBox(contentSlot());
+        // Centring needs the ink width, not the box width: a layout built with a width
+        // limit reports that limit as its width, so the text's own width comes from an
+        // unconstrained layout. When the label does not fit, the constrained layout
+        // fills the box and starts at its left edge.
+        const TextLayout label = labelLayout(inner.width);
+        const float inkWidth = (std::min)(labelLayout(0.0f).width(), inner.width);
+        const Point origin{inner.x + (inner.width - inkWidth) * 0.5f,
+                           inner.y + (std::max)((inner.height - label.height()) * 0.5f, 0.0f)};
         context.drawText(label, origin, resolvedForeground());
     }
 }
