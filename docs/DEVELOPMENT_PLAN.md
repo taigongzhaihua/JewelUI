@@ -1009,10 +1009,10 @@ JewelUI/
 
 - `include/jewel/ui/behaviors/behavior.hpp`
 - `include/jewel/ui/behaviors/behavior_handle.hpp`
-- `src/ui/behaviors/behavior.cpp`
-- `src/ui/behaviors/behavior_collection.cpp`
+- `src/ui/behaviors/behavior_collection.cpp`???? `behavior_collection.hpp`?
+- `src/ui/behaviors/behavior_handle.cpp`
 - `tests/unit/ui/behavior_tests.cpp`
-- `samples/custom_control.cpp`
+- `samples/custom_control/main.cpp`
 
 **类/函数**
 

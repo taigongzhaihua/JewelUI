@@ -13,6 +13,8 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/graphics/geometry.hpp>
 #include <jewel/graphics/stroke_style.hpp>
 #include <jewel/text/font.hpp>
+#include <jewel/ui/behaviors/behavior.hpp>
+#include <jewel/ui/behaviors/behavior_handle.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/templates/control_template.hpp>
 #include <jewel/ui/templates/template_part.hpp>
@@ -32,8 +34,9 @@ namespace jewel {
 class Control;
 
 namespace detail {
+class BehaviorAccess;
 class TemplateAccess;
-}
+} // namespace detail
 
 /// Interaction state a control reports for its template (design 05 §8.4).
 ///
@@ -49,46 +52,6 @@ enum class ControlState : std::uint8_t {
     Focused,
     Checked,
     Indeterminate
-};
-
-/// A reusable piece of control behavior: input handling, gestures, state
-/// machines. Behaviors are attached to a control and receive its lifetime.
-class JEWEL_API Behavior {
-public:
-    virtual ~Behavior();
-
-    Behavior(const Behavior&) = delete;
-    Behavior& operator=(const Behavior&) = delete;
-
-    /// Called once the behavior is attached to `control`.
-    virtual void onAttached(Control& control) { (void)control; }
-
-    /// Called when the behavior is detached or the control is destroyed.
-    virtual void onDetached(Control& control) { (void)control; }
-
-protected:
-    Behavior() = default;
-};
-
-/// Handle returned by `Control::attach`; detaching consumes it.
-class JEWEL_API BehaviorHandle {
-public:
-    constexpr BehaviorHandle() noexcept = default;
-
-    bool isValid() const noexcept { return id_ != 0; }
-
-    explicit operator bool() const noexcept { return isValid(); }
-
-    friend bool operator==(BehaviorHandle lhs, BehaviorHandle rhs) noexcept {
-        return lhs.id_ == rhs.id_;
-    }
-
-private:
-    friend class Control;
-
-    explicit constexpr BehaviorHandle(std::uint64_t id) noexcept : id_(id) {}
-
-    std::uint64_t id_ = 0;
 };
 
 /// Per-control visual overrides (design 05 §8.3).
@@ -135,11 +98,19 @@ public:
     Control& toolTip(Element value);
     /// Visual overrides for this control; empty fields fall through (design 05 §8.3).
     Control& styleOverrides(StyleOverrides value);
+
     const StyleOverrides& styleOverrides() const noexcept { return overrides_; }
+
     /// Template key looked up in the design language's template registry.
     Control& templateKey(std::string_view value);
     /// Replaces the template the control would otherwise use.
     Control& templateOverride(ControlTemplate value);
+    /// Accessible name of the control, e.g. for a screen reader or an automation tree.
+    /// It is part of the property table, so it can be set declaratively and bound, but
+    /// it never affects layout or paint.
+    Control& name(std::string value);
+
+    const std::string& name() const noexcept { return name_; }
 
     bool isEnabled() const noexcept { return enabled_; }
 
@@ -183,14 +154,26 @@ public:
     template <class B, class... Args>
     BehaviorHandle attach(Args&&... args) {
         static_assert(std::is_base_of_v<Behavior, B>, "attach<T> requires a Behavior type");
+        // One instance per behavior type: two copies of the same gesture handler would
+        // see the same events with no way to order them.
+        if (hasBehaviorType(behaviorTypeOf<B>())) {
+            return BehaviorHandle{};
+        }
         auto behavior = std::make_shared<B>(std::forward<Args>(args)...);
-        const BehaviorHandle handle = adoptBehavior(behavior);
+        BehaviorHandle handle = adoptBehavior(behaviorTypeOf<B>(), behavior);
         behavior->onAttached(*this);
         return handle;
     }
 
-    /// Detaches a behavior and calls its onDetached.
-    void detach(BehaviorHandle handle);
+    /// Detaches a behavior now and calls its onDetached. Handing over the handle means
+    /// its destructor has nothing left to do.
+    void detach(BehaviorHandle&& handle);
+
+    /// Detaches by attachment id, for a handle that was released.
+    void detachById(std::uint64_t id);
+
+    /// True when a behavior of that type is attached.
+    bool hasBehaviorType(TypeId type) const;
 
     /// Number of attached behaviors; diagnostics and tests use it.
     std::size_t behaviorCount() const noexcept { return behaviors_.size(); }
@@ -228,11 +211,12 @@ private:
     friend class detail::InputAccess;
 
     struct AttachedBehavior {
-        BehaviorHandle handle;
+        std::uint64_t id = 0;
+        TypeId type;
         std::shared_ptr<Behavior> behavior;
     };
 
-    BehaviorHandle adoptBehavior(std::shared_ptr<Behavior> behavior);
+    BehaviorHandle adoptBehavior(TypeId type, std::shared_ptr<Behavior> behavior);
 
     // Raw writers behind the control keys below.
     void writeEnabled(bool value);
@@ -240,10 +224,13 @@ private:
     void writeTabIndex(int value);
     void writeStyleOverrides(StyleOverrides value);
     void writeTemplateKey(std::string value);
+    void writeName(std::string value);
 
     StyleOverrides styleOverridesValue() const { return overrides_; }
 
     std::string templateKeyValue() const { return templateKey_; }
+
+    std::string nameValue() const { return name_; }
 
 public:
     // Property identities (design 05 §3.4).
@@ -256,12 +243,12 @@ public:
     static inline const PropertyKey<int> TabIndexKey =
         detail::makeProperty<int, Control, &Control::writeTabIndex, &Control::tabIndex>(
             "Control.TabIndex", Invalidation::None);
-    static inline const PropertyKey<std::string> TemplateKeyKey =
-        detail::makeProperty<std::string,
-                             Control,
-                             &Control::writeTemplateKey,
-                             &Control::templateKeyValue>("Control.TemplateKey",
-                                                         Invalidation::Measure);
+    static inline const PropertyKey<std::string> NameKey =
+        detail::makeProperty<std::string, Control, &Control::writeName, &Control::nameValue>(
+            "Control.Name", Invalidation::None);
+    static inline const PropertyKey<std::string> TemplateKeyKey = detail::
+        makeProperty<std::string, Control, &Control::writeTemplateKey, &Control::templateKeyValue>(
+            "Control.TemplateKey", Invalidation::Measure);
     static inline const PropertyKey<StyleOverrides> StyleOverridesKey =
         detail::makeProperty<StyleOverrides,
                              Control,
@@ -278,9 +265,11 @@ private:
 
     Widget* findPart(std::string_view name) const;
 
+    friend class detail::BehaviorAccess;
     friend class detail::TemplateAccess;
 
     std::string templateKey_;
+    std::string name_;
     Element toolTip_;
     ControlTemplate templateOverride_;
     StyleOverrides overrides_;

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <catch_amalgamated.hpp>
 #include <string>
+#include <utility>
 
 #include "support/ui_probes.hpp"
 
@@ -423,23 +424,37 @@ TEST_CASE("Control properties and behaviors", "[widget]") {
     CHECK(control->applyTemplateCount == 1);
     CHECK(control->hasTemplateInstance());
 
-    const BehaviorHandle handle = control->attach<LoggingBehavior>(log);
+    BehaviorHandle handle = control->attach<LoggingBehavior>(log);
     REQUIRE(handle.isValid());
     CHECK(log.attached == 1);
     CHECK(control->behaviorCount() == 1);
 
-    control->detach(handle);
+    // One instance per behavior type: a second attach is rejected while one is live.
+    CHECK_FALSE(control->attach<LoggingBehavior>(log).isValid());
+    CHECK(log.attached == 1);
+
+    control->detach(std::move(handle));
     CHECK(log.detached == 1);
     CHECK(control->behaviorCount() == 0);
+    // The handle forgot the attachment when it was handed over.
+    CHECK_FALSE(handle.isValid());
 
-    // Detaching twice is harmless, and destroying a control detaches the rest.
-    control->detach(handle);
-    CHECK(log.detached == 1);
-    control->attach<LoggingBehavior>(log);
+    // A handle owns its attachment, so dropping it detaches.
+    {
+        BehaviorHandle owned = control->attach<LoggingBehavior>(log);
+        CHECK(owned.isValid());
+        CHECK(control->behaviorCount() == 1);
+    }
+    CHECK(log.detached == 2);
+    CHECK(control->behaviorCount() == 0);
+
+    // Destroying the control detaches whatever is left.
+    BehaviorHandle last = control->attach<LoggingBehavior>(log);
+    CHECK(last.isValid());
     CHECK(control->behaviorCount() == 1);
     control = nullptr;
-    CHECK(log.detached == 2);
-    CHECK(log.attached == 2);
+    CHECK(log.detached == 3);
+    CHECK(log.attached == 3);
 }
 
 TEST_CASE("ContentControl stores content until it is mounted", "[widget]") {

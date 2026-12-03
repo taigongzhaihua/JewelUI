@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "ui/behaviors/behavior_collection.hpp"
 #include "ui/widget_internal.hpp"
 
 namespace jewel::detail {
@@ -33,15 +34,44 @@ public:
         return node->inputRouter_;
     }
 
+    // A control's behaviors see a routed event first (design 05 §7.5). When one of
+    // them handles it and asks to suppress the control, the control's own handler is
+    // skipped; otherwise the control still acts on the event.
     static void dispatchPointer(Widget& widget, PointerEventArgs& args) {
+        if (auto* control = dynamic_cast<Control*>(&widget)) {
+            if (BehaviorAccess::dispatchPointer(*control, args)) {
+                return;
+            }
+        }
         widget.onPointerEvent(args);
     }
 
-    static void dispatchKey(Widget& widget, KeyEventArgs& args) { widget.onKeyEvent(args); }
+    static void dispatchKey(Widget& widget, KeyEventArgs& args) {
+        if (auto* control = dynamic_cast<Control*>(&widget)) {
+            if (BehaviorAccess::dispatchKey(*control, args)) {
+                return;
+            }
+        }
+        widget.onKeyEvent(args);
+    }
 
-    static void dispatchText(Widget& widget, TextInputEventArgs& args) { widget.onTextInput(args); }
+    static void dispatchText(Widget& widget, TextInputEventArgs& args) {
+        if (auto* control = dynamic_cast<Control*>(&widget)) {
+            if (BehaviorAccess::dispatchText(*control, args)) {
+                return;
+            }
+        }
+        widget.onTextInput(args);
+    }
 
-    static void dispatchFocus(Widget& widget, FocusEventArgs& args) { widget.onFocusChanged(args); }
+    static void dispatchFocus(Widget& widget, FocusEventArgs& args) {
+        if (auto* control = dynamic_cast<Control*>(&widget)) {
+            if (BehaviorAccess::dispatchFocus(*control, args)) {
+                return;
+            }
+        }
+        widget.onFocusChanged(args);
+    }
 
     static void setFocused(Control& control, bool focused) {
         if (control.focused_ == focused) {

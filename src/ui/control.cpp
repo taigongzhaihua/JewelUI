@@ -4,17 +4,17 @@
 #include <memory>
 #include <utility>
 
+#include "ui/behaviors/behavior_collection.hpp"
 #include "ui/input_internal.hpp"
 #include "ui/templates/template_instantiation.hpp"
 
 namespace jewel {
 
-Behavior::~Behavior() = default;
-
 Control::Control(Dispatcher& dispatcher) : Widget(dispatcher) {}
 
 Control::~Control() {
-    // Remaining behaviors see their control go away, mirroring detach().
+    // Remaining behaviors see their control go away, mirroring detach(). The handles
+    // their owners still hold go inert once this control is gone.
     for (AttachedBehavior& entry : behaviors_) {
         if (entry.behavior) {
             entry.behavior->onDetached(*this);
@@ -90,6 +90,15 @@ Control& Control::focusable(bool value) {
 
 void Control::writeFocusable(bool value) {
     focusable_ = value;
+}
+
+Control& Control::name(std::string value) {
+    return static_cast<Control&>(setProperty(NameKey, std::move(value)));
+}
+
+void Control::writeName(std::string value) {
+    // Presentation only: nothing laid out or painted depends on it, so no invalidation.
+    name_ = std::move(value);
 }
 
 Control& Control::toolTip(Element value) {
@@ -176,26 +185,31 @@ Control& Control::templateOverride(ControlTemplate value) {
     return *this;
 }
 
-BehaviorHandle Control::adoptBehavior(std::shared_ptr<Behavior> behavior) {
+BehaviorHandle Control::adoptBehavior(TypeId type, std::shared_ptr<Behavior> behavior) {
     AttachedBehavior entry;
-    entry.handle = BehaviorHandle(nextBehaviorId_++);
+    entry.id = nextBehaviorId_++;
+    entry.type = type;
     entry.behavior = std::move(behavior);
-    const BehaviorHandle handle = entry.handle;
     behaviors_.push_back(std::move(entry));
-    return handle;
+    return BehaviorHandle(this, entry.id);
 }
 
-void Control::detach(BehaviorHandle handle) {
-    const auto found =
-        std::find_if(behaviors_.begin(), behaviors_.end(), [handle](const AttachedBehavior& entry) {
-            return entry.handle == handle;
-        });
-    if (found == behaviors_.end()) {
-        return;
+void Control::detach(BehaviorHandle&& handle) {
+    const std::uint64_t id = handle.release();
+    detachById(id);
+}
+
+void Control::detachById(std::uint64_t id) {
+    detail::BehaviorAccess::detach(*this, id);
+}
+
+bool Control::hasBehaviorType(TypeId type) const {
+    if (!type.isValid()) {
+        return false;
     }
-    std::shared_ptr<Behavior> behavior = std::move(found->behavior);
-    behaviors_.erase(found);
-    behavior->onDetached(*this);
+    return std::any_of(behaviors_.begin(), behaviors_.end(), [type](const AttachedBehavior& entry) {
+        return entry.type == type;
+    });
 }
 
 } // namespace jewel
