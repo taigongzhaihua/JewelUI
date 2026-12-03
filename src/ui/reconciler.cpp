@@ -17,17 +17,16 @@ namespace jewel::detail {
 
 namespace {
 
-/// Applies the attached layout properties an element carries to the widget that was
-/// created or matched for it. Unchanged values are ignored by the widget, so a
-/// rebuilt declaration that says the same thing invalidates nothing.
+// 把元素携带的附加布局属性写入为它创建或匹配的控件。控件会忽略未变化的值，
+// 因此重复声明相同内容不会造成失效。
 void applyAttachments(Widget& widget, const Element& element) {
     for (const auto& entry : ElementAccess::attachments(element)) {
         WidgetAccess::applyAttachment(widget, entry.first, entry.second);
     }
 }
 
-/// Applies the element's property table (design 05 §3.4): a value goes through the
-/// key's write path, a binding pushes its snapshot and keeps its subscription.
+// 应用元素的属性表（设计 05 §3.4）：值走属性键的写入路径，绑定推送快照并
+// 保持订阅。
 void applyProperties(Widget& widget, const Element& element) {
     for (const PropertyEntry& entry : ElementAccess::properties(element)) {
         if (entry.key == nullptr) {
@@ -49,9 +48,8 @@ namespace {
 
 constexpr std::size_t kNone = static_cast<std::size_t>(-1);
 
-/// Number of retained children that have to move: everything outside the longest
-/// increasing subsequence of their previous positions. Retained widgets are moved
-/// by reordering the child vector, so this is a diagnostic, not a DOM cost.
+// 需要移动的保留子控件数量：前驱位置最长递增子序列之外的全部元素。保留控件
+// 通过重排子向量移动，因此这只是诊断指标，不是 DOM 成本。
 std::size_t countMoves(std::span<const std::size_t> previousPositions) {
     std::vector<std::size_t> tails;
     std::size_t retained = 0;
@@ -70,9 +68,8 @@ std::size_t countMoves(std::span<const std::size_t> previousPositions) {
     return retained - tails.size();
 }
 
-/// Applies the widget's template if it changed and answers where its element children
-/// belong: its own child list, the PART_Content part of a template instance, or nowhere
-/// when the template owns the whole tree (design 05 §7.3).
+// 模板变化时应用控件模板，并回答元素子节点应归属何处：控件自己的子列表、
+// 模板实例的 PART_Content 部件，或模板拥有整棵树时的“无处”（设计 05 §7.3）。
 Widget* childHost(Widget& widget) {
     auto* control = dynamic_cast<Control*>(&widget);
     if (control == nullptr) {
@@ -97,8 +94,7 @@ bool sameOrder(std::span<const Ref<Widget>> lhs, std::span<const Ref<Widget>> rh
     return true;
 }
 
-/// Copies the element's own properties onto the widget that stands for it: key,
-/// payload (only when the version moved) and attached layout properties.
+// 把元素自身属性复制到代表它的控件：键、载荷（仅当版本变化）与附加布局属性。
 void patchFromElement(Widget& widget, const Element& element, ReconcileStats& stats) {
     if (!element.key().empty()) {
         widget.key(element.key());

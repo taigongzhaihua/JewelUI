@@ -12,20 +12,18 @@ namespace jewel {
 
 namespace {
 
-/// Normalises a span to at least one track.
+// 把跨度规范化为至少一条轨道。
 int spanValue(int span) noexcept {
     return (std::max)(span, 1);
 }
 
-/// Definition of `index`, or an auto track when the caller declared fewer tracks
-/// than the children use.
+// 返回 `index` 的定义；调用方声明的轨道少于子控件使用数量时返回自动轨道。
 GridLength definitionAt(const std::vector<GridLength>& definitions, std::size_t index) {
     return index < definitions.size() ? definitions[index] : GridLength::automatic();
 }
 
-/// Records a child's requirement on the tracks it covers. A child spanning several
-/// tracks contributes an equal share to each of them, which is the cheapest rule
-/// that keeps a spanning child from overflowing its own cell.
+// 记录子控件对其覆盖轨道的需求。跨多条轨道的子控件向每条轨道贡献相等份额，
+// 这是避免跨轨道子控件溢出自身单元格的最便宜规则。
 void recordRequirement(std::vector<float>& requirements,
                        std::size_t start,
                        std::size_t span,
@@ -40,10 +38,10 @@ void recordRequirement(std::vector<float>& requirements,
     }
 }
 
-/// Turns track definitions plus content requirements into concrete sizes.
-///
-/// `available` is the constraint on this axis; a non-finite value makes star tracks
-/// fall back to their content, which is what keeps the desired size finite.
+// 把轨道定义与内容需求转换为具体尺寸。
+//
+// `available` 是该轴上的约束；非有限值使星号轨道退回内容尺寸，从而保证期望
+// 尺寸有限。
 std::vector<float> resolveTracks(const std::vector<GridLength>& definitions,
                                  const std::vector<float>& requirements,
                                  float available,
@@ -92,7 +90,7 @@ std::vector<float> resolveTracks(const std::vector<GridLength>& definitions,
     return sizes;
 }
 
-/// Start offset of every track inside a content box.
+// 内容盒内每条轨道的起始偏移。
 std::vector<float> trackOffsets(const std::vector<float>& sizes, float spacing) {
     std::vector<float> offsets(sizes.size(), 0.0f);
     float offset = 0.0f;
@@ -103,7 +101,7 @@ std::vector<float> trackOffsets(const std::vector<float>& sizes, float spacing) 
     return offsets;
 }
 
-/// Extent covered by `span` tracks, gaps included.
+// `span` 条轨道覆盖的范围，含间隙。
 float spannedExtent(const std::vector<float>& sizes,
                     std::size_t start,
                     std::size_t span,
@@ -130,16 +128,16 @@ float totalExtent(const std::vector<float>& sizes, float spacing) {
     return total;
 }
 
-/// Per-track content requirements, plus the track counts the children imply.
+// 每条轨道的内容需求，以及子控件隐含的轨道数量。
 struct TrackRequirements {
     std::vector<float> columns;
     std::vector<float> rows;
 };
 
-/// Collects what the children ask of each track.
-///
-/// `measureChildren` is true during measure and false during arrange: arrange must
-/// not measure, it reuses the sizes the measure pass produced.
+// 收集子控件对每条轨道的要求。
+//
+// `measureChildren` 在测量阶段为 `true`，在排列阶段为 `false`：排列不得测量，
+// 而是复用测量阶段产出的尺寸。
 TrackRequirements collectRequirements(const Grid& grid, Size constraint, bool measureChildren) {
     std::size_t columnCount = grid.columns().size();
     std::size_t rowCount = grid.rows().size();

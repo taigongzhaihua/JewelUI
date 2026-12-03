@@ -26,9 +26,8 @@ struct BuiltinEntry {
     Ref<Widget> (*create)(Dispatcher& dispatcher);
 };
 
-/// One row per built-in control. Adding a control here is what makes it mountable
-/// from an `Element`: the layout containers came first (S3.7), the basic controls
-/// followed with the control library (S4.3).
+// 每个内置控件一行。在此登记后控件才能从 `Element` 挂载：布局容器先行（S3.7），
+// 基础控件随后由控件库加入（S4.3）。
 const std::array<BuiltinEntry, 14> kBuiltins{{
     {Column::typeTag(),
      "Column",

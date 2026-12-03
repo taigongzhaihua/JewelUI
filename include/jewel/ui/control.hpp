@@ -1,6 +1,9 @@
 #pragma once
 
-// MSVC reports 199711L for __cplusplus unless /Zc:__cplusplus is passed.
+/// @file
+/// @brief 控件基类 `Control` 与按控件生效的样式覆盖。
+
+// MSVC 在未传入 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
 static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 #else
@@ -31,131 +34,201 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 namespace jewel {
 
+/// @brief 控件基类的前向声明。
 class Control;
 
+/// @brief 控件内部访问入口。
 namespace detail {
+/// @brief 绕过 `protected` 读取控件行为的访问器。
 class BehaviorAccess;
+
+/// @brief 装配控件模板的访问器。
 class TemplateAccess;
 } // namespace detail
 
-/// Interaction state a control reports for its template (design 05 §8.4).
+/// @brief 控件向模板汇报的交互状态（设计 05 §8.4）。
 ///
-/// This is the *interaction* vocabulary: `Checked`/`Indeterminate` are declared
-/// here because a template switches on one state value, but the controls that own
-/// them (`ToggleSwitch`, ...) expose their own properties and a state manager
-/// (S4.4) merges both into the group a template listens to.
+/// 这里只定义模板需要一次性判定的交互词汇。`Checked` 与 `Indeterminate`
+/// 之所以在此声明，是因为模板按单个状态值分支；真正拥有它们的控件（例如
+/// `ToggleSwitch`）另行暴露自己的属性，由状态管理器（S4.4）把两者合并成
+/// 模板订阅的状态组。
 enum class ControlState : std::uint8_t {
-    Normal,
-    PointerOver,
-    Pressed,
-    Disabled,
-    Focused,
-    Checked,
-    Indeterminate
+    Normal,        ///< 默认状态，无悬停、按下或焦点。
+    PointerOver,   ///< 指针悬停在本控件或其子树之上。
+    Pressed,       ///< 指针主键按下且尚未释放。
+    Disabled,      ///< 控件已禁用，不参与命中测试与焦点。
+    Focused,       ///< 控件持有键盘焦点。
+    Checked,       ///< 两态或三态控件的选中状态。
+    Indeterminate  ///< 三态控件的未定状态。
 };
 
-/// Per-control visual overrides (design 05 §8.3).
+/// @brief 按控件生效的视觉覆盖（设计 05 §8.3）。
 ///
-/// Precedence is fixed and the same everywhere: an explicit control property wins,
-/// then `StyleOverrides`, then the control's own default, then the theme token. The
-/// struct is the *only* place raw paint knobs live, so a `Button` and a `Border`
-/// answer "what fills it, what outlines it, how round is it" the same way instead of
-/// each growing its own copy of those setters.
+/// 优先级固定且全库一致：显式控件属性优先，其次 `StyleOverrides`，然后是
+/// 控件自身的默认值，最后是主题 token。原始绘制参数只存在于本结构体，因此
+/// `Button` 与 `Border` 对“填充什么、描边什么、圆角多大”的回答方式一致，
+/// 不必各自再长出一套 setter。
 ///
-/// Overrides are visual; `padding` is the one field that also moves layout, because a
-/// padding inset is layout by definition.
+/// 覆盖项只影响视觉；`padding` 是唯一同时改变布局的字段，因为内边距按定义
+/// 属于布局。
 struct StyleOverrides {
-    std::optional<Brush> background;
-    std::optional<Brush> foreground;
-    std::optional<StrokeStyle> border;
-    std::optional<CornerRadii> cornerRadii;
-    std::optional<Thickness> padding;
-    std::optional<Font> font;
-    std::optional<float> opacity;
+    std::optional<Brush> background;        ///< 背景画刷；空表示沿用主题 token。
+    std::optional<Brush> foreground;        ///< 前景画刷；空表示沿用主题 token。
+    std::optional<StrokeStyle> border;      ///< 边框描边；空表示沿用主题 token。
+    std::optional<CornerRadii> cornerRadii; ///< 四角半径，单位 DIP；空表示沿用主题 token。
+    std::optional<Thickness> padding;       ///< 内边距，单位 DIP；空表示沿用自身取值。
+    std::optional<Font> font;               ///< 字体；空表示沿用主题字体。
+    std::optional<float> opacity;           ///< 不透明度，0 到 1；空表示沿用自身取值。
 
+    /// @brief 比较两组视觉覆盖。
+    /// @param[in] other 待比较的覆盖。
+    /// @return 全部字段相等时为 `true`。
     friend bool operator==(const StyleOverrides&, const StyleOverrides&) = default;
 };
 
-/// Widget with the state a real control needs: enablement, tab order, focus and
-/// template/behavior overrides.
+/// @brief 具备交互控件所需状态的控件基类。
 ///
-/// Input routing, focus management and template expansion arrive with their own
-/// milestones; this class owns the properties and keeps them invalidation-clean.
+/// 除 `Widget` 的外观与布局能力外，`Control` 还持有启停、Tab 顺序、焦点、
+/// 提示元素以及模板与行为覆盖，并在属性变化时维持失效标记的正确性。
+///
+/// @par 线程安全
+/// 仅限 UI 线程。
+/// @par 生命周期
+/// 由 `Ref<T>` 持有；父容器持有子控件，行为与模板实例随控件销毁。
 class JEWEL_API Control : public Widget {
 public:
+    /// @brief 销毁控件、行为与模板实例。
     ~Control() override;
 
+    /// @brief 禁止复制：控件身份与附加行为不可复制。
     Control(const Control&) = delete;
+
+    /// @brief 禁止复制赋值：控件身份与附加行为不可复制。
     Control& operator=(const Control&) = delete;
 
-    /// Disabled controls are skipped by hit testing and will not take focus.
+    /// @brief 设置是否启用。
+    /// @param[in] value 为 `false` 时控件跳过命中测试且不能获得焦点。
+    /// @return 自身引用。
     Control& enabled(bool value);
-    /// Order inside the parent's tab scope; lower comes first.
+
+    /// @brief 设置父级 Tab 作用域内的顺序。
+    /// @param[in] value 序号，越小越靠前。
+    /// @return 自身引用。
     Control& tabIndex(int value);
-    /// Whether keyboard focus can land here.
+
+    /// @brief 设置是否可获得键盘焦点。
+    /// @param[in] value 为 `true` 时焦点可以落到本控件。
+    /// @return 自身引用。
     Control& focusable(bool value);
-    /// Element shown as a tooltip; null means none.
+
+    /// @brief 设置提示元素。
+    /// @param[in] value 作为提示显示的元素；空表示没有提示。
+    /// @return 自身引用。
     Control& toolTip(Element value);
-    /// Visual overrides for this control; empty fields fall through (design 05 §8.3).
+
+    /// @brief 设置视觉覆盖。
+    /// @param[in] value 覆盖值；空字段继续向下回退（设计 05 §8.3）。
+    /// @return 自身引用。
     Control& styleOverrides(StyleOverrides value);
 
+    /// @brief 读取视觉覆盖。
+    /// @return 当前覆盖值。
     const StyleOverrides& styleOverrides() const noexcept { return overrides_; }
 
-    /// Template key looked up in the design language's template registry.
+    /// @brief 设置模板键。
+    ///
+    /// 键会在设计语言的模板注册表中查找。
+    /// @param[in] value 模板键；空键表示类型默认模板。
+    /// @return 自身引用。
     Control& templateKey(std::string_view value);
-    /// Replaces the template the control would otherwise use.
+
+    /// @brief 替换控件本应使用的模板。
+    /// @param[in] value 模板。
+    /// @return 自身引用。
     Control& templateOverride(ControlTemplate value);
-    /// Accessible name of the control, e.g. for a screen reader or an automation tree.
-    /// It is part of the property table, so it can be set declaratively and bound, but
-    /// it never affects layout or paint.
+
+    /// @brief 设置控件的无障碍名称。
+    ///
+    /// 供屏幕阅读器或自动化树使用。它属于属性表，可声明式设置与绑定，但不
+    /// 影响布局或绘制。
+    /// @param[in] value 无障碍名称。
+    /// @return 自身引用。
     Control& name(std::string value);
 
+    /// @brief 读取无障碍名称。
+    /// @return 名称引用。
     const std::string& name() const noexcept { return name_; }
 
+    /// @brief 是否启用。
+    /// @return 启用时为 `true`。
     bool isEnabled() const noexcept { return enabled_; }
 
+    /// @brief Tab 顺序。
+    /// @return Tab 序号。
     int tabIndex() const noexcept { return tabIndex_; }
 
+    /// @brief 是否可获得焦点。
+    /// @return 可获得焦点时为 `true`。
     bool isFocusable() const noexcept { return focusable_; }
 
-    /// True while this control has keyboard focus in its window.
+    /// @brief 当前是否持有键盘焦点。
+    /// @return 在所属窗口中获得焦点时为 `true`。
     bool isFocused() const noexcept { return focused_; }
 
-    /// Pointer is over this control or one of its descendants (design 05 §9.1).
+    /// @brief 指针是否悬停在本控件或其子树上（设计 05 §9.1）。
+    /// @return 悬停时为 `true`。
     bool isPointerOver() const;
 
-    /// A pointer button went down on this control and has not come back up.
+    /// @brief 指针主键是否在本控件上按下且尚未释放。
+    /// @return 按下状态时为 `true`。
     bool isPressed() const;
 
-    /// Interaction state derived from the live input state. Disabled wins, then
-    /// pressed, then hover, then focus: a template can rely on one value.
+    /// @brief 由实时输入状态派生的交互状态。
+    ///
+    /// 优先级从高到低为禁用、按下、悬停、焦点，模板只需依赖一个值。
+    /// @return 当前交互状态。
     ControlState controlState() const;
 
+    /// @brief 提示元素。
+    /// @return 提示元素引用；没有时无效。
     const Element& toolTip() const noexcept { return toolTip_; }
 
+    /// @brief 当前模板键。
+    /// @return 模板键。
     std::string_view templateKey() const noexcept { return templateKey_; }
 
+    /// @brief 当前模板覆盖。
+    /// @return 模板引用。
     const ControlTemplate& templateOverride() const noexcept { return templateOverride_; }
 
-    /// True while this control draws itself through a template instance; when it
-    /// does, its own `paint()` is skipped and the template tree is what the user sees.
+    /// @brief 是否通过模板实例绘制自身。
+    ///
+    /// 为 `true` 时跳过控件自身的 `paint()`，用户看到的是模板树。
+    /// @return 存在模板实例时为 `true`。
     bool hasTemplateInstance() const noexcept { return templateRoot_ != nullptr; }
 
-    /// Widget this template instance mounted for part `name`, or null when the
-    /// current template does not declare it or its type is not `T`.
+    /// @brief 查找模板实例中挂载的部件控件。
+    /// @tparam T 期望的控件类型。
+    /// @param[in] name 部件名。
+    /// @return 类型匹配的部件；模板未声明或类型不符时返回 `nullptr`。
     template <class T>
     T* part(std::string_view name) const {
         static_assert(std::is_base_of_v<Widget, T>, "a template part is a widget");
         return dynamic_cast<T*>(findPart(name));
     }
 
-    /// Attaches a behavior of type `B`, constructed with `args`. The control owns
-    /// it and destroys it on detach or when the control dies.
+    /// @brief 构造并附加一个行为。
+    ///
+    /// 控件拥有该行为，分离或销毁控件时一并销毁。
+    /// @tparam B 行为类型。
+    /// @tparam Args 构造参数类型。
+    /// @param[in] args 传给行为构造函数的参数。
+    /// @return 附加句柄；同类型行为已存在时返回空句柄。
     template <class B, class... Args>
     BehaviorHandle attach(Args&&... args) {
         static_assert(std::is_base_of_v<Behavior, B>, "attach<T> requires a Behavior type");
-        // One instance per behavior type: two copies of the same gesture handler would
-        // see the same events with no way to order them.
+        // 每种行为只允许一个实例：两个相同手势处理器会看到同一批事件，
+        // 且无法确定顺序。
         if (hasBehaviorType(behaviorTypeOf<B>())) {
             return BehaviorHandle{};
         }
@@ -165,46 +238,58 @@ public:
         return handle;
     }
 
-    /// Detaches a behavior now and calls its onDetached. Handing over the handle means
-    /// its destructor has nothing left to do.
+    /// @brief 立即分离一个行为并调用其 `onDetached`。
+    /// @param[in,out] handle 附加句柄；交出后其析构函数无需再处理。
     void detach(BehaviorHandle&& handle);
 
-    /// Detaches by attachment id, for a handle that was released.
+    /// @brief 按附加标识分离行为。
+    /// @param[in] id 附加标识，用于已释放的句柄。
     void detachById(std::uint64_t id);
 
-    /// True when a behavior of that type is attached.
+    /// @brief 判断指定类型的行为是否已附加。
+    /// @param[in] type 行为类型标识。
+    /// @return 已附加时为 `true`。
     bool hasBehaviorType(TypeId type) const;
 
-    /// Number of attached behaviors; diagnostics and tests use it.
+    /// @brief 已附加行为数量。
+    /// @return 行为数量；供诊断与测试使用。
     std::size_t behaviorCount() const noexcept { return behaviors_.size(); }
 
 protected:
+    /// @brief 在指定调度器上构造控件。
+    /// @param[in] dispatcher 所属调度器。
     explicit Control(Dispatcher& dispatcher);
-    /// Detached construction for declarative builders.
+
+    /// @brief 构造分离控件，供声明式构建器使用。
     Control() noexcept = default;
 
-    /// Called after a new template has been applied; the reconciler sequences this
-    /// with template expansion.
+    /// @brief 新模板应用后调用。
+    ///
+    /// 协调器保证它与模板展开的顺序。
     virtual void onApplyTemplate() {}
 
-    /// Template a control ships with in code. The registry wins over it, so a design
-    /// language or an application can replace it without touching the control.
+    /// @brief 控件在代码中自带的模板。
+    ///
+    /// 注册表优先于它，因此设计语言或应用无需修改控件即可替换。
+    /// @return 默认模板；默认实现返回空模板。
     virtual ControlTemplate buildDefaultTemplate() const { return {}; }
 
-    /// A control that shows a template instance must not also paint its own body; the
-    /// template is the visual tree at that point.
+    /// @brief 是否绘制控件自身内容。
+    ///
+    /// 显示模板实例的控件不得再绘制自身主体；此时模板就是视觉树。
+    /// @return 没有模板实例时为 `true`。
     bool paintsOwnVisual() const override { return templateRoot_ == nullptr; }
 
-    // Override resolution. Each takes the value the control derived from its own
-    // properties and the theme, and returns what actually paints; a control calls
-    // these instead of comparing `styleOverrides()` in every paint method.
+    // 覆盖解析：每个函数接收控件根据自身属性与主题推导出的值，返回实际
+    // 绘制值。控件在绘制方法中调用它们，而不是反复比较 `styleOverrides()`。
     Brush resolveBackground(const Brush& tokenFill) const;
     Brush resolveForeground(const Brush& tokenForeground) const;
     StrokeStyle resolveBorder(const StrokeStyle& tokenBorder) const;
     CornerRadii resolveCornerRadii(const CornerRadii& tokenCorners) const;
     Font resolveFont(const Font& tokenFont) const;
 
-    /// Appends the control properties on top of the widget ones (design 05 §3.4).
+    /// @brief 在 `Widget` 属性之上追加控件属性（设计 05 §3.4）。
+    /// @param[out] properties 追加属性的列表。
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
 
 private:
@@ -218,7 +303,7 @@ private:
 
     BehaviorHandle adoptBehavior(TypeId type, std::shared_ptr<Behavior> behavior);
 
-    // Raw writers behind the control keys below.
+    // 下方属性键背后的原始写入函数。
     void writeEnabled(bool value);
     void writeFocusable(bool value);
     void writeTabIndex(int value);
@@ -233,22 +318,32 @@ private:
     std::string nameValue() const { return name_; }
 
 public:
-    // Property identities (design 05 §3.4).
+    /// @brief 启用状态属性键（设计 05 §3.4）。
     static inline const PropertyKey<bool> EnabledKey =
         detail::makeProperty<bool, Control, &Control::writeEnabled, &Control::isEnabled>(
             "Control.Enabled", Invalidation::Paint);
+
+    /// @brief 可获得焦点属性键。
     static inline const PropertyKey<bool> FocusableKey =
         detail::makeProperty<bool, Control, &Control::writeFocusable, &Control::isFocusable>(
             "Control.Focusable", Invalidation::None);
+
+    /// @brief Tab 顺序属性键。
     static inline const PropertyKey<int> TabIndexKey =
         detail::makeProperty<int, Control, &Control::writeTabIndex, &Control::tabIndex>(
             "Control.TabIndex", Invalidation::None);
+
+    /// @brief 无障碍名称属性键。
     static inline const PropertyKey<std::string> NameKey =
         detail::makeProperty<std::string, Control, &Control::writeName, &Control::nameValue>(
             "Control.Name", Invalidation::None);
+
+    /// @brief 模板键属性键。
     static inline const PropertyKey<std::string> TemplateKeyKey = detail::
         makeProperty<std::string, Control, &Control::writeTemplateKey, &Control::templateKeyValue>(
             "Control.TemplateKey", Invalidation::Measure);
+
+    /// @brief 视觉覆盖属性键。
     static inline const PropertyKey<StyleOverrides> StyleOverridesKey =
         detail::makeProperty<StyleOverrides,
                              Control,
@@ -257,7 +352,7 @@ public:
                                                             Invalidation::Measure);
 
 private:
-    /// One part recorded when the current template was instantiated.
+    // 当前模板实例化时记录的一个部件。
     struct TemplatePartEntry {
         std::string name;
         Widget* widget = nullptr;
@@ -273,7 +368,7 @@ private:
     Element toolTip_;
     ControlTemplate templateOverride_;
     StyleOverrides overrides_;
-    /// Values the padding/opacity overrides replaced, so clearing them can restore.
+    // padding/opacity 覆盖替换掉的原值，清除覆盖时可以恢复。
     std::optional<Thickness> paddingBeforeOverride_;
     std::optional<float> opacityBeforeOverride_;
     std::vector<AttachedBehavior> behaviors_;
@@ -283,14 +378,14 @@ private:
     bool focusable_ = true;
     bool focused_ = false;
 
-    /// State of the template instance (design 05 §7.3). The root is also a child, so
-    /// the two references agree; parts point into that tree and are cleared with it.
+    // 模板实例状态（设计 05 §7.3）。根节点同时是子控件，因此两个引用保持
+    // 一致；部件指向该树，并随树一起清除。
     Ref<Widget> templateRoot_;
     ControlTemplate appliedTemplate_;
     std::vector<TemplatePartEntry> templateParts_;
     std::vector<Subscription> templateBindings_;
-    /// Bumped by `templateKey()`/`templateOverride()`; the reconciler compares it with
-    /// the applied value so an unchanged control never rebuilds its template.
+    // 由 `templateKey()`/`templateOverride()` 递增；协调器与已应用的值比较，
+    // 使未变化的控件不必重建模板。
     std::uint64_t templateVersion_ = 0;
     std::uint64_t appliedTemplateVersion_ = 0;
     std::uint64_t appliedTemplateRegistryRevision_ = 0;

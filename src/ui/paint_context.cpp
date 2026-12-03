@@ -12,8 +12,7 @@ namespace {
 
 using detail::PaintRecorder;
 
-/// Clips a scalar into 0..1 and maps NaN to "opaque", so a broken animation never
-/// makes a widget vanish.
+// 把标量裁剪到 0–1，并把 NaN 映射为“不透明”，使损坏的动画不会让控件消失。
 float clampOpacity(float opacity) {
     if (!std::isfinite(opacity)) {
         return 1.0f;
@@ -21,7 +20,7 @@ float clampOpacity(float opacity) {
     return std::clamp(opacity, 0.0f, 1.0f);
 }
 
-/// Rectangular area a draw command can touch, in the recorder's space.
+// 绘制指令可能触及的矩形区域，位于记录器空间。
 Rect commandBounds(const PaintCommand& command) {
     switch (command.kind) {
     case PaintCommandKind::Shape: {
@@ -49,9 +48,8 @@ Rect commandBounds(const PaintCommand& command) {
     }
 }
 
-/// Appends one instruction and keeps the block bookkeeping in sync. A pop that
-/// does not match the innermost open block is dropped, so a display list can
-/// always be replayed with a single stack.
+// 追加一条指令并保持块记账同步。与最内层打开块不匹配的 pop 会被丢弃，
+// 因此显示列表总能用单个栈重放。
 void appendCommand(PaintRecorder& recorder, PaintCommand command) {
     switch (command.kind) {
     case PaintCommandKind::PushClip: {

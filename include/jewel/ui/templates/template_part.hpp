@@ -1,6 +1,9 @@
 #pragma once
 
-// MSVC reports 199711L for __cplusplus unless /Zc:__cplusplus is passed.
+/// @file
+/// @brief 控件模板部件 `TemplatePart`。
+
+// MSVC 在未传入 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
 static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 #else
@@ -14,24 +17,23 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 namespace jewel {
 
-/// One named widget a control template promises to its control (design 05 §7.3).
+/// @brief 控件模板向控件承诺的一个具名部件（设计 05 §7.3）。
 ///
-/// The template marks the element with `Element::withPart`; instantiating the
-/// template records the mounted widget under that name, and the control reaches it
-/// through `Control::part<T>()`. Declaring the expected type here is what makes the
-/// lookup type safe: a part that resolves to the wrong widget type reports null
-/// instead of a lie.
+/// 模板用 `Element::withPart` 标记元素；实例化模板时把挂载的控件记录在该
+/// 名称下，控件通过 `Control::part<T>()` 取得。声明期望类型使查找类型安全：
+/// 部件解析到错误控件类型时返回空，而不是返回错误对象。
 struct JEWEL_API TemplatePart {
-    /// Conventionally `PART_*`, e.g. `PART_Background`.
+    /// @brief 部件名，约定为 `PART_*`，例如 `PART_Background`。
     std::string name;
-    /// Widget type the part has to be.
+    /// @brief 部件必须是的控件类型。
     TypeId type;
-    /// A required part missing from the tree is a template mistake; an optional one
-    /// may be absent and the control has to cope.
+    /// @brief 是否为必需部件。
+    ///
+    /// 必需部件缺失属于模板错误；可选部件允许缺席，控件必须自行处理。
     bool required = true;
 };
 
-/// Part name a content control's content is hosted in (design 05 §7.5).
+/// @brief 内容控件的正文所在部件名（设计 05 §7.5）。
 inline constexpr std::string_view kContentPart = "PART_Content";
 
 } // namespace jewel

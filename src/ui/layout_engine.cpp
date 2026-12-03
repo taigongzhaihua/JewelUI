@@ -11,7 +11,7 @@ namespace jewel {
 
 namespace {
 
-/// Sum of the measure counters of a subtree: how many control measures ran for it.
+// 子树测量计数器之和：该子树执行了多少次控件测量。
 std::uint64_t measureCountOf(const Widget& root) {
     std::uint64_t total = root.measureCount();
     for (const Ref<Widget>& child : root.children()) {
@@ -20,8 +20,8 @@ std::uint64_t measureCountOf(const Widget& root) {
     return total;
 }
 
-/// DPI is a property of the window, but every widget caches its measurements
-/// against it, so the whole tree is stamped before a pass.
+// DPI 是窗口属性，但每个控件都按它缓存测量结果，因此每轮布局前会给整棵树
+// 打上标记。
 void applyDpiScale(Widget& root, float dpiScale) {
     detail::WidgetAccess::setDpiScale(root, dpiScale);
     for (const Ref<Widget>& child : root.children()) {
@@ -29,8 +29,8 @@ void applyDpiScale(Widget& root, float dpiScale) {
     }
 }
 
-/// Records one node and its subtree. Children get contiguous indices, which is
-/// what lets `LayoutResult` address nodes without widget pointers.
+// 记录一个节点及其子树。子节点获得连续下标，`LayoutResult` 因此无需控件指针
+// 即可定位节点。
 void capture(const Widget& widget,
              Rect parentClip,
              detail::LayoutSnapshotData& snapshot,

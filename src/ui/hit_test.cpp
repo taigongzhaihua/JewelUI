@@ -12,8 +12,8 @@ namespace jewel {
 
 namespace {
 
-/// Point in `widget`'s parent space to its own space, undoing the render transform
-/// about the transform origin. Null when the transform cannot be inverted.
+// 把 `widget` 父空间中的点转换到自身空间，并按变换原点撤销渲染变换。
+// 变换不可逆时返回空。
 std::optional<Point> toLocal(const Widget& widget, Point point) {
     const Transform2D transform = widget.transform();
     if (transform == Transform2D::identity()) {
@@ -28,8 +28,7 @@ std::optional<Point> toLocal(const Widget& widget, Point point) {
     return inverse->transformPoint(point);
 }
 
-/// Walks the subtree and appends the widgets of the hit path. False when the point
-/// hits nothing there.
+// 遍历子树并追加命中路径上的控件；该点没有命中任何内容时返回 `false`。
 bool hitTestInto(Widget& widget,
                  Point localPoint,
                  const HitTestOptions& options,

@@ -15,15 +15,15 @@ namespace jewel {
 
 namespace {
 
-/// Button metrics on the 4 DIP grid (design 08 §8.1 allows control-local ratios on
-/// the grid; colours and radii still come from tokens).
+// 按钮度量位于 4 DIP 网格（设计 08 §8.1 允许控件局部比例落在网格上；颜色与
+// 圆角仍来自 token）。
 constexpr float kHorizontalPadding = 24.0f;
 constexpr float kVerticalPadding = 10.0f;
 constexpr float kMinHeight = 40.0f;
 constexpr float kMinWidth = 64.0f;
 
-/// Content box of the button: its padding box inset by the control's own padding. The
-/// control owns these metrics, so they stay out of `Widget::padding` (a property).
+// 按钮内容盒：内边距盒再按控件自身内边距内缩。这些度量属于控件，因此不放进
+// `Widget::padding`（那是属性）。
 Rect innerBox(const Rect& paddingBox) {
     return Rect{paddingBox.x + kHorizontalPadding,
                 paddingBox.y + kVerticalPadding,

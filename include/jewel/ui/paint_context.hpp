@@ -1,6 +1,9 @@
 #pragma once
 
-// MSVC reports 199711L for __cplusplus unless /Zc:__cplusplus is passed.
+/// @file
+/// @brief 显示列表、绘制指令与记录绘制调用的 `PaintContext`。
+
+// MSVC 未启用 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
 static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 #else
@@ -23,107 +26,126 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 namespace jewel {
 
+/// @brief 显示列表与绘制记录器的内部访问通道。
 namespace detail {
+
+/// @brief `DisplayList` 的共享载荷。
 struct DisplayListData;
+
+/// @brief 绘制调用到显示列表的累积器。
 struct PaintRecorder;
+
+/// @brief `PaintContext` 的私有访问通道。
 class PaintAccess;
+
 } // namespace detail
 
-/// What one recorded instruction does. The display list is a flat stream: clip
-/// and layer markers bracket the draw commands they apply to, so playback is a
-/// single pass over a small state stack.
+/// @brief 绘制指令的种类。
+///
+/// 显示列表是扁平流：裁剪与图层标记夹住它们作用的绘制指令，
+/// 因此播放只需单趟遍历并维护一个很小的状态栈。
 enum class PaintCommandKind : std::uint8_t {
-    /// `shape` painted with `brush`; `stroked` adds the `stroke` outline.
-    Shape,
-    /// Glyphs of `text` placed at `origin`.
-    Text,
-    /// `image` stretched into `destination`.
-    Image,
-    PushClip,
-    PopClip,
-    PushLayer,
-    PopLayer,
+    Shape,     ///< 用 `brush` 绘制 `shape`；`stroked` 为真时再画 `stroke` 描边。
+    Text,      ///< 在 `origin` 处放置 `text` 的字形。
+    Image,     ///< 把 `image` 拉伸到 `destination`。
+    PushClip,  ///< 开始一段裁剪，直到匹配的 `PopClip`。
+    PopClip,   ///< 结束最近一次裁剪。
+    PushLayer, ///< 开始一个合成组，应用 `opacity` 与 `blurRadius`。
+    PopLayer,  ///< 结束最近一次合成组。
 };
 
-/// One immutable paint instruction, expressed in the coordinates of the recorder
-/// that produced it. `transform` is the transform stack at submission time, so the
-/// scene builder only composes it with the environment the list is played in.
+/// @brief 一条不可变的绘制指令，坐标基于记录它的上下文。
+///
+/// `transform` 是提交时的变换栈，场景构建器只需把它与播放所在的环境组合。
+///
+/// @par 线程安全
+/// 线程安全。
 struct PaintCommand {
-    PaintCommandKind kind = PaintCommandKind::Shape;
-
-    /// Shape and clip geometry.
-    Shape shape;
-    /// Fill paint for shapes, tint for text.
-    Brush brush;
-    /// Outline for `Shape` commands; ignored unless `stroked`.
-    StrokeStyle stroke;
-    bool stroked = false;
-
-    /// Text to paint and where its top left corner goes.
-    TextLayout text;
-    Point origin;
-
-    /// Image paint.
-    ImageBrush image;
-    Rect destination;
-
-    /// Opacity the command's layer opens with; 1 paints into the parent layer.
-    float opacity = 1.0f;
-    /// Backdrop blur radius in DIP for `PushLayer`; 0 keeps the layer sharp.
-    float blurRadius = 0.0f;
-
-    /// Recording space to the recording's parent space.
-    Transform2D transform = Transform2D::identity();
+    PaintCommandKind kind = PaintCommandKind::Shape; ///< 指令种类。
+    Shape shape; ///< 形状与裁剪几何。
+    Brush brush; ///< 形状填充画刷、文本着色。
+    StrokeStyle stroke; ///< `Shape` 指令的描边；仅 `stroked` 为真时生效。
+    bool stroked = false; ///< 是否在填充之上再画描边。
+    TextLayout text; ///< 要绘制的文本。
+    Point origin; ///< 文本左上角的位置，单位 DIP。
+    ImageBrush image; ///< 图像画刷。
+    Rect destination; ///< 图像目标矩形，单位 DIP。
+    float opacity = 1.0f; ///< 图层打开时的不透明度；1 表示直接画进父图层。
+    float blurRadius = 0.0f; ///< `PushLayer` 的背景模糊半径，单位 DIP；0 表示不模糊。
+    Transform2D transform = Transform2D::identity(); ///< 记录空间到父空间的变换。
 };
 
-/// Inputs a `DisplayList` was recorded from. A cached list stays reusable as long
-/// as the widget reports the same key; a compositor-only change (opacity,
-/// transform, clip) moves none of them, which is what keeps such frames from
-/// re-recording anything.
+/// @brief 记录 `DisplayList` 时使用的输入。
+///
+/// 只要控件报告相同的键，缓存的列表就可复用；只改变合成参数（不透明度、变换、裁剪）
+/// 不会移动任何字段，因此这类帧无需重新记录。相等比较逐字段进行。
 struct DisplayListKey {
-    /// `Widget::paintVersion()`; moves when the widget has to draw differently.
-    std::uint64_t paintVersion = 0;
-    /// `Widget::arrangeVersion()`; a new slot can change what a paint draws.
-    std::uint64_t arrangeVersion = 0;
-    /// Device pixels per DIP the geometry was recorded at.
-    float dpiScale = 1.0f;
-    /// Size of the box the list paints into, in DIP.
-    float width = 0.0f;
-    float height = 0.0f;
+    std::uint64_t paintVersion = 0; ///< `Widget::paintVersion()`；控件要换画法时变化。
+    std::uint64_t arrangeVersion = 0; ///< `Widget::arrangeVersion()`；新槽位会改变绘制内容。
+    float dpiScale = 1.0f; ///< 记录几何时每 DIP 的设备像素数。
+    float width = 0.0f; ///< 列表绘制区域的宽度，单位 DIP。
+    float height = 0.0f; ///< 列表绘制区域的高度，单位 DIP。
 
-    /// True when the key came from a real recording; an all-zero key never matches
-    /// a widget's state.
+    /// @brief 键是否来自真实记录。
+    /// @return 宽或高大于 0 时为 `true`；全零的键不会匹配任何控件状态。
     bool isValid() const noexcept { return width > 0.0f || height > 0.0f; }
 
     friend bool operator==(const DisplayListKey&, const DisplayListKey&) = default;
 };
 
-/// Immutable sequence of paint instructions for one widget (children excluded).
+/// @brief 一个控件的不可变绘制指令序列，不含子控件。
 ///
-/// Lists are values with a shared payload: copying is cheap, and a recording can
-/// be read from the scene builder without locking once handed over. Damage is the
-/// conservative area the instructions paint into, in recording space.
+/// 列表是带共享载荷的值：复制开销很小，交给场景构建器后无需加锁即可读取。
+/// 损伤区域是指令绘制到的保守范围，坐标基于记录空间。
+///
+/// @par 生命周期
+/// 载荷由 `shared_ptr` 共享，最后一个引用释放时销毁。
+/// @par 线程安全
+/// 线程安全。
 class JEWEL_API DisplayList {
 public:
+    /// @brief 构造空列表。
     DisplayList() noexcept = default;
 
+    /// @brief 列表是否没有指令。
+    /// @return 没有任何指令时为 `true`。
     bool empty() const noexcept;
+
+    /// @brief 指令数量。
+    /// @return 指令条数，含裁剪与图层标记。
     std::size_t size() const noexcept;
+
+    /// @brief 按下标访问指令。
+    /// @param[in] index 指令下标，必须小于 `size()`。
+    /// @return 指令的常量引用。
     const PaintCommand& operator[](std::size_t index) const;
+
+    /// @brief 全部指令。
+    /// @return 指令视图，按记录顺序排列。
     std::span<const PaintCommand> commands() const noexcept;
 
-    /// Union of the draw commands' bounds; an empty rect when nothing was drawn.
+    /// @brief 绘制指令覆盖区域的并集。
+    /// @return 损伤矩形，单位 DIP；没有绘制任何内容时为空矩形。
     Rect damage() const noexcept;
 
-    /// Inputs this list was recorded from.
+    /// @brief 记录该列表时的输入。
+    /// @return 记录键。
     DisplayListKey key() const noexcept;
 
-    /// Draw commands (shapes, text and images) in this list.
+    /// @brief 列表中的绘制指令数（形状、文本与图像）。
+    /// @return 绘制指令条数，不含裁剪与图层标记。
     std::size_t drawCount() const noexcept;
 
-    /// Deepest clip/layer nesting the list reached. Always balanced: `finish()`
-    /// closes blocks a paint left open.
+    /// @brief 达到过的最深裁剪嵌套层数。
+    ///
+    /// 裁剪始终配对：`finish()` 会关闭绘制过程遗留的块。
+    /// @return 最大嵌套深度；没有裁剪时为 0。
     std::size_t maxClipDepth() const noexcept;
+
+    /// @brief 达到过的最深图层嵌套层数。
+    ///
+    /// 图层始终配对：`finish()` 会关闭绘制过程遗留的块。
+    /// @return 最大嵌套深度；没有图层时为 0。
     std::size_t maxLayerDepth() const noexcept;
 
 private:
@@ -133,71 +155,135 @@ private:
     std::shared_ptr<const detail::DisplayListData> data_;
 };
 
-/// Where a widget's paint calls are recorded.
+/// @brief 记录控件绘制调用的目标。
 ///
-/// Every drawing entry point takes a `Brush`: no signature accepts a raw colour or
-/// bitmap, so new brush kinds never change this interface. Coordinates are the
-/// recording widget's local DIP space; the framework composes the layout slot,
-/// render transform and opacity when the list is played into its parent.
+/// 每个绘制入口都接受 `Brush`：没有签名接收裸颜色或位图，因此新增画刷种类不会
+/// 改变该接口。坐标是记录控件的局部 DIP 空间；播放到父级时，框架会组合布局槽位、
+/// 渲染变换与不透明度。
 ///
-/// Recording stops at the widget boundary: children record their own lists and the
-/// framework plays them in paint order.
+/// 记录止于控件边界：子控件记录各自的列表，由框架按绘制顺序播放。
+///
+/// @par 生命周期
+/// 上下文持有记录器；`finish()` 交出列表后上下文为空。
+/// @par 线程安全
+/// 仅限 UI 线程。
 class JEWEL_API PaintContext {
 public:
+    /// @brief 构造空上下文；不记录任何目标。
     PaintContext() noexcept;
-    /// Detached recorder: the target description is informative, nothing is played
-    /// into a window.
+
+    /// @brief 构造分离式记录器；目标尺寸仅作描述，不会播放进窗口。
+    /// @param[in] targetSize 目标尺寸，单位 DIP。
+    /// @param[in] dpiScale 每 DIP 的设备像素数。
     explicit PaintContext(Size targetSize, float dpiScale = 1.0f);
-    /// Recording that stamps `key` into the resulting list.
+
+    /// @brief 构造记录器，并把 `key` 写入产出的列表。
+    /// @param[in] targetSize 目标尺寸，单位 DIP。
+    /// @param[in] dpiScale 每 DIP 的设备像素数。
+    /// @param[in] key 记录键，随列表保存。
     PaintContext(Size targetSize, float dpiScale, DisplayListKey key);
+
+    /// @brief 销毁上下文并释放未取用的记录。
     ~PaintContext();
 
+    /// @brief 移动构造：记录器随之转移，源上下文变为空。
+    /// @param[in] other 被移动的上下文。
     PaintContext(PaintContext&&) noexcept;
+
+    /// @brief 移动赋值：记录器随之转移，源上下文变为空。
+    /// @param[in] other 被移动的上下文。
+    /// @return 自身引用。
     PaintContext& operator=(PaintContext&&) noexcept;
+
+    /// @brief 禁止复制：记录器有独占状态。
     PaintContext(const PaintContext&) = delete;
+
+    /// @brief 禁止复制赋值：记录器有独占状态。
     PaintContext& operator=(const PaintContext&) = delete;
 
-    /// Size of the box being painted, in DIP.
+    /// @brief 正在绘制的盒尺寸。
+    /// @return 目标尺寸，单位 DIP。
     Size targetSize() const noexcept;
 
-    /// Device pixels per DIP for this target.
+    /// @brief 该目标的设备像素密度。
+    /// @return 每 DIP 的设备像素数。
     float dpiScale() const noexcept;
 
-    // Drawing. Empty shapes and `Brush::none()` fill record nothing.
+    // 绘制接口。空形状与 `Brush::none()` 填充不记录任何指令。
+    /// @brief 用 `fill` 填充 `shape`。
+    /// @param[in] shape 要绘制的形状。
+    /// @param[in] fill 填充画刷；`Brush::none()` 时不记录。
     void drawShape(const Shape& shape, const Brush& fill);
+
+    /// @brief 用 `fill` 填充 `shape`，再按 `stroke` 描边。
+    /// @param[in] shape 要绘制的形状。
+    /// @param[in] fill 填充画刷；`Brush::none()` 时不记录。
+    /// @param[in] stroke 描边样式。
     void drawShape(const Shape& shape, const Brush& fill, const StrokeStyle& stroke);
-    /// Paints `layout`'s glyphs at `origin`. An empty brush falls back to
-    /// `TextStyle::foreground` as captured by the layout; when that is empty too
-    /// nothing is recorded.
+
+    /// @brief 在 `origin` 处绘制 `layout` 的字形。
+    ///
+    /// 空画刷回退到布局捕获的 `TextStyle::foreground`；两者都为空时不记录。
+    /// @param[in] layout 文本布局。
+    /// @param[in] origin 文本左上角的位置，单位 DIP。
+    /// @param[in] brush 文本着色。
     void drawText(const TextLayout& layout, Point origin, const Brush& brush);
-    /// `drawText(layout, origin, layout.foreground())`.
+
+    /// @brief 用布局自带的颜色绘制字形。
+    ///
+    /// 等价于 `drawText(layout, origin, layout.foreground())`。
+    /// @param[in] layout 文本布局。
+    /// @param[in] origin 文本左上角的位置，单位 DIP。
     void drawText(const TextLayout& layout, Point origin);
-    /// Equivalent to drawing a rectangle of `destination` with `brush`; the brush
-    /// already owns the bitmap, source rectangle and stretch mode.
+
+    /// @brief 把画刷中的图像拉伸到 `destination`。
+    ///
+    /// 等价于用该画刷绘制一个 `destination` 矩形；位图、源矩形与拉伸模式
+    /// 都由画刷自身携带。
+    /// @param[in] brush 图像画刷。
+    /// @param[in] destination 目标矩形，单位 DIP。
     void drawImage(const ImageBrush& brush, Rect destination);
 
-    /// Clips everything recorded until the matching `popClip`. Clips nest and
-    /// intersect; the AABB intersection is what the renderer scissors with, while
-    /// the analytic shape stays available for the SDF clip path (S5.5).
+    /// @brief 裁剪此后直到匹配 `popClip()` 的所有指令。
+    ///
+    /// 裁剪可嵌套并求交：渲染器用轴对齐包围盒求交做裁剪，解析形状则保留给
+    /// SDF 裁剪路径（S5.5）。
+    /// @param[in] shape 裁剪形状。
     void pushClip(const Shape& shape);
+
+    /// @brief 结束最近一次 `pushClip()`。
     void popClip();
-    /// Starts a composition group. Opacity and blur apply to the group as a whole,
-    /// so overlapping children do not show through each other.
+
+    /// @brief 开始一个合成组。
+    ///
+    /// 不透明度与模糊作用于整组，因此组内重叠的子项不会互相透出。
+    /// @param[in] opacity 组的不透明度。
+    /// @param[in] blurRadius 组的背景模糊半径，单位 DIP。
     void pushLayer(float opacity = 1.0f, float blurRadius = 0.0f);
+
+    /// @brief 结束最近一次 `pushLayer()`。
     void popLayer();
 
-    /// Transform in effect for drawing calls.
+    /// @brief 绘制调用当前生效的变换。
+    /// @return 变换矩阵。
     Transform2D transform() const noexcept;
 
-    /// Intersection of the clips pushed so far, in recording space; the target
-    /// rectangle when nothing was pushed.
+    /// @brief 目前已推入裁剪的交集。
+    /// @return 记录空间中的裁剪矩形；没有推入裁剪时为整个目标矩形。
     Rect clipBounds() const noexcept;
 
+    /// @brief 当前裁剪嵌套深度。
+    /// @return 未闭合的 `pushClip()` 数量。
     std::size_t clipDepth() const noexcept;
+
+    /// @brief 当前图层嵌套深度。
+    /// @return 未闭合的 `pushLayer()` 数量。
     std::size_t layerDepth() const noexcept;
 
-    /// The immutable list recorded so far; the context is empty afterwards.
-    /// Unbalanced clips and layers are closed so the list always replays cleanly.
+    /// @brief 取出到目前为止记录的不可变列表，此后上下文为空。
+    ///
+    /// 未配对的裁剪与图层会被关闭，使列表总能干净地重放。
+    /// @return 记录完成的显示列表。
     DisplayList finish();
 
 private:

@@ -1,8 +1,12 @@
 #pragma once
 
-// Recording state shared by the paint context, the display list and the scene
-// builder. Widgets never see this header: the framework drives the transform
-// stack, plays child lists and turns a recording into a scene.
+/// @file
+/// @brief 绘制记录状态与录制访问入口的内部接口。
+///
+/// 绘制上下文、显示列表与场景构建器共享这些类型；控件看不到本文件，由框架
+/// 驱动变换栈、播放子显示列表并把记录转换为场景。
+///
+/// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
 
 #include <jewel/ui/paint_context.hpp>
 
@@ -12,41 +16,46 @@
 #include <span>
 #include <vector>
 
+/// @brief 绘制记录的内部实现细节
 namespace jewel::detail {
 
-/// The immutable payload behind a `DisplayList`.
+/// @brief `DisplayList` 背后的不可变载荷
 struct DisplayListData {
-    std::vector<PaintCommand> commands;
-    DisplayListKey key;
-    Rect damage{};
-    std::size_t drawCount = 0;
-    std::size_t maxClipDepth = 0;
-    std::size_t maxLayerDepth = 0;
+    std::vector<PaintCommand> commands; ///< 绘制指令，按记录顺序。
+    DisplayListKey key; ///< 显示列表的缓存键。
+    Rect damage{}; ///< 本次记录触及的区域，单位 DIP。
+    std::size_t drawCount = 0; ///< 实际绘制指令数，默认 0。
+    std::size_t maxClipDepth = 0; ///< 达到过的最大裁剪深度，默认 0。
+    std::size_t maxLayerDepth = 0; ///< 达到过的最大图层深度，默认 0。
 };
 
-/// What a `PaintContext` records into. Kept out of the public header so the
-/// container members and the block bookkeeping stay private to the UI module.
+/// @brief `PaintContext` 的记录目标
+///
+/// 定义在公开头文件之外，使容器成员与块簿记保持在 UI 模块内部；一次录制作业
+/// 创建一个实例，录制结束后转换为 `DisplayListData`。
 struct PaintRecorder {
-    Size targetSize{};
-    float dpiScale = 1.0f;
-    DisplayListKey key;
+    Size targetSize{}; ///< 目标的逻辑尺寸，单位 DIP。
+    float dpiScale = 1.0f; ///< DPI 缩放，默认 1。
+    DisplayListKey key; ///< 将要生成的显示列表键。
 
-    std::vector<PaintCommand> commands;
-    /// Transform stack; the back is the transform drawing calls use.
-    std::vector<Transform2D> transforms{Transform2D::identity()};
-    /// AABB of each open clip, in recording space.
-    std::vector<Rect> clips;
-    /// Open blocks in the order they were pushed, so `finish()` can close them.
-    std::vector<PaintCommandKind> blocks;
-    std::size_t maxClipDepth = 0;
-    std::size_t maxLayerDepth = 0;
+    std::vector<PaintCommand> commands; ///< 已记录的绘制指令。
+    std::vector<Transform2D> transforms{Transform2D::identity()}; ///< 变换栈，栈顶供绘制使用。
+    std::vector<Rect> clips; ///< 每个未关闭裁剪的包围盒，按记录空间表示。
+    std::vector<PaintCommandKind> blocks; ///< 按压栈顺序排列的未关闭块。
+    std::size_t maxClipDepth = 0; ///< 达到过的最大裁剪深度。
+    std::size_t maxLayerDepth = 0; ///< 达到过的最大图层深度。
 
-    Rect damage{};
-    bool hasDamage = false;
+    Rect damage{}; ///< 累积的脏区，单位 DIP。
+    bool hasDamage = false; ///< `damage` 是否已设置，默认 `false`。
 
+    /// @brief 当前绘制变换
+    /// @return 变换栈顶的变换。
     Transform2D transform() const noexcept { return transforms.back(); }
 
-    /// Visible extent of a clip: everything when no clip is open.
+    /// @brief 当前可见范围
+    ///
+    /// 没有开启裁剪时返回整个目标矩形。
+    /// @return 可见区域，单位 DIP。
     Rect clipBounds() const noexcept {
         if (clips.empty()) {
             return Rect{0.0f, 0.0f, targetSize.width, targetSize.height};
@@ -54,12 +63,21 @@ struct PaintRecorder {
         return clips.back();
     }
 
-    /// `clips` only grows for PushClip, so its size is the clip depth and the
-    /// remaining open blocks are layers.
+    /// @brief 当前裁剪深度
+    ///
+    /// `clips` 只在压入裁剪时增长，因此其大小等于裁剪深度，其余未关闭块是
+    /// 图层。
+    /// @return 未关闭的裁剪数量。
     std::size_t clipDepth() const noexcept { return clips.size(); }
 
+    /// @brief 当前图层深度
+    /// @return 未关闭的图层数量。
     std::size_t layerDepth() const noexcept { return blocks.size() - clips.size(); }
 
+    /// @brief 把一块区域并入脏区
+    ///
+    /// 区域先与当前可见范围求交；求交后为空时忽略。
+    /// @param[in] rect 新增脏区，单位 DIP。
     void addDamage(Rect rect) {
         rect = rect.intersected(clipBounds());
         if (rect.isEmpty()) {
@@ -70,17 +88,34 @@ struct PaintRecorder {
     }
 };
 
-/// Framework-only hooks. Widgets record through the public drawing entry points;
-/// the paint traversal uses these to place a widget's list and to apply the render
-/// transform of each visual.
+/// @brief 仅限框架使用的绘制钩子
+///
+/// 控件只通过公开绘制入口记录；绘制遍历用这些钩子放置控件的显示列表，并
+/// 应用每个视觉的渲染变换。
+/// @par 线程安全
+/// 仅限 UI 线程。
+/// @par 生命周期
+/// 传入的 `DisplayList` 必须在调用期间保持存活。
 class PaintAccess {
 public:
+    /// @brief 压入一层变换
+    /// @param[in,out] context 目标绘制上下文。
+    /// @param[in] transform 要压入的变换。
     static void pushTransform(PaintContext& context, const Transform2D& transform);
+
+    /// @brief 弹出最近压入的变换
+    /// @pre 栈内至少有一层，栈底的恒等变换不会被弹出。
+    /// @param[in,out] context 目标绘制上下文。
     static void popTransform(PaintContext& context);
 
-    /// Appends `list` to `context`, composing `transform` and group `opacity` into
-    /// the recording. The list's own clips and layers stay balanced inside the
-    /// played block.
+    /// @brief 把一条显示列表播放进上下文
+    ///
+    /// 播放时把 `transform` 与组不透明度 `opacity` 合成到记录中；列表自身的
+    /// 裁剪与图层在播放块内保持配平。
+    /// @param[in,out] context 目标绘制上下文。
+    /// @param[in] list 要播放的显示列表。
+    /// @param[in] transform 播放前叠加的变换。
+    /// @param[in] opacity 合成的不透明度，取值范围 0 到 1，默认 1。
     static void play(PaintContext& context,
                      const DisplayList& list,
                      const Transform2D& transform,

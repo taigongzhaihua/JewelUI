@@ -20,8 +20,7 @@ namespace jewel {
 
 namespace {
 
-/// Client sizes are device pixels; the renderer takes them as such, and the
-/// window never reports a zero extent.
+// 客户区尺寸是设备像素；渲染器按设备像素处理，窗口不会报告零尺寸。
 std::uint32_t toPixels(float dip, float scale) {
     const int pixels = platform::dipToPixels(dip, scale);
     return pixels <= 0 ? 0U : static_cast<std::uint32_t>(pixels);
@@ -34,8 +33,7 @@ public:
     explicit Impl(Window* owner, WindowOptions options)
         : owner_(owner), options_(std::move(options)), router_(*owner) {}
 
-    /// Translates platform events into Window/registry/renderer actions. Lives on
-    /// the UI thread with the window it belongs to.
+    // 把平台事件转换为 Window/注册表/渲染器动作。与所属窗口一起位于 UI 线程。
     class Events final : public platform::IInputSink {
     public:
         explicit Events(Impl& owner) : owner_(owner) {}
@@ -106,14 +104,12 @@ public:
     void close();
     void handleCloseRequested();
     void publishViewport();
-    /// Mounts the content as the window's single child; only meaningful once the
-    /// window exists, because nothing can be laid out before that.
+    // 把内容挂载为窗口的唯一子控件；只有窗口存在后才有意义，因为此前无法布局。
     void applyContent();
-    /// Runs a synchronous layout pass for the current client size.
+    // 按当前客户区尺寸执行一次同步布局。
     void applyLayout();
-    /// Paints the tree, builds the frame and hands it to the render thread. The
-    /// call blocks until the frame is encoded, so `show()` can present before the
-    /// window becomes visible.
+    // 绘制控件树、构建帧并交给渲染线程。调用会阻塞到帧编码完成，因此 `show()`
+    // 可以在窗口可见之前完成呈现。
     void present();
 
     Window* owner_ = nullptr;
@@ -121,15 +117,15 @@ public:
     detail::Reconciler reconciler_;
     LayoutEngine layout_;
     detail::SceneComposer composer_;
-    /// Input routing for this window's tree; created before the native window so
-    /// the first painted frame already has hover/capture/focus state.
+    // 该窗口控件树的输入路由；先于原生窗口创建，使第一帧绘制时已有悬停/捕获/焦点
+    // 状态。
     InputRouter router_;
     std::unique_ptr<platform::IWindow> native_;
     std::unique_ptr<Events> events_;
     detail::HostServices* services_ = nullptr;
     std::uint64_t surface_ = 0;
-    /// Last clear colour pushed to the render service; the service queues a command per
-    /// call, so it is only re-sent when the theme changes.
+    // 最后推送给渲染服务的清除色；服务每次调用都会排队一条命令，因此仅在主题
+    // 变化时重新发送。
     std::optional<render::ClearColor> clearColor_;
     bool visible_ = false;
     bool closed_ = false;

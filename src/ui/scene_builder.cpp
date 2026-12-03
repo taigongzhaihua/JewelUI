@@ -20,12 +20,11 @@ namespace jewel::detail {
 
 namespace {
 
-/// Design 03 §7.2: at most eight offscreen groups are composited at a time.
+// 设计 03 §7.2：一次最多合成八个离屏组。
 inline constexpr std::size_t kMaxSceneLayers = 8;
 
-/// Uniform colour a text command can paint with. The glyph pipeline carries one
-/// straight-alpha colour per glyph, so brushes that need bound resources report
-/// nothing instead of mispainting; `Brush::flatColor` supplies the rule.
+// 文本指令可使用的统一颜色。字形管线每个字形携带一个直通 alpha 颜色，因此
+// 需要绑定资源的画刷返回“无”而不是错误绘制；`Brush::flatColor` 提供该规则。
 std::optional<Color> textColor(const Brush& brush) {
     std::optional<Color> color = brush.flatColor();
     if (!color.has_value()) {
@@ -224,8 +223,8 @@ private:
         return item;
     }
 
-    /// Places one text run in the scene: glyph transforms composed with the
-    /// command's transform, colour faded by the open layers, atlas pages collected.
+    // 把一个文本 run 放入场景：字形变换与指令变换复合，颜色按打开的图层衰减，
+    // 并收集图集页面。
     void appendText(render::SceneSnapshot& scene,
                     TextSceneData& text,
                     const Transform2D& transform,
@@ -251,9 +250,8 @@ private:
         }
     }
 
-    /// Atlas pages are sampled by glyph UVs, so their snapshots have to be taken once
-    /// every layout of the frame has rasterized: a copy taken while the walk is still
-    /// running would be missing the glyphs it produces later.
+    // 图集页面由字形 UV 采样，因此必须在本帧所有布局完成光栅化后统一取快照：
+    // 遍历途中取副本会漏掉后续产生的字形。
     void appendAtlasPages(render::SceneSnapshot& scene) {
         scene.atlasPages.reserve(pageOrder_.size());
         for (const std::uint32_t pageId : pageOrder_) {

@@ -10,8 +10,7 @@ Behavior::~Behavior() = default;
 
 namespace {
 
-/// One extra reference, immediately handed to the weak handle: the control keeps
-/// owning itself, the handle only observes.
+// 额外的一个引用立即交给弱句柄：控件仍然拥有自身，句柄只做观察。
 WeakRef<Control> observe(Control* control) {
     if (control == nullptr) {
         return {};

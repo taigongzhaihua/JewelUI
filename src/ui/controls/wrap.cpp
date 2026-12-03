@@ -9,13 +9,11 @@ namespace jewel {
 
 namespace {
 
-/// One pass of the line filling algorithm, shared by measure and arrange so both
-/// always agree on where a line breaks.
-///
-/// `place` receives the child, its outer size and its slot offset on the current
-/// line; it returns false when the line is full and the child belongs to the next
-/// one. The measured `availableWidth` and the arranged `lineWidth` are the same
-/// number, which is what keeps the two passes consistent.
+// 行填充算法的一次遍历，由测量与排列共用，使两者对换行位置的判断始终一致。
+//
+// `place` 接收子控件、其外尺寸以及它在当前行上的槽位偏移；行已满且子控件属于
+// 下一行时返回 `false`。测量使用的 `availableWidth` 与排列使用的 `lineWidth`
+// 是同一个值，因此两轮遍历保持一致。
 template <class Place>
 Size flowChildren(const std::span<const Ref<Widget>> children,
                   float lineWidth,

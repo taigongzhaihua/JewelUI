@@ -71,9 +71,8 @@ class Application::Impl {
 public:
     ApplicationOptions options;
     CommandLine commandLine;
-    /// Theme every window's tree starts from (design 05 §8.2). Panels may override
-    /// it on their subtree, but the application is the single place a theme switch
-    /// starts at.
+    // 每个窗口控件树的起始主题（设计 05 §8.2）。面板可以在自己的子树覆盖它，
+    // 但应用是主题切换的唯一入口。
     Theme theme = Theme::light();
     std::unique_ptr<platform::IPlatform> platform;
     detail::RenderService render;

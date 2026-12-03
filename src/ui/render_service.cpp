@@ -20,8 +20,7 @@ render::ClearColor defaultClearColor() {
     return render::SceneSnapshot{}.clearColor;
 }
 
-/// The scene as it has to be encoded now: the latest recording, with the viewport
-/// refreshed from the surface so a resize never samples stale geometry.
+// 当前需要编码的场景：最新录制，并用表面刷新视口，使 resize 不会采样过期几何。
 render::SceneSnapshot frameScene(const render::SceneSnapshot& latest,
                                  const render::ClearColor& clearColor,
                                  jewel::Size dipSize,
@@ -69,11 +68,10 @@ public:
     struct SurfaceEntry {
         std::unique_ptr<render::ISwapchain> swapchain;
         render::ClearColor clearColor = defaultClearColor();
-        /// Scene coordinates are DIP; the encoder converts with dpiScale.
+        // 场景坐标是 DIP；编码器用 `dpiScale` 转换。
         float dpiScale = 1.0f;
         jewel::Size dipSize{};
-        /// Latest frame the UI thread produced; the periodic loop keeps presenting
-        /// it so a resized or uncovered window is never left blank.
+        // UI 线程产出的最新帧；周期循环持续呈现它，使 resize 或被遮挡的窗口不会空白。
         render::SceneSnapshot scene;
     };
 
@@ -83,11 +81,10 @@ public:
     Result<std::uint64_t>
     createSurface(platform::IWindow& window, std::uint32_t width, std::uint32_t height);
     void destroySurface(std::uint64_t surface);
-    /// Encodes `scene` for the surface right away and keeps it as the surface's
-    /// latest frame, so the periodic loop keeps presenting content instead of an
-    /// empty clear.
+    // 立即为表面编码 `scene` 并保存为表面的最新帧，使周期循环持续呈现内容而不是
+    // 空清除。
     void renderOnce(std::uint64_t surface, const render::SceneSnapshot& scene);
-    /// Replaces the stored scene without blocking on a frame.
+    // 替换已保存的场景，不阻塞等待帧。
     void submitScene(std::uint64_t surface, const render::SceneSnapshot& scene);
 
     void

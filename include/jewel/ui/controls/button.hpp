@@ -1,6 +1,9 @@
 #pragma once
 
-// MSVC reports 199711L for __cplusplus unless /Zc:__cplusplus is passed.
+/// @file
+/// @brief 按钮控件 `Button`：主题驱动的填充按钮与点击回调。
+
+// MSVC 未启用 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
 static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 #else
@@ -22,43 +25,71 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 namespace jewel {
 
-/// Push button (design 05 §7.1).
+/// @brief 推式按钮（设计 05 §7.1）。
 ///
-/// The default visual is the MD3 filled button: `Primary` surface, `OnPrimary` label,
-/// fully rounded corners, state layer on hover/press and a focus ring. Every colour
-/// and radius comes from the theme, so the button follows a mode switch without
-/// storing a single literal.
+/// 默认外观是 MD3 填充按钮：`Primary` 表面、`OnPrimary` 文字、全圆角、悬停与
+/// 按下状态层以及焦点环。颜色与圆角全部来自主题，模式切换无需改动控件代码，
+/// 控件也不保存任何字面量。
 ///
-/// The button owns no paint properties of its own: fill, label colour, outline, font
-/// and corners are the `Control::styleOverrides()` fields (design 05 §8.3). An
-/// outlined or tonal variant is therefore data, not another setter:
+/// 按钮不持有绘制属性：填充、文字色、轮廓、字体与圆角都是 `Control` 的外观属性
+/// （设计 05 §8.3）。描边或色调变体因此是数据而不是另一个 setter：
 ///
-/// ```cpp
-/// Button("Save").styleOverrides(StyleOverrides{.border = StrokeStyle{2.0f}});
-/// ```
+/// @code{.cpp}
+/// Button("Save").border(StrokeStyle{.width = 2.0f, .brush = outline});
+/// Button("Save").cornerRadii(CornerRadii::uniform(8.0f));
+/// @endcode
 ///
-/// Two content forms exist. With `text()` the button paints its own label in the
-/// theme's `LabelLarge` step; with `content()` an ordinary child is mounted and paints
-/// itself (its brushes are its own until template binding lands in S4.4).
+/// 内容有两种形式：`text()` 让按钮用主题的 `LabelLarge` 字号自绘标签；
+/// `content()` 挂载普通子元素并由子元素自绘（模板绑定在 S4.4 落地前，画刷归
+/// 子元素自己所有）。
+///
+/// @par 生命周期
+/// 由 `Ref<T>` 持有；点击回调在控件存活期间有效，替换后旧的 `std::function`
+/// 随之释放。
+/// @par 线程安全
+/// 仅限 UI 线程。
 class JEWEL_API Button : public ContentControl {
 public:
-    /// Click callback. `args` carries the source widget, so one handler can serve a
-    /// list of buttons.
+    /// @brief 点击回调类型。
+    ///
+    /// `args` 携带来源控件，因此一个处理器可以为一组按钮服务。
     using ClickHandler = std::function<void(const RoutedEventArgs&)>;
 
+    /// @brief 构造空按钮，既无文本也无内容。
     Button() noexcept = default;
+
+    /// @brief 以纯文本构造按钮。
+    /// @param text 标签文本，按 UTF-8 保存。
     explicit Button(std::string text);
+
+    /// @brief 以声明式子元素构造按钮。
+    /// @param content 子元素，挂载后自绘。
     explicit Button(Element content);
+
+    /// @brief 在指定调度器上构造空按钮。
+    /// @param[in] dispatcher 绑定到 UI 线程的调度器。
     explicit Button(Dispatcher& dispatcher);
 
+    /// @brief 该类型的运行时标识。
+    /// @return `Button` 的 `TypeId`。
     static TypeId typeTag() noexcept { return typeIdOf<Button>(); }
 
+    /// @brief 实例的运行时类型标识。
+    /// @return 恒为 `typeTag()`。
     TypeId typeId() const noexcept override { return typeTag(); }
 
-    /// Label painted by the button itself.
+    /// @brief 设置由按钮自绘的标签。
+    /// @param value 标签文本；空字符串表示不绘制标签。
+    /// @return 自身引用，便于链式调用。
     Button& text(std::string value);
+
+    /// @brief 设置点击回调。
+    /// @param handler 点击时调用的处理器；传空函数清除回调。
+    /// @return 自身引用，便于链式调用。
     Button& onClick(ClickHandler handler);
 
+    /// @brief 当前标签文本。
+    /// @return 标签文本的引用；未设置时为空。
     const std::string& text() const noexcept { return text_; }
 
 private:
@@ -66,14 +97,21 @@ private:
     void writeText(std::string value);
 
 public:
-    // Property identity (design 05 §3.4). The click handler stays in the payload: a
-    // key cannot compare `std::function`, and behaviour is not a value to observe.
+    // 属性标识（设计 05 §3.4）。点击处理器留在载荷中：键无法比较
+    // `std::function`，且行为不是可观察的值。
+    /// @brief 属性标识：按钮文本。
+    ///
+    /// 写入该键会触发重新测量；`Element` 值与 `Binding` 都经由它写入。
+    /// @param Text 名称实参 `"Button.Text"` 的末段，仅参与标识比较。
+    /// @param Measure 失效实参，写入后触发重新测量。
+    /// @return 以 `"Button.Text"` 为名的属性标识。
     static inline const PropertyKey<std::string> TextKey =
         detail::makeProperty<std::string, Button, &Button::writeText, &Button::textValue>(
             "Button.Text", Invalidation::Measure);
 
-    /// Raises a click like a completed press would; pointer and keyboard input both
-    /// end up here, which keeps one path for the handler.
+    /// @brief 触发一次点击，效果与完成一次按压相同。
+    ///
+    /// 指针与键盘输入最终都汇聚到这里，处理器因此只有一条调用路径。
     void performClick();
 
 protected:
@@ -90,7 +128,7 @@ private:
     Shape surface() const;
     Brush resolvedBackground() const;
     Brush resolvedForeground() const;
-    /// Label layout in the theme's `LabelLarge` step, wrapped to `width`.
+    // 主题 `LabelLarge` 字号下的标签布局，按 `width` 换行。
     TextLayout labelLayout(float width) const;
 
     std::string text_;

@@ -62,8 +62,7 @@ public:
         detail::invalidateInteraction(released);
     }
 
-    /// Routes one pointer event along `path`, filling in the local position of each
-    /// widget as the route descends.
+    // 沿 `path` 路由一个指针事件，并在下降过程中填充每个控件的局部坐标。
     void deliver(const std::vector<detail::HitPathEntry>& path, PointerEventArgs args) {
         if (path.empty()) {
             return;
@@ -83,9 +82,8 @@ public:
             });
     }
 
-    /// Updates the hovered widget and, when `sendTransitions` is set, sends the
-    /// Leave/Enter pair. A press updates the state silently: the pointer had to be
-    /// over the target already, and the move that brought it there reported it.
+    // 更新悬停控件；设置 `sendTransitions` 时发送 Leave/Enter 对。按下时静默更新
+    // 状态：指针此前必然已位于目标之上，把它带到那里的移动事件已经报告过。
     std::vector<detail::HitPathEntry> updateHover(Point windowPosition,
                                                   Modifier modifiers,
                                                   PointerDevice device,
@@ -317,7 +315,7 @@ private:
     Widget* hoveredRaw_ = nullptr;
     WeakRef<Widget> captured_;
     Widget* capturedRaw_ = nullptr;
-    /// Last window position the pointer reported, used for the Leave a reset sends.
+    // 指针最后报告的窗口位置，用于重置时发送 Leave。
     Point lastPointer_;
 };
 

@@ -14,11 +14,11 @@ namespace jewel {
 namespace {
 
 constexpr float kUnbounded = std::numeric_limits<float>::infinity();
-/// One wheel notch scrolls three text lines, the platform convention.
+// 一格滚轮滚动三行文本，这是平台惯例。
 constexpr float kNotchStep = 48.0f;
-/// Arrow keys scroll one line.
+// 方向键滚动一行。
 constexpr float kLineStep = 16.0f;
-/// Smallest thumb size, so a huge extent still shows something grabbable.
+// 滚动条滑块的最小尺寸，使极大的内容范围仍显示可抓取的部分。
 constexpr float kMinThumb = 24.0f;
 
 Brush defaultThumbBrush() {

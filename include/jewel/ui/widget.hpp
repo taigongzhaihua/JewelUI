@@ -1,6 +1,9 @@
 #pragma once
 
-// MSVC reports 199711L for __cplusplus unless /Zc:__cplusplus is passed.
+/// @file
+/// @brief 保留式 UI 树节点 `Widget` 与元素绑定装配入口。
+
+// MSVC 在未传入 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
 static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 #else
@@ -37,29 +40,44 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 namespace jewel {
 
+/// @brief UI 树的保留式节点，承载视觉属性、两趟布局、命中测试与失效。
 class Widget;
 
+/// @brief 控件、布局与输入之间的内部访问入口。
 namespace detail {
+/// @brief 直接访问控件私有状态与附加属性的访问器。
 class WidgetAccess;
+/// @brief 输入路由使用的私有访问器。
 class InputAccess;
+/// @brief 命中测试使用的私有访问器。
 class HitTestAccess;
+/// @brief 元素快照的类型擦除载荷。
 struct ElementPayload;
 
-/// One property's observers (design 05 §3.4). Owned by the widget and created on
-/// first use, so a property nobody observes costs nothing.
+/// @brief 单个属性的观察者集合（设计 05 §3.4）。
 ///
-/// Derives from `SubscriptionSource` so the handle that `observeProperty` returns
-/// removes its entry when it goes away.
+/// 由控件持有并在首次观察时创建，因此无人观察的属性不占开销。
+///
+/// 继承 `SubscriptionSource`，使 `observeProperty` 返回的句柄在销毁时移除
+/// 自己的条目。
 class PropertyObserverList : public SubscriptionSource {
 public:
+    /// @brief 构造空列表。
     PropertyObserverList() = default;
 
-    /// Registers `observer` for `key` and returns its id.
+    /// @brief 为 `key` 注册观察者。
+    /// @param[in] key 被观察的属性键。
+    /// @param[in] observer 属性真正变化时调用的回调。
+    /// @return 观察者编号，用于移除。
     std::uint64_t add(const PropertyKeyBase& key, std::function<void(const Widget&)> observer);
 
-    /// Runs every observer of `key` with the widget's current value.
+    /// @brief 用控件的当前值运行 `key` 的全部观察者。
+    /// @param[in] key 属性键。
+    /// @param[in] widget 提供当前值的控件。
     void notify(const PropertyKeyBase& key, const Widget& widget) const;
 
+    /// @brief 移除一个观察者。
+    /// @param[in] id `add()` 返回的编号。
     void removeSubscription(std::uint64_t id) noexcept override;
 
 private:
@@ -73,99 +91,184 @@ private:
     std::uint64_t nextId_ = 1;
 };
 
-/// Framework layout/paint entry points. Widgets keep `measure`/`arrange`/`paint`
-/// protected, so only the layout pass, the renderer and the tests call these.
+// 框架的布局与绘制入口：控件的 `measure()`、`arrange()` 与 `paint()` 保持
+// protected，只有布局过程、渲染器与测试调用这些函数。
+/// @brief 执行一次测量。
+/// @param[in,out] widget 待测量的控件。
+/// @param[in] availableSize 父控件提供的可用尺寸，单位 DIP。
+/// @return 控件的内容尺寸，单位 DIP。
 Size measureWidget(Widget& widget, Size availableSize);
+/// @brief 执行一次排列。
+/// @param[in,out] widget 待排列的控件。
+/// @param[in] slot 父控件分配的矩形，单位 DIP。
 void arrangeWidget(Widget& widget, Rect slot);
+/// @brief 执行一次绘制。
+/// @param[in,out] widget 待绘制的控件。
+/// @param[in,out] context 接收绘制指令的上下文。
 void paintWidget(Widget& widget, PaintContext& context);
 } // namespace detail
-enum class HorizontalAlignment { Left, Center, Right, Stretch };
-enum class VerticalAlignment { Top, Center, Bottom, Stretch };
-
-/// Knobs for hit testing; the defaults describe a normal pointer query.
-struct HitTestOptions {
-    /// Also hit widgets whose `visible()` is false. Debug tools use it; the input
-    /// system never does.
-    bool includeInvisible = false;
+/// @brief 水平对齐方式。
+enum class HorizontalAlignment {
+    Left,    ///< 靠左对齐。
+    Center,  ///< 水平居中。
+    Right,   ///< 靠右对齐。
+    Stretch  ///< 拉伸以填满可用宽度。
+};
+/// @brief 垂直对齐方式。
+enum class VerticalAlignment {
+    Top,     ///< 靠上对齐。
+    Center,  ///< 垂直居中。
+    Bottom,  ///< 靠下对齐。
+    Stretch  ///< 拉伸以填满可用高度。
 };
 
-/// Result of a hit test. `target` is empty when nothing was hit.
+/// @brief 命中测试的开关，默认值对应一次普通的指针查询。
+struct HitTestOptions {
+    bool includeInvisible = false; ///< 为 `true` 时也命中不可见控件，仅供调试。
+};
+
+/// @brief 命中测试的结果，未命中任何控件时 `target` 为空。
 struct HitTestResult;
 
-/// Retained object of the UI tree: visual properties, the two pass layout
-/// protocol, hit testing and invalidation.
+/// @brief UI 树的保留式节点，承载视觉属性、两趟布局、命中测试与失效。
 ///
-/// Widgets belong to the UI thread (they are `DispatcherObject`s). Visual setters
-/// only record values and mark the matching invalidation channel; no theme, font,
-/// texture or layout work happens until the widget is mounted and a layout pass
-/// runs, which is what keeps declarative building cheap.
+/// 控件归属于 UI 线程（它们是 `DispatcherObject`）。视觉 setter 只记录取值并
+/// 标记对应的失效通道；在控件挂载并完成一次布局之前，不会发生主题、字体、
+/// 纹理或布局计算，这正是声明式构建保持廉价的原因。
 ///
-/// Every setter is a no-op when the value does not change, so rebuilding a view
-/// with the same properties never schedules work.
+/// 每个 setter 在取值不变时都不做任何事，因此用相同属性重建视图不会安排任何
+/// 工作。
+///
+/// @par 线程安全
+/// 仅限 UI 线程。
+/// @par 生命周期
+/// 由 `Ref<T>` 或父控件的子列表持有；子控件不得比父控件活得更久。
 class JEWEL_API Widget : public DispatcherObject {
 public:
+    /// @brief 以调度器构造控件。
+    /// @param[in] dispatcher 控件所属的调度器。
     explicit Widget(Dispatcher& dispatcher);
+    /// @brief 销毁控件，并断开它与父控件的关联。
     ~Widget() override;
 
+    /// @brief 禁止复制：控件身份不可复制。
     Widget(const Widget&) = delete;
+    /// @brief 禁止复制赋值：控件身份不可复制。
     Widget& operator=(const Widget&) = delete;
 
-    // Appearance and compositing. These mark the visual channel only: the layout
-    // does not change, so the compositor can animate them without a new layout.
-    /// Invisible widgets are skipped by layout, paint and hit testing.
+    // 外观与合成：这些 setter 只标记视觉通道，布局不变，
+    // 因此合成器可以在不重新布局的情况下为它们做动画。
+    /// @brief 设置是否可见。
+    ///
+    /// 不可见的控件不参与布局、绘制与命中测试。
+    /// @param value `false` 表示隐藏。
+    /// @return 控件自身，便于链式调用。
     Widget& visible(bool value);
-    /// Clamped to 0..1; 0 also skips painting.
+    /// @brief 设置不透明度。
+    /// @param value 不透明度，取值 0 到 1，越界值截断到端点；0 同时跳过绘制。
+    /// @return 控件自身，便于链式调用。
     Widget& opacity(float value);
-    /// Render transform: does not affect the size the parent allocated.
+    /// @brief 设置渲染变换。
+    ///
+    /// 变换只影响绘制，不改变父控件分配的尺寸。
+    /// @param value 二维仿射变换。
+    /// @return 控件自身，便于链式调用。
     Widget& transform(Transform2D value);
-    /// Centre for the render transform, relative to the bounds (default 0.5, 0.5).
+    /// @brief 设置渲染变换的中心点。
+    /// @param value 相对包围盒的变换原点，默认 (0.5, 0.5)。
+    /// @return 控件自身，便于链式调用。
     Widget& transformOrigin(TransformOrigin value);
-    /// Clips the subtree to this widget's bounds in addition to `clip`.
+    /// @brief 设置是否在自身边界处裁剪子树。
+    ///
+    /// 该裁剪与 `clip` 指定的形状共同生效。
+    /// @param value `true` 表示裁剪到本控件边界。
+    /// @return 控件自身，便于链式调用。
     Widget& clipToBounds(bool value);
-    /// Analytic clip shape in local coordinates; an empty shape removes it.
+    /// @brief 设置解析式裁剪形状。
+    /// @param value 局部坐标下的裁剪形状；空形状表示移除裁剪。
+    /// @return 控件自身，便于链式调用。
     Widget& clip(Shape value);
 
-    // Hit testing.
-    /// Custom hit geometry in local coordinates; empty means "the layout bounds".
+    // 命中测试。
+    /// @brief 设置自定义命中几何。
+    /// @param value 局部坐标下的命中形状；空形状表示使用布局包围盒。
+    /// @return 控件自身，便于链式调用。
     Widget& hitTestShape(Shape value);
-    /// False makes this widget and its subtree transparent to the pointer.
+    /// @brief 设置本控件与子树是否参与命中测试。
+    /// @param value `false` 表示对指针完全透明。
+    /// @return 控件自身，便于链式调用。
     Widget& hitTestVisible(bool value);
 
-    // Layout inputs.
-    /// Space reserved around the widget; affects the layout.
+    // 布局输入。
+    /// @brief 设置外边距。
+    /// @param value 控件四周保留的空间，单位 DIP。
+    /// @return 控件自身，便于链式调用。
     Widget& margin(Thickness value);
-    /// Space between the bounds and the content; affects the widget's own size.
+    /// @brief 设置内边距。
+    /// @param value 边界与内容之间的空间，单位 DIP；会影响控件自身尺寸。
+    /// @return 控件自身，便于链式调用。
     Widget& padding(Thickness value);
+    /// @brief 设置水平对齐方式。
+    /// @param value 父控件分配宽度内的对齐方式。
+    /// @return 控件自身，便于链式调用。
     Widget& horizontalAlignment(HorizontalAlignment value);
+    /// @brief 设置垂直对齐方式。
+    /// @param value 父控件分配高度内的对齐方式。
+    /// @return 控件自身，便于链式调用。
     Widget& verticalAlignment(VerticalAlignment value);
+    /// @brief 设置最小宽度。
+    /// @param value 最小宽度，单位 DIP；负值按 0 处理。
+    /// @return 控件自身，便于链式调用。
     Widget& minWidth(float value);
+    /// @brief 设置最大宽度。
+    /// @param value 最大宽度，单位 DIP；0 表示不受限。
+    /// @return 控件自身，便于链式调用。
     Widget& maxWidth(float value);
+    /// @brief 设置最小高度。
+    /// @param value 最小高度，单位 DIP；负值按 0 处理。
+    /// @return 控件自身，便于链式调用。
     Widget& minHeight(float value);
+    /// @brief 设置最大高度。
+    /// @param value 最大高度，单位 DIP；0 表示不受限。
+    /// @return 控件自身，便于链式调用。
     Widget& maxHeight(float value);
 
-    // Declarative children (design 05 §2.2).
-    /// Replaces the declared children. Each entry is a control converted to an
-    /// element, so the list is heterogeneous; only builders use this. A mounted
-    /// widget's children come from the reconciler, not from here.
+    // 声明式子控件（设计 05 §2.2）。
+    /// @brief 替换声明的子控件列表。
+    ///
+    /// 每个条目都是控件转换成的元素，因此列表是异构的；只有构建器使用它。
+    /// 已挂载控件的子控件由协调器填充，不来自这里。
+    /// @param value 声明的子元素列表。
+    /// @return 控件自身，便于链式调用。
     Widget& children(std::initializer_list<Element> value);
-    /// Children declared on this builder; empty for a mounted widget.
+    /// @brief 本构建器声明的子元素。
+    /// @return 子元素视图；已挂载的控件为空。
     std::span<const Element> declaredChildren() const noexcept { return declaredChildren_; }
 
-    // Theme (design 05 §8.2).
-    /// Theme this widget paints with: its own override, the nearest ancestor's, or
-    /// the default snapshot before the tree is mounted. Controls read every colour,
-    /// font and radius from here.
+    // 主题（设计 05 §8.2）。
+    /// @brief 本控件绘制时使用的主题。
+    ///
+    /// 依次取自身覆盖、最近祖先的覆盖，树未挂载时取默认快照；控件从这里读取
+    /// 全部颜色、字体与圆角。
+    /// @return 生效主题的常量引用。
     const Theme& theme() const noexcept;
-    /// Overrides the theme for this widget and its subtree. A new snapshot can change
-    /// fonts and brushes, so measure and paint invalidate downwards.
+    /// @brief 为本控件及其子树设置主题覆盖。
+    ///
+    /// 新快照可能改变字体与画刷，因此测量与绘制会向下失效。
+    /// @param value 主题快照。
+    /// @return 控件自身，便于链式调用。
     Widget& theme(Theme value);
-    /// True when this widget itself carries an override (ancestors may still).
+    /// @brief 本控件自身是否带有主题覆盖。
+    /// @return 带覆盖时为 `true`；祖先仍可能另有覆盖。
     bool hasThemeOverride() const noexcept { return themeOverride_; }
 
-    // Properties (design 05 §3.4). Setters, `Element` values and bindings all write
-    // through a key, which owns the invalidation channel; nothing writes a property
-    // behind the key's back.
-    /// Writes one property through its key and notifies observers when it changed.
+    // 属性（设计 05 §3.4）：setter、`Element` 值与绑定都经过属性键写入，
+    // 失效通道由键负责，任何代码都不绕开键直接写属性。
+    /// @brief 通过属性键写入一个属性，取值变化时通知观察者。
+    /// @tparam T 属性类型。
+    /// @param[in] key 属性键。
+    /// @param value 新取值。
+    /// @return 控件自身，便于链式调用。
     template <class T>
     Widget& setProperty(const PropertyKey<T>& key, T value) {
         if (key.write(*this, value)) {
@@ -174,14 +277,24 @@ public:
         return *this;
     }
 
-    /// Reads one property through its key.
+    /// @brief 通过属性键读取一个属性。
+    /// @tparam T 属性类型。
+    /// @param[in] key 属性键。
+    /// @return 当前取值。
     template <class T>
     T getProperty(const PropertyKey<T>& key) const {
         return key.read(*this);
     }
 
-    /// Observes one property. The handler runs once per actual change, whichever path
-    /// wrote it; TwoWay bindings and `TemplateBinding` are built on this.
+    /// @brief 观察一个属性。
+    ///
+    /// 处理器在每次真实变化时运行一次，无论写入来自哪条路径；`TwoWay` 绑定与
+    /// `TemplateBinding` 都建立在此之上。
+    /// @tparam T 属性类型。
+    /// @tparam Handler 处理器类型，需可转换为 `std::function<void(const T&)>`。
+    /// @param[in] key 属性键。
+    /// @param[in] handler 属性变化时调用的处理器。
+    /// @return 订阅句柄；销毁后停止通知。
     template <class T, class Handler>
     Subscription observeProperty(const PropertyKey<T>& key, Handler&& handler) {
         const PropertyKey<T>* keyPointer = &key;
@@ -192,259 +305,397 @@ public:
             });
     }
 
-    /// Keeps `subscriptions` alive for `key`, replacing every binding that was there.
-    /// The reconciler applies `Element` bindings through this, so a rebuild reuses the
-    /// subscriptions instead of stacking new ones per frame; a writable binding keeps
-    /// two (source → widget and widget → source).
+    /// @brief 把 `subscriptions` 保存到 `key` 的绑定槽位，替换原有绑定。
+    ///
+    /// 协调器通过它应用 `Element` 绑定，重建时复用订阅而不是每帧叠加；可写
+    /// 绑定会保留两条订阅（源到控件与控件到源）。
+    /// @param[in] key 属性键。
+    /// @param[in] subscriptions 需要保活的订阅。
     void trackBinding(const PropertyKeyBase& key, std::vector<Subscription> subscriptions);
 
-    /// Non-owning handle for callbacks that must not keep this widget alive. Only
-    /// meaningful for a widget the tree already owns.
+    /// @brief 不增加引用计数的自身句柄。
+    ///
+    /// 供不得延长控件寿命的回调使用；只对已被树持有的控件有意义。
+    /// @return 指向本控件的弱引用。
     WeakRef<Widget> weakSelf() noexcept;
 
-    /// Runs the observers of one property; called by every write path that went
-    /// through a key. Public because the reconciler applies type-erased values and
-    /// cannot call the typed `setProperty`.
+    /// @brief 运行某个属性的观察者。
+    ///
+    /// 由所有经过属性键的写入路径调用；协调器应用类型擦除的值时无法调用带
+    /// 类型的 `setProperty`，因此该函数是公开的。
+    /// @param[in] key 属性键。
     void notifyPropertyChanged(const PropertyKeyBase& key);
 
-    // Attached layout properties (design 05 §5.2).
-    /// Value of an attached property set by a container, or `fallback` when unset.
-    /// The tag identifies the property; containers expose typed accessors on top.
+    // 附加布局属性（设计 05 §5.2）。
+    /// @brief 读取容器设置的附加属性。
+    /// @tparam T 属性值类型。
+    /// @param[in] property 标识属性的类型标签。
+    /// @param[in] fallback 属性未设置时返回的取值。
+    /// @return 已设置的取值；未设置时返回 `fallback`。
     template <class T>
     T attachedOr(TypeId property, const T& fallback = T{}) const {
         return fromAttached(property, fallback);
     }
 
-    /// Stores an attached property and schedules a layout pass. Invalidation walks
-    /// up the tree, so the container that reads it remeasures. Setting the value a
-    /// second time is a no-op.
+    /// @brief 写入一个附加属性并安排一次布局。
+    ///
+    /// 失效沿树向上传播，读取该属性的容器因此会重新测量；重复写入相同取值
+    /// 不做任何事。
+    /// @tparam T 属性值类型。
+    /// @param[in] property 标识属性的类型标签。
+    /// @param value 新取值。
+    /// @return 控件自身，便于链式调用。
     template <class T>
     Widget& attached(TypeId property, T value) {
         storeAttachedValue(property, toAttached(value));
         return *this;
     }
 
-    // Identity and bookkeeping.
-    /// Stable identity among siblings, used by the reconciler (M3-S3.2).
+    // 标识与登记。
+    /// @brief 设置兄弟之间的稳定标识，供协调器使用（M3-S3.2）。
+    /// @param value 标识；空串表示不参与标识匹配。
+    /// @return 控件自身，便于链式调用。
     Widget& key(std::string_view value);
-    /// Arbitrary user data; not used by the framework.
+    /// @brief 设置任意用户数据。
+    ///
+    /// 框架不使用该数据，只由应用自行读取。
+    /// @param value 任意类型的用户数据。
+    /// @return 控件自身，便于链式调用。
     Widget& tag(std::any value);
-    /// Paint order inside the parent; higher paints later.
+    /// @brief 设置父控件内的绘制顺序。
+    /// @param value 顺序值，数值越大越晚绘制。
+    /// @return 控件自身，便于链式调用。
     Widget& zIndex(int value);
 
-    // Queries.
+    // 查询。
+    /// @brief 是否已挂载到窗口。
+    /// @return 已挂载时为 `true`。
     bool isLoaded() const noexcept { return loaded_; }
 
+    /// @brief 是否可见。
+    /// @return 可见时为 `true`。
     bool isVisible() const noexcept { return visible_; }
 
+    /// @brief 不透明度。
+    /// @return 取值 0 到 1。
     float opacity() const noexcept { return opacity_; }
 
+    /// @brief 渲染变换。
+    /// @return 当前二维仿射变换。
     Transform2D transform() const noexcept { return transform_; }
 
+    /// @brief 渲染变换的中心点。
+    /// @return 相对包围盒的变换原点。
     TransformOrigin transformOrigin() const noexcept { return transformOrigin_; }
 
+    /// @brief 是否在自身边界处裁剪子树。
+    /// @return 启用裁剪时为 `true`。
     bool clipToBounds() const noexcept { return clipToBounds_; }
 
+    /// @brief 解析式裁剪形状。
+    /// @return 局部坐标下的裁剪形状；空形状表示没有裁剪。
     const Shape& clip() const noexcept { return clip_; }
 
+    /// @brief 自定义命中形状。
+    /// @return 局部坐标下的命中形状；空形状表示使用布局包围盒。
     const Shape& hitTestShape() const noexcept { return hitTestShape_; }
 
+    /// @brief 本控件与子树是否参与命中测试。
+    /// @return 参与命中测试时为 `true`。
     bool hitTestVisible() const noexcept { return hitTestVisible_; }
 
+    /// @brief 外边距。
+    /// @return 控件四周保留的空间，单位 DIP。
     Thickness margin() const noexcept { return margin_; }
 
+    /// @brief 内边距。
+    /// @return 边界与内容之间的空间，单位 DIP。
     Thickness padding() const noexcept { return padding_; }
 
+    /// @brief 水平对齐方式。
+    /// @return 父控件分配宽度内的对齐方式。
     HorizontalAlignment horizontalAlignment() const noexcept { return horizontalAlignment_; }
 
+    /// @brief 垂直对齐方式。
+    /// @return 父控件分配高度内的对齐方式。
     VerticalAlignment verticalAlignment() const noexcept { return verticalAlignment_; }
 
+    /// @brief 最小宽度。
+    /// @return 最小宽度，单位 DIP；未设置时为 0。
     float minWidth() const noexcept { return minWidth_; }
 
+    /// @brief 最大宽度。
+    /// @return 最大宽度，单位 DIP；0 表示不受限。
     float maxWidth() const noexcept { return maxWidth_; }
 
+    /// @brief 最小高度。
+    /// @return 最小高度，单位 DIP；未设置时为 0。
     float minHeight() const noexcept { return minHeight_; }
 
+    /// @brief 最大高度。
+    /// @return 最大高度，单位 DIP；0 表示不受限。
     float maxHeight() const noexcept { return maxHeight_; }
 
+    /// @brief 兄弟之间的稳定标识。
+    /// @return 标识；未设置时为空。
     std::string_view key() const noexcept { return key_; }
 
+    /// @brief 用户数据。
+    /// @return 用户数据的常量引用；未设置时为空 `std::any`。
     const std::any& tag() const noexcept { return tag_; }
 
+    /// @brief 父控件内的绘制顺序。
+    /// @return 顺序值，数值越大越晚绘制。
     int zIndex() const noexcept { return zIndex_; }
 
-    /// Size the last measure pass produced, margins excluded.
+    /// @brief 上一次测量得到的内容尺寸，不含外边距。
+    /// @return 期望尺寸，单位 DIP。
     Size desiredSize() const noexcept { return desiredSize_; }
 
-    /// Arranged rectangle in the parent's coordinates.
+    /// @brief 排列得到的矩形，位于父控件坐标中。
+    /// @return 布局矩形，单位 DIP。
     Rect layoutBounds() const noexcept { return layoutBounds_; }
 
-    /// The same rectangle in this widget's own coordinates, i.e. at the origin.
+    /// @brief 与本控件自身坐标对齐的布局矩形。
+    /// @return 原点在 (0, 0)、尺寸与布局矩形相同的矩形。
     Rect localBounds() const noexcept {
         return Rect{0.0f, 0.0f, layoutBounds_.width, layoutBounds_.height};
     }
 
-    /// DPI scale of the window this widget is mounted in; 1.0 before mounting.
+    /// @brief 所在窗口的 DPI 缩放。
+    /// @return 缩放系数；未挂载时为 1.0。
     float dpiScale() const noexcept { return dpiScale_; }
 
-    /// Bumped by the matching invalidation; the layout and paint passes compare
-    /// them against the values they cached.
+    /// @brief 测量通道的版本号，由对应的失效递增。
+    /// @return 版本号，布局过程与缓存值比较以判断是否需要重算。
     std::uint64_t measureVersion() const noexcept { return measureVersion_; }
 
+    /// @brief 排列通道的版本号，由对应的失效递增。
+    /// @return 版本号，布局过程与缓存值比较以判断是否需要重排。
     std::uint64_t arrangeVersion() const noexcept { return arrangeVersion_; }
 
+    /// @brief 绘制通道的版本号，由对应的失效递增。
+    /// @return 版本号，绘制过程与缓存值比较以判断是否需要重绘。
     std::uint64_t paintVersion() const noexcept { return paintVersion_; }
 
-    /// Compositor-only version: bumped by opacity/transform/clip changes.
+    /// @brief 合成通道的版本号。
+    /// @return 由不透明度、变换与裁剪变化递增的版本号。
     std::uint64_t visualVersion() const noexcept { return visualVersion_; }
 
-    /// Bumped by every invalidation, so `Element::version()` can see all of them.
+    /// @brief 属性通道的版本号。
+    /// @return 由每次失效递增的版本号，`Element::version()` 据此观察全部变化。
     std::uint64_t propertyVersion() const noexcept { return propertyVersion_; }
 
+    /// @brief 测量是否待重算。
+    /// @return 待重算时为 `true`。
     bool isMeasureDirty() const noexcept { return measureDirty_; }
 
+    /// @brief 排列是否待重算。
+    /// @return 待重算时为 `true`。
     bool isArrangeDirty() const noexcept { return arrangeDirty_; }
 
+    /// @brief 绘制是否待重算。
+    /// @return 待重算时为 `true`。
     bool isPaintDirty() const noexcept { return paintDirty_; }
 
-    /// How many times this widget's own `measure()` ran. The layout cache keeps
-    /// this flat across passes when the inputs do not change.
+    /// @brief 本控件自身的 `measure()` 已运行次数。
+    /// @return 次数；输入不变时布局缓存使其保持不变。
     std::uint64_t measureCount() const noexcept { return measureCount_; }
 
-    /// Constraint the cached `desiredSize()` was computed with.
+    /// @brief 缓存 `desiredSize()` 时使用的约束。
+    /// @return 当时提供的可用尺寸，单位 DIP。
     Size measuredAvailableSize() const noexcept { return measuredAvailableSize_; }
 
-    /// Drawing this widget recorded for itself, children excluded (design 05 §6.2).
-    /// Empty until the first paint pass; re-recorded only when the display list key
-    /// changes, so opacity/transform/clip edits reuse the recording.
+    /// @brief 本控件为自身录制的绘制内容，不含子控件（设计 05 §6.2）。
+    ///
+    /// 首次绘制之前为空；只有显示列表键变化时才重新录制，因此不透明度、
+    /// 变换与裁剪的修改会复用已有录制。
+    /// @return 自身显示列表的常量引用。
     const DisplayList& ownDisplayList() const noexcept { return ownDisplayList_; }
 
-    /// Parent in the tree, or null for a root. Not owning.
+    /// @brief 树中的父控件。
+    /// @return 父控件指针；根控件为空，不持有所有权。
     Widget* parent() const noexcept;
 
+    /// @brief 子控件列表。
+    /// @return 子控件引用的视图，按声明顺序排列。
     std::span<const Ref<Widget>> children() const noexcept { return children_; }
 
-    /// Hits this widget's subtree. `localPoint` is in this widget's coordinates;
-    /// children are tested back to front, then the widget itself.
+    /// @brief 对本控件的子树做命中测试。
+    ///
+    /// 子控件按从后到前的顺序测试，最后测试本控件自身。
+    /// @param localPoint 查询点，位于本控件坐标中。
+    /// @param[in] options 命中测试开关，默认对应普通指针查询。
+    /// @return 命中的控件与局部坐标；未命中时 `target` 为空。
     HitTestResult hitTest(Point localPoint, const HitTestOptions& options = {}) const;
 
-    // Input. Widgets opt in by overriding the matching handler; the router
-    // (M3-S3.5) walks the tree and converts coordinates before calling them.
-    /// Pointer capture: while captured, moves and releases go to this widget even
-    /// when the pointer leaves it. `capturePointer` is a no-op outside a shown
-    /// window.
+    // 输入：控件通过重写对应处理器来选择是否接收事件；路由器（M3-S3.5）
+    // 遍历树并在调用处理器前完成坐标转换。
+    /// @brief 捕获指针。
+    ///
+    /// 捕获期间，指针移动与释放都会送到本控件，即使指针已离开；在未显示的
+    /// 窗口中调用不做任何事。
     void capturePointer();
+    /// @brief 释放本控件持有的指针捕获。
     void releasePointer();
-    /// True while this widget holds the pointer capture of its window.
+    /// @brief 本控件是否持有所在窗口的指针捕获。
+    /// @return 持有捕获时为 `true`。
     bool hasPointerCapture() const;
 
-    // Invalidation. Each channel has its own version, so a property change only
-    // schedules the work it actually needs.
+    // 失效：每个通道各有版本号，属性变化只安排真正需要的工作。
+    /// @brief 使测量失效，并使祖先重新测量。
     void invalidateMeasure();
+    /// @brief 使排列失效。
     void invalidateArrange();
+    /// @brief 使绘制失效。
     void invalidatePaint();
+    /// @brief 使合成属性失效。
     void invalidateVisual();
 
-    /// Snapshots this widget as a declarative element (design 05 §2.2).
+    /// @brief 把本控件快照为声明式元素（设计 05 §2.2）。
+    /// @return 描述当前控件状态的元素。
     operator Element() const;
 
-    /// Type tag used by `Element` and the reconciler.
+    /// @brief 供 `Element` 与协调器使用的类型标签。
+    /// @return 本控件类型独有的标签。
     virtual TypeId typeId() const noexcept;
 
 protected:
-    /// Detached construction for declarative builders: there is no dispatcher, so
-    /// setters only record values and the element snapshot reports version 0 (the
-    /// reconciler then always applies the payload). A reconciled widget is created
-    /// attached through the factory instead.
+    /// @brief 为声明式构建提供的分离构造。
+    ///
+    /// 没有调度器，setter 只记录取值，元素快照报告版本 0，协调器因此总会应用
+    /// 载荷；由协调器创建的控件改走工厂的附加构造。
     Widget() noexcept = default;
 
-    /// Computes the content size for `availableSize`. `measureWidget` has already
-    /// removed this widget's margin; padding is still included, so a container
-    /// subtracts it with `contentConstraint()` and the framework adds it back to
-    /// the returned size. The default asks the children nothing and returns an
-    /// empty size.
+    /// @brief 计算 `availableSize` 下的内容尺寸。
+    ///
+    /// `measureWidget` 已去掉本控件的外边距，但内边距仍在约束内，因此容器用
+    /// `contentConstraint()` 扣除内边距，框架再把内边距加回返回值。默认实现
+    /// 不询问子控件，返回空尺寸。
+    /// @param availableSize 可用尺寸，单位 DIP。
+    /// @return 内容尺寸，单位 DIP。
     virtual Size measure(Size availableSize);
-    /// Places the children inside `finalRect`, which is this widget's bounds in the
-    /// parent's coordinates. Children are arranged in this widget's own coordinates,
-    /// i.e. `contentSlot()`. The default does nothing; containers override it and
-    /// call `detail::arrangeWidget` for each child.
+    /// @brief 在 `finalRect` 内摆放子控件。
+    ///
+    /// `finalRect` 是本控件在父控件坐标中的边界，子控件则摆放在本控件坐标中，
+    /// 即 `contentSlot()` 内。默认实现不做任何事；容器重写它并对每个子控件
+    /// 调用 `detail::arrangeWidget`。
+    /// @param finalRect 本控件在父控件坐标中的边界，单位 DIP。
     virtual void arrange(Rect finalRect);
-    /// Emits this widget's own drawing. Children are painted afterwards by the
-    /// traversal, so they cover the parent.
+    /// @brief 输出本控件自身的绘制内容。
+    ///
+    /// 子控件由遍历随后绘制，因此会覆盖父控件。
+    /// @param[in,out] context 接收绘制指令的上下文。
     virtual void paint(PaintContext& context);
 
-    /// Installs the command the element carried (design 05 §7.5). Controls that can
-    /// act on one override it; the default ignores it.
+    /// @brief 安装元素携带的命令（设计 05 §7.5）。
+    ///
+    /// 能对命令作出反应的控件重写它；默认实现忽略命令。
+    /// @param[in] command 元素携带的命令。
     virtual void applyCommand(const Command& command) { (void)command; }
 
-    /// False when the widget's own `paint()` must not run because something else
-    /// draws it: a control with a template instance paints through that tree.
+    /// @brief 是否由自身绘制外观。
+    ///
+    /// 返回 `false` 表示其他对象负责绘制，本控件的 `paint()` 不得运行；带模板
+    /// 实例的控件通过模板树绘制。
+    /// @return 由自身绘制时为 `true`。
     virtual bool paintsOwnVisual() const { return true; }
 
-    /// Extra hit geometry on top of the bounds and clip. The default accepts any
-    /// point inside `hitTestShape()` (or the local bounds when it is empty).
+    /// @brief 在边界与裁剪之外追加的命中几何。
+    ///
+    /// 默认接受 `hitTestShape()` 内的任意点；形状为空时接受局部边界内的点。
+    /// @param localPoint 查询点，位于本控件坐标中。
+    /// @param[in] options 命中测试开关。
+    /// @param[in,out] result 命中时写入目标与局部坐标。
+    /// @return 命中时为 `true`。
     virtual bool
     hitTestCore(Point localPoint, const HitTestOptions& options, HitTestResult& result) const;
 
-    /// Routed input handlers. The default does nothing; `args.target` is this
-    /// widget, `args.phase` says which leg of the route is running. Set
-    /// `args.handled` to stop the route.
+    // 路由输入处理器：默认实现不做任何事；`args.target` 是本控件，
+    // `args.phase` 表示路由所处的阶段。置位 `args.handled` 可终止路由。
+    /// @brief 处理指针事件。
+    /// @param[in,out] args 指针事件参数。
     virtual void onPointerEvent(PointerEventArgs& args);
+    /// @brief 处理键盘事件。
+    /// @param[in,out] args 键盘事件参数。
     virtual void onKeyEvent(KeyEventArgs& args);
-    /// Text produced by the keyboard/IME, delivered to the focused widget only.
+    /// @brief 处理键盘或输入法产生的文本，只投递给持有焦点的控件。
+    /// @param[in,out] args 文本输入事件参数。
     virtual void onTextInput(TextInputEventArgs& args);
-    /// Focus entering (`args.focused`) or leaving this widget.
+    /// @brief 处理焦点进入或离开本控件。
+    /// @param[in,out] args 焦点事件参数；`args.focused` 表示进入还是离开。
     virtual void onFocusChanged(FocusEventArgs& args);
 
-    /// Replaces the child list. The parent owns its children; the previous ones
-    /// lose their parent link.
+    /// @brief 替换子控件列表。
+    ///
+    /// 父控件持有自己的子控件；被替换的子控件失去父链接。
+    /// @param children 新的子控件列表。
     void setChildren(std::vector<Ref<Widget>> children);
 
-    /// `availableSize` minus this widget's padding: the box `measure()` sizes its
-    /// content in. Every container uses this instead of subtracting padding by hand.
+    /// @brief 可用尺寸扣除内边距后的内容约束。
+    ///
+    /// 容器统一用它代替手工扣减内边距。
+    /// @param availableSize 可用尺寸，单位 DIP。
+    /// @return `measure()` 用来计算内容尺寸的约束，单位 DIP。
     Size contentConstraint(Size availableSize) const noexcept {
         return padding_.shrink(availableSize);
     }
 
-    /// This widget's own box minus padding, in local coordinates: where `arrange()`
-    /// places its children.
+    /// @brief 本控件坐标中扣除内边距后的内容区域。
+    /// @return `arrange()` 摆放子控件的矩形，单位 DIP。
     Rect contentSlot() const noexcept { return padding_.deflate(localBounds()); }
 
-    /// Called by the framework when the widget joins or leaves a mounted tree.
+    /// @brief 标记控件加入或离开已挂载的树。
+    ///
+    /// 由框架调用，控件自身不应调用它。
+    /// @param value `true` 表示已挂载。
     void setLoaded(bool value);
-    /// DPI of the hosting window; the framework sets it before layout.
+    /// @brief 记录宿主窗口的 DPI 缩放。
+    ///
+    /// 由框架在布局之前设置。
+    /// @param value 缩放系数。
     void setDpiScale(float value);
-    /// Clears the dirty flags after a successful pass.
+    /// @brief 在一次成功的过程后清除测量脏标记。
     void clearMeasureDirty();
+    /// @brief 在一次成功的过程后清除排列脏标记。
     void clearArrangeDirty();
+    /// @brief 在一次成功的过程后清除绘制脏标记。
     void clearPaintDirty();
 
-    /// Declares the type tag of a widget class: `typeIdOf<MyControl>()` yields a
-    /// tag unique to `MyControl`.
+    /// @brief 声明控件类的类型标签。
     ///
-    /// Uniqueness comes from the *address* of the static, never from its value: a
-    /// function local static in a function template is one object per instantiation,
-    /// so `typeIdOf<A>()` and `typeIdOf<B>()` point at different objects. `Self` is
-    /// deliberately unused in the body — it exists only to force a distinct
-    /// instantiation, so dropping the template parameter (or passing the same type
-    /// from two classes, e.g. a shared base) makes every tag compare equal.
-    /// Instantiations have vague linkage, so all translation units of one binary see
-    /// the same address; across a DLL boundary they would not.
+    /// `typeIdOf<MyControl>()` 返回 `MyControl` 独有的标签。
+    ///
+    /// 唯一性来自静态变量的地址，与取值无关：函数模板中的函数局部静态在每个
+    /// 实例化中各有一个对象，因此 `typeIdOf<A>()` 与 `typeIdOf<B>()` 指向
+    /// 不同对象。`Self` 在函数体中刻意未使用，它只用于强制产生不同的实例化；
+    /// 去掉模板参数，或让两个类传入同一类型（例如共享基类），会让所有标签
+    /// 相等。实例化具有模糊链接，因此同一二进制内的所有翻译单元看到同一
+    /// 地址；跨 DLL 边界则不成立。
+    /// @tparam Self 声明标签的控件类。
+    /// @return 该控件类独有的类型标签。
     template <class Self>
     static TypeId typeIdOf() noexcept {
         static const char tag = 0;
         return TypeId(&tag);
     }
 
-    /// Property snapshot for the reconciler. Only behaviour travels here now: data
-    /// properties are keys (design 05 §3.4) and a callback has no equality to compare.
+    /// @brief 供协调器使用的属性快照。
+    ///
+    /// 如今只有行为经由此处传递：数据属性是属性键（设计 05 §3.4），而回调没有
+    /// 可比较的相等性。
+    /// @return 类型擦除的载荷；没有需要传递的内容时为空。
     virtual std::shared_ptr<const detail::ElementPayload> snapshotPayload() const;
-    /// Appends this widget's property table to the element the builder produces
-    /// (design 05 §3.4). Called once per build with one vector, so a widget with many
-    /// properties does not copy the element once per property.
+    /// @brief 把本控件的属性表追加到构建器产生的元素上（设计 05 §3.4）。
+    ///
+    /// 每次构建只用一个向量调用一次，因此属性很多的控件不必为每个属性复制
+    /// 一次元素。
+    /// @param[in,out] properties 待追加的属性表。
     virtual void collectProperties(std::vector<PropertyEntry>& properties) const;
-    /// Applies a declarative snapshot to this widget; the reconciler calls it when
-    /// the element version changed since the last apply.
+    /// @brief 把声明式快照应用到本控件。
+    ///
+    /// 元素版本自上次应用后发生变化时，协调器调用它。
+    /// @param[in] payload 待应用的载荷。
     virtual void applyElement(const detail::ElementPayload& payload);
 
 private:
@@ -455,14 +706,14 @@ private:
     friend class detail::InputAccess;
     friend class detail::HitTestAccess;
 
-    /// Bumps every version and flag; the reconciler's element identity.
+    // 递增全部版本号与标志位；这是协调器判定元素身份的依据。
     void bumpPropertyVersion();
-    /// Writes an attached property; invalidates only when the value changed.
+    // 写入一个附加属性；只有取值变化时才失效。
     void storeAttachedValue(TypeId property, AttachedValue value);
-    /// Stored value of `property`, empty when unset.
+    // `property` 的存储值；未设置时为空。
     AttachedValue storedAttached(TypeId property) const noexcept;
 
-    /// Maps a typed attached value onto the comparable storage form.
+    // 把带类型的附加属性值映射为可比较的存储形式。
     template <class T>
     static AttachedValue toAttached(T value) noexcept {
         if constexpr (std::is_enum_v<T>) {
@@ -475,7 +726,7 @@ private:
         }
     }
 
-    /// Reads an attached value back as `T`, `fallback` when unset or of another kind.
+    // 把附加属性值读回为 `T`；未设置或种类不符时返回 `fallback`。
     template <class T>
     T fromAttached(TypeId property, const T& fallback) const noexcept {
         const AttachedValue stored = storedAttached(property);
@@ -492,41 +743,41 @@ private:
             return static_cast<T>(stored.asInteger(static_cast<std::int64_t>(fallback)));
         }
     }
-    /// Records `paint()` into `ownDisplayList_` and stamps the cache key.
+    // 把 `paint()` 录制到 `ownDisplayList_`，并写入缓存键。
     void recordOwnDisplayList();
-    /// Re-records only when the list's inputs moved.
+    // 仅在显示列表的输入变化时重新录制。
     void ensureOwnDisplayList();
-    /// Invalidates measure and paint for this widget and every descendant.
+    // 使本控件及全部后代的测量与绘制失效。
     void invalidateThemeTree();
 
-    /// Registers one type-erased observer; the subscription removes it again.
+    // 注册一个类型擦除的观察者；订阅销毁时随之移除。
     Subscription addPropertyObserver(const PropertyKeyBase& key,
                                      std::function<void(const Widget&)> observer);
 
     std::vector<Ref<Widget>> children_;
-    /// Non-owning back pointer; cleared when the widget is detached or its parent
-    /// is destroyed, so a widget that outlives the tree sees null.
+    // 非拥有回指针；控件被移除或父控件销毁时清空，
+    // 因此寿命长于树的控件会看到空指针。
     Widget* parent_ = nullptr;
 
     std::string key_;
     std::any tag_;
-    /// Attached layout properties set by containers (grid cell, dock side, ...).
+    // 容器设置的附加布局属性（网格单元、停靠边等）。
     std::vector<std::pair<TypeId, AttachedValue>> attached_;
-    /// Children declared on a builder; a mounted widget fills `children_` instead.
+    // 构建器上声明的子元素；已挂载的控件改用 `children_`。
     std::vector<Element> declaredChildren_;
 
-    /// Theme of this subtree when `themeOverride_` is set.
+    // `themeOverride_` 为真时本子树使用的主题。
     Theme theme_;
     bool themeOverride_ = false;
 
-    /// Bindings the reconciler applied, one slot per property key.
+    // 协调器应用过的绑定，每个属性键一个槽位。
     struct BindingSlot {
         const PropertyKeyBase* key = nullptr;
         std::vector<Subscription> subscriptions;
     };
     std::vector<BindingSlot> bindings_;
 
-    /// Observers per property key; created only when something actually observes.
+    // 每个属性键的观察者；只在确有观察者时创建。
     std::shared_ptr<detail::PropertyObserverList> observers_;
 
     Thickness margin_;
@@ -534,7 +785,7 @@ private:
     HorizontalAlignment horizontalAlignment_ = HorizontalAlignment::Stretch;
     VerticalAlignment verticalAlignment_ = VerticalAlignment::Stretch;
     float minWidth_ = 0.0f;
-    float maxWidth_ = 0.0f; // 0 = unconstrained
+    float maxWidth_ = 0.0f; // 0 表示不受限
     float minHeight_ = 0.0f;
     float maxHeight_ = 0.0f;
 
@@ -552,19 +803,19 @@ private:
     Rect layoutBounds_;
     float dpiScale_ = 1.0f;
     bool loaded_ = false;
-    /// Element version the reconciler last applied; 0 means "never applied".
+    // 协调器最后应用的元素版本；0 表示从未应用。
     std::uint64_t appliedVersion_ = 0;
 
-    /// Router of the window this widget is mounted in; only the root carries one
-    /// and children reach it through `parent()`.
+    // 本控件所在窗口的路由器；只有根控件持有，
+    // 子控件通过 `parent()` 取得。
     InputRouter* inputRouter_ = nullptr;
 
-    /// Cached drawing of this widget alone.
+    // 本控件自身的绘制缓存。
     DisplayList ownDisplayList_;
     DisplayListKey ownDisplayListKey_;
     bool hasOwnDisplayList_ = false;
 
-    /// Measurement cache: the inputs the cached desiredSize_ was produced from.
+    // 测量缓存：缓存 desiredSize_ 时使用的输入。
     Size measuredAvailableSize_;
     std::uint64_t measuredVersion_ = 0;
     float measuredDpiScale_ = 0.0f;
@@ -579,8 +830,8 @@ private:
     bool arrangeDirty_ = true;
     bool paintDirty_ = true;
 
-    // Raw writers behind the property keys below: the old setter bodies. Declared here
-    // because a static member initializer may only name members already declared.
+    // 属性键背后的原始写入函数，即旧的 setter 函数体。声明在此处是因为静态
+    // 成员初始化器只能引用已经声明过的成员。
     void writeVisible(bool value);
     void writeOpacity(float value);
     void writeTransform(Transform2D value);
@@ -600,66 +851,160 @@ private:
     void writeZIndex(int value);
 
 public:
-    // Property identities (design 05 §3.4). Every visual property of a widget is here:
-    // a chained setter, an Element value and a binding all write the same slot.
+    // 属性标识（设计 05 §3.4）：控件的每个视觉属性都在这里，链式 setter、
+    // `Element` 值与绑定写入同一个槽位。
+    /// @brief `Widget.Visible` 属性键。
+    ///
+    /// 可见性影响布局，因此写入后使测量失效。
+    /// @param Visible 键名中的属性名，用于属性表与绑定查找。
+    /// @param Measure 写入后触发的失效通道。
+    /// @return 属性键对象本身。
     static inline const PropertyKey<bool> VisibleKey =
         detail::makeProperty<bool, Widget, &Widget::writeVisible, &Widget::isVisible>(
             "Widget.Visible", Invalidation::Measure);
+    /// @brief `Widget.Opacity` 属性键。
+    ///
+    /// 不透明度只影响合成，因此写入后只使视觉失效。
+    /// @param Opacity 键名中的属性名，用于属性表与绑定查找。
+    /// @param Visual 写入后触发的失效通道。
+    /// @return 属性键对象本身。
     static inline const PropertyKey<float> OpacityKey =
         detail::makeProperty<float, Widget, &Widget::writeOpacity, &Widget::opacity>(
             "Widget.Opacity", Invalidation::Visual);
+    /// @brief `Widget.Transform` 属性键。
+    ///
+    /// 渲染变换不改变布局，因此写入后只使视觉失效。
+    /// @param Transform 键名中的属性名，用于属性表与绑定查找。
+    /// @param Visual 写入后触发的失效通道。
+    /// @return 属性键对象本身。
     static inline const PropertyKey<Transform2D> TransformKey =
         detail::makeProperty<Transform2D, Widget, &Widget::writeTransform, &Widget::transform>(
             "Widget.Transform", Invalidation::Visual);
+    /// @brief `Widget.TransformOrigin` 属性键。
+    ///
+    /// 变换原点只影响合成，因此写入后只使视觉失效。
+    /// @param TransformOrigin 键名中的属性名，用于属性表与绑定查找。
+    /// @param Visual 写入后触发的失效通道。
+    /// @return 属性键对象本身。
     static inline const PropertyKey<TransformOrigin> TransformOriginKey =
         detail::makeProperty<TransformOrigin,
                              Widget,
                              &Widget::writeTransformOrigin,
                              &Widget::transformOrigin>("Widget.TransformOrigin",
                                                        Invalidation::Visual);
+    /// @brief `Widget.ClipToBounds` 属性键。
+    ///
+    /// 边界裁剪只影响合成，因此写入后只使视觉失效。
+    /// @param ClipToBounds 键名中的属性名，用于属性表与绑定查找。
+    /// @param Visual 写入后触发的失效通道。
+    /// @return 属性键对象本身。
     static inline const PropertyKey<bool> ClipToBoundsKey =
         detail::makeProperty<bool, Widget, &Widget::writeClipToBounds, &Widget::clipToBounds>(
             "Widget.ClipToBounds", Invalidation::Visual);
+    /// @brief `Widget.HitTestVisible` 属性键。
+    ///
+    /// 命中可见性不影响布局与绘制，因此该键不标记失效通道。
+    /// @param HitTestVisible 键名中的属性名，用于属性表与绑定查找。
+    /// @param None 不标记任何失效通道。
+    /// @return 属性键对象本身。
     static inline const PropertyKey<bool> HitTestVisibleKey =
         detail::makeProperty<bool, Widget, &Widget::writeHitTestVisible, &Widget::hitTestVisible>(
             "Widget.HitTestVisible", Invalidation::None);
+    /// @brief `Widget.Margin` 属性键。
+    ///
+    /// 外边距参与布局，因此写入后使测量失效。
+    /// @param Margin 键名中的属性名，用于属性表与绑定查找。
+    /// @param Measure 写入后触发的失效通道。
+    /// @return 属性键对象本身。
     static inline const PropertyKey<Thickness> MarginKey =
         detail::makeProperty<Thickness, Widget, &Widget::writeMargin, &Widget::margin>(
             "Widget.Margin", Invalidation::Measure);
+    /// @brief `Widget.Padding` 属性键。
+    ///
+    /// 内边距参与布局，因此写入后使测量失效。
+    /// @param Padding 键名中的属性名，用于属性表与绑定查找。
+    /// @param Measure 写入后触发的失效通道。
+    /// @return 属性键对象本身。
     static inline const PropertyKey<Thickness> PaddingKey =
         detail::makeProperty<Thickness, Widget, &Widget::writePadding, &Widget::padding>(
             "Widget.Padding", Invalidation::Measure);
+    /// @brief `Widget.HorizontalAlignment` 属性键。
+    ///
+    /// 对齐方式参与布局，因此写入后使测量失效。
+    /// @param HorizontalAlignment 键名中的属性名，用于属性表与绑定查找。
+    /// @param Measure 写入后触发的失效通道。
+    /// @return 属性键对象本身。
     static inline const PropertyKey<HorizontalAlignment> HorizontalAlignmentKey =
         detail::makeProperty<HorizontalAlignment,
                              Widget,
                              &Widget::writeHorizontalAlignment,
                              &Widget::horizontalAlignment>("Widget.HorizontalAlignment",
                                                            Invalidation::Measure);
+    /// @brief `Widget.VerticalAlignment` 属性键。
+    ///
+    /// 对齐方式参与布局，因此写入后使测量失效。
+    /// @param VerticalAlignment 键名中的属性名，用于属性表与绑定查找。
+    /// @param Measure 写入后触发的失效通道。
+    /// @return 属性键对象本身。
     static inline const PropertyKey<VerticalAlignment> VerticalAlignmentKey =
         detail::makeProperty<VerticalAlignment,
                              Widget,
                              &Widget::writeVerticalAlignment,
                              &Widget::verticalAlignment>("Widget.VerticalAlignment",
                                                          Invalidation::Measure);
+    /// @brief `Widget.MinWidth` 属性键。
+    ///
+    /// 尺寸约束参与布局，因此写入后使测量失效。
+    /// @param MinWidth 键名中的属性名，用于属性表与绑定查找。
+    /// @param Measure 写入后触发的失效通道。
+    /// @return 属性键对象本身。
     static inline const PropertyKey<float> MinWidthKey =
         detail::makeProperty<float, Widget, &Widget::writeMinWidth, &Widget::minWidth>(
             "Widget.MinWidth", Invalidation::Measure);
+    /// @brief `Widget.MaxWidth` 属性键。
+    ///
+    /// 尺寸约束参与布局，因此写入后使测量失效。
+    /// @param MaxWidth 键名中的属性名，用于属性表与绑定查找。
+    /// @param Measure 写入后触发的失效通道。
+    /// @return 属性键对象本身。
     static inline const PropertyKey<float> MaxWidthKey =
         detail::makeProperty<float, Widget, &Widget::writeMaxWidth, &Widget::maxWidth>(
             "Widget.MaxWidth", Invalidation::Measure);
+    /// @brief `Widget.MinHeight` 属性键。
+    ///
+    /// 尺寸约束参与布局，因此写入后使测量失效。
+    /// @param MinHeight 键名中的属性名，用于属性表与绑定查找。
+    /// @param Measure 写入后触发的失效通道。
+    /// @return 属性键对象本身。
     static inline const PropertyKey<float> MinHeightKey =
         detail::makeProperty<float, Widget, &Widget::writeMinHeight, &Widget::minHeight>(
             "Widget.MinHeight", Invalidation::Measure);
+    /// @brief `Widget.MaxHeight` 属性键。
+    ///
+    /// 尺寸约束参与布局，因此写入后使测量失效。
+    /// @param MaxHeight 键名中的属性名，用于属性表与绑定查找。
+    /// @param Measure 写入后触发的失效通道。
+    /// @return 属性键对象本身。
     static inline const PropertyKey<float> MaxHeightKey =
         detail::makeProperty<float, Widget, &Widget::writeMaxHeight, &Widget::maxHeight>(
             "Widget.MaxHeight", Invalidation::Measure);
+    /// @brief `Widget.ZIndex` 属性键。
+    ///
+    /// 绘制顺序只影响合成，因此写入后只使视觉失效。
+    /// @param ZIndex 键名中的属性名，用于属性表与绑定查找。
+    /// @param Visual 写入后触发的失效通道。
+    /// @return 属性键对象本身。
     static inline const PropertyKey<int> ZIndexKey =
         detail::makeProperty<int, Widget, &Widget::writeZIndex, &Widget::zIndex>(
             "Widget.ZIndex", Invalidation::Visual);
 
-    /// Shapes have no equality, so their keys report a change when geometry is cleared
-    /// or set; a different non-empty shape still repaints without notifying.
+    /// @brief `Widget.Clip` 属性键。
+    ///
+    /// 形状没有相等比较，因此该键只在几何被清空或设置时报告变化。
     static const PropertyKey<Shape> ClipKey;
+    /// @brief `Widget.HitTestShape` 属性键。
+    ///
+    /// 与 `ClipKey` 相同，形状没有相等比较，只在几何被清空或设置时报告变化。
     static const PropertyKey<Shape> HitTestShapeKey;
 
 private:
@@ -669,31 +1014,34 @@ private:
     static Shape readHitTestShape(const Widget& widget);
 };
 
-/// Result of a hit test. `target` is empty when nothing was hit.
+/// @brief 命中测试的结果，未命中任何控件时 `target` 为空。
 struct HitTestResult {
-    Ref<Widget> target;
-    /// Point in the target's local coordinates.
-    Point localPoint;
-    /// False when the point was outside the target's shape but still inside its
-    /// subtree bounds, e.g. a clipped corner region.
-    bool inside = false;
+    Ref<Widget> target;  ///< 命中的控件；未命中时为空。
+    Point localPoint;    ///< 命中点在目标控件局部坐标中的位置。
+    bool inside = false; ///< 点落在目标形状之外、但仍在子树范围内时为 `false`。
 
+    /// @brief 是否命中了控件。
+    /// @return 命中时 `target` 非空并返回 `true`。
     explicit operator bool() const noexcept { return target != nullptr; }
 };
 
+/// @brief 元素绑定与属性键之间的内部装配入口。
 namespace detail {
 
-/// Applies `binding` to `key` on `widget` (design 05 §3.4).
+/// @brief 把 `binding` 应用到 `widget` 上的 `key`（设计 05 §3.4）。
 ///
-/// Pushes the current value through the key's write path first, so the very first
-/// frame is already bound, then subscribes for updates. Notifications may arrive on
-/// any thread while control properties are UI-thread state, so a foreign thread is
-/// marshalled through the widget's dispatcher. The handler holds a weak reference:
-/// the widget owns the subscription, so a strong one here would be a cycle.
+/// 先通过键的写入路径推送当前值，使第一帧就处于已绑定状态，然后订阅后续
+/// 更新。通知可能来自任意线程，而控件属性是 UI 线程状态，因此其他线程会经
+/// 控件的调度器转发。处理器持有弱引用：订阅由控件持有，强引用会形成环。
 ///
-/// A writable binding (`TwoWay`/`OneWayToSource`) also listens to the widget: a value
-/// the control fills in travels back to the source. `Property<T>` only notifies on a
-/// real change, so the loop source → widget → source settles after one round.
+/// 可写绑定（`TwoWay` 与 `OneWayToSource`）同时监听控件：控件填写的值会回传
+/// 到源。`Property<T>` 只在真实变化时通知，因此源到控件再到源的循环一轮即
+/// 收敛。
+/// @tparam T 属性类型。
+/// @param[in,out] widget 接收绑定的控件。
+/// @param[in] key 绑定的目标属性键。
+/// @param[in] binding 值来源。
+/// @return 无返回值；订阅保存在控件上。
 template <class T>
 void bindPropertyThrough(Widget& widget, const PropertyKey<T>& key, const Binding<T>& binding) {
     widget.setProperty(key, binding.value());

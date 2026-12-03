@@ -1,6 +1,9 @@
 #pragma once
 
-// MSVC reports 199711L for __cplusplus unless /Zc:__cplusplus is passed.
+/// @file
+/// @brief 控件属性的类型化键 `PropertyKey`、类型擦除基类与属性表条目。
+
+// MSVC 未启用 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
 static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 #else
@@ -18,63 +21,87 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 namespace jewel {
 
+/// @brief 前向声明控件类型。
 class Widget;
+
+/// @brief 属性绑定句柄。
+/// @tparam T 绑定值的类型。
 template <class T>
 class Binding;
 
-/// How a property change invalidates the UI pipeline (design 05 §3.4).
+/// @brief 属性变化如何使 UI 流水线失效（设计 05 §3.4）。
 ///
-/// The key declares it once; every write path — a hand written setter, an `Element`
-/// value, a `Binding<T>` push — invalidates exactly this channel and nothing else.
+/// 键只声明一次；每条写入路径（手写 setter、`Element` 取值、`Binding<T>` 推送）
+/// 都只让这条通道失效，不影响其他通道。
 enum class Invalidation : std::uint8_t {
-    /// The value is not visible (cached geometry inputs, diagnostics).
-    None,
-    /// Compositor only: opacity, transform, clip.
-    Visual,
-    /// The widget has to record a new display list.
-    Paint,
-    /// The value can change the measured size, so paint follows.
-    Measure
+    None,    ///< 取值不可见（缓存的几何输入、诊断信息）。
+    Visual,  ///< 只影响合成：不透明度、变换、裁剪。
+    Paint,   ///< 控件需要重新记录显示列表。
+    Measure  ///< 取值可能改变测量尺寸，绘制随之失效。
 };
 
 namespace detail {
 
-/// One tag object per value type, addressed for identity (the same trick `TypeId`
-/// uses). `PropertyKey<T>` exposes it, so a key never decodes another type's value.
+/// @brief 每个值类型一个标签对象，按地址区分身份。
+///
+/// 这与 `TypeId` 使用同一技巧；`PropertyKey<T>` 会暴露它，
+/// 使键永远不会把另一个类型的取值解码错。
+/// @tparam T 值类型。
 template <class T>
 inline const char kPropertyValueTag = 0;
 
 } // namespace detail
 
-/// Type-erased identity and write path of one widget property.
+/// @brief 控件属性的类型擦除身份与写入路径。
 ///
-/// The base is what `Element` stores and the reconciler applies; controls declare the
-/// typed `PropertyKey<T>` form. A property has exactly one key: two keys with the same
-/// name are two properties, and the value type is part of the identity.
+/// 基类形态由 `Element` 保存、由协调器施加；控件声明类型化的 `PropertyKey<T>` 形态。
+/// 一个属性恰好对应一个键：同名两个键就是两个属性，值类型也是身份的一部分。
+///
+/// @par 生命周期
+/// 键具有静态存储期，由控件以 `static inline` 成员声明，进程内始终有效。
+/// @par 线程安全
+/// 调用方负责同步；内部不加锁。
 class JEWEL_API PropertyKeyBase {
 public:
+    /// @brief 禁止复制：键的身份必须唯一。
     PropertyKeyBase(const PropertyKeyBase&) = delete;
+
+    /// @brief 禁止复制赋值：键的身份必须唯一。
     PropertyKeyBase& operator=(const PropertyKeyBase&) = delete;
 
+    /// @brief 销毁键。
     virtual ~PropertyKeyBase();
 
+    /// @brief 属性名，含所属类型前缀。
+    /// @return 名字视图，例如 `"Control.Enabled"`。
     std::string_view name() const noexcept { return name_; }
 
+    /// @brief 写入该属性时触发的失效通道。
+    /// @return 失效通道。
     Invalidation invalidation() const noexcept { return invalidation_; }
 
-    /// Type of the value this key carries.
+    /// @brief 该键承载的值类型。
+    /// @return 值类型标识。
     TypeId valueType() const noexcept { return valueType_; }
 
-    /// Writes `value`, which has to point at an object of `valueType()`. Returns
-    /// true when the value changed.
+    /// @brief 写入 `value`，它必须指向 `valueType()` 类型的对象。
+    /// @param[in,out] widget 接收取值的控件。
+    /// @param[in] value 指向新取值的指针，类型由 `valueType()` 规定。
+    /// @return 取值实际发生变化时为 `true`。
     virtual bool apply(Widget& widget, const void* value) const = 0;
 
-    /// Applies a `Binding<T>`: pushes its current value and subscribes for updates
-    /// (design 05 §3.4). The widget owns the subscription and drops it when the
-    /// binding is replaced or the widget is unmounted.
+    /// @brief 施加一个 `Binding<T>`：推入当前取值并订阅后续更新（设计 05 §3.4）。
+    ///
+    /// 订阅由控件持有；绑定被替换或控件卸载时自动解除。
+    /// @param[in,out] widget 接收取值的控件。
+    /// @param[in] binding 指向 `Binding<T>` 的指针。
     virtual void applyBinding(Widget& widget, const void* binding) const = 0;
 
 protected:
+    /// @brief 由派生键构造。
+    /// @param[in] name 属性名。
+    /// @param[in] valueType 值类型标识。
+    /// @param[in] invalidation 写入时触发的失效通道。
     PropertyKeyBase(std::string_view name, TypeId valueType, Invalidation invalidation) noexcept
         : name_(name), valueType_(valueType), invalidation_(invalidation) {}
 
@@ -84,34 +111,50 @@ private:
     Invalidation invalidation_;
 };
 
-/// One property in an `Element`: an immediate value, or a binding to resolve at mount.
+/// @brief `Element` 中的一个属性：立即取值，或挂载时解析的绑定。
 ///
-/// Both payloads are type-erased and shared, so copying an element stays cheap; `key`
-/// knows the type and is the only code that decodes them.
+/// 两种载荷都是类型擦除且共享的，因此复制元素开销很小；只有 `key` 知道类型，
+/// 也只有它负责解码。
 struct PropertyEntry {
-    const PropertyKeyBase* key = nullptr;
-    /// Typed `T`; set for an immediate value.
-    std::shared_ptr<const void> value;
-    /// Typed `Binding<T>`; set when the property is bound.
-    std::shared_ptr<const void> binding;
+    const PropertyKeyBase* key = nullptr; ///< 属性键；静态存储，始终有效。
+    std::shared_ptr<const void> value; ///< 类型化的 `T`；立即取值时设置。
+    std::shared_ptr<const void> binding; ///< 类型化的 `Binding<T>`；被绑定时设置。
 
+    /// @brief 该条目是否为绑定。
+    /// @return 携带绑定时为 `true`。
     bool isBinding() const noexcept { return binding != nullptr; }
 };
 
-/// Typed property key: the single place a property's write, read and bind paths live.
+/// @brief 类型化属性键：属性写入、读取与绑定路径的唯一落点。
 ///
-/// A control declares one per property and its setter simply calls
-/// `widget.setProperty(kText, value)`, so a binding push and a chained setter can
-/// never diverge. `binder` is the function that turns a `Binding<T>` into writes; it
-/// is supplied as a function pointer so this header stays free of `Widget` and
-/// `Binding` (a key is declarable from any header).
+/// 控件为每个属性声明一个键，setter 只需调用 `widget.setProperty(kText, value)`，
+/// 因此绑定推送与链式 setter 不会分叉。`binder` 把 `Binding<T>` 转成写入；
+/// 它以函数指针形式提供，使本头文件不必依赖 `Widget` 与 `Binding`
+/// （任何头文件都能声明键）。
+///
+/// @tparam T 属性的值类型。
+/// @par 生命周期
+/// 键是静态存储期常量，进程内始终有效，且不持有控件。
+/// @par 线程安全
+/// 调用方负责同步；内部不加锁。
 template <class T>
 class PropertyKey final : public PropertyKeyBase {
 public:
+    /// @brief 写入函数：返回取值是否发生变化。
     using Applier = bool (*)(Widget& widget, const T& value);
+
+    /// @brief 读取函数。
     using Reader = T (*)(const Widget& widget);
+
+    /// @brief 绑定函数：把 `Binding<T>` 接到控件上。
     using Binder = void (*)(Widget& widget, const PropertyKey<T>& key, const Binding<T>& binding);
 
+    /// @brief 构造属性键。
+    /// @param[in] name 属性名，含所属类型前缀。
+    /// @param[in] apply 写入函数。
+    /// @param[in] read 读取函数。
+    /// @param[in] binder 绑定函数。
+    /// @param[in] invalidation 写入时触发的失效通道。
     constexpr PropertyKey(std::string_view name,
                           Applier apply,
                           Reader read,
@@ -120,21 +163,34 @@ public:
         : PropertyKeyBase(name, TypeId(&detail::kPropertyValueTag<T>), invalidation), apply_(apply),
           read_(read), binder_(binder) {}
 
-    /// True when the write changed the value, which is what gates the notification.
+    /// @brief 类型擦除写入。
+    ///
+    /// 只有写入真正改变取值时才上报通知。
+    /// @param[in,out] widget 接收取值的控件。
+    /// @param[in] value 指向 `T` 的指针。
+    /// @return 取值发生变化时为 `true`。
     bool apply(Widget& widget, const void* value) const override {
         return apply_(widget, *static_cast<const T*>(value));
     }
 
+    /// @brief 类型擦除绑定。
+    /// @param[in,out] widget 接收取值的控件。
+    /// @param[in] binding 指向 `Binding<T>` 的指针。
     void applyBinding(Widget& widget, const void* binding) const override {
         binder_(widget, *this, *static_cast<const Binding<T>*>(binding));
     }
 
-    /// Writes `value` through the key's single write path. Setters, `Element`
-    /// values and bindings all call this, so none of them can bypass invalidation.
-    /// Returns true when the value actually changed.
+    /// @brief 通过键的唯一写入路径写入取值。
+    ///
+    /// setter、`Element` 取值与绑定都调用这里，因此都无法绕过失效通知。
+    /// @param[in,out] widget 接收取值的控件。
+    /// @param[in] value 新取值。
+    /// @return 取值实际发生变化时为 `true`。
     bool write(Widget& widget, const T& value) const { return apply_(widget, value); }
 
-    /// Current value of this property on `widget`; the reconciler snapshots with it.
+    /// @brief 读取 `widget` 上该属性的当前取值；协调器用它做快照。
+    /// @param[in] widget 待读取的控件。
+    /// @return 当前取值。
     T read(const Widget& widget) const { return read_(widget); }
 
 private:
@@ -143,31 +199,45 @@ private:
     Binder binder_;
 };
 
+/// @brief 属性绑定与键构造的内部辅助。
 namespace detail {
 
-/// Forward declaration of the binder every ordinary key uses (design 05 §3.4). It is
-/// defined in `widget.hpp`, where `Widget` and `Binding` are complete; a key only needs
-/// its address, so the declaration here is enough and keeps this header dependency-free.
+/// @brief 前向声明普通键共用的绑定函数（设计 05 §3.4）。
+///
+/// 定义在 `widget.hpp`，那里 `Widget` 与 `Binding` 是完整类型；键只需要它的地址，
+/// 因此此处的声明就够用，并让本头文件保持无依赖。
+/// @tparam T 属性的值类型。
+/// @param[in,out] widget 接收取值的控件。
+/// @param[in] key 被绑定的键。
+/// @param[in] binding 绑定句柄。
+/// @return 无返回值；绑定通过订阅的副作用生效。
 template <class T>
 void bindPropertyThrough(Widget& widget, const PropertyKey<T>& key, const Binding<T>& binding);
 
-/// Builds a `PropertyKey<T>` from a control's raw writer/reader pair.
+/// @brief 由控件的原始读写函数构造 `PropertyKey<T>`。
 ///
-/// A control declares its raw accessors once and then writes one line per property:
+/// 控件只声明一次原始访问器，随后每个属性写一行：
 ///
-/// ```cpp
+/// @code{.cpp}
 /// static inline const PropertyKey<std::string> TextKey =
 ///     makeProperty<std::string, TextBlock, &TextBlock::writeText, &TextBlock::text>(
 ///         "TextBlock.Text", Invalidation::Measure);
-/// ```
+/// @endcode
 ///
-/// The adaptors are captureless lambdas, so they convert to the plain function
-/// pointers `PropertyKey<T>` stores; `Write`/`Read` come in as template arguments
-/// because a captureless lambda cannot use [locals]. That keeps the key declaration
-/// free of per-property glue while still having exactly one write path.
+/// 适配器是无捕获 lambda，因此可以转换成 `PropertyKey<T>` 保存的普通函数指针；
+/// `Write` 与 `Read` 以模板实参传入，因为无捕获 lambda 不能使用局部变量。
+/// 这样键声明不必为每个属性写胶水代码，同时仍然只有一条写入路径。
 ///
-/// `Read` has to return by value (`T () const`): a getter returning `const T&` needs a
-/// by-value sibling (`textValue()`), which is why the controls keep one.
+/// `Read` 必须按值返回（`T () const`）：返回 `const T&` 的读取函数需要一个按值
+/// 返回的姊妹函数（`textValue()`），控件因此保留了一个。
+/// @tparam T 属性的值类型。
+/// @tparam Self 声明该属性的控件类型。
+/// @tparam Write 指向控件写入成员函数的指针。
+/// @tparam Read 指向控件读取成员函数的指针，必须按值返回。
+/// @tparam const `Read` 签名中的 `const` 限定符，不是独立的模板参数。
+/// @param[in] name 属性名，含所属类型前缀。
+/// @param[in] invalidation 写入时触发的失效通道。
+/// @return 构造出的属性键。
 template <class T, class Self, void (Self::*Write)(T), T (Self::*Read)() const>
 constexpr PropertyKey<T> makeProperty(std::string_view name, Invalidation invalidation) {
     constexpr auto applier = +[](Widget& widget, const T& value) -> bool {
@@ -183,9 +253,14 @@ constexpr PropertyKey<T> makeProperty(std::string_view name, Invalidation invali
 
 } // namespace detail
 
-/// Appends one immediate value for `key` to a property table (design 05 §3.4). Builders
-/// use it so a widget with many properties fills one vector instead of copying the
-/// element once per property.
+/// @brief 向属性表追加一个立即取值（设计 05 §3.4）。
+///
+/// 构建器用它让属性较多的控件只填充一个 vector，而不是每个属性都复制一次元素。
+/// @tparam T 属性的值类型。
+/// @param[in,out] properties 属性表，取值追加到末尾。
+/// @param[in] key 属性键。
+/// @param[in] value 取值，按值复制进共享载荷。
+/// @return 无返回值；条目被追加到 `properties`。
 template <class T>
 void addProperty(std::vector<PropertyEntry>& properties, const PropertyKey<T>& key, T value) {
     properties.push_back(PropertyEntry{&key, std::make_shared<const T>(std::move(value)), nullptr});

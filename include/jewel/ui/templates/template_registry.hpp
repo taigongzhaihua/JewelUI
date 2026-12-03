@@ -1,6 +1,9 @@
 #pragma once
 
-// MSVC reports 199711L for __cplusplus unless /Zc:__cplusplus is passed.
+/// @file
+/// @brief 控件模板注册表 `TemplateRegistry`。
+
+// MSVC 在未传入 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
 static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 #else
@@ -19,36 +22,56 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 namespace jewel {
 
-/// Maps `(control type, template key)` to the template a control instantiates
-/// (design 05 §7.5).
+/// @brief 把“控件类型 + 模板键”映射到控件实例化的模板（设计 05 §7.5）。
 ///
-/// Resolution order for one control is
-/// `templateOverride()` → registry entry for `templateKey()` → registry entry for the
-/// empty key (the type's default) → `Control::buildDefaultTemplate()`. An empty key is
-/// the default template of its control, so a design language registers its standard
-/// look there and an application can swap one control type without touching code.
+/// 单个控件的解析顺序为：
+/// `templateOverride()` → `templateKey()` 对应的注册表项 → 空键（类型默认）
+/// 对应的注册表项 → `Control::buildDefaultTemplate()`。空键表示该控件的默认
+/// 模板，因此设计语言把标准外观注册到空键，应用无需改代码即可替换某一控件
+/// 类型的外观。
+///
+/// @par 线程安全
+/// 仅限 UI 线程；变更后 `revision()` 递增。
+/// @par 生命周期
+/// 注册表拥有模板副本；`find()` 返回的指针在下次变更前有效。
 class JEWEL_API TemplateRegistry {
 public:
-    /// Registers `value` for `control` under `key`; an existing entry is replaced.
+    /// @brief 注册模板。
+    /// @param[in] control 控件类型。
+    /// @param[in] key 模板键；空键表示默认模板。
+    /// @param[in] value 模板；已有项会被替换。
     void add(TypeId control, std::string_view key, ControlTemplate value);
 
-    /// Empty when nothing matches; the returned pointer stays valid until the next
-    /// mutation.
+    /// @brief 查找模板。
+    /// @param[in] control 控件类型。
+    /// @param[in] key 模板键。
+    /// @return 模板指针；未找到时为空，指针在下次变更前有效。
     const ControlTemplate* find(TypeId control, std::string_view key) const;
 
+    /// @brief 判断是否存在匹配模板。
+    /// @param[in] control 控件类型。
+    /// @param[in] key 模板键。
+    /// @return 存在时为 `true`。
     bool contains(TypeId control, std::string_view key) const;
 
-    /// Removes one entry; returns true when something was removed.
+    /// @brief 移除一个模板。
+    /// @param[in] control 控件类型。
+    /// @param[in] key 模板键。
+    /// @return 确实移除时为 `true`。
     bool remove(TypeId control, std::string_view key);
 
-    /// Number of registered templates.
+    /// @brief 已注册模板数量。
+    /// @return 条目数。
     std::size_t size() const noexcept { return entries_.size(); }
 
-    /// Monotonic counter bumped by every mutation. A control compares it with the
-    /// value it instantiated at, so a registry change re-resolves without a manual
-    /// invalidation call.
+    /// @brief 注册表版本号。
+    ///
+    /// 每次变更递增。控件把它与实例化时的版本比较，因此注册表变化会触发
+    /// 重新解析，无需手动失效。
+    /// @return 单调递增的版本号。
     std::uint64_t revision() const noexcept { return revision_; }
 
+    /// @brief 清空全部模板。
     void clear();
 
 private:
@@ -62,8 +85,10 @@ private:
     std::uint64_t revision_ = 0;
 };
 
-/// Process wide registry; `Application::templates()` returns the same instance, and
-/// the reconciler reads it when it instantiates a control's template.
+/// @brief 进程级模板注册表。
+///
+/// `Application::templates()` 返回同一实例，协调器在实例化控件模板时读取它。
+/// @return 默认注册表引用。
 TemplateRegistry& defaultTemplateRegistry();
 
 } // namespace jewel

@@ -13,7 +13,7 @@ namespace jewel {
 
 namespace {
 
-/// Focusable widgets in visual (declaration) order, depth first.
+// 按视觉（声明）顺序深度优先排列的可获得焦点控件。
 void collectFocusable(Widget& widget, std::vector<Ref<Widget>>& chain) {
     if (!widget.isVisible()) {
         return;
@@ -80,8 +80,8 @@ private:
         }
     }
 
-    /// Routes a focus change from the root down to the widget that gained or lost
-    /// focus, so containers can react to a descendant taking focus.
+    // 把焦点变化从根节点向下路由到获得或失去焦点的控件，使容器能对后代获得
+    // 焦点作出反应。
     void notify(Widget& widget, bool gained) {
         FocusEventArgs args;
         args.focused = gained;

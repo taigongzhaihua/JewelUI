@@ -16,7 +16,7 @@ namespace jewel {
 
 namespace {
 
-/// MD3 switch metrics, on the 4 DIP grid.
+// MD3 开关度量，位于 4 DIP 网格。
 constexpr float kTrackWidth = 52.0f;
 constexpr float kTrackHeight = 32.0f;
 constexpr float kKnobSize = 24.0f;

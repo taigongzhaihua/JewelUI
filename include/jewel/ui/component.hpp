@@ -1,6 +1,9 @@
 #pragma once
 
-// MSVC reports 199711L for __cplusplus unless /Zc:__cplusplus is passed.
+/// @file
+/// @brief 子树由构建函数产出的控件 `Component`。
+
+// MSVC 未启用 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
 static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 #else
@@ -16,58 +19,84 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 namespace jewel {
 
+/// @brief 组件私有状态的内部访问通道。
 namespace detail {
+
+/// @brief 协调器使用的 `Component` 内部访问入口。
 class ComponentAccess;
+
 } // namespace detail
 
-/// Widget whose subtree is produced by a build function (design 05 §3.3).
+/// @brief 子树由 `build()` 函数产出的控件（设计 05 §3.3）。
 ///
-/// State lives in members; `setState` mutates it and asks for a rebuild. The
-/// reconciler calls `build()` on the next pass and reconciles the returned element
-/// as this component's only child; until then `invalidate()` only records the
-/// request, which is what keeps building side-effect free.
+/// 状态存放在成员中：`setState()` 修改状态并请求重建，协调器在下一趟调用 `build()`，
+/// 把返回的元素协调为组件唯一的子节点；在此之前 `invalidate()` 只记录请求，
+/// 因此构建过程没有副作用。
+///
+/// @par 生命周期
+/// 组件由 `Ref<T>` 持有，子树的元素只在协调期间由框架引用。
+/// @par 线程安全
+/// 仅限 UI 线程。
 class JEWEL_API Component : public Widget {
 public:
+    /// @brief 销毁组件并卸载其子树。
     ~Component() override;
 
+    /// @brief 禁止复制：组件身份与状态不可复制。
     Component(const Component&) = delete;
+
+    /// @brief 禁止复制赋值：组件身份与状态不可复制。
     Component& operator=(const Component&) = delete;
 
-    /// Requests a rebuild of the subtree on the next pass.
+    /// @brief 请求在下一趟协调时重建子树。
     void invalidate();
-    /// Runs `mutate` and then requests a rebuild.
+
+    /// @brief 执行 `mutate` 修改状态，然后请求重建。
+    /// @param[in] mutate 修改成员状态的函数，在 UI 线程同步执行。
     void setState(std::function<void()> mutate);
 
-    /// True before the first build and between invalidate() and the next rebuild.
-    /// A freshly constructed component has never produced a subtree, so the first pass
-    /// always builds; without that a directly hosted component would stay empty.
+    /// @brief 是否需要重建子树。
+    ///
+    /// 首次构建之前以及 `invalidate()` 到下次重建之间为 `true`：新建组件从未产出
+    /// 子树，因此第一趟必定构建，否则直接承载的组件会一直为空。
+    /// @return 需要重建时为 `true`。
     bool rebuildRequested() const noexcept { return rebuildRequested_ || !built_; }
 
-    /// Number of rebuilds requested so far; diagnostics and tests use it.
+    /// @brief 至今请求过的重建次数；供诊断与测试使用。
+    /// @return 单调递增的重建版本号。
     std::uint64_t buildVersion() const noexcept { return buildVersion_; }
 
-    /// Called by the reconciler once the subtree it built has been mounted.
+    /// @brief 清除重建请求；由协调器在产出的子树挂载完成后调用。
     void clearRebuildRequest() noexcept {
         rebuildRequested_ = false;
         built_ = true;
     }
 
 protected:
+    /// @brief 构造组件；运行时状态由 `Widget` 建立。
+    /// @param[in] dispatcher 组件所属的调度器。
     explicit Component(Dispatcher& dispatcher);
 
-    /// The built subtree is the component's content: it is measured inside the padding
-    /// box and arranged into it, exactly like a content control. Without these overrides
-    /// a component would measure to zero and its subtree would never be laid out.
+    /// @brief 在内边距盒内测量子树。
+    ///
+    /// 产出的子树就是组件的内容，它像内容控件一样在内边距盒内测量并排列；
+    /// 没有这两个重写，组件会被测成零尺寸，子树永远不会参与布局。
+    /// @param[in] availableSize 可用尺寸，单位 DIP。
+    /// @return 期望尺寸，单位 DIP。
     Size measure(Size availableSize) override;
+
+    /// @brief 把子树排列进内边距盒。
+    /// @param[in] finalRect 最终矩形，单位 DIP。
     void arrange(Rect finalRect) override;
 
-    /// Builds the subtree. Called on the UI thread.
+    /// @brief 构建子树；在 UI 线程调用。
+    /// @return 组件的唯一子元素。
     virtual Element build() = 0;
 
-    /// Called after the built subtree has been mounted.
+    /// @brief 产出的子树挂载完成后调用。
     virtual void onMounted() {}
 
-    /// Called before the built subtree is unmounted.
+    /// @brief 产出的子树卸载之前调用。
     virtual void onUnmounted() {}
 
 private:

@@ -1,5 +1,10 @@
 #pragma once
 
+/// @file
+/// @brief 渲染线程与交换链管理的内部接口。
+///
+/// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
+
 #include <jewel/core/result.hpp>
 
 #include <cstdint>
@@ -8,52 +13,101 @@
 #include <render/api/scene.hpp>
 #include <string>
 
+/// @brief JewelUI 顶层命名空间
 namespace jewel {
 
+/// @brief 平台后端抽象层
 namespace platform {
+/// @brief 平台窗口
 class IWindow;
 } // namespace platform
 
+/// @brief 渲染服务的内部实现细节
 namespace detail {
 
-/// Owns the render thread: device creation, one swapchain per window and the
-/// frame loop. Methods are called from the UI thread; the ones returning a value
-/// block until the render thread has answered.
+/// @brief 拥有渲染线程的服务：设备创建、每窗口一条交换链与帧循环
+///
+/// 方法都从 UI 线程调用；返回值的方法会阻塞到渲染线程应答。
+/// @par 线程安全
+/// 仅限 UI 线程。
+/// @par 生命周期
+/// 由创建它的 UI 线程销毁；析构时停止帧循环。
 class RenderService {
 public:
+    /// @brief 构造未启动的服务
     RenderService();
+
+    /// @brief 停止帧循环并销毁服务
     ~RenderService();
 
+    /// @brief 禁止复制：服务独占渲染线程
     RenderService(const RenderService&) = delete;
+
+    /// @brief 禁止复制赋值：服务独占渲染线程
     RenderService& operator=(const RenderService&) = delete;
 
+    /// @brief 启动渲染线程并创建设备
+    /// @param[in] desc 设备创建参数。
+    /// @return 成功时为空；失败时返回错误且不启动帧循环。
     Result<void> start(const render::DeviceDesc& desc);
+
+    /// @brief 停止帧循环并释放设备
     void stop();
 
+    /// @brief 为窗口创建渲染表面
+    /// @param[in] window 目标窗口，必须比表面活得久。
+    /// @param[in] width 表面宽度，单位设备像素。
+    /// @param[in] height 表面高度，单位设备像素。
+    /// @return 成功时为表面标识；失败时返回错误。
     Result<std::uint64_t>
     createSurface(platform::IWindow& window, std::uint32_t width, std::uint32_t height);
+
+    /// @brief 销毁渲染表面
+    /// @param[in] surface 表面标识。
     void destroySurface(std::uint64_t surface);
-    /// Encodes `scene` for the surface right away and keeps it as the surface's
-    /// latest frame, so a window can appear already painted. Blocks until the
-    /// render thread finished the frame.
+
+    /// @brief 立即编码一帧并保留为表面的最新帧
+    ///
+    /// 使窗口首次显示时即带内容；调用会阻塞到渲染线程完成该帧。
+    /// @param[in] surface 目标表面。
+    /// @param[in] scene 要显示的不可变场景。
     void renderOnce(std::uint64_t surface, const render::SceneSnapshot& scene);
-    /// Replaces the stored scene without waiting for a frame; the periodic loop
-    /// presents it on the next tick.
+
+    /// @brief 替换表面保存的场景而不等待新帧
+    ///
+    /// 周期循环在下一个 tick 呈现该场景。
+    /// @param[in] surface 目标表面。
+    /// @param[in] scene 要显示的不可变场景。
     void submitScene(std::uint64_t surface, const render::SceneSnapshot& scene);
-    /// `width`/`height` are device pixels; `dpiScale` refreshes the scene space so
-    /// moving the window to another monitor keeps DIP coordinates correct.
+
+    /// @brief 调整表面尺寸
+    ///
+    /// `width` 与 `height` 单位设备像素；`dpiScale` 用于刷新场景空间，使窗口
+    /// 移到其他显示器后 DIP 坐标仍然正确。
+    /// @param[in] surface 目标表面。
+    /// @param[in] width 新宽度，单位设备像素。
+    /// @param[in] height 新高度，单位设备像素。
+    /// @param[in] dpiScale 新的 DPI 缩放。
     void
     resizeSurface(std::uint64_t surface, std::uint32_t width, std::uint32_t height, float dpiScale);
+
+    /// @brief 设置表面清屏色
+    /// @param[in] surface 目标表面。
+    /// @param[in] color 清屏色。
     void setClearColor(std::uint64_t surface, render::ClearColor color);
 
-    /// Adapter name, empty until the first surface created the logical device.
+    /// @brief 渲染适配器的名称
+    /// @return 适配器名；首个表面创建设备之前为空。
     std::string deviceName() const;
-    /// Validation errors the backend reported; diagnostics and tests only.
+
+    /// @brief 后端报告的验证错误数
+    /// @return 累计错误数，仅用于诊断与测试。
     std::uint32_t validationErrorCount() const;
 
 private:
+    /// @brief 渲染线程实现，定义在 `render_service.cpp`
     class Impl;
-    std::unique_ptr<Impl> impl_;
+    std::unique_ptr<Impl> impl_; ///< 实现指针，构造时创建。
 };
 
 } // namespace detail

@@ -27,13 +27,12 @@ namespace detail {
 
 namespace {
 
-/// Guards against a template whose tree contains a control of the same type, which
-/// would otherwise expand forever.
+// 防止模板树中包含同类型控件，否则会无限展开。
 constexpr int kMaxTemplateDepth = 32;
 thread_local int templateDepth = 0;
 
-/// Resolution order (design 05 §7.5): the instance override, the registry entry for the
-/// control's key, the registry entry for the empty key, then the control default.
+// 解析顺序（设计 05 §7.5）：实例覆盖、控件键对应的注册表项、空键对应的注册表项，
+// 最后是控件默认模板。
 const ControlTemplate* resolveInRegistry(const Control& control) {
     const TemplateRegistry& registry = defaultTemplateRegistry();
     if (const ControlTemplate* keyed = registry.find(control.typeId(), control.templateKey())) {
@@ -119,9 +118,8 @@ const ControlTemplate& TemplateAccess::appliedTemplate(const Control& control) {
     return control.appliedTemplate_;
 }
 
-/// Walks the template elements and the freshly mounted widgets in the same order: the
-/// reconciler preserves declaration order, so the i-th child element is the i-th child
-/// widget.
+// 按同一顺序遍历模板元素与新挂载的控件：协调器保持声明顺序，因此第 i 个子元素
+// 就是第 i 个子控件。
 void TemplateAccess::collectParts(const Element& element, Widget& widget, Control& control) {
     const std::string_view name = ElementAccess::part(element);
     if (!name.empty()) {
@@ -135,8 +133,7 @@ void TemplateAccess::collectParts(const Element& element, Widget& widget, Contro
     }
 }
 
-/// Reports the mistakes that are cheap to catch at instantiation: a required part the
-/// tree does not produce, and a part whose widget has the wrong type.
+// 报告实例化阶段容易捕获的错误：树未生成必需部件，以及部件控件类型不符。
 void TemplateAccess::checkParts(Control& control, const ControlTemplate& applied) {
     for (const TemplatePart& declaration : applied.parts()) {
         Widget* found = control.findPart(declaration.name);

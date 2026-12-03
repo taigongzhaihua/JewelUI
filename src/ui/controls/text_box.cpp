@@ -15,15 +15,15 @@ namespace jewel {
 
 namespace {
 
-/// MD3 filled text field metrics on the 4 DIP grid; the corner is a shape token,
-/// not a literal, so a design language can restyle the field.
+// MD3 填充文本框度量位于 4 DIP 网格；圆角是形状 token 而非字面量，设计语言
+// 因此可以重新设计文本框。
 constexpr float kHorizontalPadding = 12.0f;
 constexpr float kVerticalPadding = 10.0f;
 constexpr float kMinHeight = 40.0f;
 constexpr float kMinWidth = 120.0f;
 constexpr float kCaretWidth = 2.0f;
 
-/// Byte length of the UTF-8 sequence starting at `offset`'s lead byte.
+// 从 `offset` 的首字节开始的 UTF-8 序列字节长度。
 std::size_t sequenceLength(unsigned char lead) noexcept {
     if ((lead & 0x80u) == 0u) {
         return 1;

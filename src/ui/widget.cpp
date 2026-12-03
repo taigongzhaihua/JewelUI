@@ -15,7 +15,7 @@ namespace jewel {
 
 namespace {
 
-/// Applies the min/max constraints; a non-positive maximum means unconstrained.
+// 应用最小/最大约束；最大值为非正表示不限制。
 float clampExtent(float value, float minimum, float maximum) {
     float result = std::isfinite(value) ? value : 0.0f;
     result = std::max(result, minimum);
@@ -299,8 +299,8 @@ void Widget::invalidateVisual() {
 
 namespace {
 
-/// Theme a detached or never-configured widget reports: the active pack's light
-/// scheme. One snapshot for the whole process, so `theme()` can return a reference.
+// 分离或未配置控件报告的主题：当前设计包的浅色方案。整个进程共用一份快照，
+// 因此 `theme()` 可以返回引用。
 const Theme& defaultTheme() {
     static const Theme theme = Theme::light();
     return theme;

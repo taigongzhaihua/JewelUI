@@ -1,11 +1,13 @@
 #pragma once
 
-// Declarative snapshots of the parts of a widget that are not properties.
-//
-// Everything a PropertyKey can carry lives in the element property table, so what is
-// left here is behaviour only: `std::function` has no equality, so a callback cannot be
-// a key. The public headers know the payload type opaquely, which lets a control fill
-// in and apply its own struct without adding fields to the API.
+/// @file
+/// @brief 控件专用元素载荷的内部定义。
+///
+/// 属性键能表达的内容都放在元素属性表里，这里只剩行为：`std::function`
+/// 没有相等性，回调无法作为属性键。公开头文件只以不透明方式持有载荷类型，
+/// 因此控件可以填充自己的结构而无需给 API 增加字段。
+///
+/// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
 
 #include <jewel/ui/input.hpp>
 
@@ -13,14 +15,17 @@
 
 #include "ui/element_internal.hpp"
 
+/// @brief 控件载荷的内部实现细节
 namespace jewel::detail {
 
+/// @brief 开关控件的声明式载荷，承载切换回调
 struct ToggleSwitchPayload : ElementPayload {
-    std::function<void(bool)> onToggled;
+    std::function<void(bool)> onToggled; ///< 状态切换后的回调，由元素持有。
 };
 
+/// @brief 按钮控件的声明式载荷，承载点击回调
 struct ButtonPayload : ElementPayload {
-    std::function<void(const RoutedEventArgs&)> onClick;
+    std::function<void(const RoutedEventArgs&)> onClick; ///< 点击后的回调，由元素持有。
 };
 
 } // namespace jewel::detail
