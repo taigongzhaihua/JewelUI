@@ -71,6 +71,10 @@ class Application::Impl {
 public:
     ApplicationOptions options;
     CommandLine commandLine;
+    /// Theme every window's tree starts from (design 05 §8.2). Panels may override
+    /// it on their subtree, but the application is the single place a theme switch
+    /// starts at.
+    Theme theme = Theme::light();
     std::unique_ptr<platform::IPlatform> platform;
     detail::RenderService render;
     detail::HostServices services;
@@ -98,6 +102,35 @@ const CommandLine& Application::commandLine() const { return impl_->commandLine;
 std::span<Window* const> Application::windows() const { return detail::openWindows(); }
 
 Window* Application::activeWindow() const { return detail::activeWindow(); }
+
+void Application::setTheme(Theme theme) {
+    impl_->theme = std::move(theme);
+    for (Window* window : detail::openWindows()) {
+        if (window != nullptr) {
+            window->theme(impl_->theme);
+        }
+    }
+}
+
+Theme Application::theme() const { return impl_->theme; }
+
+void Application::setThemeMode(ThemeMode mode) {
+    if (mode == ThemeMode::System) {
+        // The platform theme service (06) is not implemented yet, so "follow the
+        // system" has no source to read. Fall back to light and say so once.
+        log(LogLevel::Warning,
+            "Application::setThemeMode(System) needs the platform theme service; "
+            "using Light");
+        impl_->theme = impl_->theme.withMode(ThemeMode::Light);
+    } else {
+        impl_->theme = impl_->theme.withMode(mode);
+    }
+    for (Window* window : detail::openWindows()) {
+        if (window != nullptr) {
+            window->theme(impl_->theme);
+        }
+    }
+}
 
 void Application::requestExit(int exitCode) {
     // Keep the first non-zero code: a later window close must not mask a failure.

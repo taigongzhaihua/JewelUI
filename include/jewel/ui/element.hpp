@@ -8,6 +8,8 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #endif
 
 #include <jewel/core/export.hpp>
+#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/type_id.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -24,30 +26,8 @@ struct ElementData;
 class ElementAccess;
 } // namespace detail
 
-/// Identity of a widget type, stable for the whole process.
-///
-/// The tag is the address of a per-type static, so comparing two TypeIds is a
-/// pointer comparison and no RTTI or type registry is involved. `Widget::typeId()`
-/// hands them out; a class that declares itself through `typeIdOf<Self>()` gets a
-/// tag no other class shares.
-class TypeId {
-public:
-    constexpr TypeId() noexcept = default;
-
-    constexpr explicit TypeId(const void* tag) noexcept : tag_(tag) {}
-
-    bool isValid() const noexcept { return tag_ != nullptr; }
-
-    /// Raw tag, for diagnostics and maps. Only equality is meaningful.
-    const void* tag() const noexcept { return tag_; }
-
-    friend bool operator==(TypeId, TypeId) noexcept = default;
-
-    std::size_t hash() const noexcept { return reinterpret_cast<std::size_t>(tag_); }
-
-private:
-    const void* tag_ = nullptr;
-};
+template <class T>
+class Binding;
 
 /// Value an attached layout property carries (`Grid::row`, `Canvas::left`, ...).
 ///
@@ -110,6 +90,21 @@ public:
     /// Copy with a different key; everything else is shared.
     Element withKey(std::string_view key) const;
 
+    /// Copy carrying one property value (design 05 §3.4). Repeated calls accumulate,
+    /// and a second call for the same key replaces the first.
+    template <class T>
+    Element withProperty(const PropertyKey<T>& key, T value) const {
+        return withPropertyValue(key, std::make_shared<const T>(std::move(value)));
+    }
+
+    /// Copy carrying a binding for one property. The reconciler pushes the current
+    /// value and subscribes; it owns the subscription for as long as the widget is
+    /// mounted.
+    template <class T>
+    Element withBinding(const PropertyKey<T>& key, Binding<T> binding) const {
+        return withBindingValue(key, std::make_shared<const Binding<T>>(std::move(binding)));
+    }
+
     /// Copy carrying one extra attached layout property. Containers use it to put
     /// `Grid::row`/`Dock::side`/`Canvas::left` on a child element; the reconciler
     /// writes the attachments back to the mounted child.
@@ -131,6 +126,11 @@ public:
 private:
     friend class detail::ElementAccess;
     std::shared_ptr<const detail::ElementData> data_;
+
+    /// Type-erased form of `withProperty`; lives in the implementation because it has
+    /// to copy the element data, which the public header does not know.
+    Element withPropertyValue(const PropertyKeyBase& key, std::shared_ptr<const void> value) const;
+    Element withBindingValue(const PropertyKeyBase& key, std::shared_ptr<const void> binding) const;
 };
 
 } // namespace jewel

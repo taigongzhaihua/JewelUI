@@ -48,8 +48,40 @@ Element Element::withAttached(TypeId property, AttachedValue value) const {
     return detail::ElementAccess::adopt(std::move(data));
 }
 
-AttachedValue Element::attached(TypeId property) const noexcept {
-    if (data_ != nullptr) {
+namespace detail {
+
+Element ElementAccess::withProperty(const Element& element,
+                                    const PropertyKeyBase& key,
+                                    std::shared_ptr<const void> value,
+                                    std::shared_ptr<const void> binding) {
+    if (ElementAccess::get(element) == nullptr) {
+        return Element{};
+    }
+    auto data = std::make_shared<ElementData>(*ElementAccess::get(element));
+    for (PropertyEntry& entry : data->properties) {
+        if (entry.key == &key) {
+            entry.value = std::move(value);
+            entry.binding = std::move(binding);
+            return ElementAccess::adopt(std::move(data));
+        }
+    }
+    data->properties.push_back(PropertyEntry{&key, std::move(value), std::move(binding)});
+    return ElementAccess::adopt(std::move(data));
+}
+
+} // namespace detail
+
+Element Element::withPropertyValue(const PropertyKeyBase& key,
+                                   std::shared_ptr<const void> value) const {
+    return detail::ElementAccess::withProperty(*this, key, std::move(value), nullptr);
+}
+
+Element Element::withBindingValue(const PropertyKeyBase& key,
+                                  std::shared_ptr<const void> binding) const {
+    return detail::ElementAccess::withProperty(*this, key, nullptr, std::move(binding));
+}
+
+AttachedValue Element::attached(TypeId property) const noexcept {    if (data_ != nullptr) {
         for (const auto& entry : data_->attachments) {
             if (entry.first == property) {
                 return entry.second;

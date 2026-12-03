@@ -46,16 +46,20 @@ public:
         if (detail::widgetPath(*root_, widget).empty()) {
             return;
         }
+        detail::invalidateInteraction(capturedRaw_);
         captured_ = detail::acquireWidget(&widget);
         capturedRaw_ = &widget;
+        detail::invalidateInteraction(capturedRaw_);
     }
 
     void releaseCapture(const Widget& widget) {
         if (capturedRaw_ != &widget) {
             return;
         }
+        Widget* released = capturedRaw_;
         captured_.reset();
         capturedRaw_ = nullptr;
+        detail::invalidateInteraction(released);
     }
 
     /// Routes one pointer event along `path`, filling in the local position of each
@@ -104,8 +108,10 @@ public:
                 deliver(detail::resolvePath(*root_, *previous, windowPosition), leave);
             }
         }
+        detail::invalidateInteraction(hoveredRaw_);
         hovered_ = detail::acquireWidget(target);
         hoveredRaw_ = target;
+        detail::invalidateInteraction(hoveredRaw_);
         if (sendTransitions && !path.empty()) {
             PointerEventArgs enter;
             enter.device = device;
@@ -284,8 +290,10 @@ public:
             leave.windowPosition = lastPointer_;
             deliver(detail::resolvePath(*root_, *previous, lastPointer_), leave);
         }
+        Widget* lastHovered = hoveredRaw_;
         hovered_.reset();
         hoveredRaw_ = nullptr;
+        detail::invalidateInteraction(lastHovered);
     }
 
     void reset() {

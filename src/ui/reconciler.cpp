@@ -25,6 +25,23 @@ void applyAttachments(Widget& widget, const Element& element) {
     }
 }
 
+/// Applies the element's property table (design 05 §3.4): a value goes through the
+/// key's write path, a binding pushes its snapshot and keeps its subscription.
+void applyProperties(Widget& widget, const Element& element) {
+    for (const PropertyEntry& entry : ElementAccess::properties(element)) {
+        if (entry.key == nullptr) {
+            continue;
+        }
+        if (entry.isBinding()) {
+            entry.key->applyBinding(widget, entry.binding.get());
+        } else if (entry.value != nullptr && entry.key->apply(widget, entry.value.get())) {
+            // A real change on an element-supplied value notifies like any other
+            // write, so observers see one stream regardless of who wrote.
+            widget.notifyPropertyChanged(*entry.key);
+        }
+    }
+}
+
 } // namespace
 
 namespace {
@@ -81,6 +98,7 @@ void patchFromElement(Widget& widget, const Element& element, ReconcileStats& st
         }
         WidgetAccess::markAppliedVersion(widget, element.version());
     }
+    applyProperties(widget, element);
     applyAttachments(widget, element);
 }
 
@@ -147,6 +165,7 @@ Ref<Widget> Reconciler::mountElement(const Element& element, Dispatcher& dispatc
         payload != nullptr) {
         WidgetAccess::applyElement(*widget, *payload);
     }
+    applyProperties(*widget, element);
     applyAttachments(*widget, element);
     WidgetAccess::markAppliedVersion(*widget, element.version());
 

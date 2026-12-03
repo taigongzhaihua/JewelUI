@@ -8,12 +8,17 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #endif
 
 #include <jewel/core/export.hpp>
+#include <jewel/graphics/brush.hpp>
+#include <jewel/graphics/geometry.hpp>
+#include <jewel/graphics/stroke_style.hpp>
+#include <jewel/text/font.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/widget.hpp>
 
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -22,6 +27,22 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 namespace jewel {
 
 class Control;
+
+/// Interaction state a control reports for its template (design 05 §8.4).
+///
+/// This is the *interaction* vocabulary: `Checked`/`Indeterminate` are declared
+/// here because a template switches on one state value, but the controls that own
+/// them (`ToggleSwitch`, ...) expose their own properties and a state manager
+/// (S4.4) merges both into the group a template listens to.
+enum class ControlState : std::uint8_t {
+    Normal,
+    PointerOver,
+    Pressed,
+    Disabled,
+    Focused,
+    Checked,
+    Indeterminate
+};
 
 /// Visual tree a control instantiates to render itself (design 05 §7.3).
 ///
@@ -82,6 +103,28 @@ private:
     std::uint64_t id_ = 0;
 };
 
+/// Per-control visual overrides (design 05 §8.3).
+///
+/// Precedence is fixed and the same everywhere: an explicit control property wins,
+/// then `StyleOverrides`, then the control's own default, then the theme token. The
+/// struct is the *only* place raw paint knobs live, so a `Button` and a `Border`
+/// answer "what fills it, what outlines it, how round is it" the same way instead of
+/// each growing its own copy of those setters.
+///
+/// Overrides are visual; `padding` is the one field that also moves layout, because a
+/// padding inset is layout by definition.
+struct StyleOverrides {
+    std::optional<Brush> background;
+    std::optional<Brush> foreground;
+    std::optional<StrokeStyle> border;
+    std::optional<CornerRadii> cornerRadii;
+    std::optional<Thickness> padding;
+    std::optional<Font> font;
+    std::optional<float> opacity;
+
+    friend bool operator==(const StyleOverrides&, const StyleOverrides&) = default;
+};
+
 /// Widget with the state a real control needs: enablement, tab order, focus and
 /// template/behavior overrides.
 ///
@@ -102,6 +145,9 @@ public:
     Control& focusable(bool value);
     /// Element shown as a tooltip; null means none.
     Control& toolTip(Element value);
+    /// Visual overrides for this control; empty fields fall through (design 05 §8.3).
+    Control& styleOverrides(StyleOverrides value);
+    const StyleOverrides& styleOverrides() const noexcept { return overrides_; }
     /// Template key looked up in the design language's template registry.
     Control& templateKey(std::string_view value);
     /// Replaces the template the control would otherwise use.
@@ -115,6 +161,16 @@ public:
 
     /// True while this control has keyboard focus in its window.
     bool isFocused() const noexcept { return focused_; }
+
+    /// Pointer is over this control or one of its descendants (design 05 §9.1).
+    bool isPointerOver() const;
+
+    /// A pointer button went down on this control and has not come back up.
+    bool isPressed() const;
+
+    /// Interaction state derived from the live input state. Disabled wins, then
+    /// pressed, then hover, then focus: a template can rely on one value.
+    ControlState controlState() const;
 
     const Element& toolTip() const noexcept { return toolTip_; }
 
@@ -148,6 +204,20 @@ protected:
     /// with template expansion.
     virtual void onApplyTemplate() {}
 
+    // Override resolution. Each takes the value the control derived from its own
+    // properties and the theme, and returns what actually paints; a control calls
+    // these instead of comparing `styleOverrides()` in every paint method.
+    Brush resolveBackground(const Brush& tokenFill) const;
+    Brush resolveForeground(const Brush& tokenForeground) const;
+    StrokeStyle resolveBorder(const StrokeStyle& tokenBorder) const;
+    CornerRadii resolveCornerRadii(const CornerRadii& tokenCorners) const;
+    Font resolveFont(const Font& tokenFont) const;
+
+    /// Addition of the control properties to the declarative snapshot, so a
+    /// control payload starts from `enabled`/`focusable`/`tabIndex` already applied.
+    std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
+    void applyElement(const detail::ElementPayload& payload) override;
+
 private:
     friend class detail::InputAccess;
 
@@ -161,6 +231,7 @@ private:
     std::string templateKey_;
     Element toolTip_;
     ControlTemplate templateOverride_;
+    StyleOverrides overrides_;
     std::vector<AttachedBehavior> behaviors_;
     std::uint64_t nextBehaviorId_ = 1;
     int tabIndex_ = 0;

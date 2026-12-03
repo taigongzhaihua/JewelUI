@@ -43,7 +43,14 @@ public:
 
     static void dispatchFocus(Widget& widget, FocusEventArgs& args) { widget.onFocusChanged(args); }
 
-    static void setFocused(Control& control, bool focused) { control.focused_ = focused; }
+    static void setFocused(Control& control, bool focused) {
+        if (control.focused_ == focused) {
+            return;
+        }
+        control.focused_ = focused;
+        // Focus drives the focus ring and the state layer, so the recording moves.
+        control.invalidatePaint();
+    }
 
     /// Enabled, focusable control that can take keyboard focus.
     static bool isFocusable(const Widget& widget) {
@@ -58,6 +65,20 @@ public:
         return control != nullptr ? control->tabIndex() : 0;
     }
 };
+
+/// Marks the controls whose recorded visuals depend on hover/press state.
+///
+/// Hover and press are read from the router, so a change is not a property write on
+/// a widget that has to be invalidated. Every control on the path from `widget` to
+/// the root can show the state (a button lights up while its label is hovered), and
+/// re-recording one display list is cheap, so they are all marked.
+inline void invalidateInteraction(Widget* widget) {
+    for (Widget* node = widget; node != nullptr; node = node->parent()) {
+        if (auto* control = dynamic_cast<Control*>(node); control != nullptr) {
+            control->invalidatePaint();
+        }
+    }
+}
 
 /// Root to `widget` chain, empty when the widget is not attached to `root`.
 inline std::vector<Ref<Widget>> widgetPath(Widget& root, Widget& widget) {

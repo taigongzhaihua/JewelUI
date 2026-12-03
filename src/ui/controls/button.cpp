@@ -1,0 +1,184 @@
+#include <jewel/ui/controls/button.hpp>
+
+#include <jewel/graphics/box_shape.hpp>
+#include <jewel/style/color_role.hpp>
+#include <jewel/text/text_layout.hpp>
+
+#include <algorithm>
+#include <utility>
+
+#include "ui/controls/control_paint.hpp"
+#include "ui/element_payloads.hpp"
+
+namespace jewel {
+
+namespace {
+
+/// Button metrics on the 4 DIP grid (design 08 §8.1 allows control-local ratios on
+/// the grid; colours and radii still come from tokens).
+constexpr float kHorizontalPadding = 24.0f;
+constexpr float kVerticalPadding = 10.0f;
+constexpr float kMinHeight = 40.0f;
+constexpr float kMinWidth = 64.0f;
+
+} // namespace
+
+Button::Button(std::string text) : text_(std::move(text)) {}
+
+Button::Button(Element content) {
+    ContentControl::content(std::move(content));
+}
+
+Button::Button(Dispatcher& dispatcher) : ContentControl(dispatcher) {}
+
+Button& Button::text(std::string value) {
+    if (text_ == value) {
+        return *this;
+    }
+    text_ = std::move(value);
+    invalidateMeasure();
+    return *this;
+}
+
+Button& Button::onClick(ClickHandler handler) {
+    click_ = std::move(handler);
+    return *this;
+}
+
+
+Shape Button::surface() const {
+    // A fully rounded (pill) surface: `Full` is a ratio of the shorter side.
+    const Rect bounds = localBounds();
+    const float radius = theme().cornerRadius(style::ShapeScale::Full,
+                                              (std::min)(bounds.width, bounds.height));
+    return rectShape(bounds, resolveCornerRadii(CornerRadii::uniform(radius)));
+}
+
+Brush Button::resolvedBackground() const {
+    if (!isEnabled()) {
+        // MD3 disabled container: 12% of the on-surface colour over whatever is below.
+        return SolidBrush{theme().color(style::ColorRole::OnSurface).withAlpha(0.12f)};
+    }
+    // No property of its own: the fill is the token, unless the control is overridden.
+    return resolveBackground(theme().brush(style::ColorRole::Primary));
+}
+
+Brush Button::resolvedForeground() const {
+    if (!isEnabled()) {
+        return SolidBrush{theme().color(style::ColorRole::OnSurface).withAlpha(0.38f)};
+    }
+    return resolveForeground(theme().brush(style::ColorRole::OnPrimary));
+}
+
+TextLayout Button::labelLayout(float width) const {
+    const style::TypeStyle& label = theme().typography(style::TypeScale::LabelLarge);
+    TextStyle style;
+    style.font = resolveFont(label.font);
+    style.lineHeight = label.lineHeight;
+    style.letterSpacing = label.letterSpacing;
+    style.wrapping = TextWrapping::NoWrap;
+    style.foreground = resolvedForeground();
+    return TextLayout::create(text_, style, width, dpiScale());
+}
+
+Size Button::measure(Size availableSize) {
+    const Size inner = contentConstraint(availableSize);
+    Size desired;
+    if (content().isValid()) {
+        // A content child brings its own size; the button only guarantees its minimum.
+        desired = ContentControl::measure(availableSize);
+    } else {
+        const float available =
+            inner.width > 0.0f ? (std::max)(inner.width - 2.0f * kHorizontalPadding, 0.0f) : 0.0f;
+        const TextLayout label = labelLayout(available);
+        desired = Size{label.width() + 2.0f * kHorizontalPadding,
+                       (std::max)(label.height() + 2.0f * kVerticalPadding, kMinHeight)};
+    }
+    return Size{(std::max)(desired.width, kMinWidth), (std::max)(desired.height, kMinHeight)};
+}
+
+void Button::paint(PaintContext& context) {
+    const Shape bounds = surface();
+    context.drawShape(bounds, resolvedBackground());
+    // The state layer sits on the fill, so the label stays readable on top of it.
+    detail::paintInteraction(context,
+                             *this,
+                             bounds,
+                             style::ColorRole::OnPrimary,
+                             style::ColorRole::OnPrimary);
+    // An outlined variant is just an override away; the control keeps no border of
+    // its own, so the two never fight.
+    const StrokeStyle stroke = resolveBorder(StrokeStyle{});
+    if (!stroke.isEmpty()) {
+        context.drawShape(bounds, Brush{}, stroke);
+    }
+    if (!text_.empty()) {
+        const Rect content = contentSlot();
+        const TextLayout label = labelLayout(content.width);
+        const Point origin{content.x + (content.width - label.width()) * 0.5f,
+                           content.y + (content.height - label.height()) * 0.5f};
+        context.drawText(label, origin, resolvedForeground());
+    }
+}
+
+void Button::performClick() {
+    if (!isEnabled()) {
+        return;
+    }
+    if (click_) {
+        RoutedEventArgs args;
+        args.source = this;
+        args.target = this;
+        args.phase = RoutingPhase::Target;
+        click_(args);
+    }
+}
+
+void Button::onPointerEvent(PointerEventArgs& args) {
+    if (!isEnabled() || args.phase != RoutingPhase::Target ||
+        args.button != PointerButton::Left) {
+        return;
+    }
+    if (args.action == PointerAction::Down) {
+        // Consumed so an ancestor does not start a drag from a press on the button.
+        args.handled = true;
+        return;
+    }
+    if (args.action == PointerAction::Up) {
+        // The router sends the release to the capture target; the local point decides
+        // whether the press ended on the button.
+        if (localBounds().contains(args.position)) {
+            performClick();
+        }
+        args.handled = true;
+    }
+}
+
+void Button::onKeyEvent(KeyEventArgs& args) {
+    if (!isEnabled() || args.phase != RoutingPhase::Target || args.action != KeyAction::Down) {
+        return;
+    }
+    if (args.code == KeyCode::Space || args.code == KeyCode::Enter) {
+        performClick();
+        args.handled = true;
+    }
+}
+
+std::shared_ptr<const detail::ElementPayload> Button::snapshotPayload() const {
+    auto payload = std::make_shared<detail::ButtonPayload>();
+    payload->capture(*this);
+    payload->captureControl(*this);
+    payload->text = text_;
+    payload->onClick = click_;
+    return payload;
+}
+
+void Button::applyElement(const detail::ElementPayload& payload) {
+    Control::applyElement(payload);
+    if (const auto* button = dynamic_cast<const detail::ButtonPayload*>(&payload)) {
+        text(button->text);
+        onClick(button->onClick);
+    }
+}
+
+} // namespace jewel

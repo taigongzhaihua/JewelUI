@@ -42,4 +42,19 @@ void VisualPayload::applyTo(Widget& widget) const {
     widget.zIndex(zIndex);
 }
 
+void ControlPayload::captureControl(const Control& control) {
+    enabled = control.isEnabled();
+    focusable = control.isFocusable();
+    tabIndex = control.tabIndex();
+    styleOverrides = control.styleOverrides();
+}
+
+void ControlPayload::applyTo(Control& control) const {
+    VisualPayload::applyTo(control);
+    control.enabled(enabled);
+    control.focusable(focusable);
+    control.tabIndex(tabIndex);
+    control.styleOverrides(styleOverrides);
+}
+
 } // namespace jewel::detail

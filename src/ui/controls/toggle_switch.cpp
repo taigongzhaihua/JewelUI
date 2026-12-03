@@ -1,0 +1,156 @@
+#include <jewel/ui/controls/toggle_switch.hpp>
+
+#include <jewel/graphics/box_shape.hpp>
+#include <jewel/graphics/solid_brush.hpp>
+#include <jewel/graphics/stroke_style.hpp>
+#include <jewel/style/color_role.hpp>
+
+#include <algorithm>
+#include <utility>
+
+#include "ui/controls/control_paint.hpp"
+#include "ui/element_payloads.hpp"
+
+namespace jewel {
+
+namespace {
+
+/// MD3 switch metrics, on the 4 DIP grid.
+constexpr float kTrackWidth = 52.0f;
+constexpr float kTrackHeight = 32.0f;
+constexpr float kKnobSize = 24.0f;
+constexpr float kKnobInset = 4.0f;
+constexpr float kOutlineWidth = 2.0f;
+
+} // namespace
+
+ToggleSwitch::ToggleSwitch(Dispatcher& dispatcher) : Control(dispatcher) {}
+
+ToggleSwitch& ToggleSwitch::checked(bool value) {
+    if (checked_ == value) {
+        return *this;
+    }
+    checked_ = value;
+    invalidatePaint();
+    return *this;
+}
+
+void ToggleSwitch::toggle() {
+    checked_ = !checked_;
+    invalidatePaint();
+    if (toggled_) {
+        toggled_(checked_);
+    }
+}
+
+ToggleSwitch& ToggleSwitch::onToggled(ToggleHandler handler) {
+    toggled_ = std::move(handler);
+    return *this;
+}
+
+Shape ToggleSwitch::trackShape() const {
+    const Rect bounds = localBounds();
+    const float radius = theme().cornerRadius(style::ShapeScale::Full,
+                                              (std::min)(bounds.width, bounds.height));
+    return rectShape(bounds, CornerRadii::uniform(radius));
+}
+
+Shape ToggleSwitch::knobShape() const {
+    const Rect bounds = localBounds();
+    // The knob sits at the leading edge when off and at the trailing edge when on.
+    const float x = checked_ ? bounds.width - kKnobInset - kKnobSize : kKnobInset;
+    const float y = (bounds.height - kKnobSize) * 0.5f;
+    return rectShape(Rect{x, y, kKnobSize, kKnobSize},
+                     CornerRadii::uniform(kKnobSize * 0.5f));
+}
+
+Size ToggleSwitch::measure(Size availableSize) {
+    (void)availableSize;
+    return Size{kTrackWidth, kTrackHeight};
+}
+
+void ToggleSwitch::paint(PaintContext& context) {
+    const Theme& theme = this->theme();
+    const Shape track = trackShape();
+    const Shape knob = knobShape();
+
+    if (!isEnabled()) {
+        // Disabled: 12% track, 38% knob, like the MD3 disabled container.
+        context.drawShape(
+            track, SolidBrush{theme.color(style::ColorRole::OnSurface).withAlpha(0.12f)});
+        context.drawShape(knob,
+                          SolidBrush{theme.color(style::ColorRole::OnSurface).withAlpha(0.38f)});
+        return;
+    }
+
+    if (checked_) {
+        context.drawShape(track,
+                          resolveBackground(theme.brush(style::ColorRole::Primary)));
+    } else {
+        context.drawShape(
+            track,
+            resolveBackground(theme.brush(style::ColorRole::SurfaceContainerHighest)));
+        StrokeStyle outline;
+        outline.width = kOutlineWidth;
+        outline.brush = theme.brush(style::ColorRole::Outline);
+        const StrokeStyle stroke = resolveBorder(outline);
+        if (!stroke.isEmpty()) {
+            context.drawShape(track, Brush{}, stroke);
+        }
+    }
+    // The knob is the "on" colour of the track, the state layer sits on the track.
+    detail::paintInteraction(context,
+                             *this,
+                             track,
+                             checked_ ? style::ColorRole::Primary : style::ColorRole::OnSurface,
+                             style::ColorRole::Primary);
+    context.drawShape(knob,
+                      resolveForeground(theme.brush(checked_ ? style::ColorRole::OnPrimary
+                                                             : style::ColorRole::Outline)));
+}
+
+void ToggleSwitch::onPointerEvent(PointerEventArgs& args) {
+    if (!isEnabled() || args.phase != RoutingPhase::Target ||
+        args.button != PointerButton::Left) {
+        return;
+    }
+    if (args.action == PointerAction::Down) {
+        args.handled = true;
+        return;
+    }
+    if (args.action == PointerAction::Up) {
+        if (localBounds().contains(args.position)) {
+            toggle();
+        }
+        args.handled = true;
+    }
+}
+
+void ToggleSwitch::onKeyEvent(KeyEventArgs& args) {
+    if (!isEnabled() || args.phase != RoutingPhase::Target || args.action != KeyAction::Down) {
+        return;
+    }
+    if (args.code == KeyCode::Space || args.code == KeyCode::Enter) {
+        toggle();
+        args.handled = true;
+    }
+}
+
+std::shared_ptr<const detail::ElementPayload> ToggleSwitch::snapshotPayload() const {
+    auto payload = std::make_shared<detail::ToggleSwitchPayload>();
+    payload->capture(*this);
+    payload->captureControl(*this);
+    payload->checked = checked_;
+    payload->onToggled = toggled_;
+    return payload;
+}
+
+void ToggleSwitch::applyElement(const detail::ElementPayload& payload) {
+    Control::applyElement(payload);
+    if (const auto* toggle = dynamic_cast<const detail::ToggleSwitchPayload*>(&payload)) {
+        checked(toggle->checked);
+        onToggled(toggle->onToggled);
+    }
+}
+
+} // namespace jewel

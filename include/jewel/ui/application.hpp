@@ -17,6 +17,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/dispatcher.hpp>
 #include <jewel/core/export.hpp>
 #include <jewel/core/log.hpp>
+#include <jewel/style/theme.hpp>
 #include <jewel/ui/command_line.hpp>
 
 namespace jewel {
@@ -68,6 +69,14 @@ public:
 
     const ApplicationOptions& options() const;
     const CommandLine& commandLine() const;
+
+    /// Theme every window's tree starts from. Setting it pushes the new snapshot to
+    /// all open windows and to windows opened later (design 05 §8.2).
+    void setTheme(Theme theme);
+    Theme theme() const;
+    /// Switches light/dark while keeping accent, contrast, density and motion.
+    /// `System` needs the platform theme service, which is not implemented yet.
+    void setThemeMode(ThemeMode mode);
 
     /// Windows created and shown through Window::show(), in creation order.
     /// The span is valid until the next window opens or closes.

@@ -244,6 +244,46 @@ void Widget::invalidateVisual() {
     bumpPropertyVersion();
 }
 
+namespace {
+
+/// Theme a detached or never-configured widget reports: the active pack's light
+/// scheme. One snapshot for the whole process, so `theme()` can return a reference.
+const Theme& defaultTheme() {
+    static const Theme theme = Theme::light();
+    return theme;
+}
+
+} // namespace
+
+const Theme& Widget::theme() const noexcept {
+    for (const Widget* node = this; node != nullptr; node = node->parent_) {
+        if (node->themeOverride_) {
+            return node->theme_;
+        }
+    }
+    return defaultTheme();
+}
+
+Widget& Widget::theme(Theme value) {
+    if (themeOverride_ && theme_ == value) {
+        return *this;
+    }
+    theme_ = std::move(value);
+    themeOverride_ = true;
+    invalidateThemeTree();
+    return *this;
+}
+
+void Widget::invalidateThemeTree() {
+    // Typography is part of the theme, so a new snapshot can change every size; the
+    // upward remeasure invalidation of the last child reaches the root, and paint
+    // follows the measure channel.
+    invalidateMeasure();
+    for (const Ref<Widget>& child : children_) {
+        child->invalidateThemeTree();
+    }
+}
+
 void Widget::bumpPropertyVersion() {
     ++propertyVersion_;
 }
@@ -290,7 +330,83 @@ void Widget::setChildren(std::vector<Ref<Widget>> children) {
 
 void Widget::setLoaded(bool value) {
     loaded_ = value;
+    if (!value) {
+        // A binding belongs to the time the widget spends in a tree; on unmount the
+        // subscriptions go away and the reconciler applies them again on the next mount.
+        bindings_.clear();
+    }
 }
+
+void Widget::trackBinding(const PropertyKeyBase& key, Subscription subscription) {
+    const auto found = std::find_if(bindings_.begin(),
+                                    bindings_.end(),
+                                    [&key](const auto& entry) { return entry.first == &key; });
+    if (found != bindings_.end()) {
+        found->second = std::move(subscription);
+        return;
+    }
+    bindings_.emplace_back(&key, std::move(subscription));
+}
+
+WeakRef<Widget> Widget::weakSelf() noexcept {
+    // acquireWidget takes its own reference; the temporary drops it again, which
+    // leaves the weak handle observing the block the tree already owns.
+    const Ref<Widget> keepAlive = detail::acquireWidget(this);
+    return WeakRef<Widget>(keepAlive);
+}
+
+void Widget::notifyPropertyChanged(const PropertyKeyBase& key) {
+    if (observers_ != nullptr) {
+        observers_->notify(key, *this);
+    }
+}
+
+Subscription Widget::addPropertyObserver(const PropertyKeyBase& key,
+                                         std::function<void(const Widget&)> observer) {
+    if (observers_ == nullptr) {
+        observers_ = std::make_shared<detail::PropertyObserverList>();
+    }
+    const std::uint64_t id = observers_->add(key, std::move(observer));
+    return detail::subscribeTo(observers_, id);
+}
+
+void Widget::appendElementProperties(Element& element) const {
+    (void)element;
+}
+
+namespace detail {
+
+std::uint64_t PropertyObserverList::add(const PropertyKeyBase& key,
+                                        std::function<void(const Widget&)> observer) {
+    const std::uint64_t id = nextId_++;
+    entries_.push_back(Entry{id, &key, std::move(observer)});
+    return id;
+}
+
+void PropertyObserverList::notify(const PropertyKeyBase& key, const Widget& widget) const {
+    // Observers may subscribe or unsubscribe while they run, so the matching handlers
+    // are collected before any of them is called.
+    std::vector<std::function<void(const Widget&)>> handlers;
+    for (const Entry& entry : entries_) {
+        if (entry.key == &key && entry.observer) {
+            handlers.push_back(entry.observer);
+        }
+    }
+    for (const auto& handler : handlers) {
+        handler(widget);
+    }
+}
+
+void PropertyObserverList::removeSubscription(std::uint64_t id) noexcept {
+    const auto found = std::find_if(entries_.begin(),
+                                    entries_.end(),
+                                    [id](const Entry& entry) { return entry.id == id; });
+    if (found != entries_.end()) {
+        entries_.erase(found);
+    }
+}
+
+} // namespace detail
 
 void Widget::setDpiScale(float value) {
     const float scale = value > 0.0f ? value : 1.0f;
@@ -367,6 +483,9 @@ Widget::operator Element() const {
     for (const auto& entry : attached_) {
         element = element.withAttached(entry.first, entry.second);
     }
+    // Controls append their property table last, so a key and an attached layout
+    // property never fight over the same slot.
+    appendElementProperties(element);
     return element;
 }
 

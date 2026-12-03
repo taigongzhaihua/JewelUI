@@ -7,20 +7,26 @@ static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #endif
 
+#include <jewel/core/binding.hpp>
 #include <jewel/core/dispatcher_object.hpp>
 #include <jewel/core/export.hpp>
 #include <jewel/core/ref.hpp>
+#include <jewel/core/subscription.hpp>
 #include <jewel/graphics/geometry.hpp>
 #include <jewel/graphics/shape.hpp>
 #include <jewel/graphics/transform.hpp>
+#include <jewel/style/theme.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/paint_context.hpp>
+#include <jewel/ui/property_key.hpp>
 
 #include <any>
 #include <cstdint>
+#include <functional>
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -37,6 +43,34 @@ class WidgetAccess;
 class InputAccess;
 class HitTestAccess;
 struct ElementPayload;
+
+/// One property's observers (design 05 §3.4). Owned by the widget and created on
+/// first use, so a property nobody observes costs nothing.
+///
+/// Derives from `SubscriptionSource` so the handle that `observeProperty` returns
+/// removes its entry when it goes away.
+class PropertyObserverList : public SubscriptionSource {
+public:
+    PropertyObserverList() = default;
+
+    /// Registers `observer` for `key` and returns its id.
+    std::uint64_t add(const PropertyKeyBase& key, std::function<void(const Widget&)> observer);
+
+    /// Runs every observer of `key` with the widget's current value.
+    void notify(const PropertyKeyBase& key, const Widget& widget) const;
+
+    void removeSubscription(std::uint64_t id) noexcept override;
+
+private:
+    struct Entry {
+        std::uint64_t id = 0;
+        const PropertyKeyBase* key = nullptr;
+        std::function<void(const Widget&)> observer;
+    };
+
+    std::vector<Entry> entries_;
+    std::uint64_t nextId_ = 1;
+};
 
 /// Framework layout/paint entry points. Widgets keep `measure`/`arrange`/`paint`
 /// protected, so only the layout pass, the renderer and the tests call these.
@@ -115,6 +149,61 @@ public:
     Widget& children(std::initializer_list<Element> value);
     /// Children declared on this builder; empty for a mounted widget.
     std::span<const Element> declaredChildren() const noexcept { return declaredChildren_; }
+
+    // Theme (design 05 §8.2).
+    /// Theme this widget paints with: its own override, the nearest ancestor's, or
+    /// the default snapshot before the tree is mounted. Controls read every colour,
+    /// font and radius from here.
+    const Theme& theme() const noexcept;
+    /// Overrides the theme for this widget and its subtree. A new snapshot can change
+    /// fonts and brushes, so measure and paint invalidate downwards.
+    Widget& theme(Theme value);
+    /// True when this widget itself carries an override (ancestors may still).
+    bool hasThemeOverride() const noexcept { return themeOverride_; }
+
+    // Properties (design 05 §3.4). Setters, `Element` values and bindings all write
+    // through a key, which owns the invalidation channel; nothing writes a property
+    // behind the key's back.
+    /// Writes one property through its key and notifies observers when it changed.
+    template <class T>
+    Widget& setProperty(const PropertyKey<T>& key, T value) {
+        if (key.write(*this, value)) {
+            notifyPropertyChanged(key);
+        }
+        return *this;
+    }
+
+    /// Reads one property through its key.
+    template <class T>
+    T getProperty(const PropertyKey<T>& key) const {
+        return key.read(*this);
+    }
+
+    /// Observes one property. The handler runs once per actual change, whichever path
+    /// wrote it; TwoWay bindings and `TemplateBinding` are built on this.
+    template <class T, class Handler>
+    Subscription observeProperty(const PropertyKey<T>& key, Handler&& handler) {
+        const PropertyKey<T>* keyPointer = &key;
+        std::function<void(const T&)> callback = std::forward<Handler>(handler);
+        return addPropertyObserver(
+            key, [keyPointer, callback = std::move(callback)](const Widget& widget) {
+                callback(keyPointer->read(widget));
+            });
+    }
+
+    /// Keeps `subscription` alive for `key`, replacing the binding that was there.
+    /// The reconciler applies `Element` bindings through this, so a rebuild reuses
+    /// one subscription per key instead of stacking a new one per frame.
+    void trackBinding(const PropertyKeyBase& key, Subscription subscription);
+
+    /// Non-owning handle for callbacks that must not keep this widget alive. Only
+    /// meaningful for a widget the tree already owns.
+    WeakRef<Widget> weakSelf() noexcept;
+
+    /// Runs the observers of one property; called by every write path that went
+    /// through a key. Public because the reconciler applies type-erased values and
+    /// cannot call the typed `setProperty`.
+    void notifyPropertyChanged(const PropertyKeyBase& key);
 
     // Attached layout properties (design 05 §5.2).
     /// Value of an attached property set by a container, or `fallback` when unset.
@@ -339,6 +428,10 @@ protected:
     /// Property snapshot for the reconciler. Controls override it (M3-S3.5); the
     /// default element carries type, key, children and version only.
     virtual std::shared_ptr<const detail::ElementPayload> snapshotPayload() const;
+    /// Adds this widget's property table to the element the builder produces
+    /// (design 05 §3.4). Controls append their own keys here; the reconciler then
+    /// applies them through the same write path a binding uses.
+    virtual void appendElementProperties(Element& element) const;
     /// Applies a declarative snapshot to this widget; the reconciler calls it when
     /// the element version changed since the last apply. Controls cast the payload
     /// to their own type and write the properties through their setters.
@@ -393,6 +486,12 @@ private:
     void recordOwnDisplayList();
     /// Re-records only when the list's inputs moved.
     void ensureOwnDisplayList();
+    /// Invalidates measure and paint for this widget and every descendant.
+    void invalidateThemeTree();
+
+    /// Registers one type-erased observer; the subscription removes it again.
+    Subscription addPropertyObserver(const PropertyKeyBase& key,
+                                     std::function<void(const Widget&)> observer);
 
     std::vector<Ref<Widget>> children_;
     /// Non-owning back pointer; cleared when the widget is detached or its parent
@@ -405,6 +504,16 @@ private:
     std::vector<std::pair<TypeId, AttachedValue>> attached_;
     /// Children declared on a builder; a mounted widget fills `children_` instead.
     std::vector<Element> declaredChildren_;
+
+    /// Theme of this subtree when `themeOverride_` is set.
+    Theme theme_;
+    bool themeOverride_ = false;
+
+    /// Bindings the reconciler applied, one per property key.
+    std::vector<std::pair<const PropertyKeyBase*, Subscription>> bindings_;
+
+    /// Observers per property key; created only when something actually observes.
+    std::shared_ptr<detail::PropertyObserverList> observers_;
 
     Thickness margin_;
     Thickness padding_;
@@ -468,5 +577,38 @@ struct HitTestResult {
 
     explicit operator bool() const noexcept { return target != nullptr; }
 };
+
+namespace detail {
+
+/// Applies `binding` to `key` on `widget` (design 05 §3.4).
+///
+/// Pushes the current value through the key's write path first, so the very first
+/// frame is already bound, then subscribes for updates. Notifications may arrive on
+/// any thread while control properties are UI-thread state, so a foreign thread is
+/// marshalled through the widget's dispatcher. The handler holds a weak reference:
+/// the widget owns the subscription, so a strong one here would be a cycle.
+template <class T>
+void bindPropertyThrough(Widget& widget, const PropertyKey<T>& key, const Binding<T>& binding) {
+    widget.setProperty(key, binding.value());
+
+    const PropertyKey<T>* keyPointer = &key;
+    const WeakRef<Widget> weak = widget.weakSelf();
+    Subscription subscription = binding.subscribe([weak, keyPointer](const T& value) {
+        if (Ref<Widget> target = weak.lock()) {
+            if (target->checkAccess()) {
+                keyPointer->write(*target, value);
+                return;
+            }
+            target->dispatcher().post([weak, keyPointer, value] {
+                if (Ref<Widget> later = weak.lock()) {
+                    keyPointer->write(*later, value);
+                }
+            });
+        }
+    });
+    widget.trackBinding(key, std::move(subscription));
+}
+
+} // namespace detail
 
 } // namespace jewel

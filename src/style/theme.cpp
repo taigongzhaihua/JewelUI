@@ -274,8 +274,24 @@ Theme Theme::withAccent(Color accent) const {
                                accent));
 }
 
-Theme Theme::withContrast(style::ContrastLevel level) const {
+Theme Theme::withMode(ThemeMode mode) const {
+    if (mode == ThemeMode::System) {
+        // There is no platform theme source yet, so a snapshot cannot resolve it.
+        mode = data_->mode;
+    }
+    if (mode == data_->mode) {
+        return *this;
+    }
     return Theme(Theme::create(*data_->tokens,
+                               mode,
+                               data_->contrast,
+                               data_->motionScale,
+                               data_->densityScale,
+                               data_->hasAccent,
+                               data_->accent));
+}
+
+Theme Theme::withContrast(style::ContrastLevel level) const {    return Theme(Theme::create(*data_->tokens,
                                data_->mode,
                                level,
                                data_->motionScale,

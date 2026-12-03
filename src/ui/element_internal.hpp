@@ -12,6 +12,9 @@
 #include <utility>
 #include <vector>
 
+#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/type_id.hpp>
+
 namespace jewel::detail {
 
 /// Opaque hook for control specific property snapshots. Controls derive from it
@@ -20,12 +23,27 @@ struct ElementPayload {
     virtual ~ElementPayload() = default;
 };
 
+/// One property an element carries (design 05 §3.4): an immediate value, or a binding
+/// to resolve at mount. Both are type-erased and shared, so copying an element stays
+/// cheap; `key` knows the type and is the only code that decodes them.
+struct PropertyEntry {
+    const PropertyKeyBase* key = nullptr;
+    /// Typed `T`; set for an immediate value.
+    std::shared_ptr<const void> value;
+    /// Typed `Binding<T>`; set when the property is bound.
+    std::shared_ptr<const void> binding;
+
+    bool isBinding() const noexcept { return binding != nullptr; }
+};
+
 struct ElementData {
     TypeId type;
     std::string key;
     std::uint64_t version = 0;
     std::vector<Element> children;
     std::shared_ptr<const ElementPayload> payload;
+    /// Property table, in declaration order (design 05 §3.4).
+    std::vector<PropertyEntry> properties;
     /// Attached layout properties, in declaration order (design 05 §5.2).
     std::vector<std::pair<TypeId, AttachedValue>> attachments;
 };
@@ -46,6 +64,20 @@ public:
         }
         return element.data_->attachments;
     }
+
+    /// Property table of `element`, empty when it carries none.
+    static std::span<const PropertyEntry> properties(const Element& element) noexcept {
+        if (element.data_ == nullptr) {
+            return {};
+        }
+        return element.data_->properties;
+    }
+
+    /// Copy of `element` with one property replaced or appended.
+    static Element withProperty(const Element& element,
+                                const PropertyKeyBase& key,
+                                std::shared_ptr<const void> value,
+                                std::shared_ptr<const void> binding);
 
     static Element adopt(std::shared_ptr<const ElementData> data) {
         Element element;

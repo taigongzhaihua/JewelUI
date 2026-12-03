@@ -1,3 +1,4 @@
+#include <jewel/ui/application.hpp>
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/window.hpp>
 
@@ -174,6 +175,12 @@ void Window::Impl::show() {
 
     surface_ = *created;
     native_ = std::move(native);
+    // A window starts from the application theme unless it carries its own.
+    if (!owner_->hasThemeOverride()) {
+        if (Application* application = Application::currentOrNull(); application != nullptr) {
+            owner_->theme(application->theme());
+        }
+    }
     // The window is a control now: mark it loaded, give it the monitor's DPI and
     // mount the content before the first frame is presented.
     detail::WidgetAccess::setLoaded(*owner_, true);

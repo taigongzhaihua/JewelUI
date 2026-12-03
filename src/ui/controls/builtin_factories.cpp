@@ -1,10 +1,16 @@
 #include "ui/controls/builtin_factories.hpp"
 
+#include <jewel/ui/controls/border.hpp>
+#include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/canvas.hpp>
 #include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/grid.hpp>
+#include <jewel/ui/controls/image.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
+#include <jewel/ui/controls/text_block.hpp>
+#include <jewel/ui/controls/text_box.hpp>
+#include <jewel/ui/controls/toggle_switch.hpp>
 #include <jewel/ui/controls/wrap.hpp>
 
 #include <array>
@@ -21,8 +27,9 @@ struct BuiltinEntry {
 };
 
 /// One row per built-in control. Adding a control here is what makes it mountable
-/// from an `Element`; the layout containers were the first to need it (S3.7).
-const std::array<BuiltinEntry, 8> kBuiltins{{
+/// from an `Element`: the layout containers came first (S3.7), the basic controls
+/// followed with the control library (S4.3).
+const std::array<BuiltinEntry, 14> kBuiltins{{
     {Column::typeTag(),
      "Column",
      [](Dispatcher& dispatcher) -> Ref<Widget> { return Ref<Widget>(new Column(dispatcher)); }},
@@ -48,6 +55,28 @@ const std::array<BuiltinEntry, 8> kBuiltins{{
      "ScrollViewer",
      [](Dispatcher& dispatcher) -> Ref<Widget> {
          return Ref<Widget>(new ScrollViewer(dispatcher));
+     }},
+    {TextBlock::typeTag(),
+     "TextBlock",
+     [](Dispatcher& dispatcher) -> Ref<Widget> {
+         return Ref<Widget>(new TextBlock(dispatcher));
+     }},
+    {Button::typeTag(),
+     "Button",
+     [](Dispatcher& dispatcher) -> Ref<Widget> { return Ref<Widget>(new Button(dispatcher)); }},
+    {Border::typeTag(),
+     "Border",
+     [](Dispatcher& dispatcher) -> Ref<Widget> { return Ref<Widget>(new Border(dispatcher)); }},
+    {Image::typeTag(),
+     "Image",
+     [](Dispatcher& dispatcher) -> Ref<Widget> { return Ref<Widget>(new Image(dispatcher)); }},
+    {TextBox::typeTag(),
+     "TextBox",
+     [](Dispatcher& dispatcher) -> Ref<Widget> { return Ref<Widget>(new TextBox(dispatcher)); }},
+    {ToggleSwitch::typeTag(),
+     "ToggleSwitch",
+     [](Dispatcher& dispatcher) -> Ref<Widget> {
+         return Ref<Widget>(new ToggleSwitch(dispatcher));
      }},
 }};
 

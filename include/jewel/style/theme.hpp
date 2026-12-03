@@ -79,6 +79,9 @@ public:
 
     /// Replaces the accent roles derived from `accent`; other roles are untouched.
     Theme withAccent(Color accent) const;
+    /// Same tokens, accent and accessibility knobs, other light/dark mode. The
+    /// contrast and motion settings carry over, so a mode switch keeps them.
+    Theme withMode(ThemeMode mode) const;
     /// `Medium` interpolates half way to the pack's high-contrast scheme, `High`
     /// uses it as is.
     Theme withContrast(style::ContrastLevel level) const;
@@ -103,6 +106,15 @@ private:
                                               Color accent);
 
     std::shared_ptr<const Data> data_;
+
+    /// Two themes are equal when they are the same snapshot: a mode/accent change
+    /// builds a new payload, so comparing pointers is the identity a theme switch
+    /// actually needs.
+    friend bool operator==(const Theme& lhs, const Theme& rhs) noexcept {
+        return lhs.data_ == rhs.data_;
+    }
+
+    friend bool operator!=(const Theme& lhs, const Theme& rhs) noexcept { return !(lhs == rhs); }
 };
 
 } // namespace jewel
