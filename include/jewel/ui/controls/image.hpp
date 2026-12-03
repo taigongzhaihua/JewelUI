@@ -10,6 +10,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/graphics/image_brush.hpp>
 #include <jewel/ui/control.hpp>
+#include <jewel/ui/property_key.hpp>
 
 #include <memory>
 
@@ -39,11 +40,27 @@ public:
     /// Natural size of the bitmap in DIP, i.e. what the control asks for.
     Size naturalSize() const noexcept;
 
+private:
+    // Raw writer/reader pairs the keys below are built from; declared first because a
+    // static member initializer can only name members that are already declared.
+    void writeSource(ImageBrush value);
+    void writeStretch(Stretch value);
+    ImageBrush sourceValue() const { return source_; }
+    Stretch stretchValue() const noexcept { return source_.stretch; }
+
+public:
+    // Property identities (design 05 §3.4).
+    static inline const PropertyKey<ImageBrush> SourceKey =
+        detail::makeProperty<ImageBrush, Image, &Image::writeSource, &Image::sourceValue>(
+            "Image.Source", Invalidation::Measure);
+    static inline const PropertyKey<Stretch> StretchKey =
+        detail::makeProperty<Stretch, Image, &Image::writeStretch, &Image::stretchValue>(
+            "Image.Stretch", Invalidation::Paint);
+
 protected:
     Size measure(Size availableSize) override;
     void paint(PaintContext& context) override;
-    std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
-    void applyElement(const detail::ElementPayload& payload) override;
+    void appendElementProperties(Element& element) const override;
 
 private:
     ImageBrush source_;

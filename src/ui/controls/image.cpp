@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <utility>
 
-#include "ui/element_payloads.hpp"
-
 namespace jewel {
 
 Image::Image(ImageBrush source) : source_(std::move(source)) {}
@@ -12,26 +10,34 @@ Image::Image(ImageBrush source) : source_(std::move(source)) {}
 Image::Image(Dispatcher& dispatcher) : Control(dispatcher) {}
 
 Image& Image::source(ImageBrush value) {
-    if (source_ == value) {
-        return *this;
-    }
-    source_ = std::move(value);
-    invalidateMeasure();
+    setProperty(SourceKey, std::move(value));
     return *this;
 }
 
 Image& Image::stretch(Stretch value) {
-    if (source_.stretch == value) {
-        return *this;
-    }
-    source_.stretch = value;
-    // Stretch changes how the bitmap fills the box, not how large the box is.
-    invalidatePaint();
+    setProperty(StretchKey, value);
     return *this;
 }
 
 Size Image::naturalSize() const noexcept {
     return source_.image.isEmpty() ? Size{} : source_.image.pixelSize();
+}
+
+void Image::writeSource(ImageBrush value) {
+    if (source_ == value) {
+        return;
+    }
+    source_ = std::move(value);
+    invalidateMeasure();
+}
+
+void Image::writeStretch(Stretch value) {
+    if (source_.stretch == value) {
+        return;
+    }
+    source_.stretch = value;
+    // Stretch changes how the bitmap fills the box, not how large the box is.
+    invalidatePaint();
 }
 
 Size Image::measure(Size availableSize) {
@@ -51,22 +57,9 @@ void Image::paint(PaintContext& context) {
     context.drawImage(source_, contentSlot());
 }
 
-std::shared_ptr<const detail::ElementPayload> Image::snapshotPayload() const {
-    auto payload = std::make_shared<detail::ImagePayload>();
-    payload->capture(*this);
-    payload->captureControl(*this);
-    payload->source = source_;
-    payload->stretch = source_.stretch;
-    return payload;
-}
-
-void Image::applyElement(const detail::ElementPayload& payload) {
-    Control::applyElement(payload);
-    if (const auto* image = dynamic_cast<const detail::ImagePayload*>(&payload)) {
-        ImageBrush brush = image->source;
-        brush.stretch = image->stretch;
-        source(std::move(brush));
-    }
+void Image::appendElementProperties(Element& element) const {
+    element = element.withProperty(SourceKey, source_);
+    element = element.withProperty(StretchKey, source_.stretch);
 }
 
 } // namespace jewel

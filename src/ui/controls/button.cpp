@@ -32,12 +32,16 @@ Button::Button(Element content) {
 Button::Button(Dispatcher& dispatcher) : ContentControl(dispatcher) {}
 
 Button& Button::text(std::string value) {
+    setProperty(TextKey, std::move(value));
+    return *this;
+}
+
+void Button::writeText(std::string value) {
     if (text_ == value) {
-        return *this;
+        return;
     }
     text_ = std::move(value);
     invalidateMeasure();
-    return *this;
 }
 
 Button& Button::onClick(ClickHandler handler) {
@@ -168,7 +172,6 @@ std::shared_ptr<const detail::ElementPayload> Button::snapshotPayload() const {
     auto payload = std::make_shared<detail::ButtonPayload>();
     payload->capture(*this);
     payload->captureControl(*this);
-    payload->text = text_;
     payload->onClick = click_;
     return payload;
 }
@@ -176,9 +179,12 @@ std::shared_ptr<const detail::ElementPayload> Button::snapshotPayload() const {
 void Button::applyElement(const detail::ElementPayload& payload) {
     Control::applyElement(payload);
     if (const auto* button = dynamic_cast<const detail::ButtonPayload*>(&payload)) {
-        text(button->text);
         onClick(button->onClick);
     }
+}
+
+void Button::appendElementProperties(Element& element) const {
+    element = element.withProperty(TextKey, text_);
 }
 
 } // namespace jewel

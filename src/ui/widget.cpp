@@ -337,15 +337,15 @@ void Widget::setLoaded(bool value) {
     }
 }
 
-void Widget::trackBinding(const PropertyKeyBase& key, Subscription subscription) {
+void Widget::trackBinding(const PropertyKeyBase& key, std::vector<Subscription> subscriptions) {
     const auto found = std::find_if(bindings_.begin(),
                                     bindings_.end(),
-                                    [&key](const auto& entry) { return entry.first == &key; });
+                                    [&key](const BindingSlot& slot) { return slot.key == &key; });
     if (found != bindings_.end()) {
-        found->second = std::move(subscription);
+        found->subscriptions = std::move(subscriptions);
         return;
     }
-    bindings_.emplace_back(&key, std::move(subscription));
+    bindings_.push_back(BindingSlot{&key, std::move(subscriptions)});
 }
 
 WeakRef<Widget> Widget::weakSelf() noexcept {

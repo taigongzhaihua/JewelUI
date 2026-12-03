@@ -87,27 +87,14 @@ struct TextBlockPayload : ControlPayload {
     std::vector<TextDecoration> decorations;
 };
 
-struct ImagePayload : ControlPayload {
-    ImageBrush source;
-    Stretch stretch = Stretch::Uniform;
-};
-
-struct ButtonPayload : ControlPayload {
-    /// Label painted by the button itself; empty means "the content child shows".
-    std::string text;
-    /// Click handler survives the element build: the payload is shared with the
-    /// element, so a reconciled button gets the same handler.
-    std::function<void(const RoutedEventArgs&)> onClick;
-};
-
 struct ToggleSwitchPayload : ControlPayload {
-    bool checked = false;
     std::function<void(bool)> onToggled;
 };
 
-struct TextBoxPayload : ControlPayload {
-    std::string text;
-    std::string placeholder;
+struct ButtonPayload : ControlPayload {
+    /// Click handler, the one thing a property key cannot carry: `std::function` has
+    /// no equality, so behaviour travels next to the property table instead of in it.
+    std::function<void(const RoutedEventArgs&)> onClick;
 };
 
 struct WrapPanelPayload : VisualPayload {

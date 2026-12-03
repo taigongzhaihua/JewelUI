@@ -191,10 +191,11 @@ public:
             });
     }
 
-    /// Keeps `subscription` alive for `key`, replacing the binding that was there.
-    /// The reconciler applies `Element` bindings through this, so a rebuild reuses
-    /// one subscription per key instead of stacking a new one per frame.
-    void trackBinding(const PropertyKeyBase& key, Subscription subscription);
+    /// Keeps `subscriptions` alive for `key`, replacing every binding that was there.
+    /// The reconciler applies `Element` bindings through this, so a rebuild reuses the
+    /// subscriptions instead of stacking new ones per frame; a writable binding keeps
+    /// two (source → widget and widget → source).
+    void trackBinding(const PropertyKeyBase& key, std::vector<Subscription> subscriptions);
 
     /// Non-owning handle for callbacks that must not keep this widget alive. Only
     /// meaningful for a widget the tree already owns.
@@ -509,8 +510,12 @@ private:
     Theme theme_;
     bool themeOverride_ = false;
 
-    /// Bindings the reconciler applied, one per property key.
-    std::vector<std::pair<const PropertyKeyBase*, Subscription>> bindings_;
+    /// Bindings the reconciler applied, one slot per property key.
+    struct BindingSlot {
+        const PropertyKeyBase* key = nullptr;
+        std::vector<Subscription> subscriptions;
+    };
+    std::vector<BindingSlot> bindings_;
 
     /// Observers per property key; created only when something actually observes.
     std::shared_ptr<detail::PropertyObserverList> observers_;
@@ -587,26 +592,35 @@ namespace detail {
 /// any thread while control properties are UI-thread state, so a foreign thread is
 /// marshalled through the widget's dispatcher. The handler holds a weak reference:
 /// the widget owns the subscription, so a strong one here would be a cycle.
+///
+/// A writable binding (`TwoWay`/`OneWayToSource`) also listens to the widget: a value
+/// the control fills in travels back to the source. `Property<T>` only notifies on a
+/// real change, so the loop source → widget → source settles after one round.
 template <class T>
 void bindPropertyThrough(Widget& widget, const PropertyKey<T>& key, const Binding<T>& binding) {
     widget.setProperty(key, binding.value());
 
+    std::vector<Subscription> subscriptions;
     const PropertyKey<T>* keyPointer = &key;
     const WeakRef<Widget> weak = widget.weakSelf();
-    Subscription subscription = binding.subscribe([weak, keyPointer](const T& value) {
+    subscriptions.push_back(binding.subscribe([weak, keyPointer](const T& value) {
         if (Ref<Widget> target = weak.lock()) {
             if (target->checkAccess()) {
-                keyPointer->write(*target, value);
+                target->setProperty(*keyPointer, value);
                 return;
             }
             target->dispatcher().post([weak, keyPointer, value] {
                 if (Ref<Widget> later = weak.lock()) {
-                    keyPointer->write(*later, value);
+                    later->setProperty(*keyPointer, value);
                 }
             });
         }
-    });
-    widget.trackBinding(key, std::move(subscription));
+    }));
+    if (binding.canWrite()) {
+        subscriptions.push_back(
+            widget.observeProperty(key, [binding](const T& value) { binding.write(value); }));
+    }
+    widget.trackBinding(key, std::move(subscriptions));
 }
 
 } // namespace detail

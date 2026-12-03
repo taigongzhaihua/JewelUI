@@ -128,4 +128,43 @@ private:
     Binder binder_;
 };
 
+namespace detail {
+
+/// Forward declaration of the binder every ordinary key uses (design 05 §3.4). It is
+/// defined in `widget.hpp`, where `Widget` and `Binding` are complete; a key only needs
+/// its address, so the declaration here is enough and keeps this header dependency-free.
+template <class T>
+void bindPropertyThrough(Widget& widget, const PropertyKey<T>& key, const Binding<T>& binding);
+
+/// Builds a `PropertyKey<T>` from a control's raw writer/reader pair.
+///
+/// A control declares its raw accessors once and then writes one line per property:
+///
+/// ```cpp
+/// static inline const PropertyKey<std::string> TextKey =
+///     makeProperty<std::string, TextBlock, &TextBlock::writeText, &TextBlock::text>(
+///         "TextBlock.Text", Invalidation::Measure);
+/// ```
+///
+/// The adaptors are captureless lambdas, so they convert to the plain function
+/// pointers `PropertyKey<T>` stores; `Write`/`Read` come in as template arguments
+/// because a captureless lambda cannot use [locals]. That keeps the key declaration
+/// free of per-property glue while still having exactly one write path.
+template <class T, class Self, void (Self::*Write)(T), T (Self::*Read)() const>
+constexpr PropertyKey<T> makeProperty(std::string_view name, Invalidation invalidation) {
+    constexpr auto applier = +[](Widget& widget, const T& value) -> bool {
+        auto& self = static_cast<Self&>(widget);
+        const bool changed = !((self.*Read)() == value);
+        (self.*Write)(value);
+        return changed;
+    };
+    constexpr auto reader = +[](const Widget& widget) -> T {
+        return (static_cast<const Self&>(widget).*Read)();
+    };
+    return PropertyKey<T>{
+        name, applier, reader, &detail::bindPropertyThrough<T>, invalidation};
+}
+
+} // namespace detail
+
 } // namespace jewel

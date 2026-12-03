@@ -26,13 +26,15 @@ add_test(NAME header_hygiene.scan COMMAND ${JEWEL_SCAN_COMMAND})
 
 # 2) Every public header included together in one translation unit.
 
-add_executable(jewel_header_hygiene_include_all include_all.cpp)
+# Compiling this unit is the test: the property keys declare inline entry points that
+# reference control internals, so linking it would drag the whole UI stack in for no
+# extra coverage. An object library keeps the check to "do these headers agree?".
+add_library(jewel_header_hygiene_include_all OBJECT include_all.cpp)
 target_include_directories(jewel_header_hygiene_include_all
     PRIVATE "${JEWEL_PUBLIC_INCLUDE_DIR}")
 target_link_libraries(jewel_header_hygiene_include_all
     PRIVATE jewel_language jewel_warnings jewel_link_options)
 jewel_apply_ipo(jewel_header_hygiene_include_all)
-add_test(NAME header_hygiene.include_all COMMAND jewel_header_hygiene_include_all)
 
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/include_all.cpp" INCLUDE_ALL_SOURCE)
 

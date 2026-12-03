@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <utility>
 
-#include "ui/element_payloads.hpp"
+
 
 namespace jewel {
 
@@ -48,23 +48,31 @@ TextBox::TextBox(std::string text) : text_(std::move(text)), caret_(text_.size()
 TextBox::TextBox(Dispatcher& dispatcher) : Control(dispatcher) {}
 
 TextBox& TextBox::text(std::string value) {
+    setProperty(TextKey, std::move(value));
+    return *this;
+}
+
+TextBox& TextBox::placeholder(std::string value) {
+    setProperty(PlaceholderKey, std::move(value));
+    return *this;
+}
+
+void TextBox::writeText(std::string value) {
     if (text_ == value) {
-        return *this;
+        return;
     }
     text_ = std::move(value);
     caret_ = text_.size();
     anchor_ = caret_;
     invalidateMeasure();
-    return *this;
 }
 
-TextBox& TextBox::placeholder(std::string value) {
+void TextBox::writePlaceholder(std::string value) {
     if (placeholder_ == value) {
-        return *this;
+        return;
     }
     placeholder_ = std::move(value);
     invalidatePaint();
-    return *this;
 }
 
 std::size_t TextBox::selectionStart() const noexcept {
@@ -318,21 +326,9 @@ void TextBox::onFocusChanged(FocusEventArgs& args) {
     Control::onFocusChanged(args);
 }
 
-std::shared_ptr<const detail::ElementPayload> TextBox::snapshotPayload() const {
-    auto payload = std::make_shared<detail::TextBoxPayload>();
-    payload->capture(*this);
-    payload->captureControl(*this);
-    payload->text = text_;
-    payload->placeholder = placeholder_;
-    return payload;
-}
-
-void TextBox::applyElement(const detail::ElementPayload& payload) {
-    Control::applyElement(payload);
-    if (const auto* field = dynamic_cast<const detail::TextBoxPayload*>(&payload)) {
-        text(field->text);
-        placeholder(field->placeholder);
-    }
+void TextBox::appendElementProperties(Element& element) const {
+    element = element.withProperty(TextKey, text_);
+    element = element.withProperty(PlaceholderKey, placeholder_);
 }
 
 } // namespace jewel

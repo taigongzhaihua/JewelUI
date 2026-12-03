@@ -7,6 +7,9 @@
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/ui/controls/border.hpp>
+#include <jewel/ui/controls/button.hpp>
+#include <jewel/ui/controls/text_box.hpp>
+#include <jewel/ui/controls/toggle_switch.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/panel.hpp>
@@ -167,4 +170,53 @@ TEST_CASE("Observers hear real changes once, whichever path wrote them", "[prope
     widget->setProperty(Border::CornerRadiusKey, CornerRadii::uniform(9.0f));
     CHECK(notifications == 2);
     CHECK(last == CornerRadii::uniform(9.0f));
+}
+
+TEST_CASE("A TwoWay binding writes control changes back to the source", "[property]") {
+    Property<CornerRadii> source{CornerRadii::uniform(2.0f)};
+
+    Dispatcher dispatcher;
+    auto border = Ref<Border>(new Border(dispatcher));
+    Ref<Widget> widget(border.get());
+    widget->addRef();
+
+    Reconciler reconciler;
+    reconciler.reconcile(
+        Element(Border()).withBinding(Border::CornerRadiusKey, jewel::bindTwoWay(source)),
+        *widget);
+
+    // Source -> control on mount.
+    CHECK(border->cornerRadius() == CornerRadii::uniform(2.0f));
+
+    // Control -> source: the second subscription a writable binding installs.
+    border->cornerRadius(10.0f);
+    CHECK(source.get() == CornerRadii::uniform(10.0f));
+}
+
+TEST_CASE("Control data properties are keys, so elements carry them", "[property]") {
+    const Element tree = Column().children({
+        jewel::Button("Save"),
+        jewel::TextBox().text("typed"),
+        jewel::ToggleSwitch().checked(true),
+    });
+
+    Dispatcher dispatcher;
+    Ref<Widget> mounted = mount(tree, dispatcher);
+    auto* column = dynamic_cast<Column*>(mounted.get());
+    REQUIRE(column != nullptr);
+    REQUIRE(column->children().size() == 3);
+
+    auto* button = dynamic_cast<jewel::Button*>(column->children()[0].get());
+    auto* box = dynamic_cast<jewel::TextBox*>(column->children()[1].get());
+    auto* toggle = dynamic_cast<jewel::ToggleSwitch*>(column->children()[2].get());
+    REQUIRE(button != nullptr);
+    REQUIRE(box != nullptr);
+    REQUIRE(toggle != nullptr);
+    CHECK(button->text() == "Save");
+    CHECK(box->text() == "typed");
+    CHECK(toggle->isChecked());
+    // Reading through the keys gives the same values.
+    CHECK(column->children()[0]->getProperty(jewel::Button::TextKey) == "Save");
+    CHECK(column->children()[1]->getProperty(jewel::TextBox::TextKey) == "typed");
+    CHECK(column->children()[2]->getProperty(jewel::ToggleSwitch::CheckedKey));
 }

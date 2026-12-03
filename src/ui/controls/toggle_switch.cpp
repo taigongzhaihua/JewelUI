@@ -11,6 +11,7 @@
 #include "ui/controls/control_paint.hpp"
 #include "ui/element_payloads.hpp"
 
+
 namespace jewel {
 
 namespace {
@@ -27,17 +28,20 @@ constexpr float kOutlineWidth = 2.0f;
 ToggleSwitch::ToggleSwitch(Dispatcher& dispatcher) : Control(dispatcher) {}
 
 ToggleSwitch& ToggleSwitch::checked(bool value) {
-    if (checked_ == value) {
-        return *this;
-    }
-    checked_ = value;
-    invalidatePaint();
+    setProperty(CheckedKey, value);
     return *this;
 }
 
-void ToggleSwitch::toggle() {
-    checked_ = !checked_;
+void ToggleSwitch::writeChecked(bool value) {
+    if (checked_ == value) {
+        return;
+    }
+    checked_ = value;
     invalidatePaint();
+}
+
+void ToggleSwitch::toggle() {
+    checked(!checked_);
     if (toggled_) {
         toggled_(checked_);
     }
@@ -136,11 +140,16 @@ void ToggleSwitch::onKeyEvent(KeyEventArgs& args) {
     }
 }
 
+void ToggleSwitch::appendElementProperties(Element& element) const {
+    element = element.withProperty(CheckedKey, checked_);
+}
+
 std::shared_ptr<const detail::ElementPayload> ToggleSwitch::snapshotPayload() const {
+    // Handlers are behaviour, not data: a key cannot compare `std::function`, so the
+    // callback travels in the payload while every observable value lives in a key.
     auto payload = std::make_shared<detail::ToggleSwitchPayload>();
     payload->capture(*this);
     payload->captureControl(*this);
-    payload->checked = checked_;
     payload->onToggled = toggled_;
     return payload;
 }
@@ -148,7 +157,6 @@ std::shared_ptr<const detail::ElementPayload> ToggleSwitch::snapshotPayload() co
 void ToggleSwitch::applyElement(const detail::ElementPayload& payload) {
     Control::applyElement(payload);
     if (const auto* toggle = dynamic_cast<const detail::ToggleSwitchPayload*>(&payload)) {
-        checked(toggle->checked);
         onToggled(toggle->onToggled);
     }
 }

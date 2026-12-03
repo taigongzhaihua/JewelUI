@@ -12,6 +12,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/graphics/shape.hpp>
 #include <jewel/text/text_layout.hpp>
 #include <jewel/ui/control.hpp>
+#include <jewel/ui/property_key.hpp>
 #include <jewel/ui/input.hpp>
 
 #include <cstddef>
@@ -61,6 +62,24 @@ public:
     /// Selects everything; the caret moves to the end.
     void selectAll();
 
+private:
+    std::string textValue() const { return text_; }
+    std::string placeholderValue() const { return placeholder_; }
+    void writeText(std::string value);
+    void writePlaceholder(std::string value);
+
+public:
+    // Property identities (design 05 §3.4).
+    static inline const PropertyKey<std::string> TextKey =
+        detail::makeProperty<std::string, TextBox, &TextBox::writeText, &TextBox::textValue>(
+            "TextBox.Text", Invalidation::Measure);
+    static inline const PropertyKey<std::string> PlaceholderKey =
+        detail::makeProperty<std::string,
+                             TextBox,
+                             &TextBox::writePlaceholder,
+                             &TextBox::placeholderValue>("TextBox.Placeholder",
+                                                         Invalidation::Paint);
+
 protected:
     Size measure(Size availableSize) override;
     void paint(PaintContext& context) override;
@@ -68,8 +87,7 @@ protected:
     void onKeyEvent(KeyEventArgs& args) override;
     void onTextInput(TextInputEventArgs& args) override;
     void onFocusChanged(FocusEventArgs& args) override;
-    std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
-    void applyElement(const detail::ElementPayload& payload) override;
+    void appendElementProperties(Element& element) const override;
 
 private:
     /// Layout of `text_` (or the placeholder) inside `width`.

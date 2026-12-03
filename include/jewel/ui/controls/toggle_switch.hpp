@@ -11,9 +11,11 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/graphics/shape.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/input.hpp>
+#include <jewel/ui/property_key.hpp>
 
 #include <functional>
 #include <memory>
+#include <type_traits>
 
 namespace jewel {
 
@@ -43,11 +45,22 @@ public:
 
     ToggleSwitch& onToggled(ToggleHandler handler);
 
+private:
+    void writeChecked(bool value);
+
+public:
+    // Property identity (design 05 §3.4).
+    static inline const PropertyKey<bool> CheckedKey =
+        detail::makeProperty<bool, ToggleSwitch, &ToggleSwitch::writeChecked,
+                             &ToggleSwitch::isChecked>("ToggleSwitch.Checked",
+                                                       Invalidation::Paint);
+
 protected:
     Size measure(Size availableSize) override;
     void paint(PaintContext& context) override;
     void onPointerEvent(PointerEventArgs& args) override;
     void onKeyEvent(KeyEventArgs& args) override;
+    void appendElementProperties(Element& element) const override;
     std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
     void applyElement(const detail::ElementPayload& payload) override;
 

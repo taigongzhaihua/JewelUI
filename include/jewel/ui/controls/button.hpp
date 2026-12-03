@@ -13,6 +13,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/content_control.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
+#include <jewel/ui/property_key.hpp>
 
 #include <functional>
 #include <memory>
@@ -59,6 +60,17 @@ public:
 
     const std::string& text() const noexcept { return text_; }
 
+private:
+    std::string textValue() const { return text_; }
+    void writeText(std::string value);
+
+public:
+    // Property identity (design 05 §3.4). The click handler stays in the payload: a
+    // key cannot compare `std::function`, and behaviour is not a value to observe.
+    static inline const PropertyKey<std::string> TextKey =
+        detail::makeProperty<std::string, Button, &Button::writeText, &Button::textValue>(
+            "Button.Text", Invalidation::Measure);
+
     /// Raises a click like a completed press would; pointer and keyboard input both
     /// end up here, which keeps one path for the handler.
     void performClick();
@@ -68,6 +80,7 @@ protected:
     void paint(PaintContext& context) override;
     void onPointerEvent(PointerEventArgs& args) override;
     void onKeyEvent(KeyEventArgs& args) override;
+    void appendElementProperties(Element& element) const override;
     std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
     void applyElement(const detail::ElementPayload& payload) override;
 
