@@ -57,4 +57,10 @@ Result<TextSceneData> buildTextScene(const TextLayout& layout,
 /// are numbered in creation order and clamped to `render::kMaxAtlasLayers`.
 std::uint32_t atlasLayer(const GlyphCache& cache, std::uint32_t pageId);
 
+/// Snapshot of one atlas page as it stands right now. A frame that rasterizes several
+/// layouts has to take the snapshots after the last of them: a snapshot carries a copy
+/// of the pixels, so one taken earlier misses every glyph added afterwards.
+std::optional<render::AtlasPageSnapshot> snapshotAtlasPage(const GlyphCache& cache,
+                                                           std::uint32_t pageId);
+
 } // namespace jewel::detail

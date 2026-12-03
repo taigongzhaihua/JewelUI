@@ -333,6 +333,68 @@ TEST_CASE("Text commands rasterize into glyph runs", "[paint]") {
     CHECK(*scene.glyphs[0].clip == (Rect{0.0f, 0.0f, 50.0f, 50.0f}));
 }
 
+TEST_CASE("Every glyph of a frame samples uploaded atlas pixels", "[paint]") {
+    const std::string path = testFontPath();
+    if (path.empty()) {
+        WARN("no system font available; skipping the atlas coverage case");
+        return;
+    }
+    const jewel::Result<jewel::FontFamily> family = jewel::FontFamily::fromFile(path);
+    REQUIRE(family.hasValue());
+    TextStyle style;
+    style.font = jewel::Font::fromFamily(family.value(), 16.0f);
+
+    // Two layouts, so the second one rasterizes glyphs after the first has been turned
+    // into scene data: the atlas snapshot has to be taken once the walk is done.
+    const TextLayout first = TextLayout::create("Jewel", style, 0.0f, 1.0f);
+    const TextLayout second = TextLayout::create("Ui", style, 0.0f, 1.0f);
+    REQUIRE_FALSE(first.empty());
+    REQUIRE_FALSE(second.empty());
+
+    Dispatcher dispatcher;
+    Ref<StackProbe> root(new StackProbe(dispatcher));
+    jewel::detail::arrangeWidget(*root, Rect{0.0f, 0.0f, 100.0f, 100.0f});
+
+    PaintContext context(Size{100.0f, 100.0f});
+    context.drawText(first, jewel::Point{2.0f, 4.0f}, white());
+    context.drawText(second, jewel::Point{2.0f, 24.0f}, white());
+
+    SceneComposer composer;
+    const jewel::render::SceneSnapshot scene = composer.build(context.finish(), options());
+    REQUIRE(scene.atlasPages.size() == 1);
+
+    const jewel::render::AtlasPageSnapshot& page = scene.atlasPages[0];
+    REQUIRE(page.pixels != nullptr);
+    REQUIRE(page.format == jewel::GlyphFormat::Alpha8);
+
+    std::size_t sampled = 0;
+    for (const jewel::render::GlyphItem& run : scene.glyphs) {
+        for (const jewel::render::GlyphQuad& quad : run.glyphs) {
+            REQUIRE(page.layer == quad.layer);
+            const auto x0 = static_cast<std::uint32_t>(quad.uv.x * static_cast<float>(page.width));
+            const auto y0 = static_cast<std::uint32_t>(quad.uv.y * static_cast<float>(page.height));
+            const auto x1 = x0 + static_cast<std::uint32_t>(
+                                     quad.uv.width * static_cast<float>(page.width) + 0.5f);
+            const auto y1 = y0 + static_cast<std::uint32_t>(
+                                     quad.uv.height * static_cast<float>(page.height) + 0.5f);
+            bool covered = false;
+            for (std::uint32_t y = y0; y < y1 && !covered; ++y) {
+                for (std::uint32_t x = x0; x < x1 && !covered; ++x) {
+                    covered = (*page.pixels)[static_cast<std::size_t>(y) * page.width + x] != 0;
+                }
+            }
+            INFO("quad at " << quad.transform.dx << ", " << quad.transform.dy);
+            CHECK(covered);
+            ++sampled;
+        }
+    }
+    // Same format and clip, so both texts share one run; what matters is that the second
+    // layout's glyphs are in the uploaded page too.
+    CHECK(scene.glyphs.size() == 1);
+    CHECK(sampled == composer.stats().glyphs);
+    CHECK(sampled > 4);
+}
+
 TEST_CASE("Text draws with the layout's own foreground brush", "[paint]") {
     const std::string path = testFontPath();
     if (path.empty()) {

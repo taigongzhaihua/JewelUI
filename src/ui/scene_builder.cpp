@@ -48,6 +48,7 @@ public:
     render::SceneSnapshot build(const DisplayList& list, const SceneBuildOptions& options) {
         stats_ = PaintStats{};
         pageIds_.clear();
+        pageOrder_.clear();
         glyphs_.beginFrame(++frame_);
 
         render::SceneSnapshot scene;
@@ -203,6 +204,7 @@ public:
             }
         }
 
+        appendAtlasPages(scene);
         return scene;
     }
 
@@ -244,13 +246,27 @@ private:
         }
         for (render::AtlasPageSnapshot& page : text.pages) {
             if (pageIds_.insert(page.id).second) {
-                scene.atlasPages.push_back(std::move(page));
+                pageOrder_.push_back(page.id);
+            }
+        }
+    }
+
+    /// Atlas pages are sampled by glyph UVs, so their snapshots have to be taken once
+    /// every layout of the frame has rasterized: a copy taken while the walk is still
+    /// running would be missing the glyphs it produces later.
+    void appendAtlasPages(render::SceneSnapshot& scene) {
+        scene.atlasPages.reserve(pageOrder_.size());
+        for (const std::uint32_t pageId : pageOrder_) {
+            if (std::optional<render::AtlasPageSnapshot> snapshot =
+                    snapshotAtlasPage(glyphs_, pageId)) {
+                scene.atlasPages.push_back(std::move(*snapshot));
             }
         }
     }
 
     GlyphCache glyphs_;
     std::unordered_set<std::uint32_t> pageIds_;
+    std::vector<std::uint32_t> pageOrder_;
     std::uint64_t frame_ = 0;
     PaintStats stats_;
 };

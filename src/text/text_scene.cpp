@@ -101,17 +101,28 @@ Result<TextSceneData> buildTextScene(const TextLayout& layout,
     const std::span<const AtlasPage> pages = cache.atlas().pages();
     scene.pages.reserve(pages.size());
     for (const AtlasPage& page : pages) {
-        render::AtlasPageSnapshot snapshot;
-        snapshot.id = page.id;
-        snapshot.layer = atlasLayer(cache, page.id);
-        snapshot.width = page.width;
-        snapshot.height = page.height;
-        snapshot.format = page.format;
-        snapshot.version = page.version;
-        snapshot.pixels = std::make_shared<const std::vector<std::uint8_t>>(page.pixels);
-        scene.pages.push_back(std::move(snapshot));
+        if (std::optional<render::AtlasPageSnapshot> snapshot = snapshotAtlasPage(cache, page.id)) {
+            scene.pages.push_back(std::move(*snapshot));
+        }
     }
     return scene;
+}
+
+std::optional<render::AtlasPageSnapshot> snapshotAtlasPage(const GlyphCache& cache,
+                                                           std::uint32_t pageId) {
+    const AtlasPage* page = cache.atlas().page(pageId);
+    if (page == nullptr) {
+        return std::nullopt;
+    }
+    render::AtlasPageSnapshot snapshot;
+    snapshot.id = page->id;
+    snapshot.layer = atlasLayer(cache, page->id);
+    snapshot.width = page->width;
+    snapshot.height = page->height;
+    snapshot.format = page->format;
+    snapshot.version = page->version;
+    snapshot.pixels = std::make_shared<const std::vector<std::uint8_t>>(page->pixels);
+    return snapshot;
 }
 
 } // namespace jewel::detail
