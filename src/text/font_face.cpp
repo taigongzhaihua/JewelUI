@@ -30,7 +30,7 @@ const char* faceErrorString(FT_Error error) {
     }
 }
 
-/// Prefers a Unicode charmap; symbol charmap fonts still map ASCII through it.
+// 优先使用 Unicode charmap；符号 charmap 字体仍可通过它映射 ASCII。
 void selectCharmap(FT_Face face) {
     if (FT_Select_Charmap(face, FT_ENCODING_UNICODE) == 0) {
         return;

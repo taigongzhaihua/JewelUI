@@ -1,6 +1,5 @@
-// The token table itself belongs to a design language pack (see src/style/md3). What
-// stays here is the behaviour the schema promises regardless of the pack: resolving a
-// shape step to a radius and a state to an alpha.
+// // token 表本身属于设计语言包（见 src/style/md3）。这里保留模式承诺的行为：
+// // 把形状步骤解析为半径、把状态解析为透明度。
 
 #include <jewel/style/design_pack.hpp>
 

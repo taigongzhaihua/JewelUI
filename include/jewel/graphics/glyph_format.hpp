@@ -1,6 +1,9 @@
 #pragma once
 
-// MSVC reports 199711L for __cplusplus unless /Zc:__cplusplus is passed.
+/// @file
+/// @brief 字形位图格式 `GlyphFormat` 与着色器约定。
+
+// MSVC 未启用 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
 static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 #else
@@ -11,21 +14,19 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 namespace jewel {
 
-/// How a rasterized glyph bitmap is stored, and how the glyph pipeline samples it.
+/// @brief 光栅化后字形位图的存储格式，同时决定字形管线的采样方式。
 ///
-/// The text rasterizer produces it and the renderer specializes on it, so it has
-/// exactly one definition. The numeric values are part of the shader contract:
-/// `shaders/text.hlsl` receives the value as the `GLYPH_FORMAT` specialization
-/// constant, and each glyph instance stores it in its `flags` field.
+/// 文本光栅化器产出该值，渲染器据此选择采样代码，因此全项目只有这一处定义。
+/// 数值是着色器契约的一部分：`shaders/text.hlsl` 以 `GLYPH_FORMAT` 特化常量接收
+/// 它，每个字形实例也把它存进自己的 `flags` 字段。距离格式中，着色器先把值换算
+/// 回像素距离，再取覆盖度。
+///
+/// @par 线程安全
+/// 纯值，可跨线程自由使用。
 enum class GlyphFormat : std::uint8_t {
-    /// R8 coverage: the red channel is the glyph's alpha.
-    Alpha8 = 0,
-    /// R8 signed distance as the SDF rasterizer writes it: 128 is the outline,
-    /// larger is inside the glyph, smaller outside. The shader converts the value
-    /// back into a pixel distance before taking coverage.
-    Distance = 1,
-    /// RGBA8 straight alpha, used for color bitmaps.
-    Color = 2,
+    Alpha8 = 0,   ///< R8 覆盖度：红色通道即字形的 alpha。
+    Distance = 1, ///< R8 有符号距离：`128` 为轮廓，更大在内部、更小在外部。
+    Color = 2,    ///< RGBA8 直通 alpha，用于彩色位图字形。
 };
 
 } // namespace jewel

@@ -12,11 +12,11 @@ namespace jewel::detail {
 
 namespace {
 
-/// Subpixel positions are quantized to 1/4 pixel; the same quantum buckets the
-/// pixel size so a 1% size change does not alias onto a new cache entry.
+// 亚像素位置量化到 1/4 像素；同一量化步长也用于像素尺寸，使 1% 的尺寸变化
+// 不会落到新的缓存项。
 constexpr float kSubpixelSteps = 4.0f;
 constexpr float kSizeQuantum = 0.25f;
-/// Below this pixel size glyphs are rasterized on the pixel grid, see makeKey().
+// 小于该像素尺寸时，字形按像素网格光栅化，参见 makeKey()。
 constexpr float kSubpixelSnapThreshold = 20.0f;
 
 std::uint8_t subpixelBucket(float value) {

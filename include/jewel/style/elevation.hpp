@@ -1,6 +1,9 @@
 #pragma once
 
-// MSVC reports 199711L for __cplusplus unless /Zc:__cplusplus is passed.
+/// @file
+/// @brief 单一高度层级的表面外观 `ElevationStyle`。
+
+// MSVC 在未传入 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
 static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 #else
@@ -13,25 +16,28 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 namespace jewel::style {
 
-/// How a surface at one elevation looks (design 08 §4.2/§5.4).
+/// @brief 某一高度层级的表面外观（设计 08 §4.2/§5.4）。
 ///
-/// `surface` already carries the tonal tint: the pack bakes `Primary` over
-/// `Surface` at the elevation's percentage, so a control paints the elevation and
-/// does not mix colours itself. The shadow is an SDF offset shape (design 03), not
-/// a nine-patch bitmap.
+/// `surface` 已经带有色调：设计包按该层级比例把 `Primary` 混入 `Surface`，
+/// 控件直接绘制该表面，不自行混色。阴影是 SDF 偏移形状（设计 03），不是
+/// 九宫格位图。
 struct ElevationStyle {
-    /// Filled surface as the pack sees it; `Theme` recomputes it per colour scheme
-    /// from `surfaceTint`, so a control never mixes the tint itself.
+    /// @brief 设计包给出的填充表面。
+    ///
+    /// `Theme` 会按配色方案从 `surfaceTint` 重新计算，控件不自行混色。
     Brush surface;
-    /// Shadow paint; alpha encodes the elevation's strength.
+    /// @brief 阴影画刷；alpha 表示该层级的强度。
     Brush shadow;
-    /// Gaussian blur radius of the shadow, in DIP.
+    /// @brief 阴影高斯模糊半径，单位 DIP。
     float shadowBlur = 0.0f;
-    /// Shadow offset from the shape, in DIP.
+    /// @brief 阴影相对形状的偏移，单位 DIP。
     Point shadowOffset{0.0f, 1.0f};
-    /// Share of `Primary` blended into `Surface` for the tonal surface (0 = none).
+    /// @brief 色调表面中 `Primary` 的混合比例；0 表示不混合。
     float surfaceTint = 0.0f;
 
+    /// @brief 比较两个高度样式的全部参数。
+    /// @param[in] other 待比较的样式。
+    /// @return 全部参数相等时为 `true`。
     friend bool operator==(const ElevationStyle&, const ElevationStyle&) = default;
 };
 

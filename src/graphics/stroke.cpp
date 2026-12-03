@@ -23,7 +23,7 @@ float sumOf(const std::vector<float>& entries) noexcept {
 
 } // namespace
 
-// --- DashStyle --------------------------------------------------------------
+// --- 虚线样式 --------------------------------------------------------------
 
 bool DashStyle::isEmpty() const noexcept {
     return !(period() > 0.0f);
@@ -36,11 +36,11 @@ std::vector<float> DashStyle::normalizedPattern() const {
     std::vector<float> entries;
     entries.reserve(pattern.size() * 2);
     for (const float value : pattern) {
-        // A negative run would run the pattern backwards; clamp it away, like CSS.
+        // 负的段长会让虚线反向推进；按 CSS 规则裁剪掉。
         entries.push_back(std::max(value, 0.0f));
     }
     if (entries.size() % 2 != 0) {
-        // Odd counts repeat so on/off always alternate, matching SVG.
+        // 奇数个段长会重复一次，使实线与空白始终交替，与 SVG 一致。
         const std::vector<float> head(entries.begin(), entries.end());
         entries.insert(entries.end(), head.begin(), head.end());
     }
@@ -59,8 +59,7 @@ DashStyle DashStyle::adjustedForPerimeter(float perimeter) const {
     if (!(current > 0.0f)) {
         return *this;
     }
-    // Fit a whole number of periods into the outline; at least one, so a pattern
-    // longer than the outline is compressed instead of clipped.
+    // 让整数个周期正好铺满轮廓；至少保留一个，使长于轮廓的虚线被压缩而不是裁掉。
     const float periods = std::max(std::round(perimeter / current), 1.0f);
     const float scale = perimeter / (periods * current);
 
@@ -68,8 +67,7 @@ DashStyle DashStyle::adjustedForPerimeter(float perimeter) const {
     for (float& entry : adjusted.pattern) {
         entry = std::max(entry, 0.0f) * scale;
     }
-    // Keep the same phase fraction so an offset animation stays continuous while
-    // the pattern is being rescaled.
+    // 保持相同相位比例，使偏移动画在重新缩放虚线段时仍然连续。
     adjusted.offset = offset * scale;
     return adjusted;
 }
@@ -78,7 +76,7 @@ bool DashStyle::isOn(float arcLength) const {
     const std::vector<float> entries = normalizedPattern();
     const float total = sumOf(entries);
     if (!(total > 0.0f)) {
-        // No dash: the whole outline is painted.
+        // 没有虚线设置：整条轮廓都绘制。
         return true;
     }
     float phase = std::fmod(arcLength - offset, total);
@@ -96,7 +94,7 @@ bool DashStyle::isOn(float arcLength) const {
     return on;
 }
 
-// --- StrokeStyle ------------------------------------------------------------
+// --- 描边样式 --------------------------------------------------------------
 
 float StrokeStyle::effectiveWidth() const noexcept {
     return std::max(width, 0.0f);
@@ -110,7 +108,7 @@ bool StrokeStyle::isEmpty() const noexcept {
     return !(effectiveWidth() > 0.0f) || brush.isNone();
 }
 
-// --- BorderStyle ------------------------------------------------------------
+// --- 边框样式 --------------------------------------------------------------
 
 float EdgeStroke::effectiveWidth() const noexcept {
     return std::max(width, 0.0f);
@@ -163,15 +161,14 @@ CornerRadii BorderStyle::innerRadii(const CornerRadii& outer) const noexcept {
     const float topWidth = top.effectiveWidth();
     const float rightWidth = right.effectiveWidth();
     const float bottomWidth = bottom.effectiveWidth();
-    // Each corner shrinks by its two adjacent widths, never below zero, which is
-    // what keeps the band a constant thickness around the corner.
+    // 每个角按相邻两条边宽收缩，且不低于 0，从而让描边带在转角处保持恒定厚度。
     return CornerRadii{std::max(outer.topLeft - std::max(leftWidth, topWidth), 0.0f),
                        std::max(outer.topRight - std::max(rightWidth, topWidth), 0.0f),
                        std::max(outer.bottomRight - std::max(rightWidth, bottomWidth), 0.0f),
                        std::max(outer.bottomLeft - std::max(leftWidth, bottomWidth), 0.0f)};
 }
 
-// --- Outline lengths --------------------------------------------------------
+// --- 轮廓长度 --------------------------------------------------------------
 
 namespace detail {
 
@@ -196,7 +193,7 @@ float ellipsePerimeter(Size radius) noexcept {
     if (!(a > 0.0f) || !(b > 0.0f)) {
         return 0.0f;
     }
-    // Ramanujan's second approximation.
+    // Ramanujan 第二近似。
     const float h = (a - b) * (a - b) / ((a + b) * (a + b));
     return std::numbers::pi_v<float> * (a + b) *
            (1.0f + 3.0f * h / (10.0f + std::sqrt(4.0f - 3.0f * h)));
@@ -208,8 +205,7 @@ float roundedBoxPerimeter(Size size, float radius) noexcept {
     if (!(width > 0.0f) || !(height > 0.0f)) {
         return 0.0f;
     }
-    // Radii that would overlap are scaled down exactly like the SDF does, so the
-    // perimeter matches the shape that is actually drawn.
+    // 会重叠的半径按与 SDF 相同的方式缩放，使周长与实际绘制的形状一致。
     const float clamped = std::clamp(radius, 0.0f, std::min(width, height) * 0.5f);
     const float straight = 2.0f * ((width - 2.0f * clamped) + (height - 2.0f * clamped));
     const float arcs = 2.0f * std::numbers::pi_v<float> * clamped;

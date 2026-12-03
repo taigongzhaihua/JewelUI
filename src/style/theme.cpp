@@ -15,7 +15,7 @@ namespace {
 
 using style::ColorScheme;
 
-/// Linear-space blend, `amount` 0 keeps `from` and 1 gives `to`.
+// // 线性空间混合；`amount` 为 0 保留 `from`，为 1 得到 `to`。
 Color mix(Color from, Color to, float amount) {
     const float t = std::clamp(amount, 0.0f, 1.0f);
     return Color{from.r + (to.r - from.r) * t,
@@ -24,12 +24,12 @@ Color mix(Color from, Color to, float amount) {
                  from.a + (to.a - from.a) * t};
 }
 
-/// Perceived lightness of a linear colour, used to pick a legible foreground.
+// // 线性颜色的感知亮度，用于选择可读前景。
 float luminance(const Color& color) {
     return 0.2126f * color.r + 0.7152f * color.g + 0.0722f * color.b;
 }
 
-/// Black or white, whichever reads better on `background` (WCAG contrast ratio).
+// // 在 `background` 上更易读的黑色或白色（WCAG 对比度）。
 Color legibleOn(const Color& background) {
     const float level = luminance(background);
     const float withBlack = (level + 0.05f) / 0.05f;
@@ -48,18 +48,18 @@ schemeFor(const style::DesignTokens& tokens, ThemeMode mode, style::ContrastLeve
     case style::ContrastLevel::Medium:
         break;
     }
-    // Medium: half way to the pack's high-contrast scheme, role by role.
+    // // 中等：逐角色取到设计包高对比度方案的一半。
     for (std::size_t index = 0; index < style::kColorRoleCount; ++index) {
         base.roles[index] = mix(base.roles[index], tokens.highContrast.roles[index], 0.5f);
     }
     return base;
 }
 
-/// Applies an accent to the roles that are derived from the primary colour.
-///
-/// This is a documented approximation: the real tonal palette derivation (HCT,
-/// dynamic colour) arrives with the MD3 pack in S4.2, but every role a control can
-/// read is set here, so an accent never leaves a scheme half-applied.
+// // 把强调色应用到由主色派生的角色。
+// //
+// // 这是有文档说明的近似：真正的色调调色板派生（HCT、动态色彩）会随 S4.2 的
+// // MD3 包到来，但控件可读取的每个角色都在此设置，因此强调色不会留下半应用的
+// // 方案。
 void applyAccent(ColorScheme& scheme, Color accent, bool dark) {
     const Color surface = scheme[style::ColorRole::Surface];
     const Color container =
@@ -92,7 +92,7 @@ struct Theme::Data {
     float densityScale = 1.0f;
     bool hasAccent = false;
     Color accent;
-    /// Derived tables, so every lookup is a plain array read.
+    // // 派生表，使每次查询都是普通数组读取。
     style::ColorScheme scheme;
     std::array<style::ElevationStyle, style::kElevationCount> elevation{};
     std::array<style::MotionSpec, style::kMotionTokenCount> motion{};
@@ -129,14 +129,13 @@ std::shared_ptr<const Theme::Data> Theme::create(const style::DesignTokens& toke
 
     data->materials = tokens.surfaceMaterials;
     if (contrast == style::ContrastLevel::High) {
-        // Translucency cuts contrast against whatever happens to be behind the
-        // surface, so high contrast always paints flat.
+        // // 半透明会降低与表面背后内容的对比度，因此高对比度始终使用平铺填充。
         data->materials = style::SurfaceMaterials{};
     }
 
     for (std::size_t index = 0; index < style::kMotionTokenCount; ++index) {
         style::MotionSpec spec = tokens.motion[index];
-        // A zero scale means "reduced motion": instantaneous, not merely fast.
+        // // 缩放为 0 表示“减少动效”：瞬时完成，而不只是更快。
         spec.duration = style::Duration{static_cast<std::int64_t>(
             std::llround(static_cast<double>(spec.duration.count()) * data->motionScale))};
         data->motion[index] = spec;
@@ -276,7 +275,7 @@ Theme Theme::withAccent(Color accent) const {
 
 Theme Theme::withMode(ThemeMode mode) const {
     if (mode == ThemeMode::System) {
-        // There is no platform theme source yet, so a snapshot cannot resolve it.
+        // // 目前没有平台主题源，因此快照无法解析它。
         mode = data_->mode;
     }
     if (mode == data_->mode) {

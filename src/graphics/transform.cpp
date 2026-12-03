@@ -12,16 +12,15 @@ Transform2D Transform2D::rotation(float radians) {
 }
 
 Transform2D Transform2D::around(Point pivot, const Transform2D& transform) {
-    // Bring the pivot to the origin, transform, then put it back: with `then`
-    // meaning "this first", the wrap is translation(-pivot) before and
-    // translation(pivot) after.
+    // 先把轴心移到原点，应用变换，再移回：`then` 表示“先执行 this”，因此包裹
+    // 顺序是前后各一次 `translate(-pivot)` 与 `translate(pivot)`。
     return translation(Point{-pivot.x, -pivot.y})
         .then(transform)
         .then(translation(pivot));
 }
 
 Transform2D Transform2D::then(const Transform2D& next) const noexcept {
-    // next * this, because this runs first.
+    // next * this，因为 this 先执行。
     Transform2D result;
     result.m11 = next.m11 * m11 + next.m21 * m12;
     result.m12 = next.m12 * m11 + next.m22 * m12;

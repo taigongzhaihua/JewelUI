@@ -13,7 +13,7 @@ float channelFromByte(std::uint8_t value) noexcept {
 } // namespace
 
 float linearFromSrgb(float channel) noexcept {
-    // IEC 61966-2-1 transfer function with the linear segment near black.
+    // IEC 61966-2-1 传递函数，并在接近黑色处使用线性段。
     return channel <= 0.04045f ? channel / 12.92f
                                : std::pow((channel + 0.055f) / 1.055f, 2.4f);
 }

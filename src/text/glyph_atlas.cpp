@@ -8,13 +8,11 @@ namespace jewel::detail {
 
 namespace {
 
-/// One padding pixel on the right and bottom of every glyph, so bilinear sampling
-/// at the quad edge never reads a neighbour.
+// 每个字形右侧和底部各留一个像素间距，使四边形边缘的双线性采样不会读到相邻字形。
 constexpr std::uint32_t kGlyphPadding = 1;
 
-/// Page ids are unique for the whole process: the renderer caches uploaded pages by
-/// id, so two atlases must never hand out the same id even when they hold different
-/// content at the same version.
+// 页面 id 在整个进程中唯一：渲染器按 id 缓存已上传页面，因此两个图集即使在
+// 同一版本保存不同内容，也绝不能发出相同 id。
 std::atomic<std::uint32_t> g_nextPageId{1};
 
 } // namespace

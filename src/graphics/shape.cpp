@@ -131,8 +131,7 @@ public:
     Rect bounds() const noexcept override { return bounds_; }
 
     float distance(Point point) const noexcept override {
-        // The sign is exact under any invertible affine map; the magnitude is
-        // scaled conservatively so it never overestimates.
+        // 任何可逆仿射变换下符号都精确；幅值按保守因子缩放，保证不会高估。
         return base_.distance(inverse_.transformPoint(point)) * scale_;
     }
 
@@ -178,7 +177,7 @@ public:
         case BooleanOp::Subtract:
             return std::max(da, -db);
         case BooleanOp::Exclude:
-            // (a and not b) or (b and not a)
+            // (a 且非 b) 或 (b 且非 a)
             return std::min(std::max(da, -db), std::max(db, -da));
         }
         return kInfinity;
@@ -219,8 +218,7 @@ Shape Shape::transformed(const Transform2D& transform) const {
     }
     const std::optional<Transform2D> inverse = transform.inverse();
     if (!inverse.has_value()) {
-        // A degenerate transform collapses the shape to nothing rather than
-        // producing infinities in hit testing.
+        // 退化变换把形状收缩为空，而不是在命中测试中产生无穷大。
         return Shape{};
     }
     return Shape{std::make_shared<TransformedNode>(*this, transform, *inverse)};
@@ -322,8 +320,7 @@ namespace detail {
 
 namespace {
 
-/// True when every turn goes the same way; the GPU path only handles convex
-/// polygons.
+// 所有转向一致时为凸多边形；GPU 路径只处理凸多边形。
 bool isConvex(std::span<const Point> points) noexcept {
     const std::size_t count = points.size();
     int sign = 0;
@@ -377,7 +374,7 @@ void describeNode(const ShapeNode& node, ShapeDescription& description, Transfor
         describeNode(*ShapeAccess::get(transformed->base()), description, accumulated);
         return;
     }
-    // Group nodes and anything unknown need the path/SDF-texture route.
+    // 组合节点与未知节点需要走路径/SDF 纹理路线。
     description.kind = RenderableShapeKind::Unsupported;
 }
 

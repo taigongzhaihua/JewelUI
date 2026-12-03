@@ -6,8 +6,7 @@
 namespace jewel {
 
 ImageBrush::operator Brush() const {
-    // Clamp the source rectangle so the sampled region always stays inside the
-    // image, whatever the caller passed.
+    // 裁剪源矩形，保证无论调用方传入什么，采样区域都落在图像内。
     ImageBrush normalized = *this;
     Rect& rect = normalized.sourceRect;
     rect.x = std::clamp(rect.x, 0.0f, 1.0f);

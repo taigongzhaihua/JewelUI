@@ -24,7 +24,7 @@ float segmentDistance(Point point, Point a, Point b) noexcept {
     return std::sqrt(px * px + py * py);
 }
 
-/// Scales the radii down so neighbours never overlap, like CSS does.
+// 按 CSS 的规则缩放四角半径，保证相邻圆角不重叠。
 CornerRadii clampRadii(const Rect& bounds, const CornerRadii& radii) noexcept {
     const float width = std::max(bounds.width, 0.0f);
     const float height = std::max(bounds.height, 0.0f);
@@ -45,7 +45,7 @@ CornerRadii clampRadii(const Rect& bounds, const CornerRadii& radii) noexcept {
                        radii.bottomRight * scale, radii.bottomLeft * scale};
 }
 
-/// Superellipse power for a smoothing value: 2 is a circle, 4 a squircle.
+// 平滑值对应的超椭圆指数：2 为圆，4 为方圆形。
 float cornerExponent(float smoothing) noexcept {
     return 2.0f + 2.0f * std::clamp(smoothing, 0.0f, 1.0f);
 }
@@ -69,12 +69,11 @@ float sdRoundedBox(Point point, const Rect& bounds, const CornerRadii& radiiIn,
     const float smooth = left ? (top ? smoothing.topLeft : smoothing.bottomLeft)
                               : (top ? smoothing.topRight : smoothing.bottomRight);
 
-    // Signed distances to the edges, negative outside.
+    // 到四条边的有符号距离：在盒子外为正。
     const float qx = std::max(bounds.x - point.x, point.x - bounds.right());
     const float qy = std::max(bounds.y - point.y, point.y - bounds.bottom());
 
-    // Shrink the box by the corner radius; the corner region is the quadrant where
-    // both of these are positive.
+    // 把盒子向内收缩一个圆角半径；两者都为正的象限就是圆角区域。
     const float x = qx + radius;
     const float y = qy + radius;
     const float cornerX = std::max(x, 0.0f);
@@ -105,7 +104,7 @@ float sdEllipse(Point point, const Rect& bounds) noexcept {
     const float normalizedY = py / radiusY;
     const float k1 = std::sqrt(normalizedX * normalizedX + normalizedY * normalizedY);
     if (k1 <= 1e-6f) {
-        // At the centre the gradient vanishes; report the shortest radius.
+        // 中心处梯度消失，直接返回最短半径作为到边界的距离。
         return -std::min(radiusX, radiusY);
     }
 
@@ -115,7 +114,7 @@ float sdEllipse(Point point, const Rect& bounds) noexcept {
     if (k2 <= 0.0f) {
         return -std::min(radiusX, radiusY);
     }
-    // Standard approximation: exact for circles and along the axes.
+    // 常用近似：圆与坐标轴方向精确，其余位置为近似值。
     return k1 * (k1 - 1.0f) / k2;
 }
 
@@ -151,7 +150,7 @@ float sdPolygon(Point point, std::span<const Point> points, FillRule rule) noexc
 }
 
 float minScaleFactor(const Transform2D& transform) noexcept {
-    // Singular values of the 2x2 linear part from the eigenvalues of A^T A.
+    // 2x2 线性部分的奇异值由 A^T A 的特征值求得。
     const float a = transform.m11;
     const float b = transform.m12;
     const float c = transform.m21;

@@ -106,8 +106,7 @@ constexpr std::string_view kCommonScript = "Zyyy";
 constexpr std::string_view kInheritedScript = "Zinh";
 constexpr std::string_view kEmojiScript = "Zsye";
 
-/// Common codepoints adopt the script around them so a space or a full stop does
-/// not split a word into two runs.
+// 常见码位沿用周围的文字脚本，避免空格或句号把单词拆成两个 run。
 std::string effectiveScript(std::string_view tag, std::string& previous) {
     if (tag == kInheritedScript) {
         return previous.empty() ? std::string(kCommonScript) : previous;

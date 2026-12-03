@@ -18,9 +18,8 @@ namespace jewel::detail {
 
 namespace {
 
-/// FreeType reports the bitmap's top-left offset from the pen. `bitmap_top` is
-/// the distance from the top row down to the baseline (positive above it), and
-/// our layout stack wants the top edge measured downwards from the baseline.
+// FreeType 给出位图左上角相对笔位的偏移。`bitmap_top` 是从顶行向下到基线的
+// 距离（在基线上方为正），而布局栈需要从基线向下量到顶边。
 struct BitmapGeometry {
     std::int32_t left;
     std::int32_t top;
@@ -67,8 +66,8 @@ void copyRows(std::vector<std::uint8_t>& destination, const FT_Bitmap& bitmap, i
     }
 }
 
-/// Color bitmaps arrive premultiplied BGRA; the atlas stores straight RGBA so a
-/// single straight-alpha blend state covers every glyph format.
+// 彩色位图到达时是预乘 BGRA；图集保存为直通 RGBA，因此一个直通 alpha 混合
+// 状态即可覆盖所有字形格式。
 void copyColor(std::vector<std::uint8_t>& destination, const FT_Bitmap& bitmap) {
     destination.resize(static_cast<std::size_t>(bitmap.width) * bitmap.rows * 4u);
     for (unsigned int row = 0; row < bitmap.rows; ++row) {

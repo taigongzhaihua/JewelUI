@@ -8,8 +8,8 @@ namespace jewel::detail {
 
 namespace {
 
-/// Conservative stand-in when no face reports metrics: 0.8 em above the baseline
-/// and 0.2 em below, which is what most UI faces land on.
+// 字面没有度量时的保守替代：基线上方 0.8 em、下方 0.2 em，这是多数 UI 字体的
+// 落点。
 constexpr float kFallbackAscent = 0.8f;
 constexpr float kFallbackDescent = 0.2f;
 

@@ -17,8 +17,8 @@ namespace jewel::detail {
 
 namespace {
 
-/// HarfBuzz positions are 26.6 fixed point. The scale is set to the DIP size, so
-/// one turn of the fixed point fraction is 1/64 DIP.
+// HarfBuzz 位置是 26.6 定点数。缩放设为 DIP 字号，因此定点小数的一转为
+// 1/64 DIP。
 constexpr float kFixedToDip = 1.0f / 64.0f;
 
 hb_script_t scriptFromTag(std::string_view script) {
@@ -40,8 +40,8 @@ struct HbFontDeleter {
 } // namespace
 
 struct Shaper::Impl {
-    /// One HarfBuzz font per (FT face, pixel size). hb-ft shares the FT_Face, so
-    /// the key is the face pointer plus the scale.
+    // 每个 (FT 字面, 像素尺寸) 一个 HarfBuzz 字体。hb-ft 共享 FT_Face，因此键是
+    // 字面指针加缩放。
     std::unordered_map<std::string, std::unique_ptr<hb_font_t, HbFontDeleter>> fonts;
 };
 

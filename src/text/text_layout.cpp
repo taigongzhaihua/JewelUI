@@ -46,8 +46,7 @@ void appendUnsigned(std::string& target, std::uint64_t value) {
     }
 }
 
-/// The layout cache. Keyed by the full style key plus the text, the wrapping width
-/// and the DPI scale; eviction is by least recent use.
+// 布局缓存。键为完整样式键加文本、换行宽度与 DPI 缩放；按最近最少使用逐出。
 class LayoutCache {
 public:
     std::shared_ptr<const detail::LayoutData> find(const std::string& key) {
@@ -103,8 +102,7 @@ private:
         std::uint64_t stamp = 0;
     };
 
-    /// Caller holds the lock. The cache is small, so a linear scan for the oldest
-    /// stamp is cheaper than maintaining an intrusive list.
+    // 调用方持锁。缓存很小，线性扫描最旧时间戳比维护侵入式链表更便宜。
     void evictOldest() {
         auto oldest = entries_.end();
         for (auto entry = entries_.begin(); entry != entries_.end(); ++entry) {
@@ -130,14 +128,14 @@ LayoutCache& layoutCache() {
     return cache;
 }
 
-/// One shaper for the whole process: its HarfBuzz fonts are cached per face and
-/// size, and every entry point already runs under the shared face mutex.
+// 整个进程共用一个整形器：其 HarfBuzz 字体按字面与尺寸缓存，所有入口已在
+// 共享字面互斥量下运行。
 detail::Shaper& sharedShaper() {
     static detail::Shaper shaper;
     return shaper;
 }
 
-/// One shaped run of the itemized text.
+// itemized 文本中的一个已整形 run。
 struct ShapedRunPlan {
     std::shared_ptr<detail::FontFace> face;
     detail::ShapedRun shaped;
@@ -145,7 +143,7 @@ struct ShapedRunPlan {
     std::size_t end = 0;
 };
 
-/// How many clusters of the last kept line fit before the ellipsis.
+// 最后保留的行在省略号之前能容纳多少个字簇。
 struct TrimPlan {
     std::size_t clusterCount = 0;
     bool appendEllipsis = false;
@@ -200,7 +198,7 @@ std::string TextStyle::key() const {
 
 namespace {
 
-/// Builds the payload; `keyHash` is stored so callers can compare layouts cheaply.
+// 构建载荷；保存 `keyHash`，使调用方可以低成本比较布局。
 std::shared_ptr<const detail::LayoutData> buildLayout(std::string_view text,
                                                       const TextStyle& style,
                                                       float maxWidth,
@@ -575,7 +573,7 @@ std::shared_ptr<const detail::LayoutData> buildLayout(std::string_view text,
     return data;
 }
 
-/// Caret x inside `line` for a byte offset; see TextLayout::caretRect.
+// 字节偏移在 `line` 内的插入符 x 坐标；参见 TextLayout::caretRect。
 float caretX(const detail::LayoutData& data,
              const TextLine& line,
              const detail::LayoutLineRange& range,

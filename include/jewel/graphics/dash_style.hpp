@@ -1,6 +1,9 @@
 #pragma once
 
-// MSVC reports 199711L for __cplusplus unless /Zc:__cplusplus is passed.
+/// @file
+/// @brief 沿轮廓排布的虚线模式 `DashStyle`。
+
+// MSVC 未启用 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
 static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 #else
@@ -17,38 +20,56 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 namespace jewel {
 
-/// Dash pattern in DIP along an outline.
+/// @brief 沿轮廓排布的虚线模式，长度单位 DIP。
 ///
-/// `pattern` is read as `on, off, on, off...` and starts with an "on" run, the
-/// same way SVG's `stroke-dasharray` does. An odd count is duplicated, so
-/// `{6, 4, 2}` behaves like `{6, 4, 2, 6, 4, 2}`. Negative entries clamp to zero
-/// and an empty or zero length pattern means "solid".
+/// `pattern` 按实线段、空隙交替的顺序解读，并以实线段开头，与 SVG 的
+/// `stroke-dasharray` 相同。元素个数为奇数时整体重复一次，例如 `{6, 4, 2}` 等价于
+/// `{6, 4, 2, 6, 4, 2}`。负值按 0 处理；空模式或总长为 0 的模式表示实线。
+///
+/// @par 线程安全
+/// 值类型，可跨线程自由复制。
 struct DashStyle {
+    /// @brief 实线段与空隙的长度序列，单位 DIP。
+    ///
+    /// 偶数下标是实线段，奇数下标是空隙；负值按 0 处理，元素个数为奇数时重复一次。
     std::vector<float> pattern;
-    /// Phase advance along the outline in DIP; taken modulo the period, so
-    /// animating it never changes the geometry.
+
+    /// @brief 沿轮廓的相位偏移，单位 DIP，默认 `0.0f`。
+    ///
+    /// 使用时对周期取模，因此动画推进相位不会改变几何。
     float offset = 0.0f;
-    /// Scales the pattern so a closed outline ends exactly on a period boundary
-    /// instead of showing a seam where the last dash meets the first.
+
+    /// @brief 是否把模式缩放到整周长，默认 `false`。
+    ///
+    /// 开启后闭合轮廓正好在周期边界收尾，避免最后一段实线与第一段交接处出现接缝。
     bool adjustToPerimeter = false;
 
-    /// True when the pattern paints nothing that could be dashed, which renders
-    /// as a solid line.
+    /// @brief 模式是否无法产生虚线。
+    ///
+    /// 没有长度为正的实线段时为空，渲染结果是一条实线。
+    /// @return 不绘制任何虚线时为 `true`。
     bool isEmpty() const noexcept;
 
-    /// Negatives clamped to zero and an odd count duplicated. Empty when the
-    /// result has no positive length.
+    /// @brief 规范化后的模式序列。
+    ///
+    /// 负值按 0 处理，元素个数为奇数时重复一次，使实线与空隙成对出现。
+    /// @return 规范化序列；其中没有正长度段时为空。
     std::vector<float> normalizedPattern() const;
 
-    /// Sum of normalizedPattern(); 0 for an empty dash.
+    /// @brief 规范化模式的总长度，即一个周期的长度。
+    /// @return 周期长度，单位 DIP；空虚线返回 `0`。
     float period() const noexcept;
 
-    /// Pattern scaled so `perimeter` DIP of outline covers a whole number of
-    /// periods. Returns `*this` unchanged unless adjustToPerimeter is set.
+    /// @brief 按轮廓周长缩放模式，使整周长覆盖整数个周期。
+    /// @param[in] perimeter 轮廓总长，单位 DIP。
+    /// @return 缩放后的副本；未开启 `adjustToPerimeter` 时原样返回。
     DashStyle adjustedForPerimeter(float perimeter) const;
 
-    /// True when the outline is painted at `arcLength` DIP from the start point.
-    /// Hit testing and the CPU reference in the tests use this.
+    /// @brief 判断轮廓上某处是否落在实线段内。
+    ///
+    /// 命中测试与测试中的 CPU 参考实现都使用该判定。
+    /// @param[in] arcLength 距起点的弧长，单位 DIP。
+    /// @return 该处绘制实线时为 `true`。
     bool isOn(float arcLength) const;
 
     friend bool operator==(const DashStyle&, const DashStyle&) = default;

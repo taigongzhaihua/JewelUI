@@ -82,7 +82,7 @@ std::string buildFontKey(const detail::FontData& data) {
     return key;
 }
 
-/// Copies the payload, applies `mutate`, and refreshes the cache identity.
+// 复制载荷、应用 `mutate`，并刷新缓存身份。
 template <class Mutator>
 Font derive(const Font& font, Mutator mutate) {
     auto data = std::make_shared<detail::FontData>(detail::FontAccess::get(font));

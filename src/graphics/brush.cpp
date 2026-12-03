@@ -71,8 +71,8 @@ void hashCombine(std::size_t& seed, const std::vector<GradientStop>& stops) noex
     }
 }
 
-/// An empty gradient means "no paint"; a single colour (all stops equal) is a
-/// solid brush. Both follow design 02 §2.3.
+// 空梯度表示“不绘制”；所有色标相同的单色梯度等同于纯色画刷。
+// 两者都遵循设计 02 §2.3。
 std::optional<Color> uniformStopColor(const std::vector<GradientStop>& stops) noexcept {
     if (stops.empty()) {
         return std::nullopt;
@@ -250,8 +250,7 @@ Brush Brush::transformed(const Transform2D& transform) const {
     case BrushType::Blur:
     case BrushType::Acrylic:
     case BrushType::None:
-        // Solid colour and background effects have no space of their own to
-        // transform.
+        // 纯色与背景效果没有自己的坐标空间，因此无法应用变换。
         return *this;
     case BrushType::Linear: {
         LinearGradientBrush gradient = std::get<LinearGradientBrush>(data_->payload);

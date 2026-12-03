@@ -77,8 +77,7 @@ const char* categoryName(GenericFamily kind) noexcept {
     return "system-ui";
 }
 
-/// Preference order inside a family: style first, then weight, then width, with
-/// upright faces winning for a normal request.
+// 字族内的偏好顺序：先样式，再字重，最后字宽；常规请求优先直立字面。
 int stylePenalty(const FaceStyleInfo& style, FontStyle requested) noexcept {
     switch (requested) {
     case FontStyle::Italic:

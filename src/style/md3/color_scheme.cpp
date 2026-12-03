@@ -1,6 +1,6 @@
-// Material 3 baseline colour schemes (design 08 §5.1). Every role of the semantic
-// table is filled here, so a control can read any role in any mode; the values are the
-// MD3 baseline palette, which is why no hex literal appears outside this file.
+// // Material 3 基线配色方案（设计 08 §5.1）。语义表的每个角色都在此填充，使控件
+// // 在任意模式下都能读取任意角色；数值是 MD3 基线调色板，因此本文件之外不出现
+// // 十六进制字面量。
 
 #include "md3_tokens.hpp"
 
@@ -86,9 +86,8 @@ ColorScheme makeDarkScheme() {
     return scheme;
 }
 
-/// MD3 does not publish a high-contrast scheme, so this one keeps the baseline hues and
-/// pushes every pair to the extreme: maximum text contrast, containers dark enough for
-/// white text, and outlines at full strength (design 08 §5.1, WCAG AA).
+// // MD3 未发布高对比度方案，因此保留基线色相并把每组配对推到极值：最大文本
+// // 对比度、容器足够暗以承载白字、轮廓满强度（设计 08 §5.1，WCAG AA）。
 ColorScheme makeHighContrastScheme() {
     ColorScheme scheme;
     scheme[ColorRole::Primary] = hex(0x4F378B);

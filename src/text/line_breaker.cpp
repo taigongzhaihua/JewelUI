@@ -27,9 +27,8 @@ constexpr bool inAny(const Range (&ranges)[N], char32_t value) noexcept {
     return false;
 }
 
-/// Marks that never start a line: combining marks, variation selectors, the zero
-/// width joiner and emoji modifiers. The shaper usually keeps them in the previous
-/// cluster; the table is what covers the cases where it does not.
+// 不能出现在行首的标记：组合符号、变体选择符、零宽连接符与 emoji 修饰符。
+// 整形器通常把它们留在前一个字簇；该表覆盖整形器未合并的情况。
 constexpr Range kCombiningMarks[] = {
     {0x0300, 0x036F}, {0x0483, 0x0489},   {0x0591, 0x05BD}, {0x0610, 0x061A}, {0x064B, 0x065F},
     {0x0670, 0x0670}, {0x06D6, 0x06DC},   {0x06EA, 0x06ED}, {0x0711, 0x0711}, {0x0730, 0x074A},
@@ -43,7 +42,7 @@ constexpr Range kCombiningMarks[] = {
     {0xFE20, 0xFE2F}, {0x1F3FB, 0x1F3FF},
 };
 
-/// No break after these: an opening bracket or quote stays with its content.
+// 这些字符后不换行：左括号或左引号与其内容保持在一起。
 constexpr Range kOpeningPunctuation[] = {
     {0x0028, 0x0028},
     {0x005B, 0x005B},
@@ -65,8 +64,7 @@ constexpr Range kOpeningPunctuation[] = {
     {0xFF5F, 0xFF5F},
 };
 
-/// No break before these: a closing bracket, quote or punctuation mark stays with
-/// the text it ends.
+// 这些字符前不换行：右括号、右引号或标点与其结束的文本保持在一起。
 constexpr Range kClosingPunctuation[] = {
     {0x0021, 0x0021}, {0x0025, 0x0025}, {0x0029, 0x0029}, {0x002C, 0x002C}, {0x002E, 0x002E},
     {0x003A, 0x003B}, {0x003F, 0x003F}, {0x005D, 0x005D}, {0x007D, 0x007D}, {0x00BB, 0x00BB},
@@ -77,7 +75,7 @@ constexpr Range kClosingPunctuation[] = {
     {0xFF5D, 0xFF5D}, {0xFF60, 0xFF60}, {0xFF64, 0xFF64},
 };
 
-/// Break after these, which is what lets "well-known" wrap.
+// 这些字符后可以换行，因此 "well-known" 能在连字符处折行。
 constexpr Range kBreakAfterHyphen[] = {
     {0x002D, 0x002D},
     {0x00AD, 0x00AD},
@@ -85,8 +83,8 @@ constexpr Range kBreakAfterHyphen[] = {
     {0x2012, 0x2014},
 };
 
-/// Ideographs, kana, hangul and fullwidth forms: a line may break between any two
-/// of them, which is how CJK wraps without spaces.
+// 表意文字、假名、谚文与全角形式：任意两个之间都可以换行，因此 CJK 无需空格
+// 即可折行。
 constexpr Range kWideCharacters[] = {
     {0x1100, 0x115F},
     {0x2E80, 0x303E},
@@ -107,7 +105,7 @@ constexpr Range kWideCharacters[] = {
     {0x30000, 0x3FFFD},
 };
 
-/// True when the wrapping mode allows a break at this pair of codepoints.
+// 判断当前换行模式是否允许这两个码位之间断行。
 bool allowsBreak(char32_t before, char32_t after, TextWrapping wrapping) noexcept {
     if (wrapping == TextWrapping::WrapWholeWords) {
         return isBreakableSpace(before) || inAny(kBreakAfterHyphen, before);
@@ -115,7 +113,7 @@ bool allowsBreak(char32_t before, char32_t after, TextWrapping wrapping) noexcep
     return isBreakOpportunity(before, after);
 }
 
-/// Advance of [first, last) minus the spaces at its end.
+// [first, last) 的前进量，减去末尾空格。
 float advanceOf(std::span<const BreakCluster> clusters,
                 std::size_t first,
                 std::size_t last) noexcept {

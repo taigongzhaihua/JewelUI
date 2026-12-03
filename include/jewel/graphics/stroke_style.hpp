@@ -1,6 +1,9 @@
 #pragma once
 
-// MSVC reports 199711L for __cplusplus unless /Zc:__cplusplus is passed.
+/// @file
+/// @brief 描边样式 `StrokeStyle` 与端点/连接方式。
+
+// MSVC 在未传入 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
 static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 #else
@@ -15,47 +18,49 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 namespace jewel {
 
+/// @brief 开放轮廓的端点形状。
 enum class LineCap {
-    /// The stroke stops dead at the endpoint.
-    Butt,
-    /// A half disc of the stroke width centred on the endpoint.
-    Round,
-    /// A half square: the stroke extends by half its width past the endpoint.
-    Square,
+    Butt,   ///< 在端点处平直截断。
+    Round,  ///< 以端点为圆心、线宽为直径的半圆。
+    Square, ///< 向端点外延伸半个线宽的方形。
 };
 
+/// @brief 轮廓转折处的连接方式。
 enum class LineJoin {
-    /// Outer edges meet in a point, limited by `miterLimit`.
-    Miter,
-    /// Outer edges are connected by an arc.
-    Round,
-    /// Outer edges are connected by a straight cut.
-    Bevel,
+    Miter, ///< 外边缘交于一点，受 `miterLimit` 限制。
+    Round, ///< 外边缘用圆弧连接。
+    Bevel, ///< 外边缘用直线斜切连接。
 };
 
-/// How an outline is painted: the shape supplies the geometry, this supplies the
-/// width, joins, dashes and paint.
+/// @brief 轮廓的绘制方式：形状提供几何，本结构提供线宽、连接、虚线与画刷。
 ///
-/// The stroke is centred on the outline. Caps and joins only matter for open
-/// contours; the analytic shapes are closed, so a uniformly wide band is all they
-/// need until `Path` arrives with S5.1.
+/// 描边以轮廓为中心。端点与连接只对开放轮廓有意义；解析形状都是闭合的，
+/// 因此在 S5.1 引入 `Path` 之前，它们只需要一条等宽带。
 struct StrokeStyle {
-    float width = 1.0f;
-    LineCap cap = LineCap::Butt;
-    LineJoin join = LineJoin::Miter;
-    float miterLimit = 4.0f;
-    /// Empty means a solid line.
+    float width = 1.0f;      ///< 线宽，单位 DIP；负值按 0 处理。
+    LineCap cap = LineCap::Butt; ///< 端点形状。
+    LineJoin join = LineJoin::Miter; ///< 连接方式。
+    float miterLimit = 4.0f; ///< 斜接限制；小于 1 时按 1 处理。
+    /// @brief 虚线样式；空表示实线。
     DashStyle dash;
-    StrokeScaling scaling = StrokeScaling::ScaleWithShape;
-    Brush brush = SolidBrush{Color::fromArgb(0xFF000000)};
+    StrokeScaling scaling = StrokeScaling::ScaleWithShape; ///< 线宽随变换缩放的方式。
+    Brush brush = SolidBrush{Color::fromArgb(0xFF000000)}; ///< 描边画刷。
 
-    /// Negative widths collapse to zero, which draws nothing.
+    /// @brief 生效线宽。
+    /// @return 负值收缩为 0，此时不绘制任何内容。
     float effectiveWidth() const noexcept;
-    /// Never below 1: a miter limit under 1 would turn the join inside out.
+
+    /// @brief 生效斜接限制。
+    /// @return 不低于 1；小于 1 会把连接翻到外侧。
     float effectiveMiterLimit() const noexcept;
-    /// True when the stroke paints nothing.
+
+    /// @brief 判断描边是否不绘制任何内容。
+    /// @return 线宽为 0 或画刷不绘制时为 `true`。
     bool isEmpty() const noexcept;
 
+    /// @brief 比较两个描边样式。
+    /// @param[in] other 待比较的样式。
+    /// @return 全部字段相等时为 `true`。
     friend bool operator==(const StrokeStyle&, const StrokeStyle&) = default;
 };
 
