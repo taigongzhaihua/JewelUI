@@ -1,10 +1,8 @@
-// Replaces the look of a built-in control without touching framework sources
-// (design 05 §7.5, milestone S4.4).
+// 在不改动框架源码的前提下替换内置控件的外观（设计 05 §7.5，里程碑 S4.4）。
 //
-// The template is an ordinary Element tree: a Border named PART_Background, a TextBlock
-// named PART_Label and one template binding that feeds the button's text into the
-// label. Everything else — input, focus, disabled state — stays in the control, so the
-// template only describes the visual tree.
+// 模板就是普通的 `Element` 树：名为 `PART_Background` 的 `Border`、名为
+// `PART_Label` 的 `TextBlock`，以及一条把按钮文本送入标签的模板绑定。
+// 其余职责（输入、焦点、禁用状态）仍留在控件里，模板只描述视觉树。
 
 #include <jewel/core/geometry.hpp>
 #include <jewel/ui/controls/border.hpp>
@@ -18,8 +16,8 @@
 namespace {
 
 jewel::ControlTemplate flatButtonTemplate() {
-    // The builder appends children; the part names travel on the Element, so build the
-    // frame first and name it (and its label) afterwards.
+    // 构建器会追加子元素；部件名随 `Element` 一起传递，因此先构建框架，
+    // 之后再为它（及其标签）命名。
     jewel::Element label = jewel::Element(jewel::TextBlock()).withPart("PART_Label");
     jewel::Element frame =
         jewel::Border().padding(jewel::Thickness{12.0f, 8.0f, 12.0f, 8.0f}).children({label});
@@ -28,16 +26,16 @@ jewel::ControlTemplate flatButtonTemplate() {
     return jewel::ControlTemplate(frame)
         .part<jewel::Border>("PART_Background")
         .part<jewel::TextBlock>("PART_Label")
-        // `TextBlock::TextKey` follows `Button::TextKey`, so relabeling the button
-        // repaints the label without rebuilding the tree.
+        // `TextBlock::TextKey` 跟随 `Button::TextKey`，因此修改按钮文字
+        // 只会重绘标签，不会重建整棵树。
         .bind(jewel::Button::TextKey, "PART_Label", jewel::TextBlock::TextKey);
 }
 
 } // namespace
 
 int main() {
-    // The empty key is the type's default template, so every Button an application
-    // builds picks this look up. A single instance can also call `templateOverride`.
+    // 空键表示该类型的默认模板，应用构建的每个 `Button` 都会使用这个外观。
+    // 单个实例也可以调用 `templateOverride` 单独覆盖。
     jewel::TemplateRegistry& templates = jewel::defaultTemplateRegistry();
     templates.add(jewel::Button::typeTag(), "", flatButtonTemplate());
 

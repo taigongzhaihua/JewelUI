@@ -1,46 +1,44 @@
-// Uber shader for analytic SDF shapes.
+// 解析式 SDF 形状的通用着色器。
 //
-// One instanced quad per shape, expanded in the vertex shader from the local
-// bounding box. The fragment shader evaluates the signed distance in the shape's
-// local space, so rotation and non-uniform scale never skew the anti-aliasing
-// width: the gradient of the distance field is measured per pixel.
+// 每个形状一个实例化四边形，在顶点着色器中由局部包围盒扩张而来。片段着色器
+// 在形状局部空间求有符号距离，因此旋转与非均匀缩放都不会歪斜抗锯齿宽度：
+// 距离场的梯度按像素度量。
 //
-// SDF_KIND, MATERIAL_KIND and PAINT_KIND are specialization constants, so a
-// pipeline holds exactly one distance function, one paint and one paint mode.
-// Batches never mix them.
+// `SDF_KIND`、`MATERIAL_KIND` 与 `PAINT_KIND` 是特化常量，因此一条管线只持有
+// 一个距离函数、一种画刷与一种绘制模式，批次之间不会混用。
 
-[[vk::constant_id(0)]] const uint SDF_KIND = 0;      // 0 box, 1 ellipse, 2 convex polygon
-[[vk::constant_id(1)]] const uint MATERIAL_KIND = 0; // 0 solid, 1 linear, 2 radial
-[[vk::constant_id(2)]] const uint PAINT_KIND = 0;    // 0 fill, 1 stroke, 2 border
+[[vk::constant_id(0)]] const uint SDF_KIND = 0;      // 0 矩形，1 椭圆，2 凸多边形
+[[vk::constant_id(1)]] const uint MATERIAL_KIND = 0; // 0 纯色，1 线性，2 径向
+[[vk::constant_id(2)]] const uint PAINT_KIND = 0;    // 0 填充，1 描边，2 边框
 
-// Must match jewel::render::InstanceData in src/render/api/instance.hpp.
+// 必须与 `src/render/api/instance.hpp` 中的 `jewel::render::InstanceData` 保持一致。
 struct Instance {
-    float4 localBounds;      // x, y, width, height
-    float4 radii;            // top left, top right, bottom right, bottom left
-    float4 smoothing;        // same order as radii
-    float4 transform;        // m11, m12, m21, m22 (column major)
-    float4 translation;      // dx, dy, opacity, unused
-    float4 edges[8];         // half planes: nx, ny, offset, tangent origin
+    float4 localBounds;      // x、y、宽、高
+    float4 radii;            // 左上、右上、右下、左下
+    float4 smoothing;        // 顺序与 radii 相同
+    float4 transform;        // m11、m12、m21、m22（列主序）
+    float4 translation;      // dx、dy、不透明度、未使用
+    float4 edges[8];         // 半平面：nx、ny、偏移、切线原点
     float4 stopColors[4];
-    float4 stopOffsets;      // activated through extra.w
-    float4 axis;             // linear: start.xy, end.xy; radial: centre.xy, radius.xy
-    float4 extra;            // radial focal.xy, spread, active stop count
-    float4 stroke;           // width, dash run count, dash offset, flags
-    float4 dashPattern;      // on/off runs
-    float4 borderWidths;     // top, right, bottom, left
-    float4 borderColors[4];  // top, right, bottom, left
-    float edgeStarts[8];     // cumulative arc length at each polygon edge start
-    float4 metrics;          // x: outline perimeter
+    float4 stopOffsets;      // 由 `extra.w` 激活
+    float4 axis;             // 线性：起点.xy、终点.xy；径向：中心.xy、半径.xy
+    float4 extra;            // 径向焦点.xy、扩散、激活的色标数
+    float4 stroke;           // 宽度、虚线段数、虚线偏移、标志
+    float4 dashPattern;      // 实线段/空线段长度
+    float4 borderWidths;     // 上、右、下、左
+    float4 borderColors[4];  // 上、右、下、左
+    float edgeStarts[8];     // 每条多边形边起点处的累计弧长
+    float4 metrics;          // x：轮廓周长
 };
 
 StructuredBuffer<Instance> instances : register(t0);
 
 struct PushConstants {
-    // 2 * dpiScale / pixel extent for both axes.
+    // 两个轴上的 2 * dpiScale / 像素尺寸。
     float2 dipToNdc;
-    // Anti-aliasing fringe in DIP, used to grow the quad.
+    // 抗锯齿边缘，单位 DIP，用于扩大四边形。
     float paddingDip;
-    // Device pixels per DIP.
+    // 每个 DIP 对应的设备像素数。
     float dpiScale;
 };
 
@@ -55,7 +53,7 @@ struct VSOutput {
 static const float kPi = 3.14159265;
 static const float kTwoPi = 6.28318531;
 
-// --- Fill distances ---------------------------------------------------------
+// --- 填充距离 ---------------------------------------------------------------
 
 float4 clampRadii(float4 bounds, float4 radii) {
     const float width = max(bounds.z, 0.0);
@@ -72,8 +70,8 @@ float4 clampRadii(float4 bounds, float4 radii) {
     return radii * saturate(scale);
 }
 
-// Mirrors jewel::detail::sdRoundedBox, including the radii clamp and the
-// superellipse corners used by smoothing.
+// 与 `jewel::detail::sdRoundedBox` 对应，包括半径夹取和
+// 平滑使用的超椭圆圆角。
 float roundedBoxDistance(float2 p, float4 bounds, float4 radiiIn, float4 smoothing) {
     if (bounds.z <= 0.0 || bounds.w <= 0.0) {
         return 1e20;
@@ -102,7 +100,7 @@ float roundedBoxDistance(float2 p, float4 bounds, float4 radiiIn, float4 smoothi
     return cornerDistance + min(max(x, y), 0.0) - radius;
 }
 
-// Mirrors jewel::detail::sdEllipse.
+// 与 `jewel::detail::sdEllipse` 对应。
 float ellipseDistance(float2 p, float4 bounds) {
     const float2 radius = bounds.zw * 0.5;
     if (radius.x <= 0.0 || radius.y <= 0.0) {
@@ -118,7 +116,7 @@ float ellipseDistance(float2 p, float4 bounds) {
     return k1 * (k1 - 1.0) / max(k2, 1e-20);
 }
 
-// Convex polygon as the maximum of its outward half planes.
+// 凸多边形表示为其各外半平面的最大值。
 float convexPolygonDistance(Instance inst, float2 p) {
     float distance = -1e20;
     [unroll]
@@ -139,9 +137,9 @@ float shapeDistance(Instance inst, float2 p) {
     return convexPolygonDistance(inst, p);
 }
 
-// --- Border -----------------------------------------------------------------
+// --- 边框 -------------------------------------------------------------------
 
-// Keeps a non-scaling edge at its DIP width no matter how the shape is scaled.
+// 无论形状如何缩放，都让不随缩放变化的边框保持 DIP 宽度。
 float4 scaledBorderWidths(Instance inst, float pixel) {
     const uint flags = (uint)inst.stroke.w;
     float4 widths = max(inst.borderWidths, 0.0);
@@ -160,8 +158,8 @@ float4 innerBorderBounds(Instance inst, float4 widths) {
                   max(outer.w - widths.x - widths.z, 0.0));
 }
 
-// Mirrors jewel::BorderStyle::innerRadii: each corner shrinks by its two adjacent
-// edge widths, which keeps the band a constant thickness around the corner.
+// 与 `jewel::BorderStyle::innerRadii` 对应：每个圆角按相邻两条边的宽度收缩，
+// 使边框带在拐角处保持等厚。
 float4 innerBorderRadii(Instance inst, float4 widths) {
     const float4 r = inst.radii;
     return float4(max(r.x - max(widths.w, widths.x), 0.0),
@@ -176,26 +174,25 @@ float innerBorderDistance(Instance inst, float2 p, float pixel) {
                              inst.smoothing);
 }
 
-// Picks the edge that owns a fragment. Along a side only one axis is outside the
-// inner box; in a corner both are, and the thicker side wins, which puts the seam
-// on the mitre between the two edges.
+// 选出片段所属的边。位于某条边上时只有一个轴超出内框；位于拐角时两个轴都超出，
+// 此时较厚的一侧胜出，接缝因此落在两条边的斜接处。
 float4 borderColor(Instance inst, float2 p, float pixel) {
     const float4 widths = scaledBorderWidths(inst, pixel);
     const float4 inner = innerBorderBounds(inst, widths);
     const float qx = max(inner.x - p.x, p.x - (inner.x + inner.z));
     const float qy = max(inner.y - p.y, p.y - (inner.y + inner.w));
     if (qx > qy) {
-        // Left is width index 3, right is 1.
+        // 左对应宽度索引 3，右对应 1。
         return p.x < inner.x + inner.z * 0.5 ? inst.borderColors[3] : inst.borderColors[1];
     }
-    // Top is width index 0, bottom is 2.
+    // 上对应宽度索引 0，下对应 2。
     return p.y < inner.y + inner.w * 0.5 ? inst.borderColors[0] : inst.borderColors[2];
 }
 
-// --- Outline arc length (dashes) --------------------------------------------
+// --- 轮廓弧长（虚线） -------------------------------------------------------
 
-// Clockwise from the end of the top-left corner arc. Only boxes with one radius
-// and no smoothing get here, which the scene builder guarantees.
+// 从左上圆角弧的末端开始顺时针计算。只有单一半径且无平滑的矩形会走到这里，
+// 这一点由场景构建器保证。
 float boxArcLength(Instance inst, float2 p) {
     const float4 b = inst.localBounds;
     const float r = clamp(inst.radii.x, 0.0, min(b.z, b.w) * 0.5);
@@ -218,8 +215,8 @@ float boxArcLength(Instance inst, float2 p) {
     const float afterLeft = afterBottomLeft + runY;
     const float perimeter = afterLeft + arc;
 
-    // Positive outside the box: the corner region is where both axes are outside
-    // the inset rectangle, which keeps the partition valid for a zero radius.
+    // 盒外为正：圆角区域是两个轴都超出内缩矩形的区域，
+    // 这样即使半径为零，分区依然有效。
     const float qx = max(left - p.x, p.x - right);
     const float qy = max(top - p.y, p.y - bottom);
 
@@ -241,17 +238,17 @@ float boxArcLength(Instance inst, float2 p) {
     }
 
     if (qx > qy) {
-        // Left or right run.
+        // 左侧或右侧的直段。
         return p.x < centreX ? afterBottomLeft + clamp((bottom - r) - p.y, 0.0, runY)
                              : afterTopRight + clamp(p.y - (top + r), 0.0, runY);
     }
-    // Top or bottom run.
+    // 顶部或底部的直段。
     return p.y < centreY ? clamp(p.x - (left + r), 0.0, runX)
                          : afterBottomRight + clamp((right - r) - p.x, 0.0, runX);
 }
 
-// Ellipses have no closed form for arc length; the parameter angle is used and the
-// perimeter scales it, so dashes vary slightly in length along the outline.
+// 椭圆的弧长没有闭式解；这里用参数角并由周长缩放它，
+// 因此虚线沿轮廓的长度会有轻微变化。
 float ellipseArcLength(Instance inst, float2 p) {
     const float2 radius = max(inst.localBounds.zw * 0.5, 1e-6);
     const float2 normalized = (p - (inst.localBounds.xy + radius)) / radius;
@@ -260,8 +257,8 @@ float ellipseArcLength(Instance inst, float2 p) {
     return inst.metrics.x * (angle / kTwoPi);
 }
 
-// Walks the half planes: the largest line distance is the closest edge of a convex
-// polygon, and edges[i].w is the origin of the tangent parameter on that edge.
+// 遍历半平面：最大的线距离对应凸多边形最近的边，
+// `edges[i].w` 是该边上切线参数的起点。
 float polygonArcLength(Instance inst, float2 p) {
     float best = -1e20;
     float4 chosen = float4(0.0, 0.0, 1e20, 0.0);
@@ -296,11 +293,11 @@ float boundaryArcLength(Instance inst, float2 p) {
     return polygonArcLength(inst, p);
 }
 
-// Dash mask in [0, 1]. The offset lives in the instance, so animating it never
-// rebuilds geometry.
+// 虚线遮罩，取值 [0, 1]。偏移量存放在实例中，
+// 因此对它做动画无需重建几何。
 float dashCoverage(Instance inst, float2 p) {
     const float arc = boundaryArcLength(inst, p);
-    // One pixel expressed in DIP along the outline, for the run transitions.
+    // 沿轮廓方向一个像素对应的 DIP，用于段间过渡。
     const float step = max(length(float2(ddx(arc), ddy(arc))), 1e-6);
     const uint runs = (uint)clamp(inst.stroke.y, 0.0, 4.0);
 
@@ -338,7 +335,7 @@ float dashCoverage(Instance inst, float2 p) {
     return 1.0;
 }
 
-// --- Materials --------------------------------------------------------------
+// --- 材质 -------------------------------------------------------------------
 
 float applySpread(float t, float spread) {
     if (spread > 1.5) {
@@ -392,8 +389,8 @@ float4 materialColor(Instance inst, float2 local) {
         return gradientColor(inst, t);
     }
 
-    // Two-centre radial gradient: the parameter is the distance along the ray
-    // from the focal point, divided by the distance to the unit circle.
+    // 双中心径向渐变：参数是沿焦点射线的距离，
+    // 再除以到单位圆的距离。
     const float2 radius = max(inst.axis.zw, 1e-6);
     const float2 focal = (inst.extra.xy - inst.axis.xy) / radius;
     const float2 directionToPoint = (normalized - inst.axis.xy) / radius - focal;
@@ -411,18 +408,17 @@ float4 materialColor(Instance inst, float2 local) {
     return gradientColor(inst, t);
 }
 
-// --- Entry points -----------------------------------------------------------
+// --- 入口 -------------------------------------------------------------------
 
 [shader("vertex")]
 VSOutput VSMain(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID) {
     const Instance inst = instances[instanceId];
 
-    // Triangle strip over the quad: (0,0), (1,0), (0,1), (1,1) in local UV space.
+    // 覆盖四边形的三角形带：局部 UV 空间中的 (0,0)、(1,0)、(0,1)、(1,1)。
     const float2 corner = float2(vertexId & 1u, (vertexId >> 1u) & 1u);
 
-    // The quad grows by a couple of device pixels so anti-aliased edges are never
-    // cut off, plus half the stroke width, which reaches outside the outline. The
-    // smallest axis scale keeps the fringe conservative.
+    // 四边形按几个设备像素外扩，避免抗锯齿边缘被裁掉，再加上会超出轮廓的
+    // 半个描边宽度。取最小的轴缩放，使外扩量偏保守。
     const float2 scale = float2(length(inst.transform.xy), length(inst.transform.zw));
     const float minScale = max(min(scale.x, scale.y), 1e-4);
     float strokeExtent = 0.0;
@@ -441,8 +437,8 @@ VSOutput VSMain(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID) {
                          inst.translation.xy;
 
     VSOutput output;
-    // Vulkan clip space has y pointing down, like scene space, so the quad maps
-    // with a plain scale and offset.
+    // Vulkan 裁剪空间的 y 轴向下，与场景空间一致，
+    // 因此四边形只需缩放与平移即可映射。
     output.position = float4(world * constants.dipToNdc + float2(-1.0, -1.0), 0.0, 1.0);
     output.local = local;
     output.instance = instanceId;
@@ -455,8 +451,8 @@ float4 PSMain(VSOutput input) : SV_Target {
     const float2 p = input.local;
 
     const float sd = shapeDistance(inst, p);
-    // Screen space gradient of the distance field drives both the coverage band and
-    // the non-scaling stroke width, so rotation and non-uniform scale stay correct.
+    // 距离场的屏幕空间梯度同时驱动覆盖带与不随缩放的描边宽度，
+    // 因此旋转与非均匀缩放都能保持正确。
     const float pixel = max(length(float2(ddx(sd), ddy(sd))), 1e-6);
 
     float distance;
@@ -482,6 +478,6 @@ float4 PSMain(VSOutput input) : SV_Target {
 
     const float4 color =
         PAINT_KIND == 2 ? borderColor(inst, p, pixel) : materialColor(inst, p);
-    // Straight-alpha output: the blend unit applies `src.a`.
+    // 直通 alpha 输出：混合单元会应用 `src.a`。
     return float4(color.rgb, color.a * coverage * inst.translation.z);
 }

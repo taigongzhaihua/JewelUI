@@ -1,7 +1,7 @@
 include_guard(GLOBAL)
 
-# Module targets. Each one owns a directory under src/ and only exposes the
-# public header root; internal and third-party include paths stay PRIVATE.
+# 模块目标。每个目标拥有 `src/` 下的一个目录，只对外暴露公开头文件的根目录；
+# 内部与第三方头文件路径保持 `PRIVATE`。
 
 add_library(jewel_core STATIC
     "${PROJECT_SOURCE_DIR}/src/core/async_value.cpp"
@@ -86,11 +86,10 @@ add_library(jewel_style_api STATIC
     "${PROJECT_SOURCE_DIR}/src/style/design_pack.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/theme.cpp")
 
-# Design language packs. A pack owns its token tables and is a compile-time choice:
-# CMake generates one header naming the selected pack, and that is the only place a
-# pack is referenced (design 08 §3.2). A pack depends on the public headers and the
-# graphics/text primitives, never on jewel_style_api, so the link graph stays acyclic
-# while the API library can still resolve `ActiveDesign`.
+# 设计语言包。设计包拥有自己的 token 表，并且是编译期选择：CMake 生成一个
+# 指明所选设计包的头文件，这也是唯一引用设计包的地方（设计 08 §3.2）。
+# 设计包只依赖公开头文件与图形/文本原语，从不依赖 `jewel_style_api`，
+# 因此链接图保持无环，同时 API 库仍能解析 `ActiveDesign`。
 add_library(jewel_style_md3 STATIC
     "${PROJECT_SOURCE_DIR}/src/style/md3/color_scheme.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/md3_pack.cpp"
@@ -121,9 +120,8 @@ configure_file("${PROJECT_SOURCE_DIR}/cmake/active_design.hpp.in"
 add_library(jewel_render_api STATIC "${PROJECT_SOURCE_DIR}/src/render/scene_builder.cpp")
 add_library(jewel_platform_api STATIC "${PROJECT_SOURCE_DIR}/src/platform/api/module.cpp")
 
-# Platform back end. Join it to the aggregate so createPlatform() resolves for
-# every application; JEWEL_PLATFORM is validated at configure time, so only the
-# matching back end ever exists.
+# 平台后端。把它并入聚合目标，使每个应用都能解析 `createPlatform()`；
+# `JEWEL_PLATFORM` 在配置期已校验，因此只会存在匹配的后端。
 add_library(jewel_platform_win32 STATIC
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_dpi.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_fonts.cpp"
@@ -168,43 +166,39 @@ endforeach()
 target_link_libraries(jewel_platform_win32 PRIVATE jewel_platform_api jewel_core user32 ole32
     shell32 windowscodecs dwrite)
 target_compile_definitions(jewel_platform_win32 PRIVATE UNICODE _UNICODE)
-# Surface creation is the only Vulkan-aware part of the platform layer and it
-# lives in a single translation unit.
+# 表面创建是平台层唯一与 Vulkan 相关的部分，且只存在于一个翻译单元中。
 target_link_libraries(jewel_platform_win32 PRIVATE jewel_vulkan_headers)
 
 target_link_libraries(jewel_render_vulkan
     PRIVATE jewel_render_api jewel_platform_api jewel_graphics jewel_core jewel_vulkan_headers)
 jewel_add_render_shaders(jewel_render_vulkan "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 
-# Graphics decodes through the platform's imaging API (WIC on Windows), so it
-# depends on the internal codec interface, not on any OS headers.
+# 图形模块通过平台的成像 API（Windows 上是 WIC）解码，因此依赖内部解码接口，
+# 而不依赖任何操作系统头文件。
 target_link_libraries(jewel_graphics PRIVATE jewel_core jewel_platform_api)
-# Text owns the vendored FreeType/HarfBuzz stack; their headers stay inside this
-# translation unit and never reach a public header. System font enumeration goes
-# through the platform's font database, not through DirectWrite directly. Text
-# styles carry Brushes, so the text module links the graphics primitives.
+# 文本模块拥有随仓库的 FreeType/HarfBuzz 栈；它们的头文件只出现在本模块内部，
+# 不会进入公开头文件。系统字体枚举走平台的字体数据库，不直接调用 DirectWrite。
+# 文本样式携带 `Brush`，因此文本模块链接图形原语。
 target_link_libraries(jewel_text PRIVATE jewel_core jewel_graphics jewel_platform_api
     jewel_freetype jewel_harfbuzz)
 target_include_directories(jewel_text PRIVATE
     "${JEWEL_FREETYPE_DIR}/include"
     "${JEWEL_HARFBUZZ_DIR}/src")
 
-# The scene builder flattens Shapes and Brushes into instances, so the render API
-# needs the graphics primitives.
+# 场景构建器把 `Shape` 与 `Brush` 摊平成实例，因此渲染 API 需要图形原语。
 target_link_libraries(jewel_render_api PRIVATE jewel_core jewel_graphics)
 
-# Typography tokens carry Fonts and colour tokens carry Brushes, so the style module
-# exposes both. Its generated active-design header has to be on the include path of
-# every consumer.
+# 排版 token 携带 `Font`、颜色 token 携带 `Brush`，因此样式模块同时暴露两者。
+# 其生成的 active-design 头文件必须出现在每个使用方的包含路径上。
 target_include_directories(jewel_style_api PUBLIC
     "$<BUILD_INTERFACE:${JEWEL_GENERATED_INCLUDE_DIR}>")
 target_link_libraries(jewel_style_api PUBLIC jewel_core jewel_graphics jewel_text)
-# Only the selected pack reaches a binary: it is linked through the API library, so
-# applications and tests never name a pack target themselves.
+# 只有被选中的设计包会进入二进制：它经由 API 库间接链接，
+# 应用与测试从不直接指定设计包目标。
 target_link_libraries(jewel_style_api PUBLIC ${JEWEL_DESIGN_PACK_TARGET})
 
-# Packs are built like modules (same include roots, warnings and language level) but
-# stay out of the aggregate so a second pack can never slip into a build by accident.
+# 设计包按模块的方式构建（相同的包含根目录、警告与语言级别），但不并入聚合目标，
+# 以免第二个设计包意外混入构建。
 foreach(pack ${JEWEL_DESIGN_PACK_TARGET})
     target_include_directories(${pack}
         PUBLIC "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
@@ -214,24 +208,22 @@ foreach(pack ${JEWEL_DESIGN_PACK_TARGET})
     jewel_apply_ipo(${pack})
 endforeach()
 
-# The UI layer drives the platform back end and the render service; the design
-# language define tells Application which pack this build ships. Painting turns
-# text layouts into glyph runs, so the scene builder links the text module.
+# UI 层驱动平台后端与渲染服务；设计语言宏告诉 `Application` 本次构建携带哪个
+# 设计包。绘制会把文本布局转换为字形序列，因此场景构建器链接文本模块。
 target_link_libraries(jewel_ui
     PRIVATE jewel_core jewel_graphics jewel_text jewel_platform_api jewel_platform_win32
             jewel_render_api jewel_style_api)
 
-# The build matrix is part of the binary identity, so it is visible to code
-# that links the corresponding module.
+# 构建矩阵属于二进制身份的一部分，因此对链接相应模块的代码可见。
 target_compile_definitions(jewel_platform_api PUBLIC JEWEL_PLATFORM_NAME="${JEWEL_PLATFORM}")
 target_compile_definitions(jewel_render_api PUBLIC JEWEL_RENDERER_NAME="${JEWEL_RENDERER}")
 target_compile_definitions(jewel_style_api PUBLIC JEWEL_DESIGN_NAME="${JEWEL_DESIGN_RESOLVED}")
-# Validation is opt-in per configuration; DeviceDesc can still force it on.
+# 校验按配置选择开启；`DeviceDesc` 仍可强制打开。
 target_compile_definitions(jewel_render_api PUBLIC
     "JEWEL_RENDER_VALIDATION_DEFAULT=$<AND:$<BOOL:${JEWEL_ENABLE_VULKAN_VALIDATION}>,$<CONFIG:Debug>>")
 
-# Aggregate target applications link: JewelUI::jewel. Link-time tuning is
-# opt-in through JewelUI::link_options.
+# 应用链接的聚合目标：`JewelUI::jewel`。链接期调优通过
+# `JewelUI::link_options` 选择开启。
 add_library(jewel INTERFACE)
 add_library(JewelUI::jewel ALIAS jewel)
 target_link_libraries(jewel INTERFACE ${JEWEL_MODULE_TARGETS})

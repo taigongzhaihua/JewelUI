@@ -1,8 +1,7 @@
 include_guard(GLOBAL)
 
-# The design language is a compile-time choice: exactly one pack is linked into
-# a binary. Packs arrive with M3.5; until then the selection is validated and
-# exported as JEWEL_DESIGN_NAME by JewelTargets.cmake.
+# 设计语言是编译期选择：一个二进制只链接一个设计包。设计包到 M3.5 才引入；
+# 在此之前只校验选择结果，并由 `JewelTargets.cmake` 导出为 `JEWEL_DESIGN_NAME`。
 
 set(JEWEL_DESIGN "md3" CACHE STRING "Design language pack: md3 | fluent2 | fd2 | custom")
 set_property(CACHE JEWEL_DESIGN PROPERTY STRINGS md3 fluent2 fd2 custom)

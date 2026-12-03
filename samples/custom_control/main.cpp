@@ -1,10 +1,8 @@
-// A custom control and a behavior, without touching framework sources
-// (design 05 §7.4, milestone S4.5).
+// 自定义控件与行为，且不改动框架源码（设计 05 §7.4，里程碑 S4.5）。
 //
-// `Badge` owns its layout and paint; it exposes one property through a property key, so
-// a declaration, a binding and the chained setter all write the same slot. `ClickLog`
-// shows the behavior contract: it sees routed pointer events before the control, in
-// priority order, and the handle that attach() returns owns the attachment.
+// `Badge` 自己负责布局与绘制；它通过属性键暴露一个属性，因此声明式写法、
+// 绑定与链式 setter 写入的是同一个槽位。`ClickLog` 展示行为契约：
+// 它按优先级先于控件看到路由后的指针事件，`attach()` 返回的句柄拥有该挂接。
 
 #include <jewel/core/binding.hpp>
 #include <jewel/graphics/box_shape.hpp>
@@ -24,8 +22,7 @@ public:
     Badge() noexcept = default;
 
     explicit Badge(jewel::Dispatcher& dispatcher) : jewel::Control(dispatcher) {
-        // A badge is decorative: it never takes the pointer or the keyboard, but it
-        // still reports an accessible name to the automation tree.
+        // 徽章只是装饰：它从不接收指针或键盘输入，但仍向自动化树报告无障碍名称。
         hitTestVisible(false);
         focusable(false);
         name("Badge");
@@ -57,8 +54,7 @@ public:
 protected:
     jewel::Size measure(jewel::Size availableSize) override {
         (void)availableSize;
-        // 8 DIP per character is enough for a sample; a real control would lay the text
-        // out and use the layout's width.
+        // 示例中每个字符按 8 DIP 估算即可；真实控件会排版文本并使用布局宽度。
         const float density = theme().density();
         return {static_cast<float>(label_.size()) * 8.0f * density + 16.0f * density,
                 22.0f * density};
@@ -80,8 +76,8 @@ private:
     std::string label_;
 };
 
-/// Logs every pointer press the badge would receive, and swallows it so the control
-/// never sees an event a badge cannot use anyway.
+/// 记录徽章本会收到的每次指针按下并吞掉它，
+/// 使控件不会收到徽章根本用不上的事件。
 class ClickLog final : public jewel::Behavior {
 public:
     int priority() const override { return 10; }
@@ -112,8 +108,7 @@ public:
 } // namespace
 
 int main() {
-    // A behavior needs a dispatcher-backed control, which the real application gets from
-    // its UI thread; the sample only shows the calls.
+    // 行为需要由调度器支撑的控件，真实应用从 UI 线程获得；示例只展示调用方式。
     std::cout << "badge: custom measure/paint, one property key, accessible name\n";
     std::cout << "behavior: see routed events first, priority order, RAII handle\n";
     return 0;

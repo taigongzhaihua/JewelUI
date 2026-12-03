@@ -1,10 +1,10 @@
 include_guard(GLOBAL)
 
-# JewelUI builds with a strict warning baseline. Vendor code never links the
-# targets below: see ThirdParty.cmake.
+# JewelUI 以严格的警告基线编译。第三方代码不链接下列目标，
+# 见 `ThirdParty.cmake`。
 
-# Requirements that leak into consumers because they affect how the public
-# headers are parsed (the headers static_assert on __cplusplus).
+# 这些要求会传递给使用方，因为它们影响公开头文件的解析方式：
+# 头文件对 `__cplusplus` 做了 `static_assert`。
 add_library(jewel_language INTERFACE)
 add_library(JewelUI::language ALIAS jewel_language)
 
@@ -14,7 +14,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     target_compile_options(jewel_language INTERFACE /Zc:__cplusplus)
 endif()
 
-# Warning and code-generation baseline for framework code, tests and samples.
+# 框架代码、测试与示例共用的警告与代码生成基线。
 add_library(jewel_warnings INTERFACE)
 add_library(JewelUI::warnings ALIAS jewel_warnings)
 
@@ -48,7 +48,7 @@ else()
     message(WARNING "JewelUI has no warning baseline for '${CMAKE_CXX_COMPILER_ID}'.")
 endif()
 
-# Options for the final link step of executables and shared libraries.
+# 可执行文件与共享库最终链接步骤的选项。
 add_library(jewel_link_options INTERFACE)
 add_library(JewelUI::link_options ALIAS jewel_link_options)
 
@@ -70,7 +70,7 @@ if(JEWEL_USE_LTO)
     endif()
 endif()
 
-# IPO is only meaningful in optimized configurations; Debug stays incremental.
+# IPO 只在优化配置下有意义；Debug 保持增量构建。
 function(jewel_apply_ipo target)
     if(NOT JEWEL_USE_LTO)
         return()

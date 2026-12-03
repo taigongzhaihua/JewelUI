@@ -3,7 +3,7 @@ add_executable(custom_button_template custom_button_template/main.cpp)
 add_executable(custom_control custom_control/main.cpp)
 add_executable(control_gallery control_gallery/main.cpp)
 
-# Temporary until S0.7 wires the platform layer behind Application.
+# 在 S0.7 把平台层接到 `Application` 之前，这里临时直接加入 `src` 目录。
 target_include_directories(hello_world PRIVATE "${PROJECT_SOURCE_DIR}/src")
 
 target_link_libraries(hello_world PRIVATE JewelUI::jewel JewelUI::link_options JewelUI::warnings)

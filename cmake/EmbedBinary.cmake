@@ -1,10 +1,10 @@
-# Generates a C++ translation unit that embeds a binary file as a byte array.
+# 生成一个把二进制文件嵌入为字节数组的 C++ 翻译单元。
 #
 #   cmake -DBINARY=<file> -DOUTPUT=<file.cpp> -DSYMBOL=<identifier>
 #         -DNAMESPACE=<a::b> -P EmbedBinary.cmake
 #
-# The generated file defines <SYMBOL> and <SYMBOL>Size inside <NAMESPACE>; the
-# matching declarations live in the consumer's header.
+# 生成的文件在 `<NAMESPACE>` 内定义 `<SYMBOL>` 与 `<SYMBOL>Size`；
+# 对应的声明放在使用方的头文件里。
 
 foreach(required BINARY OUTPUT SYMBOL NAMESPACE)
     if(NOT DEFINED ${required})
@@ -15,7 +15,7 @@ endforeach()
 file(READ "${BINARY}" hex HEX)
 string(LENGTH "${hex}" hex_length)
 
-# Two hex characters per byte; the offsets below are byte offsets.
+# 每个字节对应两个十六进制字符；下面的偏移量均按字节计。
 math(EXPR byte_count "${hex_length} / 2")
 if(byte_count EQUAL 0)
     message(FATAL_ERROR "EmbedBinary.cmake: ${BINARY} is empty")

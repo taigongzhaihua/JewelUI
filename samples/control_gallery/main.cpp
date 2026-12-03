@@ -1,10 +1,10 @@
-// Every control the framework ships, declared as an Element tree (design 05 §2.2, §7).
+// 框架提供的每个控件都以 `Element` 树声明（设计 05 §2.2、§7）。
 //
-// The page itself lives in `gallery_page.hpp` so the golden render test mounts exactly
-// the same tree. This file is only the application shell: a Component owns the state,
-// rebuilds declaratively through setState, and the window hosts it.
+// 页面本身放在 `gallery_page.hpp`，黄金渲染测试因此可以挂载完全相同的树。
+// 本文件只是应用外壳：由 `Component` 持有状态，通过 `setState` 声明式重建，
+// 窗口承载它。
 //
-// Run with --dark for the dark theme.
+// 加 `--dark` 参数可启用深色主题。
 
 #include "gallery_page.hpp"
 
@@ -20,8 +20,7 @@ public:
             setState([this] { ++state_.clicks; });
         };
         state_.onToggle = [this] {
-            // `on` was already written by the two-way binding; a rebuild refreshes the
-            // label that reads it.
+            // `on` 已由双向绑定写入；重建会刷新读取它的标签。
             setState([] {});
         };
     }

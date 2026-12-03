@@ -14,8 +14,8 @@ jewel::Shape box(jewel::Rect rect, float radius) {
     return jewel::rectShape(rect, jewel::CornerRadii::uniform(radius));
 }
 
-/// One screen that exercises the current pipeline: gradients, rounded boxes with
-/// outlines, ellipse SDFs, real text through the glyph atlas and routed input.
+/// 一个用来检验当前渲染管线的界面：渐变、带轮廓的圆角矩形、
+/// 椭圆 SDF、经字形图集的真实文本以及路由后的输入。
 class DemoPage final : public jewel::Control {
 public:
     explicit DemoPage(jewel::Dispatcher& dispatcher) : Control(dispatcher) {
@@ -40,8 +40,8 @@ protected:
 
         const jewel::Rect card = cardRect(bounds);
 
-        // Pressed and hovered states only change brushes: the display list is
-        // rebuilt because the paint version moved, the geometry stays identical.
+        // 按下与悬停状态只更换画刷：绘制版本变化会重建显示列表，
+        // 几何保持不变。
         jewel::StrokeStyle outline;
         outline.width = isFocused() ? 2.0f : 1.0f;
         outline.brush = jewel::SolidBrush{isFocused() ? color(0xFF7C5CFF) : color(0xFF2E3B57)};
@@ -51,7 +51,7 @@ protected:
                                             : hovered_ ? color(0xFF222E45)
                                                        : color(0xFF1B2436)});
 
-        // Accent disc: a radial gradient clipped by an ellipse SDF.
+        // 强调圆盘：用椭圆 SDF 裁剪的径向渐变。
         const float disc = std::min(card.height * 0.45f, 96.0f);
         const jewel::Rect discBounds{card.right() - disc - 32.0f, card.y + 32.0f, disc, disc};
         jewel::RadialGradientBrush accent;
@@ -76,7 +76,7 @@ protected:
                 hint_, {card.x, bounds.height - 44.0f}, jewel::SolidBrush{color(0xFF5E708F)});
         }
 
-        // Swatches: three rounded bars along the bottom of the card.
+        // 色块：卡片底部三条圆角横条。
         const float barWidth = std::min((card.width - 64.0f - 32.0f) / 3.0f, 120.0f);
         const float barTop = card.bottom() - 56.0f;
         context.drawShape(box({card.x + 32.0f, barTop, barWidth, 24.0f}, 12.0f),
@@ -130,7 +130,7 @@ protected:
     }
 
     void onFocusChanged(jewel::FocusEventArgs& args) override {
-        // The focus ring is drawn from `Control::isFocused()`; repaint to show it.
+        // 焦点环由 `Control::isFocused()` 决定；重绘以显示它。
         (void)args;
         invalidatePaint();
     }
@@ -143,8 +143,7 @@ private:
         return jewel::Rect{margin, margin, width, height};
     }
 
-    /// Layouts carry the DPI they were shaped at, so a monitor change or a new
-    /// click count rebuilds them.
+    /// 布局记录了排版时使用的 DPI，因此更换显示器或点击次数变化都会重建它们。
     void ensureTextLayouts(float dpiScale) {
         if (!title_.empty() && layoutDpi_ == dpiScale && !counterDirty_) {
             return;
@@ -185,8 +184,7 @@ private:
 
 } // namespace
 
-/// The smallest meaningful application: describe a window, show it, exit when it
-/// closes. main() stays a single line.
+/// 最小可用的应用：描述一个窗口、显示它、关闭时退出。`main()` 保持一行。
 class HelloApp final : public jewel::Application {
 protected:
     void onConfigure(jewel::CommandLine& cli, jewel::ApplicationOptions& options) override {

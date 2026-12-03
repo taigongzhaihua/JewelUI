@@ -1,5 +1,4 @@
-// Fullscreen clear pass: one oversized triangle covering the whole viewport,
-// painted with the frame clear colour from a push constant.
+// 全屏清屏通道：一个覆盖整个视口的大三角形，用推送常量中的帧清屏色填充。
 
 struct PushConstants {
     float4 clearColor;
@@ -13,7 +12,7 @@ struct ClearVSOutput {
 
 [shader("vertex")]
 ClearVSOutput ClearVS(uint vertexId : SV_VertexID) {
-    // (0,0), (2,0), (0,2) in UV space: one triangle that covers the viewport.
+    // UV 空间中的 (0,0)、(2,0)、(0,2)：一个覆盖视口的三角形。
     const float2 corner = float2((vertexId << 1u) & 2u, vertexId & 2u);
     ClearVSOutput output;
     output.position = float4(corner * 2.0 - 1.0, 0.0, 1.0);

@@ -1,7 +1,7 @@
 include_guard(GLOBAL)
 
-# Offline HLSL -> SPIR-V compilation with the SDK's DXC. DXC is a build-time tool
-# only: the runtime resolves vulkan-1.dll dynamically and never needs the SDK.
+# 用 SDK 自带的 DXC 在构建期把 HLSL 编译为 SPIR-V。DXC 只用于构建：
+# 运行期动态解析 `vulkan-1.dll`，不需要 SDK。
 
 find_program(JEWEL_DXC
     NAMES dxc
@@ -18,9 +18,9 @@ set(JEWEL_SHADER_SOURCE_DIR "${PROJECT_SOURCE_DIR}/shaders")
 #     SOURCE <file.hlsl> ENTRY <entryPoint> STAGE <vs|ps|cs>
 #     SYMBOL <identifier> OUTPUT_DIR <dir>)
 #
-# Compiles one entry point to SPIR-V and generates a C++ source embedding the
-# bytes as <SYMBOL>/<SYMBOL>Size inside jewel::render::vulkan. The generated
-# source is appended to <out_var> in the caller's scope.
+# 把一个入口编译为 SPIR-V，并生成内嵌字节的 C++ 源文件，符号
+# `<SYMBOL>`/`<SYMBOL>Size` 位于 `jewel::render::vulkan`。生成的源文件
+# 追加到调用方作用域内的 `<out_var>`。
 function(jewel_compile_shader out_var)
     cmake_parse_arguments(SHADER "" "SOURCE;ENTRY;STAGE;SYMBOL;OUTPUT_DIR" "" ${ARGN})
     foreach(required SOURCE ENTRY STAGE SYMBOL OUTPUT_DIR)
@@ -59,8 +59,7 @@ endfunction()
 
 # jewel_add_render_shaders(<target> <output_dir>)
 #
-# Builds the shader library used by the Vulkan backend and adds the generated
-# sources to <target>.
+# 构建 Vulkan 后端使用的着色器库，并把生成的源文件加入 `<target>`。
 function(jewel_add_render_shaders target output_dir)
     if(NOT JEWEL_DXC)
         message(FATAL_ERROR

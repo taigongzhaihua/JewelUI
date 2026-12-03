@@ -18,7 +18,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
-# --- Build matrix ------------------------------------------------------------
+# --- 构建矩阵 ----------------------------------------------------------------
 
 if(WIN32)
     set(JEWEL_HOST_PLATFORM win32)
@@ -63,7 +63,7 @@ else()
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 endif()
 
-# version.hpp is the single source consumers see; keep it in sync with project().
+# `version.hpp` 是使用方看到的唯一版本来源；必须与 `project()` 保持一致。
 file(READ "${PROJECT_SOURCE_DIR}/include/jewel/core/version.hpp" JEWEL_VERSION_HEADER)
 foreach(part MAJOR MINOR PATCH)
     string(REGEX MATCH "JEWEL_VERSION_${part} ([0-9]+)" version_match "${JEWEL_VERSION_HEADER}")
@@ -77,7 +77,7 @@ foreach(part MAJOR MINOR PATCH)
     endif()
 endforeach()
 
-# --- Modules ----------------------------------------------------------------
+# --- 模块 -------------------------------------------------------------------
 
 include(CompilerOptions)
 include(DesignSelection)
