@@ -48,6 +48,7 @@ inline jewel::Element text(std::string value, jewel::style::TypeScale scale) {
 inline jewel::Element buildPage(State& state) {
     const jewel::Brush accent = jewel::SolidBrush{color(0xFF6750A4)};
     const jewel::Brush tint = jewel::SolidBrush{color(0x336750A4)};
+    const jewel::Brush outlineFill = jewel::SolidBrush{color(0xFFFDF7FF)};
 
     return jewel::Column()
         .spacing(16.0f)
@@ -68,12 +69,10 @@ inline jewel::Element buildPage(State& state) {
                 jewel::Element(jewel::Button("不可用"))
                     .withProperty(jewel::Control::EnabledKey, false),
                 jewel::Element(jewel::Button("轮廓按钮"))
-                    .withProperty(jewel::Control::StyleOverridesKey,
-                                  jewel::StyleOverrides{
-                                      .background = jewel::SolidBrush{color(0xFFFDF7FF)},
-                                      .foreground = accent,
-                                      .border = jewel::StrokeStyle{.width = 1.0f, .brush = accent},
-                                  }),
+                    .withProperty(jewel::Control::BackgroundKey, outlineFill)
+                    .withProperty(jewel::Control::ForegroundKey, accent)
+                    .withProperty(jewel::Control::BorderKey,
+                                  jewel::StrokeStyle{.width = 1.0f, .brush = accent}),
             }),
             text("已点击 " + std::to_string(state.clicks) + " 次",
                  jewel::style::TypeScale::BodySmall),

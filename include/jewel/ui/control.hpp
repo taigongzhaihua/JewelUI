@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file
-/// @brief 控件基类 `Control` 与按控件生效的样式覆盖。
+/// @brief 控件基类 `Control` 与可覆盖的外观属性。
 
 // MSVC 在未传入 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
@@ -62,34 +62,16 @@ enum class ControlState : std::uint8_t {
     Indeterminate  ///< 三态控件的未定状态。
 };
 
-/// @brief 按控件生效的视觉覆盖（设计 05 §8.3）。
-///
-/// 优先级固定且全库一致：显式控件属性优先，其次 `StyleOverrides`，然后是
-/// 控件自身的默认值，最后是主题 token。原始绘制参数只存在于本结构体，因此
-/// `Button` 与 `Border` 对“填充什么、描边什么、圆角多大”的回答方式一致，
-/// 不必各自再长出一套 setter。
-///
-/// 覆盖项只影响视觉；`padding` 是唯一同时改变布局的字段，因为内边距按定义
-/// 属于布局。
-struct StyleOverrides {
-    std::optional<Brush> background;        ///< 背景画刷；空表示沿用主题 token。
-    std::optional<Brush> foreground;        ///< 前景画刷；空表示沿用主题 token。
-    std::optional<StrokeStyle> border;      ///< 边框描边；空表示沿用主题 token。
-    std::optional<CornerRadii> cornerRadii; ///< 四角半径，单位 DIP；空表示沿用主题 token。
-    std::optional<Thickness> padding;       ///< 内边距，单位 DIP；空表示沿用自身取值。
-    std::optional<Font> font;               ///< 字体；空表示沿用主题字体。
-    std::optional<float> opacity;           ///< 不透明度，0 到 1；空表示沿用自身取值。
-
-    /// @brief 比较两组视觉覆盖。
-    /// @param[in] other 待比较的覆盖。
-    /// @return 全部字段相等时为 `true`。
-    friend bool operator==(const StyleOverrides&, const StyleOverrides&) = default;
-};
-
 /// @brief 具备交互控件所需状态的控件基类。
 ///
 /// 除 `Widget` 的外观与布局能力外，`Control` 还持有启停、Tab 顺序、焦点、
 /// 提示元素以及模板与行为覆盖，并在属性变化时维持失效标记的正确性。
+///
+/// 外观是一组普通属性（设计 05 §8.3）：背景、前景、边框、四角圆角与字体。
+/// 空值表示“不覆盖”，控件回退到根据自身属性与主题推导出的值；优先级全库
+/// 一致：控件自有属性优先，其次这些外观属性，然后是控件默认值，最后是主题
+/// token。内边距与不透明度直接复用 `Widget::padding()` 与
+/// `Widget::opacity()`，控件不保留第二份副本。
 ///
 /// @par 线程安全
 /// 仅限 UI 线程。
@@ -126,14 +108,60 @@ public:
     /// @return 自身引用。
     Control& toolTip(Element value);
 
-    /// @brief 设置视觉覆盖。
-    /// @param[in] value 覆盖值；空字段继续向下回退（设计 05 §8.3）。
+    /// @brief 设置背景画刷覆盖。
+    ///
+    /// 空画刷表示不覆盖，控件回退到自身推导出的填充。
+    /// @param[in] value 填充画刷。
     /// @return 自身引用。
-    Control& styleOverrides(StyleOverrides value);
+    Control& background(Brush value);
 
-    /// @brief 读取视觉覆盖。
-    /// @return 当前覆盖值。
-    const StyleOverrides& styleOverrides() const noexcept { return overrides_; }
+    /// @brief 设置前景画刷覆盖。
+    ///
+    /// 空画刷表示不覆盖，控件回退到主题前景色。
+    /// @param[in] value 前景画刷。
+    /// @return 自身引用。
+    Control& foreground(Brush value);
+
+    /// @brief 设置边框描边覆盖。
+    ///
+    /// 空描边（宽度不大于 0，或画刷为空）表示不覆盖。
+    /// @param[in] value 描边样式，宽度单位 DIP。
+    /// @return 自身引用。
+    Control& border(StrokeStyle value);
+
+    /// @brief 设置四角半径覆盖。
+    ///
+    /// 零半径是有效取值，因此“不覆盖”用 `std::nullopt` 表达。
+    /// @param[in] value 四角半径，单位 DIP；空表示回退到控件默认圆角。
+    /// @return 自身引用。
+    Control& cornerRadii(std::optional<CornerRadii> value);
+
+    /// @brief 设置字体覆盖。
+    ///
+    /// 无效字体（没有字体族）表示不覆盖，控件回退到主题排版 token。
+    /// @param[in] value 字体，含字号，单位 DIP。
+    /// @return 自身引用。
+    Control& font(Font value);
+
+    /// @brief 读取背景覆盖。
+    /// @return 填充画刷；未覆盖时为空画刷。
+    const Brush& background() const noexcept { return background_; }
+
+    /// @brief 读取前景覆盖。
+    /// @return 前景画刷；未覆盖时为空画刷。
+    const Brush& foreground() const noexcept { return foreground_; }
+
+    /// @brief 读取边框覆盖。
+    /// @return 描边样式；未覆盖时为空描边。
+    const StrokeStyle& border() const noexcept { return border_; }
+
+    /// @brief 读取圆角覆盖。
+    /// @return 四角半径；未覆盖时为空。
+    const std::optional<CornerRadii>& cornerRadii() const noexcept { return cornerRadii_; }
+
+    /// @brief 读取字体覆盖。
+    /// @return 字体；未覆盖时为无效字体。
+    const Font& font() const noexcept { return font_; }
 
     /// @brief 设置模板键。
     ///
@@ -281,7 +309,7 @@ protected:
     bool paintsOwnVisual() const override { return templateRoot_ == nullptr; }
 
     // 覆盖解析：每个函数接收控件根据自身属性与主题推导出的值，返回实际
-    // 绘制值。控件在绘制方法中调用它们，而不是反复比较 `styleOverrides()`。
+    // 绘制值。控件在绘制方法中调用它们，而不是反复判断外观属性是否已设置。
     Brush resolveBackground(const Brush& tokenFill) const;
     Brush resolveForeground(const Brush& tokenForeground) const;
     StrokeStyle resolveBorder(const StrokeStyle& tokenBorder) const;
@@ -307,11 +335,23 @@ private:
     void writeEnabled(bool value);
     void writeFocusable(bool value);
     void writeTabIndex(int value);
-    void writeStyleOverrides(StyleOverrides value);
+    void writeBackground(Brush value);
+    void writeForeground(Brush value);
+    void writeBorder(StrokeStyle value);
+    void writeCornerRadii(std::optional<CornerRadii> value);
+    void writeFont(Font value);
     void writeTemplateKey(std::string value);
     void writeName(std::string value);
 
-    StyleOverrides styleOverridesValue() const { return overrides_; }
+    Brush backgroundValue() const { return background_; }
+
+    Brush foregroundValue() const { return foreground_; }
+
+    StrokeStyle borderValue() const { return border_; }
+
+    std::optional<CornerRadii> cornerRadiiValue() const { return cornerRadii_; }
+
+    Font fontValue() const { return font_; }
 
     std::string templateKeyValue() const { return templateKey_; }
 
@@ -343,13 +383,45 @@ public:
         makeProperty<std::string, Control, &Control::writeTemplateKey, &Control::templateKeyValue>(
             "Control.TemplateKey", Invalidation::Measure);
 
-    /// @brief 视觉覆盖属性键。
-    static inline const PropertyKey<StyleOverrides> StyleOverridesKey =
-        detail::makeProperty<StyleOverrides,
+    /// @brief 背景属性键。
+    ///
+    /// 背景只影响绘制，写入后只使绘制失效。
+    static inline const PropertyKey<Brush> BackgroundKey =
+        detail::makeProperty<Brush, Control, &Control::writeBackground, &Control::backgroundValue>(
+            "Control.Background", Invalidation::Paint);
+
+    /// @brief 前景属性键。
+    ///
+    /// 前景只影响绘制，写入后只使绘制失效。
+    static inline const PropertyKey<Brush> ForegroundKey =
+        detail::makeProperty<Brush, Control, &Control::writeForeground, &Control::foregroundValue>(
+            "Control.Foreground", Invalidation::Paint);
+
+    /// @brief 边框属性键。
+    ///
+    /// 描边只影响绘制，写入后只使绘制失效。
+    static inline const PropertyKey<StrokeStyle> BorderKey = detail::makeProperty<
+        StrokeStyle,
+        Control,
+        &Control::writeBorder,
+        &Control::borderValue>("Control.Border", Invalidation::Paint);
+
+    /// @brief 四角圆角属性键。
+    ///
+    /// 圆角是几何量，裁剪与命中测试都可能随之改变，写入后使绘制与排列失效。
+    static inline const PropertyKey<std::optional<CornerRadii>> CornerRadiiKey =
+        detail::makeProperty<std::optional<CornerRadii>,
                              Control,
-                             &Control::writeStyleOverrides,
-                             &Control::styleOverridesValue>("Control.StyleOverrides",
-                                                            Invalidation::Measure);
+                             &Control::writeCornerRadii,
+                             &Control::cornerRadiiValue>("Control.CornerRadii",
+                                                         Invalidation::Paint);
+
+    /// @brief 字体属性键。
+    ///
+    /// 字体决定排版，写入后使测量失效。
+    static inline const PropertyKey<Font> FontKey =
+        detail::makeProperty<Font, Control, &Control::writeFont, &Control::fontValue>(
+            "Control.Font", Invalidation::Measure);
 
 private:
     // 当前模板实例化时记录的一个部件。
@@ -367,10 +439,13 @@ private:
     std::string name_;
     Element toolTip_;
     ControlTemplate templateOverride_;
-    StyleOverrides overrides_;
-    // padding/opacity 覆盖替换掉的原值，清除覆盖时可以恢复。
-    std::optional<Thickness> paddingBeforeOverride_;
-    std::optional<float> opacityBeforeOverride_;
+    Brush background_;
+    Brush foreground_;
+    // 空表示不覆盖。默认构造的 `StrokeStyle` 是 1 DIP 黑色实线而不是空描边，
+    // 因此用空画刷显式构造初值。
+    StrokeStyle border_ = StrokeStyle{.brush = Brush::none()};
+    std::optional<CornerRadii> cornerRadii_;
+    Font font_;
     std::vector<AttachedBehavior> behaviors_;
     std::uint64_t nextBehaviorId_ = 1;
     int tabIndex_ = 0;

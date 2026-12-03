@@ -51,27 +51,15 @@ void TextBlock::writeTypeScale(style::TypeScale value) {
 }
 
 TextBlock& TextBlock::font(Font value) {
-    StyleOverrides overrides = styleOverrides();
-    if (overrides.font == value) {
-        return *this;
-    }
-    overrides.font = std::move(value);
-    styleOverrides(std::move(overrides));
-    return *this;
+    return static_cast<TextBlock&>(setProperty(FontKey, std::move(value)));
 }
 
 TextBlock& TextBlock::foreground(Brush value) {
-    StyleOverrides overrides = styleOverrides();
-    if (overrides.foreground == value) {
-        return *this;
-    }
-    overrides.foreground = std::move(value);
-    styleOverrides(std::move(overrides));
-    return *this;
+    return static_cast<TextBlock&>(setProperty(ForegroundKey, std::move(value)));
 }
 
 Brush TextBlock::foreground() const {
-    return styleOverrides().foreground.value_or(Brush{});
+    return Control::foreground();
 }
 
 TextBlock& TextBlock::lineHeight(float multiplier) {

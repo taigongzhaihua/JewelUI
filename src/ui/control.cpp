@@ -106,42 +106,64 @@ Control& Control::toolTip(Element value) {
     return *this;
 }
 
-Control& Control::styleOverrides(StyleOverrides value) {
-    return static_cast<Control&>(setProperty(StyleOverridesKey, std::move(value)));
+Control& Control::background(Brush value) {
+    return static_cast<Control&>(setProperty(BackgroundKey, std::move(value)));
 }
 
-void Control::writeStyleOverrides(StyleOverrides value) {
-    if (overrides_ == value) {
+void Control::writeBackground(Brush value) {
+    if (background_ == value) {
         return;
     }
-    // Padding and the font reach layout; every other field is paint only.
-    const bool relayout = overrides_.padding != value.padding || overrides_.font != value.font;
-    overrides_ = std::move(value);
-    // Padding and opacity are owned by the widget properties, so an override seeds them
-    // and clearing the field puts back what it replaced. Without that a cleared override
-    // would leave its value behind for good.
-    if (overrides_.padding) {
-        if (!paddingBeforeOverride_) {
-            paddingBeforeOverride_ = padding();
-        }
-        padding(*overrides_.padding);
-    } else if (paddingBeforeOverride_) {
-        padding(*paddingBeforeOverride_);
-        paddingBeforeOverride_.reset();
-    }
-    if (overrides_.opacity) {
-        if (!opacityBeforeOverride_) {
-            opacityBeforeOverride_ = opacity();
-        }
-        opacity(*overrides_.opacity);
-    } else if (opacityBeforeOverride_) {
-        opacity(*opacityBeforeOverride_);
-        opacityBeforeOverride_.reset();
-    }
+    background_ = std::move(value);
     invalidatePaint();
-    if (relayout) {
-        invalidateMeasure();
+}
+
+Control& Control::foreground(Brush value) {
+    return static_cast<Control&>(setProperty(ForegroundKey, std::move(value)));
+}
+
+void Control::writeForeground(Brush value) {
+    if (foreground_ == value) {
+        return;
     }
+    foreground_ = std::move(value);
+    invalidatePaint();
+}
+
+Control& Control::border(StrokeStyle value) {
+    return static_cast<Control&>(setProperty(BorderKey, std::move(value)));
+}
+
+void Control::writeBorder(StrokeStyle value) {
+    if (border_ == value) {
+        return;
+    }
+    border_ = std::move(value);
+    invalidatePaint();
+}
+
+Control& Control::cornerRadii(std::optional<CornerRadii> value) {
+    return static_cast<Control&>(setProperty(CornerRadiiKey, std::move(value)));
+}
+
+void Control::writeCornerRadii(std::optional<CornerRadii> value) {
+    if (cornerRadii_ == value) {
+        return;
+    }
+    cornerRadii_ = value;
+    invalidatePaint();
+}
+
+Control& Control::font(Font value) {
+    return static_cast<Control&>(setProperty(FontKey, std::move(value)));
+}
+
+void Control::writeFont(Font value) {
+    if (font_ == value) {
+        return;
+    }
+    font_ = std::move(value);
+    invalidateMeasure();
 }
 
 void Control::collectProperties(std::vector<PropertyEntry>& properties) const {
@@ -149,27 +171,31 @@ void Control::collectProperties(std::vector<PropertyEntry>& properties) const {
     addProperty(properties, EnabledKey, enabled_);
     addProperty(properties, FocusableKey, focusable_);
     addProperty(properties, TabIndexKey, tabIndex_);
-    addProperty(properties, StyleOverridesKey, overrides_);
+    addProperty(properties, BackgroundKey, background_);
+    addProperty(properties, ForegroundKey, foreground_);
+    addProperty(properties, BorderKey, border_);
+    addProperty(properties, CornerRadiiKey, cornerRadii_);
+    addProperty(properties, FontKey, font_);
 }
 
 Brush Control::resolveBackground(const Brush& tokenFill) const {
-    return overrides_.background ? *overrides_.background : tokenFill;
+    return background_.isNone() ? tokenFill : background_;
 }
 
 Brush Control::resolveForeground(const Brush& tokenForeground) const {
-    return overrides_.foreground ? *overrides_.foreground : tokenForeground;
+    return foreground_.isNone() ? tokenForeground : foreground_;
 }
 
 StrokeStyle Control::resolveBorder(const StrokeStyle& tokenBorder) const {
-    return overrides_.border ? *overrides_.border : tokenBorder;
+    return border_.isEmpty() ? tokenBorder : border_;
 }
 
 CornerRadii Control::resolveCornerRadii(const CornerRadii& tokenCorners) const {
-    return overrides_.cornerRadii ? *overrides_.cornerRadii : tokenCorners;
+    return cornerRadii_.value_or(tokenCorners);
 }
 
 Font Control::resolveFont(const Font& tokenFont) const {
-    return overrides_.font ? *overrides_.font : tokenFont;
+    return font_.isValid() ? font_ : tokenFont;
 }
 
 Control& Control::templateKey(std::string_view value) {

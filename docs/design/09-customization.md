@@ -19,7 +19,7 @@
 
 | 等级 | 手段 | 适用场景 | 是否改变逻辑 |
 | --- | --- | --- | --- |
-| 1 | `StyleOverrides` / Theme token | 改颜色、圆角、字体、间距 | 否 |
+| 1 | 外观属性 / Theme token | 改颜色、圆角、字体、间距 | 否 |
 | 2 | `ControlTemplate`（实例） | 改单个控件的视觉结构 | 否 |
 | 3 | `TemplateRegistry`（类型 + key） | 应用级统一换模板 | 否 |
 | 4 | `Behavior` 附加 | 给任意控件增加交互逻辑 | 是（增量） |
@@ -42,17 +42,21 @@
 
 ## 3. 外观定制
 
-### 3.1 轻量覆盖：StyleOverrides
+### 3.1 轻量覆盖：外观属性
 
 ```cpp
-button.styleOverrides(StyleOverrides{
-    .background = SolidBrush{Color::fromHex(0xFFB3261E)},
-    .cornerRadii = CornerRadii{ 20.0f, 20.0f, 20.0f, 20.0f },
-});
+button.background(SolidBrush{Color::fromHex(0xFFB3261E)});
+button.cornerRadii(CornerRadii::uniform(20.0f));
+// 声明式等价写法，可逐项绑定：
+Element(Button("删除"))
+    .withProperty(Control::BackgroundKey, dangerBrush)
+    .withProperty(Control::CornerRadiiKey, std::optional<CornerRadii>(CornerRadii::uniform(20.0f)));
 ```
 
-- 只覆盖显式字段；未覆盖部分继续使用模板与 Theme token。
+- 只覆盖写过的项；未覆盖部分继续使用控件默认值与 Theme token。
 - 适合颜色/圆角/边框/字体等局部调整，不改变视觉树结构。
+- 每项各有一把属性键，因此可以只绑其中一项；内边距与不透明度直接用
+  `Widget::padding()`/`Widget::opacity()`。
 - 仍受设计语言语义约束（例如高对比度下应有可见焦点）。
 
 ### 3.2 完整模板：`ControlTemplate`
@@ -169,7 +173,7 @@ public:
 ```
 
 - `PropertyKey` 只用于模板绑定、样式选择、动画目标与诊断，不取代现有的流畅属性 API。
-- 控件内部把 key 映射到属性存储；`StyleOverrides`、Theme、模板绑定、动画共用同一属性系统。
+- 控件内部把 key 映射到属性存储；外观属性、Theme、模板绑定、动画共用同一属性系统。
 - 自定义控件通过 `PropertyKey` 暴露需要模板绑定的属性。
 
 ### 3.5 模板注册表与优先级

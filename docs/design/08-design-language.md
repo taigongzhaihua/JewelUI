@@ -21,12 +21,12 @@
 | --- | --- | --- | --- |
 | 设计语言包 `DesignPack` | 编译前 | token 基表、标准控件模板、默认材质、图标风格、动效曲线 | `md3`、`fluent2`/`fd2`、自定义 |
 | 主题 `Theme` | 运行时 | 由设计语言解析出的 Light/Dark/HighContrast、强调色、对比度、密度、动效缩放 | 系统切换深色 |
-| 样式覆盖 `StyleOverrides` | 局部 | 单个控件的显式视觉覆盖 | 某个按钮改为危险色 |
+| 外观属性 | 局部 | 单个控件的显式外观覆盖 | 某个按钮改为危险色 |
 
 优先级（从高到低）：
 
 ```text
-显式控件属性 > StyleOverrides > 控件模板 > Theme token > DesignPack 默认
+显式控件属性 > 外观属性 > 控件模板 > Theme token > DesignPack 默认
 ```
 
 - 设计语言是**编译期类型**，不产生运行时虚调用。
@@ -313,7 +313,7 @@ struct Theme {
   的期望值，所以"token → 画刷 → scene → GPU"整条链路的错色都会被抓到。
 - 未做：fluent2/custom 包（S4.6，选择它们目前是 configure 错误）、MD3 的 Button/TextBox/Card
   等**控件模板**（`src/style/md3/templates/*`，依赖 S4.3 的控件与 S4.4 的模板契约）、动态色/HCT、
-  `StyleOverrides`（§8.3）、把主题下发到 widget（`Widget::theme()`/`Application::setTheme`）、
+  把主题下发到 widget（`Widget::theme()`/`Application::setTheme`）、
   CI 的"控件源码零硬编码颜色"扫描（需要控件存在之后再启用）。
 
 ---

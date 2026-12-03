@@ -70,16 +70,18 @@ TEST_CASE("A builder emits its properties on the element it produces", "[propert
 }
 
 TEST_CASE("An element property value goes through the key", "[property]") {
-    const Element element = Element(Border()).withProperty(Border::CornerRadiusKey,
-                                                           CornerRadii::uniform(6.0f));
+    const CornerRadii corners = CornerRadii::uniform(6.0f);
+    const std::optional<CornerRadii> overridden = corners;
+    const Element element =
+        Element(Border()).withProperty(jewel::Control::CornerRadiiKey, overridden);
 
     Dispatcher dispatcher;
     Ref<Widget> mounted = mount(element, dispatcher);
     auto* border = dynamic_cast<Border*>(mounted.get());
     REQUIRE(border != nullptr);
-    CHECK(border->cornerRadius() == CornerRadii::uniform(6.0f));
+    CHECK(border->cornerRadius() == corners);
     // 通过键读取到的值与访问器报告的值相同。
-    CHECK(mounted->getProperty(Border::CornerRadiusKey) == CornerRadii::uniform(6.0f));
+    CHECK(mounted->getProperty(jewel::Control::CornerRadiiKey) == overridden);
 }
 
 TEST_CASE("A binding pushes its value and follows the source", "[property]") {
@@ -154,30 +156,32 @@ TEST_CASE("Observers hear real changes once, whichever path wrote them", "[prope
     widget->addRef();
 
     int notifications = 0;
-    CornerRadii last;
+    std::optional<CornerRadii> last;
     const jewel::Subscription subscription =
-        widget->observeProperty(Border::CornerRadiusKey, [&](const CornerRadii& value) {
-            ++notifications;
-            last = value;
-        });
+        widget->observeProperty(jewel::Control::CornerRadiiKey,
+                                [&](const std::optional<CornerRadii>& value) {
+                                    ++notifications;
+                                    last = value;
+                                });
 
     // 链式设置器同样通过这个键写入。
     border->cornerRadius(4.0f);
     CHECK(notifications == 1);
-    CHECK(last == CornerRadii::uniform(4.0f));
+    CHECK(last == std::optional<CornerRadii>(CornerRadii::uniform(4.0f)));
 
     // 再次写入相同的值不产生变化，必须保持静默。
     border->cornerRadius(4.0f);
     CHECK(notifications == 1);
 
     // 声明式的值也同样通过这个键写入。
-    widget->setProperty(Border::CornerRadiusKey, CornerRadii::uniform(9.0f));
+    widget->setProperty(jewel::Control::CornerRadiiKey,
+                        std::optional<CornerRadii>(CornerRadii::uniform(9.0f)));
     CHECK(notifications == 2);
-    CHECK(last == CornerRadii::uniform(9.0f));
+    CHECK(last == std::optional<CornerRadii>(CornerRadii::uniform(9.0f)));
 }
 
 TEST_CASE("A TwoWay binding writes control changes back to the source", "[property]") {
-    Property<CornerRadii> source{CornerRadii::uniform(2.0f)};
+    Property<std::optional<CornerRadii>> source{std::optional<CornerRadii>(CornerRadii::uniform(2.0f))};
 
     Dispatcher dispatcher;
     auto border = Ref<Border>(new Border(dispatcher));
@@ -185,16 +189,16 @@ TEST_CASE("A TwoWay binding writes control changes back to the source", "[proper
     widget->addRef();
 
     Reconciler reconciler;
-    reconciler.reconcile(
-        Element(Border()).withBinding(Border::CornerRadiusKey, jewel::bindTwoWay(source)),
-        *widget);
+    reconciler.reconcile(Element(Border()).withBinding(jewel::Control::CornerRadiiKey,
+                                                       jewel::bindTwoWay(source)),
+                         *widget);
 
     // 挂载时：数据源 -> 控件。
     CHECK(border->cornerRadius() == CornerRadii::uniform(2.0f));
 
     // 控件 -> 数据源：可写绑定安装的第二个订阅。
     border->cornerRadius(10.0f);
-    CHECK(source.get() == CornerRadii::uniform(10.0f));
+    CHECK(source.get() == std::optional<CornerRadii>(CornerRadii::uniform(10.0f)));
 }
 
 TEST_CASE("Control data properties are keys, so elements carry them", "[property]") {

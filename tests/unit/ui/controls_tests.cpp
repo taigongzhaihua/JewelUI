@@ -205,41 +205,55 @@ TEST_CASE("A button centers its label inside its padding", "[controls]") {
     CHECK(squeezed == Catch::Approx(flush));
 }
 
-TEST_CASE("Style overrides layer over the widget's own values", "[controls]") {
-    Dispatcher dispatcher;
-    Ref<Button> button(new Button(dispatcher));
-    button->text("Save").padding(Thickness::all(4.0f)).opacity(0.9f);
-
-    const auto measure = button->measureVersion();
-    const auto paint = button->paintVersion();
-    button->styleOverrides(jewel::StyleOverrides{.padding = Thickness::all(12.0f),
-                                                 .opacity = 0.5f});
-    CHECK(button->padding().left == 12.0f);
-    CHECK(button->opacity() == 0.5f);
-    CHECK(button->measureVersion() > measure);
-    CHECK(button->paintVersion() > paint);
-
-    // Clearing an override restores what the widget had, instead of leaving the
-    // override's value behind.
-    button->styleOverrides(jewel::StyleOverrides{});
-    CHECK(button->padding().left == 4.0f);
-    CHECK(button->opacity() == 0.9f);
-}
-
-TEST_CASE("A paint only override leaves layout alone", "[controls]") {
+TEST_CASE("Appearance properties fall back until they are set", "[controls]") {
     Dispatcher dispatcher;
     Ref<Button> button(new Button(dispatcher));
     button->text("Save");
 
+    // 尚未覆盖时，每一项外观属性都为空值。
+    CHECK(button->background().isNone());
+    CHECK(button->foreground().isNone());
+    CHECK(button->border().isEmpty());
+    CHECK_FALSE(button->cornerRadii().has_value());
+    CHECK_FALSE(button->font().isValid());
+
+    const jewel::Brush accent = jewel::SolidBrush{jewel::Color::fromArgb(0xFF3366CC)};
     const auto measure = button->measureVersion();
     const auto paint = button->paintVersion();
-    button->styleOverrides(jewel::StyleOverrides{.foreground = jewel::SolidBrush{
-                                                     jewel::Color::fromArgb(0xFF3366CC)}});
-    // Only the paint channels move: a colour cannot change the measured size.
+    button->foreground(accent);
+    CHECK(button->foreground() == accent);
+    // 颜色只影响绘制，不会改变测量结果。
     CHECK(button->measureVersion() == measure);
     CHECK(button->paintVersion() > paint);
 
-    const auto afterPaint = button->measureVersion();
-    button->styleOverrides(jewel::StyleOverrides{});
-    CHECK(button->measureVersion() == afterPaint);
+    // 字体参与排版，因此会触发重新测量。
+    button->font(jewel::Font::systemUI(20.0f));
+    CHECK(button->font().isValid());
+    CHECK(button->measureVersion() > measure);
+
+    // 写回空值即回到“未覆盖”。
+    button->foreground(jewel::Brush{});
+    CHECK(button->foreground().isNone());
+}
+
+TEST_CASE("Appearance properties apply from an element", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    const jewel::Brush fill = jewel::SolidBrush{jewel::Color::fromArgb(0xFF112233)};
+    const jewel::Brush ink = jewel::SolidBrush{jewel::Color::fromArgb(0xFFFFFFFF)};
+    const jewel::CornerRadii corners = jewel::CornerRadii::uniform(8.0f);
+
+    Ref<Widget> root = reconciler.mount(
+        Element(Button("Save"))
+            .withProperty(jewel::Control::BackgroundKey, fill)
+            .withProperty(jewel::Control::ForegroundKey, ink)
+            .withProperty(jewel::Control::CornerRadiiKey,
+                          std::optional<jewel::CornerRadii>(corners)),
+        dispatcher);
+    auto* button = dynamic_cast<Button*>(root.get());
+    REQUIRE(button != nullptr);
+    CHECK(button->background() == fill);
+    CHECK(button->foreground() == ink);
+    REQUIRE(button->cornerRadii().has_value());
+    CHECK(button->cornerRadii() == corners);
 }

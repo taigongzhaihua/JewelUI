@@ -29,10 +29,10 @@ namespace jewel {
 /// 路径。四角是普通几何：四个值彼此独立，`cornerRadius(float)` 只是同时写入
 /// 四个值。
 ///
-/// `background()`、`border()` 与 `cornerRadius()` 是转发到控件
-/// `StyleOverrides` 的类型化入口（设计 05 §8.3）；它们存在是因为边框本身就是
-/// 填充与轮廓，而不是因为控件保存了第二份副本。`shape()` 是唯一自有成员，
-/// 因为几何不是样式覆盖。描边以边界为中心，即一半位于包围盒内部。
+/// `background()`、`border()` 与 `cornerRadius()` 是 `Control` 外观属性的类型化
+/// 入口（设计 05 §8.3）：值存在控件的外观属性里，本类不保留第二份副本。
+/// `shape()` 是唯一自有成员，因为几何不属于外观属性。描边以边界为中心，即
+/// 一半位于包围盒内部。
 ///
 /// @par 线程安全
 /// 仅限 UI 线程。
@@ -85,30 +85,22 @@ public:
     Border& shape(Shape value);
 
     /// @brief 读取表面填充。
-    /// @return 当前填充画刷。
-    Brush background() const;
+    /// @return 当前填充画刷；未覆盖时为空画刷。
+    const Brush& background() const noexcept { return Control::background(); }
 
     /// @brief 读取轮廓样式。
-    /// @return 当前描边样式。
-    StrokeStyle border() const;
+    /// @return 当前描边样式；未覆盖时为空描边。
+    using Control::border;
 
     /// @brief 读取四角半径。
-    /// @return 当前四角半径。
+    /// @return 四角半径；未覆盖时全为 0。
     CornerRadii cornerRadius() const;
 
     /// @brief 读取显式形状。
     /// @return 形状引用；未设置时为空形状。
     const Shape& shape() const noexcept { return shape_; }
 
-    /// @brief 背景属性键（设计 05 §3.4）。
-    static const PropertyKey<Brush> BackgroundKey;
-
-    /// @brief 描边属性键。
-    static const PropertyKey<StrokeStyle> BorderKey;
-
-    /// @brief 圆角属性键。
-    static const PropertyKey<CornerRadii> CornerRadiusKey;
-
+    // 填充、描边与圆角继承 `Control` 的外观键；本类只声明自有几何的键。
     /// @brief 形状属性键。
     static const PropertyKey<Shape> ShapeKey;
 
@@ -125,22 +117,12 @@ private:
     // 设置了显式形状时返回它，否则返回局部盒的圆角矩形。
     Shape outline() const;
 
-    // 原始写入：每个属性键背后的唯一实现。公开 setter 走 `setProperty`，
-    // 最终落到这里并通知观察者；键适配器直接调用这些函数，因此不会递归。
-    void writeBackground(Brush value);
-    void writeBorder(StrokeStyle value);
-    void writeCornerRadius(CornerRadii value);
+    // 原始写入：显式形状是唯一自有状态，其余外观值由 `Control` 持有。
     void writeShape(Shape value);
 
     // 属性键背后的类型擦除适配器。使用静态成员以便访问私有写入函数；
     // 静态成员函数就是普通函数指针，正是 `PropertyKey<T>` 保存的形式。
-    static bool applyBackground(Widget& widget, const Brush& value);
-    static bool applyBorder(Widget& widget, const StrokeStyle& value);
-    static bool applyCornerRadius(Widget& widget, const CornerRadii& value);
     static bool applyShape(Widget& widget, const Shape& value);
-    static Brush readBackground(const Widget& widget);
-    static StrokeStyle readBorder(const Widget& widget);
-    static CornerRadii readCornerRadius(const Widget& widget);
     static Shape readShape(const Widget& widget);
 
     Shape shape_;

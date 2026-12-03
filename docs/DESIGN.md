@@ -270,7 +270,7 @@ JewelUI/
 | 15 | main 极简 | `Application::run<TApp>(argc, argv)` 一行；argc/argv 有默认值 | 05 |
 | 16 | 第三方零泄漏 | PIMPL、内部头、头文件卫生 CI | 07 |
 | 17 | FT/HB 源码引入、正式版静态库、函数级裁剪 | vendoring、模块裁剪、LTO、`/Gy`、`--gc-sections` | 04/07 |
-| 18 | 外观默认 MD3，可编译前替换（如 fd2） | `DesignPack`/`Theme`/`StyleOverrides` 三层；`JEWEL_DESIGN` CMake 选项；控件零硬编码 | 08 |
+| 18 | 外观默认 MD3，可编译前替换（如 fd2） | `DesignPack`/`Theme`/外观属性 三层；`JEWEL_DESIGN` CMake 选项；控件零硬编码 | 08 |
 | 19 | 用户可自定义控件外观与行为 | `ControlTemplate`/`TemplateBinding`/`PropertyKey`；`Behavior`；子类化/自定义控件 | 09 |
 | 20 | 支持虚线描边 | `DashStyle`；`Path::dashed`；SDF 缓存/着色器弧长快速路径；SVG dash 映射 | 02/03 |
 | 21 | 图形变换（拉伸/旋转/镜像/平移等） | `Transform2D`/`TransformOrigin`/`StrokeScaling`；渲染变换 vs 布局变换；镜像绕数处理 | 02/03/05 |
@@ -391,7 +391,7 @@ JewelUI/
 | MD3 | Material Design 3，默认设计语言 |
 | Fluent 2 / fd2 | Windows Fluent Design 2 风格包 |
 | State Layer | 交互状态叠加的半透明颜色层（MD3） |
-| StyleOverrides | 单个控件的显式视觉覆盖，优先级高于模板与 token |
+| 外观属性 | 单个控件的显式外观覆盖，优先级高于默认值与 token |
 | ControlTemplate | 用户/设计语言提供的控件视觉树模板 |
 | TemplateBinding | 模板内对控件属性的响应式绑定 |
 | TemplatePart | 模板向控件暴露的具名部件（PART_*） |
