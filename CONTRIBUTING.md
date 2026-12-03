@@ -98,6 +98,27 @@ git diff --check
 - 手工编译验证时把输出写到 `%TEMP%`，并显式指定 `/Fo`、`/Fe` 等输出路径。
 - 若仓库根出现 `build/`、`*.obj`、日志等产物，先清理再提交；`git status --short` 只能显示预期文件。
 
+### 注释规范
+
+代码注释遵循 [docs/COMMENT_STYLE.md](docs/COMMENT_STYLE.md)，按三层区分：
+
+- `include/jewel/**` 的公开实体使用完整 Doxygen 文档（`@brief`/`@param`/`@return`/`@throws` 等）；
+- `src/**` 内部头文件与 `detail` 声明使用精简接口注释，重点写契约、所有权与线程约束；
+- `.cpp` 实现使用 `//` 说明“为什么”，不复述代码。
+
+只改注释的提交使用 `docs(<scope>): 重写 <模块> 注释`，与行为变更分开提交。
+提交前运行注释检查与构建：
+
+```powershell
+python3 tools/check_comments.py --all
+python3 tools/verify_comment_diff.py
+cmake --build ../JewelUI-build/windows-msvc-debug --config Debug
+ctest --test-dir ../JewelUI-build/windows-msvc-debug -C Debug -R comment_style
+```
+
+`verify_comment_diff.py` 对比工作区与 Git 基线的“去注释代码签名”，用于确认
+批量注释改写没有夹带代码变更。
+
 ### 测试支撑代码
 
 多个测试文件共用的探针与夹具统一放在 `tests/support/`，用 `#include "support/xxx.hpp"` 引入

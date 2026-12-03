@@ -427,6 +427,7 @@ JewelUI/
 | 分册 | 内容 |
 | --- | --- |
 | [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) | 分阶段开发计划、步骤/文件/类/验收与首批任务 |
+| [COMMENT_STYLE.md](COMMENT_STYLE.md) | 注释规范：公开 API、内部接口、内部实现三层标准与检查工具 |
 | [01-foundation.md](design/01-foundation.md) | 对象模型、属性/绑定、调度器、线程模型、异步、数据通路 |
 | [02-graphics.md](design/02-graphics.md) | 颜色、画刷、SDF、形状、路径、布尔几何、任意 Shape 裁剪、SVG、命中测试 |
 | [03-renderer.md](design/03-renderer.md) | Vulkan 渲染器、合批、多线程录制、效果、合成、资源管理 |
