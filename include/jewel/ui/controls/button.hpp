@@ -13,6 +13,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/content_control.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
+#include <jewel/ui/command.hpp>
 #include <jewel/ui/property_key.hpp>
 
 #include <functional>
@@ -81,6 +82,7 @@ protected:
     void onPointerEvent(PointerEventArgs& args) override;
     void onKeyEvent(KeyEventArgs& args) override;
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
+    void applyCommand(const Command& command) override;
     std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
     void applyElement(const detail::ElementPayload& payload) override;
 

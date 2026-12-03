@@ -116,6 +116,9 @@ void patchFromElement(Widget& widget, const Element& element, ReconcileStats& st
     }
     applyProperties(widget, element);
     applyAttachments(widget, element);
+    if (const Command* command = ElementAccess::command(element); command != nullptr) {
+        WidgetAccess::applyCommand(widget, *command);
+    }
 }
 
 } // namespace
@@ -185,6 +188,9 @@ Ref<Widget> Reconciler::mountElement(const Element& element, Dispatcher& dispatc
     }
     applyProperties(*widget, element);
     applyAttachments(*widget, element);
+    if (const Command* command = ElementAccess::command(element); command != nullptr) {
+        WidgetAccess::applyCommand(*widget, *command);
+    }
     WidgetAccess::markAppliedVersion(*widget, element.version());
 
     if (loaded) {

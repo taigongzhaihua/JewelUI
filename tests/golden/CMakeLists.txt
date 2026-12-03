@@ -5,11 +5,13 @@ add_executable(jewel_golden_tests
     text/basic_text.cpp
     text/decorations.cpp
     ui/basic_paint.cpp
+    ui/controls_md3.cpp
     ui/layout_controls.cpp)
 
 target_include_directories(jewel_golden_tests PRIVATE
     "${PROJECT_SOURCE_DIR}/src"
-    "${PROJECT_SOURCE_DIR}/tests")
+    "${PROJECT_SOURCE_DIR}/tests"
+    "${PROJECT_SOURCE_DIR}/samples/control_gallery")
 
 target_link_libraries(jewel_golden_tests PRIVATE
     jewel_render_vulkan

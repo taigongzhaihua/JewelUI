@@ -140,6 +140,13 @@ void ToggleSwitch::onKeyEvent(KeyEventArgs& args) {
     }
 }
 
+void ToggleSwitch::applyCommand(const Command& command) {
+    if (!command) {
+        return;
+    }
+    onToggled([command](bool) { command(); });
+}
+
 void ToggleSwitch::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
     addProperty(properties, CheckedKey, checked_);

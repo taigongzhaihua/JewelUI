@@ -41,6 +41,19 @@ Element Element::withPart(std::string_view name) const {
     return detail::ElementAccess::withPart(*this, name);
 }
 
+Element Element::withCommand(Command command) const {
+    if (data_ == nullptr) {
+        return Element{};
+    }
+    auto data = std::make_shared<detail::ElementData>(*data_);
+    data->command = std::make_shared<const Command>(std::move(command));
+    return detail::ElementAccess::adopt(std::move(data));
+}
+
+const Command* Element::command() const noexcept {
+    return detail::ElementAccess::command(*this);
+}
+
 Element Element::withAttached(TypeId property, AttachedValue value) const {
     if (data_ == nullptr || !property.isValid()) {
         return *this;

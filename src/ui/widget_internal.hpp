@@ -68,6 +68,10 @@ public:
         widget.appliedVersion_ = version;
     }
 
+    static void applyCommand(Widget& widget, const Command& command) {
+        widget.applyCommand(command);
+    }
+
     static void setLoaded(Widget& widget, bool loaded) { widget.setLoaded(loaded); }
 
     static void setDpiScale(Widget& widget, float dpiScale) { widget.setDpiScale(dpiScale); }

@@ -4,6 +4,7 @@
 #include <jewel/graphics/solid_brush.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 #include "ui/controls/control_paint.hpp"
@@ -186,7 +187,9 @@ void TextBlock::updateLayout(float availableWidth) {
 
 Size TextBlock::measure(Size availableSize) {
     const Size inner = contentConstraint(availableSize);
-    updateLayout(inner.width);
+    // An unbounded main axis (a child of a Row/Column) is not a wrap width: the layout
+    // takes 0 to mean "no limit", while infinity would poison the desired size.
+    updateLayout(std::isfinite(inner.width) ? inner.width : 0.0f);
     return Size{layout_.width(), layout_.height()};
 }
 

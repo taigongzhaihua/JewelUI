@@ -6,6 +6,7 @@
 #include <jewel/style/color_role.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 
@@ -129,8 +130,9 @@ TextLayout TextBox::buildLayout(float width, bool usePlaceholder) const {
 
 Size TextBox::measure(Size availableSize) {
     const Size inner = contentConstraint(availableSize);
+    const float bounded = std::isfinite(inner.width) ? inner.width : 0.0f;
     const float width =
-        inner.width > 0.0f ? (std::max)(inner.width - 2.0f * kHorizontalPadding, 0.0f) : 0.0f;
+        bounded > 0.0f ? (std::max)(bounded - 2.0f * kHorizontalPadding, 0.0f) : 0.0f;
     const TextLayout layout = buildLayout(width, false);
     const float textWidth = layout.width() + 2.0f * kHorizontalPadding;
     const float height = (std::max)(layout.height() + 2.0f * kVerticalPadding, kMinHeight);

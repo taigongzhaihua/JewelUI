@@ -16,6 +16,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/graphics/shape.hpp>
 #include <jewel/graphics/transform.hpp>
 #include <jewel/style/theme.hpp>
+#include <jewel/ui/command.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/paint_context.hpp>
@@ -371,6 +372,10 @@ protected:
     /// Emits this widget's own drawing. Children are painted afterwards by the
     /// traversal, so they cover the parent.
     virtual void paint(PaintContext& context);
+
+    /// Installs the command the element carried (design 05 §7.5). Controls that can
+    /// act on one override it; the default ignores it.
+    virtual void applyCommand(const Command& command) { (void)command; }
 
     /// False when the widget's own `paint()` must not run because something else
     /// draws it: a control with a template instance paints through that tree.

@@ -33,6 +33,9 @@ struct ElementData {
     std::shared_ptr<const ElementPayload> payload;
     /// Property table, in declaration order (design 05 §3.4).
     std::vector<PropertyEntry> properties;
+    /// What the element asks its control to do when the user acts on it, shared so an
+    /// element copy stays cheap.
+    std::shared_ptr<const Command> command;
     /// Attached layout properties, in declaration order (design 05 §5.2).
     std::vector<std::pair<TypeId, AttachedValue>> attachments;
 };
@@ -52,6 +55,11 @@ public:
             return {};
         }
         return element.data_->attachments;
+    }
+
+    /// Command `element` carries, or null when it carries none.
+    static const Command* command(const Element& element) noexcept {
+        return element.data_ != nullptr ? element.data_->command.get() : nullptr;
     }
 
     /// Template part name of `element`, empty when it names none.

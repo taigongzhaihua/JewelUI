@@ -8,6 +8,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #endif
 
 #include <jewel/core/export.hpp>
+#include <jewel/ui/command.hpp>
 #include <jewel/ui/property_key.hpp>
 #include <jewel/ui/type_id.hpp>
 
@@ -117,6 +118,12 @@ public:
     /// `Grid::row`/`Dock::side`/`Canvas::left` on a child element; the reconciler
     /// writes the attachments back to the mounted child.
     Element withAttached(TypeId property, AttachedValue value) const;
+
+    /// Copy carrying a command the control picks up when it is mounted (design 05 §7.5).
+    /// A command is behaviour, so it stays out of the property table.
+    Element withCommand(Command command) const;
+    /// Command the element carries, or null when it carries none.
+    const Command* command() const noexcept;
     /// Attached value of `property`, or an empty value when unset.
     AttachedValue attached(TypeId property) const noexcept;
     /// Number of attached properties carried.

@@ -5,6 +5,7 @@
 #include <jewel/text/text_layout.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 #include "ui/controls/control_paint.hpp"
@@ -92,8 +93,9 @@ Size Button::measure(Size availableSize) {
         // A content child brings its own size; the button only guarantees its minimum.
         desired = ContentControl::measure(availableSize);
     } else {
+        const float bounded = std::isfinite(inner.width) ? inner.width : 0.0f;
         const float available =
-            inner.width > 0.0f ? (std::max)(inner.width - 2.0f * kHorizontalPadding, 0.0f) : 0.0f;
+            bounded > 0.0f ? (std::max)(bounded - 2.0f * kHorizontalPadding, 0.0f) : 0.0f;
         const TextLayout label = labelLayout(available);
         desired = Size{label.width() + 2.0f * kHorizontalPadding,
                        (std::max)(label.height() + 2.0f * kVerticalPadding, kMinHeight)};
@@ -178,6 +180,14 @@ void Button::applyElement(const detail::ElementPayload& payload) {
     if (const auto* button = dynamic_cast<const detail::ButtonPayload*>(&payload)) {
         onClick(button->onClick);
     }
+}
+
+void Button::applyCommand(const Command& command) {
+    if (!command) {
+        return;
+    }
+    // The control supplies the meaning of "acted on": a declared command is a click.
+    onClick([command](const RoutedEventArgs&) { command(); });
 }
 
 void Button::collectProperties(std::vector<PropertyEntry>& properties) const {
