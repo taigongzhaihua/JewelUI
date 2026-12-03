@@ -5,7 +5,6 @@
 #include <memory>
 
 #include "ui/controls/panel_support.hpp"
-#include "ui/element_payloads.hpp"
 
 namespace jewel {
 
@@ -18,13 +17,17 @@ constexpr float kUnbounded = std::numeric_limits<float>::infinity();
 LinearPanel::LinearPanel(Dispatcher& dispatcher, StackAxis axis) : Panel(dispatcher), axis_(axis) {}
 
 LinearPanel& LinearPanel::spacing(float value) {
-    const float clamped = (std::max)(value, 0.0f);
-    if (spacing_ == clamped) {
-        return *this;
+    // Clamping happens before the key compares, otherwise an out-of-range value would
+    // report a change the writer then discards.
+    return static_cast<LinearPanel&>(setProperty(SpacingKey, (std::max)(value, 0.0f)));
+}
+
+void LinearPanel::writeSpacing(float value) {
+    if (spacing_ == value) {
+        return;
     }
-    spacing_ = clamped;
+    spacing_ = value;
     invalidateMeasure();
-    return *this;
 }
 
 Size LinearPanel::measure(Size availableSize) {
@@ -83,17 +86,9 @@ Column::Column(Dispatcher& dispatcher) : LinearPanel(dispatcher, StackAxis::Vert
 
 Row::Row(Dispatcher& dispatcher) : LinearPanel(dispatcher, StackAxis::Horizontal) {}
 
-std::shared_ptr<const detail::ElementPayload> LinearPanel::snapshotPayload() const {
-    auto payload = std::make_shared<detail::LinearPanelPayload>();
-    payload->spacing = spacing_;
-    return payload;
-}
-
-void LinearPanel::applyElement(const detail::ElementPayload& payload) {
-    Widget::applyElement(payload);
-    if (const auto* linear = dynamic_cast<const detail::LinearPanelPayload*>(&payload)) {
-        spacing(linear->spacing);
-    }
+void LinearPanel::collectProperties(std::vector<PropertyEntry>& properties) const {
+    Panel::collectProperties(properties);
+    addProperty(properties, SpacingKey, spacing_);
 }
 
 Stack::Stack(Dispatcher& dispatcher) : Panel(dispatcher) {}

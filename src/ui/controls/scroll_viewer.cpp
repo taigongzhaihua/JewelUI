@@ -8,7 +8,6 @@
 #include <utility>
 
 #include "ui/controls/panel_support.hpp"
-#include "ui/element_payloads.hpp"
 
 namespace jewel {
 
@@ -39,59 +38,65 @@ ScrollViewer::ScrollViewer(Dispatcher& dispatcher)
     clipToBounds(true);
 }
 
-std::shared_ptr<const detail::ElementPayload> ScrollViewer::snapshotPayload() const {
-    auto payload = std::make_shared<detail::ScrollViewerPayload>();
-    payload->vertical = verticalVisibility_;
-    payload->horizontal = horizontalVisibility_;
-    payload->barThickness = scrollBarThickness_;
-    payload->barBrush = scrollBarBrush_;
-    return payload;
-}
-
-void ScrollViewer::applyElement(const detail::ElementPayload& payload) {
-    Widget::applyElement(payload);
-    if (const auto* viewer = dynamic_cast<const detail::ScrollViewerPayload*>(&payload)) {
-        verticalScrollBarVisibility(viewer->vertical);
-        horizontalScrollBarVisibility(viewer->horizontal);
-        scrollBarThickness(viewer->barThickness);
-        scrollBarBrush(viewer->barBrush);
-    }
+void ScrollViewer::collectProperties(std::vector<PropertyEntry>& properties) const {
+    ContentControl::collectProperties(properties);
+    addProperty(properties, VerticalScrollBarVisibilityKey, verticalVisibility_);
+    addProperty(properties, HorizontalScrollBarVisibilityKey, horizontalVisibility_);
+    addProperty(properties, ScrollBarThicknessKey, scrollBarThickness_);
+    addProperty(properties, ScrollBarBrushKey, scrollBarBrush_);
 }
 
 ScrollViewer::~ScrollViewer() = default;
 
 ScrollViewer& ScrollViewer::verticalScrollBarVisibility(ScrollBarVisibility value) {
+    return static_cast<ScrollViewer&>(setProperty(VerticalScrollBarVisibilityKey, value));
+}
+
+void ScrollViewer::writeVerticalVisibility(ScrollBarVisibility value) {
     if (verticalVisibility_ == value) {
-        return *this;
+        return;
     }
     verticalVisibility_ = value;
     invalidateMeasure();
-    return *this;
 }
 
 ScrollViewer& ScrollViewer::horizontalScrollBarVisibility(ScrollBarVisibility value) {
+    return static_cast<ScrollViewer&>(setProperty(HorizontalScrollBarVisibilityKey, value));
+}
+
+void ScrollViewer::writeHorizontalVisibility(ScrollBarVisibility value) {
     if (horizontalVisibility_ == value) {
-        return *this;
+        return;
     }
     horizontalVisibility_ = value;
     invalidateMeasure();
-    return *this;
 }
 
 ScrollViewer& ScrollViewer::scrollBarThickness(float value) {
-    const float clampedValue = detail::finiteExtent(value);
-    if (scrollBarThickness_ == clampedValue) {
-        return *this;
+    // Clamping happens before the key compares, otherwise an out-of-range value would
+    // report a change the writer then discards.
+    return static_cast<ScrollViewer&>(
+        setProperty(ScrollBarThicknessKey, detail::finiteExtent(value)));
+}
+
+void ScrollViewer::writeScrollBarThickness(float value) {
+    if (scrollBarThickness_ == value) {
+        return;
     }
-    scrollBarThickness_ = clampedValue;
+    scrollBarThickness_ = value;
     invalidateMeasure();
-    return *this;
 }
 
 ScrollViewer& ScrollViewer::scrollBarBrush(Brush value) {
+    return static_cast<ScrollViewer&>(setProperty(ScrollBarBrushKey, std::move(value)));
+}
+
+void ScrollViewer::writeScrollBarBrush(Brush value) {
+    if (scrollBarBrush_ == value) {
+        return;
+    }
     scrollBarBrush_ = std::move(value);
     invalidatePaint();
-    return *this;
 }
 
 ScrollViewer& ScrollViewer::content(Ref<Widget> view) {

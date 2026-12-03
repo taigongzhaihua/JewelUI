@@ -12,6 +12,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/graphics/geometry.hpp>
 #include <jewel/ui/content_control.hpp>
 #include <jewel/ui/input.hpp>
+#include <jewel/ui/property_key.hpp>
 
 #include <cstdint>
 
@@ -95,8 +96,7 @@ protected:
     void paint(PaintContext& context) override;
     void onPointerEvent(PointerEventArgs& args) override;
     void onKeyEvent(KeyEventArgs& args) override;
-    std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
-    void applyElement(const detail::ElementPayload& payload) override;
+    void collectProperties(std::vector<PropertyEntry>& properties) const override;
 
     /// Called when scrolling moved the offset. The default does nothing; a
     /// virtualizing container overrides it to refresh the items in view.
@@ -121,6 +121,42 @@ private:
     bool applyOffset(Point value);
     void paintThumb(PaintContext& context, Rect track, float visibleRatio, float offsetRatio) const;
 
+    // Raw writers and a by-value reader behind the keys below: the getters return
+    // references, which a key's read function cannot use.
+    void writeVerticalVisibility(ScrollBarVisibility value);
+    void writeHorizontalVisibility(ScrollBarVisibility value);
+    void writeScrollBarThickness(float value);
+    void writeScrollBarBrush(Brush value);
+    Brush scrollBarBrushValue() const { return scrollBarBrush_; }
+
+public:
+    // Property identities (design 05 §3.4).
+    static inline const PropertyKey<ScrollBarVisibility> VerticalScrollBarVisibilityKey =
+        detail::makeProperty<ScrollBarVisibility,
+                             ScrollViewer,
+                             &ScrollViewer::writeVerticalVisibility,
+                             &ScrollViewer::verticalScrollBarVisibility>(
+            "ScrollViewer.VerticalScrollBarVisibility", Invalidation::Measure);
+    static inline const PropertyKey<ScrollBarVisibility> HorizontalScrollBarVisibilityKey =
+        detail::makeProperty<ScrollBarVisibility,
+                             ScrollViewer,
+                             &ScrollViewer::writeHorizontalVisibility,
+                             &ScrollViewer::horizontalScrollBarVisibility>(
+            "ScrollViewer.HorizontalScrollBarVisibility", Invalidation::Measure);
+    static inline const PropertyKey<float> ScrollBarThicknessKey =
+        detail::makeProperty<float,
+                             ScrollViewer,
+                             &ScrollViewer::writeScrollBarThickness,
+                             &ScrollViewer::scrollBarThickness>("ScrollViewer.ScrollBarThickness",
+                                                                Invalidation::Measure);
+    static inline const PropertyKey<Brush> ScrollBarBrushKey =
+        detail::makeProperty<Brush,
+                             ScrollViewer,
+                             &ScrollViewer::writeScrollBarBrush,
+                             &ScrollViewer::scrollBarBrushValue>("ScrollViewer.ScrollBarBrush",
+                                                                 Invalidation::Paint);
+
+private:
     ScrollBarVisibility verticalVisibility_ = ScrollBarVisibility::Auto;
     ScrollBarVisibility horizontalVisibility_ = ScrollBarVisibility::Auto;
     float scrollBarThickness_ = 8.0f;

@@ -7,7 +7,6 @@
 #include <utility>
 
 #include "ui/controls/panel_support.hpp"
-#include "ui/element_payloads.hpp"
 
 namespace jewel {
 
@@ -214,55 +213,56 @@ Element Grid::cell(Element child, int row, int column, int rowSpan, int columnSp
         .withAttached(columnSpanProperty(), spanOf(columnSpan));
 }
 
-std::shared_ptr<const detail::ElementPayload> Grid::snapshotPayload() const {
-    auto payload = std::make_shared<detail::GridPanelPayload>();
-    payload->columns = columns_;
-    payload->rows = rows_;
-    payload->columnSpacing = columnSpacing_;
-    payload->rowSpacing = rowSpacing_;
-    return payload;
-}
-
-void Grid::applyElement(const detail::ElementPayload& payload) {
-    Widget::applyElement(payload);
-    if (const auto* grid = dynamic_cast<const detail::GridPanelPayload*>(&payload)) {
-        columns(grid->columns);
-        rows(grid->rows);
-        columnSpacing(grid->columnSpacing);
-        rowSpacing(grid->rowSpacing);
-    }
+void Grid::collectProperties(std::vector<PropertyEntry>& properties) const {
+    Panel::collectProperties(properties);
+    addProperty(properties, ColumnsKey, columns_);
+    addProperty(properties, RowsKey, rows_);
+    addProperty(properties, ColumnSpacingKey, columnSpacing_);
+    addProperty(properties, RowSpacingKey, rowSpacing_);
 }
 
 Grid& Grid::columns(std::vector<GridLength> value) {
+    return static_cast<Grid&>(setProperty(ColumnsKey, std::move(value)));
+}
+
+void Grid::writeColumns(std::vector<GridLength> value) {
     columns_ = std::move(value);
     invalidateMeasure();
-    return *this;
 }
 
 Grid& Grid::rows(std::vector<GridLength> value) {
+    return static_cast<Grid&>(setProperty(RowsKey, std::move(value)));
+}
+
+void Grid::writeRows(std::vector<GridLength> value) {
     rows_ = std::move(value);
     invalidateMeasure();
-    return *this;
 }
 
 Grid& Grid::columnSpacing(float value) {
-    const float clamped = (std::max)(value, 0.0f);
-    if (columnSpacing_ == clamped) {
-        return *this;
+    // Clamping happens before the key compares, otherwise an out-of-range value would
+    // report a change the writer then discards.
+    return static_cast<Grid&>(setProperty(ColumnSpacingKey, (std::max)(value, 0.0f)));
+}
+
+void Grid::writeColumnSpacing(float value) {
+    if (columnSpacing_ == value) {
+        return;
     }
-    columnSpacing_ = clamped;
+    columnSpacing_ = value;
     invalidateMeasure();
-    return *this;
 }
 
 Grid& Grid::rowSpacing(float value) {
-    const float clamped = (std::max)(value, 0.0f);
-    if (rowSpacing_ == clamped) {
-        return *this;
+    return static_cast<Grid&>(setProperty(RowSpacingKey, (std::max)(value, 0.0f)));
+}
+
+void Grid::writeRowSpacing(float value) {
+    if (rowSpacing_ == value) {
+        return;
     }
-    rowSpacing_ = clamped;
+    rowSpacing_ = value;
     invalidateMeasure();
-    return *this;
 }
 
 void Grid::row(Widget& child, int value) {

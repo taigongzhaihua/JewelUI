@@ -9,9 +9,11 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 #include <jewel/core/export.hpp>
 #include <jewel/ui/panel.hpp>
+#include <jewel/ui/property_key.hpp>
 
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 namespace jewel {
 
@@ -41,8 +43,19 @@ protected:
 
     Size measure(Size availableSize) override;
     void arrange(Rect finalRect) override;
-    std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
-    void applyElement(const detail::ElementPayload& payload) override;
+    void collectProperties(std::vector<PropertyEntry>& properties) const override;
+
+private:
+    void writeSpacing(float value);
+
+public:
+    // Property identity (design 05 §3.4).
+    static inline const PropertyKey<float> SpacingKey =
+        detail::makeProperty<float,
+                             LinearPanel,
+                             &LinearPanel::writeSpacing,
+                             &LinearPanel::spacing>("LinearPanel.Spacing",
+                                                    Invalidation::Measure);
 
 private:
     StackAxis axis_ = StackAxis::Vertical;

@@ -10,6 +10,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/panel.hpp>
+#include <jewel/ui/property_key.hpp>
 
 #include <cstdint>
 #include <memory>
@@ -105,14 +106,43 @@ public:
 protected:
     Size measure(Size availableSize) override;
     void arrange(Rect finalRect) override;
-    std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
-    void applyElement(const detail::ElementPayload& payload) override;
+    void collectProperties(std::vector<PropertyEntry>& properties) const override;
 
 private:
     static TypeId rowProperty() noexcept;
     static TypeId columnProperty() noexcept;
     static TypeId rowSpanProperty() noexcept;
     static TypeId columnSpanProperty() noexcept;
+
+    // Raw writers and by-value readers behind the keys below: the getters return
+    // references, which a key's read function cannot use.
+    void writeColumns(std::vector<GridLength> value);
+    void writeRows(std::vector<GridLength> value);
+    void writeColumnSpacing(float value);
+    void writeRowSpacing(float value);
+    std::vector<GridLength> columnsValue() const { return columns_; }
+    std::vector<GridLength> rowsValue() const { return rows_; }
+
+public:
+    // Property identities (design 05 §3.4).
+    static inline const PropertyKey<std::vector<GridLength>> ColumnsKey =
+        detail::makeProperty<std::vector<GridLength>,
+                             Grid,
+                             &Grid::writeColumns,
+                             &Grid::columnsValue>("Grid.Columns", Invalidation::Measure);
+    static inline const PropertyKey<std::vector<GridLength>> RowsKey =
+        detail::makeProperty<std::vector<GridLength>,
+                             Grid,
+                             &Grid::writeRows,
+                             &Grid::rowsValue>("Grid.Rows", Invalidation::Measure);
+    static inline const PropertyKey<float> ColumnSpacingKey =
+        detail::makeProperty<float, Grid, &Grid::writeColumnSpacing, &Grid::columnSpacing>(
+            "Grid.ColumnSpacing", Invalidation::Measure);
+    static inline const PropertyKey<float> RowSpacingKey =
+        detail::makeProperty<float, Grid, &Grid::writeRowSpacing, &Grid::rowSpacing>(
+            "Grid.RowSpacing", Invalidation::Measure);
+
+private:
 
     std::vector<GridLength> columns_;
     std::vector<GridLength> rows_;

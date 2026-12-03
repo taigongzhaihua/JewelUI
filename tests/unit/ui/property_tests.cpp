@@ -8,10 +8,13 @@
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/button.hpp>
+#include <jewel/ui/controls/grid.hpp>
+#include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
 #include <jewel/ui/controls/stack.hpp>
+#include <jewel/ui/controls/wrap.hpp>
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/panel.hpp>
 #include <jewel/ui/property_key.hpp>
@@ -290,4 +293,34 @@ TEST_CASE("A clamped widget property does not report a change it discards", "[pr
     border->opacity(0.25f);
     CHECK(notifications == 1);
     CHECK(widget->getProperty(Widget::OpacityKey) == Catch::Approx(0.25f));
+}
+
+TEST_CASE("Container inputs are keys, so an element carries them", "[property]") {
+    // The container payloads are gone: spacing, tracks and scroll bar settings are
+    // properties like any other, so a declaration reaches them the same way.
+    Dispatcher dispatcher;
+    Ref<Widget> columnWidget = mount(Column().spacing(6.0f), dispatcher);
+    Ref<Widget> wrapWidget =
+        mount(jewel::Wrap().spacing(2.0f).lineSpacing(3.0f), dispatcher);
+    Ref<Widget> gridWidget = mount(
+        jewel::Grid().columns({jewel::GridLength::pixels(10.0f)}).columnSpacing(4.0f), dispatcher);
+    Ref<Widget> viewerWidget = mount(jewel::ScrollViewer().scrollBarThickness(10.0f).verticalScrollBarVisibility(
+                                         jewel::ScrollBarVisibility::Hidden),
+                                     dispatcher);
+
+    auto* column = dynamic_cast<Column*>(columnWidget.get());
+    auto* wrap = dynamic_cast<jewel::Wrap*>(wrapWidget.get());
+    auto* grid = dynamic_cast<jewel::Grid*>(gridWidget.get());
+    auto* viewer = dynamic_cast<jewel::ScrollViewer*>(viewerWidget.get());
+    REQUIRE(column != nullptr);
+    REQUIRE(wrap != nullptr);
+    REQUIRE(grid != nullptr);
+    REQUIRE(viewer != nullptr);
+    CHECK(column->spacing() == Catch::Approx(6.0f));
+    CHECK(wrap->lineSpacing() == Catch::Approx(3.0f));
+    REQUIRE(grid->columns().size() == 1);
+    CHECK(grid->columns()[0] == jewel::GridLength::pixels(10.0f));
+    CHECK(grid->columnSpacing() == Catch::Approx(4.0f));
+    CHECK(viewer->scrollBarThickness() == Catch::Approx(10.0f));
+    CHECK(viewer->verticalScrollBarVisibility() == jewel::ScrollBarVisibility::Hidden);
 }

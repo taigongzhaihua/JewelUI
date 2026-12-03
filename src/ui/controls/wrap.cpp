@@ -4,7 +4,6 @@
 #include <memory>
 
 #include "ui/controls/panel_support.hpp"
-#include "ui/element_payloads.hpp"
 
 namespace jewel {
 
@@ -62,39 +61,36 @@ Size flowChildren(const std::span<const Ref<Widget>> children,
 
 Wrap::Wrap(Dispatcher& dispatcher) : Panel(dispatcher) {}
 
-std::shared_ptr<const detail::ElementPayload> Wrap::snapshotPayload() const {
-    auto payload = std::make_shared<detail::WrapPanelPayload>();
-    payload->spacing = spacing_;
-    payload->lineSpacing = lineSpacing_;
-    return payload;
-}
-
-void Wrap::applyElement(const detail::ElementPayload& payload) {
-    Widget::applyElement(payload);
-    if (const auto* wrap = dynamic_cast<const detail::WrapPanelPayload*>(&payload)) {
-        spacing(wrap->spacing);
-        lineSpacing(wrap->lineSpacing);
-    }
+void Wrap::collectProperties(std::vector<PropertyEntry>& properties) const {
+    Panel::collectProperties(properties);
+    addProperty(properties, SpacingKey, spacing_);
+    addProperty(properties, LineSpacingKey, lineSpacing_);
 }
 
 Wrap& Wrap::spacing(float value) {
-    const float clamped = (std::max)(value, 0.0f);
-    if (spacing_ == clamped) {
-        return *this;
+    // Clamping happens before the key compares, otherwise an out-of-range value would
+    // report a change the writer then discards.
+    return static_cast<Wrap&>(setProperty(SpacingKey, (std::max)(value, 0.0f)));
+}
+
+void Wrap::writeSpacing(float value) {
+    if (spacing_ == value) {
+        return;
     }
-    spacing_ = clamped;
+    spacing_ = value;
     invalidateMeasure();
-    return *this;
 }
 
 Wrap& Wrap::lineSpacing(float value) {
-    const float clamped = (std::max)(value, 0.0f);
-    if (lineSpacing_ == clamped) {
-        return *this;
+    return static_cast<Wrap&>(setProperty(LineSpacingKey, (std::max)(value, 0.0f)));
+}
+
+void Wrap::writeLineSpacing(float value) {
+    if (lineSpacing_ == value) {
+        return;
     }
-    lineSpacing_ = clamped;
+    lineSpacing_ = value;
     invalidateMeasure();
-    return *this;
 }
 
 Size Wrap::measure(Size availableSize) {
