@@ -1,5 +1,6 @@
 add_executable(jewel_golden_tests
     sdf/basic_shapes.cpp
+    sdf/dash_border.cpp
     sdf/path_fill.cpp
     sdf/stroke_basic.cpp
     style/md3_theme.cpp

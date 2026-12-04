@@ -1,5 +1,7 @@
 #include <jewel/graphics/border_style.hpp>
 #include <jewel/graphics/dash_style.hpp>
+#include <jewel/graphics/path.hpp>
+#include <jewel/graphics/detail/path_builder.hpp>
 #include <jewel/graphics/stroke_style.hpp>
 
 #include "graphics/stroke_metrics.hpp"
@@ -7,91 +9,228 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <span>
 #include <utility>
+#include <vector>
 
 namespace jewel {
 
+
+// --- 描边转填充 ------------------------------------------------------------
+
 namespace {
 
-float sumOf(const std::vector<float>& entries) noexcept {
-    float total = 0.0f;
-    for (const float entry : entries) {
-        total += entry;
+constexpr float kPi = 3.14159265358979323846f;
+
+float vectorLength(Point value) noexcept {
+    return std::sqrt(value.x * value.x + value.y * value.y);
+}
+
+Point unitVector(Point value) noexcept {
+    const float length = vectorLength(value);
+    if (!(length > 1e-6f)) {
+        return Point{0.0f, 0.0f};
     }
-    return total;
+    return Point{value.x / length, value.y / length};
+}
+
+// 一侧的偏移点：`side` 取 +1 或 -1，分别对应两个半宽方向。
+//
+// 外侧遵守连接样式，内侧一律取两条偏移线的交点——内侧的偏移线本身就会相交，插入
+// 圆弧或斜切只会在轮廓内部留下假边，让 SDF 烘焙看到并不存在的边界。
+void appendSide(std::vector<Point>& target,
+                Point vertex,
+                Point previousDirection,
+                Point nextDirection,
+                float side,
+                float halfWidth,
+                LineJoin join,
+                float miterLimit) {
+    const Point previousNormal{-previousDirection.y * side, previousDirection.x * side};
+    const Point nextNormal{-nextDirection.y * side, nextDirection.x * side};
+    const Point summed{previousNormal.x + nextNormal.x, previousNormal.y + nextNormal.y};
+    const float summedLength = vectorLength(summed);
+    // 半角余弦：cos(θ/2) = sqrt((1 + cosθ) / 2)，斜接长度是半宽的 1/cos(θ/2) 倍。
+    const float dot = previousDirection.x * nextDirection.x +
+                      previousDirection.y * nextDirection.y;
+    const float cosineHalf = std::sqrt((std::max)((1.0f + dot) * 0.5f, 1e-8f));
+    const float miterFactor = 1.0f / cosineHalf;
+    const Point miter =
+        summedLength > 1e-6f
+            ? Point{vertex.x + summed.x / summedLength * halfWidth * miterFactor,
+                    vertex.y + summed.y / summedLength * halfWidth * miterFactor}
+            : Point{vertex.x + nextNormal.x * halfWidth, vertex.y + nextNormal.y * halfWidth};
+
+    const float cross = previousDirection.x * nextDirection.y -
+                        previousDirection.y * nextDirection.x;
+    const bool outer = side > 0.0f ? cross < 0.0f : cross > 0.0f;
+    if (!outer) {
+        target.push_back(miter);
+        return;
+    }
+    if (join == LineJoin::Miter && miterFactor <= miterLimit) {
+        target.push_back(miter);
+        return;
+    }
+    if (join == LineJoin::Round) {
+        // 圆角连接：在两条法向之间补弧。外侧法向的夹角就是外角，取较短的那一段。
+        const float startAngle = std::atan2(previousNormal.y, previousNormal.x);
+        float sweep = std::atan2(nextNormal.y, nextNormal.x) - startAngle;
+        while (sweep > kPi) {
+            sweep -= 2.0f * kPi;
+        }
+        while (sweep < -kPi) {
+            sweep += 2.0f * kPi;
+        }
+        const int steps = std::clamp(static_cast<int>(std::ceil(std::abs(sweep) / (kPi / 8.0f))),
+                                     2, 32);
+        for (int index = 0; index <= steps; ++index) {
+            const float angle = startAngle + sweep * static_cast<float>(index) /
+                                                 static_cast<float>(steps);
+            target.push_back(Point{vertex.x + std::cos(angle) * halfWidth,
+                                   vertex.y + std::sin(angle) * halfWidth});
+        }
+        return;
+    }
+
+    // 斜切连接，以及斜接超出限制时的退化：连两条偏移线的端点。
+    target.push_back(
+        Point{vertex.x + previousNormal.x * halfWidth, vertex.y + previousNormal.y * halfWidth});
+    target.push_back(
+        Point{vertex.x + nextNormal.x * halfWidth, vertex.y + nextNormal.y * halfWidth});
+}
+
+// 端点：把当前这一侧绕到另一侧。`direction` 沿轮廓向外，法向始终取 `side = +1` 那一侧
+// ——调用时轮廓正停在该侧，方形端点于是先补当前侧的角再补对侧的角，绕行顺序不会反。
+void appendCap(detail::PathBuilder& builder,
+               Point vertex,
+               Point direction,
+               float halfWidth,
+               LineCap cap) {
+    const Point normal{-direction.y, direction.x};
+    switch (cap) {
+    case LineCap::Butt:
+        break;
+    case LineCap::Square:
+        builder.lineTo(
+            Point{vertex.x + (normal.x + direction.x) * halfWidth,
+                  vertex.y + (normal.y + direction.y) * halfWidth});
+        builder.lineTo(
+            Point{vertex.x + (direction.x - normal.x) * halfWidth,
+                  vertex.y + (direction.y - normal.y) * halfWidth});
+        break;
+    case LineCap::Round: {
+        const float startAngle = std::atan2(normal.y, normal.x);
+        const int steps = 16;
+        for (int index = 1; index <= steps; ++index) {
+            const float angle =
+                startAngle - kPi * static_cast<float>(index) / static_cast<float>(steps);
+            builder.lineTo(Point{vertex.x + std::cos(angle) * halfWidth,
+                                 vertex.y + std::sin(angle) * halfWidth});
+        }
+        break;
+    }
+    }
 }
 
 } // namespace
 
-// --- 虚线样式 --------------------------------------------------------------
+Path Path::stroked(const StrokeStyle& style) const {
+    const float halfWidth = style.effectiveWidth() * 0.5f;
+    if (data_ == nullptr || !(halfWidth > 0.0f)) {
+        return Path{};
+    }
 
-bool DashStyle::isEmpty() const noexcept {
-    return !(period() > 0.0f);
-}
+    // 虚线是描边的第一步：先切分中心线，再给每一段加端点（与 SVG 一致）。
+    if (!style.dash.isEmpty()) {
+        StrokeStyle solid = style;
+        solid.dash = DashStyle{};
+        return dashed(style.dash).stroked(solid);
+    }
 
-std::vector<float> DashStyle::normalizedPattern() const {
-    if (pattern.empty()) {
-        return {};
-    }
-    std::vector<float> entries;
-    entries.reserve(pattern.size() * 2);
-    for (const float value : pattern) {
-        // 负的段长会让虚线反向推进；按 CSS 规则裁剪掉。
-        entries.push_back(std::max(value, 0.0f));
-    }
-    if (entries.size() % 2 != 0) {
-        // 奇数个段长会重复一次，使实线与空白始终交替，与 SVG 一致。
-        const std::vector<float> head(entries.begin(), entries.end());
-        entries.insert(entries.end(), head.begin(), head.end());
-    }
-    return entries;
-}
-
-float DashStyle::period() const noexcept {
-    return sumOf(normalizedPattern());
-}
-
-DashStyle DashStyle::adjustedForPerimeter(float perimeter) const {
-    if (!adjustToPerimeter || !(perimeter > 0.0f)) {
-        return *this;
-    }
-    const float current = period();
-    if (!(current > 0.0f)) {
-        return *this;
-    }
-    // 让整数个周期正好铺满轮廓；至少保留一个，使长于轮廓的虚线被压缩而不是裁掉。
-    const float periods = std::max(std::round(perimeter / current), 1.0f);
-    const float scale = perimeter / (periods * current);
-
-    DashStyle adjusted = *this;
-    for (float& entry : adjusted.pattern) {
-        entry = std::max(entry, 0.0f) * scale;
-    }
-    // 保持相同相位比例，使偏移动画在重新缩放虚线段时仍然连续。
-    adjusted.offset = offset * scale;
-    return adjusted;
-}
-
-bool DashStyle::isOn(float arcLength) const {
-    const std::vector<float> entries = normalizedPattern();
-    const float total = sumOf(entries);
-    if (!(total > 0.0f)) {
-        // 没有虚线设置：整条轮廓都绘制。
-        return true;
-    }
-    float phase = std::fmod(arcLength - offset, total);
-    if (phase < 0.0f) {
-        phase += total;
-    }
-    bool on = true;
-    for (const float entry : entries) {
-        if (phase < entry) {
-            return on;
+    detail::PathBuilder builder;
+    bool any = false;
+    for (std::size_t contourIndex = 0; contourIndex < subpathCount(); ++contourIndex) {
+        const std::span<const Point> points = subpath(contourIndex);
+        const std::size_t count = points.size();
+        if (count < 2) {
+            continue;
         }
-        phase -= entry;
-        on = !on;
+        const bool closed = isSubpathClosed(contourIndex);
+        std::vector<Point> left;
+        std::vector<Point> right;
+        left.reserve(count + 16);
+        right.reserve(count + 16);
+
+        // 端点没有连接，只有一条法向；闭合轮廓的每个顶点都是内点，起点两侧都按连接处理。
+        const Point firstDirection =
+            unitVector(Point{points[1].x - points[0].x, points[1].y - points[0].y});
+        const Point lastDirection =
+            unitVector(Point{points[count - 1].x - points[count - 2].x,
+                             points[count - 1].y - points[count - 2].y});
+        if (!closed) {
+            left.push_back(Point{points[0].x - firstDirection.y * halfWidth,
+                                 points[0].y + firstDirection.x * halfWidth});
+            right.push_back(Point{points[0].x + firstDirection.y * halfWidth,
+                                  points[0].y - firstDirection.x * halfWidth});
+        }
+        const std::size_t joinedBegin = closed ? 0 : 1;
+        const std::size_t joinedEnd = closed ? count : count - 1;
+        for (std::size_t index = joinedBegin; index < joinedEnd; ++index) {
+            const Point& previous = points[(index + count - 1) % count];
+            const Point& vertex = points[index];
+            const Point& next = points[(index + 1) % count];
+            const Point previousDirection =
+                unitVector(Point{vertex.x - previous.x, vertex.y - previous.y});
+            const Point nextDirection = unitVector(Point{next.x - vertex.x, next.y - vertex.y});
+            appendSide(left, vertex, previousDirection, nextDirection, 1.0f, halfWidth, style.join,
+                       style.effectiveMiterLimit());
+            appendSide(right, vertex, previousDirection, nextDirection, -1.0f, halfWidth,
+                       style.join, style.effectiveMiterLimit());
+        }
+        if (!closed) {
+            left.push_back(Point{points[count - 1].x - lastDirection.y * halfWidth,
+                                 points[count - 1].y + lastDirection.x * halfWidth});
+            right.push_back(Point{points[count - 1].x + lastDirection.y * halfWidth,
+                                  points[count - 1].y - lastDirection.x * halfWidth});
+        }
+
+        if (left.empty() || right.empty()) {
+            continue;
+        }
+
+        if (closed) {
+            // 闭合轮廓没有端点：内外两条环各自闭合。两环走向相反，`NonZero` 填充正好
+            // 把内部挖空，只留下描边带。
+            builder.moveTo(left.front());
+            for (std::size_t index = 1; index < left.size(); ++index) {
+                builder.lineTo(left[index]);
+            }
+            builder.close();
+            builder.moveTo(right.back());
+            for (std::size_t index = right.size() - 1; index-- > 0;) {
+                builder.lineTo(right[index]);
+            }
+            builder.close();
+            any = true;
+            continue;
+        }
+
+        // 开放轮廓：一侧正向走完，绕过终点，再从另一侧反向回来，最后绕过起点闭合。
+        builder.moveTo(left.front());
+        for (std::size_t index = 1; index < left.size(); ++index) {
+            builder.lineTo(left[index]);
+        }
+        appendCap(builder, points[count - 1], lastDirection, halfWidth, style.cap);
+        for (std::size_t index = right.size(); index-- > 0;) {
+            builder.lineTo(right[index]);
+        }
+        appendCap(builder, points[0], Point{-firstDirection.x, -firstDirection.y}, halfWidth,
+                  style.cap);
+        builder.close();
+        any = true;
     }
-    return on;
+    return any ? builder.build(FillRule::NonZero) : Path{};
 }
 
 // --- 描边样式 --------------------------------------------------------------

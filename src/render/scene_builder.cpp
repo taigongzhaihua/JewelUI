@@ -203,23 +203,19 @@ bool dashesSupported(jewel::detail::RenderableShapeKind kind,
     return equalRadii && plainCorners;
 }
 
-// // 把虚线模式打包进实例并返回活动段数。0 表示“实线”：段数超出实例布局或
+// // 把虚线模式打包进指定槽位并返回有效段数。0 表示“实线”：段数超出实例布局或
 // // 没有虚线。
-std::uint32_t packDash(const jewel::DashStyle& dash, InstanceData& instance) {
+std::uint32_t packDash(const jewel::DashStyle& dash, float* pattern) {
     const std::vector<float> runs = dash.normalizedPattern();
     if (runs.empty() || runs.size() > kMaxDashRuns) {
         return 0;
     }
     float period = 0.0f;
     for (std::uint32_t index = 0; index < runs.size(); ++index) {
-        instance.dashPattern[index] = runs[index];
+        pattern[index] = runs[index];
         period += runs[index];
     }
-    if (!(period > 0.0f)) {
-        return 0;
-    }
-    instance.stroke[2] = dash.offset;
-    return static_cast<std::uint32_t>(runs.size());
+    return period > 0.0f ? static_cast<std::uint32_t>(runs.size()) : 0;
 }
 
 // // 把图像采样参数逐个搬进实例；着色器只做算术，压平结果因此可以缓存。
@@ -434,16 +430,36 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
         }
 
         // // 任意形状的距离要烘焙成贴图：一个纹素对应一个设备像素，覆盖范围是包围盒
-        // // 外扩固定的 DIP。描边与逐边边框需要先把描边展开成轮廓，在此之前只画填充。
+        // // 外扩固定的 DIP。描边在 CPU 侧用 `Path::stroked()` 展开成轮廓——端点、连接
+        // // 与虚线都在那里定好，距离场因此始终是纯粹的填充场，着色器不必区分画法。
         if (sdfKind == SdfKind::Texture) {
-            if (item.paint != ShapePaint::Fill) {
+            const float scale = jewel::detail::maxScaleFactor(combined);
+            jewel::Path target = description.path;
+            if (item.paint == ShapePaint::Stroke) {
+                jewel::StrokeStyle style = item.stroke;
+                if (style.scaling == jewel::StrokeScaling::NonScaling) {
+                    // 线宽以屏幕 DIP 给出：换算成局部长度后再展开。
+                    style.width = style.effectiveWidth() / (std::max)(scale, 1e-3f);
+                }
+                target = description.path.stroked(style);
+                key.paint = ShapePaint::Fill;
+                if (target.isEmpty()) {
+                    ++built.stats.dropped;
+                    continue;
+                }
+                // 四边形与裁剪都要跟着轮廓走，描边因此也画得出来。
+                instance.localBounds[0] = target.bounds().x;
+                instance.localBounds[1] = target.bounds().y;
+                instance.localBounds[2] = target.bounds().width;
+                instance.localBounds[3] = target.bounds().height;
+            } else if (item.paint != ShapePaint::Fill) {
+                // 逐边边框需要每边独立的宽度与画刷，任意轮廓暂时只支持填充与描边。
                 ++built.stats.dropped;
                 continue;
             }
-            const float scale = jewel::detail::maxScaleFactor(combined);
             const float texel = 1.0f / (std::max)(scale * dpiScale, 1e-3f);
             const std::shared_ptr<const PathSdf> sdf =
-                pathSdfFor(description.path, texel, kPathSdfPaddingDip);
+                pathSdfFor(target, texel, kPathSdfPaddingDip);
             const std::optional<std::uint32_t> slot =
                 sdf != nullptr ? imageSlot(sdf->bitmap) : std::nullopt;
             if (sdf == nullptr || !slot.has_value()) {
@@ -485,6 +501,14 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
                 if (width > 0.0f && edge.scaling == jewel::StrokeScaling::NonScaling) {
                     flags |= edges[index].flag;
                 }
+                // 每条边的虚线从自己的起点沿自己的长度铺排，因此相位只取决于这条边；
+                // 上、下按宽度、左、右按高度拟合整周期。
+                const float edgeLength = index % 2 == 0 ? instance.localBounds[2]
+                                                        : instance.localBounds[3];
+                const jewel::DashStyle dash = edge.dash.adjustedForPerimeter(edgeLength);
+                const std::uint32_t runs = packDash(dash, instance.borderDashPattern[index]);
+                instance.borderDashInfo[index][0] = static_cast<float>(runs);
+                instance.borderDashInfo[index][1] = runs > 0 ? dash.offset : 0.0f;
             }
             instance.stroke[3] = static_cast<float>(flags);
             key.materialKind = MaterialKind::Solid;
@@ -584,7 +608,8 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
             instance.extra[2] = spread;
             instance.extra[3] = static_cast<float>(stopCount);
 
-            if (item.paint == ShapePaint::Stroke) {
+            // 路径描边已经在 CPU 侧展开成轮廓，实例因此是普通填充，不再携带线宽与虚线。
+            if (item.paint == ShapePaint::Stroke && sdfKind != SdfKind::Texture) {
                 const jewel::StrokeStyle& style = item.stroke;
                 instance.stroke[0] = style.effectiveWidth();
                 if (style.scaling == jewel::StrokeScaling::NonScaling) {
@@ -594,7 +619,11 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
                     // // 虚线长度以 DIP 沿轮廓计，因此应先按周长拟合需要闭合的模式。
                     const jewel::DashStyle dash =
                         style.dash.adjustedForPerimeter(instance.metrics[0]);
-                    instance.stroke[1] = static_cast<float>(packDash(dash, instance));
+                    instance.stroke[1] =
+                        static_cast<float>(packDash(dash, instance.dashPattern));
+                    if (instance.stroke[1] > 0.0f) {
+                        instance.stroke[2] = dash.offset;
+                    }
                 }
             }
         }

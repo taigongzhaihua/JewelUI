@@ -1,13 +1,15 @@
-// 任意形状的填充（设计 02 §3.1.2、§3.9，S5.2）：形状 → `toPath()` → 距离场烘焙 →
-// 纹理采样 → 覆盖率。
+// 任意形状的填充与描边（设计 02 §3.1.2、§3.9，S5.2/S5.3）：形状 → `toPath()` →
+// 距离场烘焙 → 纹理采样 → 覆盖率。
 //
-// 断言用解析量：填充面积就是路径多边形的鞋带面积，不依赖烘焙分辨率。
+// 断言用解析量：填充面积就是路径多边形的鞋带面积，描边面积是周长乘线宽，两者都不
+// 依赖烘焙分辨率。
 
 #include <catch_amalgamated.hpp>
 
 #include <jewel/graphics/detail/path_builder.hpp>
 #include <jewel/graphics/path.hpp>
 #include <jewel/graphics/solid_brush.hpp>
+#include <jewel/graphics/stroke_style.hpp>
 
 #include "support/golden_fixture.hpp"
 
@@ -132,6 +134,48 @@ TEST_CASE("A path can carry a hole", "[golden][sdf]") {
     CHECK(image.coverage(64, 28) == Catch::Approx(1.0).margin(0.02));
     CHECK(image.coverage(64, 64) < 0.02);
     CHECK(image.coverage(10, 64) < 0.02);
+}
+
+TEST_CASE("A stroked path keeps its width", "[golden][sdf]") {
+    Fixture& g = fixture();
+    if (!g.ready()) {
+        return;
+    }
+
+    jewel::detail::PathBuilder builder;
+    builder.moveTo(Point{24.0f, 64.0f});
+    builder.lineTo(Point{64.0f, 40.0f});
+    builder.lineTo(Point{104.0f, 64.0f});
+    const Path chevron = builder.build();
+
+    ShapeItem shapeItem = item(static_cast<Shape>(chevron), Brush{});
+    shapeItem.paint = ShapePaint::Stroke;
+    shapeItem.stroke.width = 8.0f;
+    shapeItem.stroke.brush = SolidBrush{kWhite};
+
+    SceneSnapshot scene;
+    scene.items.push_back(shapeItem);
+    const Image image = g.render(scene);
+    dump(image, "path_stroke");
+
+    // 竖直方向量到的是 8 / cos(倾角) 的覆盖带；两段各长 sqrt(40² + 24²)。
+    const float slope = 24.0f / 40.0f;
+    const double band = 8.0 / std::cos(std::atan(slope));
+    CHECK(coveredAlongColumn(image, 44) == Catch::Approx(band).margin(2.0));
+    CHECK(image.coverage(44, 52) == Catch::Approx(1.0).margin(0.05));
+    CHECK(image.coverage(44, 30) < 0.02);
+
+    // 虚线由 `Path::stroked()` 在 CPU 侧展开，因此路径描边同样能画虚线：6/6 的模式
+    // 大致留下一半面积。
+    ShapeItem dashed = shapeItem;
+    dashed.stroke.dash.pattern = {6.0f, 6.0f};
+    SceneSnapshot dashedScene;
+    dashedScene.items.push_back(dashed);
+    const Image dashedImage = g.render(dashedScene);
+    dump(dashedImage, "path_stroke_dash");
+    const double ratio = dashedImage.area() / image.area();
+    CHECK(ratio > 0.35);
+    CHECK(ratio < 0.65);
 }
 
 TEST_CASE("A boolean result renders like its operand geometry", "[golden][sdf]") {

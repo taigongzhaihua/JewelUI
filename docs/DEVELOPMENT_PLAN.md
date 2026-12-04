@@ -1216,6 +1216,28 @@ JewelUI/
 - 四边独立边框在圆角/非对称内缩下无接缝；虚线相位逐边正确。
 - 解析描边与路径展开描边的覆盖差 < 1/255。
 
+**状态**：完成（S5.3）
+
+- `Path::stroked()`（`src/graphics/stroke.cpp`）：外侧遵守 `cap`/`join`/`miterLimit`，
+  内侧取两条偏移线的交点——内侧插入圆弧/斜切只会在轮廓内部留下假边，让距离场看到
+  并不存在的边界。闭合轮廓生成内外双环、方向相反，`NonZero` 因此挖空。斜接超限退化
+  为 `Bevel`；方形端点绕行方向正确（不是把同一侧绕两遍）。
+- `Path::dashed()`（`src/graphics/dash.cpp`）：按 SVG `stroke-dasharray` 切分；闭合
+  子路径上跨越起点的实线段合并成一条环绕子路径，接缝处没有断口；`adjustToPerimeter`
+  拟合整周期。`DashStyle` 的实现从 `stroke.cpp` 移到 `dash.cpp`。
+- 四边独立虚线：`InstanceData` 增加 `borderDashPattern[4][4]` / `borderDashInfo[4][4]`
+  （608 → 736 字节）；`ui.hlsl` 拆出 `borderEdge()` 与 `dashCoverageFor()`，四条边从
+  各自起点（上 +x、右 +y、下 −x、左 −y）按自己的长度铺排相位，改动一条不影响其余。
+- 任意轮廓的描边与虚线走 S5.2 的贴图通道：描边在 CPU 侧展开成轮廓，`key.paint` 归为
+  `Fill`，着色器只做填充求值。
+- 验收实测：`A stroked path keeps its width`（斜向折线的竖直覆盖带 = 线宽 / cos 倾角，
+  6/6 虚线的面积比落在 0.35–0.65）、`Each dashed border edge follows its own pattern`、
+  `A border dash offset only moves the pattern`、`A dashed border stays seamless with
+  asymmetric insets` 四个 Golden 通过；`graphics.dash` 单测覆盖 pattern 规范化、相位、
+  周长拟合与虚线切分。
+- 偏差：`tests/golden/sdf/dash_border.cpp` 里相位对比用的是像素读数而非基准图；仓库
+  的 Golden 机制目前只做统计量与采样点断言，未引入图像基准文件。
+
 ### S5.4 布尔鲁棒性与压力
 
 **目标**：把布尔从「能算」推到「不会算错」，并给出性能与内存边界。

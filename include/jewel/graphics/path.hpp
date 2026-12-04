@@ -24,8 +24,10 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <utility>
 
 #include <jewel/core/export.hpp>
+#include <jewel/graphics/dash_style.hpp>
 #include <jewel/graphics/geometry.hpp>
 #include <jewel/graphics/shape.hpp>
+#include <jewel/graphics/stroke_style.hpp>
 #include <jewel/graphics/transform.hpp>
 
 namespace jewel {
@@ -127,6 +129,25 @@ public:
     /// 当作任意轮廓处理，因此画出来的轮廓与点中的轮廓是同一份扁平化几何。
     /// @return 包装本路径的形状；空路径返回空形状。
     operator Shape() const;
+
+    /// @brief 按虚线模式切分为只含实线段的新路径。
+    ///
+    /// 与 SVG 的 `stroke-dasharray` 一致：模式以实线段开头，`offset` 平移相位；闭合
+    /// 子路径上跨越起点的实线段被合并成一条环绕的子路径，因此接缝处不会出现断口。
+    /// 结果中的子路径都是开放的，`stroked()` 因此在每段两端加上端点形状。
+    /// @param[in] dash 虚线模式；空模式返回原路径。
+    /// @return 只含实线段的新路径；没有实线段时返回空路径。
+    Path dashed(const DashStyle& dash) const;
+
+    /// @brief 描边转填充：按线宽、端点与连接生成轮廓多边形。
+    ///
+    /// 线宽以中心线对称展开：外侧遵守 `cap`/`join`/`miterLimit`，内侧取两条偏移线的
+    /// 交点，因此轮廓没有重叠的内边界（距离场不会看到假边）。开放子路径在两端加上
+    /// 端点形状，闭合子路径形成内外两环、方向相反，配合 `NonZero` 挖空。样式带虚线时
+    /// 先按虚线切分再逐段加端点——与 SVG 给每一段虚线加端点一致。
+    /// @param[in] style 描边样式；线宽为 0 时返回空路径。
+    /// @return 轮廓多边形组成的路径；填充规则为 `NonZero`。
+    Path stroked(const StrokeStyle& style) const;
 
     /// @brief 与相等性一致的内容哈希。
     ///

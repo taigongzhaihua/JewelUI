@@ -515,15 +515,18 @@ struct BorderStyle {
 - 虚线命中测试只命中 on 段（使用展开后的填充路径，或沿弧长的 dash 区间）。
 - 最小可见宽度：设备空间宽度 < 1px 时提升到 1px 并按比例降低 alpha，避免细线消失。
 
-#### 3.4.1 当前实现范围（M1-S1.5）
+#### 3.4.1 当前实现范围（M1-S1.5，S5.3 补齐描边/虚线）
 
 | 能力 | 已实现 | 待补齐 |
 | --- | --- | --- |
-| 数据模型 | `DashStyle`（pattern/offset/adjustToPerimeter，奇数复制、负值钳制、`period()`、`normalizedPattern()`、`adjustedForPerimeter()`、`isOn(arcLength)`）、`StrokeStyle`（width/cap/join/miterLimit/dash/scaling/brush + `effectiveWidth()`/`effectiveMiterLimit()`/`isEmpty()`）、`EdgeStroke`/`BorderStyle`（四边独立 + `edge()`/`innerBounds()`/`innerRadii()`） | `Path::dashed`、`StrokeStyle` 与命中测试共用同一几何 |
-| 闭合轮廓描边 | 片元着色器按 `|sd| - w/2` 求带宽，一次抗锯齿；Box/Ellipse/凸多边形全部支持；`StrokeScaling::NonScaling` 用 `dpiScale * 一像素距离` 换算出局部半宽，屏幕宽度不随形状缩放 | 描边轮廓偏移（`Path::stroked`）、极细线最小宽度提升 |
-| 虚线 | 按轮廓弧长求 dash mask：圆角矩形（单一半径、无平滑）走解析分段，多边形按最近边 + `edges[i].w` 的切线原点累加，椭圆按参数角 + Ramanujan 周长近似（长度略不均匀）；dash 相位存在实例里，动画只改数据 | 四边独立虚线（边框走实线）、任意路径虚线 |
-| 端点与连接 | `LineCap`/`LineJoin` 进入模型并被 `==`/校验覆盖 | 端点/连接的着色器几何：闭合解析轮廓没有端点，随 `Path`（S5.1）一起实现 |
-| 四边边框 | 外轮廓 SDF 与内轮廓 SDF（每边独立内缩）+ 逐角内半径收缩；边框区域 = `max(sdOuter, -sdInner)`，角上由较宽的一边接管，因此没有缝隙也不会重复混合；每边可独立设宽度/颜色/（非等比）缩放 | 每边渐变/图片画刷、每边虚线、椭圆与多边形边框 |
+| 数据模型 | `DashStyle`（pattern/offset/adjustToPerimeter，奇数复制、负值钳制、`period()`、`normalizedPattern()`、`adjustedForPerimeter()`、`isOn(arcLength)`）、`StrokeStyle`（width/cap/join/miterLimit/dash/scaling/brush + `effectiveWidth()`/`effectiveMiterLimit()`/`isEmpty()`）、`EdgeStroke`/`BorderStyle`（四边独立 + `edge()`/`innerBounds()`/`innerRadii()`） | — |
+| 闭合轮廓描边 | 片元着色器按 `|sd| - w/2` 求带宽，一次抗锯齿；Box/Ellipse/凸多边形全部支持；`StrokeScaling::NonScaling` 用 `dpiScale * 一像素距离` 换算出局部半宽，屏幕宽度不随形状缩放 | 极细线最小宽度提升 |
+| 任意轮廓描边 | `Path::stroked()`：外侧遵守 `cap`/`join`/`miterLimit`，内侧取偏移线交点（不留假内边），闭合轮廓生成内外双环、方向相反，填充规则 `NonZero` 挖空；结果走 3.9 的距离场烘焙 | — |
+| 虚线 | 按轮廓弧长求 dash mask：圆角矩形（单一半径、无平滑）走解析分段，多边形按最近边 + `edges[i].w` 的切线原点累加，椭圆按参数角 + Ramanujan 周长近似；dash 相位存在实例里，动画只改数据 | — |
+| 四边独立虚线 | `borderDashPattern[4][4]` / `borderDashInfo[4][4]`，每条边从自己的起点（上 +x、右 +y、下 −x、左 −y）按自己的长度铺排相位，`adjustToPerimeter` 逐边拟合整周期 | — |
+| 任意轮廓虚线 | `Path::dashed()` 按 SVG `stroke-dasharray` 切分（跨界实线段合并成一条环绕子路径），再由 `stroked()` 逐段加端点 | — |
+| 端点与连接 | `Path::stroked()` 生成 `Butt`/`Round`/`Square` 端点与 `Miter`/`Round`/`Bevel` 连接；斜接超限退化为 `Bevel` | — |
+| 四边边框 | 外轮廓 SDF 与内轮廓 SDF（每边独立内缩）+ 逐角内半径收缩；边框区域 = `max(sdOuter, -sdInner)`，角上由较宽的一边接管，因此没有缝隙也不会重复混合；每边可独立设宽度/颜色/（非等比）缩放/虚线 | 每边渐变/图片画刷、椭圆与多边形边框 |
 | 边框圆角 | `BorderStyle::radii` 逐角覆盖，零值继承形状圆角 | — |
 
 ### 3.5 SDF 组合（CSG）

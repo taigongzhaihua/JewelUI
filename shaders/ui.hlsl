@@ -27,6 +27,8 @@ struct Instance {
     float4 dashPattern;      // 实线段/空线段长度
     float4 borderWidths;     // 上、右、下、左
     float4 borderColors[4];  // 上、右、下、左
+    float4 borderDashPattern[4]; // 上、右、下、左各自的虚线模式
+    float4 borderDashInfo[4];    // 每条边：有效段数、相位、备用
     float edgeStarts[8];     // 每条多边形边起点处的累计弧长
     float4 metrics;          // x：轮廓周长
     float4 imageRect;        // 源矩形 u0、v0、u1、v1
@@ -200,17 +202,19 @@ float innerBorderDistance(Instance inst, float2 p, float pixel) {
 
 // 选出片段所属的边。位于某条边上时只有一个轴超出内框；位于拐角时两个轴都超出，
 // 此时较厚的一侧胜出，接缝因此落在两条边的斜接处。
-float4 borderColor(Instance inst, float2 p, float pixel) {
+// 选出片段所属的边：0 上、1 右、2 下、3 左。位于某条边上时只有一个轴超出内框；
+// 位于拐角时两个轴都超出，此时较厚的一侧胜出，接缝因此落在两条边的斜接处。
+uint borderEdge(Instance inst, float2 p, float pixel) {
     const float4 widths = scaledBorderWidths(inst, pixel);
     const float4 inner = innerBorderBounds(inst, widths);
     const float qx = max(inner.x - p.x, p.x - (inner.x + inner.z));
     const float qy = max(inner.y - p.y, p.y - (inner.y + inner.w));
     if (qx > qy) {
         // 左对应宽度索引 3，右对应 1。
-        return p.x < inner.x + inner.z * 0.5 ? inst.borderColors[3] : inst.borderColors[1];
+        return p.x < inner.x + inner.z * 0.5 ? 3u : 1u;
     }
     // 上对应宽度索引 0，下对应 2。
-    return p.y < inner.y + inner.w * 0.5 ? inst.borderColors[0] : inst.borderColors[2];
+    return p.y < inner.y + inner.w * 0.5 ? 0u : 2u;
 }
 
 // --- 轮廓弧长（虚线） -------------------------------------------------------
@@ -317,26 +321,20 @@ float boundaryArcLength(Instance inst, float2 p) {
     return polygonArcLength(inst, p);
 }
 
-// 虚线遮罩，取值 [0, 1]。偏移量存放在实例中，
-// 因此对它做动画无需重建几何。
-float dashCoverage(Instance inst, float2 p) {
-    const float arc = boundaryArcLength(inst, p);
-    // 沿轮廓方向一个像素对应的 DIP，用于段间过渡。
-    const float step = max(length(float2(ddx(arc), ddy(arc))), 1e-6);
-    const uint runs = (uint)clamp(inst.stroke.y, 0.0, 4.0);
-
+// 虚线遮罩，取值 [0, 1]。参数直接来自实例，因此对相位做动画无需重建几何。
+float dashCoverageFor(float4 pattern, uint runs, float offset, float arc, float step) {
     float period = 0.0;
     [unroll]
     for (uint index = 0; index < 4; ++index) {
         if (index < runs) {
-            period += inst.dashPattern[index];
+            period += pattern[index];
         }
     }
     if (!(period > 0.0)) {
         return 1.0;
     }
 
-    float phase = fmod(arc - inst.stroke.z, period);
+    float phase = fmod(arc - offset, period);
     if (phase < 0.0) {
         phase += period;
     }
@@ -348,7 +346,7 @@ float dashCoverage(Instance inst, float2 p) {
         if (index >= runs) {
             break;
         }
-        const float finish = start + inst.dashPattern[index];
+        const float finish = start + pattern[index];
         if (phase < finish) {
             const float edge = min(phase - start, finish - phase);
             return on ? saturate(0.5 + edge / step) : saturate(0.5 - edge / step);
@@ -357,6 +355,38 @@ float dashCoverage(Instance inst, float2 p) {
         on = !on;
     }
     return 1.0;
+}
+
+// 沿轮廓的虚线遮罩。偏移量存放在实例中，因此对它做动画无需重建几何。
+float dashCoverage(Instance inst, float2 p) {
+    const float arc = boundaryArcLength(inst, p);
+    // 沿轮廓方向一个像素对应的 DIP，用于段间过渡。
+    const float step = max(length(float2(ddx(arc), ddy(arc))), 1e-6);
+    const uint runs = (uint)clamp(inst.stroke.y, 0.0, 4.0);
+    return dashCoverageFor(inst.dashPattern, runs, inst.stroke.z, arc, step);
+}
+
+// 单条边框边上的虚线遮罩。弧长从该边自己的起点起算（上 +x、右 +y、下 -x、左 -y），
+// 因此四条边各有独立相位，改动一条不会牵动其余三条。
+float borderDashCoverage(Instance inst, float2 p, uint edge) {
+    const float4 info = inst.borderDashInfo[edge];
+    const uint runs = (uint)clamp(info.x, 0.0, 4.0);
+    if (runs == 0) {
+        return 1.0;
+    }
+    const float4 b = inst.localBounds;
+    float arc = 0.0;
+    if (edge == 0) {
+        arc = p.x - b.x;
+    } else if (edge == 1) {
+        arc = p.y - b.y;
+    } else if (edge == 2) {
+        arc = b.x + b.z - p.x;
+    } else {
+        arc = b.y + b.w - p.y;
+    }
+    const float step = max(length(float2(ddx(arc), ddy(arc))), 1e-6);
+    return dashCoverageFor(inst.borderDashPattern[edge], runs, info.y, arc, step);
 }
 
 // --- 材质 -------------------------------------------------------------------
@@ -551,7 +581,11 @@ float4 PSMain(VSOutput input) : SV_Target {
     }
 
     float coverage = saturate(0.5 - distance / pixel);
-    if (PAINT_KIND != 2 && inst.stroke.y > 0.0) {
+    uint edge = 0;
+    if (PAINT_KIND == 2) {
+        edge = borderEdge(inst, p, pixel);
+        coverage *= borderDashCoverage(inst, p, edge);
+    } else if (inst.stroke.y > 0.0) {
         coverage *= dashCoverage(inst, p);
     }
     if (coverage <= 0.0) {
@@ -559,7 +593,7 @@ float4 PSMain(VSOutput input) : SV_Target {
     }
 
     const float4 color =
-        PAINT_KIND == 2 ? borderColor(inst, p, pixel) : materialColor(inst, p);
+        PAINT_KIND == 2 ? inst.borderColors[edge] : materialColor(inst, p);
     // 直通 alpha 输出：混合单元会应用 `src.a`。
     return float4(color.rgb, color.a * coverage * inst.translation.z);
 }

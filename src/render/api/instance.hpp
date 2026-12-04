@@ -106,6 +106,14 @@ struct alignas(16) InstanceData {
     float dashPattern[kMaxDashRuns];  ///< 虚线的实线与空白长度，超出有效段数补零。
     float borderWidths[4];            ///< 四边宽度：上、右、下、左，单位局部 DIP。
     float borderColors[4][4];         ///< 四边颜色：上、右、下、左。
+    /// @brief 四边各自的虚线模式
+    ///
+    /// 上、右、下、左各有独立模式，超过有效段数的槽位补零。
+    float borderDashPattern[4][kMaxDashRuns];
+    /// @brief 四边各自的虚线参数
+    ///
+    /// x 有效段数（0 表示实线）、y 相位、z 与 w 备用。
+    float borderDashInfo[4][4];
     float edgeStarts[kMaxPolygonEdges]; ///< 每条多边形边起点处的累计弧长。
     float metrics[4];                 ///< 轮廓周长，另含三个备用槽位。
 
@@ -132,7 +140,7 @@ struct alignas(16) InstanceData {
 };
 
 static_assert(std::is_trivially_copyable_v<InstanceData>);
-static_assert(sizeof(InstanceData) == 608, "InstanceData must match shaders/ui.hlsl");
+static_assert(sizeof(InstanceData) == 736, "InstanceData must match shaders/ui.hlsl");
 static_assert(offsetof(InstanceData, localBounds) == 0);
 static_assert(offsetof(InstanceData, radii) == 16);
 static_assert(offsetof(InstanceData, smoothing) == 32);
@@ -147,16 +155,18 @@ static_assert(offsetof(InstanceData, stroke) == 320);
 static_assert(offsetof(InstanceData, dashPattern) == 336);
 static_assert(offsetof(InstanceData, borderWidths) == 352);
 static_assert(offsetof(InstanceData, borderColors) == 368);
-static_assert(offsetof(InstanceData, edgeStarts) == 432);
-static_assert(offsetof(InstanceData, metrics) == 464);
-static_assert(offsetof(InstanceData, imageRect) == 480);
-static_assert(offsetof(InstanceData, imageScale) == 496);
-static_assert(offsetof(InstanceData, imageBreak) == 512);
-static_assert(offsetof(InstanceData, imageSource) == 528);
-static_assert(offsetof(InstanceData, imageTransform) == 544);
-static_assert(offsetof(InstanceData, imageOffset) == 560);
-static_assert(offsetof(InstanceData, sdfRect) == 576);
-static_assert(offsetof(InstanceData, sdfInfo) == 592);
+static_assert(offsetof(InstanceData, borderDashPattern) == 432);
+static_assert(offsetof(InstanceData, borderDashInfo) == 496);
+static_assert(offsetof(InstanceData, edgeStarts) == 560);
+static_assert(offsetof(InstanceData, metrics) == 592);
+static_assert(offsetof(InstanceData, imageRect) == 608);
+static_assert(offsetof(InstanceData, imageScale) == 624);
+static_assert(offsetof(InstanceData, imageBreak) == 640);
+static_assert(offsetof(InstanceData, imageSource) == 656);
+static_assert(offsetof(InstanceData, imageTransform) == 672);
+static_assert(offsetof(InstanceData, imageOffset) == 688);
+static_assert(offsetof(InstanceData, sdfRect) == 704);
+static_assert(offsetof(InstanceData, sdfInfo) == 720);
 
 /// @brief 字形图集页面的采样方式
 ///

@@ -905,3 +905,30 @@ TEST_CASE("A path bakes a distance field texture", "[scenebuilder]") {
     CHECK(jewel::render::pathSdfCacheSize() == 1);
     CHECK(again.images.front() == built.images.front());
 }
+
+TEST_CASE("A path stroke is expanded into an outline", "[scenebuilder]") {
+    jewel::render::clearPathSdfCache();
+    jewel::detail::PathBuilder builder;
+    builder.moveTo(Point{40.0f, 40.0f});
+    builder.lineTo(Point{120.0f, 40.0f});
+    const jewel::Path line = builder.build();
+
+    ShapeItem item = solidItem(static_cast<Shape>(line), Color{1.0f, 1.0f, 1.0f, 1.0f});
+    item.paint = jewel::render::ShapePaint::Stroke;
+    item.stroke.width = 8.0f;
+    item.stroke.brush = SolidBrush{Color{1.0f, 1.0f, 1.0f, 1.0f}};
+
+    SceneSnapshot scene = sceneOf(200.0f, 200.0f);
+    scene.items.push_back(item);
+    const BuiltScene built = buildScene(scene);
+
+    REQUIRE(built.instances.size() == 1);
+    // 描边按填充绘制烘焙好的轮廓：四边形跟着轮廓长高了一个线宽，实例不再带线宽。
+    CHECK(built.batches.front().key.paint == jewel::render::ShapePaint::Fill);
+    CHECK(built.batches.front().key.sdfKind == jewel::render::SdfKind::Texture);
+    const jewel::render::InstanceData& instance = built.instances.front();
+    CHECK(instance.localBounds[1] == Catch::Approx(36.0f));
+    CHECK(instance.localBounds[3] == Catch::Approx(8.0f));
+    CHECK(instance.stroke[0] == 0.0f);
+    CHECK(instance.stroke[1] == 0.0f);
+}
