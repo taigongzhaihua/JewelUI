@@ -47,7 +47,7 @@ void capture(const Widget& widget,
     node.maxWidth = widget.maxWidth();
     node.minHeight = widget.minHeight();
     node.maxHeight = widget.maxHeight();
-    node.visible = widget.isVisible();
+    node.visibility = widget.visibility();
     node.availableSize = widget.measuredAvailableSize();
     node.desiredSize = widget.desiredSize();
     snapshot.nodes.push_back(node);

@@ -335,6 +335,13 @@ TEST_CASE("Hit testing respects custom shapes, clips and invisibility", "[widget
     CHECK(panel->hitTest({10.0f, 10.0f}, options).target.get() == child.get());
     child->visible(true);
 
+    // `Hidden` 与 `Collapsed` 对命中测试是同一种"不命中"，区别只在布局。
+    child->visibility(jewel::Visibility::Hidden);
+    CHECK(panel->hitTest({10.0f, 10.0f}).target.get() == background.get());
+    CHECK(panel->hitTest({10.0f, 10.0f}, options).target.get() == child.get());
+    child->visibility(jewel::Visibility::Visible);
+    CHECK(panel->hitTest({10.0f, 10.0f}).target.get() == child.get());
+
     // 把面板裁剪到自身边界后，边界外的点不再命中。
     panel->clipToBounds(true);
     CHECK_FALSE(panel->hitTest({150.0f, 10.0f}).inside);
@@ -369,6 +376,14 @@ TEST_CASE("A control that only implements measure and paint works", "[widget]") 
     gauge->visible(true).opacity(0.0f);
     jewel::detail::paintWidget(*gauge, context);
     CHECK(gauge->paintCount == 1);
+
+    // `Hidden` 也不绘制，但布局空间照旧保留。
+    gauge->opacity(1.0f);
+    gauge->visibility(jewel::Visibility::Hidden);
+    jewel::detail::paintWidget(*gauge, context);
+    CHECK(gauge->paintCount == 1);
+    jewel::detail::measureWidget(*gauge, Size{500.0f, 100.0f});
+    CHECK(gauge->desiredSize() == (Size{80.0f, 24.0f}));
 }
 
 TEST_CASE("Widgets snapshot into elements", "[widget]") {

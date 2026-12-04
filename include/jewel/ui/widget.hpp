@@ -122,6 +122,17 @@ enum class VerticalAlignment {
     Stretch  ///< 拉伸以填满可用高度。
 };
 
+/// @brief 控件的可见性三态（设计 05 §3.2）。
+///
+/// 与布尔相比，"不可见"分成两种：仍然占位的 `Hidden` 与完全不参与布局的
+/// `Collapsed`。`Hidden` 常用于保留位置做淡入淡出、占位骨架或切换动画；`Collapsed`
+/// 用于真正把控件从布局里拿掉。
+enum class Visibility : std::uint8_t {
+    Visible,   ///< 参与布局、绘制、命中测试与输入。
+    Hidden,    ///< 参与布局（保留位置），但不绘制、不命中、不接收输入。
+    Collapsed  ///< 完全不参与布局：父控件不为它分配任何空间。
+};
+
 /// @brief 命中测试的开关，默认值对应一次普通的指针查询。
 struct HitTestOptions {
     bool includeInvisible = false; ///< 为 `true` 时也命中不可见控件，仅供调试。
@@ -158,10 +169,18 @@ public:
 
     // 外观与合成：这些 setter 只标记视觉通道，布局不变，
     // 因此合成器可以在不重新布局的情况下为它们做动画。
-    /// @brief 设置是否可见。
+    /// @brief 设置可见性三态。
     ///
-    /// 不可见的控件不参与布局、绘制与命中测试。
-    /// @param value `false` 表示隐藏。
+    /// `Collapsed` 让控件退出布局；`Hidden` 保留布局位置但不绘制、不命中。两者之间
+    /// 的切换不改变布局，因此只标记合成通道。
+    /// @param value 新的可见性。
+    /// @return 控件自身，便于链式调用。
+    Widget& visibility(Visibility value);
+    /// @brief 设置可见性的布尔简写。
+    ///
+    /// `true` 等价于 `Visibility::Visible`，`false` 等价于 `Visibility::Collapsed`；
+    /// 需要"不可见但占位"时用 `visibility(Visibility::Hidden)`。
+    /// @param value `false` 表示折叠。
     /// @return 控件自身，便于链式调用。
     Widget& visible(bool value);
     /// @brief 设置不透明度。
@@ -385,9 +404,20 @@ public:
     /// @return 已挂载时为 `true`。
     bool isLoaded() const noexcept { return loaded_; }
 
-    /// @brief 是否可见。
-    /// @return 可见时为 `true`。
-    bool isVisible() const noexcept { return visible_; }
+    /// @brief 可见性三态。
+    /// @return 当前的可见性。
+    Visibility visibility() const noexcept { return visibility_; }
+
+    /// @brief 是否可见（参与绘制与命中）。
+    /// @return `Visibility::Visible` 时为 `true`。
+    bool isVisible() const noexcept { return visibility_ == Visibility::Visible; }
+
+    /// @brief 父控件是否应为本控件分配空间。
+    ///
+    /// 只有 `Collapsed` 返回 `false`；容器用它决定是否参与布局，绘制与命中则用
+    /// `isVisible()`。
+    /// @return 参与布局时为 `true`。
+    bool participatesInLayout() const noexcept { return visibility_ != Visibility::Collapsed; }
 
     /// @brief 不透明度。
     /// @return 取值 0 到 1。
@@ -807,7 +837,7 @@ private:
     Shape clip_;
     Shape hitTestShape_;
     float opacity_ = 1.0f;
-    bool visible_ = true;
+    Visibility visibility_ = Visibility::Visible;
     bool clipToBounds_ = false;
     bool hitTestVisible_ = true;
     int zIndex_ = 0;
@@ -847,6 +877,7 @@ private:
     // 成员初始化器只能引用已经声明过的成员。
     void writeVisible(bool value);
     void writeOpacity(float value);
+    void writeVisibility(Visibility value);
     void writeTransform(Transform2D value);
     void writeTransformOrigin(TransformOrigin value);
     void writeClipToBounds(bool value);
@@ -866,15 +897,15 @@ private:
 public:
     // 属性标识（设计 05 §3.4）：控件的每个视觉属性都在这里，链式 setter、
     // `Element` 值与绑定写入同一个槽位。
-    /// @brief `Widget.Visible` 属性键。
+    /// @brief `Widget.Visibility` 属性键。
     ///
-    /// 可见性影响布局，因此写入后使测量失效。
-    /// @param Visible 键名中的属性名，用于属性表与绑定查找。
+    /// 只有涉及 `Collapsed` 时才使测量失效；`Visible` 与 `Hidden` 之间只改变合成。
+    /// @param Visibility 键名中的属性名，用于属性表与绑定查找。
     /// @param Measure 写入后触发的失效通道。
     /// @return 属性键对象本身。
-    static inline const PropertyKey<bool> VisibleKey =
-        detail::makeProperty<bool, Widget, &Widget::writeVisible, &Widget::isVisible>(
-            "Widget.Visible", Invalidation::Measure);
+    static inline const PropertyKey<Visibility> VisibilityKey =
+        detail::makeProperty<Visibility, Widget, &Widget::writeVisibility, &Widget::visibility>(
+            "Widget.Visibility", Invalidation::Measure);
     /// @brief `Widget.Opacity` 属性键。
     ///
     /// 不透明度只影响合成，因此写入后只使视觉失效。

@@ -41,7 +41,7 @@ Size Dock::measure(Size availableSize) {
     float acrossHeight = 0.0f;
 
     for (const Ref<Widget>& child : children()) {
-        if (!child->isVisible()) {
+        if (!child->participatesInLayout()) {
             continue;
         }
         detail::measureWidget(*child, Size{remainingWidth, remainingHeight});
@@ -79,7 +79,7 @@ void Dock::arrange(Rect finalRect) {
     float bottom = content.y + content.height;
 
     for (const Ref<Widget>& child : children()) {
-        if (!child->isVisible()) {
+        if (!child->participatesInLayout()) {
             continue;
         }
         const Size outer = detail::outerSize(*child);

@@ -142,7 +142,7 @@ TrackRequirements collectRequirements(const Grid& grid, Size constraint, bool me
     std::size_t columnCount = grid.columns().size();
     std::size_t rowCount = grid.rows().size();
     for (const Ref<Widget>& child : grid.children()) {
-        if (!child->isVisible()) {
+        if (!child->participatesInLayout()) {
             continue;
         }
         columnCount =
@@ -155,7 +155,7 @@ TrackRequirements collectRequirements(const Grid& grid, Size constraint, bool me
     TrackRequirements requirements{std::vector<float>(columnCount, 0.0f),
                                    std::vector<float>(rowCount, 0.0f)};
     for (const Ref<Widget>& child : grid.children()) {
-        if (!child->isVisible()) {
+        if (!child->participatesInLayout()) {
             continue;
         }
         if (measureChildren) {
@@ -320,7 +320,7 @@ void Grid::arrange(Rect finalRect) {
     const std::vector<float> rowOffsets = trackOffsets(rowSizes, rowSpacing_);
 
     for (const Ref<Widget>& child : children()) {
-        if (!child->isVisible()) {
+        if (!child->participatesInLayout()) {
             continue;
         }
         const auto columnIndex = static_cast<std::size_t>(column(*child));

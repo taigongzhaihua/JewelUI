@@ -42,7 +42,7 @@ Size LinearPanel::measure(Size availableSize) {
     float cross = 0.0f;
     std::size_t visible = 0;
     for (const Ref<Widget>& child : children()) {
-        if (!child->isVisible()) {
+        if (!child->participatesInLayout()) {
             continue;
         }
         detail::measureWidget(*child, childConstraint);
@@ -67,7 +67,7 @@ void LinearPanel::arrange(Rect finalRect) {
     // (padding) is part of every slot offset.
     float offset = 0.0f;
     for (const Ref<Widget>& child : children()) {
-        if (!child->isVisible()) {
+        if (!child->participatesInLayout()) {
             continue;
         }
         const Size outer = detail::outerSize(*child);
@@ -97,7 +97,7 @@ Size Stack::measure(Size availableSize) {
     const Size inner = contentConstraint(availableSize);
     Size desired;
     for (const Ref<Widget>& child : children()) {
-        if (!child->isVisible()) {
+        if (!child->participatesInLayout()) {
             continue;
         }
         detail::measureWidget(*child, inner);
@@ -112,7 +112,7 @@ void Stack::arrange(Rect finalRect) {
     (void)finalRect;
     const Rect content = contentSlot();
     for (const Ref<Widget>& child : children()) {
-        if (!child->isVisible()) {
+        if (!child->participatesInLayout()) {
             continue;
         }
         detail::arrangeWidget(*child, content);

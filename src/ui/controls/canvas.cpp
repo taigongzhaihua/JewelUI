@@ -42,7 +42,7 @@ Size Canvas::measure(Size availableSize) {
     const Size inner = contentConstraint(availableSize);
     Size desired;
     for (const Ref<Widget>& child : children()) {
-        if (!child->isVisible()) {
+        if (!child->participatesInLayout()) {
             continue;
         }
         detail::measureWidget(*child, inner);
@@ -57,7 +57,7 @@ void Canvas::arrange(Rect finalRect) {
     (void)finalRect;
     const Rect content = contentSlot();
     for (const Ref<Widget>& child : children()) {
-        if (!child->isVisible()) {
+        if (!child->participatesInLayout()) {
             continue;
         }
         const Size outer = detail::outerSize(*child);

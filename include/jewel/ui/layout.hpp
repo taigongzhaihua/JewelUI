@@ -50,7 +50,7 @@ struct LayoutNode {
     float maxWidth = 0.0f; ///< 最大宽度，单位 DIP；0 表示不受限。
     float minHeight = 0.0f; ///< 最小高度，单位 DIP。
     float maxHeight = 0.0f; ///< 最大高度，单位 DIP；0 表示不受限。
-    bool visible = true; ///< 是否参与布局。
+    Visibility visibility = Visibility::Visible; ///< 可见性三态；`Collapsed` 不参与布局。
     Size availableSize; ///< 测量时使用的约束，已扣除外边距，单位 DIP。
     Size desiredSize; ///< 节点请求的尺寸，未含外边距，单位 DIP。
     std::uint32_t firstChild = 0; ///< 子节点列表的起始索引。

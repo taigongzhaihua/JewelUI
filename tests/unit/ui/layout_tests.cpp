@@ -240,8 +240,41 @@ TEST_CASE("Invisible widgets take no space", "[layout]") {
     leaf->visible(false);
     const LayoutResult result = engine.layout(*root, Size{100.0f, 100.0f});
     CHECK(leaf->desiredSize() == (Size{}));
-    CHECK(result.snapshot().nodes()[1].visible == false);
+    CHECK(result.snapshot().nodes()[1].visibility == jewel::Visibility::Collapsed);
     CHECK(result.snapshot().nodes()[1].desiredSize == (Size{}));
+}
+
+TEST_CASE("Hidden widgets keep their space and their slot", "[layout]") {
+    Dispatcher dispatcher;
+    Ref<Frame> root(new Frame(dispatcher));
+    Ref<Leaf> first(new Leaf(dispatcher, Size{40.0f, 20.0f}));
+    Ref<Leaf> second(new Leaf(dispatcher, Size{10.0f, 50.0f}));
+    root->add(first);
+    root->add(second);
+
+    LayoutEngine engine;
+    engine.layout(*root, Size{100.0f, 100.0f});
+    const jewel::Rect secondBefore = second->layoutBounds();
+
+    // 隐藏但保留位置：测量结果与兄弟的槽位都不动，只是不再绘制。
+    const std::uint64_t measure = first->measureVersion();
+    first->visibility(jewel::Visibility::Hidden);
+    CHECK(second->layoutBounds() == secondBefore);
+    const LayoutResult hidden = engine.layout(*root, Size{100.0f, 100.0f});
+    CHECK(first->desiredSize() == (Size{40.0f, 20.0f}));
+    CHECK(hidden.snapshot().nodes()[1].visibility == jewel::Visibility::Hidden);
+    CHECK_FALSE(first->isVisible());
+    CHECK(first->participatesInLayout());
+    // Visible 与 Hidden 之间只走合成通道，不安排布局。
+    CHECK(first->measureVersion() == measure);
+
+    // 折叠才把空间还回去，并请求重新测量。
+    first->visibility(jewel::Visibility::Collapsed);
+    const LayoutResult collapsed = engine.layout(*root, Size{100.0f, 100.0f});
+    CHECK(first->desiredSize() == (Size{}));
+    CHECK(collapsed.snapshot().nodes()[1].desiredSize == (Size{}));
+    CHECK(first->measureVersion() > measure);
+    CHECK(second->layoutBounds() == secondBefore);
 }
 
 TEST_CASE("Snapshots and results are readable from other threads", "[layout]") {

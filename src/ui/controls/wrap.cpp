@@ -27,7 +27,7 @@ Size flowChildren(const std::span<const Ref<Widget>> children,
     bool lineEmpty = true;
 
     for (const Ref<Widget>& child : children) {
-        if (!child->isVisible()) {
+        if (!child->participatesInLayout()) {
             continue;
         }
         const Size outer = detail::outerSize(*child);
@@ -94,7 +94,7 @@ void Wrap::writeLineSpacing(float value) {
 Size Wrap::measure(Size availableSize) {
     const Size inner = contentConstraint(availableSize);
     for (const Ref<Widget>& child : children()) {
-        if (child->isVisible()) {
+        if (child->participatesInLayout()) {
             detail::measureWidget(*child, inner);
         }
     }

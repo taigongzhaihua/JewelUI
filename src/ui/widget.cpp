@@ -37,17 +37,27 @@ Widget::~Widget() {
     }
 }
 
-Widget& Widget::visible(bool value) {
-    return setProperty(VisibleKey, value);
+Widget& Widget::visibility(Visibility value) {
+    return setProperty(VisibilityKey, value);
 }
 
-void Widget::writeVisible(bool value) {
-    if (visible_ == value) {
+Widget& Widget::visible(bool value) {
+    return visibility(value ? Visibility::Visible : Visibility::Collapsed);
+}
+
+void Widget::writeVisibility(Visibility value) {
+    if (visibility_ == value) {
         return;
     }
-    visible_ = value;
-    invalidateMeasure();
-    invalidateVisual();
+    const bool laidOutBefore = participatesInLayout();
+    visibility_ = value;
+    if (laidOutBefore != participatesInLayout()) {
+        // 只有 Collapsed 的进出会改变父控件分配的空间。
+        invalidateMeasure();
+    } else {
+        // Visible 与 Hidden 之间：位置照旧，只是画不画。
+        invalidateVisual();
+    }
 }
 
 Widget& Widget::opacity(float value) {
@@ -544,7 +554,7 @@ Widget& Widget::children(std::initializer_list<Element> value) {
 namespace detail {
 
 Size measureWidget(Widget& widget, Size availableSize) {
-    if (!widget.visible_) {
+    if (!widget.participatesInLayout()) {
         widget.desiredSize_ = Size{};
         widget.measureDirty_ = false;
         return Size{};
@@ -603,7 +613,7 @@ void arrangeWidget(Widget& widget, Rect slot) {
 }
 
 void paintWidget(Widget& widget, PaintContext& context) {
-    if (!widget.visible_ || !(widget.opacity_ > 0.0f)) {
+    if (!widget.isVisible() || !(widget.opacity_ > 0.0f)) {
         return;
     }
     widget.ensureOwnDisplayList();
@@ -710,7 +720,7 @@ const PropertyKey<Shape> Widget::HitTestShapeKey{"Widget.HitTestShape",
                                                  Invalidation::None};
 
 void Widget::collectProperties(std::vector<PropertyEntry>& properties) const {
-    addProperty(properties, VisibleKey, visible_);
+    addProperty(properties, VisibilityKey, visibility_);
     addProperty(properties, OpacityKey, opacity_);
     addProperty(properties, TransformKey, transform_);
     addProperty(properties, TransformOriginKey, transformOrigin_);

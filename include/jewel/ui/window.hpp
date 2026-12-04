@@ -30,8 +30,8 @@ class Application;
 /// 命中测试，并在显示后把内容（元素或现成控件）承载为唯一子节点。构造只记录配置；
 /// `show()` 才创建原生窗口、表面与交换链，挂载内容并开始呈现。
 ///
-/// `isVisible()` 报告原生窗口是否可见；控件层的可见标志由
-/// `Widget::isVisible()`/`Widget::visible()` 控制，它隐藏内容但不隐藏窗口。
+/// `isVisible()` 报告原生窗口是否可见；控件层的可见性由继承来的
+/// `Widget::visibility()`（`Visible`/`Hidden`/`Collapsed`）控制，它只影响窗口内容。
 ///
 /// @par 生命周期
 /// 由 `Ref<Window>` 或调用方持有；`close()` 之后原生资源立即释放，无法再次显示。
