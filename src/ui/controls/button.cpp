@@ -65,7 +65,9 @@ Shape Button::surface() const {
     const Rect bounds = localBounds();
     const float radius = theme().cornerRadius(style::ShapeScale::Full,
                                               (std::min)(bounds.width, bounds.height));
-    return rectShape(bounds, resolveCornerRadii(CornerRadii::uniform(radius)));
+    return rectShape(bounds,
+                     resolveCornerRadii(CornerRadii::uniform(radius)),
+                     resolveCornerSmoothing(CornerSmoothing{}));
 }
 
 Brush Button::resolvedBackground() const {
@@ -127,10 +129,10 @@ void Button::paint(PaintContext& context) {
                              style::ColorRole::OnPrimary,
                              style::ColorRole::OnPrimary);
     // An outlined variant is just an override away; the control keeps no border of
-    // its own, so the two never fight.
-    const StrokeStyle stroke = resolveBorder(StrokeStyle{});
-    if (!stroke.isEmpty()) {
-        context.drawShape(bounds, Brush{}, stroke);
+    // its own, so the two never fight. Per-edge thickness keeps working here too.
+    const BorderStyle border = resolveBorderStyle(BorderStyle{});
+    if (!border.isEmpty()) {
+        context.drawBorder(bounds, border);
     }
     if (!text_.empty()) {
         const Rect inner = innerBox(contentSlot());

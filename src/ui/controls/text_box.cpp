@@ -147,17 +147,22 @@ void TextBox::paint(PaintContext& context) {
     const Shape surface =
         rectShape(bounds,
                   resolveCornerRadii(CornerRadii::uniform(
-                      theme.cornerRadius(style::ShapeScale::ExtraSmall))));
+                      theme.cornerRadius(style::ShapeScale::ExtraSmall))),
+                  resolveCornerSmoothing(CornerSmoothing{}));
     context.drawShape(surface, resolveBackground(theme.brush(style::ColorRole::SurfaceContainerHighest)));
 
     // MD3 focus: the outline turns into a 2 DIP primary rule.
-    StrokeStyle outline;
-    outline.width = isFocused() ? 2.0f : 1.0f;
-    outline.brush = theme.brush(isFocused() || isPointerOver() ? style::ColorRole::Primary
-                                                              : style::ColorRole::Outline);
-    const StrokeStyle stroke = resolveBorder(outline);
-    if (!stroke.isEmpty()) {
-        context.drawShape(surface, Brush{}, stroke);
+    BorderStyle outline;
+    for (const BorderEdge edge : {BorderEdge::Top, BorderEdge::Right, BorderEdge::Bottom,
+                                  BorderEdge::Left}) {
+        EdgeStroke& target = outline.edge(edge);
+        target.width = isFocused() ? 2.0f : 1.0f;
+        target.brush = theme.brush(isFocused() || isPointerOver() ? style::ColorRole::Primary
+                                                                  : style::ColorRole::Outline);
+    }
+    const BorderStyle border = resolveBorderStyle(outline);
+    if (!border.isEmpty()) {
+        context.drawBorder(surface, border);
     }
 
     const Rect content{bounds.x + kHorizontalPadding,

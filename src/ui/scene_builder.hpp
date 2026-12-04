@@ -45,6 +45,7 @@ struct PaintStats {
     std::size_t commands = 0; ///< 显示列表携带的指令数。
     std::size_t shapes = 0; ///< 形状实例数。
     std::size_t strokes = 0; ///< 描边实例数。
+    std::size_t borders = 0; ///< 逐边边框实例数。
     std::size_t images = 0; ///< 图像绘制数。
     std::size_t texts = 0; ///< 文本绘制数。
     std::size_t glyphs = 0; ///< 进入场景的字形四边形数。

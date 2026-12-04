@@ -105,12 +105,15 @@ inline jewel::Element buildPage(State& state) {
             text("BodyMedium — 行高与字距来自主题", jewel::style::TypeScale::BodyMedium),
             text("LabelSmall 说明文字", jewel::style::TypeScale::LabelSmall),
 
-            // Four independent corners: geometry, not a single radius.
+            // 四角独立 + 连续圆角：半径 4/12/24/12，平滑度 0.6 把圆弧融成超椭圆。
+            // 边框四边宽度不同（左边 6 DIP，其余 1 DIP），画刷四边共用。
             jewel::Border()
-                .cornerRadius(jewel::CornerRadii{4.0f, 12.0f, 24.0f, 12.0f})
+                .cornerRadius(jewel::CornerRadii{4.0f, 12.0f, 24.0f, 12.0f}, 0.6f)
                 .background(tint)
+                .borderBrush(accent)
+                .borderThickness(jewel::Thickness{6.0f, 1.0f, 1.0f, 1.0f})
                 .padding(jewel::Thickness::all(16.0f))
-                .children({text("四角不同圆角 4 / 12 / 24 / 12",
+                .children({text("四角不同圆角 4 / 12 / 24 / 12，左边框 6 DIP，连续圆角 0.6",
                                 jewel::style::TypeScale::BodyMedium)}),
         });
 }

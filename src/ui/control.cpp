@@ -142,8 +142,52 @@ void Control::writeBorder(StrokeStyle value) {
     invalidatePaint();
 }
 
+Control& Control::borderBrush(Brush value) {
+    return static_cast<Control&>(setProperty(BorderBrushKey, std::move(value)));
+}
+
+void Control::writeBorderBrush(Brush value) {
+    if (borderBrush_ == value) {
+        return;
+    }
+    borderBrush_ = std::move(value);
+    invalidatePaint();
+}
+
+Control& Control::borderThickness(std::optional<Thickness> value) {
+    return static_cast<Control&>(setProperty(BorderThicknessKey, std::move(value)));
+}
+
+Control& Control::borderWidth(float value) {
+    const float clamped = (std::max)(value, 0.0f);
+    return borderThickness(Thickness::all(clamped));
+}
+
+void Control::writeBorderThickness(std::optional<Thickness> value) {
+    if (borderThickness_ == value) {
+        return;
+    }
+    borderThickness_ = value;
+    invalidatePaint();
+}
+
 Control& Control::cornerRadii(std::optional<CornerRadii> value) {
     return static_cast<Control&>(setProperty(CornerRadiiKey, std::move(value)));
+}
+
+Control& Control::cornerRadius(float value) {
+    return cornerRadii(CornerRadii::uniform((std::max)(value, 0.0f)));
+}
+
+Control& Control::cornerRadius(CornerRadii value) {
+    return cornerRadii(value);
+}
+
+Control& Control::cornerRadius(CornerRadii radii, float smoothing) {
+    cornerRadii(radii);
+    const float clamped = std::clamp(smoothing, 0.0f, 1.0f);
+    cornerSmoothing(CornerSmoothing{clamped, clamped, clamped, clamped});
+    return *this;
 }
 
 void Control::writeCornerRadii(std::optional<CornerRadii> value) {
@@ -151,6 +195,18 @@ void Control::writeCornerRadii(std::optional<CornerRadii> value) {
         return;
     }
     cornerRadii_ = value;
+    invalidatePaint();
+}
+
+Control& Control::cornerSmoothing(std::optional<CornerSmoothing> value) {
+    return static_cast<Control&>(setProperty(CornerSmoothingKey, std::move(value)));
+}
+
+void Control::writeCornerSmoothing(std::optional<CornerSmoothing> value) {
+    if (cornerSmoothing_ == value) {
+        return;
+    }
+    cornerSmoothing_ = value;
     invalidatePaint();
 }
 
@@ -166,6 +222,54 @@ void Control::writeFont(Font value) {
     invalidateMeasure();
 }
 
+Control& Control::fontFamily(std::optional<FontFamily> value) {
+    return static_cast<Control&>(setProperty(FontFamilyKey, std::move(value)));
+}
+
+void Control::writeFontFamily(std::optional<FontFamily> value) {
+    if (fontFamily_ == value) {
+        return;
+    }
+    fontFamily_ = value;
+    invalidateMeasure();
+}
+
+Control& Control::fontSize(std::optional<float> value) {
+    return static_cast<Control&>(setProperty(FontSizeKey, std::move(value)));
+}
+
+void Control::writeFontSize(std::optional<float> value) {
+    if (fontSize_ == value) {
+        return;
+    }
+    fontSize_ = value;
+    invalidateMeasure();
+}
+
+Control& Control::fontWeight(std::optional<FontWeight> value) {
+    return static_cast<Control&>(setProperty(FontWeightKey, std::move(value)));
+}
+
+void Control::writeFontWeight(std::optional<FontWeight> value) {
+    if (fontWeight_ == value) {
+        return;
+    }
+    fontWeight_ = value;
+    invalidateMeasure();
+}
+
+Control& Control::fontStyle(std::optional<FontStyle> value) {
+    return static_cast<Control&>(setProperty(FontStyleKey, std::move(value)));
+}
+
+void Control::writeFontStyle(std::optional<FontStyle> value) {
+    if (fontStyle_ == value) {
+        return;
+    }
+    fontStyle_ = value;
+    invalidateMeasure();
+}
+
 void Control::collectProperties(std::vector<PropertyEntry>& properties) const {
     Widget::collectProperties(properties);
     addProperty(properties, EnabledKey, enabled_);
@@ -174,8 +278,15 @@ void Control::collectProperties(std::vector<PropertyEntry>& properties) const {
     addProperty(properties, BackgroundKey, background_);
     addProperty(properties, ForegroundKey, foreground_);
     addProperty(properties, BorderKey, border_);
+    addProperty(properties, BorderBrushKey, borderBrush_);
+    addProperty(properties, BorderThicknessKey, borderThickness_);
     addProperty(properties, CornerRadiiKey, cornerRadii_);
+    addProperty(properties, CornerSmoothingKey, cornerSmoothing_);
     addProperty(properties, FontKey, font_);
+    addProperty(properties, FontFamilyKey, fontFamily_);
+    addProperty(properties, FontSizeKey, fontSize_);
+    addProperty(properties, FontWeightKey, fontWeight_);
+    addProperty(properties, FontStyleKey, fontStyle_);
 }
 
 Brush Control::resolveBackground(const Brush& tokenFill) const {
@@ -190,12 +301,62 @@ StrokeStyle Control::resolveBorder(const StrokeStyle& tokenBorder) const {
     return border_.isEmpty() ? tokenBorder : border_;
 }
 
+BorderStyle Control::resolveBorderStyle(const BorderStyle& tokenBorder) const {
+    // 没有任何覆盖时直接用令牌：设计语言给的边框可能带各边不同的画刷。
+    if (border_.isEmpty() && borderBrush_.isNone() && !borderThickness_) {
+        return tokenBorder;
+    }
+    BorderStyle result = tokenBorder;
+    const bool hasThickness = borderThickness_.has_value();
+    const bool hasBrush = !borderBrush_.isNone();
+    // 四边顺序与 `BorderStyle::edge()` 一致，逐边取 `Thickness` 的对应分量。
+    const std::pair<BorderEdge, float Thickness::*> edges[] = {
+        {BorderEdge::Top, &Thickness::top},
+        {BorderEdge::Right, &Thickness::right},
+        {BorderEdge::Bottom, &Thickness::bottom},
+        {BorderEdge::Left, &Thickness::left},
+    };
+    for (const auto& [edge, width] : edges) {
+        EdgeStroke& target = result.edge(edge);
+        target.width = hasThickness ? (*borderThickness_).*width : border_.width;
+        target.brush = hasBrush ? borderBrush_ : border_.brush;
+        target.cap = border_.cap;
+        target.join = border_.join;
+        target.miterLimit = border_.miterLimit;
+        target.dash = border_.dash;
+        target.scaling = border_.scaling;
+    }
+    if (cornerRadii_) {
+        result.radii = *cornerRadii_;
+    }
+    return result;
+}
+
 CornerRadii Control::resolveCornerRadii(const CornerRadii& tokenCorners) const {
     return cornerRadii_.value_or(tokenCorners);
 }
 
+CornerSmoothing Control::resolveCornerSmoothing(const CornerSmoothing& tokenSmoothing) const {
+    return cornerSmoothing_.value_or(tokenSmoothing);
+}
+
 Font Control::resolveFont(const Font& tokenFont) const {
-    return font_.isValid() ? font_ : tokenFont;
+    // 完整字体是基准（未设置时用 token），细分属性在其上逐项叠加；
+    // 这一层与 Flutter 的 `TextStyle.copyWith`/`merge` 同构。
+    Font resolved = font_.isValid() ? font_ : tokenFont;
+    if (fontFamily_) {
+        resolved = resolved.withPrimaryFamily(*fontFamily_);
+    }
+    if (fontSize_) {
+        resolved = resolved.withSize(*fontSize_);
+    }
+    if (fontWeight_) {
+        resolved = resolved.withWeight(*fontWeight_);
+    }
+    if (fontStyle_) {
+        resolved = resolved.withStyle(*fontStyle_);
+    }
+    return resolved;
 }
 
 Control& Control::templateKey(std::string_view value) {

@@ -31,7 +31,8 @@ namespace jewel {
 ///
 /// 字体、行高与字距来自 `theme().typography()`，设计语言或主题切换因此无需
 /// 修改控件代码即可改变文本外观。`font()` 写入完整字体（含字号）并优先于令牌；
-/// 其余 setter 每次只覆盖一个令牌。
+/// `fontFamily()`/`fontSize()`/`fontWeight()`/`fontStyle()` 在那之上逐项叠加，
+/// 与 Flutter 的 `TextStyle.copyWith` 同构；其余 setter 每次只覆盖一个令牌。
 ///
 /// 文本块不参与命中测试，也不能获得焦点：标签不会从拥有它的控件那里抢走指针。
 /// 绘制是文本布局变成字形运行的唯一位置，装饰线也因此在这里绘制。
@@ -71,12 +72,17 @@ public:
     /// @return 自身引用，便于链式调用。
     TextBlock& typeScale(style::TypeScale value);
 
-    /// @brief 替换主题字体。
+    /// @brief 设置完整字体覆盖。
     ///
-    /// 写入完整字体，含字号，按给定值原样使用。
-    /// @param value 字体。
-    /// @return 自身引用，便于链式调用。
+    /// 写入 `Control::FontKey`；细分覆盖（`fontFamily()`/`fontSize()`/
+    /// `fontWeight()`/`fontStyle()`）叠加在它之上。
+    /// @param[in] value 字体，含字号，单位 DIP。
+    /// @return 自身引用。
     TextBlock& font(Font value);
+
+    /// @brief 读取整体字体覆盖。
+    /// @return 字体；未覆盖时为无效字体。
+    const Font& font() const noexcept { return Control::font(); }
 
     /// @brief 设置文本前景色。
     ///

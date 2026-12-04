@@ -12,6 +12,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 #include <jewel/core/export.hpp>
 #include <jewel/core/subscription.hpp>
+#include <jewel/graphics/border_style.hpp>
 #include <jewel/graphics/brush.hpp>
 #include <jewel/graphics/geometry.hpp>
 #include <jewel/graphics/stroke_style.hpp>
@@ -136,12 +137,86 @@ public:
     /// @return 自身引用。
     Control& cornerRadii(std::optional<CornerRadii> value);
 
+    /// @brief 以统一半径设置四角。
+    ///
+    /// 便捷写法，等价于 `cornerRadii(CornerRadii::uniform(value))`。
+    /// @param[in] value 半径，单位 DIP；负值按 0 处理。
+    /// @return 自身引用。
+    Control& cornerRadius(float value);
+
+    /// @brief 设置四角半径，保留原有平滑度。
+    /// @param[in] value 四角半径，单位 DIP。
+    /// @return 自身引用。
+    Control& cornerRadius(CornerRadii value);
+
+    /// @brief 一次设置四角半径与统一平滑度。
+    ///
+    /// 半径与平滑度仍是两个独立属性（可分别绑定、分别重置），本方法只是把两次
+    /// 写入合成一次调用；后写入者生效，不保存第二份状态。
+    /// @param[in] radii 四角半径，单位 DIP。
+    /// @param[in] smoothing 四角平滑度，0 为圆弧、1 为连续曲率。
+    /// @return 自身引用。
+    Control& cornerRadius(CornerRadii radii, float smoothing);
+
+    /// @brief 设置四角平滑度覆盖，用于连续圆角（squircle）。
+    ///
+    /// 0 是圆弧，1 是连续曲率；中间值把角逐渐“融合”成超椭圆。四角互相独立，
+    /// 形状按 `rectShape(bounds, radii, smoothing)` 生成。
+    /// @param[in] value 四角平滑度，取值 0 到 1；空表示回退到默认圆弧。
+    /// @return 自身引用。
+    Control& cornerSmoothing(std::optional<CornerSmoothing> value);
+
     /// @brief 设置字体覆盖。
     ///
-    /// 无效字体（没有字体族）表示不覆盖，控件回退到主题排版 token。
+    /// 无效字体（没有字体族）表示不覆盖，控件回退到主题排版 token。它同时是
+    /// 细分字体属性的基准值：先取本属性（未设置时取 token），再叠加
+    /// `fontFamily()`/`fontSize()`/`fontWeight()`/`fontStyle()` 的覆盖。
     /// @param[in] value 字体，含字号，单位 DIP。
     /// @return 自身引用。
     Control& font(Font value);
+
+    /// @brief 设置主字族覆盖，保留字体原有的回退链。
+    /// @param[in] value 字族；空表示不覆盖。
+    /// @return 自身引用。
+    Control& fontFamily(std::optional<FontFamily> value);
+
+    /// @brief 设置字号覆盖。
+    /// @param[in] value 字号，单位 DIP；空表示不覆盖。
+    /// @return 自身引用。
+    Control& fontSize(std::optional<float> value);
+
+    /// @brief 设置字重覆盖。
+    /// @param[in] value 字重；空表示不覆盖。
+    /// @return 自身引用。
+    Control& fontWeight(std::optional<FontWeight> value);
+
+    /// @brief 设置字形样式覆盖。
+    /// @param[in] value `Normal`/`Italic`/`Oblique`；空表示不覆盖。
+    /// @return 自身引用。
+    Control& fontStyle(std::optional<FontStyle> value);
+
+    /// @brief 设置边框画刷覆盖，四边共用。
+    ///
+    /// 空画刷表示不覆盖：画刷取 `border()` 的 `StrokeStyle::brush`。
+    /// @param[in] value 画刷。
+    /// @return 自身引用。
+    Control& borderBrush(Brush value);
+
+    /// @brief 设置四边各不相同的边框宽度。
+    ///
+    /// 与 `border()` 的单一宽度相比，本属性逐边生效；两条同时设置时以本属性
+    /// 为准。空表示不覆盖。
+    /// @param[in] value 左、上、右、下四边的宽度，单位 DIP。
+    /// @return 自身引用。
+    Control& borderThickness(std::optional<Thickness> value);
+
+    /// @brief 以统一宽度设置四边边框。
+    ///
+    /// 便捷写法，等价于 `borderThickness(Thickness::all(value))`；逐边不同的宽度
+    /// 仍用 `borderThickness(Thickness)`。
+    /// @param[in] value 四边宽度，单位 DIP；负值按 0 处理。
+    /// @return 自身引用。
+    Control& borderWidth(float value);
 
     /// @brief 读取背景覆盖。
     /// @return 填充画刷；未覆盖时为空画刷。
@@ -159,9 +234,39 @@ public:
     /// @return 四角半径；未覆盖时为空。
     const std::optional<CornerRadii>& cornerRadii() const noexcept { return cornerRadii_; }
 
+    /// @brief 读取四角平滑度覆盖。
+    /// @return 四角平滑度；未覆盖时为空。
+    const std::optional<CornerSmoothing>& cornerSmoothing() const noexcept {
+        return cornerSmoothing_;
+    }
+
     /// @brief 读取字体覆盖。
     /// @return 字体；未覆盖时为无效字体。
     const Font& font() const noexcept { return font_; }
+
+    /// @brief 读取主字族覆盖。
+    /// @return 字族；未覆盖时为空。
+    const std::optional<FontFamily>& fontFamily() const noexcept { return fontFamily_; }
+
+    /// @brief 读取字号覆盖。
+    /// @return 字号，单位 DIP；未覆盖时为空。
+    const std::optional<float>& fontSize() const noexcept { return fontSize_; }
+
+    /// @brief 读取字重覆盖。
+    /// @return 字重；未覆盖时为空。
+    const std::optional<FontWeight>& fontWeight() const noexcept { return fontWeight_; }
+
+    /// @brief 读取字形样式覆盖。
+    /// @return 字形样式；未覆盖时为空。
+    const std::optional<FontStyle>& fontStyle() const noexcept { return fontStyle_; }
+
+    /// @brief 读取边框画刷覆盖。
+    /// @return 画刷；未覆盖时为空画刷。
+    const Brush& borderBrush() const noexcept { return borderBrush_; }
+
+    /// @brief 读取逐边边框宽度覆盖。
+    /// @return 四边宽度；未覆盖时为空。
+    const std::optional<Thickness>& borderThickness() const noexcept { return borderThickness_; }
 
     /// @brief 设置模板键。
     ///
@@ -313,7 +418,13 @@ protected:
     Brush resolveBackground(const Brush& tokenFill) const;
     Brush resolveForeground(const Brush& tokenForeground) const;
     StrokeStyle resolveBorder(const StrokeStyle& tokenBorder) const;
+    /// @brief 组装逐边边框：宽度取 `borderThickness()`，画刷取 `borderBrush()`，
+    /// 端点/连接/虚线取 `border()`；未覆盖的项回退到 `tokenBorder`。
+    /// @param[in] tokenBorder 设计语言或控件默认给的边框。
+    /// @return 可直接交给 `PaintContext::drawBorder` 的逐边样式。
+    BorderStyle resolveBorderStyle(const BorderStyle& tokenBorder) const;
     CornerRadii resolveCornerRadii(const CornerRadii& tokenCorners) const;
+    CornerSmoothing resolveCornerSmoothing(const CornerSmoothing& tokenSmoothing) const;
     Font resolveFont(const Font& tokenFont) const;
 
     /// @brief 在 `Widget` 属性之上追加控件属性（设计 05 §3.4）。
@@ -338,8 +449,15 @@ private:
     void writeBackground(Brush value);
     void writeForeground(Brush value);
     void writeBorder(StrokeStyle value);
+    void writeBorderBrush(Brush value);
+    void writeBorderThickness(std::optional<Thickness> value);
     void writeCornerRadii(std::optional<CornerRadii> value);
+    void writeCornerSmoothing(std::optional<CornerSmoothing> value);
     void writeFont(Font value);
+    void writeFontFamily(std::optional<FontFamily> value);
+    void writeFontSize(std::optional<float> value);
+    void writeFontWeight(std::optional<FontWeight> value);
+    void writeFontStyle(std::optional<FontStyle> value);
     void writeTemplateKey(std::string value);
     void writeName(std::string value);
 
@@ -349,9 +467,23 @@ private:
 
     StrokeStyle borderValue() const { return border_; }
 
+    Brush borderBrushValue() const { return borderBrush_; }
+
+    std::optional<Thickness> borderThicknessValue() const { return borderThickness_; }
+
     std::optional<CornerRadii> cornerRadiiValue() const { return cornerRadii_; }
 
+    std::optional<CornerSmoothing> cornerSmoothingValue() const { return cornerSmoothing_; }
+
     Font fontValue() const { return font_; }
+
+    std::optional<FontFamily> fontFamilyValue() const { return fontFamily_; }
+
+    std::optional<float> fontSizeValue() const { return fontSize_; }
+
+    std::optional<FontWeight> fontWeightValue() const { return fontWeight_; }
+
+    std::optional<FontStyle> fontStyleValue() const { return fontStyle_; }
 
     std::string templateKeyValue() const { return templateKey_; }
 
@@ -406,9 +538,28 @@ public:
         &Control::writeBorder,
         &Control::borderValue>("Control.Border", Invalidation::Paint);
 
+    /// @brief 逐边边框画刷属性键。
+    ///
+    /// 只影响绘制。
+    static inline const PropertyKey<Brush> BorderBrushKey = detail::makeProperty<
+        Brush,
+        Control,
+        &Control::writeBorderBrush,
+        &Control::borderBrushValue>("Control.BorderBrush", Invalidation::Paint);
+
+    /// @brief 逐边边框宽度属性键。
+    ///
+    /// 四边宽度互不相同，拐角按 CSS 规则填充；影响绘制与命中形状。
+    static inline const PropertyKey<std::optional<Thickness>> BorderThicknessKey =
+        detail::makeProperty<std::optional<Thickness>,
+                             Control,
+                             &Control::writeBorderThickness,
+                             &Control::borderThicknessValue>("Control.BorderThickness",
+                                                             Invalidation::Paint);
+
     /// @brief 四角圆角属性键。
     ///
-    /// 圆角是几何量，裁剪与命中测试都可能随之改变，写入后使绘制与排列失效。
+    /// 圆角只改变绘制形状；命中测试用同一形状实时判断，不需要重新排列。
     static inline const PropertyKey<std::optional<CornerRadii>> CornerRadiiKey =
         detail::makeProperty<std::optional<CornerRadii>,
                              Control,
@@ -416,12 +567,61 @@ public:
                              &Control::cornerRadiiValue>("Control.CornerRadii",
                                                          Invalidation::Paint);
 
+    /// @brief 四角平滑度属性键。
+    ///
+    /// 平滑度只改变形状的 SDF 轮廓，属于绘制。
+    static inline const PropertyKey<std::optional<CornerSmoothing>> CornerSmoothingKey =
+        detail::makeProperty<std::optional<CornerSmoothing>,
+                             Control,
+                             &Control::writeCornerSmoothing,
+                             &Control::cornerSmoothingValue>("Control.CornerSmoothing",
+                                                             Invalidation::Paint);
+
     /// @brief 字体属性键。
     ///
-    /// 字体决定排版，写入后使测量失效。
+    /// 字体是排版输入，写入后使测量失效；细分字体属性以它为基准。
     static inline const PropertyKey<Font> FontKey =
         detail::makeProperty<Font, Control, &Control::writeFont, &Control::fontValue>(
             "Control.Font", Invalidation::Measure);
+
+    /// @brief 主字族属性键。
+    ///
+    /// 只替换主字族，回退链保持不变；是排版输入。
+    static inline const PropertyKey<std::optional<FontFamily>> FontFamilyKey =
+        detail::makeProperty<std::optional<FontFamily>,
+                             Control,
+                             &Control::writeFontFamily,
+                             &Control::fontFamilyValue>("Control.FontFamily",
+                                                        Invalidation::Measure);
+
+    /// @brief 字号属性键。
+    ///
+    /// 是排版输入，写入后使测量失效。
+    static inline const PropertyKey<std::optional<float>> FontSizeKey =
+        detail::makeProperty<std::optional<float>,
+                             Control,
+                             &Control::writeFontSize,
+                             &Control::fontSizeValue>("Control.FontSize", Invalidation::Measure);
+
+    /// @brief 字重属性键。
+    ///
+    /// 是排版输入，写入后使测量失效。
+    static inline const PropertyKey<std::optional<FontWeight>> FontWeightKey =
+        detail::makeProperty<std::optional<FontWeight>,
+                             Control,
+                             &Control::writeFontWeight,
+                             &Control::fontWeightValue>("Control.FontWeight",
+                                                        Invalidation::Measure);
+
+    /// @brief 字形样式属性键。
+    ///
+    /// 是排版输入，写入后使测量失效。
+    static inline const PropertyKey<std::optional<FontStyle>> FontStyleKey =
+        detail::makeProperty<std::optional<FontStyle>,
+                             Control,
+                             &Control::writeFontStyle,
+                             &Control::fontStyleValue>("Control.FontStyle",
+                                                       Invalidation::Measure);
 
 private:
     // 当前模板实例化时记录的一个部件。
@@ -444,8 +644,15 @@ private:
     // 空表示不覆盖。默认构造的 `StrokeStyle` 是 1 DIP 黑色实线而不是空描边，
     // 因此用空画刷显式构造初值。
     StrokeStyle border_ = StrokeStyle{.brush = Brush::none()};
+    Brush borderBrush_;
+    std::optional<Thickness> borderThickness_;
     std::optional<CornerRadii> cornerRadii_;
+    std::optional<CornerSmoothing> cornerSmoothing_;
     Font font_;
+    std::optional<FontFamily> fontFamily_;
+    std::optional<float> fontSize_;
+    std::optional<FontWeight> fontWeight_;
+    std::optional<FontStyle> fontStyle_;
     std::vector<AttachedBehavior> behaviors_;
     std::uint64_t nextBehaviorId_ = 1;
     int tabIndex_ = 0;

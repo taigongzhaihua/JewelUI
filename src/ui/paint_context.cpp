@@ -156,6 +156,18 @@ void PaintContext::drawShape(const Shape& shape, const Brush& fill, const Stroke
     appendCommand(*recorder_, std::move(command));
 }
 
+void PaintContext::drawBorder(const Shape& shape, const BorderStyle& border) {
+    if (recorder_ == nullptr || shape.isEmpty() || border.isEmpty()) {
+        return;
+    }
+    PaintCommand command;
+    command.kind = PaintCommandKind::Border;
+    command.shape = shape;
+    command.border = border;
+    command.transform = recorder_->transform();
+    appendCommand(*recorder_, std::move(command));
+}
+
 void PaintContext::drawText(const TextLayout& layout, Point origin, const Brush& brush) {
     if (recorder_ == nullptr || layout.empty()) {
         return;

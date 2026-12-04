@@ -160,6 +160,19 @@ public:
                 }
                 break;
             }
+            case PaintCommandKind::Border: {
+                if (clippedOut() || layerOpacity <= 0.0f) {
+                    ++stats_.clippedOut;
+                    break;
+                }
+                render::ShapeItem item = shapeItem(command, currentClip(), layerOpacity);
+                item.brush = Brush::none();
+                item.paint = render::ShapePaint::Border;
+                item.border = command.border;
+                scene.items.push_back(std::move(item));
+                ++stats_.borders;
+                break;
+            }
             case PaintCommandKind::Image: {
                 if (clippedOut() || layerOpacity <= 0.0f) {
                     ++stats_.clippedOut;

@@ -42,14 +42,39 @@ Border& Border::border(StrokeStyle value) {
     return *this;
 }
 
+Border& Border::borderBrush(Brush value) {
+    Control::borderBrush(std::move(value));
+    return *this;
+}
+
+Border& Border::borderThickness(std::optional<Thickness> value) {
+    Control::borderThickness(value);
+    return *this;
+}
+
 Border& Border::cornerRadius(CornerRadii value) {
     Control::cornerRadii(value);
+    return *this;
+}
+
+Border& Border::cornerSmoothing(std::optional<CornerSmoothing> value) {
+    Control::cornerSmoothing(value);
     return *this;
 }
 
 Border& Border::cornerRadius(float value) {
     // 简写：四角半径仍是唯一事实来源。
     return cornerRadius(CornerRadii::uniform((std::max)(value, 0.0f)));
+}
+
+Border& Border::cornerRadius(CornerRadii value, float smoothing) {
+    Control::cornerRadius(value, smoothing);
+    return *this;
+}
+
+Border& Border::borderWidth(float value) {
+    Control::borderWidth(value);
+    return *this;
 }
 
 Border& Border::shape(Shape value) {
@@ -69,9 +94,11 @@ Shape Border::outline() const {
     if (!shape_.isEmpty()) {
         return shape_;
     }
-    // Square by default: the radii come from the override only, and a plain frame
-    // never guesses a design-language corner.
-    return rectShape(localBounds(), resolveCornerRadii(CornerRadii{}));
+    // 默认方形：圆角只来自覆盖，普通边框不猜设计语言的圆角；平滑度同理，
+    // 0 是圆弧，正值把角融合成超椭圆。
+    return rectShape(localBounds(),
+                     resolveCornerRadii(CornerRadii{}),
+                     resolveCornerSmoothing(CornerSmoothing{}));
 }
 
 void Border::paint(PaintContext& context) {
@@ -80,10 +107,17 @@ void Border::paint(PaintContext& context) {
     if (!fill.isNone()) {
         context.drawShape(bounds, fill);
     }
-    const StrokeStyle stroke = resolveBorder(StrokeStyle{});
-    if (!stroke.isEmpty()) {
-        // Stroke only: an empty fill with a stroke records the outline alone.
-        context.drawShape(bounds, Brush{}, stroke);
+    if (!shape_.isEmpty()) {
+        // 自定义几何可能不是盒形，逐边边框只对盒形成立，退回统一宽度的描边。
+        const StrokeStyle stroke = resolveBorder(StrokeStyle{});
+        if (!stroke.isEmpty()) {
+            context.drawShape(bounds, Brush{}, stroke);
+        }
+        return;
+    }
+    const BorderStyle border = resolveBorderStyle(BorderStyle{});
+    if (!border.isEmpty()) {
+        context.drawBorder(bounds, border);
     }
 }
 

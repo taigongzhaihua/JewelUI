@@ -11,6 +11,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #endif
 
 #include <jewel/core/export.hpp>
+#include <jewel/graphics/border_style.hpp>
 #include <jewel/graphics/brush.hpp>
 #include <jewel/graphics/geometry.hpp>
 #include <jewel/graphics/image_brush.hpp>
@@ -46,6 +47,7 @@ class PaintAccess;
 /// 因此播放只需单趟遍历并维护一个很小的状态栈。
 enum class PaintCommandKind : std::uint8_t {
     Shape,     ///< 用 `brush` 绘制 `shape`；`stroked` 为真时再画 `stroke` 描边。
+    Border,    ///< 按 `border` 的逐边宽度与画刷绘制 `shape` 的边框带。
     Text,      ///< 在 `origin` 处放置 `text` 的字形。
     Image,     ///< 把 `image` 拉伸到 `destination`。
     PushClip,  ///< 开始一段裁剪，直到匹配的 `PopClip`。
@@ -66,6 +68,7 @@ struct PaintCommand {
     Brush brush; ///< 形状填充画刷、文本着色。
     StrokeStyle stroke; ///< `Shape` 指令的描边；仅 `stroked` 为真时生效。
     bool stroked = false; ///< 是否在填充之上再画描边。
+    BorderStyle border; ///< `Border` 指令的逐边宽度、画刷与虚线。
     TextLayout text; ///< 要绘制的文本。
     Point origin; ///< 文本左上角的位置，单位 DIP。
     ImageBrush image; ///< 图像画刷。
@@ -220,6 +223,15 @@ public:
     /// @param[in] fill 填充画刷；`Brush::none()` 时不记录。
     /// @param[in] stroke 描边样式。
     void drawShape(const Shape& shape, const Brush& fill, const StrokeStyle& stroke);
+
+    /// @brief 按四条独立边绘制 `shape` 的边框带。
+    ///
+    /// 与 `drawShape(shape, fill, stroke)` 的区别是每条边有自己的宽度与画刷，
+    /// 拐角按 CSS 边框的规则填充；`BorderStyle::radii` 为 0 的角沿用形状自身
+    /// 的圆角。四边都为空时不记录。
+    /// @param[in] shape 要绘制的形状。
+    /// @param[in] border 逐边配置的边框样式。
+    void drawBorder(const Shape& shape, const BorderStyle& border);
 
     /// @brief 在 `origin` 处绘制 `layout` 的字形。
     ///

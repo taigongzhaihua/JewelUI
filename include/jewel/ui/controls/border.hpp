@@ -69,6 +69,17 @@ public:
     /// @return 自身引用。
     Border& border(StrokeStyle value);
 
+    /// @brief 设置边框画刷，四边共用。
+    /// @param[in] value 画刷；空表示回退到 `border()` 的画刷。
+    /// @return 自身引用。
+    Border& borderBrush(Brush value);
+
+    /// @brief 设置四边各不相同的边框宽度。
+    /// @param[in] value 左、上、右、下四边的宽度，单位 DIP；空表示回退到
+    /// `border()` 的单一宽度。
+    /// @return 自身引用。
+    Border& borderThickness(std::optional<Thickness> value);
+
     /// @brief 设置四角半径。
     /// @param[in] value 从左上角起顺时针排列的四角半径。
     /// @return 自身引用。
@@ -78,6 +89,22 @@ public:
     /// @param[in] value 圆角半径，单位 DIP；负值按 0 处理。
     /// @return 自身引用。
     Border& cornerRadius(float value);
+
+    /// @brief 一次设置四角半径与统一平滑度。
+    /// @param[in] value 四角半径，单位 DIP。
+    /// @param[in] smoothing 平滑度，0 为圆弧、1 为连续曲率。
+    /// @return 自身引用。
+    Border& cornerRadius(CornerRadii value, float smoothing);
+
+    /// @brief 以统一宽度设置四边边框。
+    /// @param[in] value 四边宽度，单位 DIP；负值按 0 处理。
+    /// @return 自身引用。
+    Border& borderWidth(float value);
+
+    /// @brief 设置四角平滑度，用于连续圆角。
+    /// @param[in] value 四角平滑度，0 为圆弧、1 为连续曲率；空表示圆弧。
+    /// @return 自身引用。
+    Border& cornerSmoothing(std::optional<CornerSmoothing> value);
 
     /// @brief 设置显式几何。
     /// @param[in] value 形状；空形状恢复为生成的矩形。

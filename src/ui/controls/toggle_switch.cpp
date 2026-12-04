@@ -56,7 +56,9 @@ Shape ToggleSwitch::trackShape() const {
     const Rect bounds = localBounds();
     const float radius = theme().cornerRadius(style::ShapeScale::Full,
                                               (std::min)(bounds.width, bounds.height));
-    return rectShape(bounds, CornerRadii::uniform(radius));
+    return rectShape(bounds,
+                     resolveCornerRadii(CornerRadii::uniform(radius)),
+                     resolveCornerSmoothing(CornerSmoothing{}));
 }
 
 Shape ToggleSwitch::knobShape() const {
@@ -65,7 +67,8 @@ Shape ToggleSwitch::knobShape() const {
     const float x = checked_ ? bounds.width - kKnobInset - kKnobSize : kKnobInset;
     const float y = (bounds.height - kKnobSize) * 0.5f;
     return rectShape(Rect{x, y, kKnobSize, kKnobSize},
-                     CornerRadii::uniform(kKnobSize * 0.5f));
+                     CornerRadii::uniform(kKnobSize * 0.5f),
+                     resolveCornerSmoothing(CornerSmoothing{}));
 }
 
 Size ToggleSwitch::measure(Size availableSize) {
@@ -94,12 +97,16 @@ void ToggleSwitch::paint(PaintContext& context) {
         context.drawShape(
             track,
             resolveBackground(theme.brush(style::ColorRole::SurfaceContainerHighest)));
-        StrokeStyle outline;
-        outline.width = kOutlineWidth;
-        outline.brush = theme.brush(style::ColorRole::Outline);
-        const StrokeStyle stroke = resolveBorder(outline);
-        if (!stroke.isEmpty()) {
-            context.drawShape(track, Brush{}, stroke);
+        BorderStyle outline;
+        for (const BorderEdge edge : {BorderEdge::Top, BorderEdge::Right, BorderEdge::Bottom,
+                                      BorderEdge::Left}) {
+            EdgeStroke& target = outline.edge(edge);
+            target.width = kOutlineWidth;
+            target.brush = theme.brush(style::ColorRole::Outline);
+        }
+        const BorderStyle border = resolveBorderStyle(outline);
+        if (!border.isEmpty()) {
+            context.drawBorder(track, border);
         }
     }
     // The knob is the "on" colour of the track, the state layer sits on the track.

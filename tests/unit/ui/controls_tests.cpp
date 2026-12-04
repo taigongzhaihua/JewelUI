@@ -19,6 +19,7 @@
 
 #include <limits>
 
+#include "graphics/shape_desc.hpp"
 #include "ui/reconciler.hpp"
 
 using jewel::Border;
@@ -256,4 +257,118 @@ TEST_CASE("Appearance properties apply from an element", "[controls]") {
     CHECK(button->foreground() == ink);
     REQUIRE(button->cornerRadii().has_value());
     CHECK(button->cornerRadii() == corners);
+}
+
+TEST_CASE("Granular font properties refine the base font", "[controls]") {
+    Dispatcher dispatcher;
+    Ref<TextBlock> block(new TextBlock(dispatcher));
+    block->text("Aa");
+
+    CHECK_FALSE(block->font().isValid());
+    CHECK_FALSE(block->fontSize().has_value());
+
+    // 完整字体是基准，细分属性在其上叠加，彼此不互相清除。
+    block->font(jewel::Font::systemUI(30.0f));
+    block->fontSize(18.0f);
+    block->fontWeight(jewel::FontWeight::Bold);
+    block->fontStyle(jewel::FontStyle::Italic);
+    CHECK(block->font().size() == 30.0f);
+
+    jewel::detail::measureWidget(*block, jewel::Size{400.0f, 200.0f});
+    const jewel::Font resolved = block->textLayout().style().font;
+    CHECK(resolved.size() == 18.0f);
+    CHECK(resolved.weight() == jewel::FontWeight::Bold);
+    CHECK(resolved.style() == jewel::FontStyle::Italic);
+
+    // 清掉一个细分项，只有它回到基准值。
+    block->fontSize(std::nullopt);
+    jewel::detail::measureWidget(*block, jewel::Size{400.0f, 200.0f});
+    const jewel::Font relaxed = block->textLayout().style().font;
+    CHECK(relaxed.size() == 30.0f);
+    CHECK(relaxed.weight() == jewel::FontWeight::Bold);
+}
+
+TEST_CASE("Border thickness and brush are per edge", "[controls]") {
+    Dispatcher dispatcher;
+    Ref<Border> border(new Border(dispatcher));
+    const jewel::Brush accent = jewel::SolidBrush{jewel::Color::fromArgb(0xFF3366CC)};
+    border->borderBrush(accent);
+    // 左、上、右、下各不相同，验证四边独立生效。
+    border->borderThickness(jewel::Thickness{1.0f, 2.0f, 3.0f, 4.0f});
+    jewel::detail::measureWidget(*border, jewel::Size{100.0f, 60.0f});
+    jewel::detail::arrangeWidget(*border, jewel::Rect{0.0f, 0.0f, 100.0f, 60.0f});
+
+    jewel::PaintContext context{jewel::Size{100.0f, 60.0f}};
+    jewel::detail::paintWidget(*border, context);
+    const jewel::DisplayList list = context.finish();
+
+    const jewel::PaintCommand* painted = nullptr;
+    for (std::size_t index = 0; index < list.size(); ++index) {
+        if (list[index].kind == jewel::PaintCommandKind::Border) {
+            painted = &list[index];
+        }
+    }
+    REQUIRE(painted != nullptr);
+    CHECK(painted->border.left.width == 1.0f);
+    CHECK(painted->border.top.width == 2.0f);
+    CHECK(painted->border.right.width == 3.0f);
+    CHECK(painted->border.bottom.width == 4.0f);
+    CHECK(painted->border.left.brush == accent);
+
+    // 单值简写与 `cornerRadius(float)` 对称，等价于四边同宽。
+    border->borderWidth(2.0f);
+    jewel::PaintContext uniformContext{jewel::Size{100.0f, 60.0f}};
+    jewel::detail::paintWidget(*border, uniformContext);
+    const jewel::DisplayList uniformList = uniformContext.finish();
+    const jewel::PaintCommand* uniform = nullptr;
+    for (std::size_t index = 0; index < uniformList.size(); ++index) {
+        if (uniformList[index].kind == jewel::PaintCommandKind::Border) {
+            uniform = &uniformList[index];
+        }
+    }
+    REQUIRE(uniform != nullptr);
+    CHECK(uniform->border.left.width == 2.0f);
+    CHECK(uniform->border.top.width == 2.0f);
+    CHECK(uniform->border.right.width == 2.0f);
+    CHECK(uniform->border.bottom.width == 2.0f);
+}
+
+TEST_CASE("Corner smoothing drives the shape's continuous corners", "[controls]") {
+    Dispatcher dispatcher;
+    Ref<Border> border(new Border(dispatcher));
+    const jewel::Brush fill = jewel::SolidBrush{jewel::Color::fromArgb(0xFF112233)};
+    border->background(fill);
+    border->cornerRadius(jewel::CornerRadii::uniform(12.0f));
+
+    const auto paintedShape = [&border]() {
+        jewel::detail::measureWidget(*border, jewel::Size{100.0f, 60.0f});
+        jewel::detail::arrangeWidget(*border, jewel::Rect{0.0f, 0.0f, 100.0f, 60.0f});
+        jewel::PaintContext context{jewel::Size{100.0f, 60.0f}};
+        jewel::detail::paintWidget(*border, context);
+        const jewel::DisplayList list = context.finish();
+        for (std::size_t index = 0; index < list.size(); ++index) {
+            if (list[index].kind == jewel::PaintCommandKind::Shape) {
+                return list[index].shape;
+            }
+        }
+        return jewel::Shape{};
+    };
+
+    // 默认是标准圆弧：平滑度为 0。
+    const jewel::detail::ShapeDescription round = jewel::detail::describeShape(paintedShape());
+    CHECK(round.smoothing.topLeft == 0.0f);
+    CHECK(round.radii.topLeft == 12.0f);
+
+    // 平滑度把四角融成连续曲率，半径不变；一次调用同时设置两者。
+    border->cornerRadius(jewel::CornerRadii::uniform(12.0f), 0.7f);
+    const jewel::detail::ShapeDescription smooth = jewel::detail::describeShape(paintedShape());
+    CHECK(smooth.smoothing.topLeft == 0.7f);
+    CHECK(smooth.smoothing.bottomRight == 0.7f);
+    CHECK(smooth.radii.topLeft == 12.0f);
+
+    // 半径与平滑度仍是两个独立属性，可以单独重置其一。
+    border->cornerRadii(std::optional<jewel::CornerRadii>(jewel::CornerRadii::uniform(4.0f)));
+    const jewel::detail::ShapeDescription reset = jewel::detail::describeShape(paintedShape());
+    CHECK(reset.radii.topLeft == 4.0f);
+    CHECK(reset.smoothing.topLeft == 0.7f);
 }
