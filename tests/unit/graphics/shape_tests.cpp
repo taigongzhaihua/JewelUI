@@ -17,7 +17,6 @@ using jewel::BoxShape;
 using jewel::BooleanOp;
 using jewel::CornerRadii;
 using jewel::CornerSmoothing;
-using jewel::EdgeInsets;
 using jewel::EllipseShape;
 using jewel::FillRule;
 using jewel::GroupShape;
@@ -26,6 +25,7 @@ using jewel::PolygonShape;
 using jewel::Rect;
 using jewel::Shape;
 using jewel::Size;
+using jewel::Thickness;
 using jewel::Transform2D;
 
 // 参照实现：用两个形状各自的 `contains()` 采样它们的布尔结果，全程在 CPU 上
@@ -94,7 +94,7 @@ TEST_CASE("A rounded box agrees with its circle geometry", "[shape]") {
 TEST_CASE("Edge insets shrink the box asymmetrically", "[shape]") {
     BoxShape card;
     card.size = Size{100.0f, 50.0f};
-    card.edgeInsets = EdgeInsets{10.0f, 5.0f, 20.0f, 5.0f};  // 左、上、右、下
+    card.edgeInsets = Thickness{10.0f, 5.0f, 20.0f, 5.0f};  // 左、上、右、下
 
     const Shape shape = card;
     REQUIRE_FALSE(shape.isEmpty());
@@ -109,7 +109,7 @@ TEST_CASE("Edge insets shrink the box asymmetrically", "[shape]") {
 TEST_CASE("Insets that swallow the box leave an empty shape", "[shape]") {
     BoxShape box;
     box.size = Size{20.0f, 20.0f};
-    box.edgeInsets = EdgeInsets{15.0f, 0.0f, 15.0f, 0.0f};
+    box.edgeInsets = Thickness{15.0f, 0.0f, 15.0f, 0.0f};
     CHECK(static_cast<Shape>(box).isEmpty());
 }
 

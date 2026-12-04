@@ -114,7 +114,11 @@ struct Rect {
     friend bool operator==(const Rect&, const Rect&) = default;
 };
 
-/// @brief 四条独立的边宽：内边距、边框厚度、外边距。
+/// @brief 四条独立的边宽：内边距、边框厚度、外边距与形状内缩。
+///
+/// 四个分量互相独立，因此同一个类型既能表达对称的间距，也能表达只有一边加宽的
+/// 边框或非对称的形状内缩。语义由使用者决定：布局按 padding 解释，`Border` 按
+/// 边框宽度解释，`BoxShape` 按内缩量解释并自行把负值夹到 0。
 struct Thickness {
     float left = 0.0f;   ///< 左边宽，单位 DIP。
     float top = 0.0f;    ///< 上边宽，单位 DIP。
@@ -198,19 +202,6 @@ struct CornerSmoothing {
     /// @param[in] other 待比较的平滑度。
     /// @return 四角完全相等时为 `true`。
     friend bool operator==(const CornerSmoothing&, const CornerSmoothing&) = default;
-};
-
-/// @brief 四条独立的内缩量，例如形状相对布局盒收缩的距离。
-struct EdgeInsets {
-    float left = 0.0f;   ///< 左侧内缩，单位 DIP。
-    float top = 0.0f;    ///< 顶部内缩，单位 DIP。
-    float right = 0.0f;  ///< 右侧内缩，单位 DIP。
-    float bottom = 0.0f; ///< 底部内缩，单位 DIP。
-
-    /// @brief 按四边内缩量比较两个值。
-    /// @param[in] other 待比较的内缩量。
-    /// @return 四边完全相等时为 `true`。
-    friend bool operator==(const EdgeInsets&, const EdgeInsets&) = default;
 };
 
 } // namespace jewel

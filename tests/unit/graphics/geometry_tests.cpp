@@ -8,7 +8,6 @@ namespace {
 
 using jewel::CornerRadii;
 using jewel::CornerSmoothing;
-using jewel::EdgeInsets;
 using jewel::Point;
 using jewel::Rect;
 using jewel::Size;
@@ -23,7 +22,6 @@ TEST_CASE("Geometry types are plain value types", "[geometry]") {
     static_assert(std::is_trivially_copyable_v<Thickness>);
     static_assert(std::is_trivially_copyable_v<CornerRadii>);
     static_assert(std::is_trivially_copyable_v<CornerSmoothing>);
-    static_assert(std::is_trivially_copyable_v<EdgeInsets>);
 
     static_assert(std::is_trivially_copy_constructible_v<Rect>);
     static_assert(std::is_trivially_destructible_v<Rect>);
@@ -36,13 +34,11 @@ TEST_CASE("Defaults are zero except the colour alpha", "[geometry]") {
     const Size size;
     const Rect rect;
     const Thickness thickness;
-    const EdgeInsets insets;
 
     CHECK(point == Point{0.0f, 0.0f});
     CHECK(size == Size{0.0f, 0.0f});
     CHECK(rect == Rect{0.0f, 0.0f, 0.0f, 0.0f});
     CHECK(thickness == Thickness{0.0f, 0.0f, 0.0f, 0.0f});
-    CHECK(insets == EdgeInsets{0.0f, 0.0f, 0.0f, 0.0f});
 }
 
 TEST_CASE("Rect edges derive from position and size", "[geometry]") {

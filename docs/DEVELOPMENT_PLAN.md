@@ -429,7 +429,7 @@ JewelUI/
 **类/函数**
 
 - `Color`：RGBA、预乘/非预乘、sRGB、`fromHex/fromArgb`。
-- `Point`、`Size`、`Rect`、`Thickness`、`CornerRadii`、`EdgeInsets`。
+- `Point`、`Size`、`Rect`、`Thickness`、`CornerRadii`、`CornerSmoothing`。
 - `Transform2D`：translate/scale/rotate/skew/reflection/around/then/inverse/transformPoint/transformBounds。
 - `TransformOrigin`、`StrokeScaling`。
 

@@ -27,7 +27,7 @@ struct BoxShape {
     Size size; ///< 矩形尺寸，单位 DIP，默认零尺寸；位置由 `rectShape()` 或变换给出。
     CornerRadii corners{}; ///< 四角圆角半径，单位 DIP，默认全为 0 即直角。
     CornerSmoothing smoothing{}; ///< 四角平滑度，取值 0 到 1，默认全为 0 即圆弧。
-    EdgeInsets edgeInsets{}; ///< 四边内缩量，单位 DIP，默认全为 0；负值按 0 处理。
+    Thickness edgeInsets{}; ///< 四边内缩量，单位 DIP，默认全为 0；负值按 0 处理。
 
     /// @brief SDF 使用的矩形，即按 `edgeInsets` 内缩后的区域。
     /// @return 内缩后的矩形，单位 DIP；被吃掉的尺寸裁剪到不小于 0。
