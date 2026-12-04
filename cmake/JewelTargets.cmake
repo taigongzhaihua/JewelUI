@@ -33,6 +33,8 @@ add_library(jewel_graphics STATIC
     "${PROJECT_SOURCE_DIR}/src/graphics/sdf.cpp"
     "${PROJECT_SOURCE_DIR}/src/graphics/shape.cpp"
     "${PROJECT_SOURCE_DIR}/src/graphics/stroke.cpp"
+    "${PROJECT_SOURCE_DIR}/src/graphics/svg_document.cpp"
+    "${PROJECT_SOURCE_DIR}/src/graphics/svg_parser.cpp"
     "${PROJECT_SOURCE_DIR}/src/graphics/transform.cpp")
 add_library(jewel_text STATIC
     "${PROJECT_SOURCE_DIR}/src/text/fallback.cpp"

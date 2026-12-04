@@ -46,6 +46,7 @@
 #include <jewel/graphics/shape.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/graphics/stroke_style.hpp>
+#include <jewel/graphics/svg_document.hpp>
 #include <jewel/graphics/transform.hpp>
 #include <jewel/jewel.hpp>
 #include <jewel/text/font.hpp>
