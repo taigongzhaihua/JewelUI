@@ -2,6 +2,7 @@
 
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/gradient_brush.hpp>
+#include <jewel/graphics/path.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/ui/widget.hpp>
 
@@ -81,6 +82,9 @@ public:
 
         std::vector<OpenLayer> layers;
         std::vector<Rect> clips;
+        // 任意形状裁剪：与 `clips` 平行，保存场景空间中的裁剪形状。填充与描边用它与
+        // 几何求交，绘制与命中因此落在同一片区域；边框仍只按剪刀矩形近似。
+        std::vector<Shape> clipShapes;
         float layerOpacity = 1.0f;
 
         const auto currentClip = [&clips]() -> std::optional<Rect> {
@@ -94,17 +98,23 @@ public:
         for (const PaintCommand& command : list.commands()) {
             switch (command.kind) {
             case PaintCommandKind::PushClip: {
-                Rect rect = command.shape.transformed(command.transform).bounds();
+                const Shape shape = command.shape.transformed(command.transform);
+                Rect rect = shape.bounds();
                 if (!clips.empty()) {
                     rect = rect.intersected(clips.back());
                 }
                 clips.push_back(rect);
+                // 只收紧剪刀矩形的裁剪不参与几何求交：矩形已经由 scissor 完成。
+                clipShapes.push_back(command.scissorOnly ? Shape{} : shape);
                 ++stats_.clips;
                 break;
             }
             case PaintCommandKind::PopClip: {
                 if (!clips.empty()) {
                     clips.pop_back();
+                }
+                if (!clipShapes.empty()) {
+                    clipShapes.pop_back();
                 }
                 break;
             }
@@ -147,7 +157,15 @@ public:
                 }
                 const render::ShapeItem base = shapeItem(command, currentClip(), layerOpacity);
                 if (!command.brush.isNone()) {
-                    scene.items.push_back(base);
+                    render::ShapeItem fill = base;
+                    if (!clipShapes.empty()) {
+                        fill.shape = clippedShape(base.shape, base.transform, clipShapes);
+                        if (fill.shape.isEmpty()) {
+                            ++stats_.clippedOut;
+                            break;
+                        }
+                    }
+                    scene.items.push_back(std::move(fill));
                     ++stats_.shapes;
                 }
                 if (command.stroked) {
@@ -155,6 +173,19 @@ public:
                     stroke.brush = Brush::none();
                     stroke.paint = render::ShapePaint::Stroke;
                     stroke.stroke = command.stroke;
+                    if (!clipShapes.empty()) {
+                        // 描边轮廓与裁剪求交：中心线求交会把线宽拦腰切断，因此先把
+                        // 描边展开成填充，再当填充绘制。
+                        const Path outline = base.shape.toPath().stroked(command.stroke);
+                        stroke.shape =
+                            clippedShape(static_cast<Shape>(outline), base.transform, clipShapes);
+                        stroke.paint = render::ShapePaint::Fill;
+                        stroke.brush = command.stroke.brush;
+                        if (stroke.shape.isEmpty()) {
+                            ++stats_.clippedOut;
+                            break;
+                        }
+                    }
                     scene.items.push_back(std::move(stroke));
                     ++stats_.strokes;
                 }
@@ -219,6 +250,30 @@ private:
         item.opacity = opacity;
         item.clip = clip;
         return item;
+    }
+
+    // 把场景空间的裁剪形状搬进条目自己的空间，再与几何求交。
+    //
+    // 嵌套裁剪就是连续求交，结果区域与命中测试的 `clip.contains()` 链一致；布尔
+    // 结果按形状对缓存，静止的裁剪不会每帧重算。
+    static Shape clippedShape(const Shape& shape,
+                              const Transform2D& transform,
+                              const std::vector<Shape>& clipShapes) {
+        const std::optional<Transform2D> inverse = transform.inverse();
+        if (!inverse.has_value()) {
+            return Shape{};
+        }
+        Shape clipped = shape;
+        for (const Shape& clipShape : clipShapes) {
+            if (clipShape.isEmpty()) {
+                continue;
+            }
+            clipped = clipped & clipShape.transformed(*inverse);
+            if (clipped.isEmpty()) {
+                return clipped;
+            }
+        }
+        return clipped;
     }
 
     // 把一个文本 run 放入场景：字形变换与指令变换复合，颜色按打开的图层衰减，

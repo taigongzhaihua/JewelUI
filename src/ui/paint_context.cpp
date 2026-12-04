@@ -1,3 +1,4 @@
+#include <jewel/graphics/box_shape.hpp>
 #include <jewel/ui/paint_context.hpp>
 
 #include <algorithm>
@@ -210,6 +211,18 @@ void PaintContext::pushClip(const Shape& shape) {
     PaintCommand command;
     command.kind = PaintCommandKind::PushClip;
     command.shape = shape;
+    command.transform = recorder_->transform();
+    appendCommand(*recorder_, std::move(command));
+}
+
+void PaintContext::pushClip(const Rect& bounds) {
+    if (recorder_ == nullptr) {
+        return;
+    }
+    PaintCommand command;
+    command.kind = PaintCommandKind::PushClip;
+    command.shape = rectShape(bounds);
+    command.scissorOnly = true;
     command.transform = recorder_->transform();
     appendCommand(*recorder_, std::move(command));
 }

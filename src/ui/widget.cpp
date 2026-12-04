@@ -636,7 +636,8 @@ void paintWidget(Widget& widget, PaintContext& context) {
         context.pushLayer(opacity);
     }
     if (clipped) {
-        context.pushClip(rectShape(local));
+        // 只收紧剪刀矩形：矩形裁剪不需要为每条指令做几何求交。
+        context.pushClip(local);
     }
     if (clipShape) {
         context.pushClip(widget.clip_);

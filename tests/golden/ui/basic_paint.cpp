@@ -2,6 +2,7 @@
 // 顺序、裁剪与组不透明度都在真实像素上验证，而不是在场景结构上验证。
 
 #include <jewel/graphics/box_shape.hpp>
+#include <jewel/graphics/ellipse_shape.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/widget.hpp>
@@ -18,6 +19,7 @@ using jewel::Color;
 using jewel::Dispatcher;
 using jewel::PaintContext;
 using jewel::Rect;
+using jewel::Size;
 using jewel::rectShape;
 using jewel::Ref;
 using jewel::Shape;
@@ -97,6 +99,37 @@ TEST_CASE("clipToBounds keeps the child inside its parent", "[golden][ui]") {
     CHECK(image.mask(8, 8) < 0.05);
     CHECK(image.mask(88, 88) < 0.05);
     CHECK(image.mask(24, 88) < 0.05);
+}
+
+TEST_CASE("A shape clip cuts the painted geometry, not just its bounds", "[golden][ui]") {
+    jewel::golden::Fixture& fixture = jewel::golden::fixture();
+    if (!fixture.ready()) {
+        return;
+    }
+
+    Dispatcher dispatcher;
+    Ref<LayerStack> root(new LayerStack(dispatcher));
+    Ref<BoxProbe> fill(new BoxProbe(dispatcher, Size{128.0f, 128.0f}));
+    root->add(fill);
+    jewel::detail::arrangeWidget(*root, Rect{0.0f, 0.0f, 128.0f, 128.0f});
+    jewel::detail::arrangeWidget(*fill, Rect{0.0f, 0.0f, 128.0f, 128.0f});
+
+    // 圆裁剪：半径 40、圆心 (64, 64)。方块铺满整幅，因此留下来的刚好是圆面积。
+    jewel::EllipseShape circle;
+    circle.bounds = Rect{24.0f, 24.0f, 80.0f, 80.0f};
+    root->clip(static_cast<Shape>(circle));
+
+    const jewel::golden::Image image = fixture.render(paint(*root));
+    jewel::golden::dump(image, "ui_shape_clip");
+
+    CHECK(image.area() == Catch::Approx(3.14159265 * 40.0 * 40.0).epsilon(0.03));
+    CHECK(image.mask(64, 64) > 0.95);
+    // 方块延伸到整幅，但圆之外（四角）必须没有像素。
+    CHECK(image.mask(8, 8) < 0.05);
+    CHECK(image.mask(120, 120) < 0.05);
+    CHECK(image.mask(64, 8) < 0.05);
+    // 圆的边界内侧仍然是实心的。
+    CHECK(image.mask(64, 28) > 0.9);
 }
 
 TEST_CASE("Group opacity fades the whole subtree once", "[golden][ui]") {

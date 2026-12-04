@@ -64,6 +64,10 @@ enum class PaintCommandKind : std::uint8_t {
 struct PaintCommand {
     PaintCommandKind kind = PaintCommandKind::Shape; ///< 指令种类。
     Shape shape; ///< 形状与裁剪几何。
+    /// @brief 裁剪是否只收紧剪刀矩形
+    ///
+    /// 为 `true` 时 `shape` 只提供包围盒，不参与几何求交（`clipToBounds` 走这条）。
+    bool scissorOnly = false;
     Brush brush; ///< 绘制画刷：填充、文本着色、图像与渐变都经由它。
     StrokeStyle stroke; ///< `Shape` 指令的描边；仅 `stroked` 为真时生效。
     bool stroked = false; ///< 是否在填充之上再画描边。
@@ -247,10 +251,18 @@ public:
 
     /// @brief 裁剪此后直到匹配 `popClip()` 的所有指令。
     ///
-    /// 裁剪可嵌套并求交：渲染器用轴对齐包围盒求交做裁剪，解析形状则保留给
-    /// SDF 裁剪路径（S5.5）。
+    /// 裁剪可嵌套并求交。任意形状的裁剪会把裁剪几何与每条指令的几何求交（填充与
+    /// 描边都按实际轮廓裁切），因此绘制结果与命中测试落在同一片区域。
     /// @param[in] shape 裁剪形状。
     void pushClip(const Shape& shape);
+
+    /// @brief 只按包围盒裁剪此后直到匹配 `popClip()` 的所有指令。
+    ///
+    /// 与 `pushClip(const Shape&)` 的区别是只收紧剪刀矩形，不做几何求交：矩形裁剪
+    /// 在着色器里由剪刀矩形完成，因此走这条重载的控件（例如 `clipToBounds`）不会
+    /// 为每条指令多做一次布尔运算。
+    /// @param[in] bounds 裁剪矩形，单位 DIP。
+    void pushClip(const Rect& bounds);
 
     /// @brief 结束最近一次 `pushClip()`。
     void popClip();
