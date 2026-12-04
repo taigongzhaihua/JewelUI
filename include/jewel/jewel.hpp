@@ -3,7 +3,7 @@
 /// @file
 /// @brief 汇总全部公开头文件的单入口。
 ///
-/// 包含本文件等价于按模块依次包含 `jewel/core`、`jewel/graphics`、
+/// 包含本文件等价于按模块依次包含 `jewel/core`、`jewel/animation`、`jewel/graphics`、
 /// `jewel/text` 与 `jewel/ui` 的全部公开头文件，适合示例与快速原型；
 /// 对编译时间敏感的目标应改为按需包含具体头文件。
 ///
@@ -17,6 +17,11 @@ static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #endif
 
+#include <jewel/animation/easing.hpp>
+#include <jewel/animation/group.hpp>
+#include <jewel/animation/keyframes.hpp>
+#include <jewel/animation/timeline.hpp>
+#include <jewel/animation/tween.hpp>
 #include <jewel/core/async_value.hpp>
 #include <jewel/core/binding.hpp>
 #include <jewel/core/computed.hpp>

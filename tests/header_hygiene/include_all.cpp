@@ -1,6 +1,11 @@
 // 仅针对 `include/` 编译，因此任何泄漏进公开头文件的第三方或平台依赖都会让该
 // 翻译单元编译失败。
 
+#include <jewel/animation/easing.hpp>
+#include <jewel/animation/group.hpp>
+#include <jewel/animation/keyframes.hpp>
+#include <jewel/animation/timeline.hpp>
+#include <jewel/animation/tween.hpp>
 #include <jewel/core/async_value.hpp>
 #include <jewel/core/binding.hpp>
 #include <jewel/core/computed.hpp>

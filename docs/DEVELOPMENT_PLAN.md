@@ -1448,6 +1448,35 @@ JewelUI/
 - 并行/串行/关键帧组可嵌套；时间边界正确。
 - 动画采样无每帧分配；确定性测试通过。
 
+**状态**：完成（S6.1），按"时间模型 + 值级时间函数 + 时间树"三层落地
+
+- `easing.hpp`/`easing.cpp`：`jewel::anim::Easing` 有两种形状——三次贝塞尔（端点固定，
+  控制点 x 截断到 0..1、y 可越界表回弹）与阻尼弹簧（按 `t = 1` 的落点归一化，末值一定等于
+  目标）。求值用 32 步定长二分，同一进度在任何机器上都得到同一个值，非法参数退化成线性。
+  具名曲线是命名空间常量（`anim::OutCubic`、`anim::InBack` 等）而不是类内成员：
+  C++ 无法在类内定义自身类型的 `static constexpr` 成员，`Easing::OutCubic` 的写法在
+  C++20 里写不出来。设计包里的 `jewel::style::Easing` 是同一组控制点的 token 形式，用
+  `anim::Easing{token.x1, token.y1, token.x2, token.y2}` 一行转换，不需要第二套曲线类型。
+- `timeline.hpp`/`timeline.cpp`：`Duration`（纳秒）、`Repeat`（`once`/`count`/`forever`）、
+  `FillMode`、`PlaybackDirection`、`TimelineSample` 与 `Timeline`。阶段判定全部走整数纳秒，
+  因为 `0.3 - 0.1 < 0.2` 会让"刚好结束"的采样落回活动期、少一次完成；`activeDuration` 与
+  `totalDuration` 溢出时饱和而不是回绕，零长周期即使无限重复也仍然是零。
+- `tween.hpp`/`keyframes.hpp`：值级时间函数 `Tween<T, Interpolator>` 与
+  `Keyframes<T, Interpolator>`。插值规则来自 `Lerp<T>` 或显式函子（颜色、变换这类插值在
+  S6.2 里用自己的函子，动画模块因此不依赖图形模块）；进度先截断到 0..1 再过缓动，关键帧
+  按时间稳定排序、同一时刻取靠后的一帧、首末帧之外不外推。
+- `group.hpp`/`group.cpp`：`Animation` 是不可变时间树——叶子是时间线 + 缓动 + 进度回调，
+  组是子节点 + 起点偏移，循环是时间折回。`parallel`/`sequence`/`stagger`/`forever` 可以
+  任意嵌套；`animate(timeline, easing, sink)` 与 `animate(sampler, sink)` 是两个叶子入口，
+  S6.2 的属性目标直接复用后者。循环、填充与方向都在叶子自己的时间线上生效，组只分配时间。
+- 验收实测：`tests/unit/animation/timeline_tests.cpp` 与 `group_tests.cpp` 共 29 例 342 断言，
+  `anim.easing`/`anim.timeline`/`anim.tween`/`anim.keyframes`/`anim.group` 五组通过。采样用
+  "记录器"回调核对时间分配，并验证 41 次连续采样期间容器容量不变（采样不分配）、同一时间点
+  重复采样序列完全一致（确定性）。
+- 未做（按计划属 S6.2）：`PropertyTarget`/`BrushTarget`/`AnimationHandle`/`AnimationOptions`
+  与由调度器推进的时钟。`FillMode`/`Repeat`/`PlaybackDirection` 已按 S6.2 的需要定义在
+  `timeline.hpp`，`options.hpp` 只需引用，不再重复定义。
+
 ### S6.2 PropertyTarget、BrushTarget、AnimationHandle
 
 **目标**：类型安全动画目标与完整播放控制。

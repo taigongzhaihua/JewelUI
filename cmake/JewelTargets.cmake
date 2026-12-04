@@ -17,6 +17,10 @@ add_library(jewel_core STATIC
     "${PROJECT_SOURCE_DIR}/src/core/scheduler.cpp"
     "${PROJECT_SOURCE_DIR}/src/core/subscription.cpp"
     "${PROJECT_SOURCE_DIR}/src/core/version.cpp")
+add_library(jewel_animation STATIC
+    "${PROJECT_SOURCE_DIR}/src/animation/easing.cpp"
+    "${PROJECT_SOURCE_DIR}/src/animation/group.cpp"
+    "${PROJECT_SOURCE_DIR}/src/animation/timeline.cpp")
 add_library(jewel_graphics STATIC
     "${PROJECT_SOURCE_DIR}/src/graphics/bitmap.cpp"
     "${PROJECT_SOURCE_DIR}/src/graphics/brush.cpp"
@@ -161,6 +165,7 @@ add_library(jewel_render_vulkan STATIC
 
 set(JEWEL_MODULE_TARGETS
     jewel_core
+    jewel_animation
     jewel_graphics
     jewel_text
     jewel_ui
@@ -191,6 +196,8 @@ jewel_add_render_shaders(jewel_render_vulkan "${CMAKE_CURRENT_BINARY_DIR}/shader
 # 图形模块通过平台的成像 API（Windows 上是 WIC）解码，因此依赖内部解码接口，
 # 而不依赖任何操作系统头文件。
 target_link_libraries(jewel_graphics PRIVATE jewel_core jewel_platform_api)
+# 动画模块只描述时间与取值，不接触图形原语：颜色/变换的插值由使用方特化 `Lerp` 提供。
+target_link_libraries(jewel_animation PUBLIC jewel_core)
 # 文本模块拥有随仓库的 FreeType/HarfBuzz 栈；它们的头文件只出现在本模块内部，
 # 不会进入公开头文件。系统字体枚举走平台的字体数据库，不直接调用 DirectWrite。
 # 文本样式携带 `Brush`，因此文本模块链接图形原语。

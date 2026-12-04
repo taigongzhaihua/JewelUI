@@ -28,6 +28,7 @@ foreach(group asyncvalue binding collection computed dispatcher frameclock log o
     add_test(NAME "core.${group}" COMMAND jewel_core_tests "[${group}]")
 endforeach()
 
+add_subdirectory(animation)
 add_subdirectory(graphics)
 add_subdirectory(style)
 add_subdirectory(ui)
