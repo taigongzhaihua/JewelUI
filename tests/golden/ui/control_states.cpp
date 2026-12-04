@@ -160,11 +160,10 @@ TEST_CASE("Control states paint their MD3 state layers", "[golden][ui]") {
         CHECK(normalChroma > 40);
     }
 
-    SECTION("focus draws a ring on the outline") {
+    SECTION("focus draws a ring that a pointer press does not move") {
         CHECK(edgeRed(hovered, *states.focused) > edgeRed(hovered, *states.normal) + 100);
-        // 按下会把焦点交给被按下的控件，因此第二帧里原来那个环消失了，而按下者自己
-        // 同时带着状态层与焦点环。
-        CHECK(edgeRed(pressed, *states.focused) < edgeRed(hovered, *states.focused) - 100);
-        CHECK(edgeRed(pressed, *states.target) > 200);
+        // 指针按下不抢焦点：第二帧里焦点环还在原来的按钮上，被按下的按钮只有状态层。
+        CHECK(edgeRed(pressed, *states.focused) > 200);
+        CHECK(edgeRed(pressed, *states.target) < 200);
     }
 }

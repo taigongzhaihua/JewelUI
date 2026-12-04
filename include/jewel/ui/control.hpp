@@ -104,6 +104,14 @@ public:
     /// @return 自身引用。
     Control& focusable(bool value);
 
+    /// @brief 设置指针按下时是否取得焦点。
+    ///
+    /// 默认 `false`：焦点只由键盘（Tab）与程序化 `focus()` 给出，因此用鼠标点按钮不会
+    /// 点亮焦点环。输入型控件（例如 `TextBox`）把它设为 `true`，否则点击后无法输入。
+    /// @param[in] value 为 `true` 时指针按下把焦点交给本控件。
+    /// @return 自身引用。
+    Control& focusOnPress(bool value);
+
     /// @brief 设置提示元素。
     /// @param[in] value 作为提示显示的元素；空表示没有提示。
     /// @return 自身引用。
@@ -304,6 +312,10 @@ public:
     /// @return 可获得焦点时为 `true`。
     bool isFocusable() const noexcept { return focusable_; }
 
+    /// @brief 指针按下是否取得焦点。
+    /// @return 指针按下会聚焦本控件时为 `true`。
+    bool isFocusOnPress() const noexcept { return focusOnPress_; }
+
     /// @brief 当前是否持有键盘焦点。
     /// @return 在所属窗口中获得焦点时为 `true`。
     bool isFocused() const noexcept { return focused_; }
@@ -445,6 +457,7 @@ private:
     // 下方属性键背后的原始写入函数。
     void writeEnabled(bool value);
     void writeFocusable(bool value);
+    void writeFocusOnPress(bool value);
     void writeTabIndex(int value);
     void writeBackground(Brush value);
     void writeForeground(Brush value);
@@ -499,6 +512,14 @@ public:
     static inline const PropertyKey<bool> FocusableKey =
         detail::makeProperty<bool, Control, &Control::writeFocusable, &Control::isFocusable>(
             "Control.Focusable", Invalidation::None);
+
+    /// @brief 指针按下是否取得焦点属性键。
+    ///
+    /// 默认 `false`，输入型控件把自己设为 `true`（设计 05 §9.2）。
+    static inline const PropertyKey<bool> FocusOnPressKey =
+        detail::makeProperty<bool, Control, &Control::writeFocusOnPress,
+                              &Control::isFocusOnPress>("Control.FocusOnPress",
+                                                        Invalidation::None);
 
     /// @brief Tab 顺序属性键。
     static inline const PropertyKey<int> TabIndexKey =
@@ -658,6 +679,7 @@ private:
     int tabIndex_ = 0;
     bool enabled_ = true;
     bool focusable_ = true;
+    bool focusOnPress_ = false;
     bool focused_ = false;
 
     // 模板实例状态（设计 05 §7.3）。根节点同时是子控件，因此两个引用保持

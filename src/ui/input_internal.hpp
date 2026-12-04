@@ -128,6 +128,16 @@ public:
                widget.isVisible();
     }
 
+    /// @brief 指针按下是否应把焦点交给该控件
+    ///
+    /// 输入型控件（`focusOnPress`）需要它，普通控件不该被鼠标抢焦点（设计 05 §9.2）。
+    /// @param[in] widget 控件。
+    /// @return 按下即聚焦时为 `true`。
+    static bool takesFocusOnPress(const Widget& widget) {
+        const auto* control = dynamic_cast<const Control*>(&widget);
+        return control != nullptr && control->isFocusOnPress() && isFocusable(widget);
+    }
+
     /// @brief 控件的 Tab 顺序索引
     /// @param[in] widget 目标控件。
     /// @return 索引；普通控件返回 0。

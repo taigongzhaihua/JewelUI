@@ -6,6 +6,7 @@
 
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/stack.hpp>
+#include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/widget.hpp>
@@ -22,6 +23,7 @@ using jewel::Element;
 using jewel::InputRouter;
 using jewel::Point;
 using jewel::Ref;
+using jewel::TextBox;
 using jewel::Widget;
 using jewel::detail::Reconciler;
 
@@ -96,22 +98,59 @@ TEST_CASE("Focus is the fallback state when no pointer state applies", "[control
     const StatePage page = mountButtons(dispatcher, reconciler);
     InputRouter router(*page.root);
 
+    // 键盘/程序化焦点：按钮亮起焦点环，与指针无关。
     REQUIRE(router.focus().focus(*page.bottom));
     CHECK(page.bottom->isFocused());
     CHECK(page.bottom->controlState() == ControlState::Focused);
 
-    // 悬停压过焦点，按下压过悬停。
+    // 悬停压过焦点。
     router.pointerMove(centerOf(*page.bottom));
     CHECK(page.bottom->controlState() == ControlState::PointerOver);
+    router.pointerMove(Point{190.0f, 190.0f});
+    CHECK(page.bottom->controlState() == ControlState::Focused);
+
+    // 按下压过悬停；鼠标点击既不夺走也不给按钮键盘焦点，焦点因此留在这里。
     router.pointerDown(centerOf(*page.bottom));
     CHECK(page.bottom->controlState() == ControlState::Pressed);
-
-    // 释放后指针仍在上面，因此是悬停；移开之后才露出底下的焦点态。
+    CHECK(page.bottom->isFocused());
     router.pointerUp(centerOf(*page.bottom));
     CHECK(page.bottom->controlState() == ControlState::PointerOver);
+
+    // 移开指针后露出底下的焦点态：点击没有把它弄丢。
     router.pointerMove(Point{190.0f, 190.0f});
     CHECK(page.bottom->isFocused());
     CHECK(page.bottom->controlState() == ControlState::Focused);
+}
+
+TEST_CASE("Only input controls take focus from a pointer press", "[controlstate]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> root = reconciler.mount(
+        Column().spacing(0.0f).children({Element(jewel::TextBox()), Element(Button("Go"))}),
+        dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{200.0f, 200.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 200.0f, 200.0f});
+    REQUIRE(root->children().size() == 2);
+    auto* box = dynamic_cast<jewel::TextBox*>(root->children()[0].get());
+    auto* button = dynamic_cast<Button*>(root->children()[1].get());
+    REQUIRE(box != nullptr);
+    REQUIRE(button != nullptr);
+    InputRouter router(*root);
+
+    // 输入控件：点击就聚焦，否则没法打字。
+    CHECK(box->isFocusOnPress());
+    router.pointerDown(centerOf(*box));
+    CHECK(box->isFocused());
+    router.pointerUp(centerOf(*box));
+
+    // 按钮不接管鼠标焦点，但点击别处会结束正在进行的编辑。
+    CHECK_FALSE(button->isFocusOnPress());
+    router.pointerDown(centerOf(*button));
+    CHECK_FALSE(button->isFocused());
+    CHECK_FALSE(box->isFocused());
+    CHECK(router.focus().focused() == nullptr);
+    router.pointerUp(centerOf(*button));
 }
 
 TEST_CASE("A disabled control ignores every pointer state", "[controlstate]") {

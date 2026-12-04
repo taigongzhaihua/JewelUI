@@ -92,6 +92,15 @@ void Control::writeFocusable(bool value) {
     focusable_ = value;
 }
 
+Control& Control::focusOnPress(bool value) {
+    return static_cast<Control&>(setProperty(FocusOnPressKey, value));
+}
+
+void Control::writeFocusOnPress(bool value) {
+    // 只读给路由器看，没有布局或绘制后果。
+    focusOnPress_ = value;
+}
+
 Control& Control::name(std::string value) {
     return static_cast<Control&>(setProperty(NameKey, std::move(value)));
 }

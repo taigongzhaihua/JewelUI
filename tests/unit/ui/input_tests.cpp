@@ -380,7 +380,7 @@ TEST_CASE("Tab walks the focus chain and focus events bubble", "[input]") {
     CHECK_FALSE(third->isFocused());
 }
 
-TEST_CASE("Pressing a focusable control focuses it", "[input]") {
+TEST_CASE("A pointer press focuses only controls that ask for it", "[input]") {
     Dispatcher dispatcher;
     Ref<InputPanel> root(new InputPanel(dispatcher));
     Ref<InputProbe> child(new InputProbe(dispatcher));
@@ -390,12 +390,25 @@ TEST_CASE("Pressing a focusable control focuses it", "[input]") {
     InputRouter router(*root);
     CHECK(router.focus().focused() == nullptr);
 
+    // 普通控件默认不接管鼠标焦点：点击按钮不会点亮焦点环。
+    router.pointerDown(Point{10.0f, 10.0f});
+    CHECK(router.focus().focused() == nullptr);
+    CHECK_FALSE(child->isFocused());
+    router.pointerUp(Point{10.0f, 10.0f});
+
+    // 输入型控件把自己标记为 `focusOnPress`，点击才把焦点交给它。
+    child->focusOnPress(true);
     router.pointerDown(Point{10.0f, 10.0f});
     CHECK(router.focus().focused() == child.get());
     CHECK(child->isFocused());
     router.pointerUp(Point{10.0f, 10.0f});
     // 焦点是逻辑状态：抬起事件之后依然保留。
     CHECK(child->isFocused());
+
+    // 点击别处（包括没有命中任何控件）结束编辑。
+    router.pointerDown(Point{500.0f, 500.0f});
+    CHECK(router.focus().focused() == nullptr);
+    CHECK_FALSE(child->isFocused());
 }
 
 TEST_CASE("Escape drops a pointer capture", "[input]") {

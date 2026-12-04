@@ -130,16 +130,31 @@ public:
         lastPointer_ = windowPosition;
         const std::vector<detail::HitPathEntry> path =
             updateHover(windowPosition, modifiers, device, pointerId, false);
+        // 指针按下只把焦点交给输入型控件（`focusOnPress`）：普通控件的焦点只来自键盘与
+        // 程序化请求，点按钮既不会点亮它的焦点环，也不会抢走别的按钮的焦点。
+        const auto settleFocus = [this](Widget* target) {
+            if (target != nullptr) {
+                focus_.focus(*target);
+                return;
+            }
+            // 正在编辑的输入控件在点击别处时结束编辑；普通控件的键盘焦点保持不动。
+            Widget* current = focus_.focused();
+            if (current != nullptr && detail::InputAccess::takesFocusOnPress(*current)) {
+                focus_.clear();
+            }
+        };
         if (path.empty()) {
+            settleFocus(nullptr);
             return;
         }
-        // Clicking a focusable control focuses it, like every desktop toolkit.
+        Widget* focusTarget = nullptr;
         for (auto entry = path.rbegin(); entry != path.rend(); ++entry) {
-            if (detail::InputAccess::isFocusable(*entry->widget)) {
-                focus_.focus(*entry->widget);
+            if (detail::InputAccess::takesFocusOnPress(*entry->widget)) {
+                focusTarget = entry->widget.get();
                 break;
             }
         }
+        settleFocus(focusTarget);
         capture(*path.back().widget);
         PointerEventArgs args;
         args.device = device;

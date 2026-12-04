@@ -42,11 +42,19 @@ std::size_t sequenceLength(unsigned char lead) noexcept {
 
 } // namespace
 
-TextBox::TextBox() noexcept = default;
+// 输入控件是唯一一类"指针按下就该拿到焦点"的控件：没有焦点就没法打字。其余控件把
+// 焦点留给键盘与程序化请求（设计 05 §9.2）。
+TextBox::TextBox() noexcept {
+    focusOnPress(true);
+}
 
-TextBox::TextBox(std::string text) : text_(std::move(text)), caret_(text_.size()), anchor_(caret_) {}
+TextBox::TextBox(std::string text) : text_(std::move(text)), caret_(text_.size()), anchor_(caret_) {
+    focusOnPress(true);
+}
 
-TextBox::TextBox(Dispatcher& dispatcher) : Control(dispatcher) {}
+TextBox::TextBox(Dispatcher& dispatcher) : Control(dispatcher) {
+    focusOnPress(true);
+}
 
 TextBox& TextBox::text(std::string value) {
     setProperty(TextKey, std::move(value));
