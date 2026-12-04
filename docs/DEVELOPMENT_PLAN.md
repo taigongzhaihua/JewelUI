@@ -1280,7 +1280,7 @@ JewelUI/
 
 **新增/修改文件**
 
-- `include/jewel/graphics/hit_test.hpp`、`src/graphics/hit_test.cpp`
+- `include/jewel/graphics/shape_hit.hpp`、`src/graphics/shape_hit.cpp`
 - `src/graphics/bvh.cpp`
 - `src/ui/hit_test.cpp`（替换 S3.5 的 AABB 实现）
 - `src/ui/widget.cpp`（`hitTestCore` 集成）
@@ -1297,6 +1297,28 @@ JewelUI/
 - 矩形/圆角矩形/圆/椭圆/路径/布尔结果命中与绘制一致。
 - 裁剪/变换/镜像/容差测试通过。
 - 高频鼠标移动无每帧分配/掉帧。
+
+**状态**：完成（S5.5），加速结构按测量推迟
+
+- 新增公开头 `include/jewel/graphics/shape_hit.hpp`：`HitPart` 与
+  `hitTestShape(shape, point, tolerance)`——纯几何判定，只依赖 `Shape::distance`；
+  内部 `src/ui/hit_test.*` 继续负责控件树遍历（两个同名文件容易混淆，因此公开的
+  那个叫 `shape_hit`）。
+- `HitTestOptions::tolerance`（DIP）与 `HitTestResult::part`：内部为 `Fill`，内部之外
+  但离边界不超过容差为 `Stroke`。没有自定义形状的控件只把容差放宽到矩形边界带，
+  避免子控件留白抢走父容器的指针事件。
+- `Widget::hitTestCore` 改为调用 `hitTestShape`，命中与绘制因此共用同一份几何；
+  细线描边、图标线条第一次能被点中。
+- `path.cpp` 抽出 `forEachEdge()`：逐边内层循环不再用 `(i + 1) % size`，命中与
+  布尔求值共用同一段遍历。
+- 新增 `tests/unit/graphics/shape_hit_tests.cpp`（`graphics.hit`）、控件级用例
+  `Hit tolerance and part follow the shape geometry`、以及 `tests/perf/hit_bench.cpp`
+  （`perf.hit`）。
+- **偏差（记录在案）**：计划的 `src/graphics/bvh.cpp` 未实现。实测 release 下
+  千级顶点形状一次命中约 27 µs、图标级约 4 µs，一次指针移动扫过几十个控件仍在一帧
+  内；距离场烘焙也不走 `Path::distance`（它按行扫描 + 包围盒排除）。因此按
+  「出现常态化的千级顶点形状且命中成为瓶颈」再建均匀网格，触发条件与做法已写入
+  设计文档 §5.3。
 
 ### S5.6 Clip 任意 `Shape` 裁剪
 

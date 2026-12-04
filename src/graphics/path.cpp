@@ -53,6 +53,22 @@ float cross(Point a, Point b, Point point) noexcept {
     return (b.x - a.x) * (point.y - a.y) - (point.x - a.x) * (b.y - a.y);
 }
 
+// 遍历闭合轮廓上的全部边；`body(from, to)` 收到每一对相邻顶点（含收尾的那一段）。
+//
+// 单独抽出来是为了避开 `(index + 1) % size`：整数取模在逐边内层循环里是实打实的
+// 除法，千级顶点 × 每次指针查询会明显拖慢命中测试。
+template <typename Body>
+void forEachEdge(const std::vector<Point>& points, Body&& body) {
+    const std::size_t count = points.size();
+    if (count < 2) {
+        return;
+    }
+    for (std::size_t index = 0; index + 1 < count; ++index) {
+        body(points[index], points[index + 1]);
+    }
+    body(points[count - 1], points[0]);
+}
+
 // 按填充规则统计穿过点右侧的射线。所有子路径都按闭合处理，与 SVG 的填充一致：
 // 开放子路径在填充时也要被隐式闭合。
 bool insideContours(const std::vector<detail::PathContour>& contours,
@@ -61,30 +77,24 @@ bool insideContours(const std::vector<detail::PathContour>& contours,
     int winding = 0;
     int crossings = 0;
     for (const detail::PathContour& contour : contours) {
-        const std::vector<Point>& points = contour.points;
-        if (points.size() < 2) {
-            continue;
-        }
-        for (std::size_t index = 0; index < points.size(); ++index) {
-            const Point& a = points[index];
-            const Point& b = points[(index + 1) % points.size()];
+        forEachEdge(contour.points, [&](const Point& a, const Point& b) {
             if (a.y == b.y) {
-                continue;
+                return;
             }
             // 半开区间抬高复检：恰好落在顶点上的射线只算一次。
             const bool upward = b.y > a.y;
             if ((upward && !(point.y >= a.y && point.y < b.y)) ||
                 (!upward && !(point.y >= b.y && point.y < a.y))) {
-                continue;
+                return;
             }
             const float t = (point.y - a.y) / (b.y - a.y);
             const float x = a.x + t * (b.x - a.x);
             if (!(x > point.x)) {
-                continue;
+                return;
             }
             ++crossings;
             winding += upward ? 1 : -1;
-        }
+        });
     }
     return rule == FillRule::EvenOdd ? (crossings % 2) != 0 : winding != 0;
 }
@@ -93,15 +103,10 @@ bool insideContours(const std::vector<detail::PathContour>& contours,
 float boundaryDistance(const std::vector<detail::PathContour>& contours, Point point) noexcept {
     float best = kInfinity;
     for (const detail::PathContour& contour : contours) {
-        const std::vector<Point>& points = contour.points;
-        if (points.size() < 2) {
-            continue;
-        }
-        for (std::size_t index = 0; index < points.size(); ++index) {
-            const Point& a = points[index];
-            const Point& b = points[(index + 1) % points.size()];
-            best = std::min(best, segmentDistance(point, a, b));
-        }
+        forEachEdge(contour.points,
+                    [&](const Point& a, const Point& b) {
+                        best = std::min(best, segmentDistance(point, a, b));
+                    });
     }
     return best;
 }

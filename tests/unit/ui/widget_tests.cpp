@@ -352,6 +352,42 @@ TEST_CASE("Hit testing respects custom shapes, clips and invisibility", "[widget
     CHECK(panel->hitTest({70.0f, 70.0f}).target.get() == nullptr);
 }
 
+TEST_CASE("Hit tolerance and part follow the shape geometry", "[widget]") {
+    Dispatcher dispatcher;
+    Ref<StackWidget> panel(new StackWidget(dispatcher));
+    Ref<FixedSizeWidget> background(new FixedSizeWidget(dispatcher, Size{100.0f, 100.0f}));
+    Ref<FixedSizeWidget> icon(new FixedSizeWidget(dispatcher, Size{100.0f, 100.0f}));
+    panel->add(background).add(icon);
+    jewel::detail::measureWidget(*panel, Size{100.0f, 100.0f});
+    jewel::detail::arrangeWidget(*panel, jewel::Rect{0.0f, 0.0f, 100.0f, 100.0f});
+
+    // 只有 20x20 的可见形状：形状之外的点落到背景上，而不是图标上。
+    icon->hitTestShape(square(20.0f));
+    const HitTestResult inside = panel->hitTest({10.0f, 10.0f});
+    REQUIRE(inside.target.get() == icon.get());
+    CHECK(inside.part == jewel::HitPart::Fill);
+
+    const HitTestResult outside = panel->hitTest({26.0f, 10.0f});
+    REQUIRE(outside.target.get() == background.get());
+    CHECK(outside.part == jewel::HitPart::Fill);
+
+    // 3 DIP 容差把边界外 3 DIP 内的点纳入命中，并报告为描边部位。
+    HitTestOptions wide;
+    wide.tolerance = 3.0f;
+    const HitTestResult band = panel->hitTest({22.0f, 10.0f}, wide);
+    REQUIRE(band.target.get() == icon.get());
+    CHECK(band.part == jewel::HitPart::Stroke);
+    // 容差之外仍然是背景的。
+    CHECK(panel->hitTest({30.0f, 10.0f}, wide).target.get() == background.get());
+
+    // 容差对没有自定义形状的控件只放宽到矩形边界带。
+    icon->hitTestShape(jewel::Shape{});
+    CHECK(panel->hitTest({101.0f, 50.0f}).target.get() == nullptr);
+    const HitTestResult edge = panel->hitTest({101.0f, 50.0f}, wide);
+    REQUIRE(edge.target.get() == icon.get());
+    CHECK(edge.part == jewel::HitPart::Stroke);
+}
+
 TEST_CASE("A control that only implements measure and paint works", "[widget]") {
     Dispatcher dispatcher;
     Ref<Gauge> gauge(new Gauge(dispatcher));

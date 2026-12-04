@@ -19,6 +19,7 @@ namespace jewel::detail {
 struct HitPathEntry {
     Ref<Widget> widget; ///< 该环的控件，持有一个强引用。
     Point localPoint; ///< 命中点在控件自身坐标中的位置，单位 DIP。
+    HitPart part = HitPart::None; ///< 命中的部位，由最深一层的控件决定。
 };
 
 /// @brief 从根到命中控件的路径

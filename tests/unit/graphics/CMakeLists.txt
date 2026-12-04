@@ -9,6 +9,7 @@ add_executable(jewel_graphics_tests
     path_shape_tests.cpp
     path_tests.cpp
     sdf_tests.cpp
+    shape_hit_tests.cpp
     shape_tests.cpp
     stroke_tests.cpp
     transform_tests.cpp)
@@ -26,6 +27,6 @@ target_link_libraries(jewel_graphics_tests PRIVATE
 
 jewel_apply_ipo(jewel_graphics_tests)
 
-foreach(group bitmap boolean brush color dash geometry imagebrush path pathshape sdf shape stroke transform)
+foreach(group bitmap boolean brush color dash geometry hit imagebrush path pathshape sdf shape stroke transform)
     add_test(NAME "graphics.${group}" COMMAND jewel_graphics_tests "[${group}]")
 endforeach()

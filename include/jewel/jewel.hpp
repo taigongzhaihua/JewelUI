@@ -48,6 +48,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/graphics/geometry.hpp>
 #include <jewel/graphics/gradient_brush.hpp>
 #include <jewel/graphics/group_shape.hpp>
+#include <jewel/graphics/shape_hit.hpp>
 #include <jewel/graphics/image_brush.hpp>
 #include <jewel/graphics/path.hpp>
 #include <jewel/graphics/path_shape.hpp>

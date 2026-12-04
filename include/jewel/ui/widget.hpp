@@ -16,6 +16,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/ref.hpp>
 #include <jewel/core/subscription.hpp>
 #include <jewel/graphics/geometry.hpp>
+#include <jewel/graphics/shape_hit.hpp>
 #include <jewel/graphics/shape.hpp>
 #include <jewel/graphics/transform.hpp>
 #include <jewel/style/theme.hpp>
@@ -136,6 +137,11 @@ enum class Visibility : std::uint8_t {
 /// @brief 命中测试的开关，默认值对应一次普通的指针查询。
 struct HitTestOptions {
     bool includeInvisible = false; ///< 为 `true` 时也命中不可见控件，仅供调试。
+    /// @brief 形状边界之外的命中容差，单位 DIP
+    ///
+    /// 细线描边（图标、1px 边框）的内部区域几乎为零，没有容差就点不中。容差只把
+    /// 边界带纳入命中，形状之外的留白仍然点不中；默认 0 表示不做任何放宽。
+    float tolerance = 0.0f;
 };
 
 /// @brief 命中测试的结果，未命中任何控件时 `target` 为空。
@@ -1063,6 +1069,11 @@ struct HitTestResult {
     Ref<Widget> target;  ///< 命中的控件；未命中时为空。
     Point localPoint;    ///< 命中点在目标控件局部坐标中的位置。
     bool inside = false; ///< 点落在目标形状之外、但仍在子树范围内时为 `false`。
+    /// @brief 命中的部位
+    ///
+    /// 默认实现区分填充区与边界带（`HitPart::Fill`/`HitPart::Stroke`）；报告
+    /// `Border`/`Text`/`Image` 的控件在自己的 `hitTestCore()` 里填写。
+    HitPart part = HitPart::None;
 
     /// @brief 是否命中了控件。
     /// @return 命中时 `target` 非空并返回 `true`。

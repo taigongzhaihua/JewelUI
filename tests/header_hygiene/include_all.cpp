@@ -36,6 +36,7 @@
 #include <jewel/graphics/ellipse_shape.hpp>
 #include <jewel/graphics/geometry.hpp>
 #include <jewel/graphics/glyph_format.hpp>
+#include <jewel/graphics/shape_hit.hpp>
 #include <jewel/graphics/gradient_brush.hpp>
 #include <jewel/graphics/group_shape.hpp>
 #include <jewel/graphics/image_brush.hpp>

@@ -803,42 +803,41 @@ SvgDocument（不可变、可缓存）
 
 ### 5.1 精确几何命中
 
-任意 `Shape` 的几何命中由 `Shape::contains`/`Shape::distance` 提供；`Widget::hitTest` 在这些原语上叠加变换、裁剪、描边、文本/图片和视觉树顺序。
+任意 `Shape` 的几何命中由 `Shape::contains`/`Shape::distance` 提供；`Widget::hitTest` 在这些原语上叠加变换、裁剪与视觉树顺序。S5.5 落地的接口：
 
 ```cpp
-class Widget;                                // 前向声明（完整定义见分册 05）
+enum class HitPart : std::uint8_t { None, Fill, Stroke, Border, Text, Image };
 
-enum class HitPart { None, Fill, Stroke, Border, Text, Image };
+// include/jewel/graphics/shape_hit.hpp：纯几何，只依赖 Shape
+HitPart hitTestShape(const Shape& shape, Point point, float tolerance = 0.0f) noexcept;
 
-struct HitTestOptions {
+struct HitTestOptions {                     // include/jewel/ui/widget.hpp
+    bool includeInvisible = false;
     float tolerance = 0.0f;                 // DIP，触摸可放大
-    bool includeFill = true;
-    bool includeStroke = true;
-    bool includeBorder = true;
-    bool includeTransparent = false;        // 完全透明是否可命中
-    float imageAlphaThreshold = 0.0f;       // 图片 alpha 阈值
-    bool clipToBounds = true;
-    bool respectClip = true;                // 任意 Shape 裁剪（Intersect/Exclude）
 };
 
 struct HitTestResult {
-    Widget* target = nullptr;               // 最上层命中控件
+    Ref<Widget> target;                     // 最上层命中控件
     Point localPoint;                       // 目标局部坐标
-    float distance = 0.0f;                  // 到边界的距离（负=内部）
-    HitPart part = HitPart::None;
+    bool inside = false;
+    HitPart part = HitPart::None;           // 填充区 / 边界带
 };
 ```
 
 判定顺序（控件内）：
 
-1. 变换求逆；不可逆 → 未命中。
-2. 包围盒快速排除（含 tolerance 与描边扩展）。
-3. 任意 `Clip`：对每个裁剪形状做 `contains`（`Exclude` 取反），不通过 → 未命中；复杂形状复用规范化路径/BVH。
-4. 填充：控件命中几何（`hitTestShape`/`hitTestCore`）的任意 `Shape::contains(p)`；`GroupShape` 直接求布尔表达式，路径走绕数判定。
-5. 描边/边框：`|sd(p)| <= width/2 + tolerance`；虚线只命中 on 段；`StrokeScaling` 决定宽度是否随几何缩放。
-6. 若为文本：按字形簇/行框判定（见分册 04），不逐像素。
-7. 若为图片：默认矩形；可选 alpha 阈值。
-8. 返回最上层命中的 `target`、局部坐标、距离和 `HitPart`。
+1. 变换求逆；不可逆 → 未命中（`toLocal()`）。
+2. `clipToBounds` 与任意 `Clip`（`Shape::contains`）：不通过 → 未命中，子树一起跳过。
+3. 填充：`hitTestShape(p, tolerance)` 返回 `Fill` 时命中；控件没有自定义形状时退回局部矩形。
+4. 边界带：返回 `Stroke` 时命中——细线描边、图标线条因此点得中，而形状周围的留白
+   仍然点不中。没有自定义形状时，容差只放宽到控件矩形的边界带，避免子控件的留白
+   抢走父容器的指针事件。
+5. `Border`/`Text`/`Image` 分别由边框、文本、图像控件在自己的 `hitTestCore()` 里报告。
+
+判定只用几何，不采样距离场贴图，因此结果不受 LOD、纹理分辨率或图集过滤影响。
+
+未来扩展（尚未实现）：`includeFill/includeStroke/includeBorder/includeTransparent`
+等开关，以及图片的 `imageAlphaThreshold`。
 
 ### 5.2 视觉树遍历
 
@@ -854,12 +853,18 @@ struct HitTestResult {
 
 ### 5.3 加速结构
 
-- 普通容器子节点少（< 32），线性逆序即可。
-- `Canvas`/大列表构建 **BVH**（按包围盒），命中 O(log n)；结构变更时增量更新。
-- 任意 `Path`/布尔结果构建曲线段 BVH；命中时先 AABB，再求最近段/绕数。
-- `GroupShape` 缓存规范化布尔结果与 BVH；`Clip` 复用同一形状缓存。
-- 虚拟化列表只对已实例化区间做命中。
-- 大量重叠路径的精确命中可并行化（工作线程），但默认串行以避免调度开销；不可变 `Shape` 可安全跨线程查询。
+- 普通容器子节点少（< 32），线性逆序即可；这条规则到 S5.5 仍然成立。
+- `Path::distance`/`contains` 目前对扁平化顶点线性扫描，逐边内层循环已避免整数取模
+  （`forEachEdge`）。实测（release）千级顶点的星形：一次 `hitTestShape` 约 27 µs，
+  图标级（≤128 顶点）约 4 µs；一次指针移动扫过几十个控件仍在一帧内，因此
+  `tests/perf/hit_bench.cpp` 把"最坏情况留在一帧"当作预算。
+- 距离场烘焙不依赖 `Path::distance`：它按行维护扫描线交点，并用包围盒提前排除，
+  因此不需要为烘焙复用 BVH。
+- **BVH 触发条件**（尚未实现）：出现常态化的千级顶点形状且指针命中成为帧预算瓶颈时，
+  为 `Path` 建均匀网格（按线段 AABB 分桶，查询时环状外扩）并让 `contains` 按行扫描
+  只有该行覆盖的边；同一网格可给 `Clip` 的 `contains` 复用。是否实现以测量为准，
+  不预先摊薄每个路径的构建成本。
+- `Clip` 复用形状自身缓存；不可变 `Shape` 可安全跨线程查询。
 
 ### 5.4 布尔与组合形状的命中
 

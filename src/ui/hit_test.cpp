@@ -2,6 +2,8 @@
 
 #include <jewel/ui/control.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -28,12 +30,25 @@ std::optional<Point> toLocal(const Widget& widget, Point point) {
     return inverse->transformPoint(point);
 }
 
+// 点到矩形的有符号距离：内部为负、外部为正。没有自定义形状时，容差命中就靠它。
+float distanceToBounds(Rect bounds, Point point) noexcept {
+    const float halfWidth = bounds.width * 0.5f;
+    const float halfHeight = bounds.height * 0.5f;
+    const float dx = std::abs(point.x - (bounds.x + halfWidth)) - halfWidth;
+    const float dy = std::abs(point.y - (bounds.y + halfHeight)) - halfHeight;
+    const float outsideX = (std::max)(dx, 0.0f);
+    const float outsideY = (std::max)(dy, 0.0f);
+    return std::sqrt(outsideX * outsideX + outsideY * outsideY) +
+           (std::min)((std::max)(dx, dy), 0.0f);
+}
+
 // 遍历子树并追加命中路径上的控件；该点没有命中任何内容时返回 `false`。
 bool hitTestInto(Widget& widget,
                  Point localPoint,
                  const HitTestOptions& options,
                  std::vector<Widget*>& widgets,
-                 std::vector<Point>& points) {
+                 std::vector<Point>& points,
+                 HitPart& part) {
     if ((!widget.isVisible() && !options.includeInvisible) || !widget.hitTestVisible()) {
         return false;
     }
@@ -63,13 +78,14 @@ bool hitTestInto(Widget& widget,
     for (auto child = ordered.rbegin(); child != ordered.rend(); ++child) {
         const Rect bounds = (*child)->layoutBounds();
         const Point childPoint{point->x - bounds.x, point->y - bounds.y};
-        if (hitTestInto(**child, childPoint, options, widgets, points)) {
+        if (hitTestInto(**child, childPoint, options, widgets, points, part)) {
             return true;
         }
     }
 
     HitTestResult self;
     if (detail::HitTestAccess::core(widget, *point, options, self)) {
+        part = self.part;
         return true;
     }
     widgets.pop_back();
@@ -89,20 +105,32 @@ HitTestResult Widget::hitTest(Point localPoint, const HitTestOptions& options) c
     result.target = std::move(path.back().widget);
     result.localPoint = path.back().localPoint;
     result.inside = true;
+    result.part = path.back().part;
     return result;
 }
 
 bool Widget::hitTestCore(Point localPoint,
                          const HitTestOptions& options,
                          HitTestResult& result) const {
-    (void)options;
-    const bool hit = !hitTestShape_.isEmpty() ? hitTestShape_.contains(localPoint)
-                                              : localBounds().contains(localPoint);
-    if (hit) {
-        result.inside = true;
-        result.localPoint = localPoint;
+    const float tolerance = (std::max)(options.tolerance, 0.0f);
+    HitPart part = HitPart::None;
+    if (!hitTestShape_.isEmpty()) {
+        // 命中用的就是绘制用的那份几何：细线描边的边界带因此也能点中。
+        part = jewel::hitTestShape(hitTestShape_, localPoint, tolerance);
+    } else if (localBounds().contains(localPoint)) {
+        part = HitPart::Fill;
+    } else if (tolerance > 0.0f && distanceToBounds(localBounds(), localPoint) <= tolerance) {
+        // 没有自定义形状时，容差只能放宽到控件矩形的边界带，否则子控件的留白会
+        // 抢走本应属于父容器的指针事件。
+        part = HitPart::Stroke;
     }
-    return hit;
+    if (part == HitPart::None) {
+        return false;
+    }
+    result.inside = true;
+    result.localPoint = localPoint;
+    result.part = part;
+    return true;
 }
 
 namespace detail {
@@ -112,13 +140,15 @@ hitTestPath(Widget& root, Point localPoint, const HitTestOptions& options) {
     std::vector<Widget*> widgets;
     std::vector<Point> points;
     std::vector<HitPathEntry> path;
-    if (!hitTestInto(root, localPoint, options, widgets, points)) {
+    HitPart part = HitPart::None;
+    if (!hitTestInto(root, localPoint, options, widgets, points, part)) {
         return path;
     }
     path.reserve(widgets.size());
     for (std::size_t index = 0; index < widgets.size(); ++index) {
-        path.push_back(HitPathEntry{acquireWidget(widgets[index]), points[index]});
+        path.push_back(HitPathEntry{acquireWidget(widgets[index]), points[index], HitPart::None});
     }
+    path.back().part = part;
     return path;
 }
 

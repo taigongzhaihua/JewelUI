@@ -21,6 +21,7 @@ add_library(jewel_graphics STATIC
     "${PROJECT_SOURCE_DIR}/src/graphics/bitmap.cpp"
     "${PROJECT_SOURCE_DIR}/src/graphics/brush.cpp"
     "${PROJECT_SOURCE_DIR}/src/graphics/color.cpp"
+    "${PROJECT_SOURCE_DIR}/src/graphics/shape_hit.cpp"
     "${PROJECT_SOURCE_DIR}/src/graphics/dash.cpp"
     "${PROJECT_SOURCE_DIR}/src/graphics/image_brush.cpp"
     "${PROJECT_SOURCE_DIR}/src/graphics/path.cpp"
