@@ -3,6 +3,7 @@ add_executable(jewel_ui_tests
     behavior_tests.cpp
     controls_tests.cpp
     command_line_tests.cpp
+    control_state_tests.cpp
     element_build_tests.cpp
     input_tests.cpp
     layout_controls_tests.cpp
@@ -29,7 +30,7 @@ target_link_libraries(jewel_ui_tests PRIVATE
 
 jewel_apply_ipo(jewel_ui_tests)
 
-foreach(group application behavior commandline controls elementbuild input layout layoutcontrols paint
-        property reconciler template widget window)
+foreach(group application behavior commandline controls controlstate elementbuild input layout
+        layoutcontrols paint property reconciler template widget window)
     add_test(NAME "ui.${group}" COMMAND jewel_ui_tests "[${group}]")
 endforeach()

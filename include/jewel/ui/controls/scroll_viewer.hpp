@@ -168,6 +168,8 @@ private:
     // 应用限制后的偏移；变化时返回 `true`。
     bool applyOffset(Point value);
     void paintThumb(PaintContext& context, Rect track, float visibleRatio, float offsetRatio) const;
+    // 滑块画刷：显式设置优先，否则取主题的语义角色，控件里不写死颜色。
+    Brush resolveScrollBarBrush() const;
 
     // 属性键下方的原始写入函数与按值读取函数：公开 getter 返回引用，
     // 而键的读取函数只能按值返回。

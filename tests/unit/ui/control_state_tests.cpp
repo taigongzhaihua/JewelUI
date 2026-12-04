@@ -1,0 +1,166 @@
+// 控件交互状态（设计 05 §7.1、设计 08 §5.5）：Normal / PointerOver / Pressed / Focused /
+// Disabled 的判定顺序、禁用态对所有指针状态的压制，以及状态变化必须让画面失效。
+//
+// 状态由路由器推出（悬停与捕获）而不是控件自己记录，因此用例通过真实的路由事件来驱动，
+// 不新增测试专用后门。
+
+#include <jewel/ui/controls/button.hpp>
+#include <jewel/ui/controls/stack.hpp>
+#include <jewel/ui/element.hpp>
+#include <jewel/ui/input.hpp>
+#include <jewel/ui/widget.hpp>
+
+#include <catch_amalgamated.hpp>
+
+#include "ui/reconciler.hpp"
+
+using jewel::Button;
+using jewel::Column;
+using jewel::ControlState;
+using jewel::Dispatcher;
+using jewel::Element;
+using jewel::InputRouter;
+using jewel::Point;
+using jewel::Ref;
+using jewel::Widget;
+using jewel::detail::Reconciler;
+
+namespace {
+
+// 两个上下排列的按钮。`root` 是唯一所有者，按钮用裸指针借用：`Ref<T>(T*)` 会接管
+// 所有权，用 `get()` 出来的指针再包一层会重复释放。
+struct StatePage {
+    Ref<Widget> root;
+    Button* top = nullptr;
+    Button* bottom = nullptr;
+};
+
+StatePage mountButtons(Dispatcher& dispatcher, Reconciler& reconciler) {
+    const Element tree = Column().spacing(0.0f).children({Element(Button("A")), Element(Button("B"))});
+    StatePage page;
+    page.root = reconciler.mount(tree, dispatcher);
+    REQUIRE(page.root);
+    jewel::detail::measureWidget(*page.root, jewel::Size{200.0f, 200.0f});
+    jewel::detail::arrangeWidget(*page.root, jewel::Rect{0.0f, 0.0f, 200.0f, 200.0f});
+
+    REQUIRE(page.root->children().size() == 2);
+    page.top = dynamic_cast<Button*>(page.root->children()[0].get());
+    page.bottom = dynamic_cast<Button*>(page.root->children()[1].get());
+    REQUIRE(page.top != nullptr);
+    REQUIRE(page.bottom != nullptr);
+    return page;
+}
+
+Point centerOf(const Widget& widget) {
+    const jewel::Rect bounds = widget.layoutBounds();
+    return Point{bounds.x + bounds.width * 0.5f, bounds.y + bounds.height * 0.5f};
+}
+
+} // namespace
+
+TEST_CASE("Pointer states drive the control state in order", "[controlstate]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    const StatePage page = mountButtons(dispatcher, reconciler);
+    // 关掉焦点，用例只看指针阶梯；焦点在下一个用例里单独覆盖。
+    page.top->focusable(false);
+    page.bottom->focusable(false);
+    InputRouter router(*page.root);
+    CHECK(page.top->controlState() == ControlState::Normal);
+
+    // 悬停：指针进入按钮范围。
+    router.pointerMove(centerOf(*page.top));
+    CHECK(page.top->isPointerOver());
+    CHECK(page.top->controlState() == ControlState::PointerOver);
+
+    // 按下：捕获目标就是被按下的控件，状态优先于悬停。
+    router.pointerDown(centerOf(*page.top));
+    CHECK(page.top->isPressed());
+    CHECK(page.top->controlState() == ControlState::Pressed);
+
+    // 抬起后回到悬停态。
+    router.pointerUp(centerOf(*page.top));
+    CHECK_FALSE(page.top->isPressed());
+    CHECK(page.top->controlState() == ControlState::PointerOver);
+
+    // 离开到另一个按钮：前者归零，后者悬停。
+    router.pointerMove(centerOf(*page.bottom));
+    CHECK_FALSE(page.top->isPointerOver());
+    CHECK(page.top->controlState() == ControlState::Normal);
+    CHECK(page.bottom->controlState() == ControlState::PointerOver);
+}
+
+TEST_CASE("Focus is the fallback state when no pointer state applies", "[controlstate]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    const StatePage page = mountButtons(dispatcher, reconciler);
+    InputRouter router(*page.root);
+
+    REQUIRE(router.focus().focus(*page.bottom));
+    CHECK(page.bottom->isFocused());
+    CHECK(page.bottom->controlState() == ControlState::Focused);
+
+    // 悬停压过焦点，按下压过悬停。
+    router.pointerMove(centerOf(*page.bottom));
+    CHECK(page.bottom->controlState() == ControlState::PointerOver);
+    router.pointerDown(centerOf(*page.bottom));
+    CHECK(page.bottom->controlState() == ControlState::Pressed);
+
+    // 释放后指针仍在上面，因此是悬停；移开之后才露出底下的焦点态。
+    router.pointerUp(centerOf(*page.bottom));
+    CHECK(page.bottom->controlState() == ControlState::PointerOver);
+    router.pointerMove(Point{190.0f, 190.0f});
+    CHECK(page.bottom->isFocused());
+    CHECK(page.bottom->controlState() == ControlState::Focused);
+}
+
+TEST_CASE("A disabled control ignores every pointer state", "[controlstate]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    const StatePage page = mountButtons(dispatcher, reconciler);
+    InputRouter router(*page.root);
+
+    router.pointerMove(centerOf(*page.top));
+    CHECK(page.top->controlState() == ControlState::PointerOver);
+
+    page.top->enabled(false);
+    // 禁用压过悬停与按下：即便指针仍在上面，状态也只有一个答案。
+    CHECK(page.top->controlState() == ControlState::Disabled);
+    // 禁用控件对输入透明，按下命中的是父级并产生捕获；必须释放，否则悬停会被冻结在
+    // 捕获目标上（路由器的既有语义）。
+    router.pointerDown(centerOf(*page.top));
+    CHECK(page.top->controlState() == ControlState::Disabled);
+    router.pointerUp(centerOf(*page.top));
+
+    // 禁用的控件也拿不到焦点。
+    CHECK_FALSE(router.focus().focus(*page.top));
+
+    page.top->enabled(true);
+    // 禁用期间指针命中的是父级，所以恢复启用后要先重新悬停。
+    CHECK(page.top->controlState() == ControlState::Normal);
+    router.pointerMove(centerOf(*page.top));
+    CHECK(page.top->controlState() == ControlState::PointerOver);
+}
+
+TEST_CASE("State changes invalidate the paint channel", "[controlstate]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    const StatePage page = mountButtons(dispatcher, reconciler);
+    InputRouter router(*page.root);
+
+    // 悬停由路由器通知失效：控件本身没有 setter 可以忘记这件事。
+    const std::uint64_t beforeHover = page.top->paintVersion();
+    router.pointerMove(centerOf(*page.top));
+    CHECK(page.top->paintVersion() > beforeHover);
+
+    const std::uint64_t beforePress = page.top->paintVersion();
+    router.pointerDown(centerOf(*page.top));
+    CHECK(page.top->paintVersion() > beforePress);
+
+    // 启用状态走属性键，只失效绘制。
+    const std::uint64_t beforeDisable = page.top->paintVersion();
+    const std::uint64_t measureBefore = page.top->measureVersion();
+    page.top->enabled(false);
+    CHECK(page.top->paintVersion() > beforeDisable);
+    CHECK(page.top->measureVersion() == measureBefore);
+}

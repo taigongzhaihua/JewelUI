@@ -1071,6 +1071,18 @@ JewelUI/
 - 硬编码颜色/字体/动效时长扫描通过。
 - 模板/行为/自定义控件回归测试纳入 CI。
 
+**状态**：完成（S4.7）
+
+- 控件状态：`tests/unit/ui/control_state_tests.cpp`（`ctest` 组 `ui.controlstate`）+ Golden
+  `tests/golden/ui/control_states.cpp`。悬停与按处分两帧渲染，因为捕获期间悬停被冻结在
+  捕获目标上；按下还会把焦点交给被按下的控件，第二帧因此能同时验证"焦点环消失"。
+- 自定义模板：`tests/golden/ui/custom_template.cpp` 把同一按钮渲染两份（套模板 / 内置外观），
+  用像素证明 `paintsOwnVisual()` 切换与 `PART_Label` 绑定。
+- 硬编码样式扫描：`scripts/check_hardcoded_style.ps1` + `ctest hardcoded_style`；顺带把
+  `ScrollViewer` 滑块的写死灰色改成主题 `Outline` 角色（`kThumbOpacity` 只调不透明度）。
+- 偏差：`tests/golden/ui/controls_fluent2.cpp` 暂缓——Fluent2 设计包（S4.6）仍在搁置，等设计包
+  落地后补；其余回归（`[template]`、`[behavior]`、`[controlstate]`、`[golden]`）已在 CTest 中。
+
 ---
 
 ## 阶段 5：矢量、SVG、布尔、命中与裁剪（M4）

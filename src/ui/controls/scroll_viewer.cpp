@@ -20,20 +20,17 @@ constexpr float kNotchStep = 48.0f;
 constexpr float kLineStep = 16.0f;
 // 滚动条滑块的最小尺寸，使极大的内容范围仍显示可抓取的部分。
 constexpr float kMinThumb = 24.0f;
-
-Brush defaultThumbBrush() {
-    return SolidBrush{Color{0.35f, 0.35f, 0.35f, 0.55f}};
-}
+// 滑块使用主题轮廓色并稍微收一档不透明度，避免抢走内容的注意力。
+constexpr float kThumbOpacity = 0.6f;
 
 } // namespace
 
-ScrollViewer::ScrollViewer() : scrollBarBrush_(defaultThumbBrush()) {
+ScrollViewer::ScrollViewer() {
     focusable(true);
     clipToBounds(true);
 }
 
-ScrollViewer::ScrollViewer(Dispatcher& dispatcher)
-    : ContentControl(dispatcher), scrollBarBrush_(defaultThumbBrush()) {
+ScrollViewer::ScrollViewer(Dispatcher& dispatcher) : ContentControl(dispatcher) {
     focusable(true);
     clipToBounds(true);
 }
@@ -223,11 +220,19 @@ void ScrollViewer::arrange(Rect finalRect) {
     }
 }
 
+Brush ScrollViewer::resolveScrollBarBrush() const {
+    if (!scrollBarBrush_.isNone()) {
+        return scrollBarBrush_;
+    }
+    return theme().brush(style::ColorRole::Outline).withOpacity(kThumbOpacity);
+}
+
 void ScrollViewer::paintThumb(PaintContext& context,
                               Rect track,
                               float visibleRatio,
                               float offsetRatio) const {
-    if (scrollBarBrush_.isNone() || track.isEmpty()) {
+    const Brush paint = resolveScrollBarBrush();
+    if (paint.isNone() || track.isEmpty()) {
         return;
     }
     const bool vertical = track.height >= track.width;
@@ -239,7 +244,7 @@ void ScrollViewer::paintThumb(PaintContext& context,
     const Rect thumb = vertical
                            ? Rect{track.x, track.y + travel * offsetRatio, thickness, thumbLength}
                            : Rect{track.x + travel * offsetRatio, track.y, thumbLength, thickness};
-    context.drawShape(rectShape(thumb, CornerRadii::uniform(thickness * 0.5f)), scrollBarBrush_);
+    context.drawShape(rectShape(thumb, CornerRadii::uniform(thickness * 0.5f)), paint);
 }
 
 void ScrollViewer::paint(PaintContext& context) {

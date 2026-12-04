@@ -5,7 +5,9 @@ add_executable(jewel_golden_tests
     text/basic_text.cpp
     text/decorations.cpp
     ui/basic_paint.cpp
+    ui/control_states.cpp
     ui/controls_md3.cpp
+    ui/custom_template.cpp
     ui/image_brush.cpp
     ui/layout_controls.cpp)
 
