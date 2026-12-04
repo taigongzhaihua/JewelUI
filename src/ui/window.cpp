@@ -129,6 +129,8 @@ public:
     std::optional<render::ClearColor> clearColor_;
     bool visible_ = false;
     bool closed_ = false;
+    // 正在把平台报告的尺寸写进属性：写入器不要回写平台。
+    bool applyingPlatformSize_ = false;
 };
 
 void Window::Impl::show() {
@@ -175,6 +177,10 @@ void Window::Impl::show() {
 
     surface_ = *created;
     native_ = std::move(native);
+    // 平台可能按 DPI 取整调整了请求尺寸：把真实客户区写进属性，但不回写平台。
+    applyingPlatformSize_ = true;
+    owner_->setProperty(Window::ClientSizeKey, native_->clientSize());
+    applyingPlatformSize_ = false;
     // A window starts from the application theme unless it carries its own.
     if (!owner_->hasThemeOverride()) {
         if (Application* application = Application::currentOrNull(); application != nullptr) {
@@ -256,8 +262,12 @@ void Window::Impl::publishViewport() {
         return;
     }
     const Size client = native_->clientSize();
-    options_.width = client.width;
-    options_.height = client.height;
+    // 平台改了客户区：把真实尺寸写进属性，观察者与双向绑定因此能跟上；这次写入
+    // 不能再反过来调用平台，否则用户拖动窗口会和 `setSize` 打架。
+    const bool wasApplying = applyingPlatformSize_;
+    applyingPlatformSize_ = true;
+    owner_->setProperty(Window::ClientSizeKey, client);
+    applyingPlatformSize_ = wasApplying;
     detail::WidgetAccess::setDpiScale(*owner_, native_->dpiScale());
     services_->render->resizeSurface(surface_,
                                      toPixels(client.width, native_->dpiScale()),
@@ -363,10 +373,7 @@ bool Window::isActive() const {
 }
 
 Window& Window::title(std::string value) {
-    impl_->options_.title = value;
-    if (impl_->native_ != nullptr) {
-        impl_->native_->setTitle(value);
-    }
+    setProperty(TitleKey, std::move(value));
     return *this;
 }
 
@@ -375,12 +382,7 @@ const std::string& Window::title() const {
 }
 
 Window& Window::resize(float width, float height) {
-    impl_->options_.width = width;
-    impl_->options_.height = height;
-    if (impl_->native_ != nullptr) {
-        impl_->native_->setSize({width, height});
-        impl_->publishViewport();
-    }
+    setProperty(ClientSizeKey, Size{width, height});
     return *this;
 }
 
@@ -390,6 +392,51 @@ float Window::width() const {
 
 float Window::height() const {
     return impl_->options_.height;
+}
+
+void Window::writeTitle(std::string value) {
+    if (impl_->options_.title == value) {
+        return;
+    }
+    impl_->options_.title = std::move(value);
+    if (impl_->native_ != nullptr) {
+        impl_->native_->setTitle(impl_->options_.title);
+    }
+}
+
+std::string Window::titleValue() const {
+    return impl_->options_.title;
+}
+
+void Window::writeClientSize(Size value) {
+    Impl& impl = *impl_;
+    if (impl.options_.width == value.width && impl.options_.height == value.height) {
+        return;
+    }
+    impl.options_.width = value.width;
+    impl.options_.height = value.height;
+    if (impl.applyingPlatformSize_) {
+        // 值来自平台：`publishViewport()` 本来就会重新布局，不要回写平台。
+        return;
+    }
+    // 客户区是根布局的约束，即使窗口还没创建也要让下次布局重新测量。
+    invalidateMeasure();
+    if (impl.native_ == nullptr) {
+        return;
+    }
+    impl.native_->setSize(value);
+    // 平台可能按最小尺寸或 DPI 取整调整，`publishViewport()` 会把真实值写回属性。
+    impl.publishViewport();
+}
+
+Size Window::clientSizeValue() const {
+    return Size{impl_->options_.width, impl_->options_.height};
+}
+
+void Window::collectProperties(std::vector<PropertyEntry>& properties) const {
+    ContentControl::collectProperties(properties);
+    addProperty(properties, TitleKey, impl_->options_.title);
+    addProperty(properties, ClientSizeKey, clientSizeValue());
 }
 
 void Window::onContentChanged() {

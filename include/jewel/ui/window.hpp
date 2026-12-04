@@ -88,6 +88,9 @@ public:
     bool isActive() const;
 
     /// @brief 设置窗口标题。
+    ///
+    /// 走 `TitleKey`，因此可以从元素取值、绑定或观察；窗口尚未显示时只记录，`show()`
+    /// 时应用。
     /// @param[in] value 新标题。
     /// @return 自身引用，便于链式调用。
     Window& title(std::string value);
@@ -97,6 +100,8 @@ public:
     const std::string& title() const;
 
     /// @brief 调整客户区尺寸。
+    ///
+    /// 走 `ClientSizeKey`，因此可以绑定；窗口已显示时同步调用平台并重新布局。
     /// @param[in] width 客户区宽度，单位 DIP。
     /// @param[in] height 客户区高度，单位 DIP。
     /// @return 自身引用，便于链式调用。
@@ -114,11 +119,47 @@ public:
     /// @return `Window` 的类型标识。
     TypeId typeId() const noexcept override;
 
+private:
+    // 键依赖的原始写入/读取函数。`Impl` 只在这里完整，因此只能在此声明。
+    void writeTitle(std::string value);
+    void writeClientSize(Size value);
+    std::string titleValue() const;
+    Size clientSizeValue() const;
+
+public:
+    // 窗口自身的属性（设计 05 §12.1）：视觉与控件属性继承自 `ContentControl`，这里只
+    // 补宿主状态。`show`/`hide`/`close` 会失败或改变生命周期，因此留作方法而不是属性。
+
+    /// @brief 属性标识：窗口标题。
+    ///
+    /// 只写原生标题栏，不参与布局与绘制，所以失效通道是 `Invalidation::None`。
+    /// @param Title 名称实参 `"Window.Title"` 的末段，仅参与标识比较。
+    /// @param None 失效实参，写入不影响布局与绘制。
+    /// @return 以 `"Window.Title"` 为名的属性标识。
+    static inline const PropertyKey<std::string> TitleKey =
+        detail::makeProperty<std::string, Window, &Window::writeTitle, &Window::titleValue>(
+            "Window.Title", Invalidation::None);
+
+    /// @brief 属性标识：客户区尺寸。
+    ///
+    /// 写入是"请求"：窗口已显示时会调用平台并重新布局。平台按最小尺寸或 DPI 取整
+    /// 调整后的真实尺寸会写回这个属性，因此观察者与双向绑定拿到的是实际值。
+    /// @param ClientSize 名称实参 `"Window.ClientSize"` 的末段，仅参与标识比较。
+    /// @param Measure 失效实参，写入后重新测量。
+    /// @return 以 `"Window.ClientSize"` 为名的属性标识。
+    static inline const PropertyKey<Size> ClientSizeKey =
+        detail::makeProperty<Size, Window, &Window::writeClientSize, &Window::clientSizeValue>(
+            "Window.ClientSize", Invalidation::Measure);
+
 protected:
     /// @brief 内容变化后立即挂载。
     ///
     /// 窗口一旦拥有表面就马上挂载内容，无需等待下一趟协调。
     void onContentChanged() override;
+
+    /// @brief 把宿主属性并入属性表（诊断与快照都读它）。
+    /// @param[in,out] properties 属性表，取值追加到末尾。
+    void collectProperties(std::vector<PropertyEntry>& properties) const override;
 
 private:
     class Impl;

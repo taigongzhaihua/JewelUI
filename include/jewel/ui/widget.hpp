@@ -286,6 +286,19 @@ public:
         return key.read(*this);
     }
 
+    /// @brief 把一个绑定挂到属性上（设计 05 §3.4）。
+    ///
+    /// `Element::withBinding` 是声明式写法，但只覆盖由元素树创建的控件。命令式创建
+    /// 的对象（窗口根、宿主内自建的控件）用这个入口，写入路径与声明式完全一致：
+    /// 只经属性键、只走键声明的失效通道，可写绑定还会把控件侧的变化写回来源。
+    /// @tparam T 属性值类型。
+    /// @param[in] key 属性键。
+    /// @param[in] binding 值来源。
+    template <class T>
+    void bindProperty(const PropertyKey<T>& key, const Binding<T>& binding) {
+        detail::bindPropertyThrough(*this, key, binding);
+    }
+
     /// @brief 观察一个属性。
     ///
     /// 处理器在每次真实变化时运行一次，无论写入来自哪条路径；`TwoWay` 绑定与

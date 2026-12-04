@@ -1,3 +1,5 @@
+#include <jewel/core/binding.hpp>
+#include <jewel/core/property.hpp>
 #include <jewel/ui/application.hpp>
 #include <jewel/ui/component.hpp>
 #include <jewel/ui/content_control.hpp>
@@ -7,6 +9,7 @@
 #include <jewel/ui/window.hpp>
 
 #include <catch_amalgamated.hpp>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <type_traits>
@@ -232,4 +235,64 @@ TEST_CASE("A window hosts a ready made widget", "[window]") {
     }
     CHECK(code == 0);
     CHECK(WindowViewProbe::checked);
+}
+
+TEST_CASE("Window host properties go through property keys", "[window]") {
+    Dispatcher dispatcher;
+    Ref<Window> window(
+        new Window(WindowOptions{.title = "start", .width = 320.0f, .height = 200.0f}, dispatcher));
+
+    CHECK(window->title() == "start");
+    CHECK(window->getProperty(Window::TitleKey) == "start");
+    CHECK(window->getProperty(Window::ClientSizeKey) == (jewel::Size{320.0f, 200.0f}));
+
+    // 标题只是宿主状态：写完通知观察者，不进布局或绘制通道。
+    std::string observed;
+    const jewel::Subscription subscription = window->observeProperty(
+        Window::TitleKey, [&observed](const std::string& value) { observed = value; });
+    const std::uint64_t measure = window->measureVersion();
+    const std::uint64_t paint = window->paintVersion();
+    window->title("renamed");
+    CHECK(window->title() == "renamed");
+    CHECK(window->getProperty(Window::TitleKey) == "renamed");
+    CHECK(observed == "renamed");
+    CHECK(window->measureVersion() == measure);
+    CHECK(window->paintVersion() == paint);
+
+    // 同一个标题不算变化，不会再通知一次。
+    observed.clear();
+    window->title("renamed");
+    CHECK(observed.empty());
+
+    // 客户区尺寸是布局输入：写入后请求重新测量。
+    window->resize(640.0f, 480.0f);
+    CHECK(window->getProperty(Window::ClientSizeKey) == (jewel::Size{640.0f, 480.0f}));
+    CHECK(window->width() == 640.0f);
+    CHECK(window->height() == 480.0f);
+    CHECK(window->measureVersion() > measure);
+}
+
+TEST_CASE("Bindings drive window host properties", "[window]") {
+    jewel::Property<std::string> title{std::string("bound")};
+    jewel::Property<jewel::Size> size{jewel::Size{400.0f, 300.0f}};
+
+    Dispatcher dispatcher;
+    Ref<Window> window(new Window(WindowOptions{}, dispatcher));
+    // 窗口是命令式创建的根，没有元素通道：绑定直接挂在控件上。
+    window->bindProperty(Window::TitleKey, jewel::bind(title));
+    window->bindProperty(Window::ClientSizeKey, jewel::bindTwoWay(size));
+
+    CHECK(window->title() == "bound");
+    CHECK(window->getProperty(Window::ClientSizeKey) == (jewel::Size{400.0f, 300.0f}));
+
+    // 来源 -> 窗口。
+    title.set("live");
+    CHECK(window->title() == "live");
+    size.set(jewel::Size{500.0f, 360.0f});
+    CHECK(window->width() == 500.0f);
+    CHECK(window->height() == 360.0f);
+
+    // 窗口 -> 来源：双向绑定把控件侧的写入送回 Property。
+    window->resize(800.0f, 600.0f);
+    CHECK(size.get() == (jewel::Size{800.0f, 600.0f}));
 }
