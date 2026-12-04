@@ -9,15 +9,12 @@ namespace jewel {
 
 Image::Image(ImageBrush source) : source_(std::move(source)) {}
 
+Image::Image(Bitmap source) : source_{.image = std::move(source)} {}
+
 Image::Image(Dispatcher& dispatcher) : Control(dispatcher) {}
 
 Image& Image::source(ImageBrush value) {
     setProperty(SourceKey, std::move(value));
-    return *this;
-}
-
-Image& Image::stretch(Stretch value) {
-    setProperty(StretchKey, value);
     return *this;
 }
 
@@ -29,17 +26,14 @@ void Image::writeSource(ImageBrush value) {
     if (source_ == value) {
         return;
     }
+    // 位图身份不变时尺寸不会变，拉伸/九宫格/色调只影响绘制；换图才需要重新测量。
+    const bool relayout = !(source_.image == value.image);
     source_ = std::move(value);
-    invalidateMeasure();
-}
-
-void Image::writeStretch(Stretch value) {
-    if (source_.stretch == value) {
-        return;
+    if (relayout) {
+        invalidateMeasure();
+    } else {
+        invalidatePaint();
     }
-    source_.stretch = value;
-    // Stretch changes how the bitmap fills the box, not how large the box is.
-    invalidatePaint();
 }
 
 Size Image::measure(Size availableSize) {
@@ -67,7 +61,6 @@ void Image::paint(PaintContext& context) {
 void Image::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
     addProperty(properties, SourceKey, source_);
-    addProperty(properties, StretchKey, source_.stretch);
 }
 
 } // namespace jewel

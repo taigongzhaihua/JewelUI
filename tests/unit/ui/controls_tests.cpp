@@ -4,9 +4,11 @@
 
 #include <jewel/core/binding.hpp>
 #include <jewel/core/property.hpp>
+#include <jewel/graphics/bitmap.hpp>
 #include <jewel/ui/component.hpp>
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/button.hpp>
+#include <jewel/ui/controls/image.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/text_box.hpp>
@@ -18,6 +20,7 @@
 #include <catch_amalgamated.hpp>
 
 #include <limits>
+#include <vector>
 
 #include "graphics/shape_desc.hpp"
 #include "ui/reconciler.hpp"
@@ -371,4 +374,34 @@ TEST_CASE("Corner smoothing drives the shape's continuous corners", "[controls]"
     const jewel::detail::ShapeDescription reset = jewel::detail::describeShape(paintedShape());
     CHECK(reset.radii.topLeft == 4.0f);
     CHECK(reset.smoothing.topLeft == 0.7f);
+}
+
+TEST_CASE("An image control measures to its bitmap and relayouts only on a new bitmap",
+          "[controls]") {
+    const std::vector<std::uint8_t> pixels(8 * 4 * 4, 255);
+    const jewel::Bitmap bitmap = jewel::Bitmap::fromPixels(jewel::Size{8.0f, 4.0f}, pixels);
+    REQUIRE_FALSE(bitmap.isEmpty());
+
+    // 位图构造只填源，画法保持默认：填充内容盒。
+    jewel::Image image{bitmap};
+    CHECK(image.naturalSize() == (jewel::Size{8.0f, 4.0f}));
+    CHECK(image.source().stretch == jewel::Stretch::Fill);
+
+    const std::uint64_t measure = image.measureVersion();
+    const std::uint64_t paint = image.paintVersion();
+
+    // 拉伸、平铺与色调都是画刷的字段：改它们只重绘，不重新测量。
+    jewel::ImageBrush brush = image.source();
+    brush.stretch = jewel::Stretch::Uniform;
+    brush.tile = jewel::TileMode::Mirror;
+    image.source(brush);
+    CHECK(image.paintVersion() > paint);
+    CHECK(image.measureVersion() == measure);
+
+    // 换一张尺寸不同的位图才需要重新测量。
+    const std::vector<std::uint8_t> larger(16 * 8 * 4, 255);
+    brush.image = jewel::Bitmap::fromPixels(jewel::Size{16.0f, 8.0f}, larger);
+    image.source(brush);
+    CHECK(image.measureVersion() > measure);
+    CHECK(image.naturalSize() == (jewel::Size{16.0f, 8.0f}));
 }

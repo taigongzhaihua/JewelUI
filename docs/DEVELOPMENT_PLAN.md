@@ -961,7 +961,7 @@ JewelUI/
 - `TextBlock`：font/family/fallback/style/decorations/foreground。
 - `Button`：content/command/click/state。
 - `Border`：background/border/corner/padding。
-- `Image`：ImageBrush/Stretch。
+- `Image`：`ImageBrush`（位图 + 拉伸/平铺/九宫格/色调），控件自身只提供几何与圆角。
 - `TextBox`：文本、选择、光标、IME 占位。
 - `ToggleSwitch`：checked/state。
 

@@ -139,7 +139,7 @@ inline jewel::Element buildPage(State& state) {
             // 当任意控件的背景画刷，两者走同一条 `drawShape` 通道。
             jewel::Row().spacing(12.0f).children({
                 [&checker] {
-                    jewel::Image image{jewel::ImageBrush{.image = checker}};
+                    jewel::Image image{checker};
                     image.cornerRadius(12.0f);
                     return jewel::Element(std::move(image));
                 }(),
