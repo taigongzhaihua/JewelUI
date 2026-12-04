@@ -29,6 +29,7 @@
 #include <vector>
 
 #include <jewel/core/result.hpp>
+#include <jewel/graphics/bitmap.hpp>
 #include <render/api/instance.hpp>
 #include <render/api/render_device.hpp>
 #include <render/api/scene_builder.hpp>
@@ -195,6 +196,24 @@ struct InstanceBuffer {
 inline constexpr std::uint32_t kAtlasLayers = kMaxAtlasLayers;
 /// Atlas page edge the backend allocates. The CPU atlas defaults to the same size.
 inline constexpr std::uint32_t kAtlasPageSize = 1024;
+
+/// Image textures sampled by the shape pass, one descriptor set per slot.
+inline constexpr std::uint32_t kImageSlots = kMaxImageSlots;
+
+/// One CPU bitmap resident on the GPU.
+///
+/// The bitmap is kept for identity comparison: a colliding hash must never make two
+/// different images share a texture.
+struct ImageTexture {
+    VkImage image = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    VkImageView view = VK_NULL_HANDLE;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    Bitmap source;
+    /// Last frame that sampled the texture; the oldest entry is evicted first.
+    std::uint64_t lastFrame = 0;
+};
 
 /// One atlas texture array plus the upload bookkeeping.
 struct AtlasTexture {
@@ -511,6 +530,31 @@ public:
     /// @brief 销毁字形资源。
     void destroyGlyphResources();
 
+    // --- 图像纹理（image_texture.cpp）
+    /// @brief 把本帧要采样的位图放到 GPU，并让每个图像槽的描述符集指向它们。
+    ///
+    /// 位图按身份缓存，未变化的纹理不会重传；必须在 `uploadInstances()` 之后调用，
+    /// 因为图像槽的描述符集同时引用该飞行槽的实例缓冲。
+    /// @param[in] slot 飞行槽索引。
+    /// @param[in] images 本帧采样的位图，下标即 `BatchKey::imageSlot`。
+    /// @return 成功或错误。
+    Result<void> uploadImages(std::uint32_t slot, const std::vector<Bitmap>& images);
+
+    /// @brief 销毁图像纹理、采样器与图像槽描述符。
+    void destroyImageResources();
+
+    /// @brief 取得或创建 `bitmap` 对应的 GPU 纹理。
+    ///
+    /// 按位图身份查找缓存；未命中时创建一张 sRGB 纹理并上传像素。最近使用时间
+    /// 随帧推进，缓存超限时最久未用的条目会被回收。
+    /// @param[in] bitmap 要采样的位图。
+    /// @return 纹理下标；位图退化或创建失败时返回 `std::nullopt`。
+    std::optional<std::uint32_t> imageTextureFor(const Bitmap& bitmap);
+
+    /// @brief 首次使用时创建图像采样器。
+    /// @return 成功或错误。
+    Result<void> ensureImageSampler();
+
     /// @brief 把已上传场景的批次记录到打开的渲染作用域。
     /// @param[in] commandBuffer 目标命令缓冲。
     /// @param[in] scene 已构建场景。
@@ -572,6 +616,19 @@ private:
     /// Coverage and distance pages share one R8 array; color pages use an RGBA8 one.
     AtlasTexture coverageAtlas_;
     AtlasTexture colorAtlas_;
+
+    // Image pass: one sRGB texture per CPU bitmap, plus one descriptor set per
+    // (frame in flight, image slot) so a batch can bind its own texture.
+    VkSampler imageSampler_ = VK_NULL_HANDLE;
+    std::vector<ImageTexture> imageTextures_;
+    /// Indexed [frame in flight][image slot]; empty until descriptors are created.
+    std::vector<std::vector<VkDescriptorSet>> imageSets_;
+    /// 1x1 white texture every set binds at slot 3: the shader references the
+    /// binding at specialization time even when the variant never samples it.
+    std::optional<std::uint32_t> dummyImage_;
+    /// Monotonic frame counter used by the image texture cache.
+    std::uint64_t imageFrame_ = 0;
+
     VkCommandPool utilityPool_ = VK_NULL_HANDLE;
     VkFence utilityFence_ = VK_NULL_HANDLE;
 

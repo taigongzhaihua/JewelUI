@@ -772,7 +772,7 @@ JewelUI/
 
 **类/函数**
 
-- `PaintContext::drawShape/drawText/drawImage/drawSvg`。
+- `PaintContext::drawShape/drawText/drawSvg`（图像只是一类画刷，走 `drawShape`）。
 - `pushClip/popClip/pushLayer/popLayer`。
 - `DisplayList`：不可变指令序列、缓存键、脏区。
 - `SceneSnapshot`：layers/items/channels/gradients/damage/viewport/layoutSize。

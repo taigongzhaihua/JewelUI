@@ -164,7 +164,7 @@ struct SceneSnapshot {
 | --- | --- | --- |
 | `ShapeItem` | 形状实例 + 画刷 + 裁剪 | 实例化四边形 |
 | `GlyphItem` | 图集页、UV、位置、颜色 | 实例化四边形 |
-| `ImageItem` | 纹理索引、UV、九宫格/平铺 | 实例化四边形 |
+| `ImageItem` | 纹理索引、UV、九宫格/平铺 | 实例化四边形（落地版并入 `ShapeItem`，见 §6.4） |
 | `LayerBegin/End` | 透明度、模糊、裁剪、遮罩 | 离屏附件 |
 | `BackdropItem` | 模糊/亚克力参数、区域 | 背景捕获 + 模糊 |
 | `CustomItem` | 内部扩展（调试/未来） | 自定义管线 |
@@ -174,7 +174,7 @@ M3-S3.4 落地后的 C++ 结构（`src/render/api/scene.hpp`）：
 - `SceneSnapshot` = `clearColor` / `epoch` / `viewport` / `layoutSize` / `dpiScale` / `items` / `layers` / `glyphs` / `atlasPages` / `channels` / `gradients` / `damage`。
 - 图层用扁平记录表达嵌套：`SceneLayer{parent, opacity, blurRadius, clip, firstItem, itemCount}`，`kRootLayer` 表示目标本身；`items` 的切片就是该层覆盖的绘制项。
 - `DamageRegion{entireTarget, bounds, rects}`；UI 侧默认整屏，`SceneBuildOptions::incrementalDamage` 打开后取录制 damage。
-- `channels`/`gradients` 仍是空占位表，等合成器（M6-S6.5）；`FrameId`/`FrameTime` 与 `ViewportState` 的封装随帧循环（M5）加入。图片目前仍以 `ShapeItem` + `ImageBrush` 表达（`ImageItem` 是后端落地纹理绑定后的目标形态）。
+- `channels`/`gradients` 仍是空占位表，等合成器（M6-S6.5）；`FrameId`/`FrameTime` 与 `ViewportState` 的封装随帧循环（M5）加入。图片以 `ShapeItem` + `ImageBrush` 表达（§6.4），压平期把位图收进 `BuiltScene::images`，后端为每个（飞行槽、图像槽）准备描述符集。
 
 ### 4.1 实例数据（Shape）
 
@@ -246,6 +246,7 @@ S2.3 落地的键（`src/render/api/scene_builder.hpp` 的 `BatchKey`）：
     MaterialKind      // 形状：MATERIAL_KIND
     ShapePaint        // 形状：PAINT_KIND
     GlyphFormat       // 文本：特化常量 GLYPH_FORMAT
+    imageSlot         // 形状：图像材质的纹理槽（描述符集按槽绑定）
     scissor           // 设备像素矩形 + 是否存在裁剪
 }
 ```
@@ -254,6 +255,7 @@ S2.3 落地的键（`src/render/api/scene_builder.hpp` 的 `BatchKey`）：
 
 - `kind` 在键中最先比较，因此形状批次与字形批次永远不合并；两者是不同的管线和实例缓冲。
 - **图集页不进入键**：页只是纹理数组的一层（`GlyphInstance::layer`），层号在实例里，所以同格式的字形无论分布在哪一页都保持提交顺序、不切批（10,000 字形混合两种格式仍是 2 个 draw）。
+- **图像按槽进入键**：纹理改由描述符集绑定，同一张图因此可以在一个批次里重复使用，不同图像必须换批次（§6.4）。
 - 后续里程碑往键里追加 `LayerId`（合成层）、`AtlasPage`（bindless 关闭时）与 `ClipState`（SDF 裁剪/遮罩），字段按追加顺序参与比较。
 
 ### 5.2 合批规则
@@ -302,9 +304,9 @@ S1.4 打通 `Shape` + `Brush` → GPU 绘制，CPU 侧 `buildScene()` 与 GPU �
 | 扁平化 | `src/render/scene_builder.cpp`：`describeShape` 折叠变换节点 → 视口剔除（描边时按半宽外扩）→ 画刷/形状/绘制模式分类 → 实例化，输出 `Instances + GlyphInstances + DrawBatches + SceneStats`；同时算出轮廓周长、多边形边长累计与切线原点供 dash 使用 | 路径/遮罩回退、几何缓存 |
 | 形状 | Box（含圆角/平滑）、Ellipse、凸多边形（≤8 边）；布尔树与凹多边形计入 `dropped` | 布尔/凹多边形烘焙为路径 SDF 纹理 |
 | 文本 | `GlyphItem{format, clip, glyphs}` → `GlyphInstance`（80 字节）；高度 ≤ 0 或完全出界的字形计入 `glyphsDropped`；图集页按 `id + version` 增量上传 | 富文本画刷（渐变文字）、装饰线、超采样与 mip |
-| 画刷 | Solid、Linear、Radial（含焦点双圆心与 spread）；>4 停止重采样为 4 个；画刷自带变换未支持时降级为纯色 | Sweep、Image、Blur、Acrylic、渐变 LUT、画刷变换求逆 |
+| 画刷 | Solid、Linear、Radial（含焦点双圆心与 spread）、Image（源矩形 / Stretch / Tile / 九宫格 / UV 变换 / tint，按位图身份缓存纹理）；>4 停止重采样为 4 个；画刷自带变换未支持时降级为纯色 | Sweep、Blur、Acrylic、渐变 LUT、渐变画刷变换求逆 |
 | 绘制模式 | Fill、Stroke（闭合轮廓上等宽带宽，可虚线）、Border（四边独立宽度 + 每边一色，内外轮廓相减，角部无缝隙） | 端点/连接几何、每边渐变、每边虚线、椭圆/多边形边框 |
-| 合批 | 相邻同键项合并为一个实例化 draw（`BatchKey{kind, sdfKind, materialKind, paint, glyphFormat, scissor}`）；形状只有 scissor 变化才切批，字形只有格式/裁剪变化才切批 | 图层/裁剪栈维度、bindless 下的格式合并 |
+| 合批 | 相邻同键项合并为一个实例化 draw（`BatchKey{kind, sdfKind, materialKind, paint, glyphFormat, imageSlot, scissor}`）；形状只有 scissor 变化或图像槽不同才切批，字形只有格式/裁剪变化才切批 | 图层/裁剪栈维度、bindless 下的格式合并 |
 | 裁剪 | `ShapeItem::clip` / `GlyphItem::clip` → 像素对齐的 scissor；覆盖全目标的裁剪不切批；完全在目标外的项剔除 | 圆角/形状裁剪、最多 8 层裁剪栈、遮罩 |
 | 管线 | 一个共享 pipeline layout + 每变体缓存的形状管线（三个特化常量同样传给顶点阶段，描边需要它外扩四边形）与字形管线（`GLYPH_FORMAT` 为唯一特化常量）；三角带 4 顶点/实例、动态 viewport/scissor、直通 alpha 混合 | 管线缓存序列化、异步编译、MSAA 路径 |
 | 离屏 | `createOffscreenTarget()`/`encodeOffscreen()`/`readPixels()`（`R8G8B8A8_SRGB` + 回读缓冲），供 golden 测试使用 | 分辨率缩放、HDR、离屏层合成 |
@@ -377,8 +379,12 @@ float coverage = saturate(0.5 + inside / gradient);
 
 ### 6.4 图像
 
-- `ImageBrush` 直接采样纹理；`Stretch`/`Tile`/九宫格在片元或 UV 计算中完成。
-- sRGB 纹理在采样时转线性（或使用 sRGB 视图）；HDR 纹理保持线性。
+- `ImageBrush` 直接采样纹理：压平期算出逐实例采样参数（源矩形、拉伸适配缩放、九宫格断点、平铺方式、UV 变换），片元着色器只做算术，因此同一笔结果可以缓存与单测。
+- `Stretch`：`Fill` 直接把目标归一化坐标映射到图像；`None`/`Uniform`/`UniformToFill` 折算成 `s = 0.5 + (t - 0.5) / f`，图像只占据目标的一部分时由 `kImageFlagClipToSource` 让外部片元透明，而不是拉长边缘像素。
+- `Tile`：`Tile` 取 `frac(s)`，`Mirror` 取三角波；平铺与 `Stretch::None` 组合时按图像原始尺寸重复。
+- 九宫格：只在 `Stretch::Fill` 下生效，四角保持源像素尺寸，两条边与中心拉伸，实现为每轴一条分段线性映射。
+- 位图按身份缓存（`Bitmap::hash()`，并保留位图本身用于碰撞校验），上传走一次性提交；纹理格式为 `R8G8B8A8_SRGB`，采样时硬件转线性，与其他实例字段的线性空间一致。
+- 图像材质在描述符集里绑定纹理，因此每个（飞行槽、图像槽）各有一个描述符集：一帧最多 16 张图，槽位不同即换批次。非图像材质从不采样该绑定，但仍写入一张 1×1 白色纹理，避免着色器静态引用未写入的描述符。
 
 ### 6.5 虚线描边
 

@@ -117,7 +117,8 @@ message(STATUS "design pack      : ${JEWEL_DESIGN_RESOLVED} (${JEWEL_ACTIVE_DESI
 configure_file("${PROJECT_SOURCE_DIR}/cmake/active_design.hpp.in"
     "${JEWEL_GENERATED_INCLUDE_DIR}/jewel/style/active_design.hpp" @ONLY)
 
-add_library(jewel_render_api STATIC "${PROJECT_SOURCE_DIR}/src/render/scene_builder.cpp")
+add_library(jewel_render_api STATIC "${PROJECT_SOURCE_DIR}/src/render/api/image_sampling.cpp"
+    "${PROJECT_SOURCE_DIR}/src/render/scene_builder.cpp")
 add_library(jewel_platform_api STATIC "${PROJECT_SOURCE_DIR}/src/platform/api/module.cpp")
 
 # 平台后端。把它并入聚合目标，使每个应用都能解析 `createPlatform()`；
@@ -134,6 +135,7 @@ add_library(jewel_platform_win32 STATIC
 add_library(jewel_render_vulkan STATIC
     "${PROJECT_SOURCE_DIR}/src/render/vulkan/batch.cpp"
     "${PROJECT_SOURCE_DIR}/src/render/vulkan/descriptor_set.cpp"
+    "${PROJECT_SOURCE_DIR}/src/render/vulkan/image_texture.cpp"
     "${PROJECT_SOURCE_DIR}/src/render/vulkan/instance_buffer.cpp"
     "${PROJECT_SOURCE_DIR}/src/render/vulkan/offscreen.cpp"
     "${PROJECT_SOURCE_DIR}/src/render/vulkan/text_atlas.cpp"

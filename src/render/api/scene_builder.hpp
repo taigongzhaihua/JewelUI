@@ -6,6 +6,7 @@
 /// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
 
 #include <cstdint>
+#include <jewel/graphics/bitmap.hpp>
 #include <render/api/instance.hpp>
 #include <render/api/scene.hpp>
 #include <vector>
@@ -28,6 +29,10 @@ struct BatchKey {
     MaterialKind materialKind = MaterialKind::Solid; ///< 仅形状批次：材质。
     ShapePaint paint = ShapePaint::Fill;            ///< 仅形状批次：绘制部位。
     GlyphFormat glyphFormat = GlyphFormat::Alpha8;  ///< 仅字形批次：管线采样的图集格式。
+    /// @brief 仅形状批次：图像纹理槽
+    ///
+    /// 图像材质在描述符集里绑定纹理，因此槽位不同必须换批次。
+    std::uint32_t imageSlot = 0;
     /// @brief 是否启用剪裁
     ///
     /// 为 `false` 时下面四个边界字段无意义。
@@ -61,6 +66,11 @@ struct SceneStats {
     std::uint32_t glyphsDropped = 0; ///< 因空或被剪掉而丢弃的字形数。
 };
 
+/// @brief 一帧可以同时采样的图像数量
+///
+/// 每个槽对应一个描述符集，槽位越多绑定开销越大；超出的图像按丢弃处理。
+inline constexpr std::uint32_t kMaxImageSlots = 16;
+
 /// @brief `SceneSnapshot` 压平后的 GPU 就绪形式
 ///
 /// 实例按提交顺序排列，绘制顺序保持不变：相邻且键相同的条目合并为一个批次，任何
@@ -69,7 +79,11 @@ struct BuiltScene {
     std::vector<InstanceData> instances;       ///< 形状实例。
     std::vector<GlyphInstance> glyphInstances; ///< 字形实例。
     std::vector<DrawBatch> batches;            ///< 覆盖上述实例的绘制调用。
-    SceneStats stats;                          ///< 压平统计。
+    /// @brief 本帧要采样的位图
+    ///
+    /// 下标就是 `BatchKey::imageSlot`：按位图身份去重，同一张图在一帧内只占一个槽。
+    std::vector<Bitmap> images;
+    SceneStats stats; ///< 压平统计。
 };
 
 /// @brief 把 DIP 长度向上取整到整设备像素

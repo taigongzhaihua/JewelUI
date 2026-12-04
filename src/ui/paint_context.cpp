@@ -1,7 +1,5 @@
 #include <jewel/ui/paint_context.hpp>
 
-#include <jewel/graphics/box_shape.hpp>
-
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -203,14 +201,6 @@ void PaintContext::drawText(const TextLayout& layout, Point origin, const Brush&
 
 void PaintContext::drawText(const TextLayout& layout, Point origin) {
     drawText(layout, origin, layout.foreground());
-}
-
-void PaintContext::drawImage(const ImageBrush& brush, Rect destination) {
-    // 图像画刷就是画刷：这里只是“矩形形状 + 该画刷”的便捷写法，没有独立指令。
-    if (brush.image.isEmpty()) {
-        return;
-    }
-    drawShape(rectShape(destination), Brush{brush});
 }
 
 void PaintContext::pushClip(const Shape& shape) {

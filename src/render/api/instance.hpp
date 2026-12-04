@@ -31,6 +31,7 @@ enum class MaterialKind : std::uint32_t {
     Solid = 0,  ///< 单色填充。
     Linear = 1, ///< 线性渐变。
     Radial = 2, ///< 径向渐变。
+    Image = 3,  ///< 位图纹理：源矩形、拉伸/平铺、九宫格与色调。
 };
 
 // 着色器契约：这些数值就是 shaders/ui.hlsl 中的专化常量 `SDF_KIND` 与
@@ -41,6 +42,7 @@ static_assert(static_cast<std::uint32_t>(SdfKind::ConvexPolygon) == 2);
 static_assert(static_cast<std::uint32_t>(MaterialKind::Solid) == 0);
 static_assert(static_cast<std::uint32_t>(MaterialKind::Linear) == 1);
 static_assert(static_cast<std::uint32_t>(MaterialKind::Radial) == 2);
+static_assert(static_cast<std::uint32_t>(MaterialKind::Image) == 3);
 
 /// @brief 一个实例可承载的凸多边形半平面数
 ///
@@ -104,10 +106,24 @@ struct alignas(16) InstanceData {
     float borderColors[4][4];         ///< 四边颜色：上、右、下、左。
     float edgeStarts[kMaxPolygonEdges]; ///< 每条多边形边起点处的累计弧长。
     float metrics[4];                 ///< 轮廓周长，另含三个备用槽位。
+
+    /// @brief 图像采样：源矩形 u0、v0、u1、v1（归一化）
+    ///
+    /// 以下六组字段只在 `MaterialKind::Image` 时被读取，由
+    /// `describeImageSampling()` 从画刷算出。
+    float imageRect[4];
+    /// @brief 图像采样：拉伸适配的 x、y 缩放，平铺方式与标志位
+    ///
+    /// z 是 `TileMode` 的数值，w 是 `kImageFlag*` 位掩码。
+    float imageScale[4];
+    float imageBreak[4];      ///< 图像采样：九宫格在目标空间的断点 x1、x2、y1、y2。
+    float imageSource[4];     ///< 图像采样：九宫格在源矩形空间的断点 x1、x2、y1、y2。
+    float imageTransform[4];  ///< 图像采样：画刷变换线性部分 m11、m12、m21、m22。
+    float imageOffset[4];     ///< 图像采样：画刷平移 dx、dy，位图像素宽、高。
 };
 
 static_assert(std::is_trivially_copyable_v<InstanceData>);
-static_assert(sizeof(InstanceData) == 480, "InstanceData must match shaders/ui.hlsl");
+static_assert(sizeof(InstanceData) == 576, "InstanceData must match shaders/ui.hlsl");
 static_assert(offsetof(InstanceData, localBounds) == 0);
 static_assert(offsetof(InstanceData, radii) == 16);
 static_assert(offsetof(InstanceData, smoothing) == 32);
@@ -124,6 +140,12 @@ static_assert(offsetof(InstanceData, borderWidths) == 352);
 static_assert(offsetof(InstanceData, borderColors) == 368);
 static_assert(offsetof(InstanceData, edgeStarts) == 432);
 static_assert(offsetof(InstanceData, metrics) == 464);
+static_assert(offsetof(InstanceData, imageRect) == 480);
+static_assert(offsetof(InstanceData, imageScale) == 496);
+static_assert(offsetof(InstanceData, imageBreak) == 512);
+static_assert(offsetof(InstanceData, imageSource) == 528);
+static_assert(offsetof(InstanceData, imageTransform) == 544);
+static_assert(offsetof(InstanceData, imageOffset) == 560);
 
 /// @brief 字形图集页面的采样方式
 ///

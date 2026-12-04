@@ -6,6 +6,7 @@ add_executable(jewel_golden_tests
     text/decorations.cpp
     ui/basic_paint.cpp
     ui/controls_md3.cpp
+    ui/image_brush.cpp
     ui/layout_controls.cpp)
 
 target_include_directories(jewel_golden_tests PRIVATE

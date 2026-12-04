@@ -10,6 +10,7 @@
 #include "graphics/sdf.hpp"
 #include "graphics/shape_desc.hpp"
 #include "graphics/stroke_metrics.hpp"
+#include "render/api/image_sampling.hpp"
 
 namespace jewel::render {
 
@@ -212,6 +213,18 @@ std::uint32_t packDash(const jewel::DashStyle& dash, InstanceData& instance) {
     return static_cast<std::uint32_t>(runs.size());
 }
 
+// // 把图像采样参数逐个搬进实例；着色器只做算术，压平结果因此可以缓存。
+void writeImageSampling(const ImageSampling& sampling, InstanceData& instance) {
+    for (std::uint32_t index = 0; index < 4; ++index) {
+        instance.imageRect[index] = sampling.rect[index];
+        instance.imageScale[index] = sampling.scale[index];
+        instance.imageBreak[index] = sampling.breaks[index];
+        instance.imageSource[index] = sampling.source[index];
+        instance.imageTransform[index] = sampling.transform[index];
+        instance.imageOffset[index] = sampling.offset[index];
+    }
+}
+
 } // namespace
 
 std::int32_t pixelCeil(float dip, float dpiScale) noexcept {
@@ -238,6 +251,20 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
         glyphCount += glyphItem.glyphs.size();
     }
     built.glyphInstances.reserve(glyphCount);
+
+    // 图像按位图身份去重：同一张图在一帧内只占一个纹理槽。
+    const auto imageSlot = [&built](const jewel::Bitmap& bitmap) -> std::optional<std::uint32_t> {
+        for (std::uint32_t index = 0; index < built.images.size(); ++index) {
+            if (built.images[index] == bitmap) {
+                return index;
+            }
+        }
+        if (built.images.size() >= kMaxImageSlots) {
+            return std::nullopt;
+        }
+        built.images.push_back(bitmap);
+        return static_cast<std::uint32_t>(built.images.size() - 1);
+    };
 
     for (const ShapeItem& item : scene.items) {
         const jewel::detail::ShapeDescription description =
@@ -474,13 +501,37 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
                 key.materialKind = MaterialKind::Radial;
                 break;
             }
+            case jewel::BrushType::Image: {
+                const jewel::ImageBrush* image = paint->asImage();
+                if (image == nullptr) {
+                    ++built.stats.dropped;
+                    continue;
+                }
+                // 采样参数全部在压平期算好：拉伸适配、九宫格与源矩形裁剪都依赖
+                // 目标尺寸与位图像素尺寸，着色器只做一次换算。
+                const std::optional<ImageSampling> sampling =
+                    describeImageSampling(*image, description.localBounds);
+                const std::optional<std::uint32_t> slot =
+                    sampling.has_value() ? imageSlot(image->image) : std::nullopt;
+                if (!sampling.has_value() || !slot.has_value()) {
+                    ++built.stats.dropped;
+                    continue;
+                }
+                // 色调折进单色槽：图像材质沿用它所在的色标槽，颜色路径因此不变。
+                solid = image->tint.flatColor().value_or(jewel::Color{1.0f, 1.0f, 1.0f, 1.0f});
+                solid.a *= image->tint.opacity();
+                key.materialKind = MaterialKind::Image;
+                key.imageSlot = *slot;
+                writeImageSampling(*sampling, instance);
+                break;
+            }
             default:
-                // // 扫描、图像与背景画刷需要管线尚未绑定的资源。
+                // // 扫描与背景画刷需要管线尚未绑定的资源。
                 ++built.stats.dropped;
                 continue;
             }
 
-            if (key.materialKind == MaterialKind::Solid) {
+            if (key.materialKind == MaterialKind::Solid || key.materialKind == MaterialKind::Image) {
                 stopCount = 1;
                 spread = 0.0f;
                 instance.stopOffsets[0] = 0.0f;

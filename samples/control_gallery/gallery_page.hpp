@@ -7,9 +7,11 @@
 
 #include <jewel/core/binding.hpp>
 #include <jewel/core/property.hpp>
+#include <jewel/graphics/image_brush.hpp>
 #include <jewel/ui/command.hpp>
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/button.hpp>
+#include <jewel/ui/controls/image.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/text_box.hpp>
@@ -17,10 +19,12 @@
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/widget.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace gallery {
 
@@ -45,10 +49,36 @@ inline jewel::Element text(std::string value, jewel::style::TypeScale scale) {
         .withProperty(jewel::Widget::HorizontalAlignmentKey, jewel::HorizontalAlignment::Left);
 }
 
+/// 64x64 双色棋盘位图：演示图像画刷的采样、拉伸、平铺与九宫格。
+///
+/// 位图按身份缓存，因此整个页面共用同一份像素即可，后端只上传一次。
+inline jewel::Bitmap checkerBitmap() {
+    constexpr int kSide = 64;
+    constexpr int kCell = 8;
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(kSide) * kSide * 4u, 0);
+    for (int y = 0; y < kSide; ++y) {
+        for (int x = 0; x < kSide; ++x) {
+            const bool light = ((x / kCell) + (y / kCell)) % 2 == 0;
+            const std::size_t index = (static_cast<std::size_t>(y) * kSide + x) * 4u;
+            pixels[index + 0] = light ? 0xFF : 0x67;
+            pixels[index + 1] = light ? 0xFF : 0x50;
+            pixels[index + 2] = light ? 0xFF : 0xA4;
+            pixels[index + 3] = 0xFF;
+        }
+    }
+    return jewel::Bitmap::fromPixels(
+        jewel::Size{static_cast<float>(kSide), static_cast<float>(kSide)}, pixels);
+}
+
 inline jewel::Element buildPage(State& state) {
     const jewel::Brush accent = jewel::SolidBrush{color(0xFF6750A4)};
     const jewel::Brush tint = jewel::SolidBrush{color(0x336750A4)};
     const jewel::Brush outlineFill = jewel::SolidBrush{color(0xFFFDF7FF)};
+    const jewel::Bitmap checker = checkerBitmap();
+    // 平铺按位图的原始尺寸重复，因此棋盘不会被拉伸成渐变。
+    jewel::ImageBrush tiled{.image = checker};
+    tiled.stretch = jewel::Stretch::None;
+    tiled.tile = jewel::TileMode::Tile;
 
     return jewel::Column()
         .spacing(16.0f)
@@ -104,6 +134,22 @@ inline jewel::Element buildPage(State& state) {
             text("TitleLarge", jewel::style::TypeScale::TitleLarge),
             text("BodyMedium — 行高与字距来自主题", jewel::style::TypeScale::BodyMedium),
             text("LabelSmall 说明文字", jewel::style::TypeScale::LabelSmall),
+
+            // 图像只是一类画刷：同一个 `ImageBrush` 既做 `Image` 控件的源，也能直接
+            // 当任意控件的背景画刷，两者走同一条 `drawShape` 通道。
+            jewel::Row().spacing(12.0f).children({
+                [&checker] {
+                    jewel::Image image{jewel::ImageBrush{.image = checker}};
+                    image.cornerRadius(12.0f);
+                    return jewel::Element(std::move(image));
+                }(),
+                jewel::Border()
+                    .cornerRadius(16.0f)
+                    .background(tiled)
+                    .padding(jewel::Thickness::all(12.0f))
+                    .children({text("图像画刷直接做背景：平铺 + 圆角",
+                                    jewel::style::TypeScale::BodyMedium)}),
+            }),
 
             // 四角独立 + 连续圆角：半径 4/12/24/12，平滑度 0.6 把圆弧融成超椭圆。
             // 边框四边宽度不同（左边 6 DIP，其余 1 DIP），画刷四边共用。

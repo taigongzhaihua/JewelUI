@@ -8,7 +8,7 @@
 // 一个距离函数、一种画刷与一种绘制模式，批次之间不会混用。
 
 [[vk::constant_id(0)]] const uint SDF_KIND = 0;      // 0 矩形，1 椭圆，2 凸多边形
-[[vk::constant_id(1)]] const uint MATERIAL_KIND = 0; // 0 纯色，1 线性，2 径向
+[[vk::constant_id(1)]] const uint MATERIAL_KIND = 0; // 0 纯色，1 线性，2 径向，3 图像
 [[vk::constant_id(2)]] const uint PAINT_KIND = 0;    // 0 填充，1 描边，2 边框
 
 // 必须与 `src/render/api/instance.hpp` 中的 `jewel::render::InstanceData` 保持一致。
@@ -29,9 +29,17 @@ struct Instance {
     float4 borderColors[4];  // 上、右、下、左
     float edgeStarts[8];     // 每条多边形边起点处的累计弧长
     float4 metrics;          // x：轮廓周长
+    float4 imageRect;        // 源矩形 u0、v0、u1、v1
+    float4 imageScale;       // 拉伸缩放 xy、平铺方式、标志位
+    float4 imageBreak;       // 九宫格目标断点 x1、x2、y1、y2
+    float4 imageSource;      // 九宫格源断点 x1、x2、y1、y2
+    float4 imageTransform;   // 画刷变换 m11、m12、m21、m22
+    float4 imageOffset;      // 画刷平移 dx、dy、位图像素宽、高
 };
 
 StructuredBuffer<Instance> instances : register(t0);
+[[vk::binding(3, 0), vk::combinedImageSampler]] Texture2D<float4> imageTexture : register(t3);
+[[vk::binding(3, 0), vk::combinedImageSampler]] SamplerState imageSampler : register(s3);
 
 struct PushConstants {
     // 两个轴上的 2 * dpiScale / 像素尺寸。
@@ -378,9 +386,67 @@ float2 toBrushSpace(Instance inst, float2 local) {
     return (local - inst.localBounds.xy) / max(inst.localBounds.zw, 1e-6);
 }
 
+// 九宫格的分段线性映射：目标 [0, t0] 对应源 [0, s0]，[t1, 1] 对应 [s1, 1]，中间拉伸。
+float sliceAxis(float t, float t0, float t1, float s0, float s1) {
+    if (t0 <= 0.0 && t1 >= 1.0) {
+        return t;
+    }
+    if (t < t0) {
+        return t0 > 0.0 ? s0 * (t / t0) : 0.0;
+    }
+    if (t > t1) {
+        const float span = 1.0 - t1;
+        return span > 0.0 ? 1.0 - (1.0 - s1) * ((1.0 - t) / span) : 1.0;
+    }
+    return s0 + (t - t0) / max(t1 - t0, 1e-6) * (s1 - s0);
+}
+
+// 图像材质：把目标局部坐标换算成源矩形内的 UV 再采样。拉伸适配、九宫格断点与
+// 平铺方式都由压平期算好，这里只做算术。
+float4 imageColor(Instance inst, float2 local) {
+    const float2 t = toBrushSpace(inst, local);
+    // 画刷变换作用在目标的归一化空间：镜像、旋转或平移采样位置。
+    const float2 mapped = float2(inst.imageTransform.x * t.x + inst.imageTransform.z * t.y,
+                                 inst.imageTransform.y * t.x + inst.imageTransform.w * t.y) +
+                          inst.imageOffset.xy;
+    // 拉伸适配：s 重新覆盖整幅图像。
+    float2 s = 0.5 + (mapped - 0.5) * inst.imageScale.xy;
+    const uint flags = (uint)inst.imageScale.w;
+    if ((flags & 1u) != 0 && (s.x < 0.0 || s.x > 1.0 || s.y < 0.0 || s.y > 1.0)) {
+        // 图像只占据目标的一部分，其余片元必须透明而不是拉长边缘像素。
+        return float4(0.0, 0.0, 0.0, 0.0);
+    }
+    s.x = sliceAxis(s.x, inst.imageBreak.x, inst.imageBreak.y, inst.imageSource.x,
+                    inst.imageSource.y);
+    s.y = sliceAxis(s.y, inst.imageBreak.z, inst.imageBreak.w, inst.imageSource.z,
+                    inst.imageSource.w);
+
+    const uint tile = (uint)inst.imageScale.z;
+    if (tile == 1u) {
+        s = frac(s);
+    } else if (tile == 2u) {
+        s = applySpread(s, 2.0);
+    } else {
+        s = saturate(s);
+    }
+
+    float2 uv = float2(lerp(inst.imageRect.x, inst.imageRect.z, s.x),
+                       lerp(inst.imageRect.y, inst.imageRect.w, s.y));
+    if ((flags & 2u) != 0) {
+        // 采样器是线性过滤的，把 UV 对齐到纹素中心即得到最近邻。
+        const float2 size = max(float2(inst.imageOffset.z, inst.imageOffset.w), 1.0);
+        uv = (floor(uv * size) + 0.5) / size;
+    }
+    // 纹理是 sRGB 直通 alpha，采样结果已是线性值，色调直接乘上去。
+    return imageTexture.SampleLevel(imageSampler, uv, 0) * inst.stopColors[0];
+}
+
 float4 materialColor(Instance inst, float2 local) {
     if (MATERIAL_KIND == 0) {
         return inst.stopColors[0];
+    }
+    if (MATERIAL_KIND == 3) {
+        return imageColor(inst, local);
     }
     const float2 normalized = toBrushSpace(inst, local);
     if (MATERIAL_KIND == 1) {

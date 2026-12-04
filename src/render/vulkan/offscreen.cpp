@@ -277,6 +277,10 @@ Result<void> VulkanDevice::encodeOffscreen(IOffscreenTarget& target, const Scene
     if (const Result<void> atlas = uploadAtlasPages(scene.atlasPages); !atlas) {
         return atlas;
     }
+    // 图像描述符集同时引用实例缓冲，因此必须在 `uploadInstances()` 之后写入。
+    if (const Result<void> images = uploadImages(slot, built.images); !images) {
+        return images;
+    }
 
     Result<VkCommandBuffer> commands = beginUtilityCommands();
     if (!commands) {

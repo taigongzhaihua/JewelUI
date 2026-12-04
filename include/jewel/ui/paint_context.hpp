@@ -245,15 +245,6 @@ public:
     /// @param[in] origin 文本左上角的位置，单位 DIP。
     void drawText(const TextLayout& layout, Point origin);
 
-    /// @brief 把图像画刷绘制到 `destination` 矩形。
-    ///
-    /// 这正是"用矩形形状画一次图像画刷"的写法：`ImageBrush` 自带位图、源矩形、
-    /// 拉伸/平铺/九宫格与 tint，`destination` 只描述几何。因此它记录的是普通
-    /// `Shape` 指令，没有独立的图像指令种类。
-    /// @param[in] brush 图像画刷。
-    /// @param[in] destination 目标矩形，单位 DIP。
-    void drawImage(const ImageBrush& brush, Rect destination);
-
     /// @brief 裁剪此后直到匹配 `popClip()` 的所有指令。
     ///
     /// 裁剪可嵌套并求交：渲染器用轴对齐包围盒求交做裁剪，解析形状则保留给

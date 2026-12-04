@@ -59,17 +59,24 @@ Result<void> VulkanDevice::recordBatches(VkCommandBuffer commandBuffer,
     DrawKind boundKind = DrawKind::Shape;
     VkPipelineLayout boundLayout = VK_NULL_HANDLE;
     VkPipeline boundPipeline = VK_NULL_HANDLE;
+    VkDescriptorSet boundSet = VK_NULL_HANDLE;
     VkRect2D boundScissor{};
     bool stateSet = false;
     bool scissorSet = false;
 
     for (const DrawBatch& batch : scene.batches) {
         const bool isGlyph = batch.key.kind == DrawKind::Glyph;
-        if (!stateSet || batch.key.kind != boundKind) {
+        // Image batches sample their own texture, so they bind the descriptor set of
+        // their slot; everything else uses the pass default set.
+        VkDescriptorSet set = isGlyph ? glyphBuffers_[slot].descriptorSet
+                                      : instanceBuffers_[slot].descriptorSet;
+        if (!isGlyph && batch.key.materialKind == MaterialKind::Image &&
+            slot < imageSets_.size() && batch.key.imageSlot < imageSets_[slot].size()) {
+            set = imageSets_[slot][batch.key.imageSlot];
+        }
+        if (!stateSet || batch.key.kind != boundKind || set != boundSet) {
             boundKind = batch.key.kind;
             boundLayout = isGlyph ? glyphLayout.value() : sceneLayout.value();
-            const VkDescriptorSet set =
-                isGlyph ? glyphBuffers_[slot].descriptorSet : instanceBuffers_[slot].descriptorSet;
             api_->vkCmdBindDescriptorSets(commandBuffer,
                                           VK_PIPELINE_BIND_POINT_GRAPHICS,
                                           boundLayout,
@@ -84,6 +91,7 @@ Result<void> VulkanDevice::recordBatches(VkCommandBuffer commandBuffer,
                                      0,
                                      static_cast<std::uint32_t>(sizeof(ScenePushConstants)),
                                      &push);
+            boundSet = set;
             // Pipelines belong to a layout, so a layout switch always rebinds.
             boundPipeline = VK_NULL_HANDLE;
             stateSet = true;

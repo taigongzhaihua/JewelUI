@@ -284,10 +284,10 @@ TEST_CASE("Images paint as an ordinary shape command", "[paint]") {
     REQUIRE_FALSE(brush.image.isEmpty());
 
     PaintContext context(Size{100.0f, 100.0f});
-    context.drawImage(brush, Rect{5.0f, 5.0f, 30.0f, 20.0f});
+    // 图像没有专用绘制入口：它就是矩形形状 + 图像画刷。
+    context.drawShape(rectShape(Rect{5.0f, 5.0f, 30.0f, 20.0f}), brush);
     const DisplayList list = context.finish();
     REQUIRE(list.size() == 1);
-    // 图像不是独立指令：`drawImage` 就是“矩形形状 + 图像画刷”的便捷写法。
     CHECK(list[0].kind == PaintCommandKind::Shape);
     CHECK(list[0].shape.bounds() == (Rect{5.0f, 5.0f, 30.0f, 20.0f}));
     REQUIRE(list[0].brush.asImage() != nullptr);

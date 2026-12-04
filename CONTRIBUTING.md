@@ -23,7 +23,7 @@ feat(ui): 添加 Button 控件
 fix(renderer): 修复 swapchain 重建时的资源泄漏
 refactor(graphics)!: 统一 Brush 公开入口
 
-BREAKING CHANGE: `drawImage` 不再接受独立的 `Bitmap` 参数。
+BREAKING CHANGE: 图像不再有独立的绘制入口，改用 `drawShape` + `ImageBrush`。
 ```
 
 ### type

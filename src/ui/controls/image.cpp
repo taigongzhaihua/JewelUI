@@ -1,5 +1,7 @@
 #include <jewel/ui/controls/image.hpp>
 
+#include <jewel/graphics/box_shape.hpp>
+
 #include <algorithm>
 #include <utility>
 
@@ -54,7 +56,12 @@ void Image::paint(PaintContext& context) {
     if (source_.image.isEmpty()) {
         return;
     }
-    context.drawImage(source_, contentSlot());
+    // 图像画刷就是画刷：没有专用的图像绘制入口，矩形形状 + 图像画刷即可。圆角来自
+    // `Control` 的外观属性，与其他控件一致。
+    const Rect slot = contentSlot();
+    context.drawShape(rectShape(slot, resolveCornerRadii(CornerRadii{}),
+                                resolveCornerSmoothing(CornerSmoothing{})),
+                      source_);
 }
 
 void Image::collectProperties(std::vector<PropertyEntry>& properties) const {

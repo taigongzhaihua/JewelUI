@@ -1,9 +1,11 @@
 #include <jewel/graphics/border_style.hpp>
+#include <jewel/graphics/bitmap.hpp>
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/dash_style.hpp>
 #include <jewel/graphics/ellipse_shape.hpp>
 #include <jewel/graphics/gradient_brush.hpp>
 #include <jewel/graphics/group_shape.hpp>
+#include <jewel/graphics/image_brush.hpp>
 #include <jewel/graphics/polygon_shape.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/graphics/stroke_style.hpp>
@@ -12,6 +14,8 @@
 #include <catch_amalgamated.hpp>
 #include <cmath>
 #include <limits>
+#include <optional>
+#include <render/api/image_sampling.hpp>
 #include <render/api/instance.hpp>
 #include <render/api/scene_builder.hpp>
 #include <vector>
@@ -668,4 +672,181 @@ TEST_CASE("Ten thousand glyphs stay within two draws", "[scenebuilder][glyph]") 
         total += batch.instanceCount;
     }
     CHECK(total == 10000);
+}
+
+TEST_CASE("An image brush becomes an image material", "[scenebuilder]") {
+    const std::vector<std::uint8_t> pixels{255, 0, 0, 255, 0, 255, 0, 255};
+    jewel::ImageBrush brush;
+    brush.image = jewel::Bitmap::fromPixels(Size{2.0f, 1.0f}, pixels);
+    brush.tint = jewel::SolidBrush{Color{1.0f, 1.0f, 1.0f, 0.5f}};
+    REQUIRE_FALSE(brush.image.isEmpty());
+
+    SceneSnapshot scene = sceneOf(100.0f, 100.0f);
+    ShapeItem item;
+    item.shape = jewel::rectShape(Rect{0.0f, 0.0f, 40.0f, 20.0f});
+    item.brush = brush;
+    scene.items.push_back(item);
+
+    const BuiltScene built = buildScene(scene);
+    REQUIRE(built.instances.size() == 1);
+    REQUIRE(built.batches.size() == 1);
+    CHECK(built.batches.front().key.materialKind == jewel::render::MaterialKind::Image);
+    CHECK(built.batches.front().key.imageSlot == 0);
+    REQUIRE(built.images.size() == 1);
+    CHECK(built.images.front() == brush.image);
+
+    const jewel::render::InstanceData& instance = built.instances.front();
+    // `Stretch::Fill` 不改变映射，源矩形默认覆盖整幅图。
+    CHECK(instance.imageRect[0] == 0.0f);
+    CHECK(instance.imageRect[2] == 1.0f);
+    CHECK(instance.imageScale[0] == Catch::Approx(1.0f));
+    CHECK(instance.imageScale[1] == Catch::Approx(1.0f));
+    CHECK(instance.imageScale[2] == 0.0f);
+    CHECK(instance.imageScale[3] == 0.0f);
+    CHECK(instance.imageBreak[0] == 0.0f);
+    CHECK(instance.imageBreak[1] == 1.0f);
+    CHECK(instance.imageSource[1] == 1.0f);
+    CHECK(instance.imageTransform[0] == 1.0f);
+    CHECK(instance.imageTransform[3] == 1.0f);
+    CHECK(instance.imageOffset[2] == 2.0f);
+    CHECK(instance.imageOffset[3] == 1.0f);
+    // 色调折进图像材质读取的单色槽。
+    CHECK(instance.stopColors[0][3] == Catch::Approx(0.5f));
+}
+
+TEST_CASE("Repeated bitmaps share one texture slot", "[scenebuilder]") {
+    const std::vector<std::uint8_t> pixels{255, 0, 0, 255};
+    jewel::ImageBrush first;
+    first.image = jewel::Bitmap::fromPixels(Size{1.0f, 1.0f}, pixels);
+    jewel::ImageBrush second;
+    second.image = first.image;
+
+    SceneSnapshot scene = sceneOf(100.0f, 100.0f);
+    for (int index = 0; index < 2; ++index) {
+        ShapeItem item;
+        item.shape = jewel::rectShape(Rect{0.0f, 0.0f, 10.0f, 10.0f});
+        item.brush = index == 0 ? first : second;
+        scene.items.push_back(item);
+    }
+
+    const BuiltScene built = buildScene(scene);
+    REQUIRE(built.images.size() == 1);
+    // 槽位相同，相邻条目因此仍然合批。
+    CHECK(built.batches.size() == 1);
+    CHECK(built.batches.front().instanceCount == 2);
+}
+
+TEST_CASE("Distinct bitmaps break the batch", "[scenebuilder]") {
+    const std::vector<std::uint8_t> red{255, 0, 0, 255};
+    const std::vector<std::uint8_t> green{0, 255, 0, 255};
+    jewel::ImageBrush first;
+    first.image = jewel::Bitmap::fromPixels(Size{1.0f, 1.0f}, red);
+    jewel::ImageBrush second;
+    second.image = jewel::Bitmap::fromPixels(Size{1.0f, 1.0f}, green);
+
+    SceneSnapshot scene = sceneOf(100.0f, 100.0f);
+    for (const jewel::ImageBrush* brush : {&first, &second}) {
+        ShapeItem item;
+        item.shape = jewel::rectShape(Rect{0.0f, 0.0f, 10.0f, 10.0f});
+        item.brush = *brush;
+        scene.items.push_back(item);
+    }
+
+    const BuiltScene built = buildScene(scene);
+    REQUIRE(built.images.size() == 2);
+    REQUIRE(built.batches.size() == 2);
+    CHECK(built.batches[0].key.imageSlot == 0);
+    CHECK(built.batches[1].key.imageSlot == 1);
+}
+
+TEST_CASE("Uniform stretch letterboxes the image inside the destination", "[scenebuilder]") {
+    const std::vector<std::uint8_t> pixels(4 * 4 * 4, 255);
+    jewel::ImageBrush brush;
+    brush.image = jewel::Bitmap::fromPixels(Size{4.0f, 4.0f}, pixels);
+    brush.stretch = jewel::Stretch::Uniform;
+
+    // 目标比图像宽：纵向填满、左右留白，因此 x 轴的采样缩放大于 1。
+    jewel::Rect destination{0.0f, 0.0f, 16.0f, 8.0f};
+    const std::optional<jewel::render::ImageSampling> sampling =
+        jewel::render::describeImageSampling(brush, destination);
+    REQUIRE(sampling.has_value());
+    CHECK(sampling->scale[0] == Catch::Approx(2.0f));
+    CHECK(sampling->scale[1] == Catch::Approx(1.0f));
+    CHECK((static_cast<std::uint32_t>(sampling->scale[3]) & jewel::render::kImageFlagClipToSource) !=
+          0u);
+}
+
+TEST_CASE("Tiling repeats the image at its natural size", "[scenebuilder]") {
+    const std::vector<std::uint8_t> pixels(4 * 4 * 4, 255);
+    jewel::ImageBrush brush;
+    brush.image = jewel::Bitmap::fromPixels(Size{4.0f, 4.0f}, pixels);
+    brush.stretch = jewel::Stretch::None;
+    brush.tile = jewel::TileMode::Tile;
+
+    jewel::Rect destination{0.0f, 0.0f, 12.0f, 12.0f};
+    const std::optional<jewel::render::ImageSampling> sampling =
+        jewel::render::describeImageSampling(brush, destination);
+    REQUIRE(sampling.has_value());
+    // 12 DIP 的目标装 4 DIP 的图：一个方向重复三次，采样坐标因此被拉宽三倍。
+    CHECK(sampling->scale[0] == Catch::Approx(3.0f));
+    CHECK(sampling->scale[1] == Catch::Approx(3.0f));
+    CHECK(sampling->scale[2] == Catch::Approx(static_cast<float>(jewel::TileMode::Tile)));
+    // 平铺时图像外的区域由重复填充，不需要丢弃片元。
+    CHECK((static_cast<std::uint32_t>(sampling->scale[3]) &
+           jewel::render::kImageFlagClipToSource) == 0u);
+}
+
+TEST_CASE("A nine-slice keeps the corners and stretches the middle", "[scenebuilder]") {
+    const std::vector<std::uint8_t> pixels(8 * 8 * 4, 255);
+    jewel::ImageBrush brush;
+    brush.image = jewel::Bitmap::fromPixels(Size{8.0f, 8.0f}, pixels);
+    brush.nineSlice.insets = jewel::Thickness{2.0f, 2.0f, 2.0f, 2.0f};
+
+    jewel::Rect destination{0.0f, 0.0f, 40.0f, 40.0f};
+    const std::optional<jewel::render::ImageSampling> sampling =
+        jewel::render::describeImageSampling(brush, destination);
+    REQUIRE(sampling.has_value());
+    // 目标断点：2 / 40 = 0.05，源断点：2 / 8 = 0.25。
+    CHECK(sampling->breaks[0] == Catch::Approx(0.05f));
+    CHECK(sampling->breaks[1] == Catch::Approx(0.95f));
+    CHECK(sampling->source[0] == Catch::Approx(0.25f));
+    CHECK(sampling->source[1] == Catch::Approx(0.75f));
+    CHECK(sampling->source[2] == Catch::Approx(0.25f));
+    CHECK(sampling->source[3] == Catch::Approx(0.75f));
+}
+
+TEST_CASE("A source rectangle narrows the sampled region", "[scenebuilder]") {
+    const std::vector<std::uint8_t> pixels(4 * 4 * 4, 255);
+    jewel::ImageBrush brush;
+    brush.image = jewel::Bitmap::fromPixels(Size{4.0f, 4.0f}, pixels);
+    brush.sourceRect = Rect{0.25f, 0.25f, 0.5f, 0.5f};
+
+    const std::optional<jewel::render::ImageSampling> sampling =
+        jewel::render::describeImageSampling(brush, jewel::Rect{0.0f, 0.0f, 10.0f, 10.0f});
+    REQUIRE(sampling.has_value());
+    CHECK(sampling->rect[0] == Catch::Approx(0.25f));
+    CHECK(sampling->rect[1] == Catch::Approx(0.25f));
+    CHECK(sampling->rect[2] == Catch::Approx(0.75f));
+    CHECK(sampling->rect[3] == Catch::Approx(0.75f));
+}
+
+TEST_CASE("An empty bitmap or destination has nothing to sample", "[scenebuilder]") {
+    jewel::ImageBrush empty;
+    CHECK_FALSE(jewel::render::describeImageSampling(empty, Rect{0.0f, 0.0f, 10.0f, 10.0f})
+                    .has_value());
+
+    const std::vector<std::uint8_t> pixels{255, 255, 255, 255};
+    jewel::ImageBrush brush;
+    brush.image = jewel::Bitmap::fromPixels(Size{1.0f, 1.0f}, pixels);
+    CHECK_FALSE(jewel::render::describeImageSampling(brush, Rect{}).has_value());
+
+    SceneSnapshot scene = sceneOf(10.0f, 10.0f);
+    ShapeItem item;
+    item.shape = jewel::rectShape(Rect{0.0f, 0.0f, 10.0f, 10.0f});
+    item.brush = empty;
+    scene.items.push_back(item);
+    const BuiltScene built = buildScene(scene);
+    CHECK(built.instances.empty());
+    CHECK(built.images.empty());
+    CHECK(built.stats.dropped == 1);
 }
