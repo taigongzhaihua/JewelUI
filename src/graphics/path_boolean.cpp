@@ -85,7 +85,17 @@ struct WorkEdge {
     GridPoint to;
     // 落在边内部的切点，按参数升序去重后使用。
     std::vector<std::pair<double, GridPoint>> cuts;
+    // 整数包围盒：内层两两求交前先用它剔除，绝大多数边对因此不进除法。
+    std::int32_t minX = 0;
+    std::int32_t minY = 0;
+    std::int32_t maxX = 0;
+    std::int32_t maxY = 0;
 };
+
+// 两条边的包围盒是否相交；整数比较，无浮点误差。
+bool boxesOverlap(const WorkEdge& a, const WorkEdge& b) noexcept {
+    return a.minX <= b.maxX && b.minX <= a.maxX && a.minY <= b.maxY && b.minY <= a.maxY;
+}
 
 // 射线与多边形的交叉统计。
 struct CrossingCount {
@@ -173,7 +183,13 @@ std::vector<WorkEdge> collectEdges(const std::vector<Polygon>& polygons) {
             if (from == to) {
                 continue;
             }
-            edges.push_back(WorkEdge{from, to, {}});
+            edges.push_back(WorkEdge{from,
+                                     to,
+                                     {},
+                                     (std::min)(from.x, to.x),
+                                     (std::min)(from.y, to.y),
+                                     (std::max)(from.x, to.x),
+                                     (std::max)(from.y, to.y)});
         }
     }
     return edges;
@@ -530,8 +546,12 @@ Path booleanOp(const Path& a, const Path& b, BooleanOp op) {
     }
 
     // 全部边两两求交：A×A、A×B 与 B×B 都要切分，自交输入才能得到正确的区域边界。
+    // 先比包围盒：不相交的边对不进入除法，星形、图标一类稀疏轮廓因此省掉大部分工作。
     for (std::size_t first = 0; first < edges.size(); ++first) {
         for (std::size_t second = first + 1; second < edges.size(); ++second) {
+            if (!boxesOverlap(edges[first], edges[second])) {
+                continue;
+            }
             splitAtIntersections(edges[first], edges[second]);
         }
     }

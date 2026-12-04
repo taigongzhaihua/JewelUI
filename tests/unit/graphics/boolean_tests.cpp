@@ -436,3 +436,34 @@ TEST_CASE("Repeated boolean operations hit the cache", "[boolean]") {
     }
     CHECK(jewel::detail::pathCacheSize() <= 64);
 }
+
+TEST_CASE("Duplicate and collinear vertices do not change the result", "[boolean]") {
+    // 同一条边上插入重复点与共线点：吸附后的轮廓与干净轮廓等价，结果必须逐点一致。
+    const Path clean = boxPath(Rect{0.0f, 0.0f, 40.0f, 40.0f});
+    const Path littered = polygon({Point{0.0f, 0.0f}, Point{10.0f, 0.0f}, Point{10.0f, 0.0f},
+                                   Point{20.0f, 0.0f}, Point{40.0f, 0.0f}, Point{40.0f, 20.0f},
+                                   Point{40.0f, 40.0f}, Point{20.0f, 40.0f}, Point{0.0f, 40.0f},
+                                   Point{0.0f, 20.0f}});
+    const Path other = boxPath(Rect{20.0f, 20.0f, 40.0f, 40.0f});
+
+    CHECK(signedArea(jewel::booleanOp(clean, other, BooleanOp::Union)) ==
+          Catch::Approx(signedArea(jewel::booleanOp(littered, other, BooleanOp::Union)))
+              .epsilon(0.001));
+    CHECK(signedArea(jewel::booleanOp(littered, other, BooleanOp::Subtract)) ==
+          Catch::Approx(signedArea(jewel::booleanOp(clean, other, BooleanOp::Subtract)))
+              .epsilon(0.001));
+}
+
+TEST_CASE("A zero-area operand contributes nothing", "[boolean]") {
+    // 所有顶点共线：面积为零，既没有内部也不改变任何结果。
+    const Path collapsed = polygon({Point{0.0f, 0.0f}, Point{10.0f, 0.0f}, Point{20.0f, 0.0f},
+                                    Point{10.0f, 0.0f}});
+    const Path square = boxPath(Rect{0.0f, 0.0f, 40.0f, 40.0f});
+    const double squareArea = signedArea(square);
+
+    const Path united = jewel::booleanOp(square, collapsed, BooleanOp::Union);
+    CHECK(signedArea(united) == Catch::Approx(squareArea).epsilon(0.001));
+    CHECK(jewel::booleanOp(square, collapsed, BooleanOp::Intersect).isEmpty());
+    CHECK(signedArea(jewel::booleanOp(square, collapsed, BooleanOp::Subtract)) ==
+          Catch::Approx(squareArea).epsilon(0.001));
+}
