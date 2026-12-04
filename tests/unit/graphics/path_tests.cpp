@@ -339,10 +339,10 @@ TEST_CASE("A path becomes a shape that answers the same geometry", "[path]") {
     CHECK(shape.transformed(Transform2D::translation({10.0f, 5.0f})).bounds().x ==
           Catch::Approx(10.0f));
 
-    // 路径还没有闭式距离的渲染快路径，因此描述为 `Unsupported`；裁剪与绘制走
-    // `Shape::toPath()`，由渲染回退统一处理。
+    // 任意轮廓没有闭式距离，渲染层按 `Path` 处理：描述里带着同一份扁平几何。
     CHECK(jewel::detail::describeShape(shape).kind ==
-          jewel::detail::RenderableShapeKind::Unsupported);
+          jewel::detail::RenderableShapeKind::Path);
+    CHECK(jewel::detail::describeShape(shape).path == path);
     CHECK(shape.toPath() == path);
     // 空路径转成空形状，参与布尔运算时被当作中性元。
     CHECK(Shape{Path{}}.isEmpty());

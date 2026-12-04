@@ -124,6 +124,8 @@ configure_file("${PROJECT_SOURCE_DIR}/cmake/active_design.hpp.in"
     "${JEWEL_GENERATED_INCLUDE_DIR}/jewel/style/active_design.hpp" @ONLY)
 
 add_library(jewel_render_api STATIC "${PROJECT_SOURCE_DIR}/src/render/api/image_sampling.cpp"
+    "${PROJECT_SOURCE_DIR}/src/render/path_sdf_cache.cpp"
+    "${PROJECT_SOURCE_DIR}/src/render/path_sdf_rasterizer.cpp"
     "${PROJECT_SOURCE_DIR}/src/render/scene_builder.cpp")
 add_library(jewel_platform_api STATIC "${PROJECT_SOURCE_DIR}/src/platform/api/module.cpp")
 

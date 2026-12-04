@@ -66,12 +66,15 @@ Result<void> VulkanDevice::recordBatches(VkCommandBuffer commandBuffer,
 
     for (const DrawBatch& batch : scene.batches) {
         const bool isGlyph = batch.key.kind == DrawKind::Glyph;
-        // Image batches sample their own texture, so they bind the descriptor set of
-        // their slot; everything else uses the pass default set.
+        // Batches that sample their own texture bind the descriptor set of their slot:
+        // image materials sample the color texture, path fills sample the baked distance
+        // field. Everything else uses the pass default set (which carries a dummy texture).
         VkDescriptorSet set = isGlyph ? glyphBuffers_[slot].descriptorSet
                                       : instanceBuffers_[slot].descriptorSet;
-        if (!isGlyph && batch.key.materialKind == MaterialKind::Image &&
-            slot < imageSets_.size() && batch.key.imageSlot < imageSets_[slot].size()) {
+        const bool samplesTexture = batch.key.materialKind == MaterialKind::Image ||
+                                    batch.key.sdfKind == SdfKind::Texture;
+        if (!isGlyph && samplesTexture && slot < imageSets_.size() &&
+            batch.key.imageSlot < imageSets_[slot].size()) {
             set = imageSets_[slot][batch.key.imageSlot];
         }
         if (!stateSet || batch.key.kind != boundKind || set != boundSet) {

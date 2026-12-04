@@ -10,6 +10,7 @@
 #include <vector>
 
 #include <jewel/graphics/geometry.hpp>
+#include <jewel/graphics/path.hpp>
 #include <jewel/graphics/polygon_shape.hpp>
 #include <jewel/graphics/shape.hpp>
 #include <jewel/graphics/transform.hpp>
@@ -22,7 +23,8 @@ enum class RenderableShapeKind {
     Box,            ///< 圆角矩形。
     Ellipse,        ///< 椭圆。
     ConvexPolygon,  ///< 边数不超过 `kMaxPolygonEdges` 的凸多边形。
-    Unsupported,    ///< 布尔树、凹多边形等无法解析求值的形状。
+    Path,           ///< 任意路径：距离要烘焙成贴图，着色器只做采样。
+    Unsupported,    ///< 未知节点：只应出现在新增节点忘记实现 `toPath()` 时。
 };
 
 /// @brief 压平后的形状描述。
@@ -38,6 +40,8 @@ struct ShapeDescription {
     CornerSmoothing smoothing;
     /// @brief 局部空间中的多边形顶点，顺时针或逆时针均可。
     std::vector<Point> points;
+    /// @brief `RenderableShapeKind::Path` 的几何；其余种类忽略。
+    Path path;
 };
 
 /// @brief 压平形状及其变换节点。

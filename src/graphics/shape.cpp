@@ -442,12 +442,33 @@ void describeNode(const ShapeNode& node, ShapeDescription& description, Transfor
         }
         return;
     }
+    if (const auto* path = dynamic_cast<const PathNode*>(&node)) {
+        // 任意路径没有闭式距离，交给距离场贴图；包围盒仍来自扁平化顶点。
+        description.kind = RenderableShapeKind::Path;
+        description.localBounds = path->bounds();
+        description.transform = accumulated;
+        description.path = path->value();
+        return;
+    }
+    if (const auto* group = dynamic_cast<const GroupNode*>(&node)) {
+        // 布尔组合没有闭式距离函数：转成路径后烘焙距离场。
+        const Path path = group->toPath();
+        if (path.isEmpty()) {
+            description.kind = RenderableShapeKind::Empty;
+            return;
+        }
+        description.kind = RenderableShapeKind::Path;
+        description.localBounds = path.bounds();
+        description.transform = accumulated;
+        description.path = path;
+        return;
+    }
     if (const auto* transformed = dynamic_cast<const TransformedNode*>(&node)) {
         accumulated = transformed->baseTransform().then(accumulated);
         describeNode(*ShapeAccess::get(transformed->base()), description, accumulated);
         return;
     }
-    // 组合节点与未知节点需要走路径/SDF 纹理路线。
+    // 未知节点只能如实报告不支持，而不是画错。
     description.kind = RenderableShapeKind::Unsupported;
 }
 

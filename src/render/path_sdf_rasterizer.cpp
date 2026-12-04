@@ -1,0 +1,179 @@
+#include "render/path_sdf.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <span>
+#include <vector>
+
+namespace jewel::render {
+
+namespace {
+
+// 单个路径距离场的尺寸上限：再大就该提高纹素而不是继续加像素。
+constexpr std::int32_t kMaxTexels = 512;
+
+struct Segment {
+    Point from;
+    Point to;
+    float minX = 0.0f;
+    float maxX = 0.0f;
+    float minY = 0.0f;
+    float maxY = 0.0f;
+};
+
+std::vector<Segment> collectSegments(const Path& path) {
+    std::vector<Segment> segments;
+    for (std::size_t contour = 0; contour < path.subpathCount(); ++contour) {
+        const std::span<const Point> points = path.subpath(contour);
+        for (std::size_t index = 0; index < points.size(); ++index) {
+            const Point from = points[index];
+            const Point to = points[(index + 1) % points.size()];
+            if (from.x == to.x && from.y == to.y) {
+                continue;
+            }
+            segments.push_back(Segment{from, to, std::min(from.x, to.x), std::max(from.x, to.x),
+                                       std::min(from.y, to.y), std::max(from.y, to.y)});
+        }
+    }
+    return segments;
+}
+
+float segmentDistance(Point point, const Segment& segment) noexcept {
+    const float dx = segment.to.x - segment.from.x;
+    const float dy = segment.to.y - segment.from.y;
+    const float lengthSquared = dx * dx + dy * dy;
+    if (!(lengthSquared > 0.0f)) {
+        return std::hypot(point.x - segment.from.x, point.y - segment.from.y);
+    }
+    const float t = std::clamp(
+        ((point.x - segment.from.x) * dx + (point.y - segment.from.y) * dy) / lengthSquared, 0.0f,
+        1.0f);
+    return std::hypot(point.x - (segment.from.x + t * dx), point.y - (segment.from.y + t * dy));
+}
+
+// 一根扫描线与所有边的交点，按 x 排序；同时带上方向，用来按填充规则判断内外。
+struct Crossing {
+    float x = 0.0f;
+    int direction = 0;
+};
+
+std::vector<Crossing> crossingsAt(const std::vector<Segment>& segments, float y) {
+    std::vector<Crossing> crossings;
+    crossings.reserve(segments.size());
+    for (const Segment& segment : segments) {
+        const Point& a = segment.from;
+        const Point& b = segment.to;
+        if (a.y == b.y) {
+            continue;
+        }
+        // 半开区间：恰好穿过顶点的扫描线只记一次。
+        const bool upward = b.y > a.y;
+        if ((upward && !(y >= a.y && y < b.y)) || (!upward && !(y >= b.y && y < a.y))) {
+            continue;
+        }
+        const float t = (y - a.y) / (b.y - a.y);
+        crossings.push_back(Crossing{a.x + t * (b.x - a.x), upward ? 1 : -1});
+    }
+    std::sort(crossings.begin(), crossings.end(),
+              [](const Crossing& lhs, const Crossing& rhs) { return lhs.x < rhs.x; });
+    return crossings;
+}
+
+bool spansCrossing(const std::vector<Crossing>& crossings, float x, FillRule rule) {
+    int winding = 0;
+    int count = 0;
+    for (const Crossing& crossing : crossings) {
+        if (crossing.x > x) {
+            break;
+        }
+        winding += crossing.direction;
+        ++count;
+    }
+    return rule == FillRule::EvenOdd ? (count % 2) != 0 : winding != 0;
+}
+
+} // namespace
+
+float encodeDistance(float distance, float range) noexcept {
+    if (!(range > 0.0f)) {
+        return 0.5f;
+    }
+    const float clamped = std::clamp(distance, -range, range);
+    const float magnitude = std::sqrt(std::abs(clamped) / range);
+    return 0.5f + 0.5f * std::copysign(magnitude, clamped);
+}
+
+std::shared_ptr<const PathSdf> bakePathSdf(const Path& path, float texelDip, float range) {
+    if (path.isEmpty() || !(texelDip > 0.0f) || !(range > 0.0f)) {
+        return nullptr;
+    }
+    const Rect bounds = path.bounds();
+    if (!(bounds.width > 0.0f) || !(bounds.height > 0.0f)) {
+        return nullptr;
+    }
+    // 覆盖范围在包围盒外再扩一圈，描绘边与外部近处的距离都有定义。
+    const Rect cover{bounds.x - range, bounds.y - range, bounds.width + 2.0f * range,
+                     bounds.height + 2.0f * range};
+    float texel = std::max(texelDip, 1e-3f);
+    const auto texelCount = [](float extent, float step) {
+        return static_cast<std::int32_t>(std::ceil(extent / step));
+    };
+    std::int32_t width = texelCount(cover.width, texel);
+    std::int32_t height = texelCount(cover.height, texel);
+    if (width > kMaxTexels || height > kMaxTexels) {
+        // 尺寸超限时放大纹素，保持覆盖范围不变。
+        texel *= std::max(static_cast<float>(width) / static_cast<float>(kMaxTexels),
+                          static_cast<float>(height) / static_cast<float>(kMaxTexels));
+        width = texelCount(cover.width, texel);
+        height = texelCount(cover.height, texel);
+    }
+    if (width <= 0 || height <= 0) {
+        return nullptr;
+    }
+
+    const std::vector<Segment> segments = collectSegments(path);
+    if (segments.empty()) {
+        return nullptr;
+    }
+    const FillRule rule = path.fillRule();
+
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(width) *
+                                     static_cast<std::size_t>(height) * 4u, 255u);
+    for (std::int32_t row = 0; row < height; ++row) {
+        const float y = cover.y + (static_cast<float>(row) + 0.5f) * texel;
+        const std::vector<Crossing> crossings = crossingsAt(segments, y);
+        for (std::int32_t column = 0; column < width; ++column) {
+            const float x = cover.x + (static_cast<float>(column) + 0.5f) * texel;
+            // 到最近轮廓的距离：用包围盒提前排除，绝大多数边一次比较就跳过。
+            float best = range;
+            for (const Segment& segment : segments) {
+                if (x < segment.minX - best || x > segment.maxX + best ||
+                    y < segment.minY - best || y > segment.maxY + best) {
+                    continue;
+                }
+                best = std::min(best, segmentDistance(Point{x, y}, segment));
+            }
+            const bool isInside = spansCrossing(crossings, x, rule);
+            const float encoded = encodeDistance(isInside ? -best : best, range);
+            const auto value =
+                static_cast<std::uint8_t>(std::lround(std::clamp(encoded, 0.0f, 1.0f) * 255.0f));
+            const std::size_t index =
+                (static_cast<std::size_t>(row) * static_cast<std::size_t>(width) +
+                 static_cast<std::size_t>(column)) * 4u;
+            pixels[index + 3u] = value;
+        }
+    }
+
+    auto sdf = std::make_shared<PathSdf>();
+    sdf->bitmap = Bitmap::fromPixels(
+        Size{static_cast<float>(width), static_cast<float>(height)}, pixels);
+    if (sdf->bitmap.isEmpty()) {
+        return nullptr;
+    }
+    sdf->cover = cover;
+    sdf->range = range;
+    return sdf;
+}
+
+} // namespace jewel::render

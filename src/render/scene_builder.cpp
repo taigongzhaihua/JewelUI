@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <optional>
 #include <render/api/scene_builder.hpp>
 #include <vector>
@@ -11,6 +12,7 @@
 #include "graphics/shape_desc.hpp"
 #include "graphics/stroke_metrics.hpp"
 #include "render/api/image_sampling.hpp"
+#include "render/path_sdf.hpp"
 
 namespace jewel::render {
 
@@ -18,6 +20,9 @@ namespace {
 
 // // 四边形在形状周围额外增加的设备像素边缘，避免抗锯齿边缘被几何裁剪。
 constexpr float kAaPaddingPixels = 2.0f;
+
+// // 距离场贴图在包围盒之外额外覆盖的 DIP：抗锯齿与贴图插值都在这个范围内完成。
+constexpr float kPathSdfPaddingDip = 2.0f;
 
 // // 让未使用的多边形半平面不参与片元着色器中的最大值计算。
 constexpr float kUnusedEdgeOffset = 1e20f;
@@ -178,9 +183,13 @@ float outlineLength(jewel::detail::RenderableShapeKind kind,
     }
 }
 
-// // 虚线需要轮廓上有明确定义的弧长。盒形要求四角同半径且无平滑弯曲。
+// // 虚线需要轮廓上有明确定义的弧长。盒形要求四角同半径且无平滑弯曲；距离场贴图
+// // 没有弧长信息，因此路径一律按实线处理。
 bool dashesSupported(jewel::detail::RenderableShapeKind kind,
                      const jewel::detail::ShapeDescription& description) {
+    if (kind == jewel::detail::RenderableShapeKind::Path) {
+        return false;
+    }
     if (kind != jewel::detail::RenderableShapeKind::Box) {
         return true;
     }
@@ -285,6 +294,9 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
             break;
         case jewel::detail::RenderableShapeKind::ConvexPolygon:
             sdfKind = SdfKind::ConvexPolygon;
+            break;
+        case jewel::detail::RenderableShapeKind::Path:
+            sdfKind = SdfKind::Texture;
             break;
         default:
             ++built.stats.dropped;
@@ -421,6 +433,32 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
             instance.metrics[0] = outlineLength(description.kind, description);
         }
 
+        // // 任意形状的距离要烘焙成贴图：一个纹素对应一个设备像素，覆盖范围是包围盒
+        // // 外扩固定的 DIP。描边与逐边边框需要先把描边展开成轮廓，在此之前只画填充。
+        if (sdfKind == SdfKind::Texture) {
+            if (item.paint != ShapePaint::Fill) {
+                ++built.stats.dropped;
+                continue;
+            }
+            const float scale = jewel::detail::maxScaleFactor(combined);
+            const float texel = 1.0f / (std::max)(scale * dpiScale, 1e-3f);
+            const std::shared_ptr<const PathSdf> sdf =
+                pathSdfFor(description.path, texel, kPathSdfPaddingDip);
+            const std::optional<std::uint32_t> slot =
+                sdf != nullptr ? imageSlot(sdf->bitmap) : std::nullopt;
+            if (sdf == nullptr || !slot.has_value()) {
+                ++built.stats.dropped;
+                continue;
+            }
+            key.imageSlot = *slot;
+            instance.sdfRect[0] = sdf->cover.x;
+            instance.sdfRect[1] = sdf->cover.y;
+            instance.sdfRect[2] = sdf->cover.width;
+            instance.sdfRect[3] = sdf->cover.height;
+            instance.sdfInfo[0] = sdf->range;
+            instance.sdfInfo[1] = texel;
+        }
+
         // // 绘制：边框每条边取一个纯色，其余内容通过材质路径采样画刷。
         if (item.paint == ShapePaint::Border) {
             struct EdgeSource {
@@ -520,6 +558,12 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
                 // 色调折进单色槽：图像材质沿用它所在的色标槽，颜色路径因此不变。
                 solid = image->tint.flatColor().value_or(jewel::Color{1.0f, 1.0f, 1.0f, 1.0f});
                 solid.a *= image->tint.opacity();
+                if (sdfKind == SdfKind::Texture) {
+                    // 距离场本身就要占一条纹理槽，而实例布局每批只绑定一条：图像画刷
+                    // 填任意形状需要第二条纹理，等描边/多纹理批次落地后再支持。
+                    ++built.stats.dropped;
+                    continue;
+                }
                 key.materialKind = MaterialKind::Image;
                 key.imageSlot = *slot;
                 writeImageSampling(*sampling, instance);

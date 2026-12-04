@@ -22,6 +22,7 @@ enum class SdfKind : std::uint32_t {
     Box = 0,           ///< 圆角矩形。
     Ellipse = 1,       ///< 椭圆。
     ConvexPolygon = 2, ///< 凸多边形。
+    Texture = 3,       ///< 距离场贴图：采样后得到有符号距离。
 };
 
 /// @brief 片元着色器应用的材质种类
@@ -39,6 +40,7 @@ enum class MaterialKind : std::uint32_t {
 static_assert(static_cast<std::uint32_t>(SdfKind::Box) == 0);
 static_assert(static_cast<std::uint32_t>(SdfKind::Ellipse) == 1);
 static_assert(static_cast<std::uint32_t>(SdfKind::ConvexPolygon) == 2);
+static_assert(static_cast<std::uint32_t>(SdfKind::Texture) == 3);
 static_assert(static_cast<std::uint32_t>(MaterialKind::Solid) == 0);
 static_assert(static_cast<std::uint32_t>(MaterialKind::Linear) == 1);
 static_assert(static_cast<std::uint32_t>(MaterialKind::Radial) == 2);
@@ -120,10 +122,17 @@ struct alignas(16) InstanceData {
     float imageSource[4];     ///< 图像采样：九宫格在源矩形空间的断点 x1、x2、y1、y2。
     float imageTransform[4];  ///< 图像采样：画刷变换线性部分 m11、m12、m21、m22。
     float imageOffset[4];     ///< 图像采样：画刷平移 dx、dy，位图像素宽、高。
+
+    /// @brief 距离场贴图：覆盖的局部 DIP 范围 x、y、宽、高
+    ///
+    /// 只在 `SdfKind::Texture` 时被读取；贴图与图像画刷共用同一条纹理槽。
+    float sdfRect[4];
+    /// @brief 距离场贴图：编码范围 DIP、纹素边长 DIP、备用
+    float sdfInfo[4];
 };
 
 static_assert(std::is_trivially_copyable_v<InstanceData>);
-static_assert(sizeof(InstanceData) == 576, "InstanceData must match shaders/ui.hlsl");
+static_assert(sizeof(InstanceData) == 608, "InstanceData must match shaders/ui.hlsl");
 static_assert(offsetof(InstanceData, localBounds) == 0);
 static_assert(offsetof(InstanceData, radii) == 16);
 static_assert(offsetof(InstanceData, smoothing) == 32);
@@ -146,6 +155,8 @@ static_assert(offsetof(InstanceData, imageBreak) == 512);
 static_assert(offsetof(InstanceData, imageSource) == 528);
 static_assert(offsetof(InstanceData, imageTransform) == 544);
 static_assert(offsetof(InstanceData, imageOffset) == 560);
+static_assert(offsetof(InstanceData, sdfRect) == 576);
+static_assert(offsetof(InstanceData, sdfInfo) == 592);
 
 /// @brief 字形图集页面的采样方式
 ///

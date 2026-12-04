@@ -1174,6 +1174,21 @@ JewelUI/
 - 同一圆角矩形分别走解析与贴图两条路线，填充覆盖差 < 1/255。
 - 10k 路径压力下贴图缓存不超预算。
 
+**状态**：完成（S5.2），描边与逐边边框按计划留到 S5.3
+
+- `RenderableShapeKind::Unsupported` 现在只表示「新增节点忘了实现 `toPath()`」；
+  布尔组合、凹多边形、`PathShape` 都经 `toPath()` 落到 `RenderableShapeKind::Path`。
+- 距离编码：`0.5 + 0.5 * sign(d) * sqrt(|d| / range)`，`range = 2 DIP`；解码在片元
+  着色器中对称完成，纹素之间线性插值。距离写在 alpha 通道，因为颜色纹理是 sRGB，
+  RGB 会被硬件解码。
+- 贴图覆盖包围盒外各 2 DIP，纹素边长 = 1 /（累计缩放 × DPI），单边上限 512 纹素；
+  缓存 32 条 LRU，贴图槽位与图像画刷共用（`batch.cpp` 原先只给图像材质绑槽位）。
+- 验收实测：`A filled path covers exactly its area`（鞋带面积 vs 渲染面积）、
+  `A path can carry a hole`（`EvenOdd` 挖洞）、`A boolean result renders like its
+  operand geometry`（布尔结果面积与路径鞋带面积一致）三个 Golden 通过。
+- 限制：距离场占掉每批唯一的纹理槽，因此「任意形状 + 图像画刷」在描边/多纹理批次
+  落地前显式丢弃（而不是画出错误结果）；路径描边与逐边边框由 S5.3 接通。
+
 ### S5.3 描边、虚线、四边独立边框
 
 **目标**：虚线/端点/连接/四边独立边框全链路，且描边只有一套 `StrokeStyle`。

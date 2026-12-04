@@ -2,10 +2,12 @@
 #include <jewel/graphics/bitmap.hpp>
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/dash_style.hpp>
+#include <jewel/graphics/detail/path_builder.hpp>
 #include <jewel/graphics/ellipse_shape.hpp>
 #include <jewel/graphics/gradient_brush.hpp>
 #include <jewel/graphics/group_shape.hpp>
 #include <jewel/graphics/image_brush.hpp>
+#include <jewel/graphics/path.hpp>
 #include <jewel/graphics/polygon_shape.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/graphics/stroke_style.hpp>
@@ -18,6 +20,7 @@
 #include <render/api/image_sampling.hpp>
 #include <render/api/instance.hpp>
 #include <render/api/scene_builder.hpp>
+#include <render/path_sdf.hpp>
 #include <vector>
 
 namespace {
@@ -153,13 +156,6 @@ TEST_CASE("Items the pipeline cannot draw are dropped", "[scenebuilder]") {
     sweepItem.brush = sweep;
     scene.items.push_back(sweepItem);
 
-    // 布尔组合需要尚不存在的路径回退。
-    jewel::GroupShape group;
-    group.a = box(10.0f, 10.0f);
-    group.b = box(5.0f, 5.0f);
-    group.op = jewel::BooleanOp::Union;
-    scene.items.push_back(solidItem(static_cast<Shape>(group), Color{1.0f, 1.0f, 1.0f, 1.0f}));
-
     // 位于视口之外。
     scene.items.push_back(solidItem(box(10.0f, 10.0f),
                                     Color{1.0f, 1.0f, 1.0f, 1.0f},
@@ -168,7 +164,29 @@ TEST_CASE("Items the pipeline cannot draw are dropped", "[scenebuilder]") {
     const BuiltScene built = buildScene(scene);
     CHECK(built.instances.empty());
     CHECK(built.batches.empty());
-    CHECK(built.stats.dropped == 5);
+    CHECK(built.stats.dropped == 4);
+}
+
+TEST_CASE("A boolean result is baked as a path instead of dropped", "[scenebuilder]") {
+    jewel::render::clearPathSdfCache();
+    SceneSnapshot scene = sceneOf(100.0f, 100.0f);
+
+    // 布尔组合没有闭式距离：渲染回退把它转成路径后烘焙距离场，因此它既能命中也能画。
+    jewel::GroupShape group;
+    group.a = box(40.0f, 40.0f);
+    group.b = box(40.0f, 40.0f).transformed(Transform2D::translation({20.0f, 20.0f}));
+    group.op = jewel::BooleanOp::Union;
+    const Shape unionShape = group;
+    CHECK(unionShape.contains(Point{50.0f, 50.0f}));
+    CHECK_FALSE(unionShape.contains(Point{60.0f, 10.0f}));
+
+    scene.items.push_back(solidItem(unionShape, Color{1.0f, 1.0f, 1.0f, 1.0f}));
+    const BuiltScene built = buildScene(scene);
+
+    REQUIRE(built.instances.size() == 1);
+    CHECK(built.stats.dropped == 0);
+    CHECK(built.batches.front().key.sdfKind == jewel::render::SdfKind::Texture);
+    CHECK(built.images.size() == 1);
 }
 
 TEST_CASE("Painter order is kept and only adjacent equal keys merge", "[scenebuilder]") {
@@ -849,4 +867,41 @@ TEST_CASE("An empty bitmap or destination has nothing to sample", "[scenebuilder
     CHECK(built.instances.empty());
     CHECK(built.images.empty());
     CHECK(built.stats.dropped == 1);
+}
+
+TEST_CASE("A path bakes a distance field texture", "[scenebuilder]") {
+    jewel::render::clearPathSdfCache();
+    jewel::detail::PathBuilder builder;
+    builder.moveTo(Point{20.0f, 20.0f});
+    builder.lineTo(Point{108.0f, 20.0f});
+    builder.lineTo(Point{20.0f, 100.0f});
+    builder.close();
+    const jewel::Path path = builder.build();
+
+    SceneSnapshot scene = sceneOf(200.0f, 200.0f);
+    scene.items.push_back(solidItem(static_cast<Shape>(path), Color{1.0f, 1.0f, 1.0f, 1.0f}));
+    const BuiltScene built = buildScene(scene);
+
+    REQUIRE(built.instances.size() == 1);
+    REQUIRE(built.batches.size() == 1);
+    CHECK(built.batches.front().key.sdfKind == jewel::render::SdfKind::Texture);
+    CHECK(built.batches.front().key.paint == jewel::render::ShapePaint::Fill);
+
+    // 贴图覆盖包围盒外各 2 DIP，一个纹素一个设备像素。
+    const jewel::render::InstanceData& instance = built.instances.front();
+    CHECK(instance.sdfRect[0] == Catch::Approx(18.0f));
+    CHECK(instance.sdfRect[1] == Catch::Approx(18.0f));
+    CHECK(instance.sdfRect[2] == Catch::Approx(92.0f));
+    CHECK(instance.sdfRect[3] == Catch::Approx(84.0f));
+    CHECK(instance.sdfInfo[0] == Catch::Approx(2.0f));
+    CHECK(instance.sdfInfo[1] == Catch::Approx(1.0f));
+    REQUIRE(built.images.size() == 1);
+    CHECK(built.images.front().pixelSize().width == Catch::Approx(92.0f));
+    CHECK(built.images.front().pixelSize().height == Catch::Approx(84.0f));
+
+    // 同一路径再次压平命中缓存，贴图不重建。
+    CHECK(jewel::render::pathSdfCacheSize() == 1);
+    const BuiltScene again = buildScene(scene);
+    CHECK(jewel::render::pathSdfCacheSize() == 1);
+    CHECK(again.images.front() == built.images.front());
 }

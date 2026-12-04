@@ -35,6 +35,8 @@ struct Instance {
     float4 imageSource;      // 九宫格源断点 x1、x2、y1、y2
     float4 imageTransform;   // 画刷变换 m11、m12、m21、m22
     float4 imageOffset;      // 画刷平移 dx、dy、位图像素宽、高
+    float4 sdfRect;          // 距离场贴图覆盖的局部 DIP 范围
+    float4 sdfInfo;          // 距离场贴图：编码范围 DIP、纹素边长 DIP
 };
 
 StructuredBuffer<Instance> instances : register(t0);
@@ -135,12 +137,26 @@ float convexPolygonDistance(Instance inst, float2 p) {
     return distance;
 }
 
+// 距离场贴图：贴图覆盖 `sdfRect`，alpha 通道线性存放编码后的有符号距离。
+// 解码与 `render::encodeDistance()` 对称：平方根编码让紧贴边界的一段精度远高于远端，
+// 纹素之间用线性插值还原，因此亚纹素的位置也能拿到连续的距离。
+float textureDistance(Instance inst, float2 p) {
+    const float2 span = max(inst.sdfRect.zw, 1e-6);
+    const float encoded =
+        imageTexture.SampleLevel(imageSampler, (p - inst.sdfRect.xy) / span, 0.0).a;
+    const float magnitude = (encoded - 0.5) * 2.0;
+    return sign(magnitude) * magnitude * magnitude * inst.sdfInfo.x;
+}
+
 float shapeDistance(Instance inst, float2 p) {
     if (SDF_KIND == 0) {
         return roundedBoxDistance(p, inst.localBounds, inst.radii, inst.smoothing);
     }
     if (SDF_KIND == 1) {
         return ellipseDistance(p, inst.localBounds);
+    }
+    if (SDF_KIND == 3) {
+        return textureDistance(inst, p);
     }
     return convexPolygonDistance(inst, p);
 }
