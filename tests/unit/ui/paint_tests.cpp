@@ -277,7 +277,7 @@ TEST_CASE("Group opacity becomes a layer and fades the items", "[paint]") {
     CHECK(scene.items[0].opacity == Catch::Approx(0.25f));
 }
 
-TEST_CASE("Images become rectangle items that keep their brush", "[paint]") {
+TEST_CASE("Images paint as an ordinary shape command", "[paint]") {
     const std::vector<std::uint8_t> pixels{255, 0, 0, 255};
     ImageBrush brush;
     brush.image = Bitmap::fromPixels(Size{1.0f, 1.0f}, pixels);
@@ -287,15 +287,18 @@ TEST_CASE("Images become rectangle items that keep their brush", "[paint]") {
     context.drawImage(brush, Rect{5.0f, 5.0f, 30.0f, 20.0f});
     const DisplayList list = context.finish();
     REQUIRE(list.size() == 1);
-    CHECK(list[0].kind == PaintCommandKind::Image);
-    CHECK(list[0].image.image == brush.image);
+    // 图像不是独立指令：`drawImage` 就是“矩形形状 + 图像画刷”的便捷写法。
+    CHECK(list[0].kind == PaintCommandKind::Shape);
+    CHECK(list[0].shape.bounds() == (Rect{5.0f, 5.0f, 30.0f, 20.0f}));
+    REQUIRE(list[0].brush.asImage() != nullptr);
+    CHECK(list[0].brush.asImage()->image == brush.image);
 
     SceneComposer composer;
     const jewel::render::SceneSnapshot scene = composer.build(list, options());
     REQUIRE(scene.items.size() == 1);
     CHECK(scene.items[0].shape.bounds() == (Rect{5.0f, 5.0f, 30.0f, 20.0f}));
     CHECK(scene.items[0].brush.type() == jewel::BrushType::Image);
-    CHECK(composer.stats().images == 1);
+    CHECK(composer.stats().shapes == 1);
 }
 
 TEST_CASE("Text commands rasterize into glyph runs", "[paint]") {

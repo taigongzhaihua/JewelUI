@@ -1,5 +1,7 @@
 #include <jewel/ui/paint_context.hpp>
 
+#include <jewel/graphics/box_shape.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -26,7 +28,7 @@ Rect commandBounds(const PaintCommand& command) {
     case PaintCommandKind::Shape: {
         Rect bounds = command.shape.transformed(command.transform).bounds();
         if (command.stroked) {
-            // The outline straddles the geometry, so it reaches half a width out.
+            // 描边跨在轮廓上，因此向外伸出半个线宽。
             const float padding = command.stroke.effectiveWidth() * 0.5f;
             bounds = Rect{bounds.x - padding,
                           bounds.y - padding,
@@ -35,14 +37,26 @@ Rect commandBounds(const PaintCommand& command) {
         }
         return bounds;
     }
+    case PaintCommandKind::Border: {
+        Rect bounds = command.shape.transformed(command.transform).bounds();
+        // 四边宽度可以不同，按最宽的一条向外扩一半。
+        float widest = 0.0f;
+        for (const BorderEdge edge :
+             {BorderEdge::Top, BorderEdge::Right, BorderEdge::Bottom, BorderEdge::Left}) {
+            widest = (std::max)(widest, command.border.edge(edge).effectiveWidth());
+        }
+        const float padding = widest * 0.5f;
+        return Rect{bounds.x - padding,
+                    bounds.y - padding,
+                    bounds.width + 2.0f * padding,
+                    bounds.height + 2.0f * padding};
+    }
     case PaintCommandKind::Text:
         if (command.text.empty()) {
             return Rect{};
         }
         return command.transform.transformBounds(
             Rect{command.origin.x, command.origin.y, command.text.width(), command.text.height()});
-    case PaintCommandKind::Image:
-        return command.transform.transformBounds(command.destination);
     default:
         return Rect{};
     }
@@ -192,15 +206,11 @@ void PaintContext::drawText(const TextLayout& layout, Point origin) {
 }
 
 void PaintContext::drawImage(const ImageBrush& brush, Rect destination) {
-    if (recorder_ == nullptr || brush.image.isEmpty() || destination.isEmpty()) {
+    // 图像画刷就是画刷：这里只是“矩形形状 + 该画刷”的便捷写法，没有独立指令。
+    if (brush.image.isEmpty()) {
         return;
     }
-    PaintCommand command;
-    command.kind = PaintCommandKind::Image;
-    command.image = brush;
-    command.destination = destination;
-    command.transform = recorder_->transform();
-    appendCommand(*recorder_, std::move(command));
+    drawShape(rectShape(destination), Brush{brush});
 }
 
 void PaintContext::pushClip(const Shape& shape) {
@@ -279,7 +289,7 @@ DisplayList PaintContext::finish() {
     data->maxLayerDepth = recorder.maxLayerDepth;
     for (const PaintCommand& command : data->commands) {
         if (command.kind == PaintCommandKind::Shape || command.kind == PaintCommandKind::Text ||
-            command.kind == PaintCommandKind::Image) {
+            command.kind == PaintCommandKind::Border) {
             ++data->drawCount;
         }
     }

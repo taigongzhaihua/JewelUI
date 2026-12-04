@@ -173,21 +173,6 @@ public:
                 ++stats_.borders;
                 break;
             }
-            case PaintCommandKind::Image: {
-                if (clippedOut() || layerOpacity <= 0.0f) {
-                    ++stats_.clippedOut;
-                    break;
-                }
-                render::ShapeItem item;
-                item.shape = rectShape(command.destination);
-                item.brush = command.image;
-                item.transform = command.transform;
-                item.opacity = layerOpacity;
-                item.clip = currentClip();
-                scene.items.push_back(std::move(item));
-                ++stats_.images;
-                break;
-            }
             case PaintCommandKind::Text: {
                 if (clippedOut() || layerOpacity <= 0.0f) {
                     ++stats_.clippedOut;

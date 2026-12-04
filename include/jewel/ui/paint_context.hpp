@@ -49,7 +49,6 @@ enum class PaintCommandKind : std::uint8_t {
     Shape,     ///< 用 `brush` 绘制 `shape`；`stroked` 为真时再画 `stroke` 描边。
     Border,    ///< 按 `border` 的逐边宽度与画刷绘制 `shape` 的边框带。
     Text,      ///< 在 `origin` 处放置 `text` 的字形。
-    Image,     ///< 把 `image` 拉伸到 `destination`。
     PushClip,  ///< 开始一段裁剪，直到匹配的 `PopClip`。
     PopClip,   ///< 结束最近一次裁剪。
     PushLayer, ///< 开始一个合成组，应用 `opacity` 与 `blurRadius`。
@@ -65,14 +64,12 @@ enum class PaintCommandKind : std::uint8_t {
 struct PaintCommand {
     PaintCommandKind kind = PaintCommandKind::Shape; ///< 指令种类。
     Shape shape; ///< 形状与裁剪几何。
-    Brush brush; ///< 形状填充画刷、文本着色。
+    Brush brush; ///< 绘制画刷：填充、文本着色、图像与渐变都经由它。
     StrokeStyle stroke; ///< `Shape` 指令的描边；仅 `stroked` 为真时生效。
     bool stroked = false; ///< 是否在填充之上再画描边。
     BorderStyle border; ///< `Border` 指令的逐边宽度、画刷与虚线。
     TextLayout text; ///< 要绘制的文本。
     Point origin; ///< 文本左上角的位置，单位 DIP。
-    ImageBrush image; ///< 图像画刷。
-    Rect destination; ///< 图像目标矩形，单位 DIP。
     float opacity = 1.0f; ///< 图层打开时的不透明度；1 表示直接画进父图层。
     float blurRadius = 0.0f; ///< `PushLayer` 的背景模糊半径，单位 DIP；0 表示不模糊。
     Transform2D transform = Transform2D::identity(); ///< 记录空间到父空间的变换。
@@ -248,10 +245,11 @@ public:
     /// @param[in] origin 文本左上角的位置，单位 DIP。
     void drawText(const TextLayout& layout, Point origin);
 
-    /// @brief 把画刷中的图像拉伸到 `destination`。
+    /// @brief 把图像画刷绘制到 `destination` 矩形。
     ///
-    /// 等价于用该画刷绘制一个 `destination` 矩形；位图、源矩形与拉伸模式
-    /// 都由画刷自身携带。
+    /// 这正是"用矩形形状画一次图像画刷"的写法：`ImageBrush` 自带位图、源矩形、
+    /// 拉伸/平铺/九宫格与 tint，`destination` 只描述几何。因此它记录的是普通
+    /// `Shape` 指令，没有独立的图像指令种类。
     /// @param[in] brush 图像画刷。
     /// @param[in] destination 目标矩形，单位 DIP。
     void drawImage(const ImageBrush& brush, Rect destination);
