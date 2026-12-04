@@ -1,6 +1,8 @@
 #include <jewel/graphics/box_shape.hpp>
+#include <jewel/graphics/detail/path_builder.hpp>
 #include <jewel/graphics/ellipse_shape.hpp>
 #include <jewel/graphics/group_shape.hpp>
+#include <jewel/graphics/path.hpp>
 #include <jewel/graphics/polygon_shape.hpp>
 #include <jewel/graphics/shape.hpp>
 
@@ -13,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "graphics/path_internal.hpp"
 #include "graphics/sdf.hpp"
 #include "graphics/shape_desc.hpp"
 #include "graphics/shape_internal.hpp"
@@ -59,6 +62,14 @@ public:
         return detail::sdRoundedBox(point, bounds_, radii_, smoothing_);
     }
 
+    Path toPath() const override {
+        // 平滑角是超椭圆，路径只有圆弧，因此这里按圆角矩形近似；解析渲染仍走
+        // `sdRoundedBox`，只有必须转成路径的场景（布尔组合）才会看到这点差异。
+        detail::PathBuilder builder;
+        builder.addRoundedRect(bounds_, radii_);
+        return builder.build();
+    }
+
     const Rect& boundsRect() const noexcept { return bounds_; }
 
     const CornerRadii& radii() const noexcept { return radii_; }
@@ -79,6 +90,12 @@ public:
 
     float distance(Point point) const noexcept override {
         return detail::sdEllipse(point, bounds_);
+    }
+
+    Path toPath() const override {
+        detail::PathBuilder builder;
+        builder.addEllipse(bounds_);
+        return builder.build();
     }
 
     const Rect& boundsRect() const noexcept { return bounds_; }
@@ -110,6 +127,19 @@ public:
         return detail::sdPolygon(point, std::span<const Point>{points_}, rule_);
     }
 
+    Path toPath() const override {
+        if (points_.empty()) {
+            return Path{};
+        }
+        detail::PathBuilder builder;
+        builder.moveTo(points_.front());
+        for (std::size_t index = 1; index < points_.size(); ++index) {
+            builder.lineTo(points_[index]);
+        }
+        builder.close();
+        return builder.build(rule_);
+    }
+
     const std::vector<Point>& pointList() const noexcept { return points_; }
 
     const Rect& boundsRect() const noexcept { return bounds_; }
@@ -135,6 +165,8 @@ public:
         return base_.distance(inverse_.transformPoint(point)) * scale_;
     }
 
+    Path toPath() const override { return base_.toPath().transformed(transform_); }
+
     const Shape& base() const noexcept { return base_; }
 
     const Transform2D& baseTransform() const noexcept { return transform_; }
@@ -144,6 +176,25 @@ private:
     Transform2D transform_;
     Transform2D inverse_;
     float scale_ = 1.0f;
+    Rect bounds_;
+};
+
+// 任意矢量路径的命中与距离：几何由 `Path` 自己回答，因此与路径 SDF 烘焙共用同一份
+// 扁平化结果，不会出现“画出来的形状”和“能点中的形状”两套。
+class PathNode final : public detail::ShapeNode {
+public:
+    explicit PathNode(Path path) : path_(std::move(path)), bounds_(path_.bounds()) {}
+
+    Rect bounds() const noexcept override { return bounds_; }
+
+    float distance(Point point) const noexcept override { return path_.distance(point); }
+
+    Path toPath() const override { return path_; }
+
+    const Path& value() const noexcept { return path_; }
+
+private:
+    Path path_;
     Rect bounds_;
 };
 
@@ -183,6 +234,10 @@ public:
         return kInfinity;
     }
 
+    // 布尔树没有闭式距离以外的表示，转成路径时对子形状的路径做布尔运算；结果按
+    // 内容缓存，重复压平不会重算。
+    Path toPath() const override { return booleanOp(a_.toPath(), b_.toPath(), op_); }
+
 private:
     Shape a_;
     Shape b_;
@@ -198,7 +253,21 @@ const ShapeNode* ShapeAccess::get(const Shape& shape) noexcept {
     return shape.node_.get();
 }
 
+Shape ShapeAccess::wrap(std::shared_ptr<const ShapeNode> node) noexcept {
+    if (node == nullptr) {
+        return Shape{};
+    }
+    return Shape{std::move(node)};
+}
+
 } // namespace detail
+
+Shape wrapPathShape(const Path& path) {
+    if (path.isEmpty()) {
+        return Shape{};
+    }
+    return detail::ShapeAccess::wrap(std::make_shared<PathNode>(path));
+}
 
 Rect Shape::bounds() const noexcept {
     return node_ != nullptr ? node_->bounds() : Rect{};
@@ -210,6 +279,10 @@ bool Shape::contains(Point point) const {
 
 float Shape::distance(Point point) const {
     return node_ != nullptr ? node_->distance(point) : kInfinity;
+}
+
+Path Shape::toPath() const {
+    return node_ != nullptr ? node_->toPath() : Path{};
 }
 
 Shape Shape::transformed(const Transform2D& transform) const {

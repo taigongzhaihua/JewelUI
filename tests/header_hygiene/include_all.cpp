@@ -32,12 +32,15 @@
 #include <jewel/graphics/brush.hpp>
 #include <jewel/graphics/color.hpp>
 #include <jewel/graphics/dash_style.hpp>
+#include <jewel/graphics/detail/path_builder.hpp>
 #include <jewel/graphics/ellipse_shape.hpp>
 #include <jewel/graphics/geometry.hpp>
 #include <jewel/graphics/glyph_format.hpp>
 #include <jewel/graphics/gradient_brush.hpp>
 #include <jewel/graphics/group_shape.hpp>
 #include <jewel/graphics/image_brush.hpp>
+#include <jewel/graphics/path.hpp>
+#include <jewel/graphics/path_shape.hpp>
 #include <jewel/graphics/polygon_shape.hpp>
 #include <jewel/graphics/shape.hpp>
 #include <jewel/graphics/solid_brush.hpp>

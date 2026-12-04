@@ -1087,130 +1087,158 @@ JewelUI/
 
 ## 阶段 5：矢量、SVG、布尔、命中与裁剪（M4）
 
-### S5.1 Path 与 Path::Builder
+**架构约定（阶段五的硬约束，不得偏离）**
 
-**目标**：任意矢量路径的构造、变换与基础判定。
+1. 几何只有 `Shape` 一个货币：命中、裁剪、绘制都只认它，渲染层只为它生成实例。
+2. 任意轮廓的公开写法只有两种——`PathShape{.figures = {...}}` 与
+   `PathShape::parse("M … L … Z")`。`Path` 是派生几何（扁平化结果），
+   `detail::PathBuilder` 是内部累加器，二者都不属于使用方接口。
+3. 每个几何三件齐备：`contains`/`distance`（CPU 命中）、`toPath()`（扁平轮廓）、
+   `describeShape` 分支（能解析时的渲染快路径）。缺一即「能命中却画不出来」。
+4. 渲染层没有「不支持」：解析基元走闭式距离，其余经 `Shape::toPath()` 烘焙距离场，
+   因此「能命中的形状」与「能画的形状」永远一致。
+5. 不新增形状控件族：WPF 的 `Rectangle`/`Ellipse`/`Line`/`Polyline`/`Polygon`/`Path`
+   在本框架里都是「`Shape` 值 + `Border`（`shape(...)` + `stretch`）」。
+
+### S5.1 几何收口与声明式路径
+
+**目标**：把任意轮廓接到唯一的几何货币上——`Shape::toPath()`、声明式 `PathShape`、
+派生 `Path`，以及布尔组合的路径化。
 
 **新增/修改文件**
 
-- `include/jewel/graphics/path.hpp`
-- `include/jewel/graphics/path_builder.hpp`
-- `src/graphics/path.cpp`
-- `src/graphics/path_builder.cpp`
-- `tests/unit/graphics/path_tests.cpp`
-- `tests/fuzz/path_parser_fuzz.cpp`
+- `include/jewel/graphics/shape.hpp`（`Shape::toPath()`）
+- `include/jewel/graphics/path.hpp`（派生几何 `Path`、`booleanOp`）
+- `include/jewel/graphics/path_shape.hpp`（`PathShape`/`PathFigure`/七种 segment/`parse`）
+- `include/jewel/graphics/detail/path_builder.hpp`（内部累加器）
+- `src/graphics/path.cpp`、`path_shape.cpp`、`path_parser.cpp`、`path_builder.cpp`、
+  `path_boolean.cpp`、`path_cache.{hpp,cpp}`、`path_internal.hpp`
+- `src/graphics/shape.cpp`（`PathNode`、六个节点的 `toPath()`）
+- `tests/unit/graphics/path_tests.cpp`、`path_shape_tests.cpp`、`boolean_tests.cpp`
 
 **类/函数**
 
-- `Path`：bounds/contains/distance/transformed/stroked/dashed。
-- `Path::Builder`：move/line/quad/cubic/arc/close/addRect/addRoundedRect/addEllipse。
-- 路径规范化、哈希、孔洞/多子路径。
-- 曲线最近点/绕数判定。
+- `PathShape`：`figures`/`fillRule`、`isEmpty`、`toPath`、`operator Shape`、`parse`。
+- 线段：`LineSegment`/`PolyLineSegment`/`QuadraticBezierSegment`/
+  `PolyQuadraticBezierSegment`/`BezierSegment`/`PolyBezierSegment`/`ArcSegment`。
+- `Path`：`bounds`/`contains`/`distance`/`transformed`/`subpath`/`hash`/`operator Shape`。
+- `Shape::toPath()`：盒/椭圆/多边形/路径给出与命中一致的轮廓，布尔组合递归转路径后
+  再做布尔运算。
+- `booleanOp`：半边排列 + 面分解，结果按 `NonZero` 重构，按（A、B、op）缓存。
 
 **验收**
 
-- 路径解析/变换/镜像/孔洞测试通过。
-- 布尔/命中与参考栅格化误差 ≤ 1px。
-- 不可变路径可跨线程共享。
+- 声明式几何与逐条命令展开的路径逐位相等。
+- 迷你语言 `M/m L/l H/h V/v C/c S/s Q/q T/t A/a Z/z` 可解析；畸形数据返回
+  `Result`，不抛异常。
+- `Shape::toPath()` 与 `contains`/`distance` 一致：随机形状的采样点内外判定相同。
+- 布尔：随机星形组合无自交、容斥面积恒等式成立、近切薄楔形不丢结果。
 
-### S5.2 描边、虚线、四边独立边框完整实现
+**状态**：完成（S5.1）
 
-**目标**：虚线/端点/连接/四边独立边框全链路。
+- 命名与层定位：`Shape`（几何货币，对应 WPF `Geometry`）→ `PathShape`（声明式，
+  对应 `PathGeometry` + `PathFigure`）→ `Path`（派生扁平几何，对应 `StreamGeometry`）。
+  累加器从 `Path::Builder` 移到 `jewel/graphics/detail/path_builder.hpp`，公开接口不再
+  出现第二套写法；布尔运算的运算入口仍是 `Shape` 的运算符。
+- 扁平化容差 0.02 DIP；`transformed` 在控制点上变换后重新扁平化，放大不留折痕。
+- 布尔实现为半边排列 + 面分解（每次求交得到顶点图，再按「从反向半边起顺时针第一条
+  出边」分面、逐面采样判定内外），因此近切薄楔形不会因为逐边分类的毛刺丢结果。
+- 偏差：`tests/fuzz/path_parser_fuzz.cpp`、`boolean_fuzz.cpp` 暂缓——仓库尚无
+  libFuzzer 目标，随机用例以 `[path]`/`[boolean]` 单测承担（含 1000 次随机运算）。
+
+### S5.2 渲染回退：任意 `Shape` 可绘制
+
+**目标**：取消 `RenderableShapeKind::Unsupported`。布尔组合、凹多边形、`PathShape`
+都通过 `Shape::toPath()` 变成距离场贴图，与命中共用同一份几何。
 
 **新增/修改文件**
 
-- `src/graphics/stroke.cpp`（扩展）
-- `src/graphics/dash.cpp`
-- `src/render/dash_sdf.cpp`
-- `shaders/ui.hlsl`（dash/edge 分支）
-- `tests/unit/graphics/dash_tests.cpp`
-- `tests/golden/sdf/dash_border.cpp`
+- `src/graphics/shape_desc.hpp`（新增 `Path`，携带扁平路径）
+- `src/render/path_sdf.hpp`、`path_sdf_rasterizer.cpp`、`path_sdf_cache.cpp`
+- `src/render/api/instance.hpp`（`SdfKind::Texture`、`sdfRect`/`sdfInfo`）
+- `src/render/scene_builder.cpp`（Path 分支 + 纹理槽）
+- `src/render/vulkan/batch.cpp`（纹理槽绑定不再只认图像画刷）
+- `shaders/ui.hlsl`（贴图距离求值）
+- `tests/golden/sdf/path_fill.cpp`、`tests/unit/render/scene_builder_tests.cpp`
 
 **类/函数**
 
-- `Path::stroked`/`Path::dashed`、cap/join、miter/bevel。
-- 四边独立边框 SDF：外轮廓/内轮廓/最近边 brush。
-- 虚线弧长快速路径与 uniform offset。
+- 距离场编码：距离写在 alpha 通道（颜色纹理是 sRGB，只有 alpha 线性），幅值开方
+  存储；外扩 2 DIP、纹素一设备像素、单边上限 512。
+- 缓存：32 条 LRU，键 = 形状几何哈希 + 缩放桶；贴图槽位与图像画刷共用。
+- `describeShape`：布尔组合与 `PathShape` → `Path`；空路径 → `Empty`。
+
+**验收**
+
+- 任意形状树（布尔、凹多边形、路径）→ 场景条目数 == 快照项数，零丢弃。
+- 同一圆角矩形分别走解析与贴图两条路线，填充覆盖差 < 1/255。
+- 10k 路径压力下贴图缓存不超预算。
+
+### S5.3 描边、虚线、四边独立边框
+
+**目标**：虚线/端点/连接/四边独立边框全链路，且描边只有一套 `StrokeStyle`。
+
+**新增/修改文件**
+
+- `src/graphics/stroke.cpp`（`Path::stroked`）
+- `src/graphics/dash.cpp`、`dash_internal.hpp`（`Path::dashed`、`detail::dashPieces`）
+- `src/render/api/instance.hpp`（`borderDashPattern`/`borderDashInfo`）
+- `src/render/scene_builder.cpp`（逐边虚线打包）
+- `shaders/ui.hlsl`（`borderEdge`/`borderDashCoverage`）
+- `tests/unit/graphics/dash_tests.cpp`、`tests/golden/sdf/dash_border.cpp`
+
+**类/函数**
+
+- `Path::stroked`：外侧遵守 `cap`/`join`/`miterLimit`，内侧取偏移线交点；闭合轮廓
+  生成内外双环、方向相反，填充规则 `NonZero` 挖空。
+- `Path::dashed`：与 SVG `stroke-dasharray` 一致，闭合子路径上跨界实线段合并。
+- 任意形状的描边：`Path::stroked()` 展开成轮廓后走 S5.2 的贴图通道，与解析描边
+  共用同一个 `StrokeStyle`。
 
 **验收**
 
 - 虚线 pattern/offset/cap/join 与 SVG `stroke-dasharray` 一致。
-- 四边独立边框在圆角/非对称内缩下无接缝。
-- 虚线 offset 动画不重建几何。
+- 四边独立边框在圆角/非对称内缩下无接缝；虚线相位逐边正确。
+- 解析描边与路径展开描边的覆盖差 < 1/255。
 
-### S5.3 路径布尔与路径 SDF 缓存
+### S5.4 布尔鲁棒性与压力
 
-**目标**：任意布尔图形可绘制、可命中。
-
-**新增/修改文件**
-
-- `src/graphics/path_boolean.cpp`
-- `src/graphics/path_cache.cpp`
-- `src/render/path_sdf_cache.cpp`
-- `src/render/path_sdf_rasterizer.cpp`
-- `tests/unit/graphics/boolean_tests.cpp`
-- `tests/fuzz/boolean_fuzz.cpp`
-- `tests/golden/sdf/boolean_path.cpp`
-
-**类/函数**
-
-- 布尔运算：Union/Intersect/Subtract/Exclude；定点吸附、扫描线、绕数分类、轮廓重建。
-- 路径缓存键；路径 SDF CPU 烘焙、R8 编码、padding、LOD、LRU。
-- GPU SDF 可选接口先留空，S7.5 实现。
-
-**验收**
-
-- 1,000 组随机布尔无自交/丢轮廓；面积误差 <0.1%。
-- 路径 SDF 在 10k 路径压力下显存不超预算。
-- 布尔结果可绘制/命中/裁剪。
-
-### S5.4 SVG 解析与 VectorImage
-
-**目标**：自研 SVG 渲染器（静态子集）。
+**目标**：把布尔从「能算」推到「不会算错」，并给出性能与内存边界。
 
 **新增/修改文件**
 
-- `include/jewel/graphics/svg_image.hpp`
-- `src/graphics/svg_parser.cpp`
-- `src/graphics/svg_document.cpp`
-- `src/graphics/svg_style.cpp`
-- `include/jewel/ui/controls/vector_image.hpp`
-- `src/ui/controls/vector_image.cpp`
-- `tests/unit/graphics/svg_tests.cpp`
-- `tests/golden/svg/basic_icons.cpp`
+- `tests/unit/graphics/boolean_tests.cpp`（随机与回归用例）
+- `tests/perf/boolean_bench.cpp`
+- `src/graphics/path_boolean.cpp`（数值与退化处理）
 
 **类/函数**
 
-- `SvgDocument`、`SvgNode`、`SvgPalette`。
-- 解析 path/rect/circle/ellipse/line/polyline/polygon、渐变、clipPath、mask 基础。
-- `VectorImage`：tint/stretch、主题换色、缓存。
-- 安全：禁用脚本/外部实体/外部 URL。
+- 退化输入：零面积轮廓、重复点、完全重合、顶点相接、共线重叠边。
+- 自交输入按各自 `FillRule` 解读后再运算。
+- 结果缓存命中率与重建成本统计。
 
 **验收**
 
-- 图标 16–1024px 清晰；`currentColor`/主题切换正确。
-- `<clipPath>` 映射为 `Clip`；`<mask>` 映射为遮罩层。
-- SVG 解析失败返回 `Result`，不抛异常。
+- 1,000 组随机布尔无自交/丢轮廓；容斥面积恒等式误差 < 0.1%。
+- 单次运算 P99 < 2 ms（中等复杂度，千级顶点）。
+- 布尔结果既能命中（`contains`）也能绘制（S5.2 回退）。
 
 ### S5.5 任意图形命中与 BVH
 
-**目标**：把命中原语接到 Widget/Window。
+**目标**：把命中原语接到 `Widget`/`Window`，与绘制共用同一几何。
 
 **新增/修改文件**
 
-- `include/jewel/graphics/hit_test.hpp`
-- `src/graphics/hit_test.cpp`
+- `include/jewel/graphics/hit_test.hpp`、`src/graphics/hit_test.cpp`
 - `src/graphics/bvh.cpp`
 - `src/ui/hit_test.cpp`（替换 S3.5 的 AABB 实现）
 - `src/ui/widget.cpp`（`hitTestCore` 集成）
-- `tests/unit/graphics/hit_test_tests.cpp`
-- `tests/unit/ui/widget_hit_tests.cpp`
+- `tests/unit/graphics/hit_test_tests.cpp`、`tests/unit/ui/widget_hit_tests.cpp`
 
 **类/函数**
 
 - `HitPart`、`HitTestOptions`、`HitTestResult`。
-- `Shape` 命中、描边/虚线/边框命中、`GroupShape` 布尔命中。
-- `Widget::hitTest`、`hitTestShape`、`hitTestCore`。
+- `Widget::hitTest`、`hitTestShape`、`hitTestCore`（`Shape::distance` + 描边容差）。
 - 路径/布尔 BVH、变换逆映射、容差。
 
 **验收**
@@ -1219,33 +1247,55 @@ JewelUI/
 - 裁剪/变换/镜像/容差测试通过。
 - 高频鼠标移动无每帧分配/掉帧。
 
-### S5.6 Clip 任意 Shape 裁剪
+### S5.6 Clip 任意 `Shape` 裁剪
 
-**目标**：矩形/圆角/圆/路径/布尔结果均可裁剪。
+**目标**：矩形/圆角/圆/路径/布尔结果均可裁剪，命中与绘制共用裁剪几何。
 
 **新增/修改文件**
 
-- `include/jewel/graphics/clip.hpp`
-- `src/graphics/clip.cpp`
-- `src/render/clip.cpp`
-- `src/render/vulkan/clip_state.cpp`
-- `src/ui/widget.cpp`（`clip` 属性）
-- `src/ui/paint_context.cpp`（`pushClip`）
-- `tests/unit/graphics/clip_tests.cpp`
-- `tests/golden/sdf/clip_shapes.cpp`
+- `include/jewel/graphics/clip.hpp`、`src/graphics/clip.cpp`
+- `src/render/clip.cpp`、`src/render/vulkan/clip_state.cpp`
+- `src/render/api/scene.hpp`（场景裁剪从 `optional<Rect>` 放宽到形状）
+- `src/ui/widget.cpp`（`clip` 属性）、`src/ui/paint_context.cpp`（`pushClip`）
+- `tests/unit/graphics/clip_tests.cpp`、`tests/golden/sdf/clip_shapes.cpp`
 
 **类/函数**
 
 - `Clip`、`ClipRule`、`Clip::bounds/transformed`。
-- scissor / 解析 SDF / 路径 SDF / mask/stencil 回退。
-- 嵌套裁剪求交、`Exclude` 挖洞、AA coverage。
+- scissor / 解析 SDF / 路径距离场 / mask 回退；嵌套求交、`Exclude` 挖洞。
 - 裁剪命中与绘制共用几何。
 
 **验收**
 
 - 5 类图形裁剪 Golden 通过；AA 无重复边缘。
-- 超过 8 层裁剪 mask 回退正确。
+- 超过 8 层裁剪回退正确。
 - 裁剪动画只更新变换，不重建几何。
+
+### S5.7 SVG 解析与 VectorImage
+
+**目标**：自研 SVG 渲染器（静态子集），解析结果直接落在既有几何家族上。
+
+**新增/修改文件**
+
+- `include/jewel/graphics/svg_image.hpp`
+- `src/graphics/svg_parser.cpp`、`svg_document.cpp`、`svg_style.cpp`
+- `include/jewel/ui/controls/vector_image.hpp`、`src/ui/controls/vector_image.cpp`
+- `tests/unit/graphics/svg_tests.cpp`、`tests/golden/svg/basic_icons.cpp`
+
+**类/函数**
+
+- `SvgDocument`、`SvgNode`、`SvgPalette`。
+- 图元映射：`path` → `PathShape::parse`；`rect` → `BoxShape`；`circle`/`ellipse` →
+  `EllipseShape`；`line`/`polyline`/`polygon` → `PolygonShape`/`PathShape`。
+- 渐变 → `GradientBrush`；`clipPath` → `Clip`；`mask` → 遮罩层。
+- `VectorImage`：tint/stretch、主题换色、缓存。
+- 安全：禁用脚本/外部实体/外部 URL，数值 NaN/Inf 检查。
+
+**验收**
+
+- 图标 16–1024px 清晰；`currentColor`/主题切换正确。
+- `<clipPath>` 映射为 `Clip`；`<mask>` 映射为遮罩层。
+- 解析失败返回 `Result`，不抛异常到 UI。
 
 ---
 

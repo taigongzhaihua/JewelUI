@@ -289,39 +289,42 @@ struct AcrylicBrush {                       // 半透明 + 背景模糊 + 单像
 
 ### 3.1 统一接口
 
+几何只有**一族写法**：值结构体 + `operator Shape()`，与画刷的 `SolidBrush → Brush`
+完全同构。`Shape` 是唯一的几何货币——命中、裁剪、绘制只认它，渲染层也只为它生成实例。
+
+#### 3.1.1 几何家族与命名
+
+| 本框架 | WPF 对应 | 说明 |
+| --- | --- | --- |
+| `Shape` | `Geometry`（基类概念） | 唯一几何货币：不可变句柄，可命中、可转路径 |
+| `BoxShape` | `RectangleGeometry` + `Rectangle` | 四角/四边独立的圆角矩形（3.2） |
+| `EllipseShape` | `EllipseGeometry` + `Ellipse` | 椭圆 |
+| `PolygonShape` | 直边 `PathGeometry` | 顶点列表 + `FillRule` |
+| `PathShape` | `PathGeometry` + `PathFigure` + segment | **唯一公开的任意轮廓写法**：声明式图形列表，或 `parse("M … L … Z")` |
+| `GroupShape`、`operator\| & - ^` | `CombinedGeometry` | 布尔组合（3.6） |
+| `Path` | `StreamGeometry` | **派生几何**：只由 `PathShape`、`Shape::toPath()`、布尔、描边展开产生，不由使用方手写 |
+| `Border`（`shape(Shape)`） | `Path` / `Shape` 控件 | 唯一画几何的控件，不另设形状控件族 |
+
+命名规则由此确定：不存在 `Geometry` 基类、不存在 `RectangleGeometry`、也不存在
+`shapes::Rectangle/Ellipse/Line/Polyline/Polygon/Path` 六个控件；WPF 那六种形状在本
+框架里是「`Shape` 值 + 一个能画 `Shape` 的控件」。
+
+#### 3.1.2 三条硬约束
+
+1. **每个几何三件齐备**：`contains`/`distance`（CPU 命中）、`toPath()`（扁平轮廓）、
+   `describeShape` 分支（能解析时的渲染快路径）。缺一即等于「能命中但画不出来」，
+   不允许合入。
+2. **渲染层没有「不支持」**：解析快路径覆盖盒、椭圆、凸多边形；其余形状（布尔组合、
+   凹多边形、`PathShape`）一律经 `Shape::toPath()` 烘焙距离场贴图。命中的几何与
+   绘制的几何因此永远是同一份数据。
+3. **几何只由值结构体与 `parse` 构造**：`PathShape` 是声明的入口，`Path` 是结果。
+   内部累加器 `detail::PathBuilder` 不进入公开接口。
+
+#### 3.1.3 `Shape`：唯一几何货币
+
 ```cpp
 enum class FillRule { NonZero, EvenOdd };
 enum class BooleanOp { Union, Intersect, Subtract, Exclude };
-
-struct StrokeStyle;                          // 完整定义见 3.4
-struct DashStyle;                            // 完整定义见 3.4
-
-class Path {
-public:
-    class Builder {
-    public:
-        Builder& moveTo(Point);
-        Builder& lineTo(Point);
-        Builder& quadTo(Point control, Point end);
-        Builder& cubicTo(Point c1, Point c2, Point end);
-        Builder& arcTo(Size radius, float rotation, bool largeArc, bool sweep, Point end);
-        Builder& close();
-
-        // 便捷基元（内部转换为标准 verb）
-        Builder& addRect(Rect bounds);
-        Builder& addRoundedRect(Rect bounds, CornerRadii radii);
-        Builder& addEllipse(Rect bounds);
-        Path build() const;
-    };
-
-    static Builder builder();
-    Rect bounds() const;
-    bool contains(Point, FillRule) const;    // 绕数
-    float distance(Point) const;             // 边界距离（无符号 + 内外符号）
-    Path transformed(const Transform2D&) const;
-    Path stroked(const StrokeStyle&) const;  // 描边转填充
-    Path dashed(const DashStyle&) const;     // 按虚线切分为中心线子路径
-};
 
 class Shape {
 public:
@@ -331,7 +334,8 @@ public:
 
     bool contains(Point p) const;            // 精确内点判定
     float distance(Point p) const;           // 有符号距离（局部坐标，内侧为负）
-    Path toPath() const;                     // 转换为路径（可能近似）
+
+    Path toPath() const;                     // 扁平轮廓：渲染回退与布尔共用
 
     Shape transformed(const Transform2D&) const;
 
@@ -343,7 +347,7 @@ public:
 };
 ```
 
-具体形状：
+#### 3.1.4 值结构体与派生路径
 
 ```cpp
 struct BoxShape {
@@ -365,10 +369,14 @@ struct PolygonShape {
     operator Shape() const;
 };
 
-struct PathShape {
-    Path path;
+struct PathShape {                           // 等价 WPF 的 PathGeometry
+    std::vector<PathFigure> figures;         // 起点 + 线段 + 是否闭合
     FillRule fillRule = FillRule::NonZero;
-    operator Shape() const;
+
+    bool isEmpty() const noexcept;
+    Path toPath() const;                     // 派生：扁平化为 Path
+    operator Shape() const;                  // 直接当形状用
+    static Result<PathShape> parse(std::string_view data);  // 等价 Geometry.Parse
 };
 
 struct GroupShape {                          // 布尔表达式树
@@ -376,6 +384,28 @@ struct GroupShape {                          // 布尔表达式树
     BooleanOp op;                            // Union / Intersect / Subtract / Exclude
     operator Shape() const;
 };
+```
+
+七种线段（与 WPF 同名）：`LineSegment`、`PolyLineSegment`、
+`QuadraticBezierSegment`、`PolyQuadraticBezierSegment`、`BezierSegment`、
+`PolyBezierSegment`、`ArcSegment`（+ `SweepDirection`）。
+
+派生几何 `Path`（不可变、可跨线程共享）：
+
+```cpp
+class Path {
+public:
+    Rect bounds() const noexcept;
+    bool contains(Point) const;              // 绕数，用路径自身的填充规则
+    bool contains(Point, FillRule) const;    // 覆盖填充规则
+    float distance(Point) const;             // 边界距离（带内外符号）
+    Path transformed(const Transform2D&) const;
+    Path dashed(const DashStyle&) const;     // 按虚线切分为中心线子路径
+    Path stroked(const StrokeStyle&) const;  // 描边转填充
+    operator Shape() const;
+    std::size_t hash() const noexcept;
+};
+Path booleanOp(const Path&, const Path&, BooleanOp);   // 3.6
 ```
 
 ### 3.2 `BoxShape`：四边四角不一致
@@ -504,36 +534,45 @@ struct BorderStyle {
 
 ### 3.6 路径布尔运算
 
+公开入口是 `Shape` 的运算符（3.1.3）；`booleanOp` 是它在派生几何层的实现，也供
+需要显式控制填充规则的内核代码使用：
+
 ```cpp
-Path booleanOp(const Path& a, const Path& b, BooleanOp op,
-               FillRule ruleA = FillRule::NonZero,
-               FillRule ruleB = FillRule::NonZero);
+Path booleanOp(const Path& a, const Path& b, BooleanOp op);   // 各按自身 FillRule 解读
+
+// 等价的形状层写法：
+Shape c = GroupShape{a, b, BooleanOp::Intersect};   // a & b
 ```
 
 算法（内部实现，不引入第三方）：
 
-1. **曲线扁平化**：按屏幕无关容差（包围盒对角线的 1e-4）自适应细分三次/二次曲线。
+1. **曲线扁平化**：按屏幕无关容差（0.02 DIP）自适应细分三次/二次曲线。
 2. **定点吸附**：坐标吸附到 1/4096 DIP 网格，消除浮点近共线误差。
-3. **扫描线求交**：Bentley–Ottmann 事件队列，处理交点、重叠边、顶点接触；输出平面图。
-4. **绕数分类**：对每条边采样两侧，计算相对 A/B 的绕数（按 FillRule），决定保留/翻转。
-5. **轮廓重建**：按半边结构串接输出轮廓；处理孔洞与多轮廓。
-6. **曲线回填**（增强）：未参与交点的原始曲线段保留原样；交点处按参数裁剪，减少扁平化痕迹。
-7. **结果缓存**：按（A 哈希、B 哈希、op、规则）缓存不可变 `Path`。
+3. **全边求交**：平面内所有边两两求交，得到顶点图（重边、顶点相接都成为节点）。
+4. **半边排列 + 面分解**：每条几何边生成一对反向半边，后继取「从反向半边起顺时针
+   扫到的第一条出边」，把平面分成若干面；每面只采样一次，避开近退化尖角。
+5. **内外判定**：面内采样点分别对 A/B 求绕数（按各自 `FillRule`），按运算保留面。
+6. **轮廓重建**：保留「恰好一侧属于结果」的边，用同一方向规则串接成轮廓。
+7. **结果缓存**：按（A 哈希、B 哈希、op）缓存不可变 `Path`。
 
 鲁棒性策略：
 
-- 所有输入先做自交检测；自交路径按 FillRule 规范化后再运算。
 - 退化情况（零面积、重复点、完全重合）返回明确空/全量结果，不抛异常。
-- 随机模糊测试：对随机多边形/曲线组合与参考实现（栅格化 XOR）对比面积误差 < 0.1%。
+- 结果按 `NonZero` 重构：外轮廓与孔洞绕向相反，孔洞天然成立。
+- 随机验证：随机星形多边形组合检查无自交、容斥面积恒等式、近切薄楔形不丢结果。
 
 ### 3.7 路径与几何
 
-`Path` 的公开接口见 3.1。补充约定：
+`Path` 的公开接口见 3.1.4。补充约定：
 
 - 路径支持多条子路径、孔洞、开放/闭合。
-- `distance` 使用线段/曲线最近点求解 + BVH（大路径）加速。
-- `contains` 使用绕数（NonZero）或奇偶规则；命中测试与 SDF 缓存共用同一几何。
-- 路径不可变；`Builder` 是唯一构造方式；哈希按规范化后的 verb/坐标计算。
+- `distance` 使用线段最近点求解；`contains` 使用绕数或奇偶规则。
+- 命中测试、布尔运算与渲染回退共用同一份扁平化顶点，不各算一套几何。
+- 路径不可变；**不由使用方手写**：声明式写法是 `PathShape`（图形 + 线段）或
+  `PathShape::parse`，程序化累加器 `detail::PathBuilder` 是内部接口。哈希按规范化后
+  的曲线控制点、闭合标志与填充规则计算。
+- 扁平化容差 0.02 DIP：远小于一个设备像素，4x DPI 下折线仍不可见；`transformed`
+  在控制点上变换后重新扁平化，放大不会留下原始容差造成的折痕。
 
 ### 3.8 图形变换
 
@@ -602,10 +641,15 @@ SVG 映射：
 | 对象 | 默认位置 | 说明 |
 | --- | --- | --- |
 | 解析基元（Box/Ellipse/Capsule/Polygon） | GPU 片元 | 无纹理生成，直接解析求距离 |
-| 任意路径 SDF | CPU 工作线程 | 烘焙到 R8 图集，LRU + LOD，上传一次复用 |
+| 其余任意 `Shape`（布尔组合、凹多边形、`PathShape`） | CPU 工作线程 | 先经 `Shape::toPath()` 取同一份扁平几何，再烘焙到 R8 图集，LRU + LOD，上传一次复用 |
 | 原生字号字形 | CPU FreeType | A8 灰度覆盖场，按字号/DPI 缓存 |
 | 缩放/旋转字形 SDF | CPU 工作线程 | 仅在需要 SDF 字形时生成 |
 | GPU 路径 SDF | 可选 GPU compute | 大尺寸、动态路径、冷启动批量路径的加速路径 |
+
+**路由规则（3.1.2 硬约束 2）：** 场景构建只问一句「`describeShape()` 能不能解析？」——
+能解析（盒、椭圆、凸多边形）就走实例化解析求值；不能解析就把 `Shape::toPath()` 的
+结果烘焙成距离场贴图。渲染层因此没有「不支持」这种状态，也不会出现「能点中却画不
+出来」。贴图通道与图像画刷共用同一套纹理槽位。
 
 **默认 CPU 烘焙的原因：**
 
@@ -685,7 +729,8 @@ struct Clip {
 - **`transformed`**：包一层变换节点，缓存逆矩阵与线性部分的最小奇异值；求值时先把点反变换回局部空间，距离再乘以该最小奇异值。符号在任何可逆仿射变换下都精确，magnitude 是保守下界（旋转/镜像不改变数值，非均匀缩放取较小因子）。**奇异矩阵直接返回空形状**，命中测试不会除以退化矩阵。
 - **`bounds`** 永远是变换后的 AABB（旋转/斜切下为保守包围）。
 - **`edgeInsets` 语义**：四条边轴对齐地向内偏移，结果是收缩后的矩形（仍可非对称）；设计原文提到的"梯形"需要每条边具备独立方向，当前数据模型不提供，故未实现。
-- **`toPath()` 与 `PathShape`** 需等 `Path` 落地后再补；`Path` 前向声明不需要现在引入。
+- **`toPath()` 与 `PathShape`**：S5.1 起已落地。盒/椭圆/多边形/路径各自给出与
+  `contains`/`distance` 一致的轮廓，布尔组合递归转路径后在路径层做布尔运算。
 - 所有节点不可变且无锁，`contains/distance` 可跨线程并发调用；布尔树与变换节点都是值语义组合，不重建几何。
 
 ---
@@ -884,20 +929,25 @@ StrokeStyle dashed{
 };
 
 ctx.drawShape(
-    PathShape{ Path::builder().addRoundedRect({0, 0, 240, 120}, {16, 16, 16, 16}).build() },
+    PathShape{.figures = {PathFigure{
+                  .startPoint = {0.0f, 0.0f},
+                  .segments = {LineSegment{{240.0f, 0.0f}}, ArcSegment{{240.0f, 120.0f},
+                                                                     {16.0f, 16.0f}},
+                               LineSegment{{0.0f, 120.0f}}},
+                  .isClosed = true,
+              }}},
     Brush::none(),
     dashed);
 
-// 3) 路径布尔 + 渐变填充
-Path circle = Path::builder()
-    .addEllipse({0, 0, 200, 200})
-    .build();
-Path square = Path::builder()
-    .addRect({100, 0, 200, 200})
-    .build();
+// 3) 路径布尔 + 渐变填充（形状层运算符是公开入口）
+Shape circle = EllipseShape{{0, 0, 200, 200}};
+Shape square = BoxShape{.size = {200, 200}}.transformed(Transform2D::translation({100, 0}));
 
-Shape unionShape = PathShape{booleanOp(circle, square, BooleanOp::Union)};
-Shape cutout    = PathShape{booleanOp(circle, square, BooleanOp::Subtract)};
+Shape unionShape = circle | square;
+Shape cutout     = circle - square;
+
+// 迷你语言适合图标资源：`parse` 得到的就是一个形状
+Shape check = PathShape::parse("M4,12 L10,18 L20,6").value();
 
 // 4) SVG 图标（主题换色）
 auto icon = SvgImage{

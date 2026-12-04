@@ -54,6 +54,9 @@ struct PolygonShape;
 /// @brief 布尔组合形状的前向声明。
 struct GroupShape;
 
+/// @brief 不可变矢量路径的前向声明（定义见 `jewel/graphics/path.hpp`）。
+class Path;
+
 /// @brief 不可变解析形状：无需光栅化即可回答“点是否在内部”与“到边界多远”。
 ///
 /// 副本开销低并共享底层节点。
@@ -93,6 +96,14 @@ public:
     /// @return 变换后的形状；变换不可逆时返回空形状，命中测试因此不会除以
     /// 退化矩阵。
     Shape transformed(const Transform2D& transform) const;
+
+    /// @brief 转换成路径：几何与 `contains`/`distance` 用的是同一份数据。
+    ///
+    /// 解析基元（盒、椭圆、多边形、路径）给出与自身一致的轮廓；布尔组合先在子形状
+    /// 上转成路径再做布尔运算。渲染层的解析快路径只覆盖盒、椭圆与凸多边形，其余形状
+    /// 一律以这条路径作为绘制几何，因此「能命中的形状」与「能画的形状」不会分叉。
+    /// @return 路径；空形状返回空路径。
+    Path toPath() const;
 
     /// @brief 并集。
     /// @param[in] other 另一个形状。
