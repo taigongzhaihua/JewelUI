@@ -767,17 +767,30 @@ S5.6 的实现约定：
 
 | 类别 | 支持 |
 | --- | --- |
-| 结构 | `<svg>` `<g>` `<defs>` `<use>` `<symbol>` `<clipPath>` `<mask>` `<pattern>`（基础） |
+| 结构 | `<svg>` `<g>` `<defs>` `<clipPath>`（`<use>`/`<symbol>`/`<mask>`/`<pattern>` 待实现） |
 | 形状 | `<path>` `<rect>` `<circle>` `<ellipse>` `<line>` `<polyline>` `<polygon>` |
 | 填充 | 纯色、`<linearGradient>`、`<radialGradient>`、`fill-rule`、`opacity`、`fill-opacity` |
 | 描边 | `stroke`、`stroke-width`、`stroke-linecap`、`stroke-linejoin`、`stroke-miterlimit`、`stroke-dasharray`、`stroke-opacity` |
-| 变换 | `matrix` `translate` `scale` `rotate` `skewX` `skewY`，`transform-origin`/`transform-box`，嵌套组合；`vector-effect="non-scaling-stroke"` |
+| 变换 | `matrix` `translate` `scale` `rotate` `skewX` `skewY`，嵌套组合（`transform-origin`/`transform-box`、`vector-effect` 待实现） |
 | 视口 | `viewBox`、`preserveAspectRatio`、百分比单位（相对视口） |
 | 样式 | 呈现属性、内联 `style`；类/ID 选择器（v1.1 增强） |
-| 渐变 | `gradientUnits`、`gradientTransform`、`spreadMethod`、`xlink:href` 继承 |
+| 渐变 | `gradientUnits`、`gradientTransform`、`spreadMethod`（`xlink:href` 继承待实现） |
 | 文本 | v2 支持 `<text>`（HarfBuzz 整形）；v1 忽略并告警 |
 
 不支持：`<script>`、外部 DTD/实体、外部图片引用、SVG 滤镜链（`feGaussianBlur` 可映射为 `BlurBrush`，其余忽略并告警）。
+
+S5.7 落地的实际范围（表格里未标“待实现”的都已可用）：
+
+- 结构：`<svg>`/`<g>`/`<defs>`/`<clipPath>`；`<g>` 的 `clip-path` 向下继承并逐层求交。
+- 形状：七种图元全部映射到既有几何家族（`path`/`line`/`polyline`/`polygon` →
+  `PathShape::parse`，`rect` → `BoxShape`，`circle`/`ellipse` → `EllipseShape`），
+  相对命令与平滑曲线在解析期展开。
+- 渐变：`objectBoundingBox`（默认）保持 0..1 归一化坐标，`userSpaceOnUse` 按元素包围盒
+  归一化并对 `gradientTransform` 做共轭变换；`spreadMethod` 直通 `GradientBrush`。
+- 未实现（记录在案）：`<mask>`、`<pattern>`、`<use>`/`<symbol>`、渐变 `href` 继承、
+  组级 `objectBoundingBox` 裁剪（只取叶子元素包围盒）、`<text>`。`<mask>` 需要离屏
+  图层，随 S6.4 的图层工作一起做。
+
 
 ### 4.3 编译管线
 
@@ -799,9 +812,11 @@ SvgDocument（不可变、可缓存）
 - 解析在 IO lane 执行；编译结果不可变，可跨线程共享。
 - 缓存键：内容哈希 + 主题调色板哈希 + 目标尺寸桶（仅影响 SDF 缓存，不影响文档）。
 - `currentColor` 映射到 `SvgPalette`；主题切换只重新解析颜色，不重解析几何。
-- `<clipPath>` 编译为 `Clip`：子形状并集作为裁剪区域，每个子形状的 `clip-rule` 映射为填充规则；`clipPathUnits` 映射为局部/对象包围盒坐标；嵌套 `clipPath` 求交。
-- `<mask>` 编译为 R8 遮罩层，不作为 `Clip` 的替代；两者可组合。
-- `VectorImage` 支持 `tint`（乘色）与 `stretch`。
+- `<clipPath>` 编译为 `Shape`：子形状并集作为裁剪区域，每个子形状的 `clip-rule` 映射为填充规则；`clipPathUnits` 映射为局部/对象包围盒坐标；嵌套 `clipPath` 求交。绘制期与 S5.6 的任意形状裁剪共用一条路径（`PaintContext::pushClip(const Shape&)`），裁剪几何、抗锯齿与命中测试因此只有一份。
+- `<mask>` 编译为 R8 遮罩层，不作为 `Clip` 的替代；两者可组合。**需要离屏图层，随 S6.4 落地。**
+- `VectorImage` 支持 `tint`（乘色）与 `stretch`；乘色与主题换色都在绘制期完成，几何缓存因此与主题无关。
+- 无 `stroke` 的元素必须给出空描边：`StrokeStyle` 的默认宽度是 1，原样沿用会给每个图标描一圈黑边。
+
 
 ### 4.4 安全与限制
 

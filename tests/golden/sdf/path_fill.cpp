@@ -6,7 +6,9 @@
 
 #include <catch_amalgamated.hpp>
 
+#include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/detail/path_builder.hpp>
+#include <jewel/graphics/ellipse_shape.hpp>
 #include <jewel/graphics/path.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/graphics/stroke_style.hpp>
@@ -176,6 +178,29 @@ TEST_CASE("A stroked path keeps its width", "[golden][sdf]") {
     const double ratio = dashedImage.area() / image.area();
     CHECK(ratio > 0.35);
     CHECK(ratio < 0.65);
+}
+
+TEST_CASE("A clipped ellipse fills as a disc", "[golden][sdf]") {
+    Fixture& g = fixture();
+    if (!g.ready()) {
+        return;
+    }
+
+    jewel::EllipseShape circle;
+    circle.bounds = Rect{4.0f, 4.0f, 24.0f, 24.0f};
+    const Shape scaled =
+        static_cast<Shape>(circle).transformed(jewel::Transform2D::scale(4.0f, 4.0f));
+    const Shape frame = jewel::rectShape(Rect{0.0f, 0.0f, 128.0f, 128.0f});
+    const Shape clipped = scaled & frame;
+
+    SceneSnapshot scene;
+    scene.items.push_back(item(clipped, SolidBrush{kWhite}));
+    const Image image = g.render(scene);
+    jewel::golden::dump(image, "path_clipped_ellipse");
+
+    CHECK(image.area() == Catch::Approx(3.14159265 * 48.0 * 48.0).epsilon(0.04));
+    CHECK(image.coverage(64, 64) > 0.95);
+    CHECK(image.coverage(4, 4) < 0.05);
 }
 
 TEST_CASE("A boolean result renders like its operand geometry", "[golden][sdf]") {

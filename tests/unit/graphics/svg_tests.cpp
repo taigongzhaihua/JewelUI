@@ -6,6 +6,9 @@
 
 #include <array>
 
+#include <jewel/graphics/box_shape.hpp>
+#include <jewel/graphics/ellipse_shape.hpp>
+#include <jewel/graphics/path.hpp>
 #include <jewel/graphics/svg_document.hpp>
 
 #include <string>
@@ -236,6 +239,91 @@ TEST_CASE("Malformed input is rejected without throwing", "[svg]") {
     // 未知实体不展开。
     CHECK_FALSE(SvgDocument::parse(R"svg(<svg><rect width="&foo;" height="1"/></svg>)svg")
                     .hasValue());
+}
+
+TEST_CASE("Linear and radial gradients resolve into gradient brushes", "[svg]") {
+    const SvgDocument document = parseOk(R"svg(
+        <svg viewBox="0 0 10 10">
+          <defs>
+            <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#ff0000"/>
+              <stop offset="100%" stop-color="#0000ff" stop-opacity="0.5"/>
+            </linearGradient>
+            <radialGradient id="r" cx="0.5" cy="0.5" r="0.5">
+              <stop offset="0" stop-color="#ffffff"/>
+              <stop offset="1" stop-color="#000000"/>
+            </radialGradient>
+          </defs>
+          <rect width="10" height="10" fill="url(#g)"/>
+          <circle cx="5" cy="5" r="4" fill="url(#r)"/>
+        </svg>)svg");
+
+    REQUIRE(document.itemCount() == 2);
+    const std::vector<SvgShape> shapes = document.toShapes();
+    REQUIRE(shapes.size() == 2);
+
+    const jewel::LinearGradientBrush* linear = shapes[0].fill.asLinearGradient();
+    REQUIRE(linear != nullptr);
+    CHECK(linear->start.y == Catch::Approx(0.0f));
+    CHECK(linear->end.y == Catch::Approx(1.0f));
+    REQUIRE(linear->stops.size() == 2);
+    CHECK(linear->stops[0].color.r > 0.9f);
+    CHECK(linear->stops[1].color.b > 0.9f);
+    CHECK(linear->stops[1].color.a == Catch::Approx(0.5f));
+
+    CHECK(shapes[1].fill.asRadialGradient() != nullptr);
+}
+
+TEST_CASE("A clip path intersects the element and its group", "[svg]") {
+    const SvgDocument document = parseOk(R"svg(
+        <svg viewBox="0 0 10 10">
+          <defs>
+            <clipPath id="half"><rect width="5" height="10"/></clipPath>
+          </defs>
+          <g clip-path="url(#half)">
+            <rect width="10" height="10" fill="#000000"/>
+          </g>
+        </svg>)svg");
+
+    REQUIRE(document.itemCount() == 1);
+    const Shape clip = document.items()[0].clip;
+    REQUIRE_FALSE(clip.isEmpty());
+    CHECK(clip.contains(Point{2.0f, 5.0f}));
+    CHECK_FALSE(clip.contains(Point{8.0f, 5.0f}));
+}
+
+TEST_CASE("objectBoundingBox clip paths scale to the element bounds", "[svg]") {
+    const SvgDocument document = parseOk(R"svg(
+        <svg viewBox="0 0 10 10">
+          <defs>
+            <clipPath id="leftHalf" clipPathUnits="objectBoundingBox">
+              <rect width="0.5" height="1"/>
+            </clipPath>
+          </defs>
+          <rect x="2" y="2" width="8" height="8" fill="#000000"
+                clip-path="url(#leftHalf)"/>
+        </svg>)svg");
+
+    REQUIRE(document.itemCount() == 1);
+    const Shape clip = document.items()[0].clip;
+    REQUIRE_FALSE(clip.isEmpty());
+    CHECK(clip.contains(Point{3.0f, 5.0f}));
+    CHECK_FALSE(clip.contains(Point{8.0f, 5.0f}));
+}
+
+TEST_CASE("A scaled ellipse and a rect intersect into a disc", "[svg]") {
+    jewel::EllipseShape circle;
+    circle.bounds = jewel::Rect{4.0f, 4.0f, 24.0f, 24.0f};
+    const Shape scaled =
+        static_cast<Shape>(circle).transformed(jewel::Transform2D::scale(4.0f, 4.0f));
+    const Shape frame = jewel::rectShape(jewel::Rect{0.0f, 0.0f, 128.0f, 128.0f});
+    const Shape intersection = scaled & frame;
+    CHECK(intersection.contains(jewel::Point{64.0f, 64.0f}));
+    CHECK_FALSE(intersection.contains(jewel::Point{4.0f, 4.0f}));
+    // 渲染走的是路径布尔，而不是形状层的 SDF 组合，因此这一步必须单独成立。
+    const jewel::Path flattened = intersection.toPath();
+    CHECK(flattened.contains(jewel::Point{64.0f, 64.0f}));
+    CHECK_FALSE(flattened.contains(jewel::Point{4.0f, 4.0f}));
 }
 
 TEST_CASE("Unsupported content degrades to warnings instead of failures", "[svg]") {

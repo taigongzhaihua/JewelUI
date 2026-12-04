@@ -5,9 +5,11 @@
 #include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -425,6 +427,27 @@ bool parsePaint(std::string_view text, SvgPaint& out) {
 // 变换
 // ---------------------------------------------------------------------------
 
+// 解析 `url(#id)` 引用；不是该形式时返回空。
+std::optional<std::string> parseUrlReference(std::string_view text) {
+    const std::string_view value = trimSpace(text);
+    if (value.size() < 6 || !equalsIgnoreCase(value.substr(0, 4), "url(") ||
+        value.back() != ')') {
+        return std::nullopt;
+    }
+    std::string_view inner = trimSpace(value.substr(4, value.size() - 5));
+    if (!inner.empty() && (inner.front() == '"' || inner.front() == '\'')) {
+        const char quote = inner.front();
+        if (inner.size() < 2 || inner.back() != quote) {
+            return std::nullopt;
+        }
+        inner = inner.substr(1, inner.size() - 2);
+    }
+    if (inner.empty() || inner.front() != '#') {
+        return std::nullopt;
+    }
+    return std::string(inner.substr(1));
+}
+
 Transform2D matrixTransform(float a, float b, float c, float d, float e, float f) noexcept {
     return Transform2D{a, b, c, d, e, f};
 }
@@ -828,6 +851,8 @@ struct Style {
     bool visible = true;
     // 元素自身声明的 `color`：把 currentColor 固化成这个颜色。
     std::optional<Color> color;
+    // `clip-path="url(#id)"` 引用的裁剪定义；clip-path 不继承，逐元素清空。
+    std::string clipRef;
 };
 
 void applyDashArray(Style& style, std::string_view value, std::vector<std::string>& warnings) {
@@ -863,7 +888,9 @@ void applyProperty(Style& style,
                    bool& hidden,
                    std::string_view rawName,
                    std::string_view rawValue,
-                   std::vector<std::string>& warnings) {
+                   std::vector<std::string>& warnings,
+                   const std::unordered_map<std::string, std::shared_ptr<const SvgGradient>>&
+                       gradients) {
     const std::string name = lowerCase(trimSpace(rawName));
     std::string_view value = trimSpace(rawValue);
     // 去掉 `!important`：本框架没有级联层。
@@ -871,14 +898,43 @@ void applyProperty(Style& style,
     if (important != std::string_view::npos) {
         value = trimSpace(value.substr(0, important));
     }
-    if (name == "fill") {
+    if (name == "fill" || name == "stroke") {
         SvgPaint paint;
-        if (parsePaint(value, paint)) {
+        if (const std::optional<std::string> id = parseUrlReference(value)) {
+            const auto found = gradients.find(*id);
+            if (found == gradients.end()) {
+                warnings.push_back("引用了不存在的渐变 #" + *id + "，已按 none 处理");
+                paint = SvgPaint{};
+            } else {
+                paint.kind = SvgPaint::Kind::Gradient;
+                paint.gradient = found->second;
+            }
+        } else if (!parsePaint(value, paint)) {
+            warnings.push_back("无法解析 " + name + " 的取值: " + std::string(value));
+            return;
+        }
+        if (name == "fill") {
             style.fill = paint;
         } else {
-            warnings.push_back("无法解析 fill 的取值: " + std::string(value));
+            style.stroke = paint;
         }
-    } else if (name == "fill-opacity") {
+        return;
+    }
+    if (name == "clip-path") {
+        const std::optional<std::string> id = parseUrlReference(value);
+        style.clipRef = id.has_value() ? *id : std::string{};
+        return;
+    }
+    if (name == "clip-rule") {
+        // 裁剪几何与填充共用一套绕数规则。
+        if (equalsIgnoreCase(value, "evenodd")) {
+            style.rule = FillRule::EvenOdd;
+        } else if (equalsIgnoreCase(value, "nonzero")) {
+            style.rule = FillRule::NonZero;
+        }
+        return;
+    }
+    if (name == "fill-opacity") {
         float parsed = 0.0f;
         if (parseLength(value, 1.0f, parsed)) {
             style.fillOpacity = std::clamp(parsed, 0.0f, 1.0f);
@@ -888,13 +944,6 @@ void applyProperty(Style& style,
             style.rule = FillRule::EvenOdd;
         } else if (equalsIgnoreCase(value, "nonzero")) {
             style.rule = FillRule::NonZero;
-        }
-    } else if (name == "stroke") {
-        SvgPaint paint;
-        if (parsePaint(value, paint)) {
-            style.stroke = paint;
-        } else {
-            warnings.push_back("无法解析 stroke 的取值: " + std::string(value));
         }
     } else if (name == "stroke-opacity") {
         float parsed = 0.0f;
@@ -953,12 +1002,14 @@ void applyProperty(Style& style,
 void applyElementStyle(const XmlNode& node,
                        Style& style,
                        bool& hidden,
-                       std::vector<std::string>& warnings) {
+                       std::vector<std::string>& warnings,
+                       const std::unordered_map<std::string,
+                                                std::shared_ptr<const SvgGradient>>& gradients) {
     for (const XmlAttribute& attribute : node.attributes) {
         if (attribute.name == "style") {
             continue;
         }
-        applyProperty(style, hidden, attribute.name, attribute.value, warnings);
+        applyProperty(style, hidden, attribute.name, attribute.value, warnings, gradients);
     }
     const std::string* inlineStyle = findAttribute(node, "style");
     if (inlineStyle == nullptr) {
@@ -976,7 +1027,7 @@ void applyElementStyle(const XmlNode& node,
             continue;
         }
         applyProperty(style, hidden, declaration.substr(0, colon),
-                      declaration.substr(colon + 1), warnings);
+                      declaration.substr(colon + 1), warnings, gradients);
     }
 }
 
@@ -1152,6 +1203,172 @@ bool isDefinitionElement(const std::string& name) noexcept {
 }
 
 // ---------------------------------------------------------------------------
+// 渐变与裁剪定义
+// ---------------------------------------------------------------------------
+
+// 读取属性值，内联 `style` 优先。
+std::optional<std::string> propertyValue(const XmlNode& node, std::string_view name) {
+    if (const std::string* style = findAttribute(node, "style")) {
+        std::string_view text = *style;
+        while (!text.empty()) {
+            const std::size_t semicolon = text.find(';');
+            const std::string_view declaration =
+                semicolon == std::string_view::npos ? text : text.substr(0, semicolon);
+            text = semicolon == std::string_view::npos ? std::string_view{}
+                                                      : text.substr(semicolon + 1);
+            const std::size_t colon = declaration.find(':');
+            if (colon == std::string_view::npos) {
+                continue;
+            }
+            if (equalsIgnoreCase(trimSpace(declaration.substr(0, colon)), name)) {
+                return std::string(trimSpace(declaration.substr(colon + 1)));
+            }
+        }
+    }
+    if (const std::string* value = findAttribute(node, name)) {
+        return *value;
+    }
+    return std::nullopt;
+}
+
+const std::unordered_map<std::string, std::shared_ptr<const SvgGradient>>& noGradients() {
+    static const std::unordered_map<std::string, std::shared_ptr<const SvgGradient>> empty;
+    return empty;
+}
+
+std::shared_ptr<const SvgGradient> parseGradient(const XmlNode& node,
+                                                 const LengthContext& context,
+                                                 std::vector<std::string>& warnings) {
+    auto gradient = std::make_shared<SvgGradient>();
+    gradient->kind =
+        node.name == "radialgradient" ? SvgGradient::Kind::Radial : SvgGradient::Kind::Linear;
+    std::string units = "objectBoundingBox";
+    if (const std::string* text = findAttribute(node, "gradientunits")) {
+        units = *text;
+    }
+    gradient->userSpace = equalsIgnoreCase(trimSpace(units), "userSpaceOnUse");
+    // 归一化坐标的参照是 1；用户坐标用根视口的宽高。
+    const float refX =
+        gradient->userSpace ? ((context.width > 0.0f) ? context.width : 1.0f) : 1.0f;
+    const float refY =
+        gradient->userSpace ? ((context.height > 0.0f) ? context.height : 1.0f) : 1.0f;
+    const auto lengthAttribute = [&node](std::string_view name, float reference, float fallback) {
+        const std::string* text = findAttribute(node, name);
+        float value = 0.0f;
+        if (text != nullptr && parseLength(*text, reference, value)) {
+            return value;
+        }
+        return fallback;
+    };
+    if (gradient->kind == SvgGradient::Kind::Linear) {
+        gradient->start =
+            Point{lengthAttribute("x1", refX, 0.0f), lengthAttribute("y1", refY, 0.0f)};
+        gradient->end = Point{lengthAttribute("x2", refX, refX), lengthAttribute("y2", refY, 0.0f)};
+    } else {
+        gradient->center = Point{lengthAttribute("cx", refX, refX * 0.5f),
+                                 lengthAttribute("cy", refY, refY * 0.5f)};
+        gradient->origin = Point{lengthAttribute("fx", refX, gradient->center.x),
+                                 lengthAttribute("fy", refY, gradient->center.y)};
+        const float radius =
+            lengthAttribute("r", (refX + refY) * 0.5f, (refX + refY) * 0.25f);
+        gradient->radius = Size{radius, radius};
+    }
+    if (const std::string* text = findAttribute(node, "gradienttransform")) {
+        Transform2D transform;
+        if (parseTransformList(*text, transform)) {
+            gradient->transform = transform;
+        } else {
+            warnings.push_back("gradientTransform 无法解析，已忽略");
+        }
+    }
+    if (const std::string* text = findAttribute(node, "spreadmethod")) {
+        const std::string_view value = trimSpace(*text);
+        if (equalsIgnoreCase(value, "repeat")) {
+            gradient->spread = GradientSpread::Repeat;
+        } else if (equalsIgnoreCase(value, "reflect")) {
+            gradient->spread = GradientSpread::Mirror;
+        }
+    }
+    for (const XmlNode& child : node.children) {
+        if (child.name != "stop") {
+            continue;
+        }
+        GradientStop stop;
+        if (const std::optional<std::string> offset = propertyValue(child, "offset")) {
+            float parsed = 0.0f;
+            if (parseLength(*offset, 1.0f, parsed)) {
+                stop.offset = std::clamp(parsed, 0.0f, 1.0f);
+            }
+        }
+        if (const std::optional<std::string> text = propertyValue(child, "stop-color")) {
+            SvgPaint paint;
+            if (parsePaint(*text, paint) && paint.kind == SvgPaint::Kind::Solid) {
+                stop.color = paint.color;
+            }
+        }
+        if (const std::optional<std::string> text = propertyValue(child, "stop-opacity")) {
+            float parsed = 0.0f;
+            if (parseLength(*text, 1.0f, parsed)) {
+                stop.color.a *= std::clamp(parsed, 0.0f, 1.0f);
+            }
+        }
+        gradient->stops.push_back(stop);
+    }
+    if (gradient->stops.empty()) {
+        warnings.push_back("渐变没有色标，已按 none 处理");
+        return nullptr;
+    }
+    return gradient;
+}
+
+// 裁剪定义：几何 + 坐标系。
+struct ClipDefinition {
+    Shape shape;                    ///< 裁剪几何。
+    bool objectBoundingBox = false; ///< `clipPathUnits="objectBoundingBox"`。
+};
+
+// 读取元素的 `transform` 属性；解析失败时留下告警并返回单位变换。
+Transform2D attributeTransformOf(const XmlNode& node, std::vector<std::string>& warnings) {
+    const std::string* text = findAttribute(node, "transform");
+    if (text == nullptr) {
+        return Transform2D::identity();
+    }
+    Transform2D transform;
+    if (!parseTransformList(*text, transform)) {
+        warnings.push_back("<" + node.name + "> 的 transform 无法解析，已忽略");
+        return Transform2D::identity();
+    }
+    return transform;
+}
+
+ClipDefinition parseClipPath(const XmlNode& node,
+                             const LengthContext& context,
+                             std::vector<std::string>& warnings) {
+    ClipDefinition definition;
+    if (const std::string* units = findAttribute(node, "clippathunits")) {
+        definition.objectBoundingBox =
+            equalsIgnoreCase(trimSpace(*units), "objectBoundingBox");
+    }
+    for (const XmlNode& child : node.children) {
+        if (!isShapeElement(child.name)) {
+            continue;
+        }
+        Style style;
+        bool hidden = false;
+        style.fill = SvgPaint{SvgPaint::Kind::Solid, Color::fromArgb(0xFF000000)};
+        applyElementStyle(child, style, hidden, warnings, noGradients());
+        const auto shape = buildShape(child, style, context, warnings);
+        if (!shape.has_value() || shape->isEmpty()) {
+            continue;
+        }
+        Shape placed = shape->transformed(attributeTransformOf(child, warnings));
+        definition.shape =
+            definition.shape.isEmpty() ? placed : (definition.shape | placed);
+    }
+    return definition;
+}
+
+// ---------------------------------------------------------------------------
 // 编译器
 // ---------------------------------------------------------------------------
 
@@ -1165,9 +1382,10 @@ public:
         }
         context_ = rootContext(root);
         parseRootSize(root);
+        collectDefinitions(root);
         Style style;
         bool hidden = false;
-        applyElementStyle(root, style, hidden, data_->warnings);
+        applyElementStyle(root, style, hidden, data_->warnings, gradients_);
         Transform2D transform = Transform2D::identity();
         const std::string* transformText = findAttribute(root, "transform");
         if (transformText != nullptr && !parseTransformList(*transformText, transform)) {
@@ -1177,7 +1395,7 @@ public:
         const float opacity = attributeOpacity(root);
         if (!hidden) {
             for (const XmlNode& child : root.children) {
-                compileElement(child, style, transform, opacity, 1);
+                compileElement(child, style, transform, opacity, 1, Shape{});
             }
         }
         data_->contentBounds = unionBounds();
@@ -1185,6 +1403,51 @@ public:
     }
 
 private:
+    // 先收集全文档的渐变与裁剪定义：它们可能出现在引用点之后。
+    void collectDefinitions(const XmlNode& node) {
+        const std::string* id = findAttribute(node, "id");
+        if (id != nullptr && !id->empty()) {
+            if (node.name == "lineargradient" || node.name == "radialgradient") {
+                if (auto gradient = parseGradient(node, context_, data_->warnings)) {
+                    gradients_[*id] = std::move(gradient);
+                }
+            } else if (node.name == "clippath") {
+                clips_[*id] = parseClipPath(node, context_, data_->warnings);
+            }
+        }
+        for (const XmlNode& child : node.children) {
+            collectDefinitions(child);
+        }
+    }
+
+    // 把裁剪定义换算到文档空间；解析失败或坐标系数不支持时返回已继承的裁剪。
+    Shape resolveClip(const Style& style,
+                      const Transform2D& transform,
+                      const Rect& localBounds,
+                      const Shape& inherited) {
+        if (style.clipRef.empty()) {
+            return inherited;
+        }
+        const auto found = clips_.find(style.clipRef);
+        if (found == clips_.end()) {
+            data_->warnings.push_back("引用了不存在的裁剪 #" + style.clipRef + "，已忽略");
+            return inherited;
+        }
+        Shape local = found->second.shape;
+        if (found->second.objectBoundingBox) {
+            // 归一化坐标按被引用元素的包围盒展开。
+            if (localBounds.isEmpty()) {
+                data_->warnings.push_back("objectBoundingBox 裁剪没有可用的包围盒，已忽略");
+                return inherited;
+            }
+            local = local.transformed(Transform2D::scale(localBounds.width, localBounds.height)
+                                          .then(Transform2D::translation(
+                                              Point{localBounds.x, localBounds.y})));
+        }
+        const Shape document = local.transformed(transform);
+        return inherited.isEmpty() ? document : (inherited & document);
+    }
+
     // 根元素的 viewBox 决定百分比参照；没有 viewBox 时用 width/height。
     LengthContext rootContext(const XmlNode& root) {
         Rect viewBox;
@@ -1301,7 +1564,8 @@ private:
                         const Style& parentStyle,
                         const Transform2D& parentTransform,
                         float parentOpacity,
-                        std::size_t depth) {
+                        std::size_t depth,
+                        const Shape& inheritedClip) {
         if (depth > kMaxDepth) {
             data_->warnings.push_back("嵌套深度超过上限，已跳过 <" + node.name + ">");
             return;
@@ -1310,18 +1574,34 @@ private:
             return;
         }
         Style style = parentStyle;
-        // `opacity` 与 `display` 不继承；`color` 由元素自己声明，否则沿用祖先。
+        // `opacity`、`display` 与 `clip-path` 不继承；`color` 否则沿用祖先。
+        style.clipRef.clear();
         bool hidden = false;
-        applyElementStyle(node, style, hidden, data_->warnings);
+        applyElementStyle(node, style, hidden, data_->warnings, gradients_);
         if (hidden) {
             return;
         }
+        const Transform2D transform = parentTransform.then(attributeTransform(node));
         if (node.name == "g" || node.name == "svg") {
-            const Transform2D transform = parentTransform.then(attributeTransform(node));
             const float opacity = parentOpacity * attributeOpacity(node);
-            for (const XmlNode& child : node.children) {
-                compileElement(child, style, transform, opacity, depth + 1);
+            // 组上的 objectBoundingBox 裁剪需要子元素的并集包围盒，暂不支持。
+            Shape clip = inheritedClip;
+            if (!style.clipRef.empty()) {
+                const auto found = clips_.find(style.clipRef);
+                if (found != clips_.end() && found->second.objectBoundingBox) {
+                    data_->warnings.push_back(
+                        "组上的 objectBoundingBox 裁剪暂不支持，已忽略");
+                } else {
+                    clip = resolveClip(style, transform, Rect{}, inheritedClip);
+                }
             }
+            for (const XmlNode& child : node.children) {
+                compileElement(child, style, transform, opacity, depth + 1, clip);
+            }
+            return;
+        }
+        if (node.name == "mask" || node.name == "pattern") {
+            data_->warnings.push_back("<" + node.name + "> 暂不支持，已忽略");
             return;
         }
         if (node.name == "use" || node.name == "text" || node.name == "image" ||
@@ -1343,14 +1623,15 @@ private:
         if (!shape.has_value() || shape->isEmpty()) {
             return;
         }
-        const Transform2D transform = parentTransform.then(attributeTransform(node));
-        emit(*shape, style, transform, parentOpacity * attributeOpacity(node));
+        const Shape clip = resolveClip(style, transform, shape->bounds(), inheritedClip);
+        emit(*shape, style, transform, parentOpacity * attributeOpacity(node), clip);
     }
 
     void emit(const Shape& shape,
               const Style& style,
               const Transform2D& transform,
-              float opacity) {
+              float opacity,
+              const Shape& clip) {
         if (!(opacity > 0.0f)) {
             return;
         }
@@ -1374,6 +1655,7 @@ private:
             item.strokeStyle.dash.pattern.push_back(entry * widthScale);
         }
         item.strokeStyle.dash.offset = style.dashOffset * widthScale;
+        item.clip = clip;
         item.opacity = opacity;
         // 元素自己声明了 `color` 时，currentColor 可以就地固化。
         if (style.color.has_value()) {
@@ -1413,6 +1695,8 @@ private:
 
     detail::SvgData* data_ = nullptr;
     LengthContext context_;
+    std::unordered_map<std::string, std::shared_ptr<const SvgGradient>> gradients_;
+    std::unordered_map<std::string, ClipDefinition> clips_;
 };
 
 } // namespace

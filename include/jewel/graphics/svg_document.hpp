@@ -36,26 +36,58 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/graphics/brush.hpp>
 #include <jewel/graphics/color.hpp>
 #include <jewel/graphics/geometry.hpp>
+#include <jewel/graphics/gradient_brush.hpp>
 #include <jewel/graphics/shape.hpp>
 #include <jewel/graphics/stroke_style.hpp>
 #include <jewel/graphics/transform.hpp>
 
 namespace jewel {
 
+/// @brief SVG 渐变定义（`<linearGradient>` / `<radialGradient>`）。
+///
+/// 坐标为引用元素的坐标系；`userSpace` 为假（`objectBoundingBox`，SVG 默认）时是
+/// 0..1 的归一化值，为真（`userSpaceOnUse`）时是用户坐标，绘制前用元素包围盒换算。
+struct SvgGradient {
+    /// @brief 渐变种类。
+    enum class Kind : std::uint8_t {
+        Linear, ///< 线性渐变。
+        Radial  ///< 径向渐变。
+    };
+
+    Kind kind = Kind::Linear;      ///< 渐变种类。
+    bool userSpace = false;        ///< 是否使用 `userSpaceOnUse` 坐标。
+    Point start{0.0f, 0.0f};       ///< 线性渐变的起点。
+    Point end{1.0f, 0.0f};         ///< 线性渐变的终点。
+    Point center{0.5f, 0.5f};      ///< 径向渐变的圆心。
+    Point origin{0.5f, 0.5f};      ///< 径向渐变的焦点。
+    Size radius{0.5f, 0.5f};       ///< 径向渐变的两轴半径。
+    std::vector<GradientStop> stops; ///< 色标，按偏移升序。
+    GradientSpread spread = GradientSpread::Clamp; ///< 范围之外的扩展方式。
+    Transform2D transform;         ///< `gradientTransform`。
+
+    friend bool operator==(const SvgGradient&, const SvgGradient&) = default;
+};
+
 /// @brief SVG 里的颜色引用。
 ///
 /// 与 `Brush` 的区别：画刷已经绑定具体颜色，而 SVG 允许 `currentColor` 这样的
-/// 延迟引用，它随主题变化。解析阶段保留引用，绘制前再用 `SvgPalette` 解析。
+/// 延迟引用，它随主题变化；渐变也要在知道元素包围盒之后才能换算成画刷。解析阶段
+/// 保留引用，绘制前再用 `SvgPalette` 与元素几何解析。
 struct SvgPaint {
     /// @brief 颜色引用的种类。
     enum class Kind : std::uint8_t {
         None,        ///< `fill="none"` 或未设置：不绘制。
         Solid,       ///< 具体颜色。
-        CurrentColor ///< 随主题变化的当前颜色。
+        CurrentColor, ///< 随主题变化的当前颜色。
+        Gradient     ///< `url(#id)` 引用的渐变。
     };
 
     Kind kind = Kind::None;                    ///< 引用种类。
     Color color = Color::fromArgb(0xFF000000); ///< `Solid` 时的颜色。
+    /// @brief `Gradient` 时的渐变定义
+    ///
+    /// 共享不可变定义：同一渐变被多个元素引用时不复制色标。
+    std::shared_ptr<const SvgGradient> gradient;
 
     /// @brief 判断引用是否不绘制任何内容。
     /// @return `kind` 为 `None` 时为 `true`。
@@ -90,6 +122,10 @@ struct SvgItem {
     /// `vector-effect="non-scaling-stroke"` 时 `scaling` 为 `NonScaling`，宽度保持
     /// 屏幕 DIP、不再随变换缩放。`brush` 字段不使用——颜色在 `stroke` 里。
     StrokeStyle strokeStyle;
+    /// @brief `clip-path` 裁剪，用户坐标
+    ///
+    /// 与 `shape` 同一坐标系（已应用祖先变换）。嵌套裁剪已按交集合并。
+    Shape clip;
     float opacity = 1.0f; ///< `opacity` 与祖先 `opacity` 的乘积，取值 0..1。
 };
 
@@ -101,6 +137,7 @@ struct SvgShape {
     Shape shape;                ///< 几何，用户坐标。
     Brush fill = Brush::none(); ///< 填充画刷；`Brush::none()` 表示不填充。
     StrokeStyle stroke;         ///< 描边样式；`isEmpty()` 表示不描边。
+    Shape clip;                 ///< `clip-path` 裁剪，与 `shape` 同一坐标系。
     float opacity = 1.0f;       ///< 整体不透明度，取值 0..1。
 };
 
@@ -193,6 +230,15 @@ public:
     /// @return 用户坐标到目标坐标的变换。
     Transform2D placement(Size target) const noexcept;
 
+    /// @brief 用显式的宽高比规则计算放置变换。
+    ///
+    /// 控件按自己的拉伸模式覆盖文档声明的 `preserveAspectRatio`：`Stretch::Fill`
+    /// 传入 `SvgAlign::None`，`Uniform`/`UniformToFill` 传入 `meet`/`slice`。
+    /// @param[in] target 目标尺寸，单位 DIP；宽或高非正时返回不可逆缩放。
+    /// @param[in] ratio 宽高比规则。
+    /// @return 用户坐标到目标坐标的变换。
+    Transform2D placement(Size target, SvgAspectRatio ratio) const noexcept;
+
     /// @brief 用调色板解析颜色，得到可直接绘制的条目。
     ///
     /// `currentColor` 解析成 `palette.currentColor`，`fill-opacity` 与
@@ -200,6 +246,13 @@ public:
     /// @param[in] palette 当前颜色来源。
     /// @return 可绘制条目，按文档顺序；不可见的元素不出现。
     std::vector<SvgShape> toShapes(const SvgPalette& palette = {}) const;
+
+    /// @brief 判断两个句柄是否指向同一份解析结果。
+    ///
+    /// 按底层数据比较，因此同一个文档的副本相等；内容相同但分别解析的文档不等。
+    /// @param[in] other 待比较的文档。
+    /// @return 共享同一份数据时为 `true`。
+    friend bool operator==(const SvgDocument&, const SvgDocument&) noexcept = default;
 
     /// @brief 解析 SVG 文本。
     ///

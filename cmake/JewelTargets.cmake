@@ -71,6 +71,7 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/controls/text_block.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/text_box.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/toggle_switch.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/controls/vector_image.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/wrap.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/display_list.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/element.cpp"

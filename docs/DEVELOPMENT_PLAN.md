@@ -1388,6 +1388,34 @@ JewelUI/
 - `<clipPath>` 映射为 `Clip`；`<mask>` 映射为遮罩层。
 - 解析失败返回 `Result`，不抛异常到 UI。
 
+**状态**：完成（S5.7），文件名与支持范围与原计划有出入
+
+- 公开接口落在 `include/jewel/graphics/svg_document.hpp`（计划里写的是 `svg_image.hpp`）：
+  `SvgDocument::parse()` 返回 `Result<SvgDocument>`，非法输入只产生 `warnings` 与空文档，
+  不向 UI 抛异常；`SvgItem`/`SvgShape` 把解析结果摊平成“几何 + 画刷 + 裁剪 + 不透明度”，
+  `toShapes(palette)` 是唯一消费入口。样式级联留在 `svg_parser.cpp` 内部，没有单独的
+  `svg_style.cpp`。
+- 图元映射：`path`/`line`/`polyline`/`polygon` → `PathShape::parse`（相对命令与平滑曲线由
+  解析器展开），`rect` → `BoxShape`（含 `rx`/`ry`），`circle`/`ellipse` → `EllipseShape`。
+  支持 `transform`、`viewBox`/`preserveAspectRatio`、`opacity`/`fill-opacity`/
+  `stroke-opacity`、`currentColor`、`fill-rule`/`clip-rule`、`stroke-dasharray`。
+- 渐变：`linearGradient`/`radialGradient` 编译成 `LinearGradientBrush`/`RadialGradientBrush`。
+  `objectBoundingBox`（默认）保持 0..1 归一化坐标；`userSpaceOnUse` 按元素包围盒归一化，
+  `gradientTransform` 随之共轭变换，否则用户空间的旋转会在画刷里走形。
+- `clipPath` 编译成 `Shape`（`<g clip-path>` 继承到子元素；`objectBoundingBox` 按被引用
+  元素的包围盒展开），绘制时走 S5.6 的任意形状裁剪，因此裁剪几何与命中共用一份。
+- `VectorImage`（`include/jewel/ui/controls/vector_image.hpp`）：`Document`/`Palette`/
+  `Tint`/`Stretch` 四个 `PropertyKey`；几何按 (document, palette) 缓存，乘色只在绘制期
+  发生，换主题色不会重算几何。
+- 顺带修掉一个通用缺陷：`StrokeStyle` 的默认宽度是 1，没有 `stroke` 的元素若原样沿用
+  就会给每个图标描一圈黑边，`toShapes()` 因此把无描边元素的宽度显式清零。
+- 未实现（记录在案）：`<mask>`、`<pattern>`、`<use>`/`<symbol>`、渐变 `href` 继承、
+  组级 `objectBoundingBox` 裁剪（只取叶子元素包围盒）、`<text>`。计划里把 `<mask>`
+  写作“映射为遮罩层”，那需要离屏图层，并入 S6.4 的图层工作。
+- 验收实测：`svg_tests.cpp`（13 例 115 断言）覆盖词法、长度、变换、图元、渐变与
+  `clipPath`；`golden.svg` 四例（`currentColor`、渐变、`clipPath`、tint）在 128×128
+  目标上通过，`golden-out` 中的位图逐张核对过。
+
 ---
 
 ## 阶段 6：动画、状态机与效果（M5）
