@@ -11,7 +11,6 @@
 #include <jewel/jewel.hpp>
 
 #include <algorithm>
-#include <crtdbg.h>
 #include <string>
 
 namespace {
@@ -39,7 +38,7 @@ protected:
             return;
         }
 
-        // 背景：深色渐变 + 一排横贯窗口的彩色条纹，条纹是两块玻璃面板身后的内容。
+        // 背景：深色渐变 + 一排横贯窗口的细条纹，条纹是两块玻璃面板身后的内容。
         jewel::LinearGradientBrush backdrop;
         backdrop.start = {0.0f, 0.0f};
         backdrop.end = {0.7f, 1.0f};
@@ -80,9 +79,9 @@ protected:
         const jewel::Rect acrylicPanel{bounds.width * 0.68f, bounds.height * 0.16f,
                                        bounds.width * 0.26f, bounds.height * 0.34f};
         jewel::AcrylicBrush acrylic;
-        acrylic.tint = color(0x4DEAF2FF);
+        acrylic.tint = color(0x38EAF2FF);
         acrylic.blurRadius = 26.0f;
-        acrylic.noiseOpacity = 0.06f;
+        acrylic.noiseOpacity = 0.05f;
         context.drawShape(box(acrylicPanel, 26.0f), acrylic);
 
         ensureTextLayouts(context.dpiScale());
