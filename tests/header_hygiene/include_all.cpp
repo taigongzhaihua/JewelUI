@@ -103,6 +103,7 @@
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/panel.hpp>
 #include <jewel/ui/property_key.hpp>
+#include <jewel/ui/state_machine.hpp>
 #include <jewel/ui/templates/control_template.hpp>
 #include <jewel/ui/templates/template_binding.hpp>
 #include <jewel/ui/templates/template_part.hpp>

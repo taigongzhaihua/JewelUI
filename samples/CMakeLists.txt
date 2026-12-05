@@ -3,6 +3,7 @@ add_executable(animation_showcase animation_showcase/main.cpp)
 add_executable(custom_button_template custom_button_template/main.cpp)
 add_executable(custom_control custom_control/main.cpp)
 add_executable(control_gallery control_gallery/main.cpp)
+add_executable(state_machine state_machine/main.cpp)
 
 # 在 S0.7 把平台层接到 `Application` 之前，这里临时直接加入 `src` 目录。
 target_include_directories(hello_world PRIVATE "${PROJECT_SOURCE_DIR}/src")
@@ -25,3 +26,7 @@ jewel_apply_ipo(control_gallery)
 target_link_libraries(animation_showcase
     PRIVATE JewelUI::jewel JewelUI::link_options JewelUI::warnings)
 jewel_apply_ipo(animation_showcase)
+
+target_link_libraries(state_machine
+    PRIVATE JewelUI::jewel JewelUI::link_options JewelUI::warnings)
+jewel_apply_ipo(state_machine)

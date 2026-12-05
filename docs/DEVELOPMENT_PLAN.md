@@ -1552,7 +1552,7 @@ JewelUI/
 - `include/jewel/ui/state_machine.hpp`
 - `src/ui/state_machine.cpp`
 - `tests/unit/ui/state_machine_tests.cpp`
-- `samples/state_machine.cpp`
+- `samples/state_machine/main.cpp`
 
 **类/函数**
 
@@ -1565,6 +1565,38 @@ JewelUI/
 - 并发 send 顺序确定，无丢失转移。
 - 状态机卸载时取消动画/绑定，无泄漏。
 - 非法转移可诊断。
+
+**状态**：完成（S6.3）：转移表、确定性队列与卸载清理
+
+- `include/jewel/ui/state_machine.hpp` + `src/ui/state_machine.cpp`：
+  `StateMachine<TState, TSignal>`（状态与信号都必须是枚举）由
+  `StateMachine<...>::builder(initial)` 声明、`build()` 产出**不可变**转移表；转移用
+  `on(from, signal, to)` 声明，带守卫的同名重载按声明顺序取第一条守卫通过的。`State<TState>`
+  把状态值与进入/退出动作打包（`.state(State<Phase>(...).onEnter(...))`），也可以直接用
+  `onEnter`/`onExit` 追加；`Transition<TState, TSignal>` 是观察者收到的 `from/to/signal`。
+- 执行顺序固定：旧状态退出动作 → 写入状态（`stateProperty()` 同步通知订阅者）→ 新状态进入
+  动作 → `onTransition` 观察者。自转移（`to == from`）照样重跑退出/进入动作，但状态值没变，
+  属性不通知；初始状态不执行进入动作。守卫在**处理时**求值，排队期间状态变化时后面的信号
+  看到的是最新状态。
+- 线程模型：`send()` 可在任意线程调用。非模板内核 `detail::StateMachineCore` 用互斥量保护
+  的 `std::deque` 存待处理信号，同一时刻只有一次抽取在跑（`scheduled_`），跨线程 `send()`
+  只投递一次抽取任务，所以"入队顺序 = 处理顺序"；一条信号处理期间产生的信号（进入/退出
+  动作、观察者、属性订阅者里再 `send()`）排到队尾，等当前转移收尾后继续，级联次序确定。
+  绑定了 `Dispatcher` 时抽取发生在该线程，未绑定时在调用线程就地处理。与线程、动画、销毁
+  相关的工作都放在 `.cpp` 的非模板核心里，模板部分只保留转移表与回调。
+- 诊断：未处理信号按 `UnhandledPolicy`（`Ignore`/`Log`/`Assert`，默认 `Log`）处理，
+  `Assert` 在发布构建退化为记日志；`unhandledCount()` 累计数量，`canSend()` 预测某条信号
+  当前能否被接受（同样求值守卫，但不入队）。
+- 生命周期：`dispose()`（析构等价）丢弃待处理信号、用 `cancel()` 取消本机启动的动画、按
+  注册逆序执行 `onDispose()` 钩子；已经投递到调度器的抽取任务随后变成空操作。`attachScheduler()`
+  + `play()` 让进入动作里启动的动画归状态机所有，卸载时一并回收，对应"卸载时取消动画/绑定"。
+- 验证实测：`tests/unit/ui/state_machine_tests.cpp` 18 例 117 断言，CTest 组 `ui.statemachine`；
+  用真实 `Dispatcher` + 工作线程验证跨线程次序、无丢失、销毁后不再应用，`samples/state_machine`
+  用 `runPending()`/`advance()` 单步演示状态、动画与销毁。
+- 未完成（后续阶段）：层级状态（`CompositeState` 与事件冒泡）、并行区域、浅/深历史；
+  `Component::onUnmounted()` 到 `dispose()` 的自动接入（当前由应用代码显式调用）；
+  带原因的动画停止（`StopReason::OwnerUnmounted` 目前没有公共入口，`dispose()` 用 `cancel()`
+  时回调收到的是 `StopReason::User`）。
 
 ### S6.4 图层、模糊、亚克力、阴影、状态层
 

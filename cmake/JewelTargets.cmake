@@ -95,6 +95,7 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/reconciler.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/render_service.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/scene_builder.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/state_machine.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/templates/template_instantiation.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/templates/template_registry.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/widget.cpp"
