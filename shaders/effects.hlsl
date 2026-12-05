@@ -130,9 +130,17 @@ float4 PSBlur(VSOutput input) : SV_Target {
     return weightSum > 0.0 ? sum / weightSum : float4(0.0, 0.0, 0.0, 0.0);
 }
 
-// 单像素噪点：对目标像素坐标做哈希，返回 -0.5..0.5。
+float Hash12(float2 pixel) {
+    return frac(sin(dot(pixel, float2(12.9898, 78.233))) * 43758.5453);
+}
+
+// 噪点：每个设备像素取一个哈希值，返回 -0.5..0.5。
+//
+// `pixel` 是 `SV_Position`（落在像素中心，即 x.5），取整后正好每像素一个值；`noiseScale`
+// 是纹素覆盖的像素数，大于 1 时按点采样放大，和真实噪点纹理的采样方式一致。这里不做
+// 插值：插值会让相邻像素共享格点、颗粒被糊成两像素的团，看起来反而更粗糙。
 float Grain(float2 pixel) {
-    return frac(sin(dot(pixel, float2(12.9898, 78.233))) * 43758.5453) - 0.5;
+    return Hash12(floor(pixel)) - 0.5;
 }
 
 // 直通 alpha 的合成：颜色原样输出，只把整组不透明度与裁剪遮罩乘进 alpha。
@@ -147,15 +155,20 @@ float4 PSCompose(VSOutput input) : SV_Target {
 //
 // 亚克力材质（`AcrylicBrush`）在这一步叠加单像素噪点：噪声按目标像素采样，
 // 随整组不透明度与裁剪遮罩一起衰减。
+//
+// 噪点在 gamma 空间等幅叠加：渲染目标是 sRGB 格式、写入值是线性的，在线性空间直接
+// 加减会给暗部带来远超预期的亮度跳变（同一个偏移在暗部换算出的 sRGB 差值是亮部的
+// 好几倍），表现为大面积色块而不是细颗粒。
 [shader("pixel")]
 float4 PSComposePremultiplied(VSOutput input) : SV_Target {
     const float4 texel = source.SampleLevel(linearSampler, input.uv, 0);
     const float coverage = constants.opacity * MaskCoverage(input.position.xy);
     float4 color = texel * coverage;
-    if (constants.noiseOpacity > 0.0) {
+    if (constants.noiseOpacity > 0.0 && color.a > 0.0) {
         const float scale = max(constants.noiseScale, 0.01);
-        const float grain = Grain(input.position.xy / scale);
-        color.rgb += grain * (constants.noiseOpacity * 0.5 * coverage);
+        const float grain = Grain(input.position.xy / scale) * constants.noiseOpacity;
+        const float3 encoded = pow(max(color.rgb / color.a, 0.0), 1.0 / 2.2) + grain;
+        color.rgb = pow(max(encoded, 0.0), 2.2) * color.a;
     }
     return color;
 }

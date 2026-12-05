@@ -4,6 +4,9 @@
 
 #include <catch_amalgamated.hpp>
 
+#include <algorithm>
+#include <cmath>
+
 #include <jewel/graphics/acrylic_brush.hpp>
 #include <jewel/graphics/blur_brush.hpp>
 #include <jewel/graphics/solid_brush.hpp>
@@ -198,4 +201,97 @@ TEST_CASE("An acrylic brush tints the blurred backdrop", "[golden][effects]") {
     CHECK(image.channel(52, 64, 0) > image.channel(52, 64, 2) + 40);
     // 面板外的条纹仍是白色（三通道接近）。
     CHECK(image.channel(52, 120, 1) > 200);
+}
+
+namespace {
+
+// 一块矩形区域里的颗粒统计，单位是 sRGB 0..1。
+struct GrainStats {
+    double neighbourDelta = 0.0;
+    double maxDeviation = 0.0;
+};
+
+GrainStats grainIn(const jewel::golden::Image& image, int x0, int y0, int x1, int y1) {
+    const auto value = [&image](int x, int y) {
+        return static_cast<double>(image.channel(x, y, 1)) / 255.0;
+    };
+    double mean = 0.0;
+    for (int y = y0; y < y1; ++y) {
+        for (int x = x0; x < x1; ++x) {
+            mean += value(x, y);
+        }
+    }
+    mean /= static_cast<double>((x1 - x0) * (y1 - y0));
+
+    GrainStats stats;
+    int pairs = 0;
+    for (int y = y0; y < y1; ++y) {
+        for (int x = x0; x < x1; ++x) {
+            stats.maxDeviation = std::max(stats.maxDeviation, std::abs(value(x, y) - mean));
+            if (x + 1 < x1) {
+                stats.neighbourDelta += std::abs(value(x, y) - value(x + 1, y));
+                ++pairs;
+            }
+        }
+    }
+    stats.neighbourDelta /= static_cast<double>(pairs);
+    return stats;
+}
+
+} // namespace
+
+TEST_CASE("Acrylic noise is a fine grain, not a dark-area blowout", "[golden][effects]") {
+    jewel::golden::Fixture& fixture = jewel::golden::fixture();
+    if (!fixture.ready()) {
+        return;
+    }
+
+    Dispatcher dispatcher;
+    // 深色纯色底：平色背景上噪点是唯一的高频信号，暗部又最能暴露线性空间叠加问题。
+    const auto render = [&dispatcher, &fixture](float noise) {
+        StackPanel glass(dispatcher);
+        Ref<PaintProbe> background(new PaintProbe(
+            dispatcher, Size{128.0f, 128.0f}, SolidBrush{Color{0.01f, 0.012f, 0.02f, 1.0f}}));
+        glass.add(background);
+        AcrylicBrush acrylic;
+        acrylic.tint = Color{0.0f, 0.0f, 0.0f, 0.0f};
+        acrylic.blurRadius = 8.0f;
+        acrylic.noiseOpacity = noise;
+        Ref<PaintProbe> panel(new PaintProbe(
+            dispatcher,
+            jewel::rectShape(Rect{16.0f, 16.0f, 96.0f, 96.0f}, CornerRadii::uniform(24.0f)),
+            acrylic));
+        glass.add(panel);
+        arrangeOver(glass, Size{128.0f, 128.0f});
+        return fixture.render(paint(glass));
+    };
+
+    const jewel::golden::Image flat = render(0.0f);
+    const jewel::golden::Image noisy = render(0.2f);
+    jewel::golden::dump(noisy, "acrylic_noise");
+
+    const GrainStats clean = grainIn(flat, 40, 40, 88, 88);
+    const GrainStats grain = grainIn(noisy, 40, 40, 88, 88);
+    // 关掉噪点时面板内部是平色。
+    CHECK(clean.neighbourDelta < 0.005);
+    // 打开噪点后出现细颗粒。
+    CHECK(grain.neighbourDelta > 0.005);
+    // 颗粒幅度与 noiseOpacity 同量级（0.2 → 峰峰值 20% 灰阶）。
+    // 线性空间直接相加时同样的振幅在暗部会放大到 0.3 以上，这条会红。
+    CHECK(grain.maxDeviation > 0.02);
+    CHECK(grain.maxDeviation < 0.15);
+
+    // 噪点是灰度的：逐像素相对关掉噪点时的偏差在三通道上一致。
+    double channelSkew = 0.0;
+    int count = 0;
+    for (int y = 40; y < 88; ++y) {
+        for (int x = 40; x < 88; ++x) {
+            const double red = static_cast<double>(noisy.channel(x, y, 0)) - flat.channel(x, y, 0);
+            const double green = static_cast<double>(noisy.channel(x, y, 1)) - flat.channel(x, y, 1);
+            const double blue = static_cast<double>(noisy.channel(x, y, 2)) - flat.channel(x, y, 2);
+            channelSkew += (std::abs(red - green) + std::abs(green - blue)) * 0.5;
+            ++count;
+        }
+    }
+    CHECK(channelSkew / static_cast<double>(count) < 1.0);
 }

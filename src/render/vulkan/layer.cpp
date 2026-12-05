@@ -601,6 +601,52 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
     VkDescriptorSet scratchSet = composeSets_[slot][layerIndex * kSetsPerLayer + 1];
     VkDescriptorSet backdropSet = composeSets_[slot][layerIndex * kSetsPerLayer + 2];
 
+    // 组内容与裁剪遮罩的描述符只写一次：`blurRadius` 的组要先做模糊遍、再做合成，
+    // 两遍采样的是同一张图层纹理，绑定之后再写会命中 "set was updated while bound"。
+    EffectsConstants constants;
+    constants.opacity = span.opacity;
+    constants.noiseOpacity = span.noiseOpacity;
+    // 裁剪形状遮罩：模糊与组内容一起被裁在裁剪几何内，而不只是它的包围盒。
+    VkImageView maskView = layer.view;
+    if (span.clip.has_value() && span.clipMask != ClipMaskKind::Rect) {
+        const Rect& clip = *span.clip;
+        constants.maskEnabled = 1.0f;
+        constants.maskCenter[0] = (clip.x + clip.width * 0.5f) * scale;
+        constants.maskCenter[1] = (clip.y + clip.height * 0.5f) * scale;
+        constants.maskHalfSize[0] = clip.width * 0.5f * scale;
+        constants.maskHalfSize[1] = clip.height * 0.5f * scale;
+        if (span.clipMask == ClipMaskKind::Ellipse) {
+            constants.maskKind = 1.0f;
+        } else if (span.clipMask == ClipMaskKind::Sdf) {
+            constants.maskKind = 2.0f;
+            constants.maskCoverOrigin[0] = span.clipMaskCover.x * scale;
+            constants.maskCoverOrigin[1] = span.clipMaskCover.y * scale;
+            constants.maskCoverSize[0] = span.clipMaskCover.width * scale;
+            constants.maskCoverSize[1] = span.clipMaskCover.height * scale;
+            constants.maskRange = span.clipMaskRange;
+            constants.maskDipToPixel = scale;
+            bool resolvedMask = false;
+            if (span.clipMaskSlot < scene.images.size()) {
+                const VkImageView view = uploadedImageView(scene.images[span.clipMaskSlot]);
+                if (view != VK_NULL_HANDLE) {
+                    maskView = view;
+                    resolvedMask = true;
+                }
+            }
+            if (!resolvedMask) {
+                // 贴图不可用时退回剪刀矩形，避免把图层内容当成距离场采样。
+                constants.maskEnabled = 0.0f;
+                constants.maskKind = 0.0f;
+            }
+        } else {
+            constants.maskRadiiTop[0] = span.clipRadii.topLeft * scale;
+            constants.maskRadiiTop[1] = span.clipRadii.topRight * scale;
+            constants.maskRadiiBottom[0] = span.clipRadii.bottomRight * scale;
+            constants.maskRadiiBottom[1] = span.clipRadii.bottomLeft * scale;
+        }
+    }
+    writeComposeSource(*api_, device_, contentSet, composeSampler_, layer.view, maskView);
+
     // 父目标先让位：结束它的渲染作用域（内容保留），图层画完再重新打开。
     endColorTarget(*api_, commandBuffer, targetImage, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
@@ -634,13 +680,14 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
         if (!compose) {
             return compose.error();
         }
-        EffectsConstants constants;
-        constants.opacity = 1.0f;
+        EffectsConstants backdropConstants;
+        backdropConstants.opacity = 1.0f;
         api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, compose.value());
         api_->vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout.value(),
                                       0, 1, &backdropSet, 0, nullptr);
         api_->vkCmdPushConstants(commandBuffer, layout.value(), VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                                 static_cast<std::uint32_t>(sizeof(EffectsConstants)), &constants);
+                                 static_cast<std::uint32_t>(sizeof(EffectsConstants)),
+                                 &backdropConstants);
         api_->vkCmdDraw(commandBuffer, 3, 1, 0, 0);
     }
     if (span.instanceCount > 0) {
@@ -702,49 +749,6 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
         return {};
     }
 
-    EffectsConstants constants;
-    constants.opacity = span.opacity;
-    constants.noiseOpacity = span.noiseOpacity;
-    // 裁剪形状遮罩：模糊与组内容一起被裁在裁剪几何内，而不只是它的包围盒。
-    VkImageView maskView = layer.view;
-    if (span.clip.has_value() && span.clipMask != ClipMaskKind::Rect) {
-        const Rect& clip = *span.clip;
-        constants.maskEnabled = 1.0f;
-        constants.maskCenter[0] = (clip.x + clip.width * 0.5f) * scale;
-        constants.maskCenter[1] = (clip.y + clip.height * 0.5f) * scale;
-        constants.maskHalfSize[0] = clip.width * 0.5f * scale;
-        constants.maskHalfSize[1] = clip.height * 0.5f * scale;
-        if (span.clipMask == ClipMaskKind::Ellipse) {
-            constants.maskKind = 1.0f;
-        } else if (span.clipMask == ClipMaskKind::Sdf) {
-            constants.maskKind = 2.0f;
-            constants.maskCoverOrigin[0] = span.clipMaskCover.x * scale;
-            constants.maskCoverOrigin[1] = span.clipMaskCover.y * scale;
-            constants.maskCoverSize[0] = span.clipMaskCover.width * scale;
-            constants.maskCoverSize[1] = span.clipMaskCover.height * scale;
-            constants.maskRange = span.clipMaskRange;
-            constants.maskDipToPixel = scale;
-            bool resolvedMask = false;
-            if (span.clipMaskSlot < scene.images.size()) {
-                const VkImageView view = uploadedImageView(scene.images[span.clipMaskSlot]);
-                if (view != VK_NULL_HANDLE) {
-                    maskView = view;
-                    resolvedMask = true;
-                }
-            }
-            if (!resolvedMask) {
-                // 贴图不可用时退回剪刀矩形，避免把图层内容当成距离场采样。
-                constants.maskEnabled = 0.0f;
-                constants.maskKind = 0.0f;
-            }
-        } else {
-            constants.maskRadiiTop[0] = span.clipRadii.topLeft * scale;
-            constants.maskRadiiTop[1] = span.clipRadii.topRight * scale;
-            constants.maskRadiiBottom[0] = span.clipRadii.bottomRight * scale;
-            constants.maskRadiiBottom[1] = span.clipRadii.bottomLeft * scale;
-        }
-    }
-    writeComposeSource(*api_, device_, contentSet, composeSampler_, layer.view, maskView);
     api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.value());
     api_->vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout.value(), 0,
                                   1, &contentSet, 0, nullptr);
