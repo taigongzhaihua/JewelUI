@@ -94,14 +94,13 @@ private:
 namespace detail {
 
 /// @brief 对错误结果调用 `value()` 时抛出 `LogicError`。
-/// @tparam T 结果的值类型。
-/// @param[in] self 被误用的结果。
+///
+/// 定义在 `result.cpp` 而不是头部：`[[noreturn]]` 的 inline 函数在 LTO 下会被
+/// 内联进调用点，MSVC 过去在纯抛出的内联路径上会生成错误的代码（Release 下
+/// 调用 `value()` 直接崩溃）。改成普通导出函数后，抛出点只有一份。
+/// @param[in] error 被误用的结果持有的错误。
 /// @throws LogicError 总是抛出，消息包含错误分类与描述。
-template <class T>
-[[noreturn]] void throwResultMisuse(const T& self) {
-    throw LogicError(std::string("Result misuse: ") + std::string(toString(self.error().code)) +
-                     ": " + self.error().message);
-}
+[[noreturn]] JEWEL_API void throwResultMisuse(const Error& error);
 
 } // namespace detail
 
@@ -199,14 +198,14 @@ public:
 private:
     T& valueRef() {
         if (!hasValue()) {
-            detail::throwResultMisuse(*this);
+            detail::throwResultMisuse(error());
         }
         return std::get<0>(storage_);
     }
 
     const T& valueRef() const {
         if (!hasValue()) {
-            detail::throwResultMisuse(*this);
+            detail::throwResultMisuse(error());
         }
         return std::get<0>(storage_);
     }
@@ -250,7 +249,7 @@ public:
     /// @throws LogicError 结果持有错误时。
     void value() const {
         if (!hasValue()) {
-            detail::throwResultMisuse(*this);
+            detail::throwResultMisuse(error());
         }
     }
 

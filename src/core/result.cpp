@@ -28,4 +28,13 @@ std::string_view toString(ErrorCode code) noexcept {
     return "Unknown";
 }
 
+namespace detail {
+
+void throwResultMisuse(const Error& error) {
+    throw LogicError(std::string("Result misuse: ") + std::string(toString(error.code)) + ": " +
+                     error.message);
+}
+
+} // namespace detail
+
 } // namespace jewel
