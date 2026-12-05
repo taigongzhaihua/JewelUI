@@ -1628,7 +1628,7 @@ JewelUI/
 - 图层嵌套/裁剪/透明度/模糊顺序正确。
 - 系统 Mica/Acrylic 在 S7.1 接入。
 
-**状态**：进行中（S6.4 第一步完成：SDF 阴影；第二步：顶层图层合成完成）
+**状态**：进行中（第三步完成：模糊画刷与亚克力；SDF 阴影、顶层图层合成、模糊与形状遮罩已完成）
 
 - 第二步已落地：
   - 场景侧：`BuiltScene::layers` 记录每个组的实例区间/深度/不透明度/模糊半径，
@@ -1651,6 +1651,27 @@ JewelUI/
 - 第二步待做（渲染侧）：离屏附件（按帧槽复用的全尺寸颜色纹理）、合成管线
   （`shaders/effects.hlsl`、直通/预乘两种混合）、可分离高斯模糊、亚克力回采样，
   以及 `tests/golden/effects/layer_blur.cpp`、`tests/perf/effects.cpp` 与 4K 预算。
+
+- 第二步（渲染侧）已落地：`src/render/vulkan/layer.cpp` 按飞行帧槽缓存全尺寸图层纹理，
+  `shaders/effects.hlsl` 提供 `VSMain`/`PSBlur`/`PSCompose`/`PSComposePremultiplied`；
+  `compositeLayer()` 把顶层组的实例区间渲染到离屏纹理，需要时做两遍可分离高斯
+  （σ = 半径、支撑 3σ、最多 24 点），再按预乘 alpha 合成回父目标（`ONE /
+  ONE_MINUS_SRC_ALPHA`，避免半透明内容被二次乘 alpha）。
+- 第三步（模糊画刷）已落地：`BlurBrush`/`AcrylicBrush` 在 `src/ui/scene_builder.cpp` 里
+  编译成背景模糊组——`captureBackdrop()` 拷贝父目标、`blurTexture()` 模糊、组内再铺
+  亚克力 tint；`AcrylicBrush` 的噪点在合成遍按 `noiseOpacity` 程序化生成。
+- 裁剪形状遮罩已落地：`SceneLayer::clipShape` 由构建器解析成 `ClipMaskKind::Box`
+  （四角半径）/`Ellipse`（解析 SDF）/`Sdf`（`pathSdfFor()` 烘焙的路径距离场贴图），
+  `effects.hlsl::MaskCoverage()` 在合成时乘进整组，模糊不会溢出圆角或任意路径裁剪。
+- `Widget::blur(radius)` 是控件本体的公开入口：`paintWidget()` 把整个子树包进一个
+  带 `blurRadius` 的合成组，裁剪（`clipToBounds` + `Widget::clip(shape)`）在组之前
+  打开，模糊因此被限制在控件的裁剪形状内。
+- 验证实测：`golden.effects` 现为 12 例 100 断言（阴影 3、图层模糊 3、图层不透明度 4、
+  模糊画刷/亚克力 2），其中 `tests/golden/effects/blur_brush.cpp` 走完整链路
+  （控件 → 场景 → 背景捕获 → 模糊 → 形状遮罩 → 合成）并断言圆角外不被模糊；
+  `samples/effects_showcase` 是同一条路径的窗口演示。
+- 仍未完成：嵌套组的离屏合成（嵌套组仍按条目淡化）、静态背景模糊缓存与降采样金字塔、
+  亚克力的明度/饱和度修正与 `EdgeMode`、`tests/perf/effects.cpp` 与 4K 60fps 预算验证。
 
 - `include/jewel/graphics/shadow_style.hpp`：`ShadowStyle`（颜色、`blurRadius`、`offset`，
   长度单位 DIP），`isEmpty()` 以颜色 alpha 判断。

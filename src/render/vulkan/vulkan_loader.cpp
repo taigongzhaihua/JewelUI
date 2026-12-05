@@ -125,6 +125,7 @@ bool VulkanApi::resolve(PFN_vkGetInstanceProcAddr getProcAddr, VkInstance instan
     JEWEL_VULKAN_REQUIRE(vkGetImageMemoryRequirements)
     JEWEL_VULKAN_REQUIRE(vkBindImageMemory)
     JEWEL_VULKAN_REQUIRE(vkCmdCopyImageToBuffer)
+    JEWEL_VULKAN_REQUIRE(vkCmdCopyImage)
 #undef JEWEL_VULKAN_REQUIRE
 
     if (!missing.empty()) {

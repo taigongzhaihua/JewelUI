@@ -1,5 +1,7 @@
 #include "ui/scene_builder.hpp"
 
+#include <jewel/graphics/acrylic_brush.hpp>
+#include <jewel/graphics/blur_brush.hpp>
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/gradient_brush.hpp>
 #include <jewel/graphics/path.hpp>
@@ -23,6 +25,9 @@ namespace {
 
 // 设计 03 §7.2：一次最多合成八个离屏组。
 inline constexpr std::size_t kMaxSceneLayers = 8;
+
+// `openLayer` 表示"没有打开"的返回值。
+inline constexpr std::uint32_t kNoLayer = 0xFFFFFFFFu;
 
 // 文本指令可使用的统一颜色。字形管线每个字形携带一个直通 alpha 颜色，因此
 // 需要绑定资源的画刷返回“无”而不是错误绘制；`Brush::flatColor` 提供该规则。
@@ -69,7 +74,9 @@ public:
 
         stats_.commands = list.size();
         scene.items.reserve(list.drawCount());
-        scene.layers.reserve(list.maxLayerDepth());
+        // 画刷（`BlurBrush`/`AcrylicBrush`）会额外引入隐式合成组，因此按上限预留，
+        // 避免每帧为图层数组反复扩容。
+        scene.layers.reserve(kMaxSceneLayers);
         scene.glyphs.reserve(2);
 
         // Layer state: the index of the open group in `scene.layers` and the
@@ -83,7 +90,8 @@ public:
         std::vector<OpenLayer> layers;
         std::vector<Rect> clips;
         // 任意形状裁剪：与 `clips` 平行，保存场景空间中的裁剪形状。填充与描边用它与
-        // 几何求交，绘制与命中因此落在同一片区域；边框仍只按剪刀矩形近似。
+        // 几何求交，图层用它生成合成遮罩，绘制与命中因此落在同一片区域；边框仍只
+        // 按剪刀矩形近似。
         std::vector<Shape> clipShapes;
         float layerOpacity = 1.0f;
 
@@ -92,6 +100,15 @@ public:
                 return std::nullopt;
             }
             return clips.back();
+        };
+        // 最内层的任意形状裁剪：它同时决定图层合成遮罩的几何。
+        const auto currentClipShape = [&clipShapes]() -> Shape {
+            for (auto shape = clipShapes.rbegin(); shape != clipShapes.rend(); ++shape) {
+                if (!shape->isEmpty()) {
+                    return *shape;
+                }
+            }
+            return Shape{};
         };
         const auto clippedOut = [&clips] { return !clips.empty() && clips.back().isEmpty(); };
         // 最外层组由后端离屏合成并按组合应用不透明度，因此条目只折进内层组的乘积；
@@ -102,6 +119,38 @@ public:
             }
             const float outer = layers.front().opacity;
             return outer > 0.0f ? layerOpacity / outer : 0.0f;
+        };
+        // 打开一个离屏合成组，返回它在 `scene.layers` 中的下标；超过深度上限时返回
+        // `kNoLayer`，调用方按折平处理。
+        const auto openLayer = [&](float opacity, float blurRadius, float backdropBlurRadius,
+                                   const std::optional<Rect>& clip, const Shape& clipShape) {
+            if (layers.size() >= kMaxSceneLayers) {
+                return kNoLayer;
+            }
+            render::SceneLayer layer;
+            layer.parent = layers.empty() ? render::SceneLayer::kRootLayer : layers.back().index;
+            layer.opacity = opacity;
+            layer.blurRadius = blurRadius;
+            layer.backdropBlurRadius = backdropBlurRadius;
+            layer.clip = clip;
+            layer.clipShape = clipShape;
+            layer.firstItem = static_cast<std::uint32_t>(scene.items.size());
+            layerOpacity *= opacity;
+            scene.layers.push_back(layer);
+            ++stats_.layers;
+            const std::uint32_t index = static_cast<std::uint32_t>(scene.layers.size() - 1);
+            layers.push_back(OpenLayer{index, layerOpacity});
+            return index;
+        };
+        const auto closeLayer = [&] {
+            if (layers.empty()) {
+                return;
+            }
+            render::SceneLayer& layer = scene.layers[layers.back().index];
+            layer.itemCount =
+                static_cast<std::uint32_t>(scene.items.size()) - layer.firstItem;
+            layers.pop_back();
+            layerOpacity = layers.empty() ? 1.0f : layers.back().opacity;
         };
 
         for (const PaintCommand& command : list.commands()) {
@@ -130,33 +179,14 @@ public:
             case PaintCommandKind::PushLayer: {
                 // Design 03 §7.2 caps the offscreen stack at 8; deeper groups are
                 // flattened into their parent so the frame still looks right.
-                if (layers.size() >= kMaxSceneLayers) {
+                if (openLayer(command.opacity, command.blurRadius, 0.0f, currentClip(),
+                              currentClipShape()) == kNoLayer) {
                     layerOpacity *= command.opacity;
-                    break;
                 }
-                render::SceneLayer layer;
-                layer.parent =
-                    layers.empty() ? render::SceneLayer::kRootLayer : layers.back().index;
-                layer.opacity = command.opacity;
-                layer.blurRadius = command.blurRadius;
-                layer.clip = currentClip();
-                layer.firstItem = static_cast<std::uint32_t>(scene.items.size());
-                layerOpacity *= command.opacity;
-                scene.layers.push_back(layer);
-                layers.push_back(
-                    OpenLayer{static_cast<std::uint32_t>(scene.layers.size() - 1), layerOpacity});
-                ++stats_.layers;
                 break;
             }
             case PaintCommandKind::PopLayer: {
-                if (layers.empty()) {
-                    break;
-                }
-                scene.layers[layers.back().index].itemCount =
-                    static_cast<std::uint32_t>(scene.items.size()) -
-                    scene.layers[layers.back().index].firstItem;
-                layers.pop_back();
-                layerOpacity = layers.empty() ? 1.0f : layers.back().opacity;
+                closeLayer();
                 break;
             }
             case PaintCommandKind::Shape: {
@@ -165,7 +195,34 @@ public:
                     break;
                 }
                 const render::ShapeItem base = shapeItem(command, currentClip(), foldedOpacity());
-                if (!command.brush.isNone()) {
+                const BlurBrush* blurBrush = command.brush.asBlur();
+                const AcrylicBrush* acrylicBrush = command.brush.asAcrylic();
+                if (blurBrush != nullptr || acrylicBrush != nullptr) {
+                    // 背景模糊画刷：形状本身变成一个背景模糊组——先把身后的内容捕获
+                    // 并模糊，再按形状遮罩裁回形状内；亚克力在组内再叠一层 tint。
+                    const float backdropRadius =
+                        blurBrush != nullptr ? blurBrush->radius : acrylicBrush->blurRadius;
+                    const Shape sceneShape = command.shape.transformed(command.transform);
+                    std::optional<Rect> region = sceneShape.bounds();
+                    if (!clips.empty()) {
+                        region = region->intersected(clips.back());
+                    }
+                    if (region->isEmpty()) {
+                        ++stats_.clippedOut;
+                        break;
+                    }
+                    if (openLayer(1.0f, 0.0f, backdropRadius, region, sceneShape) != kNoLayer) {
+                        if (acrylicBrush != nullptr) {
+                            scene.layers[layers.back().index].noiseOpacity =
+                                acrylicBrush->noiseOpacity;
+                            render::ShapeItem tint = base;
+                            tint.brush = SolidBrush{acrylicBrush->tint};
+                            scene.items.push_back(std::move(tint));
+                            ++stats_.shapes;
+                        }
+                        closeLayer();
+                    }
+                } else if (!command.brush.isNone()) {
                     render::ShapeItem fill = base;
                     if (!clipShapes.empty()) {
                         fill.shape = clippedShape(base.shape, base.transform, clipShapes);

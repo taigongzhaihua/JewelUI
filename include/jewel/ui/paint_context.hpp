@@ -78,7 +78,7 @@ struct PaintCommand {
     TextLayout text; ///< 要绘制的文本。
     Point origin; ///< 文本左上角的位置，单位 DIP。
     float opacity = 1.0f; ///< 图层打开时的不透明度；1 表示直接画进父图层。
-    float blurRadius = 0.0f; ///< `PushLayer` 的背景模糊半径，单位 DIP；0 表示不模糊。
+    float blurRadius = 0.0f; ///< `PushLayer` 的组内容模糊半径，单位 DIP；0 表示不模糊。
     Transform2D transform = Transform2D::identity(); ///< 记录空间到父空间的变换。
 };
 
@@ -282,7 +282,7 @@ public:
     ///
     /// 不透明度与模糊作用于整组，因此组内重叠的子项不会互相透出。
     /// @param[in] opacity 组的不透明度。
-    /// @param[in] blurRadius 组的背景模糊半径，单位 DIP。
+    /// @param[in] blurRadius 组自身内容的模糊半径，单位 DIP。
     void pushLayer(float opacity = 1.0f, float blurRadius = 0.0f);
 
     /// @brief 结束最近一次 `pushLayer()`。

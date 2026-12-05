@@ -1,3 +1,5 @@
+#include <jewel/graphics/acrylic_brush.hpp>
+#include <jewel/graphics/blur_brush.hpp>
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/image_brush.hpp>
 #include <jewel/graphics/shadow_style.hpp>
@@ -20,11 +22,14 @@
 #include "render/api/scene_builder.hpp"
 #include "ui/scene_builder.hpp"
 
+using jewel::AcrylicBrush;
 using jewel::Bitmap;
+using jewel::BlurBrush;
 using jewel::Border;
 using jewel::BoxShape;
 using jewel::Brush;
 using jewel::Color;
+using jewel::CornerRadii;
 using jewel::Dispatcher;
 using jewel::DisplayList;
 using jewel::DisplayListKey;
@@ -162,6 +167,130 @@ TEST_CASE("Scene layers map onto instance spans", "[paint]") {
     CHECK(built.batches[1].key.layer == jewel::render::kRootLayerSpan);
     CHECK(built.batches[0].instanceCount == 1);
     CHECK(built.batches[1].instanceCount == 1);
+}
+
+TEST_CASE("Widget blur wraps the subtree in a blur layer", "[paint]") {
+    Dispatcher dispatcher;
+    Ref<Border> card(new Border(dispatcher));
+    card->background(white());
+    card->blur(6.0f);
+    jewel::detail::arrangeWidget(*card, Rect{0.0f, 0.0f, 80.0f, 80.0f});
+
+    SceneComposer composer;
+    const jewel::render::SceneSnapshot scene = composer.build(*card, options());
+    REQUIRE(scene.layers.size() == 1);
+    CHECK(scene.layers[0].blurRadius == Catch::Approx(6.0f));
+    CHECK(scene.layers[0].backdropBlurRadius == Catch::Approx(0.0f));
+    CHECK(scene.layers[0].opacity == Catch::Approx(1.0f));
+    REQUIRE(scene.items.size() == 1);
+
+    const jewel::render::BuiltScene built = jewel::render::buildScene(scene);
+    REQUIRE(built.layers.size() == 1);
+    CHECK(built.layers[0].blurRadius == Catch::Approx(6.0f));
+    CHECK(built.layers[0].parent == jewel::render::kRootLayerSpan);
+}
+
+TEST_CASE("Brush layers compose alongside neighbouring content", "[paint]") {
+    // 与示例页同构：渐变底 + 条纹 + 模糊画刷面板 + 亚克力面板，全部在同一个控件里。
+    class BrushPage final : public Widget {
+    public:
+        explicit BrushPage(Dispatcher& dispatcher) : Widget(dispatcher) {}
+
+        jewel::TypeId typeId() const noexcept override { return typeIdOf<BrushPage>(); }
+
+    protected:
+        Size measure(Size availableSize) override {
+            (void)availableSize;
+            return Size{200.0f, 200.0f};
+        }
+
+        void paint(PaintContext& context) override {
+            context.drawShape(rectShape(Rect{0.0f, 0.0f, 200.0f, 200.0f}),
+                              SolidBrush{Color{0.06f, 0.08f, 0.16f, 1.0f}});
+            for (int index = 0; index < 4; ++index) {
+                context.drawShape(
+                    rectShape(Rect{20.0f + static_cast<float>(index) * 44.0f, 40.0f, 20.0f, 80.0f}),
+                    white());
+            }
+            context.drawShape(
+                rectShape(Rect{10.0f, 30.0f, 70.0f, 60.0f}, CornerRadii::uniform(14.0f)),
+                BlurBrush{10.0f});
+            AcrylicBrush acrylic;
+            acrylic.tint = Color{0.1f, 0.2f, 0.3f, 0.7f};
+            acrylic.blurRadius = 12.0f;
+            context.drawShape(
+                rectShape(Rect{120.0f, 30.0f, 70.0f, 60.0f}, CornerRadii::uniform(14.0f)), acrylic);
+        }
+    };
+
+    Dispatcher dispatcher;
+    Ref<BrushPage> page(new BrushPage(dispatcher));
+    SceneComposer composer;
+    const jewel::render::SceneSnapshot scene = composer.build(*page, options());
+
+    REQUIRE(scene.layers.size() == 2);
+    CHECK(scene.layers[0].backdropBlurRadius == Catch::Approx(10.0f));
+    CHECK(scene.layers[0].clipShape.isEmpty() == false);
+    CHECK(scene.layers[1].backdropBlurRadius == Catch::Approx(12.0f));
+    // 亚克力在组内多一条 tint，模糊画刷没有。
+    CHECK(scene.layers[0].itemCount == 0);
+    CHECK(scene.layers[1].itemCount == 1);
+    CHECK(scene.items.size() == 6);
+
+    const jewel::render::BuiltScene built = jewel::render::buildScene(scene);
+    REQUIRE(built.layers.size() == 2);
+    CHECK(built.layers[0].clipMask == jewel::render::ClipMaskKind::Box);
+    CHECK(built.layers[1].clipMask == jewel::render::ClipMaskKind::Box);
+    CHECK(built.layers[0].parent == jewel::render::kRootLayerSpan);
+    CHECK(built.layers[1].parent == jewel::render::kRootLayerSpan);
+}
+
+TEST_CASE("Blur brushes turn their shape into a backdrop layer", "[paint]") {    PaintContext context(Size{100.0f, 100.0f});
+    const Shape panel = rectShape(Rect{20.0f, 20.0f, 60.0f, 40.0f}, CornerRadii::uniform(12.0f));
+    context.drawShape(panel, BlurBrush{18.0f});
+
+    const DisplayList list = context.finish();
+    SceneComposer composer;
+    const jewel::render::SceneSnapshot scene = composer.build(list, options());
+
+    // `BlurBrush` 不产生普通填充条目：它变成一个没有自己内容的背景模糊组。
+    CHECK(scene.items.empty());
+    REQUIRE(scene.layers.size() == 1);
+    CHECK(scene.layers[0].backdropBlurRadius == Catch::Approx(18.0f));
+    CHECK(scene.layers[0].blurRadius == Catch::Approx(0.0f));
+    CHECK(scene.layers[0].itemCount == 0);
+    CHECK(scene.layers[0].opacity == Catch::Approx(1.0f));
+    REQUIRE(scene.layers[0].clip.has_value());
+    CHECK(*scene.layers[0].clip == (Rect{20.0f, 20.0f, 60.0f, 40.0f}));
+    // 裁剪形状随图层一起传给合成器，用来遮住模糊扩散出圆角的部分。
+    CHECK_FALSE(scene.layers[0].clipShape.isEmpty());
+
+    const jewel::render::BuiltScene built = jewel::render::buildScene(scene);
+    REQUIRE(built.layers.size() == 1);
+    CHECK(built.layers[0].backdropBlurRadius == Catch::Approx(18.0f));
+    CHECK(built.layers[0].clipMask == jewel::render::ClipMaskKind::Box);
+    CHECK(built.layers[0].clipRadii.topLeft == Catch::Approx(12.0f));
+}
+
+TEST_CASE("Acrylic brushes add a tint inside the backdrop layer", "[paint]") {
+    PaintContext context(Size{100.0f, 100.0f});
+    AcrylicBrush acrylic;
+    acrylic.tint = Color{0.1f, 0.2f, 0.3f, 0.72f};
+    acrylic.blurRadius = 24.0f;
+    acrylic.noiseOpacity = 0.08f;
+    context.drawShape(rectShape(Rect{10.0f, 10.0f, 80.0f, 60.0f}), acrylic);
+
+    const DisplayList list = context.finish();
+    SceneComposer composer;
+    const jewel::render::SceneSnapshot scene = composer.build(list, options());
+
+    REQUIRE(scene.layers.size() == 1);
+    CHECK(scene.layers[0].backdropBlurRadius == Catch::Approx(24.0f));
+    CHECK(scene.layers[0].noiseOpacity == Catch::Approx(0.08f));
+    REQUIRE(scene.items.size() == 1);
+    REQUIRE(scene.items[0].brush.asSolid() != nullptr);
+    CHECK(scene.items[0].brush.asSolid()->color.a == Catch::Approx(0.72f));
+    CHECK(scene.items[0].brush.asSolid()->color.b == Catch::Approx(0.3f));
 }
 
 TEST_CASE("Control shadows reach the scene as shadow items", "[paint]") {

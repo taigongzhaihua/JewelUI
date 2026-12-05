@@ -264,8 +264,19 @@ Result<void> VulkanDevice::ensureImageSampler() {
                  "vkCreateSampler");
 }
 
-Result<void> VulkanDevice::uploadImages(std::uint32_t slot, const std::vector<Bitmap>& images) {
-    ++imageFrame_;
+VkImageView VulkanDevice::uploadedImageView(const Bitmap& bitmap) const {
+    if (bitmap.isEmpty()) {
+        return VK_NULL_HANDLE;
+    }
+    for (const ImageTexture& texture : imageTextures_) {
+        if (texture.source == bitmap) {
+            return texture.view;
+        }
+    }
+    return VK_NULL_HANDLE;
+}
+
+Result<void> VulkanDevice::uploadImages(std::uint32_t slot, const std::vector<Bitmap>& images) {    ++imageFrame_;
     if (images.empty()) {
         return {};
     }

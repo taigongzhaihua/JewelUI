@@ -75,6 +75,19 @@ void Widget::writeOpacity(float value) {
     invalidateVisual();
 }
 
+Widget& Widget::blur(float value) {
+    return setProperty(BlurKey, value);
+}
+
+void Widget::writeBlur(float value) {
+    const float clamped = std::max(value, 0.0f);
+    if (blurRadius_ == clamped) {
+        return;
+    }
+    blurRadius_ = clamped;
+    invalidateVisual();
+}
+
 Widget& Widget::transform(Transform2D value) {
     return setProperty(TransformKey, value);
 }
@@ -627,14 +640,13 @@ void paintWidget(Widget& widget, PaintContext& context) {
         Transform2D::around(origin, widget.transform_)
             .then(Transform2D::translation(Point{widget.layoutBounds_.x, widget.layoutBounds_.y}));
     const float opacity = std::clamp(widget.opacity_, 0.0f, 1.0f);
-    const bool layered = opacity < 1.0f;
+    const float blurRadius = std::max(widget.blurRadius_, 0.0f);
+    const bool layered = opacity < 1.0f || blurRadius > 0.0f;
     const bool clipped = widget.clipToBounds_ && local.width > 0.0f && local.height > 0.0f;
     const bool clipShape = !widget.clip_.isEmpty();
 
     detail::PaintAccess::pushTransform(context, localToParent);
-    if (layered) {
-        context.pushLayer(opacity);
-    }
+    // 裁剪在图层之前打开：离屏组因此拿到这一层的裁剪与圆角，模糊不会溢出控件。
     if (clipped) {
         // 只收紧剪刀矩形：矩形裁剪不需要为每条指令做几何求交。
         context.pushClip(local);
@@ -642,18 +654,21 @@ void paintWidget(Widget& widget, PaintContext& context) {
     if (clipShape) {
         context.pushClip(widget.clip_);
     }
+    if (layered) {
+        context.pushLayer(opacity, blurRadius);
+    }
     detail::PaintAccess::play(context, widget.ownDisplayList_, Transform2D::identity());
     for (Widget* child : paintOrder(widget.children_)) {
         paintWidget(*child, context);
+    }
+    if (layered) {
+        context.popLayer();
     }
     if (clipShape) {
         context.popClip();
     }
     if (clipped) {
         context.popClip();
-    }
-    if (layered) {
-        context.popLayer();
     }
     detail::PaintAccess::popTransform(context);
     widget.paintDirty_ = false;

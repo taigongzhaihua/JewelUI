@@ -115,6 +115,7 @@ inline constexpr std::uint32_t kFramesInFlight = 3;
     X(vkCreateSampler)                                                                             \
     X(vkDestroySampler)                                                                            \
     X(vkCmdCopyImageToBuffer)                                                                      \
+    X(vkCmdCopyImage)                                                                              \
     X(vkCmdCopyBufferToImage)                                                                      \
     X(vkCmdPipelineBarrier)                                                                        \
     X(vkCmdBeginRendering)                                                                         \
@@ -283,6 +284,13 @@ struct LayerTarget {
     VkImage blurImage = VK_NULL_HANDLE;
     VkDeviceMemory blurMemory = VK_NULL_HANDLE;
     VkImageView blurView = VK_NULL_HANDLE;
+    /// @brief 背景捕获（模糊画刷）
+    ///
+    /// 只有需要背景模糊的组才分配：父目标当前位置的内容先拷贝到它，模糊后再作为
+    /// 组的背板。拷贝要求展开到 `blurImage` 之外单独一张，因为组内容还要用 `image`。
+    VkImage backdropImage = VK_NULL_HANDLE;
+    VkDeviceMemory backdropMemory = VK_NULL_HANDLE;
+    VkImageView backdropView = VK_NULL_HANDLE;
     VkFormat format = VK_FORMAT_UNDEFINED; ///< 颜色格式，与父目标一致。
     VkExtent2D extent{0, 0};               ///< 目标尺寸，单位像素。
 };
@@ -566,6 +574,13 @@ public:
     /// @return 成功或错误。
     Result<void> uploadImages(std::uint32_t slot, const std::vector<Bitmap>& images);
 
+    /// @brief 在已上传的纹理里查找位图的视图。
+    ///
+    /// 只查缓存，不创建也不上传：调用发生在命令录制期间，不能再次提交工作。
+    /// @param[in] bitmap 位图。
+    /// @return 纹理视图；该位图本帧未上传时为空。
+    VkImageView uploadedImageView(const Bitmap& bitmap) const;
+
     /// @brief 销毁图像纹理、采样器与图像槽描述符。
     void destroyImageResources();
 
@@ -642,8 +657,7 @@ public:
     /// @return 管线布局或错误。
     Result<VkPipelineLayout> composePipelineLayout();
 
-    /// @brief 取或创建目标格式的合成管线。
-    /// @param[in] format 目标格式。
+    /// @brief 取或创建目标格式的合成管线。    /// @param[in] format 目标格式。
     /// @param[in] pass 通道：0 直通合成、1 预乘合成、2 高斯模糊。
     /// @return 管线或错误。
     Result<VkPipeline> composePipeline(VkFormat format, std::uint32_t pass);
@@ -659,6 +673,33 @@ public:
     /// @return 目标或错误。
     Result<LayerTarget*> layerTarget(std::uint32_t slot, std::uint32_t index, VkExtent2D extent,
                                      VkFormat format);
+
+    /// @brief 两遍可分离高斯模糊：源纹理 → 结果纹理，中间结果借道一张临时纹理。
+    /// @param[in] commandBuffer 命令缓冲。
+    /// @param[in] extent 目标范围。
+    /// @param[in] format 目标格式。
+    /// @param[in] sigma 标准差，单位像素。
+    /// @param[in] sourceView 源纹理视图，必须已处于只读采样布局。
+    /// @param[in] sourceSet 读取源的描述符集。
+    /// @param[in] scratchImage 中间纹理图像。
+    /// @param[in] scratchView 中间纹理视图。
+    /// @param[in] scratchSet 读取中间纹理的描述符集。
+    /// @param[in] resultImage 结果图像。
+    /// @param[in] resultView 结果视图。
+    /// @return 成功或错误。
+    Result<void> blurTexture(VkCommandBuffer commandBuffer, VkExtent2D extent, VkFormat format,
+                             float sigma, VkImageView sourceView, VkDescriptorSet sourceSet,
+                             VkImage scratchImage, VkImageView scratchView,
+                             VkDescriptorSet scratchSet, VkImage resultImage,
+                             VkImageView resultView);
+
+    /// @brief 把父目标当前画面拷贝进图层的背景纹理（模糊画刷的背景捕获）。
+    /// @param[in] commandBuffer 命令缓冲。
+    /// @param[in] targetImage 父目标图像，处于颜色附件布局。
+    /// @param[in] layer 目标图层；背景纹理按需创建。
+    /// @return 成功或错误。
+    Result<void> captureBackdrop(VkCommandBuffer commandBuffer, VkImage targetImage,
+                                 LayerTarget& layer);
 
 private:
     Result<void> createInstance(const DeviceDesc& desc);

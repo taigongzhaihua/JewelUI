@@ -114,7 +114,20 @@ struct SceneLayer {
     std::uint32_t parent = kRootLayer; ///< 外层层的下标，顶层组为 `kRootLayer`。
     float opacity = 1.0f;              ///< 整组不透明度，取值 0..1。
     float blurRadius = 0.0f;           ///< 类高斯模糊半径，单位 DIP，0 表示不模糊。
+    /// @brief 背景模糊（模糊画刷）半径，单位 DIP，0 表示不模糊
+    ///
+    /// 模糊的对象是组之前已经画好的父层内容；组内容随后叠加在模糊后的背景之上。
+    float backdropBlurRadius = 0.0f;
+    /// @brief 亚克力噪点的不透明度，0 表示不加噪点
+    ///
+    /// 合成时按设备像素叠加单像素噪点，是 `AcrylicBrush` 材质的一部分。
+    float noiseOpacity = 0.0f;
     std::optional<Rect> clip;          ///< 组打开时生效的场景空间剪刀矩形。
+    /// @brief 组打开时生效的裁剪形状（场景空间）
+    ///
+    /// 条目几何已经与它求交，这里给合成器用来生成形状遮罩：模糊扩散到裁剪几何
+    /// 之外的部分由遮罩裁掉。空形状表示直角矩形（剪刀矩形已经精确）。
+    Shape clipShape;
     std::uint32_t firstItem = 0;       ///< 该组覆盖的第一个形状条目下标。
     std::uint32_t itemCount = 0;       ///< 该组覆盖的条目数量。
 };

@@ -194,6 +194,14 @@ public:
     /// @param value 不透明度，取值 0 到 1，越界值截断到端点；0 同时跳过绘制。
     /// @return 控件自身，便于链式调用。
     Widget& opacity(float value);
+    /// @brief 设置控件本体的模糊半径。
+    ///
+    /// 整个控件（自身绘制与子树）先渲染到离屏纹理，再做类高斯模糊，因此边缘会向外
+    /// 柔和扩散。裁剪（`clipToBounds()` 与 `clip(shape)`）在合成组之前打开，模糊
+    /// 因此被限制在控件的裁剪形状内。
+    /// @param radius 模糊半径，单位 DIP；0 表示不模糊，负值按 0 处理。
+    /// @return 控件自身，便于链式调用。
+    Widget& blur(float radius);
     /// @brief 设置渲染变换。
     ///
     /// 变换只影响绘制，不改变父控件分配的尺寸。
@@ -477,6 +485,10 @@ public:
     /// @brief 不透明度。
     /// @return 取值 0 到 1。
     float opacity() const noexcept { return opacity_; }
+
+    /// @brief 控件本体的模糊半径。
+    /// @return 模糊半径，单位 DIP；0 表示不模糊。
+    float blur() const noexcept { return blurRadius_; }
 
     /// @brief 渲染变换。
     /// @return 当前二维仿射变换。
@@ -892,6 +904,7 @@ private:
     Shape clip_;
     Shape hitTestShape_;
     float opacity_ = 1.0f;
+    float blurRadius_ = 0.0f;
     Visibility visibility_ = Visibility::Visible;
     bool clipToBounds_ = false;
     bool hitTestVisible_ = true;
@@ -932,6 +945,7 @@ private:
     // 成员初始化器只能引用已经声明过的成员。
     void writeVisible(bool value);
     void writeOpacity(float value);
+    void writeBlur(float value);
     void writeVisibility(Visibility value);
     void writeTransform(Transform2D value);
     void writeTransformOrigin(TransformOrigin value);
@@ -970,6 +984,15 @@ public:
     static inline const PropertyKey<float> OpacityKey =
         detail::makeProperty<float, Widget, &Widget::writeOpacity, &Widget::opacity>(
             "Widget.Opacity", Invalidation::Visual);
+    /// @brief `Widget.Blur` 属性键。
+    ///
+    /// 本体模糊只影响合成，因此写入后只使视觉失效。
+    /// @param Blur 键名中的属性名，用于属性表与绑定查找。
+    /// @param Visual 写入后触发的失效通道。
+    /// @return 属性键对象本身。
+    static inline const PropertyKey<float> BlurKey =
+        detail::makeProperty<float, Widget, &Widget::writeBlur, &Widget::blur>(
+            "Widget.Blur", Invalidation::Visual);
     /// @brief `Widget.Transform` 属性键。
     ///
     /// 渲染变换不改变布局，因此写入后只使视觉失效。

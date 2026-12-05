@@ -1,4 +1,5 @@
 add_executable(jewel_golden_tests
+    effects/blur_brush.cpp
     effects/shadow.cpp
     effects/layer_blur.cpp
     effects/layer_opacity.cpp

@@ -16,17 +16,81 @@ struct EffectsConstants {
     float2 direction;
     /// 源纹理的像素倒数。
     float2 texelSize;
+    /// 裁剪形状的中心，单位目标像素。
+    float2 maskCenter;
+    /// 裁剪形状的半尺寸，单位目标像素。
+    float2 maskHalfSize;
+    /// 上排圆角半径（左上、右上），单位目标像素。
+    float2 maskRadiiTop;
+    /// 下排圆角半径（右下、左下），单位目标像素。
+    float2 maskRadiiBottom;
+    /// 距离场贴图覆盖范围的左上角，单位目标像素。
+    float2 maskCoverOrigin;
+    /// 距离场贴图覆盖范围的尺寸，单位目标像素。
+    float2 maskCoverSize;
     /// 源内容是否已经是预乘 alpha。
     float premultiplied;
+    /// 是否启用裁剪形状遮罩。
+    float maskEnabled;
+    /// 遮罩种类：0 圆角矩形、1 椭圆、2 路径距离场贴图。
+    float maskKind;
+    /// 亚克力噪点的不透明度，0 表示不加噪点。
+    float noiseOpacity;
+    /// 噪点缩放：1 表示一个噪点纹素对应一个设备像素。
+    float noiseScale;
+    /// 距离场贴图的编码范围，单位 DIP。
+    float maskRange;
+    /// DIP 到目标像素的比例。
+    float maskDipToPixel;
     float padding0;
-    float padding1;
-    float padding2;
 };
 
 [[vk::push_constant]] ConstantBuffer<EffectsConstants> constants;
 
 [[vk::binding(0, 0)]] SamplerState linearSampler;
 [[vk::binding(1, 0)]] Texture2D<float4> source;
+[[vk::binding(2, 0)]] Texture2D<float4> maskTexture;
+
+// 裁剪形状的覆盖度：输入是目标像素坐标，边界带 1 像素抗锯齿。
+//
+// 遮罩按裁剪形状解析求值：圆角矩形（四角半径可以不同）与椭圆。裁剪框本身仍由
+// 剪刀矩形快速排除，这里只把模糊扩散到形状之外的那一部分裁掉。
+float MaskCoverage(float2 pixel) {
+    if (constants.maskEnabled < 0.5) {
+        return 1.0;
+    }
+    const float2 local = pixel - constants.maskCenter;
+    const float2 halfSize = max(constants.maskHalfSize, float2(0.5, 0.5));
+    if (constants.maskKind > 1.5) {
+        // 路径距离场：贴图覆盖 `maskCover`，alpha 通道线性存放编码后的有符号距离。
+        // 解码与 `render::encodeDistance()` 对称：平方根编码让紧贴边界的一段精度更高。
+        const float2 span = max(constants.maskCoverSize, float2(1e-6, 1e-6));
+        const float2 uv = (pixel - constants.maskCoverOrigin) / span;
+        const float encoded = maskTexture.SampleLevel(linearSampler, uv, 0).a;
+        const float magnitude = (encoded - 0.5) * 2.0;
+        const float distanceDip =
+            sign(magnitude) * magnitude * magnitude * constants.maskRange;
+        return saturate(0.5 - distanceDip * constants.maskDipToPixel);
+    }
+    if (constants.maskKind > 0.5) {
+        // 椭圆：归一化距离换回像素，得到近似的有符号距离。
+        const float2 q = local / halfSize;
+        const float distanceToEdge = (length(q) - 1.0) * min(halfSize.x, halfSize.y);
+        return saturate(0.5 - distanceToEdge);
+    }
+    const float2 q = abs(local);
+    // 目标像素的 y 轴向下：上半平面是负的 local.y。
+    const float corner = (local.x > 0.0)
+                             ? ((local.y > 0.0) ? constants.maskRadiiBottom.x
+                                                : constants.maskRadiiTop.y)
+                             : ((local.y > 0.0) ? constants.maskRadiiBottom.y
+                                                : constants.maskRadiiTop.x);
+    const float radius = clamp(corner, 0.0, min(halfSize.x, halfSize.y));
+    const float2 d = q - halfSize + radius;
+    const float outside = length(max(d, float2(0.0, 0.0)));
+    const float inside = min(max(d.x, d.y), 0.0);
+    return saturate(0.5 - (outside + inside - radius));
+}
 
 struct VSOutput {
     float4 position : SV_Position;
@@ -66,16 +130,32 @@ float4 PSBlur(VSOutput input) : SV_Target {
     return weightSum > 0.0 ? sum / weightSum : float4(0.0, 0.0, 0.0, 0.0);
 }
 
-// 直通 alpha 的合成：颜色原样输出，只把整组不透明度乘进 alpha。
+// 单像素噪点：对目标像素坐标做哈希，返回 -0.5..0.5。
+float Grain(float2 pixel) {
+    return frac(sin(dot(pixel, float2(12.9898, 78.233))) * 43758.5453) - 0.5;
+}
+
+// 直通 alpha 的合成：颜色原样输出，只把整组不透明度与裁剪遮罩乘进 alpha。
 [shader("pixel")]
 float4 PSCompose(VSOutput input) : SV_Target {
     const float4 texel = source.SampleLevel(linearSampler, input.uv, 0);
-    return float4(texel.rgb, texel.a * constants.opacity);
+    const float coverage = constants.opacity * MaskCoverage(input.position.xy);
+    return float4(texel.rgb, texel.a * coverage);
 }
 
-// 预乘 alpha 的合成：模糊遍的输出，整组不透明度缩放全部通道。
+// 预乘 alpha 的合成：模糊遍的输出，整组不透明度与裁剪遮罩缩放全部通道。
+//
+// 亚克力材质（`AcrylicBrush`）在这一步叠加单像素噪点：噪声按目标像素采样，
+// 随整组不透明度与裁剪遮罩一起衰减。
 [shader("pixel")]
 float4 PSComposePremultiplied(VSOutput input) : SV_Target {
     const float4 texel = source.SampleLevel(linearSampler, input.uv, 0);
-    return texel * constants.opacity;
+    const float coverage = constants.opacity * MaskCoverage(input.position.xy);
+    float4 color = texel * coverage;
+    if (constants.noiseOpacity > 0.0) {
+        const float scale = max(constants.noiseScale, 0.01);
+        const float grain = Grain(input.position.xy / scale);
+        color.rgb += grain * (constants.noiseOpacity * 0.5 * coverage);
+    }
+    return color;
 }

@@ -24,7 +24,7 @@ enum EffectPass : std::uint32_t {
     kBlur = 2, ///< 可分离高斯模糊的一遍。
 };
 
-// 推送常量，与 shaders/effects.hlsl 的 EffectsConstants 一致（48 字节）。
+// 推送常量，与 shaders/effects.hlsl 的 EffectsConstants 一致（112 字节）。
 struct EffectsConstants {
     float opacity = 1.0f;
     float sigma = 0.0f;
@@ -32,11 +32,24 @@ struct EffectsConstants {
     float sampleRadius = 0.0f;
     float direction[2] = {1.0f, 0.0f};
     float texelSize[2] = {1.0f, 1.0f};
+    float maskCenter[2] = {0.0f, 0.0f};
+    float maskHalfSize[2] = {0.0f, 0.0f};
+    float maskRadiiTop[2] = {0.0f, 0.0f};
+    float maskRadiiBottom[2] = {0.0f, 0.0f};
+    float maskCoverOrigin[2] = {0.0f, 0.0f};
+    float maskCoverSize[2] = {0.0f, 0.0f};
     float premultiplied = 0.0f;
+    float maskEnabled = 0.0f;
+    float maskKind = 0.0f;
+    float noiseOpacity = 0.0f;
+    float noiseScale = 1.0f;
+    float maskRange = 1.0f;
+    float maskDipToPixel = 1.0f;
     float padding0 = 0.0f;
-    float padding1 = 0.0f;
-    float padding2 = 0.0f;
 };
+
+// 每个图层序号占用的描述符集：组内容、模糊中间纹理、背景捕获。
+constexpr std::uint32_t kSetsPerLayer = 3;
 
 VkShaderModule createModule(const VulkanApi& api, VkDevice device, const std::uint8_t* code,
                             std::size_t size) {
@@ -64,7 +77,8 @@ bool createColorTexture(const VulkanApi& api, VkPhysicalDevice physical, VkDevic
     info.arrayLayers = 1;
     info.samples = VK_SAMPLE_COUNT_1_BIT;
     info.tiling = VK_IMAGE_TILING_OPTIMAL;
-    info.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    info.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+                 VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     if (api.vkCreateImage(device, &info, nullptr, image) != VK_SUCCESS) {
@@ -121,6 +135,40 @@ void destroyColorTexture(const VulkanApi& api, VkDevice device, VkImage* image,
     *memory = VK_NULL_HANDLE;
 }
 
+// 把一个采样视图写进合成描述符集：binding 0 是采样器，binding 1 是纹理，
+// binding 2 是裁剪遮罩（不遮罩时写源纹理本身，保证描述符始终有效）。
+void writeComposeSource(const VulkanApi& api, VkDevice device, VkDescriptorSet set,
+                        VkSampler sampler, VkImageView view, VkImageView maskView) {
+    VkDescriptorImageInfo samplerInfo{};
+    samplerInfo.sampler = sampler;
+    VkDescriptorImageInfo imageInfo{};
+    imageInfo.imageView = view;
+    imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    VkDescriptorImageInfo maskInfo{};
+    maskInfo.imageView = maskView != VK_NULL_HANDLE ? maskView : view;
+    maskInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    VkWriteDescriptorSet writes[3]{};
+    writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    writes[0].dstSet = set;
+    writes[0].dstBinding = 0;
+    writes[0].descriptorCount = 1;
+    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
+    writes[0].pImageInfo = &samplerInfo;
+    writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    writes[1].dstSet = set;
+    writes[1].dstBinding = 1;
+    writes[1].descriptorCount = 1;
+    writes[1].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+    writes[1].pImageInfo = &imageInfo;
+    writes[2].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    writes[2].dstSet = set;
+    writes[2].dstBinding = 2;
+    writes[2].descriptorCount = 1;
+    writes[2].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+    writes[2].pImageInfo = &maskInfo;
+    api.vkUpdateDescriptorSets(device, 3, writes, 0, nullptr);
+}
+
 } // namespace
 
 void VulkanDevice::destroyComposeResources() {
@@ -134,6 +182,8 @@ void VulkanDevice::destroyComposeResources() {
     for (LayerTarget& target : layerTargets_) {
         destroyColorTexture(*api_, device_, &target.image, &target.memory, &target.view);
         destroyColorTexture(*api_, device_, &target.blurImage, &target.blurMemory, &target.blurView);
+        destroyColorTexture(*api_, device_, &target.backdropImage, &target.backdropMemory,
+                            &target.backdropView);
         target = {};
     }
     layerTargets_.clear();
@@ -161,7 +211,7 @@ Result<VkPipelineLayout> VulkanDevice::composePipelineLayout() {
         return composeLayout_;
     }
 
-    VkDescriptorSetLayoutBinding bindings[2]{};
+    VkDescriptorSetLayoutBinding bindings[3]{};
     bindings[0].binding = 0;
     bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
     bindings[0].descriptorCount = 1;
@@ -170,10 +220,14 @@ Result<VkPipelineLayout> VulkanDevice::composePipelineLayout() {
     bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
     bindings[1].descriptorCount = 1;
     bindings[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    bindings[2].binding = 2;
+    bindings[2].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+    bindings[2].descriptorCount = 1;
+    bindings[2].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
 
     VkDescriptorSetLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    layoutInfo.bindingCount = 2;
+    layoutInfo.bindingCount = 3;
     layoutInfo.pBindings = bindings;
     if (const Result<void> created = check(
             api_->vkCreateDescriptorSetLayout(device_, &layoutInfo, nullptr, &composeSetLayout_),
@@ -182,14 +236,13 @@ Result<VkPipelineLayout> VulkanDevice::composePipelineLayout() {
         return created.error();
     }
 
-    // 每个图层序号两个描述符集：一个读图层纹理，一个读模糊中间纹理。
-    constexpr std::uint32_t kSetsPerSlot = kMaxComposeLayers * 2;
-    constexpr std::uint32_t kSets = kFramesInFlight * kSetsPerSlot;
+    // 每个图层序号三个描述符集：组内容、模糊中间纹理、背景捕获。
+    constexpr std::uint32_t kSets = kFramesInFlight * kMaxComposeLayers * kSetsPerLayer;
     VkDescriptorPoolSize sizes[2]{};
     sizes[0].type = VK_DESCRIPTOR_TYPE_SAMPLER;
     sizes[0].descriptorCount = kSets;
     sizes[1].type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-    sizes[1].descriptorCount = kSets;
+    sizes[1].descriptorCount = kSets * 2;
     VkDescriptorPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.maxSets = kSets;
@@ -215,6 +268,7 @@ Result<VkPipelineLayout> VulkanDevice::composePipelineLayout() {
         !allocated) {
         return allocated.error();
     }
+    constexpr std::uint32_t kSetsPerSlot = kMaxComposeLayers * kSetsPerLayer;
     composeSets_.resize(kFramesInFlight);
     for (std::uint32_t slot = 0; slot < kFramesInFlight; ++slot) {
         const auto first = static_cast<std::ptrdiff_t>(slot) * kSetsPerSlot;
@@ -395,6 +449,8 @@ Result<LayerTarget*> VulkanDevice::layerTarget(std::uint32_t slot, std::uint32_t
     }
     destroyColorTexture(*api_, device_, &target.image, &target.memory, &target.view);
     destroyColorTexture(*api_, device_, &target.blurImage, &target.blurMemory, &target.blurView);
+    destroyColorTexture(*api_, device_, &target.backdropImage, &target.backdropMemory,
+                        &target.backdropView);
     target.extent = extent;
     target.format = format;
     if (!createColorTexture(*api_, physicalDevice_, device_, extent, format, &target.image,
@@ -403,6 +459,123 @@ Result<LayerTarget*> VulkanDevice::layerTarget(std::uint32_t slot, std::uint32_t
         return Error{ErrorCode::Unsupported, "a layer target could not be created"};
     }
     return &target;
+}
+
+Result<void> VulkanDevice::blurTexture(VkCommandBuffer commandBuffer, VkExtent2D extent,
+                                       VkFormat format, float sigma, VkImageView sourceView,
+                                       VkDescriptorSet sourceSet, VkImage scratchImage,
+                                       VkImageView scratchView, VkDescriptorSet scratchSet,
+                                       VkImage resultImage, VkImageView resultView) {
+    const Result<VkPipelineLayout> layout = composePipelineLayout();
+    if (!layout) {
+        return layout.error();
+    }
+    const Result<VkPipeline> pipeline = composePipeline(format, kBlur);
+    if (!pipeline) {
+        return pipeline.error();
+    }
+
+    // σ 取模糊半径本身，核支撑到 3σ：视觉扩散大致等于半径，而不只是几分之一。
+    const float support = sigma * 3.0f;
+    const float taps = std::clamp(std::ceil(support), 1.0f, 24.0f);
+    EffectsConstants constants;
+    constants.sigma = sigma;
+    constants.sampleRadius = taps;
+    constants.sampleStep = (std::max)(support / taps, 1.0f);
+    constants.texelSize[0] = 1.0f / static_cast<float>(extent.width);
+    constants.texelSize[1] = 1.0f / static_cast<float>(extent.height);
+    // 源内容从透明清屏开始累积，已经是预乘 alpha；输出同样保持预乘。
+    constants.premultiplied = 1.0f;
+
+    // 水平：源 → 中间纹理。
+    writeComposeSource(*api_, device_, sourceSet, composeSampler_, sourceView, VK_NULL_HANDLE);
+    constants.direction[0] = 1.0f;
+    constants.direction[1] = 0.0f;
+    beginColorTarget(*api_, commandBuffer, scratchImage, scratchView, extent);
+    api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.value());
+    api_->vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout.value(), 0,
+                                  1, &sourceSet, 0, nullptr);
+    api_->vkCmdPushConstants(commandBuffer, layout.value(), VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                             static_cast<std::uint32_t>(sizeof(EffectsConstants)), &constants);
+    api_->vkCmdDraw(commandBuffer, 3, 1, 0, 0);
+    endColorTarget(*api_, commandBuffer, scratchImage, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+
+    // 垂直：中间纹理 → 结果（输入已预乘，输出也预乘）。
+    writeComposeSource(*api_, device_, scratchSet, composeSampler_, scratchView, VK_NULL_HANDLE);
+    constants.direction[0] = 0.0f;
+    constants.direction[1] = 1.0f;
+    beginColorTarget(*api_, commandBuffer, resultImage, resultView, extent);
+    api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.value());
+    api_->vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout.value(), 0,
+                                  1, &scratchSet, 0, nullptr);
+    api_->vkCmdPushConstants(commandBuffer, layout.value(), VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                             static_cast<std::uint32_t>(sizeof(EffectsConstants)), &constants);
+    api_->vkCmdDraw(commandBuffer, 3, 1, 0, 0);
+    endColorTarget(*api_, commandBuffer, resultImage, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    return {};
+}
+
+Result<void> VulkanDevice::captureBackdrop(VkCommandBuffer commandBuffer, VkImage targetImage,
+                                           LayerTarget& layer) {
+    if (layer.backdropImage == VK_NULL_HANDLE &&
+        !createColorTexture(*api_, physicalDevice_, device_, layer.extent, layer.format,
+                            &layer.backdropImage, &layer.backdropMemory, &layer.backdropView)) {
+        return Error{ErrorCode::Unsupported, "a blur backdrop target could not be created"};
+    }
+
+    VkImageMemoryBarrier before[2]{};
+    // 父目标：颜色附件 → 拷贝源。
+    before[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    before[0].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    before[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    before[0].oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    before[0].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    before[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    before[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    before[0].image = targetImage;
+    before[0].subresourceRange = kColorRange;
+    // 背景纹理：上一次的内容不再需要，直接从未定义转成拷贝目标。
+    before[1] = before[0];
+    before[1].srcAccessMask = 0;
+    before[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    before[1].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    before[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    before[1].image = layer.backdropImage;
+    api_->vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                               VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 2,
+                               before);
+
+    VkImageCopy copy{};
+    copy.srcSubresource = VkImageSubresourceLayers{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    copy.dstSubresource = copy.srcSubresource;
+    copy.extent = VkExtent3D{layer.extent.width, layer.extent.height, 1};
+    api_->vkCmdCopyImage(commandBuffer, targetImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                         layer.backdropImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+
+    VkImageMemoryBarrier after[2]{};
+    // 父目标：拷贝源 → 颜色附件（随后由 `resumeColorTarget` 重新打开）。
+    after[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    after[0].srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    after[0].dstAccessMask =
+        VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT;
+    after[0].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    after[0].newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    after[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    after[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    after[0].image = targetImage;
+    after[0].subresourceRange = kColorRange;
+    // 背景纹理：拷贝目标 → 采样源，随后交给模糊通道。
+    after[1] = after[0];
+    after[1].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    after[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    after[1].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    after[1].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    after[1].image = layer.backdropImage;
+    api_->vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                               VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                                   VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                               0, 0, nullptr, 0, nullptr, 2, after);
+    return {};
 }
 
 Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const BuiltScene& scene,
@@ -420,136 +593,102 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
     }
     LayerTarget& layer = *resolved.value();
     const LayerSpan& span = scene.layers[index];
+    const float scale = dpiScale > 0.0f ? dpiScale : 1.0f;
     const bool blurred = span.blurRadius > 0.0f;
+    const bool backdrop = span.backdropBlurRadius > 0.0f;
+
+    VkDescriptorSet contentSet = composeSets_[slot][layerIndex * kSetsPerLayer];
+    VkDescriptorSet scratchSet = composeSets_[slot][layerIndex * kSetsPerLayer + 1];
+    VkDescriptorSet backdropSet = composeSets_[slot][layerIndex * kSetsPerLayer + 2];
 
     // 父目标先让位：结束它的渲染作用域（内容保留），图层画完再重新打开。
     endColorTarget(*api_, commandBuffer, targetImage, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
+    // 背景捕获（模糊画刷）：父目标此刻的画面先拷贝出来并模糊，作为组的背板。
+    if (backdrop) {
+        if (const Result<void> captured = captureBackdrop(commandBuffer, targetImage, layer);
+            !captured) {
+            return captured;
+        }
+        if (layer.blurImage == VK_NULL_HANDLE &&
+            !createColorTexture(*api_, physicalDevice_, device_, extent, format, &layer.blurImage,
+                                &layer.blurMemory, &layer.blurView)) {
+            return Error{ErrorCode::Unsupported, "a layer blur target could not be created"};
+        }
+        const float sigma = (std::max)(span.backdropBlurRadius * scale, 0.5f);
+        if (const Result<void> softened =
+                blurTexture(commandBuffer, extent, format, sigma, layer.backdropView, backdropSet,
+                            layer.blurImage, layer.blurView, scratchSet, layer.backdropImage,
+                            layer.backdropView);
+            !softened) {
+            return softened;
+        }
+    }
+
     beginColorTarget(*api_, commandBuffer, layer.image, layer.view, extent);
     drawClearTriangle(*api_, commandBuffer, extent, ClearColor{0.0f, 0.0f, 0.0f, 0.0f}, pipeline_,
                       pipelineLayout_);
-    if (const Result<void> drawn =
-            recordBatches(commandBuffer, scene, slot, format, extent, dpiScale, span.firstInstance,
-                          span.instanceCount);
-        !drawn) {
-        return drawn;
+    if (backdrop) {
+        // 模糊后的背景铺满整张图层；组的圆角遮罩在最终合成时生效。
+        const Result<VkPipeline> compose = composePipeline(format, kComposePremultiplied);
+        if (!compose) {
+            return compose.error();
+        }
+        EffectsConstants constants;
+        constants.opacity = 1.0f;
+        api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, compose.value());
+        api_->vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout.value(),
+                                      0, 1, &backdropSet, 0, nullptr);
+        api_->vkCmdPushConstants(commandBuffer, layout.value(), VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                                 static_cast<std::uint32_t>(sizeof(EffectsConstants)), &constants);
+        api_->vkCmdDraw(commandBuffer, 3, 1, 0, 0);
+    }
+    if (span.instanceCount > 0) {
+        if (const Result<void> drawn = recordBatches(commandBuffer, scene, slot, format, extent,
+                                                     dpiScale, span.firstInstance,
+                                                     span.instanceCount);
+            !drawn) {
+            return drawn;
+        }
     }
     endColorTarget(*api_, commandBuffer, layer.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
-    VkDescriptorSet sourceSet = composeSets_[slot][layerIndex * 2];
-    VkDescriptorSet blurSet = composeSets_[slot][layerIndex * 2 + 1];
-    VkDescriptorImageInfo samplerInfo{};
-    samplerInfo.sampler = composeSampler_;
-    VkDescriptorImageInfo imageInfo{};
-    imageInfo.imageView = layer.view;
-    imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    VkWriteDescriptorSet writes[2]{};
-    writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    writes[0].dstSet = sourceSet;
-    writes[0].dstBinding = 0;
-    writes[0].descriptorCount = 1;
-    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
-    writes[0].pImageInfo = &samplerInfo;
-    writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    writes[1].dstSet = sourceSet;
-    writes[1].dstBinding = 1;
-    writes[1].descriptorCount = 1;
-    writes[1].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-    writes[1].pImageInfo = &imageInfo;
-    api_->vkUpdateDescriptorSets(device_, 2, writes, 0, nullptr);
-
-    const std::uint32_t composePass = kComposePremultiplied;
     if (blurred) {
         if (layer.blurImage == VK_NULL_HANDLE &&
             !createColorTexture(*api_, physicalDevice_, device_, extent, format, &layer.blurImage,
                                 &layer.blurMemory, &layer.blurView)) {
             return Error{ErrorCode::Unsupported, "a layer blur target could not be created"};
         }
-
-        // 模糊半径是场景 DIP：核支撑就是半径（像素），σ 取半径的三分之一，使视觉扩散
-        // 大致等于半径本身，而不是两三倍。
-        const float scale = dpiScale > 0.0f ? dpiScale : 1.0f;
-        // σ 取半径本身，核支撑到 3σ，得到设计里"类高斯"的强度。
         const float sigma = (std::max)(span.blurRadius * scale, 0.5f);
-        const float support = sigma * 3.0f;
-        const float taps = std::clamp(std::ceil(support), 1.0f, 24.0f);
-        EffectsConstants constants;
-        constants.sigma = sigma;
-        constants.sampleRadius = taps;
-        constants.sampleStep = (std::max)(support / taps, 1.0f);
-        constants.texelSize[0] = 1.0f / static_cast<float>(extent.width);
-        constants.texelSize[1] = 1.0f / static_cast<float>(extent.height);
-
-        const Result<VkPipeline> blurPipeline = composePipeline(format, kBlur);
-        if (!blurPipeline) {
-            return blurPipeline.error();
+        if (const Result<void> softened =
+                blurTexture(commandBuffer, extent, format, sigma, layer.view, contentSet,
+                            layer.blurImage, layer.blurView, scratchSet, layer.image, layer.view);
+            !softened) {
+            return softened;
         }
-        // 水平：图层 → 中间纹理。图层内容从透明清屏开始累积，已经是预乘 alpha。
-        constants.direction[0] = 1.0f;
-        constants.direction[1] = 0.0f;
-        constants.premultiplied = 1.0f;
-        beginColorTarget(*api_, commandBuffer, layer.blurImage, layer.blurView, extent);
-        api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                blurPipeline.value());
-        api_->vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                      layout.value(), 0, 1, &sourceSet, 0, nullptr);
-        api_->vkCmdPushConstants(commandBuffer, layout.value(), VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                                 static_cast<std::uint32_t>(sizeof(EffectsConstants)), &constants);
-        api_->vkCmdDraw(commandBuffer, 3, 1, 0, 0);
-        endColorTarget(*api_, commandBuffer, layer.blurImage,
-                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-
-        // 垂直：中间纹理 → 图层（输入已预乘，输出也预乘）。
-        VkDescriptorImageInfo blurInfo{};
-        blurInfo.imageView = layer.blurView;
-        blurInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        VkWriteDescriptorSet blurWrite{};
-        blurWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        blurWrite.dstSet = blurSet;
-        blurWrite.dstBinding = 1;
-        blurWrite.descriptorCount = 1;
-        blurWrite.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-        blurWrite.pImageInfo = &blurInfo;
-        api_->vkUpdateDescriptorSets(device_, 1, &blurWrite, 0, nullptr);
-        VkDescriptorSet samplerOnly = blurSet;
-        VkWriteDescriptorSet samplerWrite{};
-        samplerWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        samplerWrite.dstSet = samplerOnly;
-        samplerWrite.dstBinding = 0;
-        samplerWrite.descriptorCount = 1;
-        samplerWrite.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
-        samplerWrite.pImageInfo = &samplerInfo;
-        api_->vkUpdateDescriptorSets(device_, 1, &samplerWrite, 0, nullptr);
-
-        constants.direction[0] = 0.0f;
-        constants.direction[1] = 1.0f;
-        constants.premultiplied = 1.0f;
-        beginColorTarget(*api_, commandBuffer, layer.image, layer.view, extent);
-        api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                blurPipeline.value());
-        api_->vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                      layout.value(), 0, 1, &blurSet, 0, nullptr);
-        api_->vkCmdPushConstants(commandBuffer, layout.value(), VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                                 static_cast<std::uint32_t>(sizeof(EffectsConstants)), &constants);
-        api_->vkCmdDraw(commandBuffer, 3, 1, 0, 0);
-        endColorTarget(*api_, commandBuffer, layer.image,
-                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     }
 
     resumeColorTarget(*api_, commandBuffer, targetImage, targetView, extent);
 
-    const Result<VkPipeline> pipeline = composePipeline(format, composePass);
+    const Result<VkPipeline> pipeline = composePipeline(format, kComposePremultiplied);
     if (!pipeline) {
         return pipeline.error();
     }
-    // 合成只覆盖组包围盒外扩 blurRadius 的区域；再往外没有任何内容。
-    const float scale = dpiScale > 0.0f ? dpiScale : 1.0f;
-    const float grow = (std::max)(span.blurRadius, 0.0f) * 3.0f + 2.0f / scale;
-    jewel::Rect reach{span.bounds.x - grow, span.bounds.y - grow, span.bounds.width + 2.0f * grow,
-                      span.bounds.height + 2.0f * grow};
-    if (span.clip.has_value()) {
-        // 组打开时的裁剪（例如卡片圆角矩形）是硬边界：模糊不能溢出它。
-        reach = reach.intersected(*span.clip);
+    // 合成范围：组的包围盒外扩模糊支撑，再被组裁剪切掉；背景模糊组直接铺满裁剪。
+    jewel::Rect reach = span.bounds;
+    if (backdrop && span.clip.has_value()) {
+        reach = *span.clip;
+    } else if (span.clip.has_value()) {
+        const float grow = (std::max)(span.blurRadius, 0.0f) * 3.0f + 2.0f / scale;
+        reach = jewel::Rect{span.bounds.x - grow, span.bounds.y - grow,
+                            span.bounds.width + 2.0f * grow,
+                            span.bounds.height + 2.0f * grow}
+                    .intersected(*span.clip);
+    } else {
+        const float grow = (std::max)(span.blurRadius, 0.0f) * 3.0f + 2.0f / scale;
+        reach = jewel::Rect{span.bounds.x - grow, span.bounds.y - grow,
+                            span.bounds.width + 2.0f * grow,
+                            span.bounds.height + 2.0f * grow};
     }
     const std::int32_t left = (std::max)(static_cast<std::int32_t>(std::floor(reach.x * scale)), 0);
     const std::int32_t top = (std::max)(static_cast<std::int32_t>(std::floor(reach.y * scale)), 0);
@@ -562,11 +701,53 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
     if (right <= left || bottom <= top) {
         return {};
     }
+
     EffectsConstants constants;
     constants.opacity = span.opacity;
+    constants.noiseOpacity = span.noiseOpacity;
+    // 裁剪形状遮罩：模糊与组内容一起被裁在裁剪几何内，而不只是它的包围盒。
+    VkImageView maskView = layer.view;
+    if (span.clip.has_value() && span.clipMask != ClipMaskKind::Rect) {
+        const Rect& clip = *span.clip;
+        constants.maskEnabled = 1.0f;
+        constants.maskCenter[0] = (clip.x + clip.width * 0.5f) * scale;
+        constants.maskCenter[1] = (clip.y + clip.height * 0.5f) * scale;
+        constants.maskHalfSize[0] = clip.width * 0.5f * scale;
+        constants.maskHalfSize[1] = clip.height * 0.5f * scale;
+        if (span.clipMask == ClipMaskKind::Ellipse) {
+            constants.maskKind = 1.0f;
+        } else if (span.clipMask == ClipMaskKind::Sdf) {
+            constants.maskKind = 2.0f;
+            constants.maskCoverOrigin[0] = span.clipMaskCover.x * scale;
+            constants.maskCoverOrigin[1] = span.clipMaskCover.y * scale;
+            constants.maskCoverSize[0] = span.clipMaskCover.width * scale;
+            constants.maskCoverSize[1] = span.clipMaskCover.height * scale;
+            constants.maskRange = span.clipMaskRange;
+            constants.maskDipToPixel = scale;
+            bool resolvedMask = false;
+            if (span.clipMaskSlot < scene.images.size()) {
+                const VkImageView view = uploadedImageView(scene.images[span.clipMaskSlot]);
+                if (view != VK_NULL_HANDLE) {
+                    maskView = view;
+                    resolvedMask = true;
+                }
+            }
+            if (!resolvedMask) {
+                // 贴图不可用时退回剪刀矩形，避免把图层内容当成距离场采样。
+                constants.maskEnabled = 0.0f;
+                constants.maskKind = 0.0f;
+            }
+        } else {
+            constants.maskRadiiTop[0] = span.clipRadii.topLeft * scale;
+            constants.maskRadiiTop[1] = span.clipRadii.topRight * scale;
+            constants.maskRadiiBottom[0] = span.clipRadii.bottomRight * scale;
+            constants.maskRadiiBottom[1] = span.clipRadii.bottomLeft * scale;
+        }
+    }
+    writeComposeSource(*api_, device_, contentSet, composeSampler_, layer.view, maskView);
     api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.value());
     api_->vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout.value(), 0,
-                                  1, &sourceSet, 0, nullptr);
+                                  1, &contentSet, 0, nullptr);
     api_->vkCmdPushConstants(commandBuffer, layout.value(), VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                              static_cast<std::uint32_t>(sizeof(EffectsConstants)), &constants);
     const VkRect2D scissor{VkOffset2D{left, top},
@@ -591,7 +772,9 @@ Result<void> VulkanDevice::recordScene(VkCommandBuffer commandBuffer, const Buil
     std::uint32_t cursor = 0;
     for (std::uint32_t index = 0; index < scene.layers.size(); ++index) {
         const LayerSpan& span = scene.layers[index];
-        if (span.parent != kRootLayerSpan || span.instanceCount == 0 ||
+        // 背景模糊组可以没有自己的内容（纯 `BlurBrush`），仍要合成。
+        const bool backdrop = span.backdropBlurRadius > 0.0f;
+        if (span.parent != kRootLayerSpan || (span.instanceCount == 0 && !backdrop) ||
             span.firstInstance < cursor) {
             continue;
         }

@@ -173,7 +173,11 @@ Result<void> VulkanSwapchain::createImages() {
 
     const VkSwapchainKHR previous = swapchain_;
     const std::uint32_t imageCount = clampImageCount(capabilities);
-    const VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    // 背景模糊要拷贝窗口内容，交换链因此需要拷贝源用途（驱动不支持时降级不可用）。
+    VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    if ((capabilities.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0) {
+        usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    }
 
     std::uint32_t presentModeCount = 0;
     api_.vkGetPhysicalDeviceSurfacePresentModesKHR(device_.physicalDevice(), surface_,

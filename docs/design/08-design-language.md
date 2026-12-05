@@ -304,10 +304,11 @@ struct Theme {
     §5.2–§5.6，并由测试逐项对齐（改 token 忘了改测试会红）。
   - 表面材质：MD3 是平的 tonal 表面，`surfaceMaterials` 全部保持 `Solid`；亚克力/Mica 留给
     Fluent 2 包（S4.6）。
-- **材质层的渲染现状**：`AcrylicBrush`/`BlurBrush` 目前只到"可表达、可断言参数"这一步；
-  `render::SceneBuilder` 对这两种画刷仍是 `dropped`（需要合成器的背景捕获 + 模糊 pass）。
-  所以主题现在就能声明亚克力表面，但在合成器落地前它不会真的出现磨砂效果；在此之前控件应把
-  `surfaceBrush(role).flatColor()` 当作不透明回退色使用。
+- **材质层的渲染现状**：`AcrylicBrush`/`BlurBrush` 已由合成器实现（S6.4）：绘制时
+  编译成一个背景模糊组，先捕获并模糊身后的内容，再按形状（含圆角/路径遮罩）填回。
+  仍未接线的是亚克力的明度/饱和度修正与 `EdgeMode`；噪点按 `noiseOpacity` 在合成遍
+  程序化生成，不需要噪点纹理。控件若要"不透明回退"，仍可用
+  `surfaceBrush(role).flatColor()`。
 - **`golden.style`**：`tests/golden/style/md3_theme.cpp` 用同一组几何（页面 + Level3 卡片 +
   主色 chip）渲染 Light/Dark/HighContrast 三帧，逐通道比对 `theme.color()`/`elevation().surface`
   的期望值，所以"token → 画刷 → scene → GPU"整条链路的错色都会被抓到。

@@ -710,10 +710,50 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
         span.parent = layer.parent;
         span.opacity = std::clamp(layer.opacity, 0.0f, 1.0f);
         span.blurRadius = (std::max)(layer.blurRadius, 0.0f);
+        span.backdropBlurRadius = (std::max)(layer.backdropBlurRadius, 0.0f);
+        span.noiseOpacity = std::clamp(layer.noiseOpacity, 0.0f, 1.0f);
         span.firstInstance = itemFirstInstance[first];
         span.instanceCount = itemFirstInstance[last] - span.firstInstance;
         span.bounds = layerBounds[index];
         span.clip = layer.clip;
+        // 裁剪遮罩：解析成合成器能遮罩的几何。圆角矩形与椭圆用解析距离场，
+        // 其余（路径、多边形、布尔结果）烘焙成路径距离场贴图，因此任意形状都能遮。
+        if (!layer.clipShape.isEmpty()) {
+            const jewel::detail::ShapeDescription description =
+                jewel::detail::describeShape(layer.clipShape);
+            const Transform2D& transform = description.transform;
+            const bool axisAligned =
+                std::abs(transform.m12) <= 1e-4f && std::abs(transform.m21) <= 1e-4f;
+            const float scaleX = std::abs(transform.m11);
+            const float scaleY = std::abs(transform.m22);
+            const CornerSmoothing& smoothing = description.smoothing;
+            const bool plainCorners =
+                smoothing.topLeft == 0.0f && smoothing.topRight == 0.0f &&
+                smoothing.bottomRight == 0.0f && smoothing.bottomLeft == 0.0f;
+            using jewel::detail::RenderableShapeKind;
+            if (description.kind == RenderableShapeKind::Box && axisAligned && plainCorners &&
+                std::abs(scaleX - scaleY) <= 1e-4f) {
+                const CornerRadii& radii = description.radii;
+                span.clipMask = ClipMaskKind::Box;
+                span.clipRadii = CornerRadii{radii.topLeft * scaleX, radii.topRight * scaleX,
+                                             radii.bottomRight * scaleX,
+                                             radii.bottomLeft * scaleX};
+            } else if (description.kind == RenderableShapeKind::Ellipse && axisAligned) {
+                span.clipMask = ClipMaskKind::Ellipse;
+            } else {
+                const float texel = 1.0f / (std::max)(dpiScale, 1e-3f);
+                const std::shared_ptr<const PathSdf> sdf =
+                    pathSdfFor(layer.clipShape.toPath(), texel, ::jewel::render::kPathSdfPaddingDip);
+                const std::optional<std::uint32_t> slot =
+                    sdf != nullptr ? imageSlot(sdf->bitmap) : std::nullopt;
+                if (sdf != nullptr && slot.has_value()) {
+                    span.clipMask = ClipMaskKind::Sdf;
+                    span.clipMaskSlot = *slot;
+                    span.clipMaskCover = sdf->cover;
+                    span.clipMaskRange = sdf->range;
+                }
+            }
+        }
         for (std::uint32_t parent = layer.parent;
              parent != SceneLayer::kRootLayer && parent < index;
              parent = scene.layers[parent].parent) {

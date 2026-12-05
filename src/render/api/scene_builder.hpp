@@ -18,7 +18,18 @@ namespace jewel::render {
 /// @brief 不属于任何离屏合成组的实例标记
 inline constexpr std::uint32_t kRootLayerSpan = 0xFFFFFFFFu;
 
-/// @brief 一个离屏合成组在实例流中的范围
+/// @brief 图层裁剪遮罩的解析种类
+///
+/// 合成时用它把内容与模糊遮罩在裁剪几何内：条目几何已经与裁剪求交，遮罩裁的是
+/// 模糊扩散到形状之外的那一部分。
+enum class ClipMaskKind : std::uint8_t {
+    Rect,    ///< 直角矩形：剪刀矩形已经精确，不需要遮罩。
+    Box,     ///< 圆角矩形：四角半径见 `LayerSpan::clipRadii`。
+    Ellipse, ///< 椭圆：内切于裁剪矩形。
+    Sdf      ///< 路径距离场贴图：任意路径与布尔结果。
+};
+
+/// @brief 一个离线合成组在实例流中的范围
 ///
 /// 场景构建器把图层覆盖的条目区间换算成实例区间，后端据此把这一段渲染到离屏纹理，
 /// 再按 `opacity` 合成回父目标。嵌套组只在自己的父组范围内出现。
@@ -29,6 +40,13 @@ struct LayerSpan {
     std::uint32_t depth = 0;               ///< 嵌套深度，顶层组为 0。
     float opacity = 1.0f;                  ///< 整组不透明度，0..1。
     float blurRadius = 0.0f;               ///< 整组模糊半径，单位 DIP；0 表示不模糊。
+    /// @brief 背景模糊（模糊画刷）半径，单位 DIP；0 表示不模糊
+    ///
+    /// 模糊对象是组之前已经画好的父目标内容：先把它拷贝出来模糊，再按组裁剪填回，
+    /// 组内容最后叠加在上面。
+    float backdropBlurRadius = 0.0f;
+    /// @brief 亚克力噪点的不透明度，0 表示不加噪点
+    float noiseOpacity = 0.0f;
     /// @brief 组内实例的场景空间包围盒
     ///
     /// 模糊与合成都限制在它外扩 `blurRadius` 之后的范围内：模糊效果不会渗到组之外。
@@ -37,6 +55,19 @@ struct LayerSpan {
     ///
     /// 有裁剪时合成只在这个矩形内发生，模糊不会溢出被裁剪的容器（例如卡片边框）。
     std::optional<Rect> clip;
+    /// @brief 裁剪遮罩的解析种类
+    ///
+    /// 非 `Rect` 时合成用形状覆盖度遮罩代替直角边界：模糊与组内容因此落在裁剪
+    /// 几何内。`Sdf` 用路径距离场贴图，覆盖任意路径与布尔结果。
+    ClipMaskKind clipMask = ClipMaskKind::Rect;
+    /// @brief 圆角矩形的四角半径，单位 DIP；仅 `ClipMaskKind::Box` 使用。
+    CornerRadii clipRadii;
+    /// @brief 距离场遮罩的位图槽；仅 `ClipMaskKind::Sdf` 使用。
+    std::uint32_t clipMaskSlot = 0;
+    /// @brief 距离场遮罩覆盖的场景空间范围，单位 DIP；仅 `ClipMaskKind::Sdf` 使用。
+    Rect clipMaskCover;
+    /// @brief 距离场遮罩的编码范围，单位 DIP；仅 `ClipMaskKind::Sdf` 使用。
+    float clipMaskRange = 1.0f;
 };
 
 /// @brief 一个批次绘制的内容种类

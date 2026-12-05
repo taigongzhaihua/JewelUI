@@ -1,15 +1,17 @@
-// 效果与合成路径（设计 03 §7.2、§7.3，里程碑 S6.4）。
+// 效果与合成路径（设计 02 §2.1、03 §7.2/§7.3，里程碑 S6.4）。
 //
-// 窗口里同时展示两件事：
+// 窗口里同时展示三件事：
 //   * SDF 阴影：卡片下面的柔和投影，由形状距离场直接生成；
-//   * 离屏图层 + 高斯模糊：右侧“磨砂玻璃”面板把身后的彩色条纹模糊掉，
-//     整组还带 90% 不透明度。
+//   * 模糊画刷 `BlurBrush`：形状内部显示被模糊的身后内容；
+//   * 亚克力 `AcrylicBrush`：背景模糊 + 色调 + 单像素噪点。
 //
-// 关闭窗口即退出。
+// 两个玻璃面板都画在条纹之后，画刷负责捕获、模糊身后的内容，再按形状的圆角遮罩
+// 裁回形状内，所以模糊不会溢出圆角。关闭窗口即退出。
 
 #include <jewel/jewel.hpp>
 
 #include <algorithm>
+#include <crtdbg.h>
 #include <string>
 
 namespace {
@@ -37,7 +39,7 @@ protected:
             return;
         }
 
-        // 背景：深色渐变 + 一排彩色条纹，条纹会被后面的磨砂面板模糊。
+        // 背景：深色渐变 + 一排横贯窗口的彩色条纹，条纹是两块玻璃面板身后的内容。
         jewel::LinearGradientBrush backdrop;
         backdrop.start = {0.0f, 0.0f};
         backdrop.end = {0.7f, 1.0f};
@@ -46,10 +48,18 @@ protected:
 
         const jewel::Color palette[6] = {color(0xFF7C5CFF), color(0xFF3D6BFF), color(0xFF35C4A0),
                                          color(0xFFFFB347), color(0xFFFF5C8A), color(0xFF62E0FF)};
+        // 细条纹：大面积纯色被模糊后仍然是纯色，只有细条纹才能看出模糊把边缘抹开。
+        const float stripeWidth = bounds.width / 12.0f;
+        for (int index = 0; index < 12; ++index) {
+            const jewel::Rect stripe{bounds.x + static_cast<float>(index) * stripeWidth,
+                                     bounds.y + bounds.height * 0.34f, stripeWidth - 6.0f,
+                                     bounds.height * 0.32f};
+            context.drawShape(box(stripe, 10.0f), jewel::SolidBrush{palette[index % 6]});
+        }
 
         // 左侧卡片：投影 + 主体 + 轮廓。
-        const jewel::Rect card{bounds.width * 0.06f, bounds.height * 0.16f,
-                               bounds.width * 0.34f, bounds.height * 0.3f};
+        const jewel::Rect card{bounds.width * 0.06f, bounds.height * 0.12f, bounds.width * 0.3f,
+                               bounds.height * 0.28f};
         jewel::ShadowStyle shadow;
         shadow.color = color(0x8A000000);
         shadow.blurRadius = 28.0f;
@@ -61,45 +71,39 @@ protected:
         outline.brush = jewel::SolidBrush{color(0xFF3A4A6B)};
         context.drawShape(box(card, 24.0f), jewel::Brush{}, outline);
 
-        // 右侧面板：先画一块不透明的深色底板（在组外，保持锐利）。
-        const jewel::Rect glass{bounds.width * 0.52f, bounds.height * 0.3f, bounds.width * 0.42f,
-                                bounds.height * 0.44f};
-        context.drawShape(box(glass, 28.0f), jewel::SolidBrush{color(0xFF0E1729)});
+        // 模糊画刷：形状内部看到的是被模糊的身后条纹，圆角之外保持原样。
+        const jewel::Rect blurPanel{bounds.width * 0.4f, bounds.height * 0.16f,
+                                    bounds.width * 0.24f, bounds.height * 0.34f};
+        context.drawShape(box(blurPanel, 26.0f), jewel::BlurBrush{18.0f});
 
-        // 组内：一排彩色条纹，由合成组的 blurRadius 整体模糊后按 90% 盖回底板。
-        // 注意 `pushLayer` 的模糊作用于**组自身的内容**，不是身后的背景。
-        const float stripeWidth = glass.width / 6.0f;
-        // 组内容裁剪在卡片圆角内：模糊不会溢出卡片边框。
-        context.pushClip(box(glass, 28.0f));
-        context.pushLayer(0.9f, 14.0f);
-        for (int index = 0; index < 6; ++index) {
-            const jewel::Rect stripe{glass.x + static_cast<float>(index) * stripeWidth,
-                                     glass.y + 24.0f, stripeWidth - 10.0f, glass.height - 48.0f};
-            context.drawShape(box(stripe, 22.0f), jewel::SolidBrush{palette[index % 6]});
-        }
-        context.popLayer();
-        context.popClip();
-
-        // 组外再画一条锐利的同色条纹作对照：它不受图层模糊影响。
-        context.drawShape(
-            box({bounds.width * 0.06f, bounds.height * 0.72f, bounds.width * 0.34f, 18.0f}, 9.0f),
-            jewel::SolidBrush{color(0xFF62E0FF)});
+        // 亚克力画刷：同一片背景上再叠色调与噪点。
+        const jewel::Rect acrylicPanel{bounds.width * 0.68f, bounds.height * 0.16f,
+                                       bounds.width * 0.26f, bounds.height * 0.34f};
+        jewel::AcrylicBrush acrylic;
+        acrylic.tint = color(0x4DEAF2FF);
+        acrylic.blurRadius = 26.0f;
+        acrylic.noiseOpacity = 0.06f;
+        context.drawShape(box(acrylicPanel, 26.0f), acrylic);
 
         ensureTextLayouts(context.dpiScale());
         if (!title_.empty()) {
-            context.drawText(title_, {card.x + 28.0f, card.y + 28.0f},
+            context.drawText(title_, {card.x + 24.0f, card.y + 24.0f},
                              jewel::SolidBrush{color(0xFFF2F5FF)});
         }
         if (!caption_.empty()) {
-            context.drawText(caption_, {card.x + 28.0f, card.y + 76.0f},
+            context.drawText(caption_, {card.x + 24.0f, card.y + 68.0f},
                              jewel::SolidBrush{color(0xFF9FB0CC)});
         }
-        if (!glassTitle_.empty()) {
-            context.drawText(glassTitle_, {glass.x, glass.bottom() + 16.0f},
+        if (!blurTitle_.empty()) {
+            context.drawText(blurTitle_, {blurPanel.x, blurPanel.bottom() + 14.0f},
+                             jewel::SolidBrush{color(0xFFE7ECF8)});
+        }
+        if (!acrylicTitle_.empty()) {
+            context.drawText(acrylicTitle_, {acrylicPanel.x, acrylicPanel.bottom() + 14.0f},
                              jewel::SolidBrush{color(0xFFE7ECF8)});
         }
         if (!hint_.empty()) {
-            context.drawText(hint_, {bounds.width * 0.06f, bounds.height - 56.0f},
+            context.drawText(hint_, {bounds.width * 0.06f, bounds.height - 52.0f},
                              jewel::SolidBrush{color(0xFF5E708F)});
         }
     }
@@ -111,7 +115,7 @@ private:
         }
         layoutDpi_ = dpiScale;
         jewel::TextStyle heading;
-        heading.font = jewel::Font::systemUI(26.0f);
+        heading.font = jewel::Font::systemUI(24.0f);
         heading.wrapping = jewel::TextWrapping::NoWrap;
         title_ = jewel::TextLayout::create("SDF 阴影", heading, 0.0f, dpiScale);
 
@@ -119,21 +123,22 @@ private:
         body.font = jewel::Font::systemUI(14.0f);
         body.wrapping = jewel::TextWrapping::Wrap;
         caption_ =
-            jewel::TextLayout::create("距离场直接生成软边\n不占离屏纹理", body, 200.0f, dpiScale);
-        glassTitle_ =
-            jewel::TextLayout::create("离屏组 + 高斯模糊（作用于组内内容）", body, 400.0f, dpiScale);
+            jewel::TextLayout::create("距离场直接生成软边\n不占离屏纹理", body, 220.0f, dpiScale);
+        blurTitle_ = jewel::TextLayout::create("BlurBrush", body, 220.0f, dpiScale);
+        acrylicTitle_ = jewel::TextLayout::create("AcrylicBrush", body, 220.0f, dpiScale);
 
         jewel::TextStyle note;
         note.font = jewel::Font::systemUI(13.0f);
         note.wrapping = jewel::TextWrapping::NoWrap;
         hint_ = jewel::TextLayout::create(
-            "S6.4：左侧是 SDF 阴影；右侧条纹在离屏组里被 blurRadius = 14 DIP 模糊，整组 90% 不透明",
+            "S6.4：模糊画刷捕获身后的条纹并模糊；亚克力再加色调与单像素噪点，两者都裁在圆角内",
             note, 0.0f, dpiScale);
     }
 
     jewel::TextLayout title_;
     jewel::TextLayout caption_;
-    jewel::TextLayout glassTitle_;
+    jewel::TextLayout blurTitle_;
+    jewel::TextLayout acrylicTitle_;
     jewel::TextLayout hint_;
     float layoutDpi_ = 0.0f;
 };
@@ -149,7 +154,7 @@ protected:
 
     void onStart() override {
         jewel::WindowOptions windowOptions;
-        windowOptions.title = "JewelUI - 阴影与图层模糊（S6.4）";
+        windowOptions.title = "JewelUI - 阴影 / 模糊画刷 / 亚克力（S6.4）";
         windowOptions.width = 880.0f;
         windowOptions.height = 560.0f;
         window_ = jewel::Ref<jewel::Window>(new jewel::Window(windowOptions));
