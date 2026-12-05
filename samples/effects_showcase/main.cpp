@@ -84,6 +84,23 @@ protected:
         acrylic.noiseOpacity = 0.06f;
         context.drawShape(box(acrylicPanel, 26.0f), acrylic);
 
+        // 嵌套组：半透明容器里塞几根条纹，再用模糊画刷盖住中间。
+        // 画刷的背景只能取到同一个组里的内容，正好用来验证嵌套离屏合成。
+        const jewel::Rect nested{bounds.width * 0.06f, bounds.height * 0.56f, bounds.width * 0.34f,
+                                 bounds.height * 0.26f};
+        context.pushLayer(0.75f);
+        context.drawShape(box(nested, 18.0f), jewel::SolidBrush{color(0xFF12203A)});
+        const float barWidth = (nested.width - 24.0f) / 6.0f;
+        for (int index = 0; index < 6; ++index) {
+            const jewel::Rect bar{nested.x + 12.0f + static_cast<float>(index) * barWidth,
+                                  nested.y + 12.0f, barWidth - 5.0f, nested.height - 24.0f};
+            context.drawShape(box(bar, 6.0f), jewel::SolidBrush{palette[index % 6]});
+        }
+        const jewel::Rect nestedGlass{nested.x + nested.width * 0.34f, nested.y + 24.0f,
+                                      nested.width * 0.4f, nested.height - 48.0f};
+        context.drawShape(box(nestedGlass, 14.0f), jewel::BlurBrush{10.0f});
+        context.popLayer();
+
         ensureTextLayouts(context.dpiScale());
         if (!title_.empty()) {
             context.drawText(title_, {card.x + 24.0f, card.y + 24.0f},
@@ -105,6 +122,10 @@ protected:
             context.drawText(hint_, {bounds.width * 0.06f, bounds.height - 52.0f},
                              jewel::SolidBrush{color(0xFF5E708F)});
         }
+        if (!nestedTitle_.empty()) {
+            context.drawText(nestedTitle_, {nested.x, nested.bottom() + 10.0f},
+                             jewel::SolidBrush{color(0xFFE7ECF8)});
+        }
     }
 
 private:
@@ -125,6 +146,7 @@ private:
             jewel::TextLayout::create("距离场直接生成软边\n不占离屏纹理", body, 220.0f, dpiScale);
         blurTitle_ = jewel::TextLayout::create("BlurBrush", body, 220.0f, dpiScale);
         acrylicTitle_ = jewel::TextLayout::create("AcrylicBrush", body, 220.0f, dpiScale);
+        nestedTitle_ = jewel::TextLayout::create("嵌套组内模糊（组透明度 0.75）", body, 260.0f, dpiScale);
 
         jewel::TextStyle note;
         note.font = jewel::Font::systemUI(13.0f);
@@ -138,6 +160,7 @@ private:
     jewel::TextLayout caption_;
     jewel::TextLayout blurTitle_;
     jewel::TextLayout acrylicTitle_;
+    jewel::TextLayout nestedTitle_;
     jewel::TextLayout hint_;
     float layoutDpi_ = 0.0f;
 };

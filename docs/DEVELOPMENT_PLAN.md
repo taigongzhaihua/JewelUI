@@ -1628,7 +1628,20 @@ JewelUI/
 - 图层嵌套/裁剪/透明度/模糊顺序正确。
 - 系统 Mica/Acrylic 在 S7.1 接入。
 
-**状态**：进行中（第三步完成：模糊画刷与亚克力；SDF 阴影、顶层图层合成、模糊与形状遮罩已完成）
+**状态**：进行中（第四步完成：嵌套图层离屏合成；模糊画刷与亚克力、SDF 阴影、顶层图层合成、模糊与形状遮罩已完成）
+
+- 第四步（嵌套图层离屏合成）已落地：
+  - 渲染侧：`recordScene()` 改为调用 `recordLayerContent(parent, begin, end, target)`，
+    递归地把子组合成进父组纹理；离屏纹理按 (飞行帧槽, 嵌套深度) 复用，描述符集按图层
+    序号分配（同一命令缓冲里被引用过的集合不能再写），上限为深度 8 层、每帧 64 组。
+    图层纹理因此声明 `VK_IMAGE_USAGE_TRANSFER_SRC_BIT`——嵌套的背景模糊要从父组纹理
+    拷贝背景。
+  - UI 侧：组的不透明度不再折进条目，只有被上限拒绝的组才用 `foldedOpacity` 折进条目。
+  - 字形：批次带 `includeGlyphs` 开关，只在顶层内容的收尾调用整批绘制一次，避免被
+    图层区间重复或截断。
+  - 验证：`tests/golden/effects/blur_brush.cpp` 的 "A blur brush inside an opacity group
+    still blurs"（组内条纹被模糊 + 组透明度生效）、`paint_tests` 的组层嵌套与深度上限
+    用例；`samples/effects_showcase` 增加"嵌套组内模糊"演示。
 
 - 第二步已落地：
   - 场景侧：`BuiltScene::layers` 记录每个组的实例区间/深度/不透明度/模糊半径，
@@ -1637,7 +1650,8 @@ JewelUI/
     （`shaders/effects.hlsl`，全屏三角形 + `PSCompose`）与描述符集；`recordScene()` 把
     顶层组的实例区间渲染到离屏纹理再按 `opacity` 合成回父目标，父目标用
     `resumeColorTarget()` 以 `LOAD` 重新打开。
-  - UI 侧：最外层组的不透明度不再折进条目（`foldedOpacity()`），嵌套组仍折叠。
+  - UI 侧：最外层组的不透明度不再折进条目（`foldedOpacity()`）；第四步把嵌套组也改成
+    离屏合成后，这条只剩"被上限拒绝的组"在用。
 - 验证实测：`tests/golden/effects/layer_opacity.cpp` 三条用例（组内 50% 淡化、合成在
   已有内容之上、不透明组与直接绘制逐像素一致），CTest 组 `golden.effects`；
   另有 `paint_tests` 的实例跨度用例与组不透明度期望更新。
@@ -1666,12 +1680,12 @@ JewelUI/
 - `Widget::blur(radius)` 是控件本体的公开入口：`paintWidget()` 把整个子树包进一个
   带 `blurRadius` 的合成组，裁剪（`clipToBounds` + `Widget::clip(shape)`）在组之前
   打开，模糊因此被限制在控件的裁剪形状内。
-- 验证实测：`golden.effects` 现为 12 例 100 断言（阴影 3、图层模糊 3、图层不透明度 4、
-  模糊画刷/亚克力 2），其中 `tests/golden/effects/blur_brush.cpp` 走完整链路
-  （控件 → 场景 → 背景捕获 → 模糊 → 形状遮罩 → 合成）并断言圆角外不被模糊；
-  `samples/effects_showcase` 是同一条路径的窗口演示。
-- 仍未完成：嵌套组的离屏合成（嵌套组仍按条目淡化）、静态背景模糊缓存与降采样金字塔、
-  亚克力的明度/饱和度修正与 `EdgeMode`、`tests/perf/effects.cpp` 与 4K 60fps 预算验证。
+- 验证实测：`golden.effects` 现为 16 例 142 断言（阴影 3、图层模糊 3、图层不透明度 4、
+  模糊画刷/亚克力 5，含"嵌套组内模糊"），其中 `tests/golden/effects/blur_brush.cpp`
+  走完整链路（控件 → 场景 → 背景捕获 → 模糊 → 形状遮罩 → 合成）并断言圆角外不被模糊；
+  `samples/effects_showcase` 是同一条路径的窗口演示，含嵌套组内的模糊画刷。
+- 仍未完成：静态背景模糊缓存与降采样金字塔、亚克力的明度/饱和度修正与 `EdgeMode`、
+  `tests/perf/effects.cpp` 与 4K 60fps 预算验证。
 
 - `include/jewel/graphics/shadow_style.hpp`：`ShadowStyle`（颜色、`blurRadius`、`offset`，
   长度单位 DIP），`isEmpty()` 以颜色 alpha 判断。

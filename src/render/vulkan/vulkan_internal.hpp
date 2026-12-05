@@ -604,10 +604,13 @@ public:
     /// @param[in] extent 目标范围。
     /// @param[in] dpiScale 设备像素每 DIP，决定抗锯齿边缘。
     /// @return 成功或错误。
+    /// @param[in] includeGlyphs 是否绘制字形批次。字形实例有自己的下标空间、且总是
+    ///            最后绘制，所以只由顶层内容的收尾调用整批画一次。
     Result<void> recordBatches(VkCommandBuffer commandBuffer, const BuiltScene& scene,
                                std::uint32_t slot, VkFormat format, VkExtent2D extent,
                                float dpiScale, std::uint32_t firstInstance = 0,
-                               std::uint32_t instanceCount = 0xFFFFFFFFu);
+                               std::uint32_t instanceCount = 0xFFFFFFFFu,
+                               bool includeGlyphs = true);
 
     // 同步一次性提交，供离屏渲染与回读使用。
     /// @brief 开始一次性命令缓冲。
@@ -653,6 +656,24 @@ public:
                                 VkExtent2D extent, float dpiScale, VkImage targetImage,
                                 VkImageView targetView);
 
+    /// @brief 把 `[begin, end)` 区间里的条目与子组画进 `targetImage`。
+    /// @param[in] commandBuffer 命令缓冲。
+    /// @param[in] scene 已构建的场景。
+    /// @param[in] parent 要处理的那一层的直接子组所属的父组（顶层用 `kRootLayerSpan`）。
+    /// @param[in] begin 区间起点（实例下标）。
+    /// @param[in] end 区间终点（不含）。
+    /// @param[in] slot 飞行帧槽。
+    /// @param[in] format 目标格式。
+    /// @param[in] extent 目标范围。
+    /// @param[in] dpiScale 设备像素每 DIP。
+    /// @param[in] targetImage 目标图像。
+    /// @param[in] targetView 目标视图。
+    /// @return 成功或错误。
+    Result<void> recordLayerContent(VkCommandBuffer commandBuffer, const BuiltScene& scene,
+                                    std::uint32_t parent, std::uint32_t begin, std::uint32_t end,
+                                    std::uint32_t slot, VkFormat format, VkExtent2D extent,
+                                    float dpiScale, VkImage targetImage, VkImageView targetView);
+
     /// @brief 合成管线布局与描述符集。
     /// @return 管线布局或错误。
     Result<VkPipelineLayout> composePipelineLayout();
@@ -667,11 +688,12 @@ public:
 
     /// @brief 取或创建离屏图层目标。
     /// @param[in] slot 飞行帧槽。
-    /// @param[in] index 图层序号，上限 `kMaxComposeLayers - 1`。
+    /// @param[in] depth 嵌套深度，上限 `kMaxComposeLayers - 1`；同一时刻每一层都要
+    ///            自己的纹理，所以按深度而不是图层序号分配。
     /// @param[in] extent 目标范围。
     /// @param[in] format 目标格式：图层纹理必须与父目标一致，管线才能复用。
     /// @return 目标或错误。
-    Result<LayerTarget*> layerTarget(std::uint32_t slot, std::uint32_t index, VkExtent2D extent,
+    Result<LayerTarget*> layerTarget(std::uint32_t slot, std::uint32_t depth, VkExtent2D extent,
                                      VkFormat format);
 
     /// @brief 两遍可分离高斯模糊：源纹理 → 结果纹理，中间结果借道一张临时纹理。
@@ -758,8 +780,11 @@ private:
 
     std::array<VulkanFrame, kFramesInFlight> frames_{};
     // --- 图层合成（layer.cpp）
-    /// @brief 每个飞行帧槽最多离屏合成的图层数
+    /// @brief 同一时刻（同一条父链上）最多几个离屏图层：即嵌套深度上限。
     static constexpr std::uint32_t kMaxComposeLayers = 8;
+    /// @brief 每个飞行帧槽最多几个离屏图层。描述符集按图层序号分配，同一帧里
+    ///        已经录制过绘制的集合不能再写，因此不能像纹理那样按深度复用。
+    static constexpr std::uint32_t kMaxFrameLayers = 64;
 
     VkPipelineLayout composeLayout_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout composeSetLayout_ = VK_NULL_HANDLE;
@@ -768,7 +793,7 @@ private:
     std::map<std::pair<VkFormat, std::uint32_t>, VkPipeline> composePipelines_;
     /// 下标为 [飞行帧槽][图层序号]，录制时逐次更新它指向的图层纹理。
     std::vector<std::vector<VkDescriptorSet>> composeSets_;
-    /// 下标为 slot * kMaxComposeLayers + index。
+    /// 下标为 slot * kMaxComposeLayers + 深度。
     std::vector<LayerTarget> layerTargets_;
 
     std::uint32_t frameIndex_ = 0;

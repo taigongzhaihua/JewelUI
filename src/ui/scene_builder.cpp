@@ -23,8 +23,10 @@ namespace jewel::detail {
 
 namespace {
 
-// 设计 03 §7.2：一次最多合成八个离屏组。
-inline constexpr std::size_t kMaxSceneLayers = 8;
+// 设计 03 §7.2：离屏组最多嵌套八层（每层一张离屏纹理），每帧最多 64 个组
+// （每个组三个描述符集，与后端的 `kMaxFrameLayers` 对齐）。
+inline constexpr std::size_t kMaxLayerDepth = 8;
+inline constexpr std::size_t kMaxSceneLayers = 64;
 
 // `openLayer` 表示"没有打开"的返回值。
 inline constexpr std::uint32_t kNoLayer = 0xFFFFFFFFu;
@@ -79,12 +81,12 @@ public:
         scene.layers.reserve(kMaxSceneLayers);
         scene.glyphs.reserve(2);
 
-        // Layer state: the index of the open group in `scene.layers` and the
-        // opacity product down to it. Until the backend composites layers, the
-        // product is folded into every item so the frame still looks right.
+        // 打开中的合成组。`index == kNoLayer` 表示这一层被上限拒绝，它的透明度折进
+        // 条目；`foldedOpacity`/`opacityProduct` 记录打开之前的累计值，关闭时恢复。
         struct OpenLayer {
-            std::uint32_t index = 0;
-            float opacity = 1.0f;
+            std::uint32_t index = kNoLayer;
+            float foldedOpacity = 1.0f;
+            float opacityProduct = 1.0f;
         };
 
         std::vector<OpenLayer> layers;
@@ -93,6 +95,9 @@ public:
         // 几何求交，图层用它生成合成遮罩，绘制与命中因此落在同一片区域；边框仍只
         // 按剪刀矩形近似。
         std::vector<Shape> clipShapes;
+        // 条目自身的不透明度：只包含被上限拒绝的组的乘积，正常组由合成器应用。
+        float foldedOpacity = 1.0f;
+        // 所有打开组的透明度乘积：整组不可见时直接跳过它的条目。
         float layerOpacity = 1.0f;
 
         const auto currentClip = [&clips]() -> std::optional<Rect> {
@@ -111,46 +116,50 @@ public:
             return Shape{};
         };
         const auto clippedOut = [&clips] { return !clips.empty() && clips.back().isEmpty(); };
-        // 最外层组由后端离屏合成并按组合应用不透明度，因此条目只折进内层组的乘积；
-        // 嵌套组仍按条目淡化，直到后端支持嵌套离屏。
-        const auto foldedOpacity = [&layers, &layerOpacity]() -> float {
-            if (layers.empty()) {
-                return 1.0f;
-            }
-            const float outer = layers.front().opacity;
-            return outer > 0.0f ? layerOpacity / outer : 0.0f;
-        };
-        // 打开一个离屏合成组，返回它在 `scene.layers` 中的下标；超过深度上限时返回
-        // `kNoLayer`，调用方按折平处理。
+        // 打开一个离屏合成组，返回它在 `scene.layers` 中的下标。超过嵌套深度或每帧总数
+        // 上限时返回 `kNoLayer`，调用方把这一层的透明度折进条目。
         const auto openLayer = [&](float opacity, float blurRadius, float backdropBlurRadius,
                                    const std::optional<Rect>& clip, const Shape& clipShape) {
-            if (layers.size() >= kMaxSceneLayers) {
-                return kNoLayer;
+            const float previousFold = foldedOpacity;
+            std::uint32_t index = kNoLayer;
+            if (layers.size() < kMaxLayerDepth && scene.layers.size() < kMaxSceneLayers) {
+                render::SceneLayer layer;
+                // 父组是最近的"被接受"的祖先：被拒绝的层不在 `scene.layers` 里。
+                for (auto open = layers.rbegin(); open != layers.rend(); ++open) {
+                    if (open->index != kNoLayer) {
+                        layer.parent = open->index;
+                        break;
+                    }
+                }
+                layer.opacity = opacity;
+                layer.blurRadius = blurRadius;
+                layer.backdropBlurRadius = backdropBlurRadius;
+                layer.clip = clip;
+                layer.clipShape = clipShape;
+                layer.firstItem = static_cast<std::uint32_t>(scene.items.size());
+                scene.layers.push_back(layer);
+                ++stats_.layers;
+                index = static_cast<std::uint32_t>(scene.layers.size() - 1);
+            } else {
+                foldedOpacity *= opacity;
             }
-            render::SceneLayer layer;
-            layer.parent = layers.empty() ? render::SceneLayer::kRootLayer : layers.back().index;
-            layer.opacity = opacity;
-            layer.blurRadius = blurRadius;
-            layer.backdropBlurRadius = backdropBlurRadius;
-            layer.clip = clip;
-            layer.clipShape = clipShape;
-            layer.firstItem = static_cast<std::uint32_t>(scene.items.size());
             layerOpacity *= opacity;
-            scene.layers.push_back(layer);
-            ++stats_.layers;
-            const std::uint32_t index = static_cast<std::uint32_t>(scene.layers.size() - 1);
-            layers.push_back(OpenLayer{index, layerOpacity});
+            layers.push_back(OpenLayer{index, previousFold, layerOpacity});
             return index;
         };
         const auto closeLayer = [&] {
             if (layers.empty()) {
                 return;
             }
-            render::SceneLayer& layer = scene.layers[layers.back().index];
-            layer.itemCount =
-                static_cast<std::uint32_t>(scene.items.size()) - layer.firstItem;
+            const OpenLayer top = layers.back();
             layers.pop_back();
-            layerOpacity = layers.empty() ? 1.0f : layers.back().opacity;
+            foldedOpacity = top.foldedOpacity;
+            layerOpacity = layers.empty() ? 1.0f : layers.back().opacityProduct;
+            if (top.index != kNoLayer) {
+                render::SceneLayer& layer = scene.layers[top.index];
+                layer.itemCount =
+                    static_cast<std::uint32_t>(scene.items.size()) - layer.firstItem;
+            }
         };
 
         for (const PaintCommand& command : list.commands()) {
@@ -177,12 +186,9 @@ public:
                 break;
             }
             case PaintCommandKind::PushLayer: {
-                // Design 03 §7.2 caps the offscreen stack at 8; deeper groups are
-                // flattened into their parent so the frame still looks right.
-                if (openLayer(command.opacity, command.blurRadius, 0.0f, currentClip(),
-                              currentClipShape()) == kNoLayer) {
-                    layerOpacity *= command.opacity;
-                }
+                // 超出嵌套深度或每帧总数上限的组由 `openLayer` 把透明度折进条目。
+                openLayer(command.opacity, command.blurRadius, 0.0f, currentClip(),
+                          currentClipShape());
                 break;
             }
             case PaintCommandKind::PopLayer: {
@@ -194,7 +200,7 @@ public:
                     ++stats_.clippedOut;
                     break;
                 }
-                const render::ShapeItem base = shapeItem(command, currentClip(), foldedOpacity());
+                const render::ShapeItem base = shapeItem(command, currentClip(), foldedOpacity);
                 const BlurBrush* blurBrush = command.brush.asBlur();
                 const AcrylicBrush* acrylicBrush = command.brush.asAcrylic();
                 if (blurBrush != nullptr || acrylicBrush != nullptr) {
@@ -211,17 +217,19 @@ public:
                         ++stats_.clippedOut;
                         break;
                     }
-                    if (openLayer(1.0f, 0.0f, backdropRadius, region, sceneShape) != kNoLayer) {
-                        if (acrylicBrush != nullptr) {
-                            scene.layers[layers.back().index].noiseOpacity =
-                                acrylicBrush->noiseOpacity;
-                            render::ShapeItem tint = base;
-                            tint.brush = SolidBrush{acrylicBrush->tint};
-                            scene.items.push_back(std::move(tint));
-                            ++stats_.shapes;
+                    const std::uint32_t backdropLayer =
+                        openLayer(1.0f, 0.0f, backdropRadius, region, sceneShape);
+                    if (acrylicBrush != nullptr) {
+                        // 被上限拒绝时退化成不模糊的 tint，形状不会整个消失。
+                        if (backdropLayer != kNoLayer) {
+                            scene.layers[backdropLayer].noiseOpacity = acrylicBrush->noiseOpacity;
                         }
-                        closeLayer();
+                        render::ShapeItem tint = base;
+                        tint.brush = SolidBrush{acrylicBrush->tint};
+                        scene.items.push_back(std::move(tint));
+                        ++stats_.shapes;
                     }
+                    closeLayer();
                 } else if (!command.brush.isNone()) {
                     render::ShapeItem fill = base;
                     if (!clipShapes.empty()) {
@@ -262,7 +270,7 @@ public:
                     ++stats_.clippedOut;
                     break;
                 }
-                render::ShapeItem item = shapeItem(command, currentClip(), foldedOpacity());
+                render::ShapeItem item = shapeItem(command, currentClip(), foldedOpacity);
                 item.brush = Brush::none();
                 item.paint = render::ShapePaint::Border;
                 item.border = command.border;
@@ -277,7 +285,7 @@ public:
                 }
                 // 阴影的颜色折进纯色画刷，几何与裁剪沿用形状本身；过渡半径与偏移随
                 // 条目一起交给后端。
-                render::ShapeItem item = shapeItem(command, currentClip(), foldedOpacity());
+                render::ShapeItem item = shapeItem(command, currentClip(), foldedOpacity);
                 item.paint = render::ShapePaint::Shadow;
                 item.shadow = command.shadow;
                 item.brush = SolidBrush{command.shadow.color};
@@ -305,7 +313,7 @@ public:
                     ++stats_.droppedPaints;
                     break;
                 }
-                appendText(scene, *text, command.transform, foldedOpacity());
+                appendText(scene, *text, command.transform, foldedOpacity);
                 ++stats_.texts;
                 stats_.glyphs += text.value().glyphs;
                 break;

@@ -493,9 +493,8 @@ TEST_CASE("Group opacity becomes a layer and fades the items", "[paint]") {
     CHECK(scene.layers[1].parent == 0);
     CHECK(scene.layers[1].opacity == Catch::Approx(0.5f));
     REQUIRE(scene.items.size() == 1);
-    // 在渲染后端合成图层之前，乘积直接落在条目上。
-    // 外层 0.5 由后端合成，内层 0.5 折进条目。
-    CHECK(scene.items[0].opacity == Catch::Approx(0.5f));
+    // 两层都由后端离屏合成：条目本身不再折进任何透明度。
+    CHECK(scene.items[0].opacity == Catch::Approx(1.0f));
 }
 
 TEST_CASE("Images paint as an ordinary shape command", "[paint]") {
@@ -708,10 +707,10 @@ TEST_CASE("Layer nesting is capped at eight groups", "[paint]") {
 
     SceneComposer composer;
     const jewel::render::SceneSnapshot scene = composer.build(list, options());
-    // 更深的组被拍平到父层，而不是超出预算。
+    // 深度上限内的组各自离屏合成，第 9、10 层被拒绝，它们的透明度折进条目。
     CHECK(scene.layers.size() == 8);
     REQUIRE(scene.items.size() == 1);
-    CHECK(scene.items[0].opacity == Catch::Approx(std::pow(0.9f, 9.0f)).epsilon(1e-4));
+    CHECK(scene.items[0].opacity == Catch::Approx(0.9f * 0.9f).epsilon(1e-4));
 }
 
 TEST_CASE("Display lists are immutable values", "[paint]") {

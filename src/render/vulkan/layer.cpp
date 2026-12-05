@@ -77,8 +77,9 @@ bool createColorTexture(const VulkanApi& api, VkPhysicalDevice physical, VkDevic
     info.arrayLayers = 1;
     info.samples = VK_SAMPLE_COUNT_1_BIT;
     info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    // TRANSFER_SRC 是必需的：嵌套的模糊组会从父组纹理拷贝背景。
     info.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
-                 VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+                 VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     if (api.vkCreateImage(device, &info, nullptr, image) != VK_SUCCESS) {
@@ -237,7 +238,7 @@ Result<VkPipelineLayout> VulkanDevice::composePipelineLayout() {
     }
 
     // 每个图层序号三个描述符集：组内容、模糊中间纹理、背景捕获。
-    constexpr std::uint32_t kSets = kFramesInFlight * kMaxComposeLayers * kSetsPerLayer;
+    constexpr std::uint32_t kSets = kFramesInFlight * kMaxFrameLayers * kSetsPerLayer;
     VkDescriptorPoolSize sizes[2]{};
     sizes[0].type = VK_DESCRIPTOR_TYPE_SAMPLER;
     sizes[0].descriptorCount = kSets;
@@ -268,7 +269,7 @@ Result<VkPipelineLayout> VulkanDevice::composePipelineLayout() {
         !allocated) {
         return allocated.error();
     }
-    constexpr std::uint32_t kSetsPerSlot = kMaxComposeLayers * kSetsPerLayer;
+    constexpr std::uint32_t kSetsPerSlot = kMaxFrameLayers * kSetsPerLayer;
     composeSets_.resize(kFramesInFlight);
     for (std::uint32_t slot = 0; slot < kFramesInFlight; ++slot) {
         const auto first = static_cast<std::ptrdiff_t>(slot) * kSetsPerSlot;
@@ -434,15 +435,15 @@ Result<VkPipeline> VulkanDevice::composePipeline(VkFormat format, std::uint32_t 
     return pipeline;
 }
 
-Result<LayerTarget*> VulkanDevice::layerTarget(std::uint32_t slot, std::uint32_t index,
+Result<LayerTarget*> VulkanDevice::layerTarget(std::uint32_t slot, std::uint32_t depth,
                                                VkExtent2D extent, VkFormat format) {
-    if (slot >= kFramesInFlight || index >= kMaxComposeLayers) {
-        return Error{ErrorCode::InvalidArgument, "the layer target index is out of range"};
+    if (slot >= kFramesInFlight || depth >= kMaxComposeLayers) {
+        return Error{ErrorCode::InvalidArgument, "the layer depth is out of range"};
     }
     if (layerTargets_.size() < static_cast<std::size_t>(kFramesInFlight * kMaxComposeLayers)) {
         layerTargets_.resize(static_cast<std::size_t>(kFramesInFlight * kMaxComposeLayers));
     }
-    LayerTarget& target = layerTargets_[slot * kMaxComposeLayers + index];
+    LayerTarget& target = layerTargets_[slot * kMaxComposeLayers + depth];
     if (target.image != VK_NULL_HANDLE && target.extent.width == extent.width &&
         target.extent.height == extent.height && target.format == format) {
         return &target;
@@ -586,20 +587,20 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
     if (!layout) {
         return layout.error();
     }
-    const std::uint32_t layerIndex = index % kMaxComposeLayers;
-    const Result<LayerTarget*> resolved = layerTarget(slot, layerIndex, extent, format);
+    const LayerSpan& span = scene.layers[index];
+    const Result<LayerTarget*> resolved = layerTarget(slot, span.depth, extent, format);
     if (!resolved) {
         return resolved.error();
     }
     LayerTarget& layer = *resolved.value();
-    const LayerSpan& span = scene.layers[index];
     const float scale = dpiScale > 0.0f ? dpiScale : 1.0f;
     const bool blurred = span.blurRadius > 0.0f;
     const bool backdrop = span.backdropBlurRadius > 0.0f;
 
-    VkDescriptorSet contentSet = composeSets_[slot][layerIndex * kSetsPerLayer];
-    VkDescriptorSet scratchSet = composeSets_[slot][layerIndex * kSetsPerLayer + 1];
-    VkDescriptorSet backdropSet = composeSets_[slot][layerIndex * kSetsPerLayer + 2];
+    // 描述符集按图层序号分配：同一条命令缓冲里写过的集合不能再写。
+    VkDescriptorSet contentSet = composeSets_[slot][index * kSetsPerLayer];
+    VkDescriptorSet scratchSet = composeSets_[slot][index * kSetsPerLayer + 1];
+    VkDescriptorSet backdropSet = composeSets_[slot][index * kSetsPerLayer + 2];
 
     // 组内容与裁剪遮罩的描述符只写一次：`blurRadius` 的组要先做模糊遍、再做合成，
     // 两遍采样的是同一张图层纹理，绑定之后再写会命中 "set was updated while bound"。
@@ -690,10 +691,12 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
                                  &backdropConstants);
         api_->vkCmdDraw(commandBuffer, 3, 1, 0, 0);
     }
+    // 组内容：先画区间内的普通条目，遇到直接子组时递归合成进来。
     if (span.instanceCount > 0) {
-        if (const Result<void> drawn = recordBatches(commandBuffer, scene, slot, format, extent,
-                                                     dpiScale, span.firstInstance,
-                                                     span.instanceCount);
+        if (const Result<void> drawn =
+                recordLayerContent(commandBuffer, scene, index, span.firstInstance,
+                                   span.firstInstance + span.instanceCount, slot, format, extent,
+                                   dpiScale, layer.image, layer.view);
             !drawn) {
             return drawn;
         }
@@ -772,20 +775,42 @@ Result<void> VulkanDevice::recordScene(VkCommandBuffer commandBuffer, const Buil
     beginColorTarget(*api_, commandBuffer, targetImage, targetView, extent);
     drawClearTriangle(*api_, commandBuffer, extent, clearColor, pipeline_, pipelineLayout_);
 
-    // 只有顶层合成组走离屏路径；嵌套组的不透明度已由 UI 层折进条目。
-    std::uint32_t cursor = 0;
+    // 顶层条目与顶层合成组；子组在 `recordLayerContent` 里递归合成进父组纹理。
+    // 渲染作用域保持打开：调用方随后用 `endColorTarget()` 转到最终布局。
+    return recordLayerContent(commandBuffer, scene, kRootLayerSpan, 0,
+                              static_cast<std::uint32_t>(scene.instances.size()), slot, format,
+                              extent, dpiScale, targetImage, targetView);
+}
+
+Result<void> VulkanDevice::recordLayerContent(VkCommandBuffer commandBuffer,
+                                              const BuiltScene& scene, std::uint32_t parent,
+                                              std::uint32_t begin, std::uint32_t end,
+                                              std::uint32_t slot, VkFormat format,
+                                              VkExtent2D extent, float dpiScale,
+                                              VkImage targetImage, VkImageView targetView) {
+    std::uint32_t cursor = begin;
     for (std::uint32_t index = 0; index < scene.layers.size(); ++index) {
         const LayerSpan& span = scene.layers[index];
+        if (span.parent != parent) {
+            continue;
+        }
+        // 描述符集按图层序号分配、纹理按深度分配，超出的组退化成普通条目。
+        if (index >= kMaxFrameLayers || span.depth >= kMaxComposeLayers) {
+            continue;
+        }
         // 背景模糊组可以没有自己的内容（纯 `BlurBrush`），仍要合成。
         const bool backdrop = span.backdropBlurRadius > 0.0f;
-        if (span.parent != kRootLayerSpan || (span.instanceCount == 0 && !backdrop) ||
-            span.firstInstance < cursor) {
+        if (span.instanceCount == 0 && !backdrop) {
+            continue;
+        }
+        // `firstInstance == end` 也要处理：纯背景模糊组没有自己的实例，允许落在末尾。
+        if (span.firstInstance < begin || span.firstInstance > end || span.firstInstance < cursor) {
             continue;
         }
         if (span.firstInstance > cursor) {
-            if (const Result<void> before = recordBatches(commandBuffer, scene, slot, format, extent,
-                                                         dpiScale, cursor,
-                                                         span.firstInstance - cursor);
+            if (const Result<void> before =
+                    recordBatches(commandBuffer, scene, slot, format, extent, dpiScale, cursor,
+                                  span.firstInstance - cursor, false);
                 !before) {
                 return before;
             }
@@ -798,14 +823,14 @@ Result<void> VulkanDevice::recordScene(VkCommandBuffer commandBuffer, const Buil
         cursor = span.firstInstance + span.instanceCount;
     }
 
-    // 渲染作用域保持打开：调用方随后用 `endColorTarget()` 转到最终布局。
-    if (const Result<void> batches =
-            recordBatches(commandBuffer, scene, slot, format, extent, dpiScale, cursor,
-                          0xFFFFFFFFu - cursor);
-        !batches) {
-        return batches;
+    // 收尾：剩余条目，以及顶层最后绘制的字形。
+    const std::uint32_t remaining = end > cursor ? end - cursor : 0;
+    const bool includeGlyphs = parent == kRootLayerSpan;
+    if (remaining == 0 && !includeGlyphs) {
+        return {};
     }
-    return {};
+    return recordBatches(commandBuffer, scene, slot, format, extent, dpiScale, cursor, remaining,
+                         includeGlyphs);
 }
 
 } // namespace jewel::render::vulkan

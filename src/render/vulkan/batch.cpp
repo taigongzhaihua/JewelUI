@@ -32,8 +32,9 @@ Result<void> VulkanDevice::recordBatches(VkCommandBuffer commandBuffer,
                                          VkExtent2D extent,
                                          float dpiScale,
                                          std::uint32_t firstInstance,
-                                         std::uint32_t instanceCount) {
-    if (scene.batches.empty() || instanceCount == 0) {
+                                         std::uint32_t instanceCount,
+                                         bool includeGlyphs) {
+    if (scene.batches.empty() || (instanceCount == 0 && !includeGlyphs)) {
         return {};
     }
     if (slot >= instanceBuffers_.size() || instanceBuffers_[slot].descriptorSet == VK_NULL_HANDLE) {
@@ -68,19 +69,30 @@ Result<void> VulkanDevice::recordBatches(VkCommandBuffer commandBuffer,
 
     const std::uint64_t rangeEnd = static_cast<std::uint64_t>(firstInstance) + instanceCount;
     for (const DrawBatch& batch : scene.batches) {
-        // 只画与请求区间相交的部分：离屏图层按实例区间单独渲染。
-        const std::uint64_t batchEnd =
-            static_cast<std::uint64_t>(batch.firstInstance) + batch.instanceCount;
-        const std::uint64_t begin =
-            (std::max)(static_cast<std::uint64_t>(batch.firstInstance),
-                       static_cast<std::uint64_t>(firstInstance));
-        const std::uint64_t end = (std::min)(batchEnd, rangeEnd);
-        if (begin >= end) {
-            continue;
-        }
-        const std::uint32_t drawFirst = static_cast<std::uint32_t>(begin);
-        const std::uint32_t drawCount = static_cast<std::uint32_t>(end - begin);
         const bool isGlyph = batch.key.kind == DrawKind::Glyph;
+        std::uint32_t drawFirst = 0;
+        std::uint32_t drawCount = 0;
+        if (isGlyph) {
+            // 字形实例在下标从 0 开始的独立空间里，区间只约束形状批次：整批画或整批跳过。
+            if (!includeGlyphs) {
+                continue;
+            }
+            drawFirst = batch.firstInstance;
+            drawCount = batch.instanceCount;
+        } else {
+            // 只画与请求区间相交的部分：离屏图层按实例区间单独渲染。
+            const std::uint64_t batchEnd =
+                static_cast<std::uint64_t>(batch.firstInstance) + batch.instanceCount;
+            const std::uint64_t begin =
+                (std::max)(static_cast<std::uint64_t>(batch.firstInstance),
+                           static_cast<std::uint64_t>(firstInstance));
+            const std::uint64_t end = (std::min)(batchEnd, rangeEnd);
+            if (begin >= end) {
+                continue;
+            }
+            drawFirst = static_cast<std::uint32_t>(begin);
+            drawCount = static_cast<std::uint32_t>(end - begin);
+        }
         // Batches that sample their own texture bind the descriptor set of their slot:
         // image materials sample the color texture, path fills sample the baked distance
         // field. Everything else uses the pass default set (which carries a dummy texture).

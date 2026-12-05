@@ -318,3 +318,45 @@ TEST_CASE("Acrylic noise is a fine grain, not a dark-area blowout", "[golden][ef
     // 看起来像脏抹布而不是磨砂玻璃。
     CHECK(worstBlotch(noisy, 40, 40, 88, 88, grain.mean) < 0.03);
 }
+
+TEST_CASE("A blur brush inside an opacity group still blurs", "[golden][effects]") {
+    jewel::golden::Fixture& fixture = jewel::golden::fixture();
+    if (!fixture.ready()) {
+        return;
+    }
+
+    Dispatcher dispatcher;
+
+    StackPanel plain(dispatcher);
+    addStripes(plain, dispatcher);
+    arrangeOver(plain, Size{128.0f, 128.0f});
+    const jewel::golden::Image sharp = fixture.render(paint(plain));
+
+    // 模糊画刷放在一个半透明容器里：嵌套组必须各自离屏合成，否则画刷会被折成普通
+    // 绘制、完全没有模糊。
+    StackPanel glass(dispatcher);
+    Ref<PaintProbe> backdrop(new PaintProbe(
+        dispatcher, Size{128.0f, 128.0f}, SolidBrush{Color{0.05f, 0.07f, 0.14f, 1.0f}}));
+    glass.add(backdrop);
+    Ref<StackPanel> group(new StackPanel(dispatcher));
+    group->opacity(0.6f);
+    addStripes(*group, dispatcher);
+    Ref<PaintProbe> panel(new PaintProbe(
+        dispatcher, jewel::rectShape(Rect{16.0f, 16.0f, 96.0f, 96.0f}, CornerRadii::uniform(24.0f)),
+        BlurBrush{10.0f}));
+    group->add(panel);
+    glass.add(group);
+    arrangeOver(glass, Size{128.0f, 128.0f});
+
+    const jewel::golden::Image image = fixture.render(paint(glass));
+    jewel::golden::dump(image, "blur_brush_nested");
+
+    // 面板内部仍然被模糊：条心与缝隙的差远小于锐利版本（对比度比不受整体变暗影响）。
+    const double sharpContrast = sharp.mask(52, 64) - sharp.mask(41, 64);
+    const double blurredContrast = image.mask(52, 64) - image.mask(41, 64);
+    CHECK(sharpContrast > 0.6);
+    CHECK(std::abs(blurredContrast) < sharpContrast * 0.3);
+    // 组的 0.6 透明度确实生效：面板之外的条纹也变暗了，而不是被当成普通绘制画满。
+    CHECK(image.mask(52, 120) < sharp.mask(52, 120) - 0.2);
+    CHECK(image.mask(52, 120) > sharp.mask(52, 120) * 0.5);
+}
