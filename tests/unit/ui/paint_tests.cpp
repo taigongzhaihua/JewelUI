@@ -255,7 +255,8 @@ TEST_CASE("Widget paint output is cached until its key changes", "[paint]") {
     CHECK(probe->paintCalls == 1);
     CHECK(probe->ownDisplayList().key() == first);
     REQUIRE(faded.items.size() == 1);
-    CHECK(faded.items[0].opacity == Catch::Approx(0.5f));
+    // 最外层的组不透明度由后端按组合成，条目本身保持 1。
+    CHECK(faded.items[0].opacity == Catch::Approx(1.0f));
 
     // 绘制失效会重新录制，列表键随之跟随版本变化。
     probe->invalidatePaint();
@@ -364,7 +365,8 @@ TEST_CASE("Group opacity becomes a layer and fades the items", "[paint]") {
     CHECK(scene.layers[1].opacity == Catch::Approx(0.5f));
     REQUIRE(scene.items.size() == 1);
     // 在渲染后端合成图层之前，乘积直接落在条目上。
-    CHECK(scene.items[0].opacity == Catch::Approx(0.25f));
+    // 外层 0.5 由后端合成，内层 0.5 折进条目。
+    CHECK(scene.items[0].opacity == Catch::Approx(0.5f));
 }
 
 TEST_CASE("Images paint as an ordinary shape command", "[paint]") {
@@ -580,7 +582,7 @@ TEST_CASE("Layer nesting is capped at eight groups", "[paint]") {
     // 更深的组被拍平到父层，而不是超出预算。
     CHECK(scene.layers.size() == 8);
     REQUIRE(scene.items.size() == 1);
-    CHECK(scene.items[0].opacity == Catch::Approx(std::pow(0.9f, 10.0f)).epsilon(1e-4));
+    CHECK(scene.items[0].opacity == Catch::Approx(std::pow(0.9f, 9.0f)).epsilon(1e-4));
 }
 
 TEST_CASE("Display lists are immutable values", "[paint]") {

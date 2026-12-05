@@ -171,6 +171,14 @@ void drawClearTriangle(const VulkanApi& api, VkCommandBuffer commandBuffer, VkEx
                        const ClearColor& color, VkPipeline pipeline, VkPipelineLayout layout);
 
 /// Closes the rendering scope and transitions `image` to `finalLayout`.
+/// Reopens a rendering scope on `image`, keeping the pixels it already holds.
+///
+/// Layer compositing suspends the parent target while a group renders off-screen and
+/// resumes it afterwards; resuming must not discard the parent's pixels.
+void resumeColorTarget(const VulkanApi& api, VkCommandBuffer commandBuffer, VkImage image,
+                       VkImageView view, VkExtent2D extent);
+
+/// @brief 结束当前渲染作用域并转到 `finalLayout`。
 void endColorTarget(const VulkanApi& api, VkCommandBuffer commandBuffer, VkImage image,
                     VkImageLayout finalLayout);
 
@@ -259,6 +267,17 @@ struct OffscreenImage {
     VkImageView view = VK_NULL_HANDLE;
     VkExtent2D extent{0, 0};
     VkFormat format = VK_FORMAT_UNDEFINED;
+};
+
+/// @brief 一个“飞行中”帧的命令与同步对象。
+/// @brief 一个离屏图层目标
+///
+/// 尺寸与目标一致，按飞行帧槽缓存复用；只有真正出现顶层合成组时才分配。
+struct LayerTarget {
+    VkImage image = VK_NULL_HANDLE;         ///< 颜色附件。
+    VkDeviceMemory memory = VK_NULL_HANDLE; ///< 绑定内存。
+    VkImageView view = VK_NULL_HANDLE;      ///< 渲染与采样共用的视图。
+    VkExtent2D extent{0, 0};                ///< 目标尺寸，单位像素。
 };
 
 /// @brief 一个“飞行中”帧的命令与同步对象。
@@ -565,7 +584,8 @@ public:
     /// @return 成功或错误。
     Result<void> recordBatches(VkCommandBuffer commandBuffer, const BuiltScene& scene,
                                std::uint32_t slot, VkFormat format, VkExtent2D extent,
-                               float dpiScale);
+                               float dpiScale, std::uint32_t firstInstance = 0,
+                               std::uint32_t instanceCount = 0xFFFFFFFFu);
 
     // 同步一次性提交，供离屏渲染与回读使用。
     /// @brief 开始一次性命令缓冲。
@@ -576,6 +596,59 @@ public:
     /// @param[in] commandBuffer 命令缓冲。
     /// @return 成功或错误。
     Result<void> endUtilityCommands(VkCommandBuffer commandBuffer);
+
+/// @brief 把整帧（含离屏图层）渲染到 `targetImage`。
+    ///
+    /// 返回时目标上的渲染作用域仍然打开，调用方按常规用 `endColorTarget()` 收尾。
+    /// @param[in] commandBuffer 命令缓冲。
+    /// @param[in] scene 已构建的场景。
+    /// @param[in] slot 飞行帧槽。
+    /// @param[in] format 目标格式。
+    /// @param[in] extent 目标范围。
+    /// @param[in] targetImage 目标图像。
+    /// @param[in] targetView 目标视图。
+    /// @param[in] dpiScale 设备像素每 DIP。
+    /// @param[in] clearColor 清屏色。
+    /// @return 成功或错误。
+    Result<void> recordScene(VkCommandBuffer commandBuffer, const BuiltScene& scene,
+                             std::uint32_t slot, VkFormat format, VkExtent2D extent,
+                             VkImage targetImage, VkImageView targetView, float dpiScale,
+                             const ClearColor& clearColor);
+
+    /// @brief 渲染一个顶层图层并与父目标交换填充。
+    /// @param[in] commandBuffer 命令缓冲。
+    /// @param[in] scene 已构建的场景。
+    /// @param[in] index 图层在 `BuiltScene::layers` 中的下标。
+    /// @param[in] slot 飞行帧槽。
+    /// @param[in] format 目标格式。
+    /// @param[in] extent 目标范围。
+    /// @param[in] dpiScale 设备像素每 DIP。
+    /// @param[in] targetImage 父目标图像。
+    /// @param[in] targetView 父目标视图。
+    /// @return 成功或错误。
+    Result<void> compositeLayer(VkCommandBuffer commandBuffer, const BuiltScene& scene,
+                                std::uint32_t index, std::uint32_t slot, VkFormat format,
+                                VkExtent2D extent, float dpiScale, VkImage targetImage,
+                                VkImageView targetView);
+
+    /// @brief 合成管线布局与描述符集。
+    /// @return 管线布局或错误。
+    Result<VkPipelineLayout> composePipelineLayout();
+
+    /// @brief 取或创建目标格式的合成管线。
+    /// @param[in] format 目标格式。
+    /// @return 管线或错误。
+    Result<VkPipeline> composePipeline(VkFormat format);
+
+    /// @brief 销毁合成资源。
+    void destroyComposeResources();
+
+    /// @brief 取或创建离屏图层目标。
+    /// @param[in] slot 飞行帧槽。
+    /// @param[in] index 图层序号，上限 `kMaxComposeLayers - 1`。
+    /// @param[in] extent 目标范围。
+    /// @return 目标或错误。
+    Result<LayerTarget*> layerTarget(std::uint32_t slot, std::uint32_t index, VkExtent2D extent);
 
 private:
     Result<void> createInstance(const DeviceDesc& desc);
@@ -633,6 +706,20 @@ private:
     VkFence utilityFence_ = VK_NULL_HANDLE;
 
     std::array<VulkanFrame, kFramesInFlight> frames_{};
+    // --- 图层合成（layer.cpp）
+    /// @brief 每个飞行帧槽最多离屏合成的图层数
+    static constexpr std::uint32_t kMaxComposeLayers = 8;
+
+    VkPipelineLayout composeLayout_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout composeSetLayout_ = VK_NULL_HANDLE;
+    VkDescriptorPool composePool_ = VK_NULL_HANDLE;
+    VkSampler composeSampler_ = VK_NULL_HANDLE;
+    std::map<VkFormat, VkPipeline> composePipelines_;
+    /// 下标为 [飞行帧槽][图层序号]，录制时逐次更新它指向的图层纹理。
+    std::vector<std::vector<VkDescriptorSet>> composeSets_;
+    /// 下标为 slot * kMaxComposeLayers + index。
+    std::vector<LayerTarget> layerTargets_;
+
     std::uint32_t frameIndex_ = 0;
 
     bool deviceLost_ = false;

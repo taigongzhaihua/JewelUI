@@ -1628,7 +1628,21 @@ JewelUI/
 - 图层嵌套/裁剪/透明度/模糊顺序正确。
 - 系统 Mica/Acrylic 在 S7.1 接入。
 
-**状态**：进行中（S6.4 第一步完成：SDF 阴影；第二步进行中：场景侧图层跨度）
+**状态**：进行中（S6.4 第一步完成：SDF 阴影；第二步：顶层图层合成完成）
+
+- 第二步已落地：
+  - 场景侧：`BuiltScene::layers` 记录每个组的实例区间/深度/不透明度/模糊半径，
+    `BatchKey` 增加 `layer` 使图层边界必然切断批次。
+  - 渲染侧：`src/render/vulkan/layer.cpp` 新增离屏图层目标（按飞行帧槽缓存）、合成管线
+    （`shaders/effects.hlsl`，全屏三角形 + `PSCompose`）与描述符集；`recordScene()` 把
+    顶层组的实例区间渲染到离屏纹理再按 `opacity` 合成回父目标，父目标用
+    `resumeColorTarget()` 以 `LOAD` 重新打开。
+  - UI 侧：最外层组的不透明度不再折进条目（`foldedOpacity()`），嵌套组仍折叠。
+- 验证实测：`tests/golden/effects/layer_opacity.cpp` 三条用例（组内 50% 淡化、合成在
+  已有内容之上、不透明组与直接绘制逐像素一致），CTest 组 `golden.effects`；
+  另有 `paint_tests` 的实例跨度用例与组不透明度期望更新。
+- 第二步待做：`blurRadius` 的类高斯模糊（预乘模糊两遍 + `PSComposePremultiplied`）、
+  亚克力/背景回采样、逐组裁剪、`tests/perf/effects.cpp` 与 4K 60fps 预算。
 
 - 第二步已落地（场景侧）：`buildScene()` 把每个 `SceneLayer` 的条目区间换算成实例区间，
   新增 `render::LayerSpan`（`firstInstance`/`instanceCount`/`depth`/`opacity`/`blurRadius`）

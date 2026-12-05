@@ -482,15 +482,15 @@ Result<void> VulkanDevice::encodeFrameImpl(ISwapchain& target, const SceneSnapsh
     }
 
     const VkExtent2D extent = swapchain->extent();
-    beginColorTarget(*api_,
-                     frame.commandBuffer,
-                     swapchain->images()[imageIndex],
-                     swapchain->imageViews()[imageIndex],
-                     extent);
-    drawClearTriangle(
-        *api_, frame.commandBuffer, extent, scene.clearColor, pipeline_, pipelineLayout_);
-    if (const Result<void> batches = recordBatches(
-            frame.commandBuffer, built, frameIndex_, swapchain->format(), extent, scene.dpiScale);
+    if (const Result<void> batches = recordScene(frame.commandBuffer,
+                                                 built,
+                                                 frameIndex_,
+                                                 swapchain->format(),
+                                                 extent,
+                                                 swapchain->images()[imageIndex],
+                                                 swapchain->imageViews()[imageIndex],
+                                                 scene.dpiScale,
+                                                 scene.clearColor);
         !batches) {
         return batches;
     }
@@ -564,6 +564,10 @@ Result<void> VulkanDevice::noteDeviceLost() {
 }
 
 void VulkanDevice::shutdown() {
+    // 合成资源持有设备内存，必须在设备销毁之前释放。
+    if (device_ != VK_NULL_HANDLE) {
+        destroyComposeResources();
+    }
     if (api_ == nullptr) {
         return;
     }

@@ -94,6 +94,15 @@ public:
             return clips.back();
         };
         const auto clippedOut = [&clips] { return !clips.empty() && clips.back().isEmpty(); };
+        // 最外层组由后端离屏合成并按组合应用不透明度，因此条目只折进内层组的乘积；
+        // 嵌套组仍按条目淡化，直到后端支持嵌套离屏。
+        const auto foldedOpacity = [&layers, &layerOpacity]() -> float {
+            if (layers.empty()) {
+                return 1.0f;
+            }
+            const float outer = layers.front().opacity;
+            return outer > 0.0f ? layerOpacity / outer : 0.0f;
+        };
 
         for (const PaintCommand& command : list.commands()) {
             switch (command.kind) {
@@ -155,7 +164,7 @@ public:
                     ++stats_.clippedOut;
                     break;
                 }
-                const render::ShapeItem base = shapeItem(command, currentClip(), layerOpacity);
+                const render::ShapeItem base = shapeItem(command, currentClip(), foldedOpacity());
                 if (!command.brush.isNone()) {
                     render::ShapeItem fill = base;
                     if (!clipShapes.empty()) {
@@ -196,7 +205,7 @@ public:
                     ++stats_.clippedOut;
                     break;
                 }
-                render::ShapeItem item = shapeItem(command, currentClip(), layerOpacity);
+                render::ShapeItem item = shapeItem(command, currentClip(), foldedOpacity());
                 item.brush = Brush::none();
                 item.paint = render::ShapePaint::Border;
                 item.border = command.border;
@@ -211,7 +220,7 @@ public:
                 }
                 // 阴影的颜色折进纯色画刷，几何与裁剪沿用形状本身；过渡半径与偏移随
                 // 条目一起交给后端。
-                render::ShapeItem item = shapeItem(command, currentClip(), layerOpacity);
+                render::ShapeItem item = shapeItem(command, currentClip(), foldedOpacity());
                 item.paint = render::ShapePaint::Shadow;
                 item.shadow = command.shadow;
                 item.brush = SolidBrush{command.shadow.color};
@@ -239,7 +248,7 @@ public:
                     ++stats_.droppedPaints;
                     break;
                 }
-                appendText(scene, *text, command.transform, layerOpacity);
+                appendText(scene, *text, command.transform, foldedOpacity());
                 ++stats_.texts;
                 stats_.glyphs += text.value().glyphs;
                 break;

@@ -30,4 +30,11 @@ extern const std::size_t TextVSSize;
 extern const std::uint8_t TextPS[];
 extern const std::size_t TextPSSize;
 
+// Embedded SPIR-V produced from shaders/effects.hlsl. The full-screen pass composites
+// an off-screen layer back into its parent target.
+extern const std::uint8_t EffectsVS[];
+extern const std::size_t EffectsVSSize;
+extern const std::uint8_t EffectsComposePS[];
+extern const std::size_t EffectsComposePSSize;
+
 } // namespace jewel::render::vulkan

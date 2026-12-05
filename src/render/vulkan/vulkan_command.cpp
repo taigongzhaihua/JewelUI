@@ -65,6 +65,45 @@ void beginColorTarget(const VulkanApi& api, VkCommandBuffer commandBuffer, VkIma
     api.vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
 }
 
+void resumeColorTarget(const VulkanApi& api, VkCommandBuffer commandBuffer, VkImage image,
+                       VkImageView view, VkExtent2D extent) {
+    VkImageMemoryBarrier barrier{};
+    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    barrier.dstAccessMask =
+        VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT;
+    barrier.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.image = image;
+    barrier.subresourceRange = kColorRange;
+    api.vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr, 0,
+                             nullptr, 1, &barrier);
+
+    VkRenderingAttachmentInfo attachment{};
+    attachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+    attachment.imageView = view;
+    attachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+
+    VkRenderingInfo rendering{};
+    rendering.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+    rendering.renderArea = VkRect2D{VkOffset2D{0, 0}, extent};
+    rendering.layerCount = 1;
+    rendering.colorAttachmentCount = 1;
+    rendering.pColorAttachments = &attachment;
+    api.vkCmdBeginRendering(commandBuffer, &rendering);
+
+    const VkViewport viewport{0.0f, 0.0f, static_cast<float>(extent.width),
+                              static_cast<float>(extent.height), 0.0f, 1.0f};
+    const VkRect2D scissor{VkOffset2D{0, 0}, extent};
+    api.vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
+    api.vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
+}
+
 void drawClearTriangle(const VulkanApi& api, VkCommandBuffer commandBuffer, VkExtent2D extent,
                        const ClearColor& color, VkPipeline pipeline, VkPipelineLayout layout) {
     const VkRect2D scissor{VkOffset2D{0, 0}, extent};

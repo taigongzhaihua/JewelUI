@@ -158,6 +158,7 @@ add_library(jewel_render_vulkan STATIC
     "${PROJECT_SOURCE_DIR}/src/render/vulkan/batch.cpp"
     "${PROJECT_SOURCE_DIR}/src/render/vulkan/descriptor_set.cpp"
     "${PROJECT_SOURCE_DIR}/src/render/vulkan/image_texture.cpp"
+    "${PROJECT_SOURCE_DIR}/src/render/vulkan/layer.cpp"
     "${PROJECT_SOURCE_DIR}/src/render/vulkan/instance_buffer.cpp"
     "${PROJECT_SOURCE_DIR}/src/render/vulkan/offscreen.cpp"
     "${PROJECT_SOURCE_DIR}/src/render/vulkan/text_atlas.cpp"

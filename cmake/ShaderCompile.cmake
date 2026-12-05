@@ -88,6 +88,12 @@ function(jewel_add_render_shaders target output_dir)
     jewel_compile_shader(generated
         SOURCE "${JEWEL_SHADER_SOURCE_DIR}/text.hlsl" ENTRY PSMain STAGE ps
         SYMBOL TextPS OUTPUT_DIR "${output_dir}")
+    jewel_compile_shader(generated
+        SOURCE "${JEWEL_SHADER_SOURCE_DIR}/effects.hlsl" ENTRY VSMain STAGE vs
+        SYMBOL EffectsVS OUTPUT_DIR "${output_dir}")
+    jewel_compile_shader(generated
+        SOURCE "${JEWEL_SHADER_SOURCE_DIR}/effects.hlsl" ENTRY PSCompose STAGE ps
+        SYMBOL EffectsComposePS OUTPUT_DIR "${output_dir}")
 
     target_sources(${target} PRIVATE ${generated})
 endfunction()

@@ -1,5 +1,6 @@
 add_executable(jewel_golden_tests
     effects/shadow.cpp
+    effects/layer_opacity.cpp
     sdf/basic_shapes.cpp
     sdf/dash_border.cpp
     sdf/path_fill.cpp

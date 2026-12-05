@@ -289,11 +289,15 @@ Result<void> VulkanDevice::encodeOffscreen(IOffscreenTarget& target, const Scene
     const VkCommandBuffer commandBuffer = commands.value();
 
     const OffscreenImage& image = offscreen->image();
-    beginColorTarget(*api_, commandBuffer, image.image, image.view, image.extent);
-    drawClearTriangle(
-        *api_, commandBuffer, image.extent, scene.clearColor, pipeline_, pipelineLayout_);
-    const Result<void> batches =
-        recordBatches(commandBuffer, built, slot, image.format, image.extent, scene.dpiScale);
+    const Result<void> batches = recordScene(commandBuffer,
+                                             built,
+                                             slot,
+                                             image.format,
+                                             image.extent,
+                                             image.image,
+                                             image.view,
+                                             scene.dpiScale,
+                                             scene.clearColor);
     if (!batches) {
         return batches;
     }
