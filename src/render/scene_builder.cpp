@@ -459,6 +459,9 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
             instance.translation[0] += item.shadow.offset.x;
             instance.translation[1] += item.shadow.offset.y;
             instance.stroke[0] = item.shadow.blurRadius;
+            // 片元着色器要同时求"平移后的剪影"与"控件自身"两个距离场，偏移因此再记一份。
+            instance.stroke[1] = item.shadow.offset.x;
+            instance.stroke[2] = item.shadow.offset.y;
         }
 
         if (sdfKind == SdfKind::ConvexPolygon) {

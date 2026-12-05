@@ -38,7 +38,7 @@ ShapeItem shadowItem(Rect bounds, float cornerRadius, ShadowStyle shadow) {
 
 } // namespace
 
-TEST_CASE("A shadow is solid inside and fades outside", "[golden][effects]") {
+TEST_CASE("A shadow only covers the area outside its shape", "[golden][effects]") {
     jewel::golden::Fixture& fixture = jewel::golden::fixture();
     if (!fixture.ready()) {
         return;
@@ -50,9 +50,9 @@ TEST_CASE("A shadow is solid inside and fades outside", "[golden][effects]") {
     const jewel::golden::Image image = fixture.render(scene);
     jewel::golden::dump(image, "shadow_falloff");
 
-    // 形状内部是实心的。
-    CHECK(image.mask(64, 64) == Catch::Approx(1.0).margin(0.02));
-    CHECK(image.mask(40, 40) > 0.95);
+    // 形状内部没有阴影：阴影落在形状背后，控件自己的填充负责那一片。
+    CHECK(image.mask(64, 64) < 0.02);
+    CHECK(image.mask(40, 40) < 0.02);
 
     // 右侧边缘之外按二次曲线衰减，并且单调。
     const double near = image.mask(100, 64);
@@ -91,12 +91,48 @@ TEST_CASE("The shadow offset moves the whole falloff", "[golden][effects]") {
     // 形状上方 20 像素处：平移前仍在衰减范围内，平移后已经离开。
     CHECK(before.mask(64, 20) > 0.1);
     CHECK(after.mask(64, 20) < 0.02);
+    // 偏移后的剪影是实心落影：控件下缘到剪影下缘之间满覆盖，而不是随偏移挪走的空心环。
+    CHECK(before.mask(64, 104) < 0.95);
+    CHECK(after.mask(64, 104) > 0.95);
     // 形状下方多出来的区域相反。
     CHECK(before.mask(64, 116) < 0.02);
     CHECK(after.mask(64, 116) > 0.1);
 
-    // 偏移不改变形状内部的实心程度。
-    CHECK(after.mask(64, 64) == Catch::Approx(1.0).margin(0.02));
+    // 偏移不改变形状内部的裁剪：轮廓以内始终没有阴影。
+    CHECK(after.mask(64, 64) < 0.02);
+    CHECK(before.mask(64, 64) < 0.02);
+}
+
+TEST_CASE("A shadow never shows through a translucent fill", "[golden][effects]") {
+    jewel::golden::Fixture& fixture = jewel::golden::fixture();
+    if (!fixture.ready()) {
+        return;
+    }
+
+    const auto build = [](bool withShadow) {
+        jewel::render::SceneSnapshot scene;
+        if (withShadow) {
+            scene.items.push_back(
+                shadowItem(Rect{32.0f, 32.0f, 64.0f, 64.0f}, 0.0f, whiteShadow(16.0f)));
+        }
+        // 同样的 20% 白色填充：背景清零为黑色，内部应当只剩这一层。
+        scene.items.push_back(jewel::golden::item(
+            jewel::golden::box(Rect{32.0f, 32.0f, 64.0f, 64.0f}, 0.0f),
+            SolidBrush{Color{1.0f, 1.0f, 1.0f, 0.2f}}));
+        return scene;
+    };
+
+    const jewel::golden::Image withShadow = fixture.render(build(true));
+    const jewel::golden::Image plain = fixture.render(build(false));
+    jewel::golden::dump(withShadow, "shadow_translucent_fill");
+
+    // 填充没有被阴影垫底：内部与"只有填充"的帧一致（线性 0.2），不会因为底下有阴影
+    // 而变亮或变暗。
+    CHECK(withShadow.mask(64, 64) == Catch::Approx(plain.mask(64, 64)).margin(0.01));
+    CHECK(withShadow.mask(64, 64) == Catch::Approx(0.2).margin(0.02));
+    // 轮廓外仍然有阴影。
+    CHECK(withShadow.mask(104, 64) > 0.1);
+    CHECK(plain.mask(104, 64) < 0.02);
 }
 
 TEST_CASE("A shadow behind a fill leaves the fill untouched", "[golden][effects]") {

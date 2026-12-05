@@ -105,7 +105,9 @@ struct alignas(16) InstanceData {
     /// @brief 描边参数
     ///
     /// 依次为局部 DIP 单位的线宽、有效虚线段数、虚线相位与标志位
-    /// （bit 0 表示线宽不随变换缩放）。
+    /// （bit 0 表示线宽不随变换缩放）。阴影（`ShapePaint::Shadow`）复用前三个槽位：
+    /// x 是过渡半径，yz 是场景空间的偏移——实例平移里已经加过一次偏移，片元着色器
+    /// 再用它把坐标搬回控件自己，求出控件轮廓以裁掉落在控件内部的阴影。
     float stroke[4];
     float dashPattern[kMaxDashRuns];  ///< 虚线的实线与空白长度，超出有效段数补零。
     float borderWidths[4];            ///< 四边宽度：上、右、下、左，单位局部 DIP。

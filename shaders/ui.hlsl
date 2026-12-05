@@ -560,12 +560,15 @@ VSOutput VSMain(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID) {
     return output;
 }
 
-// 阴影覆盖率：形状内部为 1，外部按过渡半径二次衰减到 0。
+// 阴影覆盖率：形状剪影之外按过渡半径二次衰减到 0。
 //
 // 距离在局部空间，`pixel` 把它换算成设备像素，因此过渡宽度与缩放、旋转无关。
+// 剪影内部（距离为负）返回 1：阴影是实心的落影，轮廓以内的裁剪由片元着色器
+// 单独用控件自身的距离场完成，不能在这里挖空——那样阴影就成了一个随偏移平移的
+// 空心环。
 float shadowCoverage(float distance, float pixel, float blurDip, float dpiScale) {
     const float blurPixels = max(blurDip * dpiScale, 0.5);
-    const float t = saturate(distance / (blurPixels * pixel));
+    const float t = saturate(max(distance, 0.0) / (blurPixels * pixel));
     return (1.0 - t) * (1.0 - t);
 }
 
@@ -580,7 +583,20 @@ float4 PSMain(VSOutput input) : SV_Target {
     const float pixel = max(length(float2(ddx(sd), ddy(sd))), 1e-6);
 
     if (PAINT_KIND == 3) {
-        const float shadow = shadowCoverage(sd, pixel, inst.stroke.x, constants.dpiScale);
+        // 实例平移已经带上偏移，`p` 因此落在影子的坐标系里：`sd` 就是平移后剪影的距离，
+        // 负责衰减；控件自身的距离要把 `p` 搬回控件那里（`p + localOffset`）再求，只用来
+        // 裁掉轮廓以内的部分，半透明填充不会把阴影透在下面。
+        const float2x2 basis = float2x2(inst.transform.x, inst.transform.z, inst.transform.y,
+                                       inst.transform.w);
+        const float det = basis[0][0] * basis[1][1] - basis[0][1] * basis[1][0];
+        const float2 localOffset =
+            abs(det) > 1e-8
+                ? mul(float2x2(basis[1][1], -basis[0][1], -basis[1][0], basis[0][0]) / det,
+                      inst.stroke.yz)
+                : float2(0.0, 0.0);
+        const float silhouette = shadowCoverage(sd, pixel, inst.stroke.x, constants.dpiScale);
+        const float body = saturate(0.5 - shapeDistance(inst, p + localOffset) / pixel);
+        const float shadow = silhouette * (1.0 - body);
         if (shadow <= 0.0) {
             return float4(0.0, 0.0, 0.0, 0.0);
         }
