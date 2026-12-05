@@ -1,9 +1,17 @@
 // 仅针对 `include/` 编译，因此任何泄漏进公开头文件的第三方或平台依赖都会让该
 // 翻译单元编译失败。
 
+#include <cstdio>
+#include <jewel/animation/animation_handle.hpp>
+#include <jewel/animation/brush_target.hpp>
+#include <jewel/animation/channel.hpp>
 #include <jewel/animation/easing.hpp>
 #include <jewel/animation/group.hpp>
+#include <jewel/animation/interpolation.hpp>
 #include <jewel/animation/keyframes.hpp>
+#include <jewel/animation/options.hpp>
+#include <jewel/animation/property_target.hpp>
+#include <jewel/animation/scheduler.hpp>
 #include <jewel/animation/timeline.hpp>
 #include <jewel/animation/tween.hpp>
 #include <jewel/core/async_value.hpp>
@@ -41,7 +49,6 @@
 #include <jewel/graphics/ellipse_shape.hpp>
 #include <jewel/graphics/geometry.hpp>
 #include <jewel/graphics/glyph_format.hpp>
-#include <jewel/graphics/shape_hit.hpp>
 #include <jewel/graphics/gradient_brush.hpp>
 #include <jewel/graphics/group_shape.hpp>
 #include <jewel/graphics/image_brush.hpp>
@@ -49,11 +56,21 @@
 #include <jewel/graphics/path_shape.hpp>
 #include <jewel/graphics/polygon_shape.hpp>
 #include <jewel/graphics/shape.hpp>
+#include <jewel/graphics/shape_hit.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/graphics/stroke_style.hpp>
 #include <jewel/graphics/svg_document.hpp>
 #include <jewel/graphics/transform.hpp>
 #include <jewel/jewel.hpp>
+#include <jewel/style/color_role.hpp>
+#include <jewel/style/design_pack.hpp>
+#include <jewel/style/elevation.hpp>
+#include <jewel/style/material.hpp>
+#include <jewel/style/md3.hpp>
+#include <jewel/style/motion_spec.hpp>
+#include <jewel/style/shape_scale.hpp>
+#include <jewel/style/theme.hpp>
+#include <jewel/style/type_style.hpp>
 #include <jewel/text/font.hpp>
 #include <jewel/text/font_family.hpp>
 #include <jewel/text/text_decoration.hpp>
@@ -90,21 +107,11 @@
 #include <jewel/ui/templates/template_binding.hpp>
 #include <jewel/ui/templates/template_part.hpp>
 #include <jewel/ui/templates/template_registry.hpp>
-#include <jewel/style/color_role.hpp>
-#include <jewel/style/design_pack.hpp>
-#include <jewel/style/elevation.hpp>
-#include <jewel/style/material.hpp>
-#include <jewel/style/md3.hpp>
-#include <jewel/style/motion_spec.hpp>
-#include <jewel/style/shape_scale.hpp>
-#include <jewel/style/theme.hpp>
-#include <jewel/style/type_style.hpp>
 #include <jewel/ui/type_id.hpp>
 #include <jewel/ui/widget.hpp>
 #include <jewel/ui/window.hpp>
 #include <jewel/ui/window_options.hpp>
 
-#include <cstdio>
 
 int main() {
     std::printf("public headers ok: JewelUI %s\n", JEWEL_VERSION_STRING);

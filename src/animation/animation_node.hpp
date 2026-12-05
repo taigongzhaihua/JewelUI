@@ -12,6 +12,7 @@
 #include <functional>
 #include <vector>
 
+#include <jewel/animation/channel.hpp>
 #include <jewel/animation/easing.hpp>
 #include <jewel/animation/group.hpp>
 #include <jewel/animation/timeline.hpp>
@@ -34,6 +35,19 @@ struct AnimationNode {
     /// @brief 采样。
     /// @param[in] elapsed 相对自身起点的时间，可以为负。
     virtual void sample(Duration elapsed) const = 0;
+
+    /// @brief 采样并强制落值：忽略叶子的填充设置，把进度写下去。
+    ///
+    /// 播放句柄在动画结束时用它把目标精确推到终点；尚未开始的叶子仍然不动。
+    /// @param[in] elapsed 相对自身起点的时间。
+    virtual void sampleFinal(Duration elapsed) const = 0;
+
+    /// @brief 回退：把动画开始前的取值写回目标。
+    virtual void restore() const = 0;
+
+    /// @brief 收集本次动画涉及的通道。
+    /// @param[in,out] out 追加目标；叶子的通道重复添加。
+    virtual void collectChannels(std::vector<ChannelId>& out) const = 0;
 };
 
 /// @brief 叶子：时间线 + 缓动 + 进度回调。
@@ -43,7 +57,10 @@ public:
     /// @param timeline 时间线。
     /// @param easing 缓动曲线。
     /// @param apply 进度回调。
-    LeafNode(Timeline timeline, Easing easing, std::function<void(float)> apply);
+    /// @param restore 回退回调。
+    /// @param channel 通道身份。
+    LeafNode(Timeline timeline, Easing easing, std::function<void(float)> apply,
+             std::function<void()> restore, ChannelId channel);
 
     /// @brief 跨度：起点延迟加全部迭代。
     /// @return 跨度。
@@ -60,10 +77,25 @@ public:
     /// @param[in] elapsed 相对自身起点的时间。
     void sample(Duration elapsed) const override;
 
+    /// @brief 采样并强制落值。
+    ///
+    /// 忽略时间线的填充判断；时间线仍处于起点之前时不写目标。
+    /// @param[in] elapsed 相对自身起点的时间。
+    void sampleFinal(Duration elapsed) const override;
+
+    /// @brief 回退到动画开始前的取值。
+    void restore() const override;
+
+    /// @brief 收集通道。
+    /// @param[in,out] out 可行的通道非空时追加一次。
+    void collectChannels(std::vector<ChannelId>& out) const override;
+
 private:
     Timeline timeline_;
     Easing easing_;
     std::function<void(float)> apply_;
+    std::function<void()> restore_;
+    ChannelId channel_;
 };
 
 /// @brief 组：每个子节点带一个起点偏移。
@@ -87,6 +119,17 @@ public:
     /// @brief 采样：把 `elapsed` 减去偏移后交给每个子节点。
     /// @param[in] elapsed 相对组起点的时间。
     void sample(Duration elapsed) const override;
+
+    /// @brief 采样并强制落值：转给每个子节点。
+    /// @param[in] elapsed 相对组起点的时间。
+    void sampleFinal(Duration elapsed) const override;
+
+    /// @brief 回退：让每个子节点回退。
+    void restore() const override;
+
+    /// @brief 收集各子节点的通道。
+    /// @param[in,out] out 追加目标。
+    void collectChannels(std::vector<ChannelId>& out) const override;
 
 private:
     std::vector<Animation> children_;
@@ -114,6 +157,17 @@ public:
     /// @brief 采样：把时间折回到一个周期之内。
     /// @param[in] elapsed 相对循环起点的时间。
     void sample(Duration elapsed) const override;
+
+    /// @brief 采样并强制落值：折回一个周期后转给子动画。
+    /// @param[in] elapsed 相对循环起点的时间。
+    void sampleFinal(Duration elapsed) const override;
+
+    /// @brief 回退：让子动画回退。
+    void restore() const override;
+
+    /// @brief 收集子动画的通道。
+    /// @param[in,out] out 追加目标。
+    void collectChannels(std::vector<ChannelId>& out) const override;
 
 private:
     Animation child_;

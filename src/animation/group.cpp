@@ -66,8 +66,10 @@ Duration saturatedMultiply(Duration value, std::int64_t factor) noexcept {
 
 namespace detail {
 
-LeafNode::LeafNode(Timeline timeline, Easing easing, std::function<void(float)> apply)
-    : timeline_(timeline), easing_(easing), apply_(std::move(apply)) {}
+LeafNode::LeafNode(Timeline timeline, Easing easing, std::function<void(float)> apply,
+                   std::function<void()> restore, ChannelId channel)
+    : timeline_(timeline), easing_(easing), apply_(std::move(apply)), restore_(std::move(restore)),
+      channel_(channel) {}
 
 void LeafNode::sample(Duration elapsed) const {
     if (!apply_) {
@@ -78,6 +80,29 @@ void LeafNode::sample(Duration elapsed) const {
         return;
     }
     apply_(easing_.isLinear() ? time.progress : easing_(time.progress));
+}
+
+void LeafNode::sampleFinal(Duration elapsed) const {
+    if (!apply_) {
+        return;
+    }
+    const TimelineSample time = timeline_.sample(elapsed);
+    if (time.status == TimelineStatus::Before) {
+        return;
+    }
+    apply_(easing_.isLinear() ? time.progress : easing_(time.progress));
+}
+
+void LeafNode::restore() const {
+    if (restore_) {
+        restore_();
+    }
+}
+
+void LeafNode::collectChannels(std::vector<ChannelId>& out) const {
+    if (channel_.isValid()) {
+        out.push_back(channel_);
+    }
 }
 
 GroupNode::GroupNode(std::vector<Animation> children, std::vector<Duration> offsets)
@@ -101,6 +126,24 @@ std::size_t GroupNode::leafCount() const noexcept {
 void GroupNode::sample(Duration elapsed) const {
     for (std::size_t index = 0; index < children_.size(); ++index) {
         children_[index].sample(elapsed - offsets_[index]);
+    }
+}
+
+void GroupNode::sampleFinal(Duration elapsed) const {
+    for (std::size_t index = 0; index < children_.size(); ++index) {
+        children_[index].sampleFinal(elapsed - offsets_[index]);
+    }
+}
+
+void GroupNode::restore() const {
+    for (const Animation& child : children_) {
+        child.restore();
+    }
+}
+
+void GroupNode::collectChannels(std::vector<ChannelId>& out) const {
+    for (const Animation& child : children_) {
+        child.channels(out);
     }
 }
 
@@ -128,6 +171,27 @@ void RepeatNode::sample(Duration elapsed) const {
     child_.sample(secondsToDuration(local));
 }
 
+void RepeatNode::sampleFinal(Duration elapsed) const {
+    const double period = durationToSeconds(period_);
+    if (!(period > 0.0)) {
+        child_.sampleFinal(elapsed);
+        return;
+    }
+    double local = std::fmod(durationToSeconds(elapsed), period);
+    if (local < 0.0) {
+        local += period;
+    }
+    child_.sampleFinal(secondsToDuration(local));
+}
+
+void RepeatNode::restore() const {
+    child_.restore();
+}
+
+void RepeatNode::collectChannels(std::vector<ChannelId>& out) const {
+    child_.channels(out);
+}
+
 } // namespace detail
 
 std::size_t Animation::leafCount() const noexcept {
@@ -149,6 +213,30 @@ bool Animation::finished(Duration elapsed) const noexcept {
 void Animation::sample(Duration elapsed) const {
     if (node_ != nullptr) {
         node_->sample(elapsed);
+    }
+}
+
+void Animation::restore() const {
+    if (node_ != nullptr) {
+        node_->restore();
+    }
+}
+
+void Animation::sampleFinal(Duration elapsed) const {
+    if (node_ != nullptr) {
+        node_->sampleFinal(elapsed);
+    }
+}
+
+std::vector<ChannelId> Animation::channels() const {
+    std::vector<ChannelId> result;
+    channels(result);
+    return result;
+}
+
+void Animation::channels(std::vector<ChannelId>& out) const {
+    if (node_ != nullptr) {
+        node_->collectChannels(out);
     }
 }
 
@@ -197,8 +285,10 @@ Animation Animation::forever() const {
     return Animation{std::make_shared<detail::RepeatNode>(*this)};
 }
 
-Animation animate(Timeline timeline, Easing easing, std::function<void(float)> apply) {
-    return Animation{std::make_shared<detail::LeafNode>(timeline, easing, std::move(apply))};
+Animation animate(Timeline timeline, Easing easing, std::function<void(float)> apply,
+                  std::function<void()> restore, ChannelId channel) {
+    return Animation{std::make_shared<detail::LeafNode>(timeline, easing, std::move(apply),
+                                                        std::move(restore), channel)};
 }
 
 } // namespace jewel::anim

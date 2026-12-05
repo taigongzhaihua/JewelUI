@@ -105,6 +105,29 @@ public:
     /// @return 变换更新后的画刷副本。
     Brush transformed(const Transform2D& transform) const;
 
+    /// @brief 画刷自身的变换。
+    ///
+    /// 纯色与背景画刷（模糊、亚克力）没有独立坐标空间，返回 `std::nullopt`。
+    /// 动画的 `BrushTarget::transform()` 用它读取当前值，从而写入绝对变换而不是
+    /// 逐帧累乘。
+    /// @return 画刷变换；没有独立坐标空间时为空。
+    std::optional<Transform2D> brushTransform() const;
+
+    /// @brief 替换画刷自身的变换（而不是叠加）。
+    ///
+    /// 纯色与背景画刷忽略该调用，原样返回。需要叠加时用 `transformed()`。
+    /// @param[in] transform 新的画刷变换。
+    /// @return 变换被替换后的画刷副本。
+    Brush withTransform(const Transform2D& transform) const;
+
+    /// @brief 替换画刷的统一不透明度（而不是相乘）。
+    ///
+    /// 动画写入绝对不透明度时必须用它：`withOpacity()` 是乘数，反复写入会累积误差，
+    /// 也无法从 0 恢复到 1。
+    /// @param[in] opacity 新的不透明度，取值 0 到 1，越界被截断。
+    /// @return 不透明度被替换后的画刷副本；空画刷原样返回。
+    Brush withOpacityValue(float opacity) const;
+
     /// @brief 画刷的统一不透明度乘数。
     /// @return 叠加在载荷各 alpha 之上的不透明度，取值 0 到 1；空画刷返回 `1.0f`。
     float opacity() const noexcept;

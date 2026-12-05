@@ -239,6 +239,77 @@ Brush Brush::withOpacity(float opacity) const {
     return Brush{std::move(copy)};
 }
 
+Brush Brush::withOpacityValue(float opacity) const {
+    if (data_ == nullptr) {
+        return *this;
+    }
+    auto copy = std::make_shared<Data>(*data_);
+    copy->opacity = std::clamp(opacity, 0.0f, 1.0f);
+    return Brush{std::move(copy)};
+}
+
+std::optional<Transform2D> Brush::brushTransform() const {
+    if (data_ == nullptr) {
+        return std::nullopt;
+    }
+    switch (type()) {
+    case BrushType::Linear:
+        return std::get<LinearGradientBrush>(data_->payload).transform;
+    case BrushType::Radial:
+        return std::get<RadialGradientBrush>(data_->payload).transform;
+    case BrushType::Sweep:
+        return std::get<SweepGradientBrush>(data_->payload).transform;
+    case BrushType::Image:
+        return std::get<ImageBrush>(data_->payload).transform;
+    case BrushType::Solid:
+    case BrushType::Blur:
+    case BrushType::Acrylic:
+    case BrushType::None:
+        break;
+    }
+    return std::nullopt;
+}
+
+Brush Brush::withTransform(const Transform2D& transform) const {
+    if (data_ == nullptr) {
+        return *this;
+    }
+    auto copy = std::make_shared<Data>(*data_);
+    switch (type()) {
+    case BrushType::Linear: {
+        LinearGradientBrush gradient = std::get<LinearGradientBrush>(data_->payload);
+        gradient.transform = transform;
+        copy->payload = std::move(gradient);
+        break;
+    }
+    case BrushType::Radial: {
+        RadialGradientBrush gradient = std::get<RadialGradientBrush>(data_->payload);
+        gradient.transform = transform;
+        copy->payload = std::move(gradient);
+        break;
+    }
+    case BrushType::Sweep: {
+        SweepGradientBrush gradient = std::get<SweepGradientBrush>(data_->payload);
+        gradient.transform = transform;
+        copy->payload = std::move(gradient);
+        break;
+    }
+    case BrushType::Image: {
+        ImageBrush image = std::get<ImageBrush>(data_->payload);
+        image.transform = transform;
+        copy->payload = std::move(image);
+        break;
+    }
+    case BrushType::Solid:
+    case BrushType::Blur:
+    case BrushType::Acrylic:
+    case BrushType::None:
+        // 纯色与背景效果没有自己的坐标空间，替换变换没有意义。
+        return *this;
+    }
+    return Brush{std::move(copy)};
+}
+
 Brush Brush::transformed(const Transform2D& transform) const {
     if (data_ == nullptr) {
         return *this;

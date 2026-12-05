@@ -1,4 +1,5 @@
 add_executable(hello_world hello_world/main.cpp)
+add_executable(animation_showcase animation_showcase/main.cpp)
 add_executable(custom_button_template custom_button_template/main.cpp)
 add_executable(custom_control custom_control/main.cpp)
 add_executable(control_gallery control_gallery/main.cpp)
@@ -20,3 +21,7 @@ jewel_apply_ipo(custom_control)
 target_link_libraries(control_gallery
     PRIVATE JewelUI::jewel JewelUI::link_options JewelUI::warnings)
 jewel_apply_ipo(control_gallery)
+
+target_link_libraries(animation_showcase
+    PRIVATE JewelUI::jewel JewelUI::link_options JewelUI::warnings)
+jewel_apply_ipo(animation_showcase)

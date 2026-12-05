@@ -15,6 +15,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/core/ref.hpp>
 #include <jewel/core/subscription.hpp>
+#include <jewel/animation/property_target.hpp>
 #include <jewel/graphics/geometry.hpp>
 #include <jewel/graphics/shape_hit.hpp>
 #include <jewel/graphics/shape.hpp>
@@ -309,6 +310,54 @@ public:
     template <class T>
     T getProperty(const PropertyKey<T>& key) const {
         return key.read(*this);
+    }
+
+    /// @brief 把属性包成动画目标（设计 05 §11.3）。
+    ///
+    /// 目标只持有读写回调与通道身份，不延长控件寿命；控件销毁后目标必须一并丢弃。
+    /// @tparam T 属性类型。
+    /// @param[in] key 属性键。
+    /// @return 动画目标。
+    template <class T>
+    anim::PropertyTarget<T> operator[](const PropertyKey<T>& key) {
+        return propertyTarget(key);
+    }
+
+    /// @brief 把属性包成动画目标（只读用法）。
+    /// @tparam T 属性类型。
+    /// @param[in] key 属性键。
+    /// @return 动画目标。
+    template <class T>
+    anim::PropertyTarget<T> operator[](const PropertyKey<T>& key) const {
+        return propertyTarget(key);
+    }
+
+    /// @brief 把属性包成动画目标。
+    ///
+    /// 通道身份由控件地址、属性键地址与子通道序号组成，因此同一控件同一属性上的新动画
+    /// 会替换旧动画。写入走属性键的写入路径（失效照常发生），但**不**触发观察者通知：
+    /// 动画每帧都在写，让绑定与模板跟着抖动没有意义。
+    /// @tparam T 属性类型。
+    /// @param[in] key 属性键。
+    /// @return 动画目标；只读控件得到的目标写入无效。
+    template <class T>
+    anim::PropertyTarget<T> propertyTarget(const PropertyKey<T>& key) {
+        const PropertyKey<T>* keyPointer = &key;
+        return anim::PropertyTarget<T>(
+            [this, keyPointer] { return keyPointer->read(*this); },
+            [this, keyPointer](const T& value) { keyPointer->write(*this, value); },
+            anim::ChannelId{this, keyPointer, 0});
+    }
+
+    /// @brief 把属性包成只读的动画目标。
+    /// @tparam T 属性类型。
+    /// @param[in] key 属性键。
+    /// @return 动画目标；只能读当前值。
+    template <class T>
+    anim::PropertyTarget<T> propertyTarget(const PropertyKey<T>& key) const {
+        const PropertyKey<T>* keyPointer = &key;
+        return anim::PropertyTarget<T>([this, keyPointer] { return keyPointer->read(*this); }, {},
+                                       anim::ChannelId{this, keyPointer, 0});
     }
 
     /// @brief 把一个绑定挂到属性上（设计 05 §3.4）。

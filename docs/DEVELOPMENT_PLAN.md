@@ -1505,6 +1505,44 @@ JewelUI/
 - Brush 渐变/stop 子通道可循环，流动光效不重建控件。
 - 替换动画时旧 handle 收到取消原因。
 
+**状态**：完成（S6.2），目标用回调解耦、播放状态归句柄
+
+- `PropertyTarget<T>`（`property_target.hpp`）只持有“读当前值 / 写新值”两个回调与一个
+  `ChannelId`，因此动画模块不需要认识控件与属性键；`Widget::operator[]` 与
+  `propertyTarget()` 用一行把属性键包成目标。`sub()` 派生出的子通道每次写入都“读回整个
+  值、打补丁、整体写回”，多个子通道同时动画不会互相覆盖。动画写入走属性键的写入路径
+  （失效照常发生），但不触发观察者通知：动画每帧都在写，让绑定与模板跟着抖动没有意义。
+- `BrushTarget`（`brush_target.hpp` + `.cpp`）：transform/opacity/color/tint/
+  gradientStart/gradientEnd/stopColor(i)/stopOffset(i)/blurRadius/noiseOpacity 十个子通道，
+  每个子通道有独立的通道身份。当前画刷类型不支持某个子通道时写入是 no-op，并在第一次写入
+  时记录一条警告（不刷屏）。为了让“写绝对值”成为可能，`Brush` 补了 `brushTransform()`、
+  `withTransform()` 与 `withOpacityValue()`——`withOpacity()` 是乘数，反复写入会累积误差，
+  也无法从 0 恢复到 1。
+- `options.hpp`：`AnimationOptions`（autoStart/fill/repeat/direction/playbackRate/
+  pauseWhenHidden/brush）与 `BrushInterpolation`。`FillMode`/`Repeat`/`PlaybackDirection`
+  沿用 S6.1 的 `timeline.hpp`，没有第二套定义。
+- `animation_handle.hpp` + `.cpp`（含内部 `playback.hpp`）：`PlayState`、`StopReason` 与
+  `AnimationHandle` 的 play/pause/resume/stop/cancel/finish/reverse/seek/setPlaybackRate/
+  setRepeat/setDirection/state/currentTime/currentIteration/onCompleted/onStopped/
+  onIteration。句柄拷贝即共享同一次播放；`stop()` 按填充方式回到动画起点值或创建时的原值，
+  `cancel()` 只停不回退，`finish()` 跳终点并触发完成回调；反向播放用负速率或 `reverse()`
+  表达，负速率走到起点即完成。
+- `scheduler.hpp` + `.cpp`：`AnimationScheduler` 登记句柄、推进时间、处理替换。句柄是播放
+  状态的唯一所有者，调度器只存弱引用，因此用户丢弃句柄后播放随之停止并在下一次推进时清理；
+  同一通道（含整属性与子通道的冲突规则）上的新动画会让旧句柄收到
+  `onStopped(StopReason::Replaced)`，且不回退取值。
+- 为了让动画结束精确落在终点，`Animation` 补了 `sampleFinal()`（忽略叶子的填充判断），
+  并新增 `restore()` 与 `channels()`；`animate()` 相应增加 `restore`/`channel` 两个可选参数。
+- 验收实测：`tests/unit/animation/target_tests.cpp`（属性目标、子通道、画刷子通道、整刷
+  插值）与 `handle_tests.cpp`（状态机、回调、替换、调度器推进、确定性）共 28 例 205 断言，
+  `anim.target`/`anim.handle` 两组通过；`samples/animation_showcase` 用并行组同时驱动不透明度
+  与渐变的停靠点，演示了替换与 `finish()`。
+- 未做（按计划属后续阶段）：`Widget::animate()` 与 `Application` 的帧驱动（S6.5 的合成器
+  通道会把 `FrameClock` 的时间差交给 `advance()`），`pauseWhenHidden` 的可见性来源，
+  `BrushInterpolation::CrossFade`（需要材质层同时持有两张画刷）。整刷动画的 `Lerp<Brush>`
+  已在同类型之间逐字段插值，跨类型按离散切换。
+
+
 ### S6.3 状态机
 
 **目标**：控件内状态机与动画/事件协作。
