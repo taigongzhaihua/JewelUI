@@ -1628,7 +1628,18 @@ JewelUI/
 - 图层嵌套/裁剪/透明度/模糊顺序正确。
 - 系统 Mica/Acrylic 在 S7.1 接入。
 
-**状态**：进行中（第四步完成：嵌套图层离屏合成；模糊画刷与亚克力、SDF 阴影、顶层图层合成、模糊与形状遮罩已完成）
+**状态**：进行中（第五步完成：亚克力 `luminosity`/`saturation`/`EdgeMode` 接线；嵌套图层离屏合成、模糊画刷与亚克力、SDF 阴影、顶层图层合成、模糊与形状遮罩已完成）
+
+- 第五步（亚克力参数接线）已落地：
+  - `SceneLayer`/`LayerSpan` 新增 `luminosity`（-1..1）、`saturation`（0..N）、`edge`；
+    UI 场景构建器从 `AcrylicBrush`/`BlurBrush` 传入。
+  - 着色器 `PSComposePremultiplied` 在铺模糊背景时做修正：还原直通色 → gamma 空间求亮度
+    → 按 `saturation` 插值 + 按 `luminosity` 向白/黑插值；tint 仍由组内纯色形状叠加。
+  - `EdgeMode` 映射到三个采样器（Clamp/Mirror/Wrap），随图层写入描述符集。
+  - 验证：`golden.effects` 的 "Acrylic saturation and luminosity adjust the blurred
+    backdrop"（去饱和后三通道相等、+0.4 明度更亮、面板外不受影响）与 `paint_tests`
+    的场景字段断言；`samples/effects_showcase` 的亚克力面板改用 `saturation 0.7`、
+    `luminosity 0.06`，与旁边未修正的 `BlurBrush` 面板形成对照。
 
 - 第四步（嵌套图层离屏合成）已落地：
   - 渲染侧：`recordScene()` 改为调用 `recordLayerContent(parent, begin, end, target)`，
@@ -1684,7 +1695,7 @@ JewelUI/
   模糊画刷/亚克力 5，含"嵌套组内模糊"），其中 `tests/golden/effects/blur_brush.cpp`
   走完整链路（控件 → 场景 → 背景捕获 → 模糊 → 形状遮罩 → 合成）并断言圆角外不被模糊；
   `samples/effects_showcase` 是同一条路径的窗口演示，含嵌套组内的模糊画刷。
-- 仍未完成：静态背景模糊缓存与降采样金字塔、亚克力的明度/饱和度修正与 `EdgeMode`、
+- 仍未完成：静态背景模糊缓存与降采样金字塔、
   `tests/perf/effects.cpp` 与 4K 60fps 预算验证。
 
 - `include/jewel/graphics/shadow_style.hpp`：`ShadowStyle`（颜色、`blurRadius`、`offset`，

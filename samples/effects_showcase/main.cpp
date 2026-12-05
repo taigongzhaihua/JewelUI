@@ -82,6 +82,9 @@ protected:
         acrylic.tint = color(0x38EAF2FF);
         acrylic.blurRadius = 26.0f;
         acrylic.noiseOpacity = 0.06f;
+        // Windows 亚克力会先把背景去饱和、再提亮一点，避免彩色内容透上来过艳。
+        acrylic.saturation = 0.7f;
+        acrylic.luminosity = 0.06f;
         context.drawShape(box(acrylicPanel, 26.0f), acrylic);
 
         // 嵌套组：半透明容器里塞几根条纹，再用模糊画刷盖住中间。

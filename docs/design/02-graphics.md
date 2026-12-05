@@ -246,7 +246,7 @@ struct AcrylicBrush {                       // 半透明 + 背景模糊 + 单像
 | `SweepGradientBrush` | 渐变 LUT + 角度 | 渐变图集 | `atan2` 映射 |
 | `ImageBrush` | 贴图 | Bindless 纹理 + 采样器 | 可变采样/平铺/九宫格 |
 | `BlurBrush` | 背景模糊 | 背景捕获纹理 + 两遍高斯 | 已完成（S6.4）：捕获父目标、模糊后按形状遮罩填回 |
-| `AcrylicBrush` | 背景模糊 + 混色 + 噪点 | 同上 + 合成时程序化噪点 | 每设备像素一个哈希值、在 gamma 空间叠加；明度/饱和度修正待接 |
+| `AcrylicBrush` | 背景模糊 + 混色 + 噪点 | 同上 + 合成时程序化噪点 | 每设备像素一个哈希值、在 gamma 空间叠加；明度/饱和度修正与 `EdgeMode` 已接线 |
 | `CustomBrush` | 内部扩展 | 自定义参数 | 不对公开 API 开放 |
 
 渐变实现细节：

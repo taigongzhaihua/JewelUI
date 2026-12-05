@@ -712,6 +712,9 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
         span.blurRadius = (std::max)(layer.blurRadius, 0.0f);
         span.backdropBlurRadius = (std::max)(layer.backdropBlurRadius, 0.0f);
         span.noiseOpacity = std::clamp(layer.noiseOpacity, 0.0f, 1.0f);
+        span.luminosity = std::clamp(layer.luminosity, -1.0f, 1.0f);
+        span.saturation = (std::max)(layer.saturation, 0.0f);
+        span.edge = layer.edge;
         span.firstInstance = itemFirstInstance[first];
         span.instanceCount = itemFirstInstance[last] - span.firstInstance;
         span.bounds = layerBounds[index];

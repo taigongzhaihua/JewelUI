@@ -701,6 +701,7 @@ public:
     /// @param[in] extent 目标范围。
     /// @param[in] format 目标格式。
     /// @param[in] sigma 标准差，单位像素。
+    /// @param[in] sampler 采样器，决定背景越界时的边缘方式。
     /// @param[in] sourceView 源纹理视图，必须已处于只读采样布局。
     /// @param[in] sourceSet 读取源的描述符集。
     /// @param[in] scratchImage 中间纹理图像。
@@ -710,10 +711,10 @@ public:
     /// @param[in] resultView 结果视图。
     /// @return 成功或错误。
     Result<void> blurTexture(VkCommandBuffer commandBuffer, VkExtent2D extent, VkFormat format,
-                             float sigma, VkImageView sourceView, VkDescriptorSet sourceSet,
-                             VkImage scratchImage, VkImageView scratchView,
-                             VkDescriptorSet scratchSet, VkImage resultImage,
-                             VkImageView resultView);
+                             float sigma, VkSampler sampler, VkImageView sourceView,
+                             VkDescriptorSet sourceSet, VkImage scratchImage,
+                             VkImageView scratchView, VkDescriptorSet scratchSet,
+                             VkImage resultImage, VkImageView resultView);
 
     /// @brief 把父目标当前画面拷贝进图层的背景纹理（模糊画刷的背景捕获）。
     /// @param[in] commandBuffer 命令缓冲。
@@ -789,7 +790,8 @@ private:
     VkPipelineLayout composeLayout_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout composeSetLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool composePool_ = VK_NULL_HANDLE;
-    VkSampler composeSampler_ = VK_NULL_HANDLE;
+    /// @brief 合成采样器，下标与 `EdgeMode` 对应：0 Clamp、1 Mirror、2 Wrap
+    std::array<VkSampler, 3> composeSamplers_{};
     std::map<std::pair<VkFormat, std::uint32_t>, VkPipeline> composePipelines_;
     /// 下标为 [飞行帧槽][图层序号]，录制时逐次更新它指向的图层纹理。
     std::vector<std::vector<VkDescriptorSet>> composeSets_;

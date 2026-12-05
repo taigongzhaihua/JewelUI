@@ -54,6 +54,21 @@ void addStripes(StackPanel& root, Dispatcher& dispatcher) {
     }
 }
 
+// 深色底 + 三条彩色竖条：用来验证亚克力的去饱和与明度修正。
+void addColoredStripes(StackPanel& root, Dispatcher& dispatcher) {
+    Ref<PaintProbe> background(new PaintProbe(
+        dispatcher, Size{128.0f, 128.0f}, SolidBrush{Color{0.02f, 0.03f, 0.06f, 1.0f}}));
+    root.add(background);
+    const Color colors[3] = {Color{0.9f, 0.1f, 0.1f, 1.0f}, Color{0.1f, 0.8f, 0.2f, 1.0f},
+                             Color{0.2f, 0.3f, 1.0f, 1.0f}};
+    for (int index = 0; index < 3; ++index) {
+        const Rect stripe{16.0f + static_cast<float>(index) * 34.0f, 0.0f, 30.0f, 128.0f};
+        Ref<PaintProbe> bar(
+            new PaintProbe(dispatcher, jewel::rectShape(stripe), SolidBrush{colors[index]}));
+        root.add(bar);
+    }
+}
+
 } // namespace
 
 TEST_CASE("A blur brush blurs the stripes behind its shape", "[golden][effects]") {
@@ -359,4 +374,47 @@ TEST_CASE("A blur brush inside an opacity group still blurs", "[golden][effects]
     // 组的 0.6 透明度确实生效：面板之外的条纹也变暗了，而不是被当成普通绘制画满。
     CHECK(image.mask(52, 120) < sharp.mask(52, 120) - 0.2);
     CHECK(image.mask(52, 120) > sharp.mask(52, 120) * 0.5);
+}
+
+TEST_CASE("Acrylic saturation and luminosity adjust the blurred backdrop", "[golden][effects]") {
+    jewel::golden::Fixture& fixture = jewel::golden::fixture();
+    if (!fixture.ready()) {
+        return;
+    }
+
+    Dispatcher dispatcher;
+    const auto render = [&dispatcher, &fixture](float luminosity, float saturation) {
+        StackPanel glass(dispatcher);
+        addColoredStripes(glass, dispatcher);
+        AcrylicBrush acrylic;
+        acrylic.tint = Color{0.0f, 0.0f, 0.0f, 0.0f};
+        acrylic.blurRadius = 6.0f;
+        acrylic.noiseOpacity = 0.0f;
+        acrylic.luminosity = luminosity;
+        acrylic.saturation = saturation;
+        Ref<PaintProbe> panel(new PaintProbe(
+            dispatcher,
+            jewel::rectShape(Rect{16.0f, 16.0f, 96.0f, 96.0f}, CornerRadii::uniform(24.0f)),
+            acrylic));
+        glass.add(panel);
+        arrangeOver(glass, Size{128.0f, 128.0f});
+        return fixture.render(paint(glass));
+    };
+
+    const jewel::golden::Image colored = render(0.0f, 1.0f);
+    const jewel::golden::Image gray = render(0.0f, 0.0f);
+    const jewel::golden::Image bright = render(0.4f, 0.0f);
+    jewel::golden::dump(gray, "acrylic_desaturated");
+
+    // 红色条纹：饱和度不变时红通道明显占优。
+    const int x = 31;
+    const int y = 64;
+    CHECK(colored.channel(x, y, 0) > colored.channel(x, y, 1) + 30);
+    // 完全去饱和：三通道接近相等。
+    CHECK(std::abs(gray.channel(x, y, 0) - gray.channel(x, y, 1)) < 12);
+    CHECK(std::abs(gray.channel(x, y, 1) - gray.channel(x, y, 2)) < 12);
+    // 明度 +0.4：同一位置明显更亮。
+    CHECK(bright.channel(x, y, 1) > gray.channel(x, y, 1) + 30);
+    // 面板外的条纹不受影响：明度/饱和度只作用在组自己的背景上。
+    CHECK(colored.channel(x, 120, 1) == Catch::Approx(gray.channel(x, 120, 1)).margin(2));
 }

@@ -33,6 +33,7 @@ using jewel::CornerRadii;
 using jewel::Dispatcher;
 using jewel::DisplayList;
 using jewel::DisplayListKey;
+using jewel::EdgeMode;
 using jewel::ImageBrush;
 using jewel::PaintCommand;
 using jewel::PaintCommandKind;
@@ -278,6 +279,9 @@ TEST_CASE("Acrylic brushes add a tint inside the backdrop layer", "[paint]") {
     acrylic.tint = Color{0.1f, 0.2f, 0.3f, 0.72f};
     acrylic.blurRadius = 24.0f;
     acrylic.noiseOpacity = 0.08f;
+    acrylic.luminosity = 0.25f;
+    acrylic.saturation = 0.4f;
+    acrylic.edge = EdgeMode::Mirror;
     context.drawShape(rectShape(Rect{10.0f, 10.0f, 80.0f, 60.0f}), acrylic);
 
     const DisplayList list = context.finish();
@@ -287,6 +291,9 @@ TEST_CASE("Acrylic brushes add a tint inside the backdrop layer", "[paint]") {
     REQUIRE(scene.layers.size() == 1);
     CHECK(scene.layers[0].backdropBlurRadius == Catch::Approx(24.0f));
     CHECK(scene.layers[0].noiseOpacity == Catch::Approx(0.08f));
+    CHECK(scene.layers[0].luminosity == Catch::Approx(0.25f));
+    CHECK(scene.layers[0].saturation == Catch::Approx(0.4f));
+    CHECK(scene.layers[0].edge == EdgeMode::Mirror);
     REQUIRE(scene.items.size() == 1);
     REQUIRE(scene.items[0].brush.asSolid() != nullptr);
     CHECK(scene.items[0].brush.asSolid()->color.a == Catch::Approx(0.72f));

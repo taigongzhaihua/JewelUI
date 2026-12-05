@@ -24,7 +24,7 @@ enum EffectPass : std::uint32_t {
     kBlur = 2, ///< 可分离高斯模糊的一遍。
 };
 
-// 推送常量，与 shaders/effects.hlsl 的 EffectsConstants 一致（112 字节）。
+// 推送常量，与 shaders/effects.hlsl 的 EffectsConstants 一致（128 字节）。
 struct EffectsConstants {
     float opacity = 1.0f;
     float sigma = 0.0f;
@@ -45,7 +45,11 @@ struct EffectsConstants {
     float noiseScale = 1.0f;
     float maskRange = 1.0f;
     float maskDipToPixel = 1.0f;
+    float luminosity = 0.0f;
+    float saturation = 1.0f;
     float padding0 = 0.0f;
+    float padding1 = 0.0f;
+    float padding2 = 0.0f;
 };
 
 // 每个图层序号占用的描述符集：组内容、模糊中间纹理、背景捕获。
@@ -201,9 +205,13 @@ void VulkanDevice::destroyComposeResources() {
         api_->vkDestroyPipelineLayout(device_, composeLayout_, nullptr);
         composeLayout_ = VK_NULL_HANDLE;
     }
-    if (composeSampler_ != VK_NULL_HANDLE) {
-        api_->vkDestroySampler(device_, composeSampler_, nullptr);
-        composeSampler_ = VK_NULL_HANDLE;
+    if (composeSamplers_[0] != VK_NULL_HANDLE) {
+        for (VkSampler& sampler : composeSamplers_) {
+            if (sampler != VK_NULL_HANDLE) {
+                api_->vkDestroySampler(device_, sampler, nullptr);
+                sampler = VK_NULL_HANDLE;
+            }
+        }
     }
 }
 
@@ -276,20 +284,26 @@ Result<VkPipelineLayout> VulkanDevice::composePipelineLayout() {
         composeSets_[slot].assign(sets.begin() + first, sets.begin() + first + kSetsPerSlot);
     }
 
-    VkSamplerCreateInfo samplerInfo{};
-    samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    samplerInfo.magFilter = VK_FILTER_LINEAR;
-    samplerInfo.minFilter = VK_FILTER_LINEAR;
-    samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
-    samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    samplerInfo.maxLod = 0.25f;
-    if (const Result<void> created =
-            check(api_->vkCreateSampler(device_, &samplerInfo, nullptr, &composeSampler_),
-                  "vkCreateSampler");
-        !created) {
-        return created.error();
+    // 三种边缘方式各一个采样器：模糊画刷/亚克力的 `EdgeMode` 决定用哪个。
+    constexpr VkSamplerAddressMode kAddressModes[3] = {
+        VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT,
+        VK_SAMPLER_ADDRESS_MODE_REPEAT};
+    for (std::size_t index = 0; index < composeSamplers_.size(); ++index) {
+        VkSamplerCreateInfo samplerInfo{};
+        samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+        samplerInfo.magFilter = VK_FILTER_LINEAR;
+        samplerInfo.minFilter = VK_FILTER_LINEAR;
+        samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        samplerInfo.addressModeU = kAddressModes[index];
+        samplerInfo.addressModeV = kAddressModes[index];
+        samplerInfo.addressModeW = kAddressModes[index];
+        samplerInfo.maxLod = 0.25f;
+        if (const Result<void> created = check(
+                api_->vkCreateSampler(device_, &samplerInfo, nullptr, &composeSamplers_[index]),
+                "vkCreateSampler");
+            !created) {
+            return created.error();
+        }
     }
 
     VkPushConstantRange pushRange{};
@@ -463,10 +477,11 @@ Result<LayerTarget*> VulkanDevice::layerTarget(std::uint32_t slot, std::uint32_t
 }
 
 Result<void> VulkanDevice::blurTexture(VkCommandBuffer commandBuffer, VkExtent2D extent,
-                                       VkFormat format, float sigma, VkImageView sourceView,
-                                       VkDescriptorSet sourceSet, VkImage scratchImage,
-                                       VkImageView scratchView, VkDescriptorSet scratchSet,
-                                       VkImage resultImage, VkImageView resultView) {
+                                       VkFormat format, float sigma, VkSampler sampler,
+                                       VkImageView sourceView, VkDescriptorSet sourceSet,
+                                       VkImage scratchImage, VkImageView scratchView,
+                                       VkDescriptorSet scratchSet, VkImage resultImage,
+                                       VkImageView resultView) {
     const Result<VkPipelineLayout> layout = composePipelineLayout();
     if (!layout) {
         return layout.error();
@@ -489,7 +504,7 @@ Result<void> VulkanDevice::blurTexture(VkCommandBuffer commandBuffer, VkExtent2D
     constants.premultiplied = 1.0f;
 
     // 水平：源 → 中间纹理。
-    writeComposeSource(*api_, device_, sourceSet, composeSampler_, sourceView, VK_NULL_HANDLE);
+    writeComposeSource(*api_, device_, sourceSet, sampler, sourceView, VK_NULL_HANDLE);
     constants.direction[0] = 1.0f;
     constants.direction[1] = 0.0f;
     beginColorTarget(*api_, commandBuffer, scratchImage, scratchView, extent);
@@ -502,7 +517,7 @@ Result<void> VulkanDevice::blurTexture(VkCommandBuffer commandBuffer, VkExtent2D
     endColorTarget(*api_, commandBuffer, scratchImage, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
     // 垂直：中间纹理 → 结果（输入已预乘，输出也预乘）。
-    writeComposeSource(*api_, device_, scratchSet, composeSampler_, scratchView, VK_NULL_HANDLE);
+    writeComposeSource(*api_, device_, scratchSet, sampler, scratchView, VK_NULL_HANDLE);
     constants.direction[0] = 0.0f;
     constants.direction[1] = 1.0f;
     beginColorTarget(*api_, commandBuffer, resultImage, resultView, extent);
@@ -588,6 +603,9 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
         return layout.error();
     }
     const LayerSpan& span = scene.layers[index];
+    // 背景越界时的边缘方式：画刷的 `EdgeMode` 决定用哪个采样器。
+    const VkSampler sampler =
+        composeSamplers_[static_cast<std::size_t>(span.edge) % composeSamplers_.size()];
     const Result<LayerTarget*> resolved = layerTarget(slot, span.depth, extent, format);
     if (!resolved) {
         return resolved.error();
@@ -646,7 +664,7 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
             constants.maskRadiiBottom[1] = span.clipRadii.bottomLeft * scale;
         }
     }
-    writeComposeSource(*api_, device_, contentSet, composeSampler_, layer.view, maskView);
+    writeComposeSource(*api_, device_, contentSet, sampler, layer.view, maskView);
 
     // 父目标先让位：结束它的渲染作用域（内容保留），图层画完再重新打开。
     endColorTarget(*api_, commandBuffer, targetImage, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
@@ -663,10 +681,10 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
             return Error{ErrorCode::Unsupported, "a layer blur target could not be created"};
         }
         const float sigma = (std::max)(span.backdropBlurRadius * scale, 0.5f);
-        if (const Result<void> softened =
-                blurTexture(commandBuffer, extent, format, sigma, layer.backdropView, backdropSet,
-                            layer.blurImage, layer.blurView, scratchSet, layer.backdropImage,
-                            layer.backdropView);
+        if (const Result<void> softened = blurTexture(
+                commandBuffer, extent, format, sigma, sampler, layer.backdropView, backdropSet,
+                layer.blurImage, layer.blurView, scratchSet, layer.backdropImage,
+                layer.backdropView);
             !softened) {
             return softened;
         }
@@ -683,6 +701,9 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
         }
         EffectsConstants backdropConstants;
         backdropConstants.opacity = 1.0f;
+        // 明度/饱和度作用在模糊后的背景上，tint 随后由组内的纯色形状叠加。
+        backdropConstants.luminosity = span.luminosity;
+        backdropConstants.saturation = span.saturation;
         api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, compose.value());
         api_->vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout.value(),
                                       0, 1, &backdropSet, 0, nullptr);
@@ -710,9 +731,9 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
             return Error{ErrorCode::Unsupported, "a layer blur target could not be created"};
         }
         const float sigma = (std::max)(span.blurRadius * scale, 0.5f);
-        if (const Result<void> softened =
-                blurTexture(commandBuffer, extent, format, sigma, layer.view, contentSet,
-                            layer.blurImage, layer.blurView, scratchSet, layer.image, layer.view);
+        if (const Result<void> softened = blurTexture(
+                commandBuffer, extent, format, sigma, sampler, layer.view, contentSet,
+                layer.blurImage, layer.blurView, scratchSet, layer.image, layer.view);
             !softened) {
             return softened;
         }

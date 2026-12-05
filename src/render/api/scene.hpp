@@ -122,6 +122,14 @@ struct SceneLayer {
     ///
     /// 合成时按设备像素叠加单像素噪点，是 `AcrylicBrush` 材质的一部分。
     float noiseOpacity = 0.0f;
+    /// @brief 背景的明度修正，取值 -1..1，0 表示不修正
+    ///
+    /// 在 tint 之前作用在模糊后的背景上：正数向白色提亮，负数向黑色压暗。
+    float luminosity = 0.0f;
+    /// @brief 背景的饱和度修正，1 表示不改变，0 表示完全去饱和
+    float saturation = 1.0f;
+    /// @brief 背景采样越界时的边缘方式（模糊画刷）
+    EdgeMode edge = EdgeMode::Clamp;
     std::optional<Rect> clip;          ///< 组打开时生效的场景空间剪刀矩形。
     /// @brief 组打开时生效的裁剪形状（场景空间）
     ///

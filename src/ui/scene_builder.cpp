@@ -219,11 +219,17 @@ public:
                     }
                     const std::uint32_t backdropLayer =
                         openLayer(1.0f, 0.0f, backdropRadius, region, sceneShape);
+                    if (backdropLayer != kNoLayer) {
+                        render::SceneLayer& layer = scene.layers[backdropLayer];
+                        layer.edge = blurBrush != nullptr ? blurBrush->edge : acrylicBrush->edge;
+                        if (acrylicBrush != nullptr) {
+                            layer.noiseOpacity = acrylicBrush->noiseOpacity;
+                            layer.luminosity = acrylicBrush->luminosity;
+                            layer.saturation = acrylicBrush->saturation;
+                        }
+                    }
                     if (acrylicBrush != nullptr) {
                         // 被上限拒绝时退化成不模糊的 tint，形状不会整个消失。
-                        if (backdropLayer != kNoLayer) {
-                            scene.layers[backdropLayer].noiseOpacity = acrylicBrush->noiseOpacity;
-                        }
                         render::ShapeItem tint = base;
                         tint.brush = SolidBrush{acrylicBrush->tint};
                         scene.items.push_back(std::move(tint));

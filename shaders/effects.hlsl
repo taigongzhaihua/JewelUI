@@ -38,11 +38,17 @@ struct EffectsConstants {
     float noiseOpacity;
     /// 噪点缩放：1 表示一个噪点纹素对应一个设备像素。
     float noiseScale;
-    /// 距离场贴图的编码范围，单位 DIP。
+    /// @brief 距离场贴图的编码范围，单位 DIP。
     float maskRange;
-    /// DIP 到目标像素的比例。
+    /// @brief DIP 到目标像素的比例。
     float maskDipToPixel;
+    /// 背景明度修正，-1..1，0 表示不修正。
+    float luminosity;
+    /// 背景饱和度修正，1 表示不改变，0 表示完全去饱和。
+    float saturation;
     float padding0;
+    float padding1;
+    float padding2;
 };
 
 [[vk::push_constant]] ConstantBuffer<EffectsConstants> constants;
@@ -166,10 +172,10 @@ float4 PSCompose(VSOutput input) : SV_Target {
 
 // 预乘 alpha 的合成：模糊遍的输出，整组不透明度与裁剪遮罩缩放全部通道。
 //
-// 亚克力材质（`AcrylicBrush`）在这一步叠加单像素噪点：噪声按目标像素采样，
-// 随整组不透明度与裁剪遮罩一起衰减。
+// 亚克力材质（`AcrylicBrush`）在这一步做背景修正并叠加单像素噪点：明度/饱和度作用在
+// 模糊后的背景上（tint 由组内的纯色形状随后叠加），噪点按目标像素采样。
 //
-// 噪点在 gamma 空间等幅叠加：渲染目标是 sRGB 格式、写入值是线性的，在线性空间直接
+// 两步都在 gamma 空间做：渲染目标是 sRGB 格式、着色器写的是线性值，在线性空间直接
 // 加减会给暗部带来远超预期的亮度跳变（同一个偏移在暗部换算出的 sRGB 差值是亮部的
 // 好几倍），表现为大面积色块而不是细颗粒。
 [shader("pixel")]
@@ -177,11 +183,23 @@ float4 PSComposePremultiplied(VSOutput input) : SV_Target {
     const float4 texel = source.SampleLevel(linearSampler, input.uv, 0);
     const float coverage = constants.opacity * MaskCoverage(input.position.xy);
     float4 color = texel * coverage;
-    if (constants.noiseOpacity > 0.0 && color.a > 0.0) {
-        const float scale = max(constants.noiseScale, 0.01);
-        const float grain = Grain(input.position.xy / scale) * (constants.noiseOpacity * kGrainGain);
-        const float3 encoded = pow(max(color.rgb / color.a, 0.0), 1.0 / 2.2) + grain;
-        color.rgb = pow(max(encoded, 0.0), 2.2) * color.a;
+    if (color.a <= 0.0) {
+        return color;
     }
+    float3 encoded = pow(saturate(color.rgb / color.a), 1.0 / 2.2);
+    if (constants.saturation != 1.0) {
+        const float luma = dot(encoded, float3(0.2126, 0.7152, 0.0722));
+        encoded = luma + (encoded - luma) * constants.saturation;
+    }
+    if (constants.luminosity != 0.0) {
+        const float3 endpoint =
+            constants.luminosity > 0.0 ? float3(1.0, 1.0, 1.0) : float3(0.0, 0.0, 0.0);
+        encoded = lerp(encoded, endpoint, saturate(abs(constants.luminosity)));
+    }
+    if (constants.noiseOpacity > 0.0) {
+        const float scale = max(constants.noiseScale, 0.01);
+        encoded += Grain(input.position.xy / scale) * (constants.noiseOpacity * kGrainGain);
+    }
+    color.rgb = pow(saturate(encoded), 2.2) * color.a;
     return color;
 }

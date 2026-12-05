@@ -47,6 +47,12 @@ struct LayerSpan {
     float backdropBlurRadius = 0.0f;
     /// @brief 亚克力噪点的不透明度，0 表示不加噪点
     float noiseOpacity = 0.0f;
+    /// @brief 背景的明度修正，取值 -1..1，0 表示不修正
+    float luminosity = 0.0f;
+    /// @brief 背景的饱和度修正，1 表示不改变，0 表示完全去饱和
+    float saturation = 1.0f;
+    /// @brief 背景采样越界时的边缘方式
+    EdgeMode edge = EdgeMode::Clamp;
     /// @brief 组内实例的场景空间包围盒
     ///
     /// 模糊与合成都限制在它外扩 `blurRadius` 之后的范围内：模糊效果不会渗到组之外。

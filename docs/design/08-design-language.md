@@ -306,7 +306,8 @@ struct Theme {
     Fluent 2 包（S4.6）。
 - **材质层的渲染现状**：`AcrylicBrush`/`BlurBrush` 已由合成器实现（S6.4）：绘制时
   编译成一个背景模糊组，先捕获并模糊身后的内容，再按形状（含圆角/路径遮罩）填回。
-  仍未接线的是亚克力的明度/饱和度修正与 `EdgeMode`；噪点按 `noiseOpacity` 在合成遍
+  模糊后的背景会先做明度/饱和度修正（`luminosity`/`saturation`），再由组内的纯色形状
+  叠加 tint；`EdgeMode` 决定模糊核在边缘越界时的采样方式。噪点按 `noiseOpacity` 在合成遍
   程序化生成（每设备像素一个哈希值、在 gamma 空间叠加），不需要噪点纹理。控件若要"不透明回退"，仍可用
   `surfaceBrush(role).flatColor()`。
 - **`golden.style`**：`tests/golden/style/md3_theme.cpp` 用同一组几何（页面 + Level3 卡片 +
