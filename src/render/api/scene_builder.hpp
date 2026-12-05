@@ -14,6 +14,22 @@
 /// @brief 渲染层：把场景快照压平为 GPU 实例与绘制批次
 namespace jewel::render {
 
+/// @brief 不属于任何离屏合成组的实例标记
+inline constexpr std::uint32_t kRootLayerSpan = 0xFFFFFFFFu;
+
+/// @brief 一个离屏合成组在实例流中的范围
+///
+/// 场景构建器把图层覆盖的条目区间换算成实例区间，后端据此把这一段渲染到离屏纹理，
+/// 再按 `opacity` 合成回父目标。嵌套组只在自己的父组范围内出现。
+struct LayerSpan {
+    std::uint32_t parent = kRootLayerSpan; ///< 外层组的下标；顶层组为 `kRootLayerSpan`。
+    std::uint32_t firstInstance = 0;       ///< 组内第一个实例。
+    std::uint32_t instanceCount = 0;       ///< 组内实例数量，含嵌套组。
+    std::uint32_t depth = 0;               ///< 嵌套深度，顶层组为 0。
+    float opacity = 1.0f;                  ///< 整组不透明度，0..1。
+    float blurRadius = 0.0f;               ///< 整组模糊半径，单位 DIP；0 表示不模糊。
+};
+
 /// @brief 一个批次绘制的内容种类
 ///
 /// 字形与形状使用不同的管线与实例流，因此种类排在批次键的首位。
@@ -28,6 +44,11 @@ struct BatchKey {
     SdfKind sdfKind = SdfKind::Box;                 ///< 仅形状批次：距离函数种类。
     MaterialKind materialKind = MaterialKind::Solid; ///< 仅形状批次：材质。
     ShapePaint paint = ShapePaint::Fill;            ///< 仅形状批次：绘制部位。
+    /// @brief 仅形状批次：所属的离屏合成组
+    ///
+    /// 图层边界必须切断批次，否则合成组无法按实例区间离屏渲染；
+    /// `kRootLayerSpan` 表示不在任何组内。
+    std::uint32_t layer = kRootLayerSpan;
     GlyphFormat glyphFormat = GlyphFormat::Alpha8;  ///< 仅字形批次：管线采样的图集格式。
     /// @brief 仅形状批次：图像纹理槽
     ///
@@ -83,6 +104,10 @@ struct BuiltScene {
     ///
     /// 下标就是 `BatchKey::imageSlot`：按位图身份去重，同一张图在一帧内只占一个槽。
     std::vector<Bitmap> images;
+    /// @brief 离屏合成组的实例范围
+    ///
+    /// 按 `SceneSnapshot::layers` 的顺序排列，父组总在子组之前。
+    std::vector<LayerSpan> layers;
     SceneStats stats; ///< 压平统计。
 };
 

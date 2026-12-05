@@ -1628,7 +1628,15 @@ JewelUI/
 - 图层嵌套/裁剪/透明度/模糊顺序正确。
 - 系统 Mica/Acrylic 在 S7.1 接入。
 
-**状态**：进行中（S6.4 第一步完成）：SDF 阴影
+**状态**：进行中（S6.4 第一步完成：SDF 阴影；第二步进行中：场景侧图层跨度）
+
+- 第二步已落地（场景侧）：`buildScene()` 把每个 `SceneLayer` 的条目区间换算成实例区间，
+  新增 `render::LayerSpan`（`firstInstance`/`instanceCount`/`depth`/`opacity`/`blurRadius`）
+  与 `BuiltScene::layers`；`BatchKey` 增加 `layer`，图层边界必然切断批次，画面逐像素不变。
+  验证：`tests/unit/ui/paint_tests.cpp` 的 "Scene layers map onto instance spans"。
+- 第二步待做（渲染侧）：离屏附件（按帧槽复用的全尺寸颜色纹理）、合成管线
+  （`shaders/effects.hlsl`、直通/预乘两种混合）、可分离高斯模糊、亚克力回采样，
+  以及 `tests/golden/effects/layer_blur.cpp`、`tests/perf/effects.cpp` 与 4K 预算。
 
 - `include/jewel/graphics/shadow_style.hpp`：`ShadowStyle`（颜色、`blurRadius`、`offset`，
   长度单位 DIP），`isEmpty()` 以颜色 alpha 判断。

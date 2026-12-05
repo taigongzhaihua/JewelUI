@@ -17,6 +17,7 @@
 
 #include "support/test_font.hpp"
 #include "support/ui_probes.hpp"
+#include "render/api/scene_builder.hpp"
 #include "ui/scene_builder.hpp"
 
 using jewel::Bitmap;
@@ -127,6 +128,40 @@ TEST_CASE("Shadows record their style and widen the damage", "[paint]") {
     CHECK(damage.y == Catch::Approx(16.0f));
     CHECK(damage.right() == Catch::Approx(70.0f));
     CHECK(damage.bottom() == Catch::Approx(72.0f));
+}
+
+TEST_CASE("Scene layers map onto instance spans", "[paint]") {
+    jewel::render::SceneSnapshot scene;
+    scene.viewport = {100.0f, 100.0f};
+
+    jewel::render::ShapeItem first;
+    first.shape = rectShape(Rect{0.0f, 0.0f, 50.0f, 50.0f});
+    first.brush = white();
+    scene.items.push_back(first);
+
+    jewel::render::ShapeItem second = first;
+    second.shape = rectShape(Rect{60.0f, 0.0f, 50.0f, 50.0f});
+    scene.items.push_back(second);
+
+    jewel::render::SceneLayer layer;
+    layer.firstItem = 0;
+    layer.itemCount = 1;
+    layer.opacity = 0.5f;
+    scene.layers.push_back(layer);
+
+    const jewel::render::BuiltScene built = jewel::render::buildScene(scene);
+    REQUIRE(built.layers.size() == 1);
+    CHECK(built.layers[0].firstInstance == 0);
+    CHECK(built.layers[0].instanceCount == 1);
+    CHECK(built.layers[0].depth == 0);
+    CHECK(built.layers[0].opacity == Catch::Approx(0.5f));
+
+    // 两个形状的批次键相同，但图层边界必须切断批次。
+    REQUIRE(built.batches.size() == 2);
+    CHECK(built.batches[0].key.layer == 0);
+    CHECK(built.batches[1].key.layer == jewel::render::kRootLayerSpan);
+    CHECK(built.batches[0].instanceCount == 1);
+    CHECK(built.batches[1].instanceCount == 1);
 }
 
 TEST_CASE("Control shadows reach the scene as shadow items", "[paint]") {

@@ -271,7 +271,22 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
         return static_cast<std::uint32_t>(built.images.size() - 1);
     };
 
-    for (const ShapeItem& item : scene.items) {
+    // 每个条目所属的合成组：内层后写，覆盖外层；不在任何组里的条目留 `kRootLayerSpan`。
+    std::vector<std::uint32_t> itemLayer(scene.items.size(), kRootLayerSpan);
+    for (std::size_t index = 0; index < scene.layers.size(); ++index) {
+        const SceneLayer& layer = scene.layers[index];
+        const std::size_t first = std::min<std::size_t>(layer.firstItem, itemLayer.size());
+        const std::size_t last = std::min<std::size_t>(first + layer.itemCount, itemLayer.size());
+        for (std::size_t item = first; item < last; ++item) {
+            itemLayer[item] = static_cast<std::uint32_t>(index);
+        }
+    }
+    // 逐条目的实例起点：组内可能有被丢弃的条目，实例区间因此与条目区间不相等。
+    std::vector<std::uint32_t> itemFirstInstance(scene.items.size() + 1, 0);
+
+    for (std::size_t itemIndex = 0; itemIndex < scene.items.size(); ++itemIndex) {
+        const ShapeItem& item = scene.items[itemIndex];
+        itemFirstInstance[itemIndex] = static_cast<std::uint32_t>(built.instances.size());
         const jewel::detail::ShapeDescription description =
             jewel::detail::describeShape(item.shape);
         if (description.kind == jewel::detail::RenderableShapeKind::Empty ||
@@ -379,6 +394,7 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
         BatchKey key;
         key.sdfKind = sdfKind;
         key.paint = item.paint;
+        key.layer = itemLayer[itemIndex];
         if (item.clip.has_value()) {
             const std::int32_t left = std::max(pixelFloor(item.clip->x, dpiScale), 0);
             const std::int32_t top = std::max(pixelFloor(item.clip->y, dpiScale), 0);
@@ -667,6 +683,28 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
 
     // // 字形在形状之后绘制（见 SceneSnapshot::glyphs）。它们只按格式与裁剪合批：
     // // 图集页面是数组层，切换页面不会打断绘制。
+    itemFirstInstance.back() = static_cast<std::uint32_t>(built.instances.size());
+    // 图层跨度：把条目区间换算成实例区间，并按父链补上嵌套深度。
+    built.layers.reserve(scene.layers.size());
+    for (std::size_t index = 0; index < scene.layers.size(); ++index) {
+        const SceneLayer& layer = scene.layers[index];
+        const std::size_t first = std::min<std::size_t>(layer.firstItem, scene.items.size());
+        const std::size_t last =
+            std::min<std::size_t>(first + layer.itemCount, scene.items.size());
+        LayerSpan span;
+        span.parent = layer.parent;
+        span.opacity = std::clamp(layer.opacity, 0.0f, 1.0f);
+        span.blurRadius = (std::max)(layer.blurRadius, 0.0f);
+        span.firstInstance = itemFirstInstance[first];
+        span.instanceCount = itemFirstInstance[last] - span.firstInstance;
+        for (std::uint32_t parent = layer.parent;
+             parent != SceneLayer::kRootLayer && parent < index;
+             parent = scene.layers[parent].parent) {
+            ++span.depth;
+        }
+        built.layers.push_back(span);
+    }
+
     for (const GlyphItem& item : scene.glyphs) {
         for (const GlyphQuad& quad : item.glyphs) {
             if (quad.bounds.width <= 0.0f || quad.bounds.height <= 0.0f) {
