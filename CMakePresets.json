@@ -51,12 +51,16 @@
     {
       "name": "windows-msvc-debug",
       "configurePreset": "windows-msvc-debug",
-      "configuration": "Debug"
+      "configuration": "Debug",
+      "jobs": 16,
+      "nativeToolOptions": ["/p:UseMultiToolTask=true"]
     },
     {
       "name": "windows-msvc-release",
       "configurePreset": "windows-msvc-release",
-      "configuration": "Release"
+      "configuration": "Release",
+      "jobs": 16,
+      "nativeToolOptions": ["/p:UseMultiToolTask=true"]
     }
   ],
   "testPresets": [
