@@ -331,6 +331,13 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
             }
             paintOpacity *= item.border.opacity;
             break;
+        case ShapePaint::Shadow:
+            if (item.shadow.isEmpty()) {
+                ++built.stats.dropped;
+                continue;
+            }
+            paintOpacity *= item.brush.opacity();
+            break;
         }
 
         const float opacity = std::clamp(paintOpacity, 0.0f, 1.0f);
@@ -356,6 +363,14 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
                              bounds.y - padding,
                              bounds.width + 2.0f * padding,
                              bounds.height + 2.0f * padding};
+        if (item.paint == ShapePaint::Shadow) {
+            // // 阴影可能偏移到形状之外，并按过渡半径向外扩张。
+            const float grow = (std::max)(item.shadow.blurRadius, 0.0f) + padding;
+            bounds = jewel::Rect{bounds.x - grow + item.shadow.offset.x,
+                                 bounds.y - grow + item.shadow.offset.y,
+                                 bounds.width + 2.0f * grow,
+                                 bounds.height + 2.0f * grow};
+        }
         if (!bounds.intersects(viewport)) {
             ++built.stats.dropped;
             continue;
@@ -421,6 +436,12 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
         instance.translation[1] = combined.dy;
         instance.translation[2] = opacity;
         instance.translation[3] = 0.0f;
+        if (item.paint == ShapePaint::Shadow) {
+            // 偏移与过渡半径都以场景 DIP 给出：平移直接相加，半径由片元着色器换算。
+            instance.translation[0] += item.shadow.offset.x;
+            instance.translation[1] += item.shadow.offset.y;
+            instance.stroke[0] = item.shadow.blurRadius;
+        }
 
         if (sdfKind == SdfKind::ConvexPolygon) {
             fillPolygon(description.points, instance);
@@ -452,7 +473,8 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
                 instance.localBounds[1] = target.bounds().y;
                 instance.localBounds[2] = target.bounds().width;
                 instance.localBounds[3] = target.bounds().height;
-            } else if (item.paint != ShapePaint::Fill) {
+            } else if (item.paint != ShapePaint::Fill &&
+                       item.paint != ShapePaint::Shadow) {
                 // 逐边边框需要每边独立的宽度与画刷，任意轮廓暂时只支持填充与描边。
                 ++built.stats.dropped;
                 continue;

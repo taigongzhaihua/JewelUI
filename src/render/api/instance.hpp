@@ -66,6 +66,10 @@ enum class ShapePaint : std::uint32_t {
     Stroke = 1,
     /// @brief 共用一条连续带的四条独立边
     Border = 2,
+    /// @brief 形状投下的软阴影，不绘制形状本身
+    ///
+    /// 颜色取 `stopColors[0]`，`stroke.x` 是边缘过渡半径（场景 DIP）。
+    Shadow = 3,
 };
 
 /// @brief 一个 SDF 四边形对应的 GPU 实例

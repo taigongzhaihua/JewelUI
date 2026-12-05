@@ -539,6 +539,9 @@ VSOutput VSMain(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID) {
         if ((uint)inst.stroke.w & 1u) {
             strokeExtent /= minScale;
         }
+    } else if (PAINT_KIND == 3) {
+        // 阴影的过渡半径以场景 DIP 给出，换算到局部空间后整个半径都要覆盖。
+        strokeExtent = inst.stroke.x / minScale;
     }
     const float2 padding = constants.paddingDip / minScale + strokeExtent;
 
@@ -557,6 +560,15 @@ VSOutput VSMain(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID) {
     return output;
 }
 
+// 阴影覆盖率：形状内部为 1，外部按过渡半径二次衰减到 0。
+//
+// 距离在局部空间，`pixel` 把它换算成设备像素，因此过渡宽度与缩放、旋转无关。
+float shadowCoverage(float distance, float pixel, float blurDip, float dpiScale) {
+    const float blurPixels = max(blurDip * dpiScale, 0.5);
+    const float t = saturate(distance / (blurPixels * pixel));
+    return (1.0 - t) * (1.0 - t);
+}
+
 [shader("pixel")]
 float4 PSMain(VSOutput input) : SV_Target {
     const Instance inst = instances[input.instance];
@@ -566,6 +578,15 @@ float4 PSMain(VSOutput input) : SV_Target {
     // 距离场的屏幕空间梯度同时驱动覆盖带与不随缩放的描边宽度，
     // 因此旋转与非均匀缩放都能保持正确。
     const float pixel = max(length(float2(ddx(sd), ddy(sd))), 1e-6);
+
+    if (PAINT_KIND == 3) {
+        const float shadow = shadowCoverage(sd, pixel, inst.stroke.x, constants.dpiScale);
+        if (shadow <= 0.0) {
+            return float4(0.0, 0.0, 0.0, 0.0);
+        }
+        const float4 tint = materialColor(inst, p);
+        return float4(tint.rgb, tint.a * shadow * inst.translation.z);
+    }
 
     float distance;
     if (PAINT_KIND == 1) {

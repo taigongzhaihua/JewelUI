@@ -139,6 +139,15 @@ void Control::writeForeground(Brush value) {
     invalidatePaint();
 }
 
+Control& Control::shadow(ShadowStyle value) {
+    return static_cast<Control&>(setProperty(ShadowKey, std::move(value)));
+}
+
+void Control::writeShadow(ShadowStyle value) {
+    shadow_ = std::move(value);
+    invalidatePaint();
+}
+
 Control& Control::border(StrokeStyle value) {
     return static_cast<Control&>(setProperty(BorderKey, std::move(value)));
 }
@@ -287,6 +296,7 @@ void Control::collectProperties(std::vector<PropertyEntry>& properties) const {
     addProperty(properties, BackgroundKey, background_);
     addProperty(properties, ForegroundKey, foreground_);
     addProperty(properties, BorderKey, border_);
+    addProperty(properties, ShadowKey, shadow_);
     addProperty(properties, BorderBrushKey, borderBrush_);
     addProperty(properties, BorderThicknessKey, borderThickness_);
     addProperty(properties, CornerRadiiKey, cornerRadii_);
@@ -308,6 +318,10 @@ Brush Control::resolveForeground(const Brush& tokenForeground) const {
 
 StrokeStyle Control::resolveBorder(const StrokeStyle& tokenBorder) const {
     return border_.isEmpty() ? tokenBorder : border_;
+}
+
+ShadowStyle Control::resolveShadow(const ShadowStyle& tokenShadow) const {
+    return shadow_.isEmpty() ? tokenShadow : shadow_;
 }
 
 BorderStyle Control::resolveBorderStyle(const BorderStyle& tokenBorder) const {

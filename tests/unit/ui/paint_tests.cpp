@@ -1,10 +1,12 @@
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/image_brush.hpp>
+#include <jewel/graphics/shadow_style.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/text/font.hpp>
 #include <jewel/text/font_family.hpp>
 #include <jewel/text/text_layout.hpp>
 #include <jewel/text/text_style.hpp>
+#include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/widget.hpp>
 
@@ -18,6 +20,7 @@
 #include "ui/scene_builder.hpp"
 
 using jewel::Bitmap;
+using jewel::Border;
 using jewel::BoxShape;
 using jewel::Brush;
 using jewel::Color;
@@ -28,9 +31,11 @@ using jewel::ImageBrush;
 using jewel::PaintCommand;
 using jewel::PaintCommandKind;
 using jewel::PaintContext;
+using jewel::Point;
 using jewel::Rect;
 using jewel::rectShape;
 using jewel::Ref;
+using jewel::ShadowStyle;
 using jewel::Shape;
 using jewel::Size;
 using jewel::SolidBrush;
@@ -95,6 +100,56 @@ TEST_CASE("Paint commands record geometry, paint and damage", "[paint]") {
     CHECK(context.finish().empty());
     CHECK(context.clipDepth() == 0);
     CHECK(context.layerDepth() == 0);
+}
+
+TEST_CASE("Shadows record their style and widen the damage", "[paint]") {
+    PaintContext context(Size{100.0f, 100.0f}, 1.0f);
+
+    ShadowStyle shadow;
+    shadow.color = Color{0.0f, 0.0f, 0.0f, 0.5f};
+    shadow.blurRadius = 8.0f;
+    shadow.offset = Point{2.0f, 4.0f};
+    context.drawShadow(rectShape(Rect{20.0f, 20.0f, 40.0f, 40.0f}), shadow);
+
+    // 全透明的样式不记录指令。
+    context.drawShadow(rectShape(Rect{0.0f, 0.0f, 10.0f, 10.0f}), ShadowStyle{});
+
+    const DisplayList list = context.finish();
+    REQUIRE(list.size() == 1);
+    CHECK(list[0].kind == PaintCommandKind::Shadow);
+    CHECK(list[0].shadow.color.a == Catch::Approx(0.5f));
+    CHECK(list[0].shadow.blurRadius == Catch::Approx(8.0f));
+    CHECK(list[0].shadow.offset.y == Catch::Approx(4.0f));
+
+    // 损伤区域跟着过渡半径与偏移走。
+    const Rect damage = list.damage();
+    CHECK(damage.x == Catch::Approx(14.0f));
+    CHECK(damage.y == Catch::Approx(16.0f));
+    CHECK(damage.right() == Catch::Approx(70.0f));
+    CHECK(damage.bottom() == Catch::Approx(72.0f));
+}
+
+TEST_CASE("Control shadows reach the scene as shadow items", "[paint]") {
+    Dispatcher dispatcher;
+    Ref<Border> card(new Border(dispatcher));
+
+    ShadowStyle shadow;
+    shadow.color = Color{0.0f, 0.0f, 0.0f, 0.4f};
+    shadow.blurRadius = 12.0f;
+    shadow.offset = Point{0.0f, 2.0f};
+    card->shadow(shadow);
+    card->background(white());
+    jewel::detail::arrangeWidget(*card, Rect{0.0f, 0.0f, 80.0f, 80.0f});
+
+    SceneComposer composer;
+    const jewel::render::SceneSnapshot scene = composer.build(*card, options());
+    REQUIRE(scene.items.size() == 2);
+    CHECK(scene.items[0].paint == jewel::render::ShapePaint::Shadow);
+    CHECK(scene.items[0].shadow.blurRadius == Catch::Approx(12.0f));
+    CHECK(scene.items[0].shadow.offset.y == Catch::Approx(2.0f));
+    REQUIRE(scene.items[0].brush.asSolid() != nullptr);
+    CHECK(scene.items[0].brush.asSolid()->color.a == Catch::Approx(0.4f));
+    CHECK(scene.items[1].paint == jewel::render::ShapePaint::Fill);
 }
 
 TEST_CASE("Clips nest, intersect and stay balanced", "[paint]") {

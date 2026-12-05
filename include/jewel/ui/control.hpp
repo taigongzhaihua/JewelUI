@@ -15,6 +15,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/graphics/border_style.hpp>
 #include <jewel/graphics/brush.hpp>
 #include <jewel/graphics/geometry.hpp>
+#include <jewel/graphics/shadow_style.hpp>
 #include <jewel/graphics/stroke_style.hpp>
 #include <jewel/text/font.hpp>
 #include <jewel/ui/behaviors/behavior.hpp>
@@ -137,6 +138,13 @@ public:
     /// @param[in] value 描边样式，宽度单位 DIP。
     /// @return 自身引用。
     Control& border(StrokeStyle value);
+
+    /// @brief 设置阴影覆盖。
+    ///
+    /// 颜色全透明的样式表示不覆盖，控件回退到主题给的阴影（多数控件为空）。
+    /// @param[in] value 阴影颜色、过渡半径与偏移，长度单位 DIP。
+    /// @return 自身引用。
+    Control& shadow(ShadowStyle value);
 
     /// @brief 设置四角半径覆盖。
     ///
@@ -430,6 +438,7 @@ protected:
     Brush resolveBackground(const Brush& tokenFill) const;
     Brush resolveForeground(const Brush& tokenForeground) const;
     StrokeStyle resolveBorder(const StrokeStyle& tokenBorder) const;
+    ShadowStyle resolveShadow(const ShadowStyle& tokenShadow) const;
     /// @brief 组装逐边边框：宽度取 `borderThickness()`，画刷取 `borderBrush()`，
     /// 端点/连接/虚线取 `border()`；未覆盖的项回退到 `tokenBorder`。
     /// @param[in] tokenBorder 设计语言或控件默认给的边框。
@@ -462,6 +471,7 @@ private:
     void writeBackground(Brush value);
     void writeForeground(Brush value);
     void writeBorder(StrokeStyle value);
+    void writeShadow(ShadowStyle value);
     void writeBorderBrush(Brush value);
     void writeBorderThickness(std::optional<Thickness> value);
     void writeCornerRadii(std::optional<CornerRadii> value);
@@ -479,6 +489,7 @@ private:
     Brush foregroundValue() const { return foreground_; }
 
     StrokeStyle borderValue() const { return border_; }
+    ShadowStyle shadowValue() const { return shadow_; }
 
     Brush borderBrushValue() const { return borderBrush_; }
 
@@ -549,6 +560,13 @@ public:
     static inline const PropertyKey<Brush> ForegroundKey =
         detail::makeProperty<Brush, Control, &Control::writeForeground, &Control::foregroundValue>(
             "Control.Foreground", Invalidation::Paint);
+
+    /// @brief 阴影属性键。
+    ///
+    /// 阴影只影响绘制，写入后只使绘制失效。
+    static inline const PropertyKey<ShadowStyle> ShadowKey =
+        detail::makeProperty<ShadowStyle, Control, &Control::writeShadow, &Control::shadowValue>(
+            "Control.Shadow", Invalidation::Paint);
 
     /// @brief 边框属性键。
     ///
@@ -665,6 +683,7 @@ private:
     // 空表示不覆盖。默认构造的 `StrokeStyle` 是 1 DIP 黑色实线而不是空描边，
     // 因此用空画刷显式构造初值。
     StrokeStyle border_ = StrokeStyle{.brush = Brush::none()};
+    ShadowStyle shadow_;
     Brush borderBrush_;
     std::optional<Thickness> borderThickness_;
     std::optional<CornerRadii> cornerRadii_;

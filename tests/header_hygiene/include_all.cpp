@@ -55,6 +55,7 @@
 #include <jewel/graphics/path.hpp>
 #include <jewel/graphics/path_shape.hpp>
 #include <jewel/graphics/polygon_shape.hpp>
+#include <jewel/graphics/shadow_style.hpp>
 #include <jewel/graphics/shape.hpp>
 #include <jewel/graphics/shape_hit.hpp>
 #include <jewel/graphics/solid_brush.hpp>

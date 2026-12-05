@@ -1628,6 +1628,24 @@ JewelUI/
 - 图层嵌套/裁剪/透明度/模糊顺序正确。
 - 系统 Mica/Acrylic 在 S7.1 接入。
 
+**状态**：进行中（S6.4 第一步完成）：SDF 阴影
+
+- `include/jewel/graphics/shadow_style.hpp`：`ShadowStyle`（颜色、`blurRadius`、`offset`，
+  长度单位 DIP），`isEmpty()` 以颜色 alpha 判断。
+- `PaintContext::drawShadow(shape, shadow)` + `PaintCommandKind::Shadow`：阴影是一条独立的
+  绘制指令，损伤区域按过渡半径外扩、按偏移平移；全透明样式不记录。
+- `Control::ShadowKey` + `Control::shadow()`，`Border::paint()` 先画阴影再画背景；
+  `ShadowStyle` 同时进入 `render::ShapeItem`，由场景构建器转成 `ShapePaint::Shadow` 实例：
+  颜色折进纯色画刷，过渡半径走 `stroke.x`，偏移叠加到实例平移上。
+- `shaders/ui.hlsl`：`PAINT_KIND == 3` 时顶点着色器按 `blur / minScale` 扩张四边形，片元
+  着色器用距离场算覆盖率 `(1 - d / r)²`。不用离屏模糊，成本与半径无关。
+- 验证实测：`tests/unit/ui/paint_tests.cpp` 两条用例覆盖指令记录与场景映射；
+  `tests/golden/effects/shadow.cpp`（新 CTest 组 `golden.effects`）在真实设备上验证内部
+  实心、边缘外单调衰减、`t = 0.5` 处约 0.25、超出半径归零、偏移整体搬家。
+- 未完成（S6.4 第二步）：`SceneLayer` 离屏合成（不透明度与模糊目前仍折进条目）、类高斯
+  模糊管线、亚克力/背景模糊回采样、`tests/perf/effects.cpp` 与 4K 60fps 预算验证；
+  elevation 令牌到 `ShadowStyle` 的映射。
+
 ### S6.5 合成器动画通道
 
 **目标**：动画在 UI 卡顿时仍由渲染线程保持流畅。

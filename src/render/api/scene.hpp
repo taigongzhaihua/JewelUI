@@ -9,6 +9,7 @@
 #include <jewel/graphics/brush.hpp>
 #include <jewel/graphics/color.hpp>
 #include <jewel/graphics/geometry.hpp>
+#include <jewel/graphics/shadow_style.hpp>
 #include <jewel/graphics/shape.hpp>
 #include <jewel/graphics/stroke_style.hpp>
 #include <jewel/graphics/transform.hpp>
@@ -56,6 +57,7 @@ struct ShapeItem {
     /// 描边自带画刷，此时上面的 `brush` 不再使用。
     StrokeStyle stroke;
     BorderStyle border; ///< `ShapePaint::Border` 使用的逐边宽度、画刷与虚线。
+    ShadowStyle shadow; ///< `ShapePaint::Shadow` 的颜色、过渡半径与偏移。
 };
 
 /// @brief 采样图集页面某一区域的定位字形四边形

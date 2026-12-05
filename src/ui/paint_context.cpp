@@ -50,6 +50,15 @@ Rect commandBounds(const PaintCommand& command) {
                     bounds.width + 2.0f * padding,
                     bounds.height + 2.0f * padding};
     }
+    case PaintCommandKind::Shadow: {
+        Rect bounds = command.shape.transformed(command.transform).bounds();
+        // 阴影可能偏移到形状之外，并按过渡半径向外扩张。
+        const float grow = (std::max)(command.shadow.blurRadius, 0.0f);
+        return Rect{bounds.x - grow + command.shadow.offset.x,
+                    bounds.y - grow + command.shadow.offset.y,
+                    bounds.width + 2.0f * grow,
+                    bounds.height + 2.0f * grow};
+    }
     case PaintCommandKind::Text:
         if (command.text.empty()) {
             return Rect{};
@@ -165,6 +174,18 @@ void PaintContext::drawShape(const Shape& shape, const Brush& fill, const Stroke
     command.brush = fill;
     command.stroke = stroke;
     command.stroked = stroked;
+    command.transform = recorder_->transform();
+    appendCommand(*recorder_, std::move(command));
+}
+
+void PaintContext::drawShadow(const Shape& shape, const ShadowStyle& shadow) {
+    if (recorder_ == nullptr || shape.isEmpty() || shadow.isEmpty()) {
+        return;
+    }
+    PaintCommand command;
+    command.kind = PaintCommandKind::Shadow;
+    command.shape = shape;
+    command.shadow = shadow;
     command.transform = recorder_->transform();
     appendCommand(*recorder_, std::move(command));
 }

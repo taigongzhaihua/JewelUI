@@ -15,6 +15,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/graphics/brush.hpp>
 #include <jewel/graphics/geometry.hpp>
 #include <jewel/graphics/image_brush.hpp>
+#include <jewel/graphics/shadow_style.hpp>
 #include <jewel/graphics/shape.hpp>
 #include <jewel/graphics/stroke_style.hpp>
 #include <jewel/graphics/transform.hpp>
@@ -48,6 +49,7 @@ class PaintAccess;
 enum class PaintCommandKind : std::uint8_t {
     Shape,     ///< 用 `brush` 绘制 `shape`；`stroked` 为真时再画 `stroke` 描边。
     Border,    ///< 按 `border` 的逐边宽度与画刷绘制 `shape` 的边框带。
+    Shadow,    ///< 用 `shadow` 在 `shape` 后绘制软阴影。
     Text,      ///< 在 `origin` 处放置 `text` 的字形。
     PushClip,  ///< 开始一段裁剪，直到匹配的 `PopClip`。
     PopClip,   ///< 结束最近一次裁剪。
@@ -72,6 +74,7 @@ struct PaintCommand {
     StrokeStyle stroke; ///< `Shape` 指令的描边；仅 `stroked` 为真时生效。
     bool stroked = false; ///< 是否在填充之上再画描边。
     BorderStyle border; ///< `Border` 指令的逐边宽度、画刷与虚线。
+    ShadowStyle shadow; ///< `Shadow` 指令的阴影样式。
     TextLayout text; ///< 要绘制的文本。
     Point origin; ///< 文本左上角的位置，单位 DIP。
     float opacity = 1.0f; ///< 图层打开时的不透明度；1 表示直接画进父图层。
@@ -233,6 +236,14 @@ public:
     /// @param[in] shape 要绘制的形状。
     /// @param[in] border 逐边配置的边框样式。
     void drawBorder(const Shape& shape, const BorderStyle& border);
+
+    /// @brief 在 `shape` 后绘制软阴影。
+    ///
+    /// 阴影由形状的距离场生成，不做位图模糊；调用方负责在绘制形状之前调用它。
+    /// 颜色 alpha 为 0 时不记录任何指令。
+    /// @param[in] shape 投下阴影的形状。
+    /// @param[in] shadow 阴影颜色、边缘过渡半径与偏移。
+    void drawShadow(const Shape& shape, const ShadowStyle& shadow);
 
     /// @brief 在 `origin` 处绘制 `layout` 的字形。
     ///

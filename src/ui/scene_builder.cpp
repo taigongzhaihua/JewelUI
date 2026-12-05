@@ -204,6 +204,21 @@ public:
                 ++stats_.borders;
                 break;
             }
+            case PaintCommandKind::Shadow: {
+                if (clippedOut() || layerOpacity <= 0.0f) {
+                    ++stats_.clippedOut;
+                    break;
+                }
+                // 阴影的颜色折进纯色画刷，几何与裁剪沿用形状本身；过渡半径与偏移随
+                // 条目一起交给后端。
+                render::ShapeItem item = shapeItem(command, currentClip(), layerOpacity);
+                item.paint = render::ShapePaint::Shadow;
+                item.shadow = command.shadow;
+                item.brush = SolidBrush{command.shadow.color};
+                scene.items.push_back(std::move(item));
+                ++stats_.shadows;
+                break;
+            }
             case PaintCommandKind::Text: {
                 if (clippedOut() || layerOpacity <= 0.0f) {
                     ++stats_.clippedOut;
