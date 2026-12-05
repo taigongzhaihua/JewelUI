@@ -13,6 +13,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/graphics/brush.hpp>
 #include <jewel/graphics/geometry.hpp>
+#include <jewel/graphics/shadow_style.hpp>
 
 namespace jewel::style {
 
@@ -34,6 +35,20 @@ struct ElevationStyle {
     Point shadowOffset{0.0f, 1.0f};
     /// @brief 色调表面中 `Primary` 的混合比例；0 表示不混合。
     float surfaceTint = 0.0f;
+
+    /// @brief 换算成可直接交给 `PaintContext::drawShadow()` 的阴影。
+    ///
+    /// `shadow` 是画刷、alpha 表示强度；SDF 阴影只支持单色，因此纯色画刷取它的颜色，
+    /// 其它画刷（渐变等）按黑色处理。alpha 为 0 的层级返回空样式（`isEmpty()` 为真），
+    /// 控件据此跳过绘制。
+    /// @return 阴影颜色、过渡半径与偏移。
+    ShadowStyle toShadow() const {
+        ShadowStyle result;
+        result.color = shadow.flatColor().value_or(Color{0.0f, 0.0f, 0.0f, 0.0f});
+        result.blurRadius = shadowBlur;
+        result.offset = shadowOffset;
+        return result;
+    }
 
     /// @brief 比较两个高度样式的全部参数。
     /// @param[in] other 待比较的样式。

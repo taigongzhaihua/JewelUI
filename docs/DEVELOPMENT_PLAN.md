@@ -1727,7 +1727,7 @@ JewelUI/
   实心、边缘外单调衰减、`t = 0.5` 处约 0.25、超出半径归零、偏移整体搬家。
 - 未完成（S6.4 第二步）：`SceneLayer` 离屏合成、类高斯模糊管线、亚克力/背景模糊回采样、
   4K 预算验证——均已在前几步补齐，见 S6.4 正文；elevation 令牌到 `ShadowStyle` 的映射
-  仍未接线。
+  也已完成：`Control::elevation(ElevationLevel)` → `ElevationStyle::toShadow()`。
 
 ### S6.5 合成器动画通道
 

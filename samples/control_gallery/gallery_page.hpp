@@ -146,6 +146,7 @@ inline jewel::Element buildPage(State& state) {
                 jewel::Border()
                     .cornerRadius(16.0f)
                     .background(tiled)
+                    .elevation(jewel::style::ElevationLevel::Level1)
                     .padding(jewel::Thickness::all(12.0f))
                     .children({text("图像画刷直接做背景：平铺 + 圆角",
                                     jewel::style::TypeScale::BodyMedium)}),
@@ -156,6 +157,7 @@ inline jewel::Element buildPage(State& state) {
             jewel::Border()
                 .cornerRadius(jewel::CornerRadii{4.0f, 12.0f, 24.0f, 12.0f}, 0.6f)
                 .background(tint)
+                .elevation(jewel::style::ElevationLevel::Level3)
                 .borderBrush(accent)
                 .borderThickness(jewel::Thickness{6.0f, 1.0f, 1.0f, 1.0f})
                 .padding(jewel::Thickness::all(16.0f))

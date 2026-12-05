@@ -436,6 +436,7 @@ struct Theme {
 | 窗口背景 | `WindowBackdrop`（DWM 系统材质） | `theme.windowBackdrop()`，由平台层交给 `DwmSetWindowAttribute` |
 | 控件表面 | `SurfaceMaterial`（自绘材质） | `theme.surfaceBrush(role)`，控件自己填 |
 | 表面色调 | `ElevationStyle`（tonal surface） | `theme.elevation(level).surface`，纯色回退与 MD3 tonal |
+| 控件阴影 | `ElevationStyle`（SDF 阴影） | `Control::elevation(level)` → `ElevationStyle::toShadow()`，`Level0` 无阴影 |
 
 因此"MD3 包"把 `surfaceMaterials` 全部留空（表面是平的 tonal 色），"Fluent 2 包"给
 `Surface`/`SurfaceContainer*` 写 `Acrylic`（标题栏、flyout 用亚克力）或 `Acrylic + noiseOpacity 0`
@@ -684,6 +685,9 @@ void paintCard(PaintContext& ctx, const Theme& theme) {
     const auto shape = theme.cornerRadius(style::ShapeScale::Medium);
     const auto elevation = theme.elevation(style::ElevationLevel::Level2);
 
+    ctx.drawShadow(
+        BoxShape{ .size = ctx.clipBounds().size, .corners = { shape, shape, shape, shape } },
+        elevation.toShadow());
     ctx.drawShape(
         BoxShape{ .size = ctx.clipBounds().size, .corners = { shape, shape, shape, shape } },
         elevation.surface);

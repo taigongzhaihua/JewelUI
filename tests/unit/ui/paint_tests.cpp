@@ -300,6 +300,37 @@ TEST_CASE("Acrylic brushes add a tint inside the backdrop layer", "[paint]") {
     CHECK(scene.items[0].brush.asSolid()->color.b == Catch::Approx(0.3f));
 }
 
+TEST_CASE("Elevation levels turn into theme shadows", "[paint]") {
+    Dispatcher dispatcher;
+    Ref<Border> card(new Border(dispatcher));
+    card->background(white());
+    jewel::detail::arrangeWidget(*card, Rect{0.0f, 0.0f, 80.0f, 80.0f});
+
+    SceneComposer composer;
+    // Level0 没有阴影，只有一个填充条目。
+    const jewel::render::SceneSnapshot flat = composer.build(*card, options());
+    REQUIRE(flat.items.size() == 1);
+    CHECK(flat.items[0].paint == jewel::render::ShapePaint::Fill);
+
+    // MD3 Level2：模糊 3、偏移 2、alpha 0.16，阴影排在填充之前。
+    card->elevation(jewel::style::ElevationLevel::Level2);
+    const jewel::render::SceneSnapshot raised = composer.build(*card, options());
+    REQUIRE(raised.items.size() == 2);
+    CHECK(raised.items[0].paint == jewel::render::ShapePaint::Shadow);
+    CHECK(raised.items[0].shadow.blurRadius == Catch::Approx(3.0f));
+    CHECK(raised.items[0].shadow.offset.y == Catch::Approx(2.0f));
+    CHECK(raised.items[0].shadow.color.a == Catch::Approx(0.16f).margin(0.01f));
+
+    // 显式 `shadow()` 覆盖优先于层级。
+    ShadowStyle overrideShadow;
+    overrideShadow.color = Color{0.0f, 0.0f, 0.0f, 0.5f};
+    overrideShadow.blurRadius = 20.0f;
+    card->shadow(overrideShadow);
+    const jewel::render::SceneSnapshot overridden = composer.build(*card, options());
+    REQUIRE(overridden.items.size() == 2);
+    CHECK(overridden.items[0].shadow.blurRadius == Catch::Approx(20.0f));
+}
+
 TEST_CASE("Control shadows reach the scene as shadow items", "[paint]") {
     Dispatcher dispatcher;
     Ref<Border> card(new Border(dispatcher));

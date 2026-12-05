@@ -146,6 +146,14 @@ public:
     /// @return 自身引用。
     Control& shadow(ShadowStyle value);
 
+    /// @brief 设置高度层级。
+    ///
+    /// 层级决定主题给出的阴影与色调表面（设计 08 §5.4）。`shadow()` 的显式覆盖仍然
+    /// 优先；`Level0` 没有阴影，是默认值。
+    /// @param[in] value 高度层级。
+    /// @return 自身引用。
+    Control& elevation(style::ElevationLevel value);
+
     /// @brief 设置四角半径覆盖。
     ///
     /// 零半径是有效取值，因此“不覆盖”用 `std::nullopt` 表达。
@@ -439,6 +447,11 @@ protected:
     Brush resolveForeground(const Brush& tokenForeground) const;
     StrokeStyle resolveBorder(const StrokeStyle& tokenBorder) const;
     ShadowStyle resolveShadow(const ShadowStyle& tokenShadow) const;
+    /// @brief 当前高度层级对应的主题阴影。
+    ///
+    /// `shadow()` 没有覆盖时，控件把它作为 `resolveShadow()` 的令牌参数。
+    /// @return 主题给的阴影；`Level0` 返回空样式。
+    ShadowStyle elevationShadow() const;
     /// @brief 组装逐边边框：宽度取 `borderThickness()`，画刷取 `borderBrush()`，
     /// 端点/连接/虚线取 `border()`；未覆盖的项回退到 `tokenBorder`。
     /// @param[in] tokenBorder 设计语言或控件默认给的边框。
@@ -472,6 +485,7 @@ private:
     void writeForeground(Brush value);
     void writeBorder(StrokeStyle value);
     void writeShadow(ShadowStyle value);
+    void writeElevation(style::ElevationLevel value);
     void writeBorderBrush(Brush value);
     void writeBorderThickness(std::optional<Thickness> value);
     void writeCornerRadii(std::optional<CornerRadii> value);
@@ -490,6 +504,7 @@ private:
 
     StrokeStyle borderValue() const { return border_; }
     ShadowStyle shadowValue() const { return shadow_; }
+    style::ElevationLevel elevationValue() const { return elevation_; }
 
     Brush borderBrushValue() const { return borderBrush_; }
 
@@ -567,6 +582,13 @@ public:
     static inline const PropertyKey<ShadowStyle> ShadowKey =
         detail::makeProperty<ShadowStyle, Control, &Control::writeShadow, &Control::shadowValue>(
             "Control.Shadow", Invalidation::Paint);
+
+    /// @brief 高度层级属性键。
+    ///
+    /// 层级只影响绘制（阴影与色调表面），写入后只使绘制失效。
+    static inline const PropertyKey<style::ElevationLevel> ElevationKey =
+        detail::makeProperty<style::ElevationLevel, Control, &Control::writeElevation,
+                              &Control::elevationValue>("Control.Elevation", Invalidation::Paint);
 
     /// @brief 边框属性键。
     ///
@@ -684,6 +706,7 @@ private:
     // 因此用空画刷显式构造初值。
     StrokeStyle border_ = StrokeStyle{.brush = Brush::none()};
     ShadowStyle shadow_;
+    style::ElevationLevel elevation_ = style::ElevationLevel::Level0;
     Brush borderBrush_;
     std::optional<Thickness> borderThickness_;
     std::optional<CornerRadii> cornerRadii_;

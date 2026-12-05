@@ -148,6 +148,18 @@ void Control::writeShadow(ShadowStyle value) {
     invalidatePaint();
 }
 
+Control& Control::elevation(style::ElevationLevel value) {
+    return static_cast<Control&>(setProperty(ElevationKey, value));
+}
+
+void Control::writeElevation(style::ElevationLevel value) {
+    if (elevation_ == value) {
+        return;
+    }
+    elevation_ = value;
+    invalidatePaint();
+}
+
 Control& Control::border(StrokeStyle value) {
     return static_cast<Control&>(setProperty(BorderKey, std::move(value)));
 }
@@ -301,6 +313,7 @@ void Control::collectProperties(std::vector<PropertyEntry>& properties) const {
     addProperty(properties, BorderThicknessKey, borderThickness_);
     addProperty(properties, CornerRadiiKey, cornerRadii_);
     addProperty(properties, CornerSmoothingKey, cornerSmoothing_);
+    addProperty(properties, ElevationKey, elevation_);
     addProperty(properties, FontKey, font_);
     addProperty(properties, FontFamilyKey, fontFamily_);
     addProperty(properties, FontSizeKey, fontSize_);
@@ -322,6 +335,10 @@ StrokeStyle Control::resolveBorder(const StrokeStyle& tokenBorder) const {
 
 ShadowStyle Control::resolveShadow(const ShadowStyle& tokenShadow) const {
     return shadow_.isEmpty() ? tokenShadow : shadow_;
+}
+
+ShadowStyle Control::elevationShadow() const {
+    return theme().elevation(elevation_).toShadow();
 }
 
 BorderStyle Control::resolveBorderStyle(const BorderStyle& tokenBorder) const {

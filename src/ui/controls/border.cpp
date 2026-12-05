@@ -103,7 +103,7 @@ Shape Border::outline() const {
 
 void Border::paint(PaintContext& context) {
     const Shape bounds = outline();
-    const ShadowStyle shadow = resolveShadow(ShadowStyle{});
+    const ShadowStyle shadow = resolveShadow(elevationShadow());
     if (!shadow.isEmpty()) {
         context.drawShadow(bounds, shadow);
     }
