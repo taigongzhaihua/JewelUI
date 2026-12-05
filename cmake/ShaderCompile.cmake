@@ -94,6 +94,12 @@ function(jewel_add_render_shaders target output_dir)
     jewel_compile_shader(generated
         SOURCE "${JEWEL_SHADER_SOURCE_DIR}/effects.hlsl" ENTRY PSCompose STAGE ps
         SYMBOL EffectsComposePS OUTPUT_DIR "${output_dir}")
+    jewel_compile_shader(generated
+        SOURCE "${JEWEL_SHADER_SOURCE_DIR}/effects.hlsl" ENTRY PSComposePremultiplied STAGE ps
+        SYMBOL EffectsComposePremultipliedPS OUTPUT_DIR "${output_dir}")
+    jewel_compile_shader(generated
+        SOURCE "${JEWEL_SHADER_SOURCE_DIR}/effects.hlsl" ENTRY PSBlur STAGE ps
+        SYMBOL EffectsBlurPS OUTPUT_DIR "${output_dir}")
 
     target_sources(${target} PRIVATE ${generated})
 endfunction()

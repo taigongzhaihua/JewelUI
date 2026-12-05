@@ -6,6 +6,7 @@
 /// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
 
 #include <cstdint>
+#include <optional>
 #include <jewel/graphics/bitmap.hpp>
 #include <render/api/instance.hpp>
 #include <render/api/scene.hpp>
@@ -28,6 +29,14 @@ struct LayerSpan {
     std::uint32_t depth = 0;               ///< 嵌套深度，顶层组为 0。
     float opacity = 1.0f;                  ///< 整组不透明度，0..1。
     float blurRadius = 0.0f;               ///< 整组模糊半径，单位 DIP；0 表示不模糊。
+    /// @brief 组内实例的场景空间包围盒
+    ///
+    /// 模糊与合成都限制在它外扩 `blurRadius` 之后的范围内：模糊效果不会渗到组之外。
+    Rect bounds;
+    /// @brief 组打开时生效的裁剪矩形
+    ///
+    /// 有裁剪时合成只在这个矩形内发生，模糊不会溢出被裁剪的容器（例如卡片边框）。
+    std::optional<Rect> clip;
 };
 
 /// @brief 一个批次绘制的内容种类

@@ -36,5 +36,9 @@ extern const std::uint8_t EffectsVS[];
 extern const std::size_t EffectsVSSize;
 extern const std::uint8_t EffectsComposePS[];
 extern const std::size_t EffectsComposePSSize;
+extern const std::uint8_t EffectsComposePremultipliedPS[];
+extern const std::size_t EffectsComposePremultipliedPSSize;
+extern const std::uint8_t EffectsBlurPS[];
+extern const std::size_t EffectsBlurPSSize;
 
 } // namespace jewel::render::vulkan

@@ -277,7 +277,14 @@ struct LayerTarget {
     VkImage image = VK_NULL_HANDLE;         ///< 颜色附件。
     VkDeviceMemory memory = VK_NULL_HANDLE; ///< 绑定内存。
     VkImageView view = VK_NULL_HANDLE;      ///< 渲染与采样共用的视图。
-    VkExtent2D extent{0, 0};                ///< 目标尺寸，单位像素。
+    /// @brief 模糊中间结果
+    ///
+    /// 只有需要模糊的组才分配；两遍可分离模糊在它与 `image` 之间来回。
+    VkImage blurImage = VK_NULL_HANDLE;
+    VkDeviceMemory blurMemory = VK_NULL_HANDLE;
+    VkImageView blurView = VK_NULL_HANDLE;
+    VkFormat format = VK_FORMAT_UNDEFINED; ///< 颜色格式，与父目标一致。
+    VkExtent2D extent{0, 0};               ///< 目标尺寸，单位像素。
 };
 
 /// @brief 一个“飞行中”帧的命令与同步对象。
@@ -637,8 +644,9 @@ public:
 
     /// @brief 取或创建目标格式的合成管线。
     /// @param[in] format 目标格式。
+    /// @param[in] pass 通道：0 直通合成、1 预乘合成、2 高斯模糊。
     /// @return 管线或错误。
-    Result<VkPipeline> composePipeline(VkFormat format);
+    Result<VkPipeline> composePipeline(VkFormat format, std::uint32_t pass);
 
     /// @brief 销毁合成资源。
     void destroyComposeResources();
@@ -647,8 +655,10 @@ public:
     /// @param[in] slot 飞行帧槽。
     /// @param[in] index 图层序号，上限 `kMaxComposeLayers - 1`。
     /// @param[in] extent 目标范围。
+    /// @param[in] format 目标格式：图层纹理必须与父目标一致，管线才能复用。
     /// @return 目标或错误。
-    Result<LayerTarget*> layerTarget(std::uint32_t slot, std::uint32_t index, VkExtent2D extent);
+    Result<LayerTarget*> layerTarget(std::uint32_t slot, std::uint32_t index, VkExtent2D extent,
+                                     VkFormat format);
 
 private:
     Result<void> createInstance(const DeviceDesc& desc);
@@ -714,7 +724,7 @@ private:
     VkDescriptorSetLayout composeSetLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool composePool_ = VK_NULL_HANDLE;
     VkSampler composeSampler_ = VK_NULL_HANDLE;
-    std::map<VkFormat, VkPipeline> composePipelines_;
+    std::map<std::pair<VkFormat, std::uint32_t>, VkPipeline> composePipelines_;
     /// 下标为 [飞行帧槽][图层序号]，录制时逐次更新它指向的图层纹理。
     std::vector<std::vector<VkDescriptorSet>> composeSets_;
     /// 下标为 slot * kMaxComposeLayers + index。

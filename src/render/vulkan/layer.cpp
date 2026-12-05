@@ -1,4 +1,11 @@
+// 图层合成与模糊（设计 03 §7.2、§7.3）。
+//
+// 顶层合成组先渲染到离屏颜色附件，需要时做两遍可分离高斯模糊，再按整组不透明度
+// 合成回父目标。父目标在合成前后以 `LOAD` 重新打开，像素因此不会丢。
+
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <utility>
 
 #include "render/vulkan/vulkan_internal.hpp"
@@ -9,12 +16,26 @@ namespace jewel::render::vulkan {
 namespace {
 
 constexpr VkImageSubresourceRange kColorRange{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-constexpr VkFormat kLayerFormat = VK_FORMAT_R8G8B8A8_SRGB;
 
-// 合成遍的推送常量，与 shaders/effects.hlsl 的 EffectsConstants 一致。
-struct ComposeConstants {
+// 效果通道：与 composePipeline() 的 pass 参数一致。
+enum EffectPass : std::uint32_t {
+    kComposeStraight = 0, ///< 直通 alpha 合成。
+    kComposePremultiplied = 1, ///< 预乘 alpha 合成。
+    kBlur = 2, ///< 可分离高斯模糊的一遍。
+};
+
+// 推送常量，与 shaders/effects.hlsl 的 EffectsConstants 一致（48 字节）。
+struct EffectsConstants {
     float opacity = 1.0f;
-    float padding[3] = {0.0f, 0.0f, 0.0f};
+    float sigma = 0.0f;
+    float sampleStep = 1.0f;
+    float sampleRadius = 0.0f;
+    float direction[2] = {1.0f, 0.0f};
+    float texelSize[2] = {1.0f, 1.0f};
+    float premultiplied = 0.0f;
+    float padding0 = 0.0f;
+    float padding1 = 0.0f;
+    float padding2 = 0.0f;
 };
 
 VkShaderModule createModule(const VulkanApi& api, VkDevice device, const std::uint8_t* code,
@@ -30,26 +51,89 @@ VkShaderModule createModule(const VulkanApi& api, VkDevice device, const std::ui
     return module;
 }
 
+// 创建一个颜色附件；图层与模糊中间纹理都要能作为采样源。
+bool createColorTexture(const VulkanApi& api, VkPhysicalDevice physical, VkDevice device,
+                        VkExtent2D extent, VkFormat format, VkImage* image, VkDeviceMemory* memory,
+                        VkImageView* view) {
+    VkImageCreateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    info.imageType = VK_IMAGE_TYPE_2D;
+    info.format = format;
+    info.extent = VkExtent3D{extent.width, extent.height, 1};
+    info.mipLevels = 1;
+    info.arrayLayers = 1;
+    info.samples = VK_SAMPLE_COUNT_1_BIT;
+    info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    info.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    if (api.vkCreateImage(device, &info, nullptr, image) != VK_SUCCESS) {
+        return false;
+    }
+    VkMemoryRequirements requirements{};
+    api.vkGetImageMemoryRequirements(device, *image, &requirements);
+    const std::optional<std::uint32_t> type = findMemoryType(
+        api, physical, requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (!type.has_value()) {
+        api.vkDestroyImage(device, *image, nullptr);
+        return false;
+    }
+    VkMemoryAllocateInfo allocate{};
+    allocate.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    allocate.allocationSize = requirements.size;
+    allocate.memoryTypeIndex = *type;
+    if (api.vkAllocateMemory(device, &allocate, nullptr, memory) != VK_SUCCESS) {
+        api.vkDestroyImage(device, *image, nullptr);
+        return false;
+    }
+    if (api.vkBindImageMemory(device, *image, *memory, 0) != VK_SUCCESS) {
+        api.vkFreeMemory(device, *memory, nullptr);
+        api.vkDestroyImage(device, *image, nullptr);
+        return false;
+    }
+    VkImageViewCreateInfo viewInfo{};
+    viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    viewInfo.image = *image;
+    viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    viewInfo.format = format;
+    viewInfo.subresourceRange = kColorRange;
+    if (api.vkCreateImageView(device, &viewInfo, nullptr, view) != VK_SUCCESS) {
+        api.vkFreeMemory(device, *memory, nullptr);
+        api.vkDestroyImage(device, *image, nullptr);
+        return false;
+    }
+    return true;
+}
+
+void destroyColorTexture(const VulkanApi& api, VkDevice device, VkImage* image,
+                         VkDeviceMemory* memory, VkImageView* view) {
+    if (*view != VK_NULL_HANDLE) {
+        api.vkDestroyImageView(device, *view, nullptr);
+    }
+    if (*image != VK_NULL_HANDLE) {
+        api.vkDestroyImage(device, *image, nullptr);
+    }
+    if (*memory != VK_NULL_HANDLE) {
+        api.vkFreeMemory(device, *memory, nullptr);
+    }
+    *view = VK_NULL_HANDLE;
+    *image = VK_NULL_HANDLE;
+    *memory = VK_NULL_HANDLE;
+}
+
 } // namespace
 
 void VulkanDevice::destroyComposeResources() {
     if (device_ == VK_NULL_HANDLE) {
         return;
     }
-    for (auto& [format, pipeline] : composePipelines_) {
+    for (auto& [key, pipeline] : composePipelines_) {
         api_->vkDestroyPipeline(device_, pipeline, nullptr);
     }
     composePipelines_.clear();
     for (LayerTarget& target : layerTargets_) {
-        if (target.view != VK_NULL_HANDLE) {
-            api_->vkDestroyImageView(device_, target.view, nullptr);
-        }
-        if (target.image != VK_NULL_HANDLE) {
-            api_->vkDestroyImage(device_, target.image, nullptr);
-        }
-        if (target.memory != VK_NULL_HANDLE) {
-            api_->vkFreeMemory(device_, target.memory, nullptr);
-        }
+        destroyColorTexture(*api_, device_, &target.image, &target.memory, &target.view);
+        destroyColorTexture(*api_, device_, &target.blurImage, &target.blurMemory, &target.blurView);
         target = {};
     }
     layerTargets_.clear();
@@ -91,15 +175,16 @@ Result<VkPipelineLayout> VulkanDevice::composePipelineLayout() {
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     layoutInfo.bindingCount = 2;
     layoutInfo.pBindings = bindings;
-    if (const Result<void> created =
-            check(api_->vkCreateDescriptorSetLayout(device_, &layoutInfo, nullptr,
-                                                    &composeSetLayout_),
-                  "vkCreateDescriptorSetLayout");
+    if (const Result<void> created = check(
+            api_->vkCreateDescriptorSetLayout(device_, &layoutInfo, nullptr, &composeSetLayout_),
+            "vkCreateDescriptorSetLayout");
         !created) {
         return created.error();
     }
 
-    constexpr std::uint32_t kSets = kFramesInFlight * kMaxComposeLayers;
+    // 每个图层序号两个描述符集：一个读图层纹理，一个读模糊中间纹理。
+    constexpr std::uint32_t kSetsPerSlot = kMaxComposeLayers * 2;
+    constexpr std::uint32_t kSets = kFramesInFlight * kSetsPerSlot;
     VkDescriptorPoolSize sizes[2]{};
     sizes[0].type = VK_DESCRIPTOR_TYPE_SAMPLER;
     sizes[0].descriptorCount = kSets;
@@ -132,10 +217,8 @@ Result<VkPipelineLayout> VulkanDevice::composePipelineLayout() {
     }
     composeSets_.resize(kFramesInFlight);
     for (std::uint32_t slot = 0; slot < kFramesInFlight; ++slot) {
-        const std::uint32_t first = slot * kMaxComposeLayers;
-        composeSets_[slot].assign(sets.begin() + static_cast<std::ptrdiff_t>(first),
-                                  sets.begin() + static_cast<std::ptrdiff_t>(first +
-                                                                             kMaxComposeLayers));
+        const auto first = static_cast<std::ptrdiff_t>(slot) * kSetsPerSlot;
+        composeSets_[slot].assign(sets.begin() + first, sets.begin() + first + kSetsPerSlot);
     }
 
     VkSamplerCreateInfo samplerInfo{};
@@ -157,7 +240,7 @@ Result<VkPipelineLayout> VulkanDevice::composePipelineLayout() {
     VkPushConstantRange pushRange{};
     pushRange.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     pushRange.offset = 0;
-    pushRange.size = sizeof(ComposeConstants);
+    pushRange.size = sizeof(EffectsConstants);
     VkPipelineLayoutCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     info.setLayoutCount = 1;
@@ -173,8 +256,9 @@ Result<VkPipelineLayout> VulkanDevice::composePipelineLayout() {
     return composeLayout_;
 }
 
-Result<VkPipeline> VulkanDevice::composePipeline(VkFormat format) {
-    if (const auto found = composePipelines_.find(format); found != composePipelines_.end()) {
+Result<VkPipeline> VulkanDevice::composePipeline(VkFormat format, std::uint32_t pass) {
+    const auto key = std::make_pair(format, pass);
+    if (const auto found = composePipelines_.find(key); found != composePipelines_.end()) {
         return found->second;
     }
     const Result<VkPipelineLayout> layout = composePipelineLayout();
@@ -182,8 +266,19 @@ Result<VkPipeline> VulkanDevice::composePipeline(VkFormat format) {
         return layout.error();
     }
     const VkShaderModule vertexShader = createModule(*api_, device_, EffectsVS, EffectsVSSize);
-    const VkShaderModule pixelShader =
-        createModule(*api_, device_, EffectsComposePS, EffectsComposePSSize);
+    const char* entry = "PSCompose";
+    const std::uint8_t* pixelCode = EffectsComposePS;
+    std::size_t pixelSize = EffectsComposePSSize;
+    if (pass == kBlur) {
+        entry = "PSBlur";
+        pixelCode = EffectsBlurPS;
+        pixelSize = EffectsBlurPSSize;
+    } else if (pass == kComposePremultiplied) {
+        entry = "PSComposePremultiplied";
+        pixelCode = EffectsComposePremultipliedPS;
+        pixelSize = EffectsComposePremultipliedPSSize;
+    }
+    const VkShaderModule pixelShader = createModule(*api_, device_, pixelCode, pixelSize);
     if (vertexShader == VK_NULL_HANDLE || pixelShader == VK_NULL_HANDLE) {
         if (vertexShader != VK_NULL_HANDLE) {
             api_->vkDestroyShaderModule(device_, vertexShader, nullptr);
@@ -191,7 +286,7 @@ Result<VkPipeline> VulkanDevice::composePipeline(VkFormat format) {
         if (pixelShader != VK_NULL_HANDLE) {
             api_->vkDestroyShaderModule(device_, pixelShader, nullptr);
         }
-        return Error{ErrorCode::Internal, "the compose shaders could not be created"};
+        return Error{ErrorCode::Internal, "the effect shaders could not be created"};
     }
 
     VkPipelineShaderStageCreateInfo stages[2]{};
@@ -202,7 +297,7 @@ Result<VkPipeline> VulkanDevice::composePipeline(VkFormat format) {
     stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
     stages[1].module = pixelShader;
-    stages[1].pName = "PSCompose";
+    stages[1].pName = entry;
 
     VkPipelineVertexInputStateCreateInfo vertexInput{};
     vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
@@ -228,8 +323,12 @@ Result<VkPipeline> VulkanDevice::composePipeline(VkFormat format) {
     multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
 
     VkPipelineColorBlendAttachmentState blendAttachment{};
-    blendAttachment.blendEnable = VK_TRUE;
-    blendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+    blendAttachment.blendEnable = pass == kBlur ? VK_FALSE : VK_TRUE;
+    if (pass == kComposePremultiplied) {
+        blendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+    } else {
+        blendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+    }
     blendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
     blendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
     blendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
@@ -277,12 +376,12 @@ Result<VkPipeline> VulkanDevice::composePipeline(VkFormat format) {
     if (!result) {
         return result.error();
     }
-    composePipelines_.emplace(format, pipeline);
+    composePipelines_.emplace(key, pipeline);
     return pipeline;
 }
 
 Result<LayerTarget*> VulkanDevice::layerTarget(std::uint32_t slot, std::uint32_t index,
-                                               VkExtent2D extent) {
+                                               VkExtent2D extent, VkFormat format) {
     if (slot >= kFramesInFlight || index >= kMaxComposeLayers) {
         return Error{ErrorCode::InvalidArgument, "the layer target index is out of range"};
     }
@@ -291,73 +390,17 @@ Result<LayerTarget*> VulkanDevice::layerTarget(std::uint32_t slot, std::uint32_t
     }
     LayerTarget& target = layerTargets_[slot * kMaxComposeLayers + index];
     if (target.image != VK_NULL_HANDLE && target.extent.width == extent.width &&
-        target.extent.height == extent.height) {
+        target.extent.height == extent.height && target.format == format) {
         return &target;
     }
-    if (target.image != VK_NULL_HANDLE) {
-        api_->vkDestroyImageView(device_, target.view, nullptr);
-        api_->vkDestroyImage(device_, target.image, nullptr);
-        api_->vkFreeMemory(device_, target.memory, nullptr);
-        target = {};
-    }
-
+    destroyColorTexture(*api_, device_, &target.image, &target.memory, &target.view);
+    destroyColorTexture(*api_, device_, &target.blurImage, &target.blurMemory, &target.blurView);
     target.extent = extent;
-    VkImageCreateInfo info{};
-    info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-    info.imageType = VK_IMAGE_TYPE_2D;
-    info.format = kLayerFormat;
-    info.extent = VkExtent3D{extent.width, extent.height, 1};
-    info.mipLevels = 1;
-    info.arrayLayers = 1;
-    info.samples = VK_SAMPLE_COUNT_1_BIT;
-    info.tiling = VK_IMAGE_TILING_OPTIMAL;
-    info.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    if (const Result<void> created =
-            check(api_->vkCreateImage(device_, &info, nullptr, &target.image), "vkCreateImage");
-        !created) {
+    target.format = format;
+    if (!createColorTexture(*api_, physicalDevice_, device_, extent, format, &target.image,
+                            &target.memory, &target.view)) {
         target = {};
-        return created.error();
-    }
-    VkMemoryRequirements requirements{};
-    api_->vkGetImageMemoryRequirements(device_, target.image, &requirements);
-    const std::optional<std::uint32_t> type = findMemoryType(
-        *api_, physicalDevice_, requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    if (!type.has_value()) {
-        destroyComposeResources();
-        return Error{ErrorCode::Unsupported, "no device local memory for a layer target"};
-    }
-    VkMemoryAllocateInfo allocate{};
-    allocate.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    allocate.allocationSize = requirements.size;
-    allocate.memoryTypeIndex = *type;
-    if (const Result<void> allocated =
-            check(api_->vkAllocateMemory(device_, &allocate, nullptr, &target.memory),
-                  "vkAllocateMemory");
-        !allocated) {
-        destroyComposeResources();
-        return allocated.error();
-    }
-    if (const Result<void> bound =
-            check(api_->vkBindImageMemory(device_, target.image, target.memory, 0),
-                  "vkBindImageMemory");
-        !bound) {
-        destroyComposeResources();
-        return bound.error();
-    }
-    VkImageViewCreateInfo viewInfo{};
-    viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    viewInfo.image = target.image;
-    viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-    viewInfo.format = kLayerFormat;
-    viewInfo.subresourceRange = kColorRange;
-    if (const Result<void> created =
-            check(api_->vkCreateImageView(device_, &viewInfo, nullptr, &target.view),
-                  "vkCreateImageView");
-        !created) {
-        destroyComposeResources();
-        return created.error();
+        return Error{ErrorCode::Unsupported, "a layer target could not be created"};
     }
     return &target;
 }
@@ -370,16 +413,14 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
     if (!layout) {
         return layout.error();
     }
-    const Result<VkPipeline> pipeline = composePipeline(format);
-    if (!pipeline) {
-        return pipeline.error();
-    }
-    const Result<LayerTarget*> resolved = layerTarget(slot, index % kMaxComposeLayers, extent);
+    const std::uint32_t layerIndex = index % kMaxComposeLayers;
+    const Result<LayerTarget*> resolved = layerTarget(slot, layerIndex, extent, format);
     if (!resolved) {
         return resolved.error();
     }
     LayerTarget& layer = *resolved.value();
     const LayerSpan& span = scene.layers[index];
+    const bool blurred = span.blurRadius > 0.0f;
 
     // 父目标先让位：结束它的渲染作用域（内容保留），图层画完再重新打开。
     endColorTarget(*api_, commandBuffer, targetImage, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
@@ -388,16 +429,15 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
     drawClearTriangle(*api_, commandBuffer, extent, ClearColor{0.0f, 0.0f, 0.0f, 0.0f}, pipeline_,
                       pipelineLayout_);
     if (const Result<void> drawn =
-            recordBatches(commandBuffer, scene, slot, format, extent, dpiScale,
-                          span.firstInstance, span.instanceCount);
+            recordBatches(commandBuffer, scene, slot, format, extent, dpiScale, span.firstInstance,
+                          span.instanceCount);
         !drawn) {
         return drawn;
     }
     endColorTarget(*api_, commandBuffer, layer.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
-    resumeColorTarget(*api_, commandBuffer, targetImage, targetView, extent);
-
-    // 描述符指向刚渲染好的图层纹理，然后铺一个全屏三角形。
+    VkDescriptorSet sourceSet = composeSets_[slot][layerIndex * 2];
+    VkDescriptorSet blurSet = composeSets_[slot][layerIndex * 2 + 1];
     VkDescriptorImageInfo samplerInfo{};
     samplerInfo.sampler = composeSampler_;
     VkDescriptorImageInfo imageInfo{};
@@ -405,33 +445,133 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
     imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     VkWriteDescriptorSet writes[2]{};
     writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    writes[0].dstSet = composeSets_[slot][index % kMaxComposeLayers];
+    writes[0].dstSet = sourceSet;
     writes[0].dstBinding = 0;
     writes[0].descriptorCount = 1;
     writes[0].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
     writes[0].pImageInfo = &samplerInfo;
     writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    writes[1].dstSet = writes[0].dstSet;
+    writes[1].dstSet = sourceSet;
     writes[1].dstBinding = 1;
     writes[1].descriptorCount = 1;
     writes[1].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
     writes[1].pImageInfo = &imageInfo;
     api_->vkUpdateDescriptorSets(device_, 2, writes, 0, nullptr);
 
-    ComposeConstants constants;
+    const std::uint32_t composePass = kComposePremultiplied;
+    if (blurred) {
+        if (layer.blurImage == VK_NULL_HANDLE &&
+            !createColorTexture(*api_, physicalDevice_, device_, extent, format, &layer.blurImage,
+                                &layer.blurMemory, &layer.blurView)) {
+            return Error{ErrorCode::Unsupported, "a layer blur target could not be created"};
+        }
+
+        // 模糊半径是场景 DIP：核支撑就是半径（像素），σ 取半径的三分之一，使视觉扩散
+        // 大致等于半径本身，而不是两三倍。
+        const float scale = dpiScale > 0.0f ? dpiScale : 1.0f;
+        // σ 取半径本身，核支撑到 3σ，得到设计里"类高斯"的强度。
+        const float sigma = (std::max)(span.blurRadius * scale, 0.5f);
+        const float support = sigma * 3.0f;
+        const float taps = std::clamp(std::ceil(support), 1.0f, 24.0f);
+        EffectsConstants constants;
+        constants.sigma = sigma;
+        constants.sampleRadius = taps;
+        constants.sampleStep = (std::max)(support / taps, 1.0f);
+        constants.texelSize[0] = 1.0f / static_cast<float>(extent.width);
+        constants.texelSize[1] = 1.0f / static_cast<float>(extent.height);
+
+        const Result<VkPipeline> blurPipeline = composePipeline(format, kBlur);
+        if (!blurPipeline) {
+            return blurPipeline.error();
+        }
+        // 水平：图层 → 中间纹理。图层内容从透明清屏开始累积，已经是预乘 alpha。
+        constants.direction[0] = 1.0f;
+        constants.direction[1] = 0.0f;
+        constants.premultiplied = 1.0f;
+        beginColorTarget(*api_, commandBuffer, layer.blurImage, layer.blurView, extent);
+        api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                blurPipeline.value());
+        api_->vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                      layout.value(), 0, 1, &sourceSet, 0, nullptr);
+        api_->vkCmdPushConstants(commandBuffer, layout.value(), VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                                 static_cast<std::uint32_t>(sizeof(EffectsConstants)), &constants);
+        api_->vkCmdDraw(commandBuffer, 3, 1, 0, 0);
+        endColorTarget(*api_, commandBuffer, layer.blurImage,
+                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+
+        // 垂直：中间纹理 → 图层（输入已预乘，输出也预乘）。
+        VkDescriptorImageInfo blurInfo{};
+        blurInfo.imageView = layer.blurView;
+        blurInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        VkWriteDescriptorSet blurWrite{};
+        blurWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        blurWrite.dstSet = blurSet;
+        blurWrite.dstBinding = 1;
+        blurWrite.descriptorCount = 1;
+        blurWrite.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+        blurWrite.pImageInfo = &blurInfo;
+        api_->vkUpdateDescriptorSets(device_, 1, &blurWrite, 0, nullptr);
+        VkDescriptorSet samplerOnly = blurSet;
+        VkWriteDescriptorSet samplerWrite{};
+        samplerWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        samplerWrite.dstSet = samplerOnly;
+        samplerWrite.dstBinding = 0;
+        samplerWrite.descriptorCount = 1;
+        samplerWrite.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
+        samplerWrite.pImageInfo = &samplerInfo;
+        api_->vkUpdateDescriptorSets(device_, 1, &samplerWrite, 0, nullptr);
+
+        constants.direction[0] = 0.0f;
+        constants.direction[1] = 1.0f;
+        constants.premultiplied = 1.0f;
+        beginColorTarget(*api_, commandBuffer, layer.image, layer.view, extent);
+        api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                blurPipeline.value());
+        api_->vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                      layout.value(), 0, 1, &blurSet, 0, nullptr);
+        api_->vkCmdPushConstants(commandBuffer, layout.value(), VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                                 static_cast<std::uint32_t>(sizeof(EffectsConstants)), &constants);
+        api_->vkCmdDraw(commandBuffer, 3, 1, 0, 0);
+        endColorTarget(*api_, commandBuffer, layer.image,
+                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    }
+
+    resumeColorTarget(*api_, commandBuffer, targetImage, targetView, extent);
+
+    const Result<VkPipeline> pipeline = composePipeline(format, composePass);
+    if (!pipeline) {
+        return pipeline.error();
+    }
+    // 合成只覆盖组包围盒外扩 blurRadius 的区域；再往外没有任何内容。
+    const float scale = dpiScale > 0.0f ? dpiScale : 1.0f;
+    const float grow = (std::max)(span.blurRadius, 0.0f) * 3.0f + 2.0f / scale;
+    jewel::Rect reach{span.bounds.x - grow, span.bounds.y - grow, span.bounds.width + 2.0f * grow,
+                      span.bounds.height + 2.0f * grow};
+    if (span.clip.has_value()) {
+        // 组打开时的裁剪（例如卡片圆角矩形）是硬边界：模糊不能溢出它。
+        reach = reach.intersected(*span.clip);
+    }
+    const std::int32_t left = (std::max)(static_cast<std::int32_t>(std::floor(reach.x * scale)), 0);
+    const std::int32_t top = (std::max)(static_cast<std::int32_t>(std::floor(reach.y * scale)), 0);
+    const std::int32_t right = (std::min)(
+        static_cast<std::int32_t>(std::ceil(reach.right() * scale)),
+        static_cast<std::int32_t>(extent.width));
+    const std::int32_t bottom = (std::min)(
+        static_cast<std::int32_t>(std::ceil(reach.bottom() * scale)),
+        static_cast<std::int32_t>(extent.height));
+    if (right <= left || bottom <= top) {
+        return {};
+    }
+    EffectsConstants constants;
     constants.opacity = span.opacity;
     api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.value());
-    api_->vkCmdBindDescriptorSets(commandBuffer,
-                                  VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                  layout.value(),
-                                  0,
-                                  1,
-                                  &writes[0].dstSet,
-                                  0,
-                                  nullptr);
+    api_->vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout.value(), 0,
+                                  1, &sourceSet, 0, nullptr);
     api_->vkCmdPushConstants(commandBuffer, layout.value(), VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                             static_cast<std::uint32_t>(sizeof(ComposeConstants)), &constants);
-    const VkRect2D scissor{VkOffset2D{0, 0}, extent};
+                             static_cast<std::uint32_t>(sizeof(EffectsConstants)), &constants);
+    const VkRect2D scissor{VkOffset2D{left, top},
+                           VkExtent2D{static_cast<std::uint32_t>(right - left),
+                                      static_cast<std::uint32_t>(bottom - top)}};
     api_->vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
     api_->vkCmdDraw(commandBuffer, 3, 1, 0, 0);
     return {};
@@ -445,8 +585,7 @@ Result<void> VulkanDevice::recordScene(VkCommandBuffer commandBuffer, const Buil
         return pipeline;
     }
     beginColorTarget(*api_, commandBuffer, targetImage, targetView, extent);
-    drawClearTriangle(
-        *api_, commandBuffer, extent, clearColor, pipeline_, pipelineLayout_);
+    drawClearTriangle(*api_, commandBuffer, extent, clearColor, pipeline_, pipelineLayout_);
 
     // 只有顶层合成组走离屏路径；嵌套组的不透明度已由 UI 层折进条目。
     std::uint32_t cursor = 0;
@@ -457,15 +596,15 @@ Result<void> VulkanDevice::recordScene(VkCommandBuffer commandBuffer, const Buil
             continue;
         }
         if (span.firstInstance > cursor) {
-            if (const Result<void> before =
-                    recordBatches(commandBuffer, scene, slot, format, extent, dpiScale, cursor,
-                                  span.firstInstance - cursor);
+            if (const Result<void> before = recordBatches(commandBuffer, scene, slot, format, extent,
+                                                         dpiScale, cursor,
+                                                         span.firstInstance - cursor);
                 !before) {
                 return before;
             }
         }
         if (const Result<void> composed = compositeLayer(commandBuffer, scene, index, slot, format,
-                                                         extent, dpiScale, targetImage, targetView);
+                                                        extent, dpiScale, targetImage, targetView);
             !composed) {
             return composed;
         }

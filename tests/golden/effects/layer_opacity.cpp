@@ -76,6 +76,31 @@ TEST_CASE("A layer composites over what was already drawn", "[golden][effects]")
     CHECK(image.channel(96, 64, 1) < 40);
 }
 
+TEST_CASE("A translucent item inside a layer keeps its alpha", "[golden][effects]") {
+    jewel::golden::Fixture& fixture = jewel::golden::fixture();
+    if (!fixture.ready()) {
+        return;
+    }
+
+    jewel::render::SceneSnapshot scene;
+    scene.items.push_back(
+        boxItem(Rect{0.0f, 0.0f, 128.0f, 128.0f}, Color{1.0f, 0.0f, 0.0f, 1.0f}));
+    // 组内一个 50% 的白色方块：合成后应得到红色与白色的中间色。
+    scene.items.push_back(
+        boxItem(Rect{0.0f, 0.0f, 64.0f, 128.0f}, Color{1.0f, 1.0f, 1.0f, 0.5f}));
+    SceneLayer layer;
+    layer.firstItem = 1;
+    layer.itemCount = 1;
+    scene.layers.push_back(layer);
+
+    const jewel::golden::Image image = fixture.render(scene);
+    jewel::golden::dump(image, "layer_translucent_item");
+
+    CHECK(image.channel(32, 64, 0) > 200);
+    CHECK(image.channel(32, 64, 1) == Catch::Approx(188).margin(10));
+    CHECK(image.channel(96, 64, 1) < 40);
+}
+
 TEST_CASE("An opaque layer matches drawing its items directly", "[golden][effects]") {
     jewel::golden::Fixture& fixture = jewel::golden::fixture();
     if (!fixture.ready()) {

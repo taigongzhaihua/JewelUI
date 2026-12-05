@@ -283,6 +283,8 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
     }
     // 逐条目的实例起点：组内可能有被丢弃的条目，实例区间因此与条目区间不相等。
     std::vector<std::uint32_t> itemFirstInstance(scene.items.size() + 1, 0);
+    // 每个组的场景空间包围盒：实例画到哪个组，就并到它以及它的所有祖先里。
+    std::vector<jewel::Rect> layerBounds(scene.layers.size());
 
     for (std::size_t itemIndex = 0; itemIndex < scene.items.size(); ++itemIndex) {
         const ShapeItem& item = scene.items[itemIndex];
@@ -668,6 +670,19 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
 
         const std::uint32_t instanceIndex = static_cast<std::uint32_t>(built.instances.size());
         built.instances.push_back(instance);
+        for (std::uint32_t open = itemLayer[itemIndex]; open != kRootLayerSpan;
+             open = scene.layers[open].parent) {
+            jewel::Rect& accumulated = layerBounds[open];
+            if (accumulated.isEmpty()) {
+                accumulated = bounds;
+            } else {
+                const float left = (std::min)(accumulated.x, bounds.x);
+                const float top = (std::min)(accumulated.y, bounds.y);
+                const float right = (std::max)(accumulated.right(), bounds.right());
+                const float bottom = (std::max)(accumulated.bottom(), bounds.bottom());
+                accumulated = jewel::Rect{left, top, right - left, bottom - top};
+            }
+        }
         ++built.stats.drawn;
 
         if (!built.batches.empty() && built.batches.back().key == key) {
@@ -697,6 +712,8 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
         span.blurRadius = (std::max)(layer.blurRadius, 0.0f);
         span.firstInstance = itemFirstInstance[first];
         span.instanceCount = itemFirstInstance[last] - span.firstInstance;
+        span.bounds = layerBounds[index];
+        span.clip = layer.clip;
         for (std::uint32_t parent = layer.parent;
              parent != SceneLayer::kRootLayer && parent < index;
              parent = scene.layers[parent].parent) {
