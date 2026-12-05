@@ -278,12 +278,19 @@ struct LayerTarget {
     VkImage image = VK_NULL_HANDLE;         ///< 颜色附件。
     VkDeviceMemory memory = VK_NULL_HANDLE; ///< 绑定内存。
     VkImageView view = VK_NULL_HANDLE;      ///< 渲染与采样共用的视图。
-    /// @brief 模糊中间结果
+    /// @brief 模糊金字塔：半分辨率的降采样源、水平中间结果、垂直结果
     ///
-    /// 只有需要模糊的组才分配；两遍可分离模糊在它与 `image` 之间来回。
+    /// 只有需要模糊的组才分配。模糊在半分辨率上做（填充面积降到四分之一），
+    /// 结果由合成遍用双线性放大，视觉上与全分辨率高斯几乎无差别。
     VkImage blurImage = VK_NULL_HANDLE;
     VkDeviceMemory blurMemory = VK_NULL_HANDLE;
     VkImageView blurView = VK_NULL_HANDLE;
+    VkImage blurScratchImage = VK_NULL_HANDLE;
+    VkDeviceMemory blurScratchMemory = VK_NULL_HANDLE;
+    VkImageView blurScratchView = VK_NULL_HANDLE;
+    VkImage blurResultImage = VK_NULL_HANDLE;
+    VkDeviceMemory blurResultMemory = VK_NULL_HANDLE;
+    VkImageView blurResultView = VK_NULL_HANDLE;
     /// @brief 背景捕获（模糊画刷）
     ///
     /// 只有需要背景模糊的组才分配：父目标当前位置的内容先拷贝到它，模糊后再作为
@@ -696,27 +703,27 @@ public:
     Result<LayerTarget*> layerTarget(std::uint32_t slot, std::uint32_t depth, VkExtent2D extent,
                                      VkFormat format);
 
-    /// @brief 两遍可分离高斯模糊：源纹理 → 结果纹理，中间结果借道一张临时纹理。
+    /// @brief 半分辨率可分离高斯：降采样 → 水平 → 垂直，结果留在 `layer.blurResult*`
     /// @param[in] commandBuffer 命令缓冲。
-    /// @param[in] extent 目标范围。
+    /// @param[in] extent 目标范围（全分辨率）。
     /// @param[in] format 目标格式。
-    /// @param[in] sigma 标准差，单位像素。
+    /// @param[in] sigma 标准差，单位全分辨率像素。
     /// @param[in] sampler 采样器，决定背景越界时的边缘方式。
-    /// @param[in] scissor 需要有效像素的区域：模糊只在它内部采样与写入。
-    /// @param[in] sourceView 源纹理视图，必须已处于只读采样布局。
-    /// @param[in] sourceSet 读取源的描述符集。
-    /// @param[in] scratchImage 中间纹理图像。
-    /// @param[in] scratchView 中间纹理视图。
-    /// @param[in] scratchSet 读取中间纹理的描述符集。
-    /// @param[in] resultImage 结果图像。
-    /// @param[in] resultView 结果视图。
+    /// @param[in] scissor 需要有效像素的区域（全分辨率）：模糊只在它内部采样与写入。
+    /// @param[in] downSet 读取源纹理的描述符集（必须已绑定源视图）。
+    /// @param[in] layer 目标图层；三张半分辨率纹理按需创建。
+    /// @param[in] halfSet 读取降采样结果的描述符集。
+    /// @param[in] scratchSet 读取水平结果的描述符集。
     /// @return 成功或错误。
     Result<void> blurTexture(VkCommandBuffer commandBuffer, VkExtent2D extent, VkFormat format,
                              float sigma, VkSampler sampler, VkRect2D scissor,
-                             VkImageView sourceView, VkDescriptorSet sourceSet,
-                             VkImage scratchImage, VkImageView scratchView,
-                             VkDescriptorSet scratchSet, VkImage resultImage,
-                             VkImageView resultView);
+                             VkDescriptorSet downSet, LayerTarget& layer,
+                             VkDescriptorSet halfSet, VkDescriptorSet scratchSet);
+
+    /// @brief 按需创建图层目标的半分辨率模糊纹理。
+    /// @param[in] layer 目标图层。
+    /// @return 成功或错误。
+    Result<void> ensureBlurTargets(LayerTarget& layer);
 
     /// @brief 把父目标的一块区域拷贝进图层的背景纹理（模糊画刷的背景捕获）。
     /// @param[in] commandBuffer 命令缓冲。

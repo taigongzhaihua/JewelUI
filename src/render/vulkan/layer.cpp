@@ -52,8 +52,8 @@ struct EffectsConstants {
     float padding2 = 0.0f;
 };
 
-// 每个图层序号占用的描述符集：组内容、模糊中间纹理、背景捕获。
-constexpr std::uint32_t kSetsPerLayer = 3;
+// 每个图层序号占用的描述符集：组内容、半分辨率源、半分辨率中间、模糊结果、背景捕获。
+constexpr std::uint32_t kSetsPerLayer = 5;
 
 VkShaderModule createModule(const VulkanApi& api, VkDevice device, const std::uint8_t* code,
                             std::size_t size) {
@@ -187,6 +187,10 @@ void VulkanDevice::destroyComposeResources() {
     for (LayerTarget& target : layerTargets_) {
         destroyColorTexture(*api_, device_, &target.image, &target.memory, &target.view);
         destroyColorTexture(*api_, device_, &target.blurImage, &target.blurMemory, &target.blurView);
+        destroyColorTexture(*api_, device_, &target.blurScratchImage, &target.blurScratchMemory,
+                            &target.blurScratchView);
+        destroyColorTexture(*api_, device_, &target.blurResultImage, &target.blurResultMemory,
+                            &target.blurResultView);
         destroyColorTexture(*api_, device_, &target.backdropImage, &target.backdropMemory,
                             &target.backdropView);
         target = {};
@@ -464,6 +468,10 @@ Result<LayerTarget*> VulkanDevice::layerTarget(std::uint32_t slot, std::uint32_t
     }
     destroyColorTexture(*api_, device_, &target.image, &target.memory, &target.view);
     destroyColorTexture(*api_, device_, &target.blurImage, &target.blurMemory, &target.blurView);
+    destroyColorTexture(*api_, device_, &target.blurScratchImage, &target.blurScratchMemory,
+                        &target.blurScratchView);
+    destroyColorTexture(*api_, device_, &target.blurResultImage, &target.blurResultMemory,
+                        &target.blurResultView);
     destroyColorTexture(*api_, device_, &target.backdropImage, &target.backdropMemory,
                         &target.backdropView);
     target.extent = extent;
@@ -476,12 +484,35 @@ Result<LayerTarget*> VulkanDevice::layerTarget(std::uint32_t slot, std::uint32_t
     return &target;
 }
 
+Result<void> VulkanDevice::ensureBlurTargets(LayerTarget& layer) {
+    if (layer.blurImage != VK_NULL_HANDLE) {
+        return {};
+    }
+    const VkExtent2D half{(std::max)(layer.extent.width / 2u, 1u),
+                          (std::max)(layer.extent.height / 2u, 1u)};
+    if (!createColorTexture(*api_, physicalDevice_, device_, half, layer.format, &layer.blurImage,
+                            &layer.blurMemory, &layer.blurView) ||
+        !createColorTexture(*api_, physicalDevice_, device_, half, layer.format,
+                            &layer.blurScratchImage, &layer.blurScratchMemory,
+                            &layer.blurScratchView) ||
+        !createColorTexture(*api_, physicalDevice_, device_, half, layer.format,
+                            &layer.blurResultImage, &layer.blurResultMemory,
+                            &layer.blurResultView)) {
+        destroyColorTexture(*api_, device_, &layer.blurImage, &layer.blurMemory, &layer.blurView);
+        destroyColorTexture(*api_, device_, &layer.blurScratchImage, &layer.blurScratchMemory,
+                            &layer.blurScratchView);
+        destroyColorTexture(*api_, device_, &layer.blurResultImage, &layer.blurResultMemory,
+                            &layer.blurResultView);
+        return Error{ErrorCode::Unsupported, "a layer blur target could not be created"};
+    }
+    return {};
+}
+
 Result<void> VulkanDevice::blurTexture(VkCommandBuffer commandBuffer, VkExtent2D extent,
                                        VkFormat format, float sigma, VkSampler sampler,
-                                       VkRect2D scissor, VkImageView sourceView,
-                                       VkDescriptorSet sourceSet, VkImage scratchImage,
-                                       VkImageView scratchView, VkDescriptorSet scratchSet,
-                                       VkImage resultImage, VkImageView resultView) {
+                                       VkRect2D scissor, VkDescriptorSet downSet,
+                                       LayerTarget& layer, VkDescriptorSet halfSet,
+                                       VkDescriptorSet scratchSet) {
     const Result<VkPipelineLayout> layout = composePipelineLayout();
     if (!layout) {
         return layout.error();
@@ -490,46 +521,72 @@ Result<void> VulkanDevice::blurTexture(VkCommandBuffer commandBuffer, VkExtent2D
     if (!pipeline) {
         return pipeline.error();
     }
+    const Result<VkPipeline> straight = composePipeline(format, kComposeStraight);
+    if (!straight) {
+        return straight.error();
+    }
+    if (const Result<void> ensured = ensureBlurTargets(layer); !ensured) {
+        return ensured;
+    }
 
-    // σ 取模糊半径本身，核支撑到 3σ：视觉扩散大致等于半径，而不只是几分之一。
-    const float support = sigma * 3.0f;
+    // 半分辨率下 σ 与剪刀都折半；核支撑按半分辨率像素计。
+    const VkExtent2D half{(std::max)(extent.width / 2u, 1u), (std::max)(extent.height / 2u, 1u)};
+    const VkRect2D halfScissor{VkOffset2D{scissor.offset.x / 2, scissor.offset.y / 2},
+                               VkExtent2D{(std::max)(scissor.extent.width / 2u, 1u),
+                                          (std::max)(scissor.extent.height / 2u, 1u)}};
+    const float halfSigma = sigma * 0.5f;
+    const float support = halfSigma * 3.0f;
     const float taps = std::clamp(std::ceil(support), 1.0f, 24.0f);
-    EffectsConstants constants;
-    constants.sigma = sigma;
-    constants.sampleRadius = taps;
-    constants.sampleStep = (std::max)(support / taps, 1.0f);
-    constants.texelSize[0] = 1.0f / static_cast<float>(extent.width);
-    constants.texelSize[1] = 1.0f / static_cast<float>(extent.height);
-    // 源内容从透明清屏开始累积，已经是预乘 alpha；输出同样保持预乘。
-    constants.premultiplied = 1.0f;
 
-    // 水平：源 → 中间纹理。
-    writeComposeSource(*api_, device_, sourceSet, sampler, sourceView, VK_NULL_HANDLE);
-    constants.direction[0] = 1.0f;
-    constants.direction[1] = 0.0f;
-    beginColorTarget(*api_, commandBuffer, scratchImage, scratchView, extent);
-    api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.value());
+    EffectsConstants constants;
+    constants.premultiplied = 1.0f;
+    constants.texelSize[0] = 1.0f / static_cast<float>(half.width);
+    constants.texelSize[1] = 1.0f / static_cast<float>(half.height);
+
+    // 0. 降采样：全分辨率源 → 半分辨率。双线性采样自带一点预滤波。
+    beginColorTarget(*api_, commandBuffer, layer.blurImage, layer.blurView, half);
+    api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, straight.value());
     api_->vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout.value(), 0,
-                                  1, &sourceSet, 0, nullptr);
+                                  1, &downSet, 0, nullptr);
     api_->vkCmdPushConstants(commandBuffer, layout.value(), VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                              static_cast<std::uint32_t>(sizeof(EffectsConstants)), &constants);
-    api_->vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
+    api_->vkCmdSetScissor(commandBuffer, 0, 1, &halfScissor);
     api_->vkCmdDraw(commandBuffer, 3, 1, 0, 0);
-    endColorTarget(*api_, commandBuffer, scratchImage, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    endColorTarget(*api_, commandBuffer, layer.blurImage, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
-    // 垂直：中间纹理 → 结果（输入已预乘，输出也预乘）。
-    writeComposeSource(*api_, device_, scratchSet, sampler, scratchView, VK_NULL_HANDLE);
+    // 1. 水平：降采样结果 → 半分辨率中间纹理。
+    writeComposeSource(*api_, device_, halfSet, sampler, layer.blurView, VK_NULL_HANDLE);
+    constants.sigma = halfSigma;
+    constants.sampleRadius = taps;
+    constants.sampleStep = (std::max)(support / taps, 1.0f);
+    constants.direction[0] = 1.0f;
+    constants.direction[1] = 0.0f;
+    beginColorTarget(*api_, commandBuffer, layer.blurScratchImage, layer.blurScratchView, half);
+    api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.value());
+    api_->vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout.value(), 0,
+                                  1, &halfSet, 0, nullptr);
+    api_->vkCmdPushConstants(commandBuffer, layout.value(), VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                             static_cast<std::uint32_t>(sizeof(EffectsConstants)), &constants);
+    api_->vkCmdSetScissor(commandBuffer, 0, 1, &halfScissor);
+    api_->vkCmdDraw(commandBuffer, 3, 1, 0, 0);
+    endColorTarget(*api_, commandBuffer, layer.blurScratchImage,
+                   VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+
+    // 2. 垂直：中间纹理 → 结果（输入已预乘，输出也预乘）。
+    writeComposeSource(*api_, device_, scratchSet, sampler, layer.blurScratchView,
+                       VK_NULL_HANDLE);
     constants.direction[0] = 0.0f;
     constants.direction[1] = 1.0f;
-    beginColorTarget(*api_, commandBuffer, resultImage, resultView, extent);
+    beginColorTarget(*api_, commandBuffer, layer.blurResultImage, layer.blurResultView, half);
     api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.value());
     api_->vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout.value(), 0,
                                   1, &scratchSet, 0, nullptr);
     api_->vkCmdPushConstants(commandBuffer, layout.value(), VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                              static_cast<std::uint32_t>(sizeof(EffectsConstants)), &constants);
-    api_->vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
+    api_->vkCmdSetScissor(commandBuffer, 0, 1, &halfScissor);
     api_->vkCmdDraw(commandBuffer, 3, 1, 0, 0);
-    endColorTarget(*api_, commandBuffer, resultImage, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    endColorTarget(*api_, commandBuffer, layer.blurResultImage,
+                   VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     return {};
 }
 
@@ -665,8 +722,10 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
 
     // 描述符集按图层序号分配：同一条命令缓冲里写过的集合不能再写。
     VkDescriptorSet contentSet = composeSets_[slot][index * kSetsPerLayer];
-    VkDescriptorSet scratchSet = composeSets_[slot][index * kSetsPerLayer + 1];
-    VkDescriptorSet backdropSet = composeSets_[slot][index * kSetsPerLayer + 2];
+    VkDescriptorSet halfSet = composeSets_[slot][index * kSetsPerLayer + 1];
+    VkDescriptorSet scratchSet = composeSets_[slot][index * kSetsPerLayer + 2];
+    VkDescriptorSet resultSet = composeSets_[slot][index * kSetsPerLayer + 3];
+    VkDescriptorSet backdropSet = composeSets_[slot][index * kSetsPerLayer + 4];
 
     // 组内容与裁剪遮罩的描述符只写一次：`blurRadius` 的组要先做模糊遍、再做合成，
     // 两遍采样的是同一张图层纹理，绑定之后再写会命中 "set was updated while bound"。
@@ -725,19 +784,17 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
             !captured) {
             return captured;
         }
-        if (layer.blurImage == VK_NULL_HANDLE &&
-            !createColorTexture(*api_, physicalDevice_, device_, extent, format, &layer.blurImage,
-                                &layer.blurMemory, &layer.blurView)) {
-            return Error{ErrorCode::Unsupported, "a layer blur target could not be created"};
-        }
+        writeComposeSource(*api_, device_, backdropSet, sampler, layer.backdropView,
+                           VK_NULL_HANDLE);
         const float sigma = (std::max)(span.backdropBlurRadius * scale, 0.5f);
-        if (const Result<void> softened = blurTexture(
-                commandBuffer, extent, format, sigma, sampler, captureRect, layer.backdropView,
-                backdropSet, layer.blurImage, layer.blurView, scratchSet, layer.backdropImage,
-                layer.backdropView);
+        if (const Result<void> softened = blurTexture(commandBuffer, extent, format, sigma, sampler,
+                                                      captureRect, backdropSet, layer, halfSet,
+                                                      scratchSet);
             !softened) {
             return softened;
         }
+        writeComposeSource(*api_, device_, resultSet, sampler, layer.blurResultView,
+                           VK_NULL_HANDLE);
     }
 
     beginColorTarget(*api_, commandBuffer, layer.image, layer.view, extent);
@@ -757,7 +814,7 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
         api_->vkCmdSetScissor(commandBuffer, 0, 1, &composeRect);
         api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, compose.value());
         api_->vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout.value(),
-                                      0, 1, &backdropSet, 0, nullptr);
+                                      0, 1, &resultSet, 0, nullptr);
         api_->vkCmdPushConstants(commandBuffer, layout.value(), VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                                  static_cast<std::uint32_t>(sizeof(EffectsConstants)),
                                  &backdropConstants);
@@ -776,18 +833,15 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
     endColorTarget(*api_, commandBuffer, layer.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
     if (blurred) {
-        if (layer.blurImage == VK_NULL_HANDLE &&
-            !createColorTexture(*api_, physicalDevice_, device_, extent, format, &layer.blurImage,
-                                &layer.blurMemory, &layer.blurView)) {
-            return Error{ErrorCode::Unsupported, "a layer blur target could not be created"};
-        }
         const float sigma = (std::max)(span.blurRadius * scale, 0.5f);
-        if (const Result<void> softened = blurTexture(
-                commandBuffer, extent, format, sigma, sampler, composeRect, layer.view, contentSet,
-                layer.blurImage, layer.blurView, scratchSet, layer.image, layer.view);
+        if (const Result<void> softened = blurTexture(commandBuffer, extent, format, sigma, sampler,
+                                                      composeRect, contentSet, layer, halfSet,
+                                                      scratchSet);
             !softened) {
             return softened;
         }
+        // 合成遍改读半分辨率的模糊结果；遮罩照旧，与内容一起缩放。
+        writeComposeSource(*api_, device_, resultSet, sampler, layer.blurResultView, maskView);
     }
 
     resumeColorTarget(*api_, commandBuffer, targetImage, targetView, extent);
@@ -799,7 +853,7 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
 
     api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.value());
     api_->vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout.value(), 0,
-                                  1, &contentSet, 0, nullptr);
+                                  1, blurred ? &resultSet : &contentSet, 0, nullptr);
     api_->vkCmdPushConstants(commandBuffer, layout.value(), VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                              static_cast<std::uint32_t>(sizeof(EffectsConstants)), &constants);
     api_->vkCmdSetScissor(commandBuffer, 0, 1, &composeRect);
