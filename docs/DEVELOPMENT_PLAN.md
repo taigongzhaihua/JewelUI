@@ -1676,7 +1676,8 @@ JewelUI/
   已有内容之上、不透明组与直接绘制逐像素一致），CTest 组 `golden.effects`；
   另有 `paint_tests` 的实例跨度用例与组不透明度期望更新。
 - 第二步待做：`blurRadius` 的类高斯模糊（预乘模糊两遍 + `PSComposePremultiplied`）、
-  亚克力/背景回采样、逐组裁剪、`tests/perf/effects.cpp` 与 4K 60fps 预算。
+  亚克力/背景回采样、逐组裁剪（以上均已落地，见后文各步）；`tests/perf/effects.cpp` 与
+  4K 预算已在第六步补齐。
 
 - 第二步已落地（场景侧）：`buildScene()` 把每个 `SceneLayer` 的条目区间换算成实例区间，
   新增 `render::LayerSpan`（`firstInstance`/`instanceCount`/`depth`/`opacity`/`blurRadius`）
@@ -1700,12 +1701,15 @@ JewelUI/
 - `Widget::blur(radius)` 是控件本体的公开入口：`paintWidget()` 把整个子树包进一个
   带 `blurRadius` 的合成组，裁剪（`clipToBounds` + `Widget::clip(shape)`）在组之前
   打开，模糊因此被限制在控件的裁剪形状内。
-- 验证实测：`golden.effects` 现为 16 例 142 断言（阴影 3、图层模糊 3、图层不透明度 4、
-  模糊画刷/亚克力 5，含"嵌套组内模糊"），其中 `tests/golden/effects/blur_brush.cpp`
-  走完整链路（控件 → 场景 → 背景捕获 → 模糊 → 形状遮罩 → 合成）并断言圆角外不被模糊；
-  `samples/effects_showcase` 是同一条路径的窗口演示，含嵌套组内的模糊画刷。
-- 仍未完成：静态背景模糊缓存与降采样金字塔、
-  `tests/perf/effects.cpp` 与 4K 60fps 预算验证。
+- 验证实测：`golden.effects` 现为 17 例 156 断言（阴影 3、图层模糊 3、图层不透明度 4、
+  模糊画刷/亚克力 6，含"嵌套组内模糊"与"去饱和/明度"），其中
+  `tests/golden/effects/blur_brush.cpp` 走完整链路（控件 → 场景 → 背景捕获 → 模糊 →
+  形状遮罩 → 合成）并断言圆角外不被模糊；`samples/effects_showcase` 是同一条路径的
+  窗口演示，含嵌套组内的模糊画刷。
+- 性能预算（`tests/perf/effects.cpp`，`perf.timing`）：4K 离屏目标上 1600 个形状 + 两块
+  玻璃面板。Release 实测参考帧约 2.3–3.0 ms、玻璃帧约 6.2–9.6 ms（模糊附加代价约
+  3.9 ms）；断言只放在 release，预算 6 ms / 12 ms。
+- 仍未完成：静态背景模糊缓存与脏区判定。
 
 - `include/jewel/graphics/shadow_style.hpp`：`ShadowStyle`（颜色、`blurRadius`、`offset`，
   长度单位 DIP），`isEmpty()` 以颜色 alpha 判断。
@@ -1719,9 +1723,9 @@ JewelUI/
 - 验证实测：`tests/unit/ui/paint_tests.cpp` 两条用例覆盖指令记录与场景映射；
   `tests/golden/effects/shadow.cpp`（新 CTest 组 `golden.effects`）在真实设备上验证内部
   实心、边缘外单调衰减、`t = 0.5` 处约 0.25、超出半径归零、偏移整体搬家。
-- 未完成（S6.4 第二步）：`SceneLayer` 离屏合成（不透明度与模糊目前仍折进条目）、类高斯
-  模糊管线、亚克力/背景模糊回采样、`tests/perf/effects.cpp` 与 4K 60fps 预算验证；
-  elevation 令牌到 `ShadowStyle` 的映射。
+- 未完成（S6.4 第二步）：`SceneLayer` 离屏合成、类高斯模糊管线、亚克力/背景模糊回采样、
+  4K 预算验证——均已在前几步补齐，见 S6.4 正文；elevation 令牌到 `ShadowStyle` 的映射
+  仍未接线。
 
 ### S6.5 合成器动画通道
 

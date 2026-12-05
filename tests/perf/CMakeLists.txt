@@ -1,12 +1,16 @@
 add_executable(jewel_perf_tests
     boolean_bench.cpp
+    effects.cpp
     hit_bench.cpp
     layout_bench.cpp
     sdf_batch.cpp)
 
-target_include_directories(jewel_perf_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_include_directories(jewel_perf_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/src"
+    "${PROJECT_SOURCE_DIR}/tests")
 
 target_link_libraries(jewel_perf_tests PRIVATE
+    jewel_render_vulkan
     jewel_ui
     jewel_render_api
     jewel_graphics
