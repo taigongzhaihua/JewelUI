@@ -702,6 +702,7 @@ public:
     /// @param[in] format 目标格式。
     /// @param[in] sigma 标准差，单位像素。
     /// @param[in] sampler 采样器，决定背景越界时的边缘方式。
+    /// @param[in] scissor 需要有效像素的区域：模糊只在它内部采样与写入。
     /// @param[in] sourceView 源纹理视图，必须已处于只读采样布局。
     /// @param[in] sourceSet 读取源的描述符集。
     /// @param[in] scratchImage 中间纹理图像。
@@ -711,18 +712,20 @@ public:
     /// @param[in] resultView 结果视图。
     /// @return 成功或错误。
     Result<void> blurTexture(VkCommandBuffer commandBuffer, VkExtent2D extent, VkFormat format,
-                             float sigma, VkSampler sampler, VkImageView sourceView,
-                             VkDescriptorSet sourceSet, VkImage scratchImage,
-                             VkImageView scratchView, VkDescriptorSet scratchSet,
-                             VkImage resultImage, VkImageView resultView);
+                             float sigma, VkSampler sampler, VkRect2D scissor,
+                             VkImageView sourceView, VkDescriptorSet sourceSet,
+                             VkImage scratchImage, VkImageView scratchView,
+                             VkDescriptorSet scratchSet, VkImage resultImage,
+                             VkImageView resultView);
 
-    /// @brief 把父目标当前画面拷贝进图层的背景纹理（模糊画刷的背景捕获）。
+    /// @brief 把父目标的一块区域拷贝进图层的背景纹理（模糊画刷的背景捕获）。
     /// @param[in] commandBuffer 命令缓冲。
     /// @param[in] targetImage 父目标图像，处于颜色附件布局。
     /// @param[in] layer 目标图层；背景纹理按需创建。
+    /// @param[in] region 要捕获的区域（设备像素），已按目标范围裁剪。
     /// @return 成功或错误。
     Result<void> captureBackdrop(VkCommandBuffer commandBuffer, VkImage targetImage,
-                                 LayerTarget& layer);
+                                 LayerTarget& layer, VkRect2D region);
 
 private:
     Result<void> createInstance(const DeviceDesc& desc);

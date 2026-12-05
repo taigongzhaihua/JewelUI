@@ -478,10 +478,10 @@ Result<LayerTarget*> VulkanDevice::layerTarget(std::uint32_t slot, std::uint32_t
 
 Result<void> VulkanDevice::blurTexture(VkCommandBuffer commandBuffer, VkExtent2D extent,
                                        VkFormat format, float sigma, VkSampler sampler,
-                                       VkImageView sourceView, VkDescriptorSet sourceSet,
-                                       VkImage scratchImage, VkImageView scratchView,
-                                       VkDescriptorSet scratchSet, VkImage resultImage,
-                                       VkImageView resultView) {
+                                       VkRect2D scissor, VkImageView sourceView,
+                                       VkDescriptorSet sourceSet, VkImage scratchImage,
+                                       VkImageView scratchView, VkDescriptorSet scratchSet,
+                                       VkImage resultImage, VkImageView resultView) {
     const Result<VkPipelineLayout> layout = composePipelineLayout();
     if (!layout) {
         return layout.error();
@@ -513,6 +513,7 @@ Result<void> VulkanDevice::blurTexture(VkCommandBuffer commandBuffer, VkExtent2D
                                   1, &sourceSet, 0, nullptr);
     api_->vkCmdPushConstants(commandBuffer, layout.value(), VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                              static_cast<std::uint32_t>(sizeof(EffectsConstants)), &constants);
+    api_->vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
     api_->vkCmdDraw(commandBuffer, 3, 1, 0, 0);
     endColorTarget(*api_, commandBuffer, scratchImage, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
@@ -526,13 +527,14 @@ Result<void> VulkanDevice::blurTexture(VkCommandBuffer commandBuffer, VkExtent2D
                                   1, &scratchSet, 0, nullptr);
     api_->vkCmdPushConstants(commandBuffer, layout.value(), VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                              static_cast<std::uint32_t>(sizeof(EffectsConstants)), &constants);
+    api_->vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
     api_->vkCmdDraw(commandBuffer, 3, 1, 0, 0);
     endColorTarget(*api_, commandBuffer, resultImage, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     return {};
 }
 
 Result<void> VulkanDevice::captureBackdrop(VkCommandBuffer commandBuffer, VkImage targetImage,
-                                           LayerTarget& layer) {
+                                           LayerTarget& layer, VkRect2D region) {
     if (layer.backdropImage == VK_NULL_HANDLE &&
         !createColorTexture(*api_, physicalDevice_, device_, layer.extent, layer.format,
                             &layer.backdropImage, &layer.backdropMemory, &layer.backdropView)) {
@@ -564,7 +566,10 @@ Result<void> VulkanDevice::captureBackdrop(VkCommandBuffer commandBuffer, VkImag
     VkImageCopy copy{};
     copy.srcSubresource = VkImageSubresourceLayers{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     copy.dstSubresource = copy.srcSubresource;
-    copy.extent = VkExtent3D{layer.extent.width, layer.extent.height, 1};
+    // 只拷贝需要的那一块：目标与背景纹理同尺寸，偏移一致。
+    copy.srcOffset = VkOffset3D{region.offset.x, region.offset.y, 0};
+    copy.dstOffset = copy.srcOffset;
+    copy.extent = VkExtent3D{region.extent.width, region.extent.height, 1};
     api_->vkCmdCopyImage(commandBuffer, targetImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                          layer.backdropImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
 
@@ -614,6 +619,49 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
     const float scale = dpiScale > 0.0f ? dpiScale : 1.0f;
     const bool blurred = span.blurRadius > 0.0f;
     const bool backdrop = span.backdropBlurRadius > 0.0f;
+
+    // 需要有效像素的合成范围（设备像素）：组的裁剪矩形或包围盒，外扩模糊支撑。
+    // 组外的像素可以随便，模糊遍与合成遍都用它做剪刀，避免整屏填充。
+    const float grow = (std::max)(span.blurRadius, 0.0f) * 3.0f + 2.0f / scale;
+    jewel::Rect reach = span.bounds;
+    if (backdrop && span.clip.has_value()) {
+        reach = *span.clip;
+    } else if (span.clip.has_value()) {
+        reach = jewel::Rect{span.bounds.x - grow, span.bounds.y - grow,
+                            span.bounds.width + 2.0f * grow,
+                            span.bounds.height + 2.0f * grow}
+                    .intersected(*span.clip);
+    } else {
+        reach = jewel::Rect{span.bounds.x - grow, span.bounds.y - grow,
+                            span.bounds.width + 2.0f * grow,
+                            span.bounds.height + 2.0f * grow};
+    }
+    const auto deviceRect = [&](const jewel::Rect& area, float margin) {
+        VkRect2D rect{};
+        const std::int32_t left =
+            (std::max)(static_cast<std::int32_t>(std::floor(area.x * scale - margin)), 0);
+        const std::int32_t top =
+            (std::max)(static_cast<std::int32_t>(std::floor(area.y * scale - margin)), 0);
+        const std::int32_t right =
+            (std::min)(static_cast<std::int32_t>(std::ceil(area.right() * scale + margin)),
+                       static_cast<std::int32_t>(extent.width));
+        const std::int32_t bottom =
+            (std::min)(static_cast<std::int32_t>(std::ceil(area.bottom() * scale + margin)),
+                       static_cast<std::int32_t>(extent.height));
+        if (right > left && bottom > top) {
+            rect.offset = VkOffset2D{left, top};
+            rect.extent = VkExtent2D{static_cast<std::uint32_t>(right - left),
+                                     static_cast<std::uint32_t>(bottom - top)};
+        }
+        return rect;
+    };
+    const VkRect2D composeRect = deviceRect(reach, 0.0f);
+    if (composeRect.extent.width == 0 || composeRect.extent.height == 0) {
+        return {};
+    }
+    // 背景捕获要比合成范围再外扩一份模糊支撑：模糊核需要区域外的源像素。
+    const VkRect2D captureRect =
+        backdrop ? deviceRect(reach, span.backdropBlurRadius * scale * 3.0f + 2.0f) : VkRect2D{};
 
     // 描述符集按图层序号分配：同一条命令缓冲里写过的集合不能再写。
     VkDescriptorSet contentSet = composeSets_[slot][index * kSetsPerLayer];
@@ -670,8 +718,10 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
     endColorTarget(*api_, commandBuffer, targetImage, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
     // 背景捕获（模糊画刷）：父目标此刻的画面先拷贝出来并模糊，作为组的背板。
+    // 只拷贝需要的那块，而不是整幅目标。
     if (backdrop) {
-        if (const Result<void> captured = captureBackdrop(commandBuffer, targetImage, layer);
+        if (const Result<void> captured =
+                captureBackdrop(commandBuffer, targetImage, layer, captureRect);
             !captured) {
             return captured;
         }
@@ -682,8 +732,8 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
         }
         const float sigma = (std::max)(span.backdropBlurRadius * scale, 0.5f);
         if (const Result<void> softened = blurTexture(
-                commandBuffer, extent, format, sigma, sampler, layer.backdropView, backdropSet,
-                layer.blurImage, layer.blurView, scratchSet, layer.backdropImage,
+                commandBuffer, extent, format, sigma, sampler, captureRect, layer.backdropView,
+                backdropSet, layer.blurImage, layer.blurView, scratchSet, layer.backdropImage,
                 layer.backdropView);
             !softened) {
             return softened;
@@ -704,6 +754,7 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
         // 明度/饱和度作用在模糊后的背景上，tint 随后由组内的纯色形状叠加。
         backdropConstants.luminosity = span.luminosity;
         backdropConstants.saturation = span.saturation;
+        api_->vkCmdSetScissor(commandBuffer, 0, 1, &composeRect);
         api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, compose.value());
         api_->vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout.value(),
                                       0, 1, &backdropSet, 0, nullptr);
@@ -732,7 +783,7 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
         }
         const float sigma = (std::max)(span.blurRadius * scale, 0.5f);
         if (const Result<void> softened = blurTexture(
-                commandBuffer, extent, format, sigma, sampler, layer.view, contentSet,
+                commandBuffer, extent, format, sigma, sampler, composeRect, layer.view, contentSet,
                 layer.blurImage, layer.blurView, scratchSet, layer.image, layer.view);
             !softened) {
             return softened;
@@ -745,43 +796,13 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
     if (!pipeline) {
         return pipeline.error();
     }
-    // 合成范围：组的包围盒外扩模糊支撑，再被组裁剪切掉；背景模糊组直接铺满裁剪。
-    jewel::Rect reach = span.bounds;
-    if (backdrop && span.clip.has_value()) {
-        reach = *span.clip;
-    } else if (span.clip.has_value()) {
-        const float grow = (std::max)(span.blurRadius, 0.0f) * 3.0f + 2.0f / scale;
-        reach = jewel::Rect{span.bounds.x - grow, span.bounds.y - grow,
-                            span.bounds.width + 2.0f * grow,
-                            span.bounds.height + 2.0f * grow}
-                    .intersected(*span.clip);
-    } else {
-        const float grow = (std::max)(span.blurRadius, 0.0f) * 3.0f + 2.0f / scale;
-        reach = jewel::Rect{span.bounds.x - grow, span.bounds.y - grow,
-                            span.bounds.width + 2.0f * grow,
-                            span.bounds.height + 2.0f * grow};
-    }
-    const std::int32_t left = (std::max)(static_cast<std::int32_t>(std::floor(reach.x * scale)), 0);
-    const std::int32_t top = (std::max)(static_cast<std::int32_t>(std::floor(reach.y * scale)), 0);
-    const std::int32_t right = (std::min)(
-        static_cast<std::int32_t>(std::ceil(reach.right() * scale)),
-        static_cast<std::int32_t>(extent.width));
-    const std::int32_t bottom = (std::min)(
-        static_cast<std::int32_t>(std::ceil(reach.bottom() * scale)),
-        static_cast<std::int32_t>(extent.height));
-    if (right <= left || bottom <= top) {
-        return {};
-    }
 
     api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.value());
     api_->vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout.value(), 0,
                                   1, &contentSet, 0, nullptr);
     api_->vkCmdPushConstants(commandBuffer, layout.value(), VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                              static_cast<std::uint32_t>(sizeof(EffectsConstants)), &constants);
-    const VkRect2D scissor{VkOffset2D{left, top},
-                           VkExtent2D{static_cast<std::uint32_t>(right - left),
-                                      static_cast<std::uint32_t>(bottom - top)}};
-    api_->vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
+    api_->vkCmdSetScissor(commandBuffer, 0, 1, &composeRect);
     api_->vkCmdDraw(commandBuffer, 3, 1, 0, 0);
     return {};
 }
