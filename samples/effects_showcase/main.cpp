@@ -81,7 +81,7 @@ protected:
         jewel::AcrylicBrush acrylic;
         acrylic.tint = color(0x38EAF2FF);
         acrylic.blurRadius = 26.0f;
-        acrylic.noiseOpacity = 0.05f;
+        acrylic.noiseOpacity = 0.06f;
         context.drawShape(box(acrylicPanel, 26.0f), acrylic);
 
         ensureTextLayouts(context.dpiScale());

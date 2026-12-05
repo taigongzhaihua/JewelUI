@@ -295,9 +295,9 @@ TEST_CASE("Acrylic noise is a fine grain, not a dark-area blowout", "[golden][ef
     CHECK(clean.neighbourDelta < 0.005);
     // 打开噪点后出现细颗粒。
     CHECK(grain.neighbourDelta > 0.005);
-    // 颗粒幅度与 noiseOpacity 同量级（0.2 → 峰峰值 20% 灰阶）。
-    // 线性空间直接相加时同样的振幅在暗部会放大到 0.3 以上，这条会红。
-    CHECK(grain.maxDeviation > 0.02);
+    // 颗粒幅度跟着 noiseOpacity 走，但被压到很低：0.2 时峰值约 ±3.5% 灰阶。
+    // 线性空间直接相加时同样的强度在暗部会放大到 0.3 以上，这条会红。
+    CHECK(grain.maxDeviation > 0.015);
     CHECK(grain.maxDeviation < 0.15);
 
     // 噪点是灰度的：逐像素相对关掉噪点时的偏差在三通道上一致。

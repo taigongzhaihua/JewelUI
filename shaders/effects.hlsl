@@ -142,25 +142,19 @@ float Hash12(float2 cell) {
     return float(h) * (1.0 / 4294967296.0);
 }
 
-// 亚克力噪点：白噪点过一遍 3×3 帐篷核，返回 -0.5..0.5。
+// 亚克力噪点：每个设备像素取一个哈希值，返回 -0.5..0.5。
 //
-// Windows 的亚克力噪点是均匀、低对比度的细颗粒，不是逐像素跳变的"电视雪花"，也不是
-// 有大块起伏的云纹：直接哈希每个像素会得到满量程的随机点，过一遍帐篷核后相邻像素共享
-// 权重、边缘过渡平缓，颗粒仍然是一个像素尺度，但对比度低、分布均匀，才像磨砂玻璃。
+// 颗粒必须是一个设备像素——任何跨像素的平滑（帐篷核、双线性插值）都会让相邻像素共享
+// 权重，视觉上变成两像素的斑块，看起来又粗又像脏抹布。柔和靠的是**低振幅**：这里只
+// 负责给出均匀、无结构的随机值，强度由 `noiseOpacity` 控制。
 float Grain(float2 pixel) {
-    const float2 base = floor(pixel);
-    float sum = 0.0;
-    [unroll] for (int j = -1; j <= 1; ++j) {
-        [unroll] for (int i = -1; i <= 1; ++i) {
-            const float weight = (2.0 - abs(float(i))) * (2.0 - abs(float(j)));
-            sum += Hash12(base + float2(i, j)) * weight;
-        }
-    }
-    return sum * (1.0 / 16.0) - 0.5;
+    return Hash12(floor(pixel)) - 0.5;
 }
 
-// 帐篷核把颗粒方差压到约三分之一，乘回来让 `noiseOpacity` 的刻度贴近肉眼可见的量级。
-static const float kGrainGain = 1.5;
+// 把 0..1 的 `noiseOpacity` 映射到最多约 ±17% 灰阶的颗粒。
+//
+// Windows 亚克力的噪点标准差只有一两个灰阶：看得见纹理，但看不出"点"。
+static const float kGrainGain = 0.35;
 
 // 直通 alpha 的合成：颜色原样输出，只把整组不透明度与裁剪遮罩乘进 alpha。
 [shader("pixel")]
