@@ -9,6 +9,7 @@
 #include <jewel/text/text_layout.hpp>
 #include <jewel/text/text_style.hpp>
 #include <jewel/ui/controls/border.hpp>
+#include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/widget.hpp>
 
@@ -654,6 +655,39 @@ TEST_CASE("Every glyph of a frame samples uploaded atlas pixels", "[paint]") {
     CHECK(scene.glyphs.size() == 1);
     CHECK(sampled == composer.stats().glyphs);
     CHECK(sampled > 4);
+}
+
+TEST_CASE("A text change repaints even when the width stays the same", "[paint]") {
+    const std::string path = testFontPath();
+    if (path.empty()) {
+        WARN("no system font available; skipping the text refresh case");
+        return;
+    }
+    const jewel::Result<jewel::FontFamily> family = jewel::FontFamily::fromFile(path);
+    REQUIRE(family.hasValue());
+
+    // 拉伸到固定宽度：换字不改变布局宽度，只有缓存键包含文本才能注意到变化。
+    Dispatcher dispatcher;
+    Ref<jewel::TextBlock> block(new jewel::TextBlock(dispatcher));
+    block->text("AAAA");
+    block->font(jewel::Font::fromFamily(family.value(), 16.0f));
+    jewel::detail::measureWidget(*block, Size{200.0f, 50.0f});
+    jewel::detail::arrangeWidget(*block, Rect{0.0f, 0.0f, 200.0f, 50.0f});
+
+    SceneComposer composer;
+    const jewel::render::SceneSnapshot before = composer.build(*block, options());
+    REQUIRE_FALSE(before.glyphs.empty());
+    REQUIRE_FALSE(before.glyphs[0].glyphs.empty());
+    const Rect firstUv = before.glyphs[0].glyphs[0].uv;
+
+    block->text("BBBB");
+    jewel::detail::measureWidget(*block, Size{200.0f, 50.0f});
+    jewel::detail::arrangeWidget(*block, Rect{0.0f, 0.0f, 200.0f, 50.0f});
+    const jewel::render::SceneSnapshot after = composer.build(*block, options());
+    REQUIRE_FALSE(after.glyphs.empty());
+    REQUIRE_FALSE(after.glyphs[0].glyphs.empty());
+    // 换的是字，不是位置：图集里的字形必须跟着换。
+    CHECK(after.glyphs[0].glyphs[0].uv != firstUv);
 }
 
 TEST_CASE("Text draws with the layout's own foreground brush", "[paint]") {

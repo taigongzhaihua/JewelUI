@@ -99,8 +99,13 @@ protected:
     Size measure(Size availableSize) override;
     void paint(PaintContext& context) override;
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
+    /// @brief 图像表面：命中范围与圆角一致。
+    /// @return 表面形状。
+    Shape surfaceGeometry() const override { return imageShape(); }
 
 private:
+    // 图像内容占据的圆角矩形，绘制与命中共用。
+    Shape imageShape() const;
     ImageBrush source_;
 };
 

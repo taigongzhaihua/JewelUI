@@ -35,7 +35,9 @@ void TextBlock::writeText(std::string value) {
         return;
     }
     text_ = std::move(value);
+    // 文本内容变了，录制的显示列表也随之失效：只标布局会让宽度不变时继续画旧字形。
     invalidateMeasure();
+    invalidatePaint();
 }
 
 TextBlock& TextBlock::typeScale(style::TypeScale value) {
@@ -162,8 +164,8 @@ TextStyle TextBlock::resolveStyle() const {
 }
 
 void TextBlock::updateLayout(float availableWidth) {
-    if (layoutWidth_ == availableWidth && !layout_.empty()) {
-        // The geometry is unchanged, but the theme may have handed out a new brush.
+    if (layoutWidth_ == availableWidth && !layout_.empty() && layout_.text() == text_) {
+        // 几何与文本都没变，只有主题可能换了画刷。
         const TextStyle style = resolveStyle();
         if (layout_.style().key() == style.key() && layout_.foreground() == style.foreground) {
             return;

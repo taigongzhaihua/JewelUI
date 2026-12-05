@@ -137,10 +137,15 @@ protected:
     void onTextInput(TextInputEventArgs& args) override;
     void onFocusChanged(FocusEventArgs& args) override;
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
+    /// @brief 输入框表面：命中范围与圆角一致。
+    /// @return 表面形状。
+    Shape surfaceGeometry() const override { return surfaceShape(); }
 
 private:
     // `text_`（或占位文本）在 `width` 内的布局。
     TextLayout buildLayout(float width, bool usePlaceholder) const;
+    // 输入框表面的圆角矩形，绘制与命中共用。
+    Shape surfaceShape() const;
     // 删除选择范围（如果有），返回它的起始偏移。
     std::size_t eraseSelection();
     // 在光标处插入 `utf8`，替换当前选择范围。

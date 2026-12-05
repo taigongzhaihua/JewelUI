@@ -136,8 +136,7 @@ TextLayout TextBox::buildLayout(float width, bool usePlaceholder) const {
                               dpiScale());
 }
 
-Size TextBox::measure(Size availableSize) {
-    const Size inner = contentConstraint(availableSize);
+Size TextBox::measure(Size availableSize) {    const Size inner = contentConstraint(availableSize);
     const float bounded = std::isfinite(inner.width) ? inner.width : 0.0f;
     const float width =
         bounded > 0.0f ? (std::max)(bounded - 2.0f * kHorizontalPadding, 0.0f) : 0.0f;
@@ -149,14 +148,17 @@ Size TextBox::measure(Size availableSize) {
     return Size{(std::max)(textWidth, kMinWidth), height};
 }
 
+Shape TextBox::surfaceShape() const {
+    return rectShape(localBounds(),
+                     resolveCornerRadii(CornerRadii::uniform(
+                         theme().cornerRadius(style::ShapeScale::ExtraSmall))),
+                     resolveCornerSmoothing(CornerSmoothing{}));
+}
+
 void TextBox::paint(PaintContext& context) {
     const Theme& theme = this->theme();
     const Rect bounds = localBounds();
-    const Shape surface =
-        rectShape(bounds,
-                  resolveCornerRadii(CornerRadii::uniform(
-                      theme.cornerRadius(style::ShapeScale::ExtraSmall))),
-                  resolveCornerSmoothing(CornerSmoothing{}));
+    const Shape surface = surfaceShape();
     context.drawShape(surface, resolveBackground(theme.brush(style::ColorRole::SurfaceContainerHighest)));
 
     // MD3 focus: the outline turns into a 2 DIP primary rule.

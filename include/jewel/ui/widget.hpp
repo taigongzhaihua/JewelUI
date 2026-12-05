@@ -711,9 +711,16 @@ protected:
     /// @return 由自身绘制时为 `true`。
     virtual bool paintsOwnVisual() const { return true; }
 
+    /// @brief 命中测试使用的形状。
+    ///
+    /// 默认返回 `hitTestShape()`。控件可以换成随布局与主题变化的表面形状（圆角药丸、
+    /// 卡片轮廓），命中范围因此与画面一致，圆角以外不会吃掉指针事件。
+    /// @return 用于命中的形状；为空表示沿用矩形边界。
+    virtual Shape hitGeometry() const { return hitTestShape_; }
+
     /// @brief 在边界与裁剪之外追加的命中几何。
     ///
-    /// 默认接受 `hitTestShape()` 内的任意点；形状为空时接受局部边界内的点。
+    /// 默认接受 `hitGeometry()` 内的任意点；形状为空时接受局部边界内的点。
     /// @param localPoint 查询点，位于本控件坐标中。
     /// @param[in] options 命中测试开关。
     /// @param[in,out] result 命中时写入目标与局部坐标。

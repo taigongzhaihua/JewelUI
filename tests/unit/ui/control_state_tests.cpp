@@ -13,6 +13,7 @@
 
 #include <catch_amalgamated.hpp>
 
+#include "ui/animation_internal.hpp"
 #include "ui/reconciler.hpp"
 
 using jewel::Button;
@@ -202,4 +203,57 @@ TEST_CASE("State changes invalidate the paint channel", "[controlstate]") {
     page.top->enabled(false);
     CHECK(page.top->paintVersion() > beforeDisable);
     CHECK(page.top->measureVersion() == measureBefore);
+}
+
+TEST_CASE("The state layer fades in and out instead of jumping", "[controlstate]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    const StatePage page = mountButtons(dispatcher, reconciler);
+    InputRouter router(*page.root);
+    const float hover = page.top->theme().stateLayerOpacity(jewel::style::StateLayer::Hover);
+
+    // 对齐目标：绘制时才把目标切到"悬停"，此时过渡从 0 开始。
+    router.pointerMove(centerOf(*page.top));
+    page.top->updateStateLayerTarget();
+    CHECK(page.top->isStateLayerAnimating());
+    CHECK(page.top->stateLayerOpacity() == Catch::Approx(0.0f));
+
+    // 推进一小段：既没到目标，也不该还停在 0。
+    jewel::detail::advanceControlAnimations(0.05f);
+    const float midway = page.top->stateLayerOpacity();
+    CHECK(midway > 0.0f);
+    CHECK(midway < hover);
+    CHECK(page.top->isStateLayerAnimating());
+
+    // 推进到底：停在主题 token 上，并且不再要求下一帧。
+    jewel::detail::advanceControlAnimations(1.0f);
+    CHECK(page.top->stateLayerOpacity() == Catch::Approx(hover));
+    CHECK_FALSE(page.top->isStateLayerAnimating());
+    CHECK_FALSE(jewel::detail::hasActiveControlAnimations());
+
+    // 指针离开后反向过渡，终点回到 0。
+    router.pointerMove(Point{190.0f, 190.0f});
+    page.top->updateStateLayerTarget();
+    CHECK(page.top->isStateLayerAnimating());
+    jewel::detail::advanceControlAnimations(1.0f);
+    CHECK(page.top->stateLayerOpacity() == Catch::Approx(0.0f));
+}
+
+TEST_CASE("Hit testing follows the rounded surface, not its box", "[controlstate]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    const StatePage page = mountButtons(dispatcher, reconciler);
+    InputRouter router(*page.root);
+
+    // 药丸按钮的左上角落在圆角之外：那一小块属于矩形但不属于画面。
+    const jewel::Rect bounds = page.top->layoutBounds();
+    const Point corner{bounds.x + 1.0f, bounds.y + 1.0f};
+    CHECK_FALSE(page.top->hitTest(corner).inside);
+    router.pointerDown(corner);
+    CHECK_FALSE(page.top->isPressed());
+    CHECK_FALSE(router.isCaptured(*page.top));
+
+    // 标签区域的中心仍然命中。
+    CHECK(page.top->hitTest(centerOf(*page.top)).inside);
+    router.pointerUp(corner);
 }

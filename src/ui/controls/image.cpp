@@ -46,16 +46,18 @@ Size Image::measure(Size availableSize) {
                 natural.height};
 }
 
+Shape Image::imageShape() const {
+    return rectShape(contentSlot(), resolveCornerRadii(CornerRadii{}),
+                     resolveCornerSmoothing(CornerSmoothing{}));
+}
+
 void Image::paint(PaintContext& context) {
     if (source_.image.isEmpty()) {
         return;
     }
     // 图像画刷就是画刷：没有专用的图像绘制入口，矩形形状 + 图像画刷即可。圆角来自
     // `Control` 的外观属性，与其他控件一致。
-    const Rect slot = contentSlot();
-    context.drawShape(rectShape(slot, resolveCornerRadii(CornerRadii{}),
-                                resolveCornerSmoothing(CornerSmoothing{})),
-                      source_);
+    context.drawShape(imageShape(), source_);
 }
 
 void Image::collectProperties(std::vector<PropertyEntry>& properties) const {

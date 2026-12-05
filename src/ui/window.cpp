@@ -1,15 +1,18 @@
+#include <jewel/core/frame_clock.hpp>
 #include <jewel/style/color_role.hpp>
 #include <jewel/style/theme.hpp>
 #include <jewel/ui/application.hpp>
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/window.hpp>
 
+#include <chrono>
 #include <cmath>
 #include <optional>
 #include <platform/api/platform.hpp>
 #include <utility>
 #include <vector>
 
+#include "ui/animation_internal.hpp"
 #include "ui/internal.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/render_service.hpp"
@@ -95,6 +98,8 @@ public:
 
         void onCloseRequested() override { owner_.handleCloseRequested(); }
 
+        void onFrameTick() override { owner_.advanceAnimations(); }
+
     private:
         Impl& owner_;
     };
@@ -104,6 +109,10 @@ public:
     void close();
     void handleCloseRequested();
     void publishViewport();
+    // 推进控件动画；没有动画在跑时停掉平台的逐帧回调。
+    void advanceAnimations();
+    // 按当前需不需要动画，打开或关闭平台的逐帧回调。
+    void syncFrameTicker();
     // 把内容挂载为窗口的唯一子控件；只有窗口存在后才有意义，因为此前无法布局。
     void applyContent();
     // 按当前客户区尺寸执行一次同步布局。
@@ -127,6 +136,10 @@ public:
     // 最后推送给渲染服务的清除色；服务每次调用都会排队一条命令，因此仅在主题
     // 变化时重新发送。
     std::optional<render::ClearColor> clearColor_;
+    // 上一帧的时刻，用于把帧间隔交给控件动画。
+    FrameTimePoint lastFrame_ = FrameClock::now();
+    // 平台的逐帧回调是否已打开；只在状态切换时动它，避免每帧重置时间基准。
+    bool tickerRunning_ = false;
     bool visible_ = false;
     bool closed_ = false;
     // 正在把平台报告的尺寸写进属性：写入器不要回写平台。
@@ -287,6 +300,35 @@ void Window::Impl::applyLayout() {
     present();
 }
 
+void Window::Impl::advanceAnimations() {
+    const FrameTimePoint now = FrameClock::now();
+    const float deltaSeconds = std::chrono::duration<float>(now - lastFrame_).count();
+    lastFrame_ = now;
+    if (detail::advanceControlAnimations(deltaSeconds)) {
+        present();
+        return;
+    }
+    // 动画跑完了：停掉定时器，窗口回到事件驱动。
+    tickerRunning_ = false;
+    if (native_ != nullptr) {
+        native_->setFrameTicker(false);
+    }
+}
+
+void Window::Impl::syncFrameTicker() {
+    if (native_ == nullptr) {
+        return;
+    }
+    const bool needed = detail::hasActiveControlAnimations();
+    if (needed == tickerRunning_) {
+        return;
+    }
+    tickerRunning_ = needed;
+    // 只在启动时对齐时间基准：`present()` 是阻塞的，每帧重置会让 dt 趋近 0。
+    lastFrame_ = FrameClock::now();
+    native_->setFrameTicker(needed);
+}
+
 void Window::Impl::present() {
     if (surface_ == 0 || native_ == nullptr || services_ == nullptr ||
         services_->render == nullptr) {
@@ -315,6 +357,8 @@ void Window::Impl::present() {
     }
     options.clearColor = clearColor;
     services_->render->renderOnce(surface_, composer_.build(*owner_, options));
+    // 绘制过程中控件会把状态层目标对齐到当前交互状态；有过渡在跑就要下一帧。
+    syncFrameTicker();
 }
 
 void Window::Impl::applyContent() {

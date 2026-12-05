@@ -103,6 +103,9 @@ protected:
     void applyCommand(const Command& command) override;
     std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
     void applyElement(const detail::ElementPayload& payload) override;
+    /// @brief 轨道形状：命中范围与圆角一致。
+    /// @return 开关轨道的形状。
+    Shape surfaceGeometry() const override { return trackShape(); }
 
 private:
     Shape trackShape() const;

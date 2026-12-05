@@ -6,6 +6,9 @@ namespace jewel::platform::win32 {
 
 namespace {
 
+// 逐帧回调使用的定时器标识：与窗口的其他定时器互不干扰。
+constexpr UINT_PTR kFrameTimerId = 1;
+
 Size rectToDip(const RECT& rect, float dpiScale) noexcept {
     return Size{
         pixelsToDip(static_cast<float>(rect.right - rect.left), dpiScale),
@@ -136,6 +139,16 @@ std::optional<LRESULT> Win32Window::handleMessage(UINT message, WPARAM wParam, L
             sink_->onPointerEvent(event);
         }
         return 0;
+    }
+
+    case WM_TIMER: {
+        if (wParam == kFrameTimerId) {
+            if (sink_ != nullptr) {
+                sink_->onFrameTick();
+            }
+            return 0;
+        }
+        return std::nullopt;
     }
 
     case WM_KEYDOWN:
@@ -278,6 +291,23 @@ DisplayInfo Win32Window::display() const {
 
 void Win32Window::setInputSink(IInputSink* sink) {
     sink_ = sink;
+    if (sink == nullptr && frameTicker_) {
+        // 没有接收者就没有人消费帧刻度，顺带把定时器停掉。
+        setFrameTicker(false);
+    }
+}
+
+void Win32Window::setFrameTicker(bool enabled) {
+    if (enabled == frameTicker_ || handle_ == nullptr) {
+        return;
+    }
+    if (enabled) {
+        // 16 ms 对应显示刷新：动画按帧推进，且没有动画时不会空转。
+        frameTicker_ = ::SetTimer(handle_, kFrameTimerId, 16, nullptr) != 0;
+        return;
+    }
+    ::KillTimer(handle_, kFrameTimerId);
+    frameTicker_ = false;
 }
 
 } // namespace jewel::platform::win32

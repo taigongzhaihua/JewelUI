@@ -135,6 +135,9 @@ protected:
     /// @brief 绘制边框。
     /// @param[in] context 绘制上下文。
     void paint(PaintContext& context) override;
+    /// @brief 卡片轮廓：命中范围与圆角一致，四角以外不吃指针事件。
+    /// @return 边框画面的形状。
+    Shape surfaceGeometry() const override { return outline(); }
 
     /// @brief 收集本类声明在元素上的属性（设计 05 §3.4）。
     /// @param[out] properties 追加属性的列表。

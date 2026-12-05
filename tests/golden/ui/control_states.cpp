@@ -20,6 +20,7 @@
 #include <jewel/ui/widget.hpp>
 
 #include "support/golden_fixture.hpp"
+#include "ui/animation_internal.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
 
@@ -92,6 +93,14 @@ Image render(Widget& root) {
     return fixture().render(composer.build(root, options), kSize, 1.0f);
 }
 
+// 状态层是一段短过渡（MD3 动效 token）：断言只关心稳态，所以先画一帧让绘制把目标
+// 对齐到当前交互状态，再把过渡一步推完，最后才采样。
+Image renderSettled(Widget& root) {
+    render(root);
+    jewel::detail::advanceControlAnimations(1.0f);
+    return render(root);
+}
+
 // 填充内部、避开花芯文字的采样点：圆角药丸在左边缘内 10 DIP 处仍然是纯填充。
 int fillRed(const Image& image, const Widget& widget) {
     const jewel::Rect bounds = widget.layoutBounds();
@@ -133,13 +142,13 @@ TEST_CASE("Control states paint their MD3 state layers", "[golden][ui]") {
     // 第一帧：指针停在最后一个按钮上，因此它是 PointerOver，焦点环在第三个上。
     router.pointerMove(centerOf(*states.target));
     REQUIRE(states.target->controlState() == jewel::ControlState::PointerOver);
-    const Image hovered = render(*states.root);
+    const Image hovered = renderSettled(*states.root);
     dump(hovered, "ui_states_hover");
 
     // 第二帧：按下同一个按钮，状态层切到 Pressed，其余按钮不变。
     router.pointerDown(centerOf(*states.target));
     REQUIRE(states.target->controlState() == jewel::ControlState::Pressed);
-    const Image pressed = render(*states.root);
+    const Image pressed = renderSettled(*states.root);
     dump(pressed, "ui_states_pressed");
 
     SECTION("the state layer brightens the fill in MD3 order") {

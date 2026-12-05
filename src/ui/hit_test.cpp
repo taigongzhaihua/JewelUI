@@ -114,9 +114,10 @@ bool Widget::hitTestCore(Point localPoint,
                          HitTestResult& result) const {
     const float tolerance = (std::max)(options.tolerance, 0.0f);
     HitPart part = HitPart::None;
-    if (!hitTestShape_.isEmpty()) {
-        // 命中用的就是绘制用的那份几何：细线描边的边界带因此也能点中。
-        part = jewel::hitTestShape(hitTestShape_, localPoint, tolerance);
+    const Shape geometry = hitGeometry();
+    if (!geometry.isEmpty()) {
+        // 命中用的就是绘制用的那份几何：圆角、椭圆与细线描边的边界带因此也能点中。
+        part = jewel::hitTestShape(geometry, localPoint, tolerance);
     } else if (localBounds().contains(localPoint)) {
         part = HitPart::Fill;
     } else if (tolerance > 0.0f && distanceToBounds(localBounds(), localPoint) <= tolerance) {

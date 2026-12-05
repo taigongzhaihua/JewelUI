@@ -40,7 +40,7 @@ inline Brush resolveForeground(const Brush& explicitBrush,
 /// @param[in] overlay 状态层颜色角色。
 /// @param[in] ring 焦点环颜色角色。
 void paintInteraction(PaintContext& context,
-                      const Control& control,
+                      Control& control,
                       const Shape& shape,
                       style::ColorRole overlay,
                       style::ColorRole ring);

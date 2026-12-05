@@ -350,6 +350,24 @@ public:
     /// @return 当前交互状态。
     ControlState controlState() const;
 
+    /// @brief 状态层当前的不透明度，含过渡中的中间值。
+    /// @return 介于 0 与主题 token 之间的不透明度。
+    float stateLayerOpacity() const noexcept { return stateLayerValue_; }
+
+    /// @brief 把状态层对齐到当前交互状态的目标，必要时开始一段过渡。
+    ///
+    /// 绘制时调用：目标取主题的状态层 token，时长与曲线取动效 token（淡入减速、
+    /// 淡出加速）。过渡由窗口按帧推进，`paintInteraction()` 因此总是画当前值。
+    void updateStateLayerTarget();
+
+    /// @brief 状态层是否仍在过渡中。
+    /// @return 尚未到达目标时为 `true`。
+    bool isStateLayerAnimating() const noexcept { return stateLayerValue_ != stateLayerTo_; }
+
+    /// @brief 推进状态层过渡；由窗口的逐帧回调驱动。
+    /// @param[in] deltaSeconds 距上一帧的秒数。
+    void advanceStateLayer(float deltaSeconds);
+
     /// @brief 提示元素。
     /// @return 提示元素引用；没有时无效。
     const Element& toolTip() const noexcept { return toolTip_; }
@@ -460,6 +478,20 @@ protected:
     CornerRadii resolveCornerRadii(const CornerRadii& tokenCorners) const;
     CornerSmoothing resolveCornerSmoothing(const CornerSmoothing& tokenSmoothing) const;
     Font resolveFont(const Font& tokenFont) const;
+
+    /// @brief 命中测试使用的形状。
+    ///
+    /// 显式的 `hitTestShape()` 优先；没有显式形状时用 `surfaceGeometry()`，因此圆角
+    /// 药丸、卡片的命中范围与画面一致。
+    /// @return 用于命中的形状；两者都为空时沿用矩形边界。
+    Shape hitGeometry() const override;
+
+    /// @brief 控件表面在命中与描边中使用的形状。
+    ///
+    /// 默认返回空形状（沿用矩形）。画圆角或任意几何表面的控件覆盖它，并复用绘制时
+    /// 的同一份几何。
+    /// @return 表面形状。
+    virtual Shape surfaceGeometry() const { return {}; }
 
     /// @brief 在 `Widget` 属性之上追加控件属性（设计 05 §3.4）。
     /// @param[out] properties 追加属性的列表。
@@ -723,6 +755,15 @@ private:
     bool focusable_ = true;
     bool focusOnPress_ = false;
     bool focused_ = false;
+
+    // 状态层过渡（设计 08 §5.5）：`stateLayerFrom_` 走向 `stateLayerTo_`，进度由
+    // 窗口每帧推进，因此金色测试与真实交互拿到的是同一套数值。
+    float stateLayerValue_ = 0.0f;
+    float stateLayerFrom_ = 0.0f;
+    float stateLayerTo_ = 0.0f;
+    float stateLayerElapsed_ = 0.0f;
+    float stateLayerDuration_ = 0.0f;
+    style::Easing stateLayerEasing_;
 
     // 模板实例状态（设计 05 §7.3）。根节点同时是子控件，因此两个引用保持
     // 一致；部件指向该树，并随树一起清除。

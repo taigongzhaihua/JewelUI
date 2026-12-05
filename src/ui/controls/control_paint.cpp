@@ -6,26 +6,14 @@
 namespace jewel::detail {
 
 void paintInteraction(PaintContext& context,
-                      const Control& control,
+                      Control& control,
                       const Shape& shape,
                       style::ColorRole overlay,
                       style::ColorRole ring) {
     const Theme& theme = control.theme();
-    float opacity = 0.0f;
-    switch (control.controlState()) {
-    case ControlState::Pressed:
-        opacity = theme.stateLayerOpacity(style::StateLayer::Pressed);
-        break;
-    case ControlState::PointerOver:
-        opacity = theme.stateLayerOpacity(style::StateLayer::Hover);
-        break;
-    case ControlState::Focused:
-    case ControlState::Disabled:
-    case ControlState::Normal:
-    case ControlState::Checked:
-    case ControlState::Indeterminate:
-        break;
-    }
+    // 状态层先对齐到当前交互状态：切换是一段短过渡，绘制取的始终是过渡中的当前值。
+    control.updateStateLayerTarget();
+    const float opacity = control.stateLayerOpacity();
     if (opacity > 0.0f) {
         context.drawShape(shape, SolidBrush{theme.color(overlay).withAlpha(opacity)});
     }

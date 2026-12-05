@@ -121,6 +121,9 @@ protected:
     void onKeyEvent(KeyEventArgs& args) override;
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
     void applyCommand(const Command& command) override;
+    /// @brief 药丸表面：命中范围与画面一致，圆角以外不吃指针事件。
+    /// @return 按钮表面的形状。
+    Shape surfaceGeometry() const override { return surface(); }
     std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
     void applyElement(const detail::ElementPayload& payload) override;
 
