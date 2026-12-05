@@ -78,6 +78,19 @@ SceneSnapshot scene(bool withGlass) {
     return snapshot;
 }
 
+// 只有铺底那一块全屏四边形：用来把"全屏填充/清屏"的固定成本从条目成本里分出来。
+SceneSnapshot backgroundOnly() {
+    SceneSnapshot snapshot;
+    snapshot.viewport = {static_cast<float>(kWidth), static_cast<float>(kHeight)};
+    snapshot.dpiScale = 1.0f;
+    snapshot.clearColor = {0.02f, 0.03f, 0.06f, 1.0f};
+    snapshot.items.push_back(jewel::golden::item(
+        jewel::golden::box(Rect{0.0f, 0.0f, static_cast<float>(kWidth),
+                                static_cast<float>(kHeight)}),
+        SolidBrush{Color{0.05f, 0.07f, 0.14f, 1.0f}}));
+    return snapshot;
+}
+
 // 连续编码 `frames` 帧并取平均耗时；首帧包含管线与纹理分配，先跑一帧预热。
 double frameMilliseconds(jewel::render::IRenderDevice& device,
                         jewel::render::IOffscreenTarget& target,
@@ -85,7 +98,7 @@ double frameMilliseconds(jewel::render::IRenderDevice& device,
     REQUIRE(device.encodeOffscreen(target, snapshot));
     REQUIRE(device.waitIdle());
 
-    constexpr int kFrames = 20;
+    constexpr int kFrames = 40;
     const auto start = std::chrono::steady_clock::now();
     for (int frame = 0; frame < kFrames; ++frame) {
         REQUIRE(device.encodeOffscreen(target, snapshot));
@@ -108,8 +121,18 @@ std::unique_ptr<jewel::render::IOffscreenTarget> createTarget(jewel::render::IRe
 
 } // namespace
 
-TEST_CASE("A 4K frame of plain content is the reference cost", "[perf][timing]") {
+TEST_CASE("A 4K background-only frame sets the fixed cost", "[perf][timing]") {
     jewel::golden::Fixture& fixture = jewel::golden::fixture();
+    if (!fixture.ready()) {
+        return;
+    }
+    auto target = createTarget(*fixture.device);
+    const SceneSnapshot snapshot = backgroundOnly();
+    const double milliseconds = frameMilliseconds(*fixture.device, *target, snapshot);
+    WARN("4K background-only frame: " << milliseconds << " ms");
+}
+
+TEST_CASE("A 4K frame of plain content is the reference cost", "[perf][timing]") {    jewel::golden::Fixture& fixture = jewel::golden::fixture();
     if (!fixture.ready()) {
         return;
     }
@@ -133,8 +156,8 @@ TEST_CASE("A 4K frame with two glass panels stays inside the blur budget", "[per
     const double milliseconds = frameMilliseconds(*fixture.device, *target, snapshot);
     WARN("4K glass frame: " << milliseconds << " ms");
 #if defined(NDEBUG)
-    // 实测约 6.2 ms（两块面板共占全屏 27%）。区域捕获 + 半分辨率模糊之后，玻璃的
-    // 附加代价约 3.9 ms；预算留到 12 ms，挡住"退回整屏全分辨率模糊"这类回退。
-    CHECK(milliseconds < 12.0);
+    // 实测 6.0–10.6 ms（两块面板共占全屏 27%，GPU 频率波动带来 ±40% 抖动）。
+    // 预算留到 14 ms：挡住"退回整屏全分辨率模糊"这类回退，又不至于因抖动误报。
+    CHECK(milliseconds < 14.0);
 #endif
 }

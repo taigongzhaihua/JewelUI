@@ -1706,10 +1706,12 @@ JewelUI/
   `tests/golden/effects/blur_brush.cpp` 走完整链路（控件 → 场景 → 背景捕获 → 模糊 →
   形状遮罩 → 合成）并断言圆角外不被模糊；`samples/effects_showcase` 是同一条路径的
   窗口演示，含嵌套组内的模糊画刷。
-- 性能预算（`tests/perf/effects.cpp`，`perf.timing`）：4K 离屏目标上 1600 个形状 + 两块
-  玻璃面板。Release 实测参考帧约 2.3–3.0 ms、玻璃帧约 6.2–9.6 ms（模糊附加代价约
-  3.9 ms）；断言只放在 release，预算 6 ms / 12 ms。
-- 仍未完成：静态背景模糊缓存与脏区判定。
+- 性能预算（`tests/perf/effects.cpp`，`perf.timing`）：4K 离屏目标上分三档测量——
+  只有全屏铺底 1.0–1.4 ms、加 1600 个圆角方块 2.6–3.3 ms、再加两块玻璃面板
+  4.9–10.6 ms（40 帧平均，含 GPU 频率抖动）。玻璃的附加代价约 2–8 ms，断言只放在
+  release，预算 6 ms / 14 ms。
+- 仍未完成：静态背景模糊缓存与脏区判定（实测显示 4K 玻璃帧仍在 60 fps 预算内，
+  是否值得引入脏区追踪见后续决策）。
 
 - `include/jewel/graphics/shadow_style.hpp`：`ShadowStyle`（颜色、`blurRadius`、`offset`，
   长度单位 DIP），`isEmpty()` 以颜色 alpha 判断。
