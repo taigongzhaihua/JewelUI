@@ -130,18 +130,37 @@ float4 PSBlur(VSOutput input) : SV_Target {
     return weightSum > 0.0 ? sum / weightSum : float4(0.0, 0.0, 0.0, 0.0);
 }
 
-float Hash12(float2 pixel) {
-    return frac(sin(dot(pixel, float2(12.9898, 78.233))) * 43758.5453);
+// 32 位整数哈希：比 sin 便宜，且没有负数取整带来的条纹。
+float Hash12(float2 cell) {
+    const uint2 p = uint2(int2(cell));
+    uint h = (p.x * 0x27d4eb2du) ^ (p.y * 0x9e3779b9u);
+    h ^= h >> 16;
+    h *= 0x7feb352du;
+    h ^= h >> 15;
+    h *= 0x846ca68bu;
+    h ^= h >> 16;
+    return float(h) * (1.0 / 4294967296.0);
 }
 
-// 噪点：每个设备像素取一个哈希值，返回 -0.5..0.5。
+// 亚克力噪点：白噪点过一遍 3×3 帐篷核，返回 -0.5..0.5。
 //
-// `pixel` 是 `SV_Position`（落在像素中心，即 x.5），取整后正好每像素一个值；`noiseScale`
-// 是纹素覆盖的像素数，大于 1 时按点采样放大，和真实噪点纹理的采样方式一致。这里不做
-// 插值：插值会让相邻像素共享格点、颗粒被糊成两像素的团，看起来反而更粗糙。
+// Windows 的亚克力噪点是均匀、低对比度的细颗粒，不是逐像素跳变的"电视雪花"，也不是
+// 有大块起伏的云纹：直接哈希每个像素会得到满量程的随机点，过一遍帐篷核后相邻像素共享
+// 权重、边缘过渡平缓，颗粒仍然是一个像素尺度，但对比度低、分布均匀，才像磨砂玻璃。
 float Grain(float2 pixel) {
-    return Hash12(floor(pixel)) - 0.5;
+    const float2 base = floor(pixel);
+    float sum = 0.0;
+    [unroll] for (int j = -1; j <= 1; ++j) {
+        [unroll] for (int i = -1; i <= 1; ++i) {
+            const float weight = (2.0 - abs(float(i))) * (2.0 - abs(float(j)));
+            sum += Hash12(base + float2(i, j)) * weight;
+        }
+    }
+    return sum * (1.0 / 16.0) - 0.5;
 }
+
+// 帐篷核把颗粒方差压到约三分之一，乘回来让 `noiseOpacity` 的刻度贴近肉眼可见的量级。
+static const float kGrainGain = 1.5;
 
 // 直通 alpha 的合成：颜色原样输出，只把整组不透明度与裁剪遮罩乘进 alpha。
 [shader("pixel")]
@@ -166,7 +185,7 @@ float4 PSComposePremultiplied(VSOutput input) : SV_Target {
     float4 color = texel * coverage;
     if (constants.noiseOpacity > 0.0 && color.a > 0.0) {
         const float scale = max(constants.noiseScale, 0.01);
-        const float grain = Grain(input.position.xy / scale) * constants.noiseOpacity;
+        const float grain = Grain(input.position.xy / scale) * (constants.noiseOpacity * kGrainGain);
         const float3 encoded = pow(max(color.rgb / color.a, 0.0), 1.0 / 2.2) + grain;
         color.rgb = pow(max(encoded, 0.0), 2.2) * color.a;
     }

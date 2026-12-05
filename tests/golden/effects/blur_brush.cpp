@@ -207,6 +207,7 @@ namespace {
 
 // 一块矩形区域里的颗粒统计，单位是 sRGB 0..1。
 struct GrainStats {
+    double mean = 0.0;
     double neighbourDelta = 0.0;
     double maxDeviation = 0.0;
 };
@@ -215,19 +216,18 @@ GrainStats grainIn(const jewel::golden::Image& image, int x0, int y0, int x1, in
     const auto value = [&image](int x, int y) {
         return static_cast<double>(image.channel(x, y, 1)) / 255.0;
     };
-    double mean = 0.0;
+    GrainStats stats;
     for (int y = y0; y < y1; ++y) {
         for (int x = x0; x < x1; ++x) {
-            mean += value(x, y);
+            stats.mean += value(x, y);
         }
     }
-    mean /= static_cast<double>((x1 - x0) * (y1 - y0));
+    stats.mean /= static_cast<double>((x1 - x0) * (y1 - y0));
 
-    GrainStats stats;
     int pairs = 0;
     for (int y = y0; y < y1; ++y) {
         for (int x = x0; x < x1; ++x) {
-            stats.maxDeviation = std::max(stats.maxDeviation, std::abs(value(x, y) - mean));
+            stats.maxDeviation = std::max(stats.maxDeviation, std::abs(value(x, y) - stats.mean));
             if (x + 1 < x1) {
                 stats.neighbourDelta += std::abs(value(x, y) - value(x + 1, y));
                 ++pairs;
@@ -236,6 +236,25 @@ GrainStats grainIn(const jewel::golden::Image& image, int x0, int y0, int x1, in
     }
     stats.neighbourDelta /= static_cast<double>(pairs);
     return stats;
+}
+
+// 块均值之后残留的最大起伏：大颗粒（云纹）会留在这里，细颗粒会被抹平。
+double worstBlotch(const jewel::golden::Image& image, int x0, int y0, int x1, int y1,
+                   double mean) {
+    const int block = 8;
+    double worst = 0.0;
+    for (int y = y0; y + block <= y1; y += block) {
+        for (int x = x0; x + block <= x1; x += block) {
+            double sum = 0.0;
+            for (int dy = 0; dy < block; ++dy) {
+                for (int dx = 0; dx < block; ++dx) {
+                    sum += static_cast<double>(image.channel(x + dx, y + dy, 1)) / 255.0;
+                }
+            }
+            worst = std::max(worst, std::abs(sum / (block * block) - mean));
+        }
+    }
+    return worst;
 }
 
 } // namespace
@@ -294,4 +313,8 @@ TEST_CASE("Acrylic noise is a fine grain, not a dark-area blowout", "[golden][ef
         }
     }
     CHECK(channelSkew / static_cast<double>(count) < 1.0);
+
+    // 颗粒必须均匀：按 8×8 分块平均后不应该再有明显起伏，否则就是一层粗颗粒叠在上面，
+    // 看起来像脏抹布而不是磨砂玻璃。
+    CHECK(worstBlotch(noisy, 40, 40, 88, 88, grain.mean) < 0.03);
 }
