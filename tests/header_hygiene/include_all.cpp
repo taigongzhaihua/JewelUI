@@ -44,7 +44,6 @@
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/brush.hpp>
 #include <jewel/graphics/color.hpp>
-#include <jewel/graphics/composited_opacity.hpp>
 #include <jewel/graphics/dash_style.hpp>
 #include <jewel/graphics/detail/path_builder.hpp>
 #include <jewel/graphics/ellipse_shape.hpp>

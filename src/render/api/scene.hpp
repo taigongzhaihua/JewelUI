@@ -8,7 +8,6 @@
 #include <jewel/graphics/border_style.hpp>
 #include <jewel/graphics/brush.hpp>
 #include <jewel/graphics/color.hpp>
-#include <jewel/graphics/composited_opacity.hpp>
 #include <jewel/graphics/geometry.hpp>
 #include <jewel/graphics/shadow_style.hpp>
 #include <jewel/graphics/shape.hpp>
@@ -141,50 +140,11 @@ struct SceneLayer {
     std::uint32_t itemCount = 0;       ///< 该组覆盖的条目数量。
 };
 
-/// @brief 合成器动画通道：某个条目的一项合成属性由渲染线程逐帧采样
-///
-/// UI 线程记录一次就退出，渲染线程按共享的 `FrameClock` 求值并写回条目，因此过渡
-/// 期间既不需要重建场景，也不需要重录显示列表。
-struct AnimationChannel {
-    std::uint32_t item = 0; ///< `SceneSnapshot::items` 中的下标。
-    CompositorFade fade;    ///< 该条目的合成不透明度过渡。
-};
-
 /// @brief 合成器动画通道表
 ///
-/// 按条目下标索引；每帧呈现前由渲染线程采样写回 `ShapeItem::opacity`。
-struct AnimationChannelTable {
-    std::vector<AnimationChannel> channels; ///< 本帧要采样的通道。
-
-    /// @brief 通道表是否为空。
-    /// @return 没有任何通道时为 `true`。
-    bool empty() const noexcept { return channels.empty(); }
-
-    /// @brief 把某一时刻的采样值写回条目。
-    ///
-    /// 越界的条目（场景已被替换）直接跳过。
-    /// @param[in,out] items 场景条目，按通道下标写入合成不透明度。
-    /// @param[in] now 采样时刻。
-    void apply(std::vector<ShapeItem>& items, FrameTimePoint now) const {
-        for (const AnimationChannel& channel : channels) {
-            if (channel.item < items.size()) {
-                items[channel.item].opacity = channel.fade.sample(now);
-            }
-        }
-    }
-
-    /// @brief 是否还有通道在采样。
-    /// @param[in] now 判断时刻。
-    /// @return 至少一个通道尚未结束时为 `true`。
-    bool liveAt(FrameTimePoint now) const {
-        for (const AnimationChannel& channel : channels) {
-            if (!channel.fade.finished(now)) {
-                return true;
-            }
-        }
-        return false;
-    }
-};
+/// 在合成器接管属性动画（M6-S6.5）之前保持为空；字段提前存在，是为了让生产方与
+/// 渲染线程尽早就帧布局达成一致。
+struct AnimationChannelTable {};
 
 /// @brief 渐变查找纹理表
 ///
@@ -263,7 +223,7 @@ struct SceneSnapshot {
     ///
     /// 以页面标识关联，同一页面在一帧内只需出现一次。
     std::vector<AtlasPageSnapshot> atlasPages;
-    AnimationChannelTable channels; ///< 合成器动画通道，每帧由渲染线程采样。
+    AnimationChannelTable channels; ///< 合成器动画通道，M6-S6.5 前为空。
     GradientTable gradients;        ///< 渐变查找纹理，M6-S6.5 前为空。
     DamageRegion damage;            ///< 自上一帧以来的变化。
 };

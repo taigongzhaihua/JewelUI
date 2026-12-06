@@ -124,6 +124,18 @@ public:
         widget.clearArrangeDirty();
         widget.clearPaintDirty();
     }
+
+    /// @brief 取走并清除树上的变化标记
+    ///
+    /// 失效标志挂在树上（`Widget::bumpPropertyVersion()` 沿 `parent()` 走到根置位），
+    /// 窗口只在取到标记时才产出新的一帧。
+    /// @param[in,out] root 树根控件。
+    /// @return 自上次取走以来有过变化时为 `true`。
+    static bool takeFrameRequest(Widget& root) {
+        const bool requested = root.frameRequested_;
+        root.frameRequested_ = false;
+        return requested;
+    }
 };
 
 /// @brief 组件私有钩子的框架访问入口

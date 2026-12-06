@@ -205,6 +205,11 @@ public:
     /// @param[in] surface 待销毁的表面。
     void destroySurface(NativeHandle surface) override;
 
+    /// @brief 请求 UI 线程再产出一帧
+    ///
+    /// 投递一条自定义消息；已有一条待处理时不再重复投递。
+    void requestFrame() override;
+
 private:
     /// @brief 处理窗口线程消息
     /// @param[in] message Win32 消息号。
@@ -233,6 +238,8 @@ private:
     Point lastPointer_{};
     /// @brief 当前表面创建时使用的实例，平台层不解释其内容
     void* surfaceInstance_ = nullptr;
+    /// @brief 帧请求消息是否已经在队列里，用于合并重复请求
+    bool frameRequested_ = false;
 };
 
 /// @brief Win32 平台后端

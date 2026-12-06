@@ -19,9 +19,6 @@
 
 #include "render/api/scene.hpp"
 
-#include <chrono>
-#include <vector>
-
 using jewel::Button;
 using jewel::Column;
 using jewel::ControlState;
@@ -223,32 +220,32 @@ TEST_CASE("The state layer fades in and out instead of jumping", "[controlstate]
     page.top->updateStateLayerTarget();
     CHECK(page.top->isStateLayerAnimating());
     // 起点就是记录那一刻的值：真实时钟已经走了一点点，因此给一个很小的余量。
-    CHECK(page.top->stateLayerOpacity().value == Catch::Approx(0.0f).margin(0.001f));
-    // 过渡被记成一条合成器通道，渲染线程据此逐帧采样。
-    CHECK(page.top->stateLayerOpacity().hasFade());
+    CHECK(page.top->stateLayerOpacity() == Catch::Approx(0.0f).margin(0.001f));
 
     // 推进一小段：既没到目标，也不该还停在 0。
     jewel::detail::advanceAnimationClock(0.05f);
-    const float midway = page.top->stateLayerOpacity().value;
+    const float midway = page.top->stateLayerOpacity();
     CHECK(midway > 0.0f);
     CHECK(midway < hover);
     CHECK(page.top->isStateLayerAnimating());
 
-    // 推进到底：停在主题 token 上，通道也随之结束。
+    // 推进到底：停在主题 token 上。
     jewel::detail::advanceAnimationClock(1.0f);
-    CHECK(page.top->stateLayerOpacity().value == Catch::Approx(hover));
-    CHECK_FALSE(page.top->stateLayerOpacity().hasFade());
+    CHECK(page.top->stateLayerOpacity() == Catch::Approx(hover));
     CHECK_FALSE(page.top->isStateLayerAnimating());
+    // 收尾那一帧仍要画一次终值，之后就不再要求下一帧。
+    CHECK(jewel::detail::advanceControlAnimations());
+    CHECK_FALSE(jewel::detail::advanceControlAnimations());
 
     // 指针离开后反向过渡，终点回到 0。
     router.pointerMove(Point{190.0f, 190.0f});
     page.top->updateStateLayerTarget();
     CHECK(page.top->isStateLayerAnimating());
     jewel::detail::advanceAnimationClock(1.0f);
-    CHECK(page.top->stateLayerOpacity().value == Catch::Approx(0.0f));
+    CHECK(page.top->stateLayerOpacity() == Catch::Approx(0.0f));
 }
 
-TEST_CASE("A state layer fade rides the compositor channel", "[controlstate]") {
+TEST_CASE("The state layer is a plain translucent fill at the sampled alpha", "[controlstate]") {
     Dispatcher dispatcher;
     Reconciler reconciler;
     const StatePage page = mountButtons(dispatcher, reconciler);
@@ -259,70 +256,28 @@ TEST_CASE("A state layer fade rides the compositor channel", "[controlstate]") {
     options.viewport = jewel::Size{200.0f, 200.0f};
     jewel::detail::SceneComposer composer;
 
+    // 悬停后画一帧让过渡从 0 起步，再把采样时钟推完并让控件按终值重录。
     router.pointerMove(centerOf(*page.top));
+    composer.build(*page.root, options);
+    jewel::detail::advanceAnimationClock(1.0f);
+    jewel::detail::advanceControlAnimations();
     const jewel::render::SceneSnapshot scene = composer.build(*page.root, options);
 
-    // 状态层登记成一条合成器通道：UI 线程记录一次就退出。
-    REQUIRE(scene.channels.channels.size() == 1);
-    const jewel::render::AnimationChannel& channel = scene.channels.channels.front();
-    REQUIRE(channel.item < scene.items.size());
-    // 画刷是纯色，不透明度落在条目上，因此列表在整段过渡里都有效。
-    CHECK(scene.items[channel.item].brush.opacity() >= 0.999f);
-
-    const auto at = [&channel](double fraction) {
-        const auto offset = std::chrono::duration_cast<jewel::FrameDuration>(
-            std::chrono::duration<double>(channel.fade.duration * fraction));
-        return channel.fade.start + offset;
-    };
-
-    // 记录那一刻的条目就是起点值；渲染线程按通道把它推向主题 token。
-    CHECK(scene.items[channel.item].opacity == Catch::Approx(0.0f).margin(0.001f));
-    std::vector<jewel::render::ShapeItem> items = scene.items;
-    scene.channels.apply(items, at(0.5));
-    const float midway = items[channel.item].opacity;
-    CHECK(midway > 0.0f);
-    CHECK(midway < hover);
-
-    items = scene.items;
-    scene.channels.apply(items, at(1.0));
-    CHECK(items[channel.item].opacity == Catch::Approx(hover));
-    // 过渡结束后没有再活跃的通道，渲染线程据此停止空转。
-    CHECK_FALSE(scene.channels.liveAt(at(1.0)));
-    CHECK(scene.channels.liveAt(at(0.5)));
+    // 场景里就是一条普通填充：过渡值落在画刷颜色上，底层不存任何动画数据。
+    bool found = false;
+    for (const jewel::render::ShapeItem& item : scene.items) {
+        const std::optional<jewel::Color> flat = item.brush.flatColor();
+        if (flat.has_value() && flat->a == Catch::Approx(hover).margin(0.002f)) {
+            found = true;
+            CHECK(item.opacity == Catch::Approx(1.0f));
+            break;
+        }
+    }
+    CHECK(found);
 }
 
-TEST_CASE("A scene recorded mid-fade still lands on the token", "[controlstate]") {
+TEST_CASE("Hit testing follows the rounded surface, not its box", "[controlstate]") {
     Dispatcher dispatcher;
-    Reconciler reconciler;
-    const StatePage page = mountButtons(dispatcher, reconciler);
-    InputRouter router(*page.root);
-    const float hover = page.top->theme().stateLayerOpacity(jewel::style::StateLayer::Hover);
-
-    jewel::detail::SceneBuildOptions options;
-    options.viewport = jewel::Size{200.0f, 200.0f};
-    jewel::detail::SceneComposer composer;
-
-    router.pointerMove(centerOf(*page.top));
-    const jewel::render::SceneSnapshot first = composer.build(*page.root, options);
-    REQUIRE(first.channels.channels.size() == 1);
-    const std::uint32_t item = first.channels.channels.front().item;
-
-    // 过渡中又重建了一次场景（别处触发了一次重绘）：新场景仍然带着同一条通道。
-    jewel::detail::advanceAnimationClock(0.1f);
-    const jewel::render::SceneSnapshot midway = composer.build(*page.root, options);
-    REQUIRE(midway.channels.channels.size() == 1);
-
-    // 再轮到渲染时过渡已经结束：采样把条目拉回主题 token，不需要 UI 线程再做什么。
-    jewel::detail::advanceAnimationClock(0.3f);
-    CHECK_FALSE(page.top->isStateLayerAnimating());
-    std::vector<jewel::render::ShapeItem> items = midway.items;
-    midway.channels.apply(items, jewel::detail::animationNow());
-    REQUIRE(item < items.size());
-    CHECK(items[item].opacity == Catch::Approx(hover));
-    CHECK_FALSE(midway.channels.liveAt(jewel::detail::animationNow()));
-}
-
-TEST_CASE("Hit testing follows the rounded surface, not its box", "[controlstate]") {    Dispatcher dispatcher;
     Reconciler reconciler;
     const StatePage page = mountButtons(dispatcher, reconciler);
     InputRouter router(*page.root);

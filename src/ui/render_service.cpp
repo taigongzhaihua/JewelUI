@@ -9,8 +9,6 @@
 #include <platform/api/window.hpp>
 #include <thread>
 
-#include <jewel/core/frame_clock.hpp>
-
 namespace jewel::detail {
 
 namespace {
@@ -50,7 +48,6 @@ public:
             CreateSurface,
             DestroySurface,
             RenderOnce,
-            SetScene,
             ResizeSurface,
             ClearColor
         };
@@ -68,11 +65,13 @@ public:
 
     struct SurfaceEntry {
         std::unique_ptr<render::ISwapchain> swapchain;
+        // 表面所属的窗口，用来在呈现之后请求下一帧；销毁表面时清空。
+        platform::IWindow* window = nullptr;
         render::ClearColor clearColor = defaultClearColor();
         // 场景坐标是 DIP；编码器用 `dpiScale` 转换。
         float dpiScale = 1.0f;
         jewel::Size dipSize{};
-        // UI 线程产出的最新帧；周期循环持续呈现它，使 resize 或被遮挡的窗口不会空白。
+        // UI 线程产出的最新帧，呈现后仍留存，使按需重新呈现不会空白。
         render::SceneSnapshot scene;
     };
 
@@ -96,17 +95,9 @@ public:
     std::uint32_t validationErrorCount() const;
 
 private:
-    // 一帧呈现的结果。
-    struct PresentResult {
-        bool ok = true;    // `false` 表示设备丢失，渲染线程停止。
-        bool live = false; // 仍有合成器通道在采样，需要继续出帧。
-    };
-
     void run(render::DeviceDesc desc);
-    // 为所有表面采样合成器通道并呈现一帧；返回值说明设备是否还在、通道是否还在跑。
-    PresentResult presentSurfaces(render::IRenderDevice& device);
-    // 是否还有合成器通道在采样（不呈现）。
-    bool liveChannels() const;
+    // 为所有表面各呈现一帧；返回 `false` 表示设备丢失。
+    bool presentSurfaces(render::IRenderDevice& device);
     void handle(render::IRenderDevice& device, Command& command);
     void complete(const Command& command, bool ok, std::string error, std::uint64_t surface = 0);
     Result<std::uint64_t> submit(Command command);
@@ -118,6 +109,8 @@ private:
     std::condition_variable replyCv_;
     std::condition_variable startCv_;
     std::deque<Command> queue_;
+    // 待呈现的场景，按表面合并：UI 连续提交时只保留最新的那一份，队列不会堆积。
+    std::map<std::uint64_t, render::SceneSnapshot> pendingScenes_;
 
     // Render thread only.
     std::map<std::uint64_t, SurfaceEntry> surfaces_;
@@ -199,49 +192,38 @@ void RenderService::Impl::run(render::DeviceDesc desc) {
 
     while (true) {
         std::deque<Command> pending;
+        std::map<std::uint64_t, render::SceneSnapshot> scenes;
         {
             std::unique_lock lock(mutex_);
-            // 只在有新命令或停止时醒来：帧率由交换链的 vsync 决定，渲染线程不自己
-            // 定一个「每 16 ms 出一次」的节拍，显示器是 144 Hz 时也能跑满。
+            // 只在有新命令、新场景或停止时醒来：帧率由交换链的 vsync 决定，渲染线程
+            // 不自己定一个「每 16 ms 出一次」的节拍。
             wake_.wait(lock, [this] {
-                return !queue_.empty() || stopping_.load(std::memory_order_acquire);
+                return !queue_.empty() || !pendingScenes_.empty() ||
+                       stopping_.load(std::memory_order_acquire);
             });
             pending.swap(queue_);
+            scenes.swap(pendingScenes_);
         }
 
-        bool sceneChanged = false;
+        bool sceneChanged = !scenes.empty();
         for (Command& command : pending) {
-            if (command.kind == Command::Kind::SetScene ||
-                command.kind == Command::Kind::ResizeSurface) {
+            if (command.kind == Command::Kind::ResizeSurface) {
                 sceneChanged = true;
             }
             handle(*device, command);
+        }
+        // 合并过的场景直接换掉表面上的那一份，不需要走一遍命令队列。
+        for (auto& [surface, scene] : scenes) {
+            if (const auto found = surfaces_.find(surface); found != surfaces_.end()) {
+                found->second.scene = std::move(scene);
+            }
         }
         if (stopping_.load(std::memory_order_acquire)) {
             break;
         }
 
         // `RenderOnce` 命令本身已经编码并呈现过，别再为了同一批命令多阻塞一个 vblank。
-        PresentResult presented;
-        if (sceneChanged) {
-            presented = presentSurfaces(*device);
-        } else {
-            presented.live = liveChannels();
-        }
-        // 有合成器通道在采样时连续出帧：`encodeFrame` 在 FIFO 下阻塞到 vblank，
-        // 节拍因此来自显示器；新命令到了就先回去处理。
-        while (presented.ok && presented.live && !stopping_.load(std::memory_order_acquire)) {
-            bool commandPending = false;
-            {
-                std::lock_guard lock(mutex_);
-                commandPending = !queue_.empty();
-            }
-            if (commandPending) {
-                break;
-            }
-            presented = presentSurfaces(*device);
-        }
-        if (!presented.ok) {
+        if (sceneChanged && !presentSurfaces(*device)) {
             break;
         }
 
@@ -256,9 +238,8 @@ void RenderService::Impl::run(render::DeviceDesc desc) {
     jewel::log(jewel::LogLevel::Info, "render thread stopped");
 }
 
-RenderService::Impl::PresentResult
-RenderService::Impl::presentSurfaces(render::IRenderDevice& device) {
-    PresentResult result;
+bool RenderService::Impl::presentSurfaces(render::IRenderDevice& device) {
+    bool ok = true;
     for (auto& [id, entry] : surfaces_) {
         if (entry.swapchain == nullptr) {
             continue;
@@ -266,34 +247,23 @@ RenderService::Impl::presentSurfaces(render::IRenderDevice& device) {
         render::SceneSnapshot scene =
             frameScene(entry.scene, entry.clearColor, entry.dipSize, entry.dpiScale);
         scene.epoch = id;
-        // 合成器动画通道：用两线程共享的单调时钟采样，只改条目数据，不重建场景。
-        const FrameTimePoint now = FrameClock::now();
-        scene.channels.apply(scene.items, now);
-        if (scene.channels.liveAt(now)) {
-            result.live = true;
-        }
         const Result<void> encoded = device.encodeFrame(*entry.swapchain, scene);
         if (!encoded) {
             if (encoded.error().code == ErrorCode::DeviceLost) {
                 jewel::log(jewel::LogLevel::Critical, encoded.error().message);
                 stopping_.store(true, std::memory_order_release);
-                result.ok = false;
+                ok = false;
             } else {
                 jewel::log(jewel::LogLevel::Warning, encoded.error().message);
             }
         }
-    }
-    return result;
-}
-
-bool RenderService::Impl::liveChannels() const {
-    const FrameTimePoint now = FrameClock::now();
-    for (const auto& [id, entry] : surfaces_) {
-        if (entry.swapchain != nullptr && entry.scene.channels.liveAt(now)) {
-            return true;
+        // 呈现之后回头问 UI 线程要不要下一帧：要，才有新场景提交进来；不要，循环就
+        // 停在等命令上。节拍由 `encodeFrame` 阻塞到 vblank 决定，没有定时器。
+        if (entry.window != nullptr) {
+            entry.window->requestFrame();
         }
     }
-    return false;
+    return ok;
 }
 
 void RenderService::Impl::handle(render::IRenderDevice& device, Command& command) {
@@ -311,6 +281,7 @@ void RenderService::Impl::handle(render::IRenderDevice& device, Command& command
         const std::uint64_t id = nextSurface_++;
         SurfaceEntry entry;
         entry.swapchain = std::move(created).value();
+        entry.window = command.window;
         entry.dpiScale = command.dpiScale > 0.0f ? command.dpiScale : 1.0f;
         entry.dipSize = {static_cast<float>(command.width) / entry.dpiScale,
                          static_cast<float>(command.height) / entry.dpiScale};
@@ -339,20 +310,12 @@ void RenderService::Impl::handle(render::IRenderDevice& device, Command& command
                                                  found->second.dipSize,
                                                  found->second.dpiScale);
         scene.epoch = command.surface;
-        // 同样要采样：UI 线程可能复用了过渡中录下的列表，条目里存的是当时的取值。
-        scene.channels.apply(scene.items, FrameClock::now());
         const Result<void> encoded = device.encodeFrame(*found->second.swapchain, scene);
         if (!encoded) {
             complete(command, false, encoded.error().message);
             return;
         }
         complete(command, true, {});
-        return;
-    }
-    case Command::Kind::SetScene: {
-        if (const auto found = surfaces_.find(command.surface); found != surfaces_.end()) {
-            found->second.scene = std::move(command.scene);
-        }
         return;
     }
     case Command::Kind::ResizeSurface: {
@@ -457,11 +420,15 @@ void RenderService::Impl::renderOnce(std::uint64_t surface, const render::SceneS
 }
 
 void RenderService::Impl::submitScene(std::uint64_t surface, const render::SceneSnapshot& scene) {
-    Command command;
-    command.kind = Command::Kind::SetScene;
-    command.surface = surface;
-    command.scene = scene;
-    enqueue(std::move(command));
+    {
+        std::lock_guard lock(mutex_);
+        if (!running_ || stopping_.load(std::memory_order_acquire)) {
+            return;
+        }
+        // 只保留最新的那一份：UI 线程连续提交时渲染线程不会排队，也就不会反压它。
+        pendingScenes_[surface] = scene;
+    }
+    wake_.notify_one();
 }
 
 void RenderService::Impl::resizeSurface(std::uint64_t surface,

@@ -1735,54 +1735,49 @@ JewelUI/
 
 **新增/修改文件**
 
-- `include/jewel/graphics/composited_opacity.hpp`
-- `src/render/api/scene.hpp`
-- `src/ui/scene_builder.cpp`
 - `src/ui/render_service.cpp`
+- `src/ui/window.cpp`
+- `src/ui/widget.cpp`、`src/ui/widget_internal.hpp`
+- `src/platform/api/window.hpp`、`src/platform/api/input.hpp`
+- `src/platform/win32/win32_window.cpp`
 - `tests/unit/ui/control_state_tests.cpp`
 
 **类/函数**
 
-- `CompositorFade` / `CompositedOpacity`、`AnimationChannelTable`、合成器通道采样。
-- transform/opacity/blur/SDF 参数/Brush 子通道。
-- UI/渲染共享 `FrameClock`。
-- 动画期间命中测试采样当前值。
+- 提交与呈现解耦：`RenderService::submitScene()` 只换表面上的场景，`renderOnce()` 保留给首帧与 resize。
+- 帧请求：`IWindow::requestFrame()` + `IInputSink::onFrameTick()`，渲染线程呈现后回头要下一帧。
+- 脏标记：`Widget::bumpPropertyVersion()` 沿 `parent()` 置根上的"树已变化"位。
+- `AnimationChannelTable` 仍为空，逐条目合成属性动画留待后续。
 
-**已完成（第 0/1 步）**
+**已完成**
 
-状态层过渡不再由 UI 线程逐帧推进：
-
-- 控件记录一次 `CompositorFade{from, to, start, duration, easing}`（时长与曲线取
-  动效 token），作为**合成参数**随绘制指令进入显示列表；
-- `SceneComposer` 把它变成 `SceneSnapshot::channels` 里的一条通道，指向状态层那个
-  条目的下标；
-- 渲染线程用与 UI 线程共享的 `FrameClock` 采样，写回 `ShapeItem::opacity` 后编码。
-  UI 线程在整段过渡里零工作，只在过渡起止时各重录一次该控件的列表。
-
-节拍不再有常数：渲染线程的 `wake_.wait()` 不带超时，只为命令而醒；有通道在采样时
-连续出帧，`encodeFrame` 在 FIFO 下阻塞到 vblank，帧率因此来自显示器（高刷屏不用
-改任何东西）。空闲窗口的 CPU 从「每 16 ms 重编码一次」降到约 0.5% 单核。
+- **UI 线程不再被呈现阻塞**：`present()` 只构建场景并异步提交，`renderOnce()` 只在首帧与
+  resize 时用于"这一帧必须已经上屏"。
+- **节拍来自呈现本身**：渲染线程每呈现完一帧就向窗口请求下一帧，窗口还有过渡才继续产帧，
+  跑完就停。没有定时器，也没有写死的刷新率。
+- **没有变化的输入不产帧**：控件树的任何视觉变更会在根上置位，窗口取不到标记就直接返回，
+  鼠标在控件内部移动因此不再挤占动画的帧。
+- **状态层留在控件层**：就是一块半透明图形，不透明度按绝对时刻采样、烘进显示列表；渲染层
+  不存任何动画数据（早先试过的 `CompositedOpacity` 通道已删除）。
 
 **验证**
 
-- `ui.controlstate`：悬停后场景里恰好一条通道，指向状态层的条目；该条目的画刷是
-  纯色（不透明度不烘进画刷），通道在 `start` 处给 0、中点给中间值、终点给 hover
-  token，并且终点之后 `liveAt()` 为假（渲染线程据此停止空转）。
-- 运行期采样（Debug，`control_gallery` 640×780，悬停"确定"按钮）：
-  idle `(103,80,164)` → 109 ms `(122,105,172)` → 206 ms `(125,109,173)` 稳态。
-  中间值只可能来自渲染线程的采样。
+- `ui.controlstate`：过渡值随采样时钟单调推进，终点落在主题 token；状态层在场景里就是一条
+  普通填充（不透明度在画刷颜色上，条目不透明度为 1），且收尾那一帧之后不再要求下一帧。
+- 运行期探针（Release，`control_gallery`）：一次悬停产生 8 帧，链路是
+  `render present → tick → present(dirty=1) → 画出的 alpha 单调上升`；过渡结束后只剩
+  `present(dirty=0)`（输入事件被脏标记挡住）。空闲 CPU 约 0.5% 单核。
 
 **剩余债务**
 
-- 通道目前只覆盖逐条目的不透明度；transform、blur 与 SDF 参数还要接到同一张表上。
-- 有通道在跑时每帧仍会整帧重编码（渲染线程侧），后续按脏区/通道做局部更新。
+- 每帧仍会整帧重建场景并重编码；下一步可以按脏区/控件子树做增量更新。
+- 动画期间 UI 线程仍在工作（这正是本次选择：状态层由控件层绘制）。
 
 **验收**
 
-- UI 线程卡顿 100ms 时合成器动画仍流畅。
 - 动画期间命中/视觉一致。
-- 合成通道不触发重排/重绘。
-- 逐帧采样日志（帧间隔、UI 耗时）作为性能证据附在提交说明里。
+- 没有视觉变化的输入不产生新的帧。
+- 帧节拍不依赖任何写死的刷新率。
 
 ---
 

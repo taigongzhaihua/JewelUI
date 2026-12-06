@@ -178,21 +178,6 @@ void PaintContext::drawShape(const Shape& shape, const Brush& fill, const Stroke
     appendCommand(*recorder_, std::move(command));
 }
 
-void PaintContext::drawShape(const Shape& shape,
-                             const Brush& fill,
-                             const CompositedOpacity& opacity) {
-    if (recorder_ == nullptr || shape.isEmpty() || fill.isNone()) {
-        return;
-    }
-    PaintCommand command;
-    command.kind = PaintCommandKind::Shape;
-    command.shape = shape;
-    command.brush = fill;
-    command.compositedOpacity = opacity;
-    command.transform = recorder_->transform();
-    appendCommand(*recorder_, std::move(command));
-}
-
 void PaintContext::drawShadow(const Shape& shape, const ShadowStyle& shadow) {
     if (recorder_ == nullptr || shape.isEmpty() || shadow.isEmpty()) {
         return;

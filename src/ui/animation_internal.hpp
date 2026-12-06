@@ -25,4 +25,17 @@ FrameTimePoint animationNow();
 /// @param[in] seconds 前进的秒数。
 void advanceAnimationClock(float seconds);
 
+/// @brief 登记一个正在过渡的状态层。
+///
+/// 重复登记只保留一份；句柄是弱引用，控件销毁后自动从表里消失。
+/// @param[in] control 目标控件。
+void registerStateLayerAnimation(Control& control);
+
+/// @brief 让正在过渡的控件重绘，并剪掉已经跑完的。
+///
+/// 状态层的值按绝对时刻采样，所以这里不需要"推进"任何东西；它只负责让这一帧画上
+/// 当前值（不透明度是烘在显示列表里的，重画才看得到），并在全部跑完后返回 `false`。
+/// @return 这一帧之后还需要下一帧时为 `true`。
+bool advanceControlAnimations();
+
 } // namespace jewel::detail

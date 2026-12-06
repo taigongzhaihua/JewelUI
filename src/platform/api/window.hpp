@@ -109,6 +109,12 @@ public:
     /// @param[in] sink 新的接收者；传 `nullptr` 停止投递事件。
     virtual void setInputSink(IInputSink* sink) = 0;
 
+    /// @brief 请求 UI 线程再产出一帧
+    ///
+    /// 异步且可合并：重复调用最多留下一个待处理请求。逐帧动画用它把节拍交给消息
+    /// 循环（呈现本身阻塞到 vblank），而不是让平台自己定时轮询。
+    virtual void requestFrame() {}
+
     /// @brief 为 `instance` 创建原生渲染表面
     ///
     /// 由渲染线程调用：只读取窗口句柄，不改变窗口状态。

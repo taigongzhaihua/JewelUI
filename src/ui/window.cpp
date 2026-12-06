@@ -8,7 +8,7 @@
 #include <platform/api/platform.hpp>
 #include <utility>
 #include <vector>
-
+#include "ui/animation_internal.hpp"
 #include "ui/internal.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/render_service.hpp"
@@ -94,6 +94,8 @@ public:
 
         void onCloseRequested() override { owner_.handleCloseRequested(); }
 
+        void onFrameTick() override { owner_.produceFrame(); }
+
     private:
         Impl& owner_;
     };
@@ -103,13 +105,17 @@ public:
     void close();
     void handleCloseRequested();
     void publishViewport();
+    // 产出一帧：只有控件树真的变了才提交，输入事件因此不会白占动画的帧。
+    void produceFrame();
+    // 绘制控件树并交给渲染线程。
+    //
+    // 默认只提交就返回（渲染线程按 vsync 呈现，UI 线程不被阻塞）；`waitForFrame`
+    // 为真时等到这一帧被编码并呈现，首帧与 resize 用它避免闪一下旧画面。
+    void present(bool waitForFrame = false);
     // 把内容挂载为窗口的唯一子控件；只有窗口存在后才有意义，因为此前无法布局。
     void applyContent();
     // 按当前客户区尺寸执行一次同步布局。
     void applyLayout();
-    // 绘制控件树、构建帧并交给渲染线程。调用会阻塞到帧编码完成，因此 `show()`
-    // 可以在窗口可见之前完成呈现。
-    void present();
 
     Window* owner_ = nullptr;
     WindowOptions options_;
@@ -283,12 +289,27 @@ void Window::Impl::applyLayout() {
     }
     const Size client = native_->clientSize();
     layout_.layout(*owner_, Size{client.width, client.height}, native_->dpiScale());
+    // 尺寸变化要立刻看到新画面，否则拖动窗口时会闪旧内容。
+    present(true);
+}
+
+void Window::Impl::produceFrame() {
+    // 渲染线程呈现完一帧后回头问"还要不要下一帧"：真的还有动画才继续产帧。
+    if (!detail::advanceControlAnimations()) {
+        return;
+    }
     present();
 }
 
-void Window::Impl::present() {
+void Window::Impl::present(bool waitForFrame) {
     if (surface_ == 0 || native_ == nullptr || services_ == nullptr ||
         services_->render == nullptr) {
+        return;
+    }
+    // 控件树自上次呈现以来没有任何变化时不产出新帧：鼠标在控件内移动这类事件因此
+    // 不会去抢动画的帧。
+    const bool dirty = detail::WidgetAccess::takeFrameRequest(*owner_);
+    if (!dirty && !waitForFrame) {
         return;
     }
     const Size client = native_->clientSize();
@@ -313,7 +334,13 @@ void Window::Impl::present() {
         services_->render->setClearColor(surface_, clearColor);
     }
     options.clearColor = clearColor;
-    services_->render->renderOnce(surface_, composer_.build(*owner_, options));
+    const render::SceneSnapshot scene = composer_.build(*owner_, options);
+    if (waitForFrame) {
+        services_->render->renderOnce(surface_, scene);
+        return;
+    }
+    // 只提交就返回：渲染线程按 vsync 呈现，UI 线程继续处理输入与下一帧。
+    services_->render->submitScene(surface_, scene);
 }
 
 void Window::Impl::applyContent() {

@@ -362,6 +362,13 @@ void Widget::invalidateThemeTree() {
 
 void Widget::bumpPropertyVersion() {
     ++propertyVersion_;
+    // 树上任何可能影响画面的事情都从这里过，所以帧请求也在这里置位：窗口取走后
+    // 才产出新的一帧，没有视觉变化的输入因此不会去抢动画的帧。
+    Widget* root = this;
+    while (root->parent_ != nullptr) {
+        root = root->parent_;
+    }
+    root->frameRequested_ = true;
 }
 
 void Widget::storeAttachedValue(TypeId property, AttachedValue value) {

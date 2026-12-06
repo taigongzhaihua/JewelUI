@@ -94,10 +94,11 @@ Image render(Widget& root) {
 }
 
 // 状态层是一段短过渡（MD3 动效 token）：断言只关心稳态，所以先画一帧让绘制把目标
-// 对齐到当前交互状态，再把采样时钟一步推完，最后才采样。
+// 对齐到当前交互状态，再把采样时钟一步推完、让控件按终值重录，最后才采样。
 Image renderSettled(Widget& root) {
     render(root);
     jewel::detail::advanceAnimationClock(1.0f);
+    jewel::detail::advanceControlAnimations();
     return render(root);
 }
 

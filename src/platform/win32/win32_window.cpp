@@ -6,6 +6,9 @@ namespace jewel::platform::win32 {
 
 namespace {
 
+// 帧请求消息：`requestFrame()` 用它把"再产出一帧"交给消息循环。
+constexpr UINT kFrameRequestMessage = WM_APP + 1;
+
 Size rectToDip(const RECT& rect, float dpiScale) noexcept {
     return Size{
         pixelsToDip(static_cast<float>(rect.right - rect.left), dpiScale),
@@ -134,6 +137,14 @@ std::optional<LRESULT> Win32Window::handleMessage(UINT message, WPARAM wParam, L
             event.action = PointerAction::Leave;
             event.position = lastPointer_;
             sink_->onPointerEvent(event);
+        }
+        return 0;
+    }
+
+    case kFrameRequestMessage: {
+        frameRequested_ = false;
+        if (sink_ != nullptr) {
+            sink_->onFrameTick();
         }
         return 0;
     }
@@ -278,6 +289,14 @@ DisplayInfo Win32Window::display() const {
 
 void Win32Window::setInputSink(IInputSink* sink) {
     sink_ = sink;
+}
+
+void Win32Window::requestFrame() {
+    if (handle_ == nullptr || frameRequested_) {
+        return;
+    }
+    // 已经有一个待处理请求就够：合并后消息队列不会因为动画而堆积。
+    frameRequested_ = ::PostMessageW(handle_, kFrameRequestMessage, 0, 0) != FALSE;
 }
 
 } // namespace jewel::platform::win32

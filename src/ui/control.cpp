@@ -94,6 +94,12 @@ namespace {
 // 测试用的时钟偏移：控件动画据此在虚拟时间里前进，生产环境恒为零。
 thread_local FrameDuration animationClockOffset{};
 
+// 正在过渡的控件。弱引用：控件被卸载或销毁后条目自动失效。
+std::vector<WeakRef<Widget>>& animatingControls() {
+    static thread_local std::vector<WeakRef<Widget>> registry;
+    return registry;
+}
+
 } // namespace
 
 FrameTimePoint animationNow() {
@@ -105,10 +111,41 @@ void advanceAnimationClock(float seconds) {
         std::chrono::duration<double>(static_cast<double>(seconds)));
 }
 
+void registerStateLayerAnimation(Control& control) {
+    std::vector<WeakRef<Widget>>& registry = animatingControls();
+    for (const WeakRef<Widget>& entry : registry) {
+        if (entry.lock().get() == &control) {
+            return;
+        }
+    }
+    registry.push_back(control.weakSelf());
+}
+
+bool advanceControlAnimations() {
+    std::vector<WeakRef<Widget>>& registry = animatingControls();
+    bool requested = false;
+    std::size_t kept = 0;
+    for (std::size_t index = 0; index < registry.size(); ++index) {
+        const Ref<Widget> widget = registry[index].lock();
+        auto* control = widget != nullptr ? dynamic_cast<Control*>(widget.get()) : nullptr;
+        if (control == nullptr) {
+            continue;
+        }
+        // 这一帧画的是当前采样值；不透明度是烘进显示列表的，所以必须重录一次。
+        control->invalidatePaint();
+        requested = true;
+        if (control->isStateLayerAnimating()) {
+            registry[kept++] = registry[index];
+        }
+    }
+    registry.resize(kept);
+    return requested;
+}
+
 } // namespace detail
 
 void Control::updateStateLayerTarget() {
-    const float current = stateLayerValue();
+    const float current = stateLayerOpacity();
     const float target = stateLayerTargetFor(theme(), controlState());
     if (target == stateLayerTarget_) {
         return;
@@ -117,33 +154,38 @@ void Control::updateStateLayerTarget() {
     const style::MotionSpec spec =
         theme().motion(target > current ? style::MotionToken::StandardDecelerate
                                         : style::MotionToken::StandardAccelerate);
-    stateLayerFade_ =
-        CompositorFade::tween(detail::animationNow(),
-                              current,
-                              target,
-                              static_cast<double>(spec.duration.count()) / 1000.0,
-                              anim::Easing{spec.easing.x1, spec.easing.y1, spec.easing.x2, spec.easing.y2});
+    stateLayerFrom_ = current;
+    stateLayerTo_ = target;
     stateLayerTarget_ = target;
-    // 记录里的过渡起点变了，显示列表需要重录一次；之后的整段过渡都由渲染线程采样。
+    stateLayerStart_ = detail::animationNow();
+    stateLayerDuration_ = static_cast<double>(spec.duration.count()) / 1000.0;
+    stateLayerEasing_ = anim::Easing{spec.easing.x1, spec.easing.y1, spec.easing.x2, spec.easing.y2};
+    detail::registerStateLayerAnimation(*this);
+    // 过渡中的值每帧都不同，显示列表要跟着重录；这块半透明图形本来就是要画出来的。
     invalidatePaint();
 }
 
-float Control::stateLayerValue() const noexcept {
-    return stateLayerFade_.sample(detail::animationNow());
+float Control::stateLayerOpacity() const noexcept {
+    if (stateLayerDuration_ <= 0.0) {
+        return stateLayerTo_;
+    }
+    const double elapsed =
+        std::chrono::duration<double>(detail::animationNow() - stateLayerStart_).count();
+    const double progress = std::min(elapsed / stateLayerDuration_, 1.0);
+    if (progress >= 1.0) {
+        return stateLayerTo_;
+    }
+    return stateLayerFrom_ +
+           (stateLayerTo_ - stateLayerFrom_) * stateLayerEasing_(static_cast<float>(progress));
 }
 
 bool Control::isStateLayerAnimating() const noexcept {
-    return !stateLayerFade_.finished(detail::animationNow());
-}
-
-CompositedOpacity Control::stateLayerOpacity() const noexcept {
-    const FrameTimePoint now = detail::animationNow();
-    CompositedOpacity opacity;
-    opacity.value = stateLayerFade_.sample(now);
-    if (!stateLayerFade_.finished(now)) {
-        opacity.fade = stateLayerFade_;
+    if (stateLayerDuration_ <= 0.0) {
+        return false;
     }
-    return opacity;
+    const double elapsed =
+        std::chrono::duration<double>(detail::animationNow() - stateLayerStart_).count();
+    return elapsed < stateLayerDuration_;
 }
 
 Control& Control::enabled(bool value) {

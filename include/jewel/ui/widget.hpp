@@ -928,6 +928,9 @@ private:
     // 子控件通过 `parent()` 取得。
     InputRouter* inputRouter_ = nullptr;
 
+    // 树上发生过变化：窗口取走后才会产出新的一帧。只有根控件用得到。
+    bool frameRequested_ = false;
+
     // 本控件自身的绘制缓存。
     DisplayList ownDisplayList_;
     DisplayListKey ownDisplayListKey_;

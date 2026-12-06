@@ -91,6 +91,12 @@ public:
     ///
     /// 关闭不可取消：回调返回后窗口即被销毁，需要阻止关闭的界面应自行忽略。
     virtual void onCloseRequested() = 0;
+
+    /// @brief 接收一次帧请求
+    ///
+    /// 由 `IWindow::requestFrame()` 触发，窗口据此产出下一帧；实现方在一帧里再
+    /// 请求一帧即可形成逐帧动画，节拍由消息循环与呈现是否阻塞决定。
+    virtual void onFrameTick() {}
 };
 
 } // namespace jewel::platform

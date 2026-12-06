@@ -13,7 +13,6 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/graphics/border_style.hpp>
 #include <jewel/graphics/brush.hpp>
-#include <jewel/graphics/composited_opacity.hpp>
 #include <jewel/graphics/geometry.hpp>
 #include <jewel/graphics/image_brush.hpp>
 #include <jewel/graphics/shadow_style.hpp>
@@ -78,11 +77,6 @@ struct PaintCommand {
     ShadowStyle shadow; ///< `Shadow` 指令的阴影样式。
     TextLayout text; ///< 要绘制的文本。
     Point origin; ///< 文本左上角的位置，单位 DIP。
-    /// @brief 条目的合成不透明度
-    ///
-    /// `Shape`、`Border`、`Shadow` 与 `Text` 指令用它作为整个条目的合成参数；带
-    /// 过渡时渲染线程每帧重新采样，因此过渡期间列表不需要重录。
-    CompositedOpacity compositedOpacity;
     float opacity = 1.0f; ///< 图层打开时的不透明度；1 表示直接画进父图层。
     float blurRadius = 0.0f; ///< `PushLayer` 的组内容模糊半径，单位 DIP；0 表示不模糊。
     Transform2D transform = Transform2D::identity(); ///< 记录空间到父空间的变换。
@@ -233,16 +227,6 @@ public:
     /// @param[in] fill 填充画刷；`Brush::none()` 时不记录。
     /// @param[in] stroke 描边样式。
     void drawShape(const Shape& shape, const Brush& fill, const StrokeStyle& stroke);
-
-    /// @brief 用 `fill` 填充 `shape`，并把条目的合成不透明度交给合成器通道。
-    ///
-    /// 与 `drawShape(const Shape&, const Brush&)` 的区别只有不透明度：它作为条目的
-    /// 合成参数记录，带过渡时由渲染线程逐帧采样。画刷自身的不透明度仍然是画刷属性，
-    /// 两者相乘。
-    /// @param[in] shape 要绘制的形状。
-    /// @param[in] fill 填充画刷；`Brush::none()` 时不记录。
-    /// @param[in] opacity 条目的合成不透明度。
-    void drawShape(const Shape& shape, const Brush& fill, const CompositedOpacity& opacity);
 
     /// @brief 按四条独立边绘制 `shape` 的边框带。
     ///

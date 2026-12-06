@@ -11,12 +11,13 @@ void paintInteraction(PaintContext& context,
                       style::ColorRole overlay,
                       style::ColorRole ring) {
     const Theme& theme = control.theme();
-    // 状态层先对齐到当前交互状态：目标变化时开始一段过渡，并把它作为条目的合成
-    // 参数记进显示列表——渲染线程逐帧采样，因此这段过渡不需要重录列表。
+    // 状态层就是叠在控件表面的一块半透明图形：形状与容器相同、颜色取主题，过渡中的
+    // 不透明度每帧重算一次，不需要任何额外的底层数据。
     control.updateStateLayerTarget();
-    Color stateColor = theme.color(overlay);
-    stateColor.a = 1.0f;
-    context.drawShape(shape, SolidBrush{stateColor}, control.stateLayerOpacity());
+    const float opacity = control.stateLayerOpacity();
+    if (opacity > 0.0f) {
+        context.drawShape(shape, SolidBrush{theme.color(overlay).withAlpha(opacity)});
+    }
     if (control.isFocused()) {
         StrokeStyle stroke;
         stroke.width = 2.0f;
