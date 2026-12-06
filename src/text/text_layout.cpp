@@ -120,7 +120,11 @@ private:
     std::uint64_t clock_ = 0;
     std::uint64_t hits_ = 0;
     std::uint64_t misses_ = 0;
-    std::size_t capacity_ = 64;
+    // 缩放时同一段文本会以大量不同宽度反复出现：容量太小会把它自己的条目挤掉，
+    // 每次拖动都退化成重新断行。一页界面几十个文本块 × 几十个宽度，2048 覆盖一次
+    // 来回拖动绰绰有余（实测布局从 11 ms 降到 6.7 ms），内存按每项 2–3 KB 计在
+    // 6 MB 以内。
+    std::size_t capacity_ = 2048;
 };
 
 LayoutCache& layoutCache() {

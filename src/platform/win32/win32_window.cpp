@@ -167,7 +167,6 @@ std::optional<LRESULT> Win32Window::handleMessage(UINT message, WPARAM wParam, L
     case WM_TIMER: {
         if (wParam == kSettleTimerId) {
             ::KillTimer(handle_, kSettleTimerId);
-            settlePending_ = false;
             if (sink_ != nullptr) {
                 sink_->onFrameTick();
             }
@@ -327,11 +326,12 @@ void Win32Window::requestFrame() {
 }
 
 void Win32Window::requestFrameAfter(std::uint32_t delayMs) {
-    if (handle_ == nullptr || settlePending_) {
+    if (handle_ == nullptr) {
         return;
     }
-    // 只保留一次待触发的延迟请求，重复调用不会堆积定时器。
-    settlePending_ = ::SetTimer(handle_, kSettleTimerId, delayMs, nullptr) != 0;
+    // 同一个标识再次调用只是把截止时间往后推，不会堆积定时器；因此这里不需要
+    // "已经排过队"的标志，反复调用永远安全。
+    ::SetTimer(handle_, kSettleTimerId, delayMs, nullptr);
 }
 
 } // namespace jewel::platform::win32

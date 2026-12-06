@@ -29,9 +29,9 @@ std::uint32_t toPixels(float dip, float scale) {
 
 // 拖动窗口边框期间两次重排之间的最小间隔，单位毫秒。
 //
-// 一帧布局加重建场景约 30 ms；节流让消息泵有足够时间处理新的 WM_SIZE，窗口因此跟手，
-// 内容仍然以约 30 次/秒跟随。这不是刷新率：界面的逐帧节拍由呈现本身决定。
-constexpr double kLiveRelayoutMs = 30.0;
+// 一帧布局加重建场景约 7–15 ms；节流让消息泵有足够时间处理新的 WM_SIZE，窗口因此跟手，
+// 内容仍然连续跟随。这不是刷新率：界面的逐帧节拍由呈现本身决定。
+constexpr double kLiveRelayoutMs = 15.0;
 
 } // namespace
 
@@ -301,12 +301,21 @@ void Window::Impl::publishViewport() {
                                      toPixels(client.height, native_->dpiScale()),
                                      native_->dpiScale());
     // 视口立即更新，布局延后：拖动窗口时一秒钟会来几十封 WM_SIZE，逐封重排等于把 UI
-    // 线程钉死在布局上。这里只记标记并要一帧，帧循环按节流间隔把期间所有变化合成为
-    // 一次布局；松手时再做一次完整布局。
+    // 线程钉死在布局上。拖动期间只让一个计时器把"可以重排了"这件事送回来，永远用最新
+    // 尺寸（latest-wins）；松手时再做一次完整布局。
     layoutPending_ = true;
-    if (native_ != nullptr) {
-        native_->requestFrame();
+    if (native_ == nullptr) {
+        return;
     }
+    if (!liveResize_) {
+        native_->requestFrame();
+        return;
+    }
+    const double sinceMs =
+        std::chrono::duration<double, std::milli>(FrameClock::now() - lastLiveLayout_).count();
+    const auto waitMs =
+        static_cast<std::uint32_t>(sinceMs < kLiveRelayoutMs ? kLiveRelayoutMs - sinceMs : 0.0);
+    native_->requestFrameAfter(waitMs);
 }
 
 void Window::Impl::setResizeSession(bool active) {
@@ -334,19 +343,18 @@ void Window::Impl::applyLayout() {
 }
 
 void Window::Impl::produceFrame() {
-    // 拖动窗口期间重排要限频：一帧布局 + 场景重建约 30 ms，逐封 WM_SIZE 都做等于把
-    // UI 线程钉死。节流到大约每 `kLiveRelayoutMs` 一次，永远用最新尺寸（latest-wins），
+    // 拖动窗口期间重排要限频：一帧布局 + 场景重建约 15–30 ms，逐封 WM_SIZE 都做等于
+    // 把 UI 线程钉死。节流到大约每 `kLiveRelayoutMs` 一次，永远用最新尺寸（latest-wins），
     // 其余帧让渲染线程按新视口重放上一帧。
     if (liveResize_ && layoutPending_) {
         const FrameTimePoint now = FrameClock::now();
         const double sinceMs =
             std::chrono::duration<double, std::milli>(now - lastLiveLayout_).count();
         if (sinceMs < kLiveRelayoutMs) {
-            // 现在不做，但要保证尺寸停下来时会有一次：安排一次延迟帧请求，避免内容
-            // 一直停在旧布局上。
+            // 还没到时间：把剩余的等待交给计时器（`publishViewport()` 也会续一次）。
             if (native_ != nullptr) {
-                const auto waitMs = static_cast<std::uint32_t>(kLiveRelayoutMs - sinceMs) + 1;
-                native_->requestFrameAfter(waitMs);
+                native_->requestFrameAfter(
+                    static_cast<std::uint32_t>(kLiveRelayoutMs - sinceMs) + 1);
             }
             return;
         }

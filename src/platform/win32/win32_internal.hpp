@@ -212,7 +212,7 @@ public:
 
     /// @brief 延迟一段时再请求一帧
     ///
-    /// 用一个一次性定时器延后投递，已有一个待触发时忽略新的请求。
+    /// 反复调用只是把截止时间往后推；窗口销毁时定时器随之失效。
     /// @param[in] delayMs 延迟毫秒数。
     void requestFrameAfter(std::uint32_t delayMs) override;
 
@@ -246,8 +246,6 @@ private:
     void* surfaceInstance_ = nullptr;
     /// @brief 帧请求消息是否已经在队列里，用于合并重复请求
     bool frameRequested_ = false;
-    /// @brief 是否有一个待触发的延迟帧请求定时器
-    bool settlePending_ = false;
 };
 
 /// @brief Win32 平台后端
