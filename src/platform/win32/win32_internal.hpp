@@ -210,6 +210,12 @@ public:
     /// 投递一条自定义消息；已有一条待处理时不再重复投递。
     void requestFrame() override;
 
+    /// @brief 延迟一段时再请求一帧
+    ///
+    /// 用一个一次性定时器延后投递，已有一个待触发时忽略新的请求。
+    /// @param[in] delayMs 延迟毫秒数。
+    void requestFrameAfter(std::uint32_t delayMs) override;
+
 private:
     /// @brief 处理窗口线程消息
     /// @param[in] message Win32 消息号。
@@ -240,6 +246,8 @@ private:
     void* surfaceInstance_ = nullptr;
     /// @brief 帧请求消息是否已经在队列里，用于合并重复请求
     bool frameRequested_ = false;
+    /// @brief 是否有一个待触发的延迟帧请求定时器
+    bool settlePending_ = false;
 };
 
 /// @brief Win32 平台后端

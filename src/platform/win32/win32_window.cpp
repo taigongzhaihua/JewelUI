@@ -9,6 +9,9 @@ namespace {
 // 帧请求消息：`requestFrame()` 用它把"再产出一帧"交给消息循环。
 constexpr UINT kFrameRequestMessage = WM_APP + 1;
 
+// 延迟帧请求用的定时器标识：与窗口的其他定时器互不干扰。
+constexpr UINT_PTR kSettleTimerId = 2;
+
 Size rectToDip(const RECT& rect, float dpiScale) noexcept {
     return Size{
         pixelsToDip(static_cast<float>(rect.right - rect.left), dpiScale),
@@ -161,6 +164,18 @@ std::optional<LRESULT> Win32Window::handleMessage(UINT message, WPARAM wParam, L
         return 0;
     }
 
+    case WM_TIMER: {
+        if (wParam == kSettleTimerId) {
+            ::KillTimer(handle_, kSettleTimerId);
+            settlePending_ = false;
+            if (sink_ != nullptr) {
+                sink_->onFrameTick();
+            }
+            return 0;
+        }
+        return std::nullopt;
+    }
+
     case WM_KEYDOWN:
     case WM_KEYUP:
     case WM_SYSKEYDOWN:
@@ -309,6 +324,14 @@ void Win32Window::requestFrame() {
     }
     // 已经有一个待处理请求就够：合并后消息队列不会因为动画而堆积。
     frameRequested_ = ::PostMessageW(handle_, kFrameRequestMessage, 0, 0) != FALSE;
+}
+
+void Win32Window::requestFrameAfter(std::uint32_t delayMs) {
+    if (handle_ == nullptr || settlePending_) {
+        return;
+    }
+    // 只保留一次待触发的延迟请求，重复调用不会堆积定时器。
+    settlePending_ = ::SetTimer(handle_, kSettleTimerId, delayMs, nullptr) != 0;
 }
 
 } // namespace jewel::platform::win32

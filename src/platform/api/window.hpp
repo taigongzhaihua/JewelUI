@@ -5,6 +5,7 @@
 ///
 /// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -114,6 +115,13 @@ public:
     /// 异步且可合并：重复调用最多留下一个待处理请求。逐帧动画用它把节拍交给消息
     /// 循环（呈现本身阻塞到 vblank），而不是让平台自己定时轮询。
     virtual void requestFrame() {}
+
+    /// @brief 延迟一段时再请求一帧
+    ///
+    /// 只替换尚未触发的那一次请求；用于"现在不适合做这件事，过一会儿再来一次"的
+    /// 场景，节流因此不需要在消息循环里空转。
+    /// @param[in] delayMs 延迟毫秒数。
+    virtual void requestFrameAfter(std::uint32_t delayMs) { (void)delayMs; }
 
     /// @brief 为 `instance` 创建原生渲染表面
     ///

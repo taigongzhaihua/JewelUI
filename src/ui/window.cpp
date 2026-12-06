@@ -1,9 +1,11 @@
+#include <jewel/core/frame_clock.hpp>
 #include <jewel/style/color_role.hpp>
 #include <jewel/style/theme.hpp>
 #include <jewel/ui/application.hpp>
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/window.hpp>
 
+#include <chrono>
 #include <optional>
 #include <platform/api/platform.hpp>
 #include <utility>
@@ -24,6 +26,12 @@ std::uint32_t toPixels(float dip, float scale) {
     const int pixels = platform::dipToPixels(dip, scale);
     return pixels <= 0 ? 0U : static_cast<std::uint32_t>(pixels);
 }
+
+// 拖动窗口边框期间两次重排之间的最小间隔，单位毫秒。
+//
+// 一帧布局加重建场景约 30 ms；节流让消息泵有足够时间处理新的 WM_SIZE，窗口因此跟手，
+// 内容仍然以约 30 次/秒跟随。这不是刷新率：界面的逐帧节拍由呈现本身决定。
+constexpr double kLiveRelayoutMs = 30.0;
 
 } // namespace
 
@@ -107,7 +115,7 @@ public:
     void close();
     void handleCloseRequested();
     void publishViewport();
-    // 交互式缩放的开始与结束：拖动期间只更新视口，布局推迟到松手之后。
+    // 交互式缩放的开始与结束：拖动期间布局按固定间隔节流，松手时补一次完整布局。
     void setResizeSession(bool active);
     // 产出一帧：先补上被合并的布局，再按脏标记决定要不要提交。
     void produceFrame();
@@ -138,8 +146,10 @@ public:
     std::optional<render::ClearColor> clearColor_;
     // 客户区尺寸变了但还没重排：帧循环把期间的所有变化合成为一次布局。
     bool layoutPending_ = false;
-    // 正在拖窗口边框：期间只更新视口，布局推迟到松手之后。
+    // 正在拖窗口边框：期间的布局按 `kLiveRelayoutMs` 节流。
     bool liveResize_ = false;
+    // 拖动期间上一次真正重排的时刻。
+    FrameTimePoint lastLiveLayout_{};
     bool visible_ = false;
     bool closed_ = false;
     // 正在把平台报告的尺寸写进属性：写入器不要回写平台。
@@ -291,11 +301,8 @@ void Window::Impl::publishViewport() {
                                      toPixels(client.height, native_->dpiScale()),
                                      native_->dpiScale());
     // 视口立即更新，布局延后：拖动窗口时一秒钟会来几十封 WM_SIZE，逐封重排等于把 UI
-    // 线程钉死在布局上。拖动期间完全不重排（渲染线程按新视口重放上一帧），松手后再
-    // 一次性重排；非交互式尺寸变化则由帧循环把期间所有变化合成一次布局。
-    if (liveResize_) {
-        return;
-    }
+    // 线程钉死在布局上。这里只记标记并要一帧，帧循环按节流间隔把期间所有变化合成为
+    // 一次布局；松手时再做一次完整布局。
     layoutPending_ = true;
     if (native_ != nullptr) {
         native_->requestFrame();
@@ -327,10 +334,23 @@ void Window::Impl::applyLayout() {
 }
 
 void Window::Impl::produceFrame() {
-    // 拖动窗口期间完全不碰 UI 线程的工作：渲染线程会按新视口重放上一帧，布局与场景
-    // 重建都推迟到松手之后。
-    if (liveResize_) {
-        return;
+    // 拖动窗口期间重排要限频：一帧布局 + 场景重建约 30 ms，逐封 WM_SIZE 都做等于把
+    // UI 线程钉死。节流到大约每 `kLiveRelayoutMs` 一次，永远用最新尺寸（latest-wins），
+    // 其余帧让渲染线程按新视口重放上一帧。
+    if (liveResize_ && layoutPending_) {
+        const FrameTimePoint now = FrameClock::now();
+        const double sinceMs =
+            std::chrono::duration<double, std::milli>(now - lastLiveLayout_).count();
+        if (sinceMs < kLiveRelayoutMs) {
+            // 现在不做，但要保证尺寸停下来时会有一次：安排一次延迟帧请求，避免内容
+            // 一直停在旧布局上。
+            if (native_ != nullptr) {
+                const auto waitMs = static_cast<std::uint32_t>(kLiveRelayoutMs - sinceMs) + 1;
+                native_->requestFrameAfter(waitMs);
+            }
+            return;
+        }
+        lastLiveLayout_ = now;
     }
     // 帧循环：先补上被合并的布局，再推进动画，最后按脏标记决定要不要真的出帧。
     if (layoutPending_) {
@@ -352,11 +372,6 @@ void Window::Impl::present(bool waitForFrame) {
     // 不会去抢动画的帧。
     const bool dirty = detail::WidgetAccess::takeFrameRequest(*owner_);
     if (!dirty && !waitForFrame) {
-        return;
-    }
-    // 拖动窗口期间不重建场景：渲染线程每收到一次 resize 就按新视口重放上一帧，
-    // 布局与场景重建都推迟到松手之后。
-    if (liveResize_ && !waitForFrame) {
         return;
     }
     const Size client = native_->clientSize();
