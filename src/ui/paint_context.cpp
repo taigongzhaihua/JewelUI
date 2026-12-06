@@ -102,7 +102,9 @@ void appendCommand(PaintRecorder& recorder, PaintCommand command) {
         break;
     }
     default:
-        recorder.addDamage(commandBounds(command));
+        if (recorder.trackDamage) {
+            recorder.addDamage(commandBounds(command));
+        }
         break;
     }
     recorder.commands.push_back(std::move(command));
@@ -340,6 +342,17 @@ void PaintAccess::popTransform(PaintContext& context) {
     context.recorder_->transforms.pop_back();
 }
 
+void PaintAccess::setDamageTracking(PaintContext& context, bool track) {
+    if (context.recorder_ == nullptr) {
+        return;
+    }
+    context.recorder_->trackDamage = track;
+    if (!track) {
+        context.recorder_->damage = Rect{};
+        context.recorder_->hasDamage = false;
+    }
+}
+
 void PaintAccess::play(PaintContext& context,
                        const DisplayList& list,
                        const Transform2D& transform,
@@ -354,7 +367,7 @@ void PaintAccess::play(PaintContext& context,
         appendBlock(recorder, PaintCommandKind::PushLayer, groupOpacity);
     }
     recorder.transforms.push_back(recorder.transform().then(transform));
-    if (!list.data_->damage.isEmpty()) {
+    if (recorder.trackDamage && !list.data_->damage.isEmpty()) {
         recorder.addDamage(recorder.transform().transformBounds(list.data_->damage));
     }
     for (const PaintCommand& command : list.data_->commands) {
@@ -366,6 +379,13 @@ void PaintAccess::play(PaintContext& context,
     if (layered) {
         appendBlock(recorder, PaintCommandKind::PopLayer);
     }
+}
+
+void PaintAccess::reserve(PaintContext& context, std::size_t commands) {
+    if (context.recorder_ == nullptr) {
+        return;
+    }
+    context.recorder_->commands.reserve(commands);
 }
 
 } // namespace detail

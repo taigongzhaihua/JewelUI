@@ -681,6 +681,19 @@ void paintWidget(Widget& widget, PaintContext& context) {
     widget.paintDirty_ = false;
 }
 
+std::size_t paintCommandEstimate(Widget& widget) {
+    if (!widget.isVisible() || !(widget.opacity_ > 0.0f)) {
+        return 0;
+    }
+    widget.ensureOwnDisplayList();
+    // 每个控件最多附带两个裁剪与一个图层的标记指令，这份余量覆盖它们。
+    std::size_t total = widget.ownDisplayList_.size() + 5;
+    for (const Ref<Widget>& child : widget.children_) {
+        total += paintCommandEstimate(*child);
+    }
+    return total;
+}
+
 } // namespace detail
 
 void Widget::recordOwnDisplayList() {

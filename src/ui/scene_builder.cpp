@@ -423,6 +423,10 @@ SceneComposer::~SceneComposer() = default;
 
 render::SceneSnapshot SceneComposer::build(Widget& root, const SceneBuildOptions& options) {
     PaintContext context(options.viewport, options.dpiScale);
+    // 脏区只有增量重绘会读；关掉之后每条指令省一次几何变换。
+    PaintAccess::setDamageTracking(context, options.incrementalDamage);
+    // 一次预留到量：记录器按需增长时要重搬每一条已录制的指令。
+    PaintAccess::reserve(context, paintCommandEstimate(root));
     paintWidget(root, context);
     return impl_->build(context.finish(), options);
 }

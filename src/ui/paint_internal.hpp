@@ -47,6 +47,11 @@ struct PaintRecorder {
 
     Rect damage{}; ///< 累积的脏区，单位 DIP。
     bool hasDamage = false; ///< `damage` 是否已设置，默认 `false`。
+    /// @brief 是否累计脏区
+    ///
+    /// 脏区只在增量重绘时需要，而每条指令都要为此做一次几何变换；不需要时关掉，
+    /// 逐帧重录显示列表就不会付这笔钱。
+    bool trackDamage = true;
 
     /// @brief 当前绘制变换
     /// @return 变换栈顶的变换。
@@ -120,6 +125,22 @@ public:
                      const DisplayList& list,
                      const Transform2D& transform,
                      float opacity = 1.0f);
+
+    /// @brief 开启或关闭脏区累计
+    ///
+    /// 只有增量重绘需要脏区；关掉之后录制不再为每条指令做几何变换。
+    /// @param[in,out] context 目标绘制上下文。
+    /// @param[in] track 是否累计脏区。
+    static void setDamageTracking(PaintContext& context, bool track);
+
+    /// @brief 预留指令容量
+    ///
+    /// 记录器按需增长，而一条指令要搬动形状、画刷与样式；逐帧重录一棵大树时这些
+    /// 重搬是主要开销。调用方知道总量（见 `paintCommandEstimate`）时先预留，
+    /// 录制就只剩一次分配。
+    /// @param[in,out] context 目标绘制上下文。
+    /// @param[in] commands 预计的指令数（含裁剪与图层标记）。
+    static void reserve(PaintContext& context, std::size_t commands);
 };
 
 } // namespace jewel::detail

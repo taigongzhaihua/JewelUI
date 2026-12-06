@@ -108,6 +108,13 @@ void arrangeWidget(Widget& widget, Rect slot);
 /// @param[in,out] widget 待绘制的控件。
 /// @param[in,out] context 接收绘制指令的上下文。
 void paintWidget(Widget& widget, PaintContext& context);
+/// @brief 估计一次绘制会产出多少条指令
+///
+/// 绘制前用它预留记录器的容量；记录器按需增长时要重搬形状与画刷，逐帧重录一棵
+/// 大树时这笔重搬会成为主要开销。
+/// @param[in,out] widget 待绘制的根控件；缺失的显示列表会被顺带录制。
+/// @return 指令数的上界，含裁剪与图层标记。
+std::size_t paintCommandEstimate(Widget& widget);
 } // namespace detail
 /// @brief 水平对齐方式。
 enum class HorizontalAlignment {
@@ -819,6 +826,7 @@ private:
     friend Size detail::measureWidget(Widget& widget, Size availableSize);
     friend void detail::arrangeWidget(Widget& widget, Rect slot);
     friend void detail::paintWidget(Widget& widget, PaintContext& context);
+    friend std::size_t detail::paintCommandEstimate(Widget& widget);
     friend class detail::WidgetAccess;
     friend class detail::InputAccess;
     friend class detail::HitTestAccess;

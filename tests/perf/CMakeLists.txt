@@ -4,6 +4,7 @@ add_executable(jewel_perf_tests
     hit_bench.cpp
     layout_bench.cpp
     sdf_batch.cpp
+    scene_bench.cpp
     text_layout_bench.cpp)
 
 target_include_directories(jewel_perf_tests PRIVATE
@@ -24,6 +25,6 @@ target_link_libraries(jewel_perf_tests PRIVATE
 
 jewel_apply_ipo(jewel_perf_tests)
 
-foreach(group batch boolean hit layout timing)
+foreach(group batch boolean hit layout scene timing)
     add_test(NAME "perf.${group}" COMMAND jewel_perf_tests "[perf][${group}]")
 endforeach()

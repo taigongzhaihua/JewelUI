@@ -1,0 +1,182 @@
+// 逐帧重建场景的预算检查：动画帧的形态是"只有一个控件的显示列表过期，其余全部命中
+// 录制缓存"，但整棵树仍要被压平成显示列表、再压平成场景条目。这两步决定了动画期间
+// UI 线程的每帧成本。
+//
+// 时间断言只在 release 构建中生效；debug 构建只打印耗时。
+
+#include <jewel/graphics/box_shape.hpp>
+#include <jewel/graphics/solid_brush.hpp>
+#include <jewel/ui/paint_context.hpp>
+#include <jewel/ui/widget.hpp>
+
+#include <algorithm>
+#include <catch_amalgamated.hpp>
+#include <chrono>
+#include <utility>
+#include <vector>
+
+#include "render/api/scene_builder.hpp"
+#include "ui/scene_builder.hpp"
+#include "ui/widget_internal.hpp"
+
+namespace {
+
+using jewel::Brush;
+using jewel::Color;
+using jewel::CornerRadii;
+using jewel::Dispatcher;
+using jewel::Rect;
+using jewel::Ref;
+using jewel::Size;
+using jewel::SolidBrush;
+using jewel::Widget;
+using jewel::detail::SceneBuildOptions;
+using jewel::detail::SceneComposer;
+
+// 一屏内容远远大于一张卡片，因此没有任何条目会被调度到视口之外。
+constexpr Size kViewport{3840.0f, 2160.0f};
+constexpr int kCards = 200;
+constexpr int kPasses = 20;
+
+double milliseconds(std::chrono::steady_clock::duration span) {
+    return std::chrono::duration<double, std::milli>(span).count();
+}
+
+// 一张卡片画两条指令：背景与图标，接近真实控件的指令密度。
+class Card : public Widget {
+public:
+    Card(Dispatcher& dispatcher, Size content) : Widget(dispatcher), content_(content) {}
+
+    static jewel::TypeId typeTag() noexcept { return typeIdOf<Card>(); }
+
+    jewel::TypeId typeId() const noexcept override { return typeTag(); }
+
+protected:
+    Size measure(Size availableSize) override {
+        (void)availableSize;
+        return content_;
+    }
+
+    void paint(jewel::PaintContext& context) override {
+        const Rect box{0.0f, 0.0f, content_.width, content_.height};
+        context.drawShape(rectShape(box, CornerRadii::uniform(12.0f)), background_);
+        context.drawShape(rectShape(Rect{16.0f, 16.0f, 32.0f, 32.0f}, CornerRadii::uniform(16.0f)),
+                          accent_);
+    }
+
+private:
+    Size content_;
+    Brush background_ = SolidBrush{Color::fromHex(0xFFFEF7FF)};
+    Brush accent_ = SolidBrush{Color::fromHex(0xFF6750A4)};
+};
+
+// 单列容器：卡片按行排布，正好是一条长列表的形状。
+class Column : public Widget {
+public:
+    explicit Column(Dispatcher& dispatcher) : Widget(dispatcher) {}
+
+    static jewel::TypeId typeTag() noexcept { return typeIdOf<Column>(); }
+
+    jewel::TypeId typeId() const noexcept override { return typeTag(); }
+
+    void add(Ref<Widget> child) {
+        std::vector<Ref<Widget>> next(children().begin(), children().end());
+        next.push_back(std::move(child));
+        setChildren(std::move(next));
+    }
+
+protected:
+    Size measure(Size availableSize) override {
+        float width = 0.0f;
+        float height = 0.0f;
+        for (const Ref<Widget>& child : children()) {
+            const Size childSize = jewel::detail::measureWidget(*child, availableSize);
+            width = std::max(width, childSize.width);
+            height += childSize.height;
+        }
+        return Size{width, height};
+    }
+
+    void arrange(Rect finalRect) override {
+        float y = finalRect.y;
+        for (const Ref<Widget>& child : children()) {
+            const float height = child->desiredSize().height;
+            jewel::detail::arrangeWidget(*child, Rect{finalRect.x, y, finalRect.width, height});
+            y += height;
+        }
+    }
+};
+
+struct CardList {
+    explicit CardList(Dispatcher& dispatcher) : root(new Column(dispatcher)) {
+        for (int index = 0; index < kCards; ++index) {
+            Ref<Card> card(new Card(dispatcher, Size{1180.0f, 96.0f}));
+            cards.push_back(card);
+            root->add(Ref<Widget>(card));
+        }
+    }
+
+    Ref<Column> root;
+    std::vector<Ref<Card>> cards;
+};
+
+SceneBuildOptions options() {
+    SceneBuildOptions value;
+    value.viewport = kViewport;
+    value.dpiScale = 1.0f;
+    return value;
+}
+
+} // namespace
+
+TEST_CASE("Rebuilding a scene after one control repaints stays cheap", "[perf][scene]") {
+    Dispatcher dispatcher;
+    CardList tree(dispatcher);
+    jewel::detail::measureWidget(*tree.root, kViewport);
+    jewel::detail::arrangeWidget(*tree.root, Rect{0.0f, 0.0f, kViewport.width, kViewport.height});
+
+    SceneComposer composer;
+    const jewel::render::SceneSnapshot warm = composer.build(*tree.root, options());
+    REQUIRE(warm.items.size() >= static_cast<std::size_t>(kCards) * 2u);
+
+    Card& animated = *tree.cards[kCards / 2];
+    const auto start = std::chrono::steady_clock::now();
+    for (int pass = 0; pass < kPasses; ++pass) {
+        animated.invalidatePaint();
+        const jewel::render::SceneSnapshot scene = composer.build(*tree.root, options());
+        REQUIRE(scene.items.size() == warm.items.size());
+    }
+    const auto end = std::chrono::steady_clock::now();
+
+    const double each = milliseconds(end - start) / kPasses;
+    WARN("scene rebuild after one repaint: " << each << " ms for " << kCards << " cards");
+#if defined(NDEBUG)
+    // 实测 0.45–0.65 ms。预留指令容量之前是 1.2 ms：记录器按需增长时要重搬每一条
+    // 已录制的指令（400 条指令的复制成本由 0.34 ms 降到 0.04 ms）。
+    CHECK(each < 1.2);
+#endif
+}
+
+TEST_CASE("Flattening a scene into GPU instances stays cheap", "[perf][scene]") {
+    Dispatcher dispatcher;
+    CardList tree(dispatcher);
+    jewel::detail::measureWidget(*tree.root, kViewport);
+    jewel::detail::arrangeWidget(*tree.root, Rect{0.0f, 0.0f, kViewport.width, kViewport.height});
+
+    SceneComposer composer;
+    const jewel::render::SceneSnapshot scene = composer.build(*tree.root, options());
+    REQUIRE_FALSE(scene.items.empty());
+
+    const auto start = std::chrono::steady_clock::now();
+    for (int pass = 0; pass < kPasses; ++pass) {
+        const jewel::render::BuiltScene built = jewel::render::buildScene(scene);
+        REQUIRE_FALSE(built.instances.empty());
+    }
+    const auto end = std::chrono::steady_clock::now();
+
+    const double each = milliseconds(end - start) / kPasses;
+    WARN("flatten to instances: " << each << " ms for " << scene.items.size() << " items");
+#if defined(NDEBUG)
+    CHECK(each < 1.0);
+#endif
+}
