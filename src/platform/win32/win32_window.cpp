@@ -61,6 +61,18 @@ std::optional<LRESULT> Win32Window::handleMessage(UINT message, WPARAM wParam, L
         notifyResize();
         return 0;
 
+    case WM_ENTERSIZEMOVE:
+        if (sink_ != nullptr) {
+            sink_->onResizeSession(true);
+        }
+        return 0;
+
+    case WM_EXITSIZEMOVE:
+        if (sink_ != nullptr) {
+            sink_->onResizeSession(false);
+        }
+        return 0;
+
     case WM_ERASEBKGND:
         // The swapchain owns the client area; erasing would paint over it.
         return 1;

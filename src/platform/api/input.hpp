@@ -92,6 +92,13 @@ public:
     /// 关闭不可取消：回调返回后窗口即被销毁，需要阻止关闭的界面应自行忽略。
     virtual void onCloseRequested() = 0;
 
+    /// @brief 交互式缩放开始或结束
+    ///
+    /// 用户拖动窗口边框期间会先收到一次 `active = true`，结束时收到 `active = false`。
+    /// 这段时间里尺寸每秒会变几十次，实现方可以只更新视口、把布局推迟到结束之后。
+    /// @param[in] active 是否进入交互式缩放。
+    virtual void onResizeSession(bool active) { (void)active; }
+
     /// @brief 接收一次帧请求
     ///
     /// 由 `IWindow::requestFrame()` 触发，窗口据此产出下一帧；实现方在一帧里再

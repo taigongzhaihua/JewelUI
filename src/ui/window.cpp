@@ -94,6 +94,8 @@ public:
 
         void onCloseRequested() override { owner_.handleCloseRequested(); }
 
+        void onResizeSession(bool active) override { owner_.setResizeSession(active); }
+
         void onFrameTick() override { owner_.produceFrame(); }
 
     private:
@@ -105,12 +107,14 @@ public:
     void close();
     void handleCloseRequested();
     void publishViewport();
-    // 产出一帧：只有控件树真的变了才提交，输入事件因此不会白占动画的帧。
+    // 交互式缩放的开始与结束：拖动期间只更新视口，布局推迟到松手之后。
+    void setResizeSession(bool active);
+    // 产出一帧：先补上被合并的布局，再按脏标记决定要不要提交。
     void produceFrame();
     // 绘制控件树并交给渲染线程。
     //
     // 默认只提交就返回（渲染线程按 vsync 呈现，UI 线程不被阻塞）；`waitForFrame`
-    // 为真时等到这一帧被编码并呈现，首帧与 resize 用它避免闪一下旧画面。
+    // 为真时等到这一帧被编码并呈现，首帧与内容挂载用它避免闪一下旧画面。
     void present(bool waitForFrame = false);
     // 把内容挂载为窗口的唯一子控件；只有窗口存在后才有意义，因为此前无法布局。
     void applyContent();
@@ -132,6 +136,10 @@ public:
     // 最后推送给渲染服务的清除色；服务每次调用都会排队一条命令，因此仅在主题
     // 变化时重新发送。
     std::optional<render::ClearColor> clearColor_;
+    // 客户区尺寸变了但还没重排：帧循环把期间的所有变化合成为一次布局。
+    bool layoutPending_ = false;
+    // 正在拖窗口边框：期间只更新视口，布局推迟到松手之后。
+    bool liveResize_ = false;
     bool visible_ = false;
     bool closed_ = false;
     // 正在把平台报告的尺寸写进属性：写入器不要回写平台。
@@ -267,6 +275,10 @@ void Window::Impl::publishViewport() {
         return;
     }
     const Size client = native_->clientSize();
+    // 最小化时客户区是 0：交换链不接受零尺寸，等恢复时再来。
+    if (!(client.width > 0.0f) || !(client.height > 0.0f)) {
+        return;
+    }
     // 平台改了客户区：把真实尺寸写进属性，观察者与双向绑定因此能跟上；这次写入
     // 不能再反过来调用平台，否则用户拖动窗口会和 `setSize` 打架。
     const bool wasApplying = applyingPlatformSize_;
@@ -278,26 +290,56 @@ void Window::Impl::publishViewport() {
                                      toPixels(client.width, native_->dpiScale()),
                                      toPixels(client.height, native_->dpiScale()),
                                      native_->dpiScale());
-    // A new client size (or DPI) changes the constraint of the root; the pass is
-    // cheap where the measurement cache still matches.
-    applyLayout();
+    // 视口立即更新，布局延后：拖动窗口时一秒钟会来几十封 WM_SIZE，逐封重排等于把 UI
+    // 线程钉死在布局上。拖动期间完全不重排（渲染线程按新视口重放上一帧），松手后再
+    // 一次性重排；非交互式尺寸变化则由帧循环把期间所有变化合成一次布局。
+    if (liveResize_) {
+        return;
+    }
+    layoutPending_ = true;
+    if (native_ != nullptr) {
+        native_->requestFrame();
+    }
+}
+
+void Window::Impl::setResizeSession(bool active) {
+    if (liveResize_ == active) {
+        return;
+    }
+    liveResize_ = active;
+    if (active) {
+        return;
+    }
+    // 拖动结束：把期间累积的尺寸变化一次性重排并呈现。
+    layoutPending_ = true;
+    produceFrame();
 }
 
 void Window::Impl::applyLayout() {
     if (native_ == nullptr) {
         return;
     }
+    layoutPending_ = false;
     const Size client = native_->clientSize();
     layout_.layout(*owner_, Size{client.width, client.height}, native_->dpiScale());
-    // 尺寸变化要立刻看到新画面，否则拖动窗口时会闪旧内容。
+    // 首帧与内容挂载要立刻看到画面，否则窗口会先黑一下。
     present(true);
 }
 
 void Window::Impl::produceFrame() {
-    // 渲染线程呈现完一帧后回头问"还要不要下一帧"：真的还有动画才继续产帧。
-    if (!detail::advanceControlAnimations()) {
+    // 拖动窗口期间完全不碰 UI 线程的工作：渲染线程会按新视口重放上一帧，布局与场景
+    // 重建都推迟到松手之后。
+    if (liveResize_) {
         return;
     }
+    // 帧循环：先补上被合并的布局，再推进动画，最后按脏标记决定要不要真的出帧。
+    if (layoutPending_) {
+        layoutPending_ = false;
+        const Size client = native_ != nullptr ? native_->clientSize() : Size{};
+        layout_.layout(*owner_, Size{client.width, client.height}, native_->dpiScale());
+    }
+    // 过渡中的控件按当前采样值重录，这一步会置脏。
+    detail::advanceControlAnimations();
     present();
 }
 
@@ -310,6 +352,11 @@ void Window::Impl::present(bool waitForFrame) {
     // 不会去抢动画的帧。
     const bool dirty = detail::WidgetAccess::takeFrameRequest(*owner_);
     if (!dirty && !waitForFrame) {
+        return;
+    }
+    // 拖动窗口期间不重建场景：渲染线程每收到一次 resize 就按新视口重放上一帧，
+    // 布局与场景重建都推迟到松手之后。
+    if (liveResize_ && !waitForFrame) {
         return;
     }
     const Size client = native_->clientSize();
@@ -441,12 +488,12 @@ void Window::writeClientSize(Size value) {
     }
     impl.options_.width = value.width;
     impl.options_.height = value.height;
+    // 客户区是根布局的约束：无论这个值来自用户还是平台，下一次布局都要重新测量。
+    invalidateMeasure();
     if (impl.applyingPlatformSize_) {
-        // 值来自平台：`publishViewport()` 本来就会重新布局，不要回写平台。
+        // 值来自平台：不要再回写平台，否则用户拖动窗口会和 `setSize` 打架。
         return;
     }
-    // 客户区是根布局的约束，即使窗口还没创建也要让下次布局重新测量。
-    invalidateMeasure();
     if (impl.native_ == nullptr) {
         return;
     }
