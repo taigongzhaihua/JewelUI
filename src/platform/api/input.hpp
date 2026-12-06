@@ -91,11 +91,6 @@ public:
     ///
     /// 关闭不可取消：回调返回后窗口即被销毁，需要阻止关闭的界面应自行忽略。
     virtual void onCloseRequested() = 0;
-
-    /// @brief 接收一次帧刻度
-    ///
-    /// 只在 `IWindow::setFrameTicker(true)` 期间按刷新节奏调用，驱动界面动画。
-    virtual void onFrameTick() {}
 };
 
 } // namespace jewel::platform

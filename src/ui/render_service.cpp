@@ -9,11 +9,12 @@
 #include <platform/api/window.hpp>
 #include <thread>
 
+#include <jewel/core/frame_clock.hpp>
+
 namespace jewel::detail {
 
 namespace {
 
-constexpr auto kFrameInterval = std::chrono::milliseconds(16);
 constexpr auto kReplyTimeout = std::chrono::seconds(5);
 
 render::ClearColor defaultClearColor() {
@@ -95,7 +96,17 @@ public:
     std::uint32_t validationErrorCount() const;
 
 private:
+    // 一帧呈现的结果。
+    struct PresentResult {
+        bool ok = true;    // `false` 表示设备丢失，渲染线程停止。
+        bool live = false; // 仍有合成器通道在采样，需要继续出帧。
+    };
+
     void run(render::DeviceDesc desc);
+    // 为所有表面采样合成器通道并呈现一帧；返回值说明设备是否还在、通道是否还在跑。
+    PresentResult presentSurfaces(render::IRenderDevice& device);
+    // 是否还有合成器通道在采样（不呈现）。
+    bool liveChannels() const;
     void handle(render::IRenderDevice& device, Command& command);
     void complete(const Command& command, bool ok, std::string error, std::uint64_t surface = 0);
     Result<std::uint64_t> submit(Command command);
@@ -190,37 +201,48 @@ void RenderService::Impl::run(render::DeviceDesc desc) {
         std::deque<Command> pending;
         {
             std::unique_lock lock(mutex_);
-            wake_.wait_for(lock, kFrameInterval, [this] {
+            // 只在有新命令或停止时醒来：帧率由交换链的 vsync 决定，渲染线程不自己
+            // 定一个「每 16 ms 出一次」的节拍，显示器是 144 Hz 时也能跑满。
+            wake_.wait(lock, [this] {
                 return !queue_.empty() || stopping_.load(std::memory_order_acquire);
             });
             pending.swap(queue_);
         }
 
+        bool sceneChanged = false;
         for (Command& command : pending) {
+            if (command.kind == Command::Kind::SetScene ||
+                command.kind == Command::Kind::ResizeSurface) {
+                sceneChanged = true;
+            }
             handle(*device, command);
         }
         if (stopping_.load(std::memory_order_acquire)) {
             break;
         }
 
-        for (auto& [id, entry] : surfaces_) {
-            if (entry.swapchain == nullptr) {
-                continue;
+        // `RenderOnce` 命令本身已经编码并呈现过，别再为了同一批命令多阻塞一个 vblank。
+        PresentResult presented;
+        if (sceneChanged) {
+            presented = presentSurfaces(*device);
+        } else {
+            presented.live = liveChannels();
+        }
+        // 有合成器通道在采样时连续出帧：`encodeFrame` 在 FIFO 下阻塞到 vblank，
+        // 节拍因此来自显示器；新命令到了就先回去处理。
+        while (presented.ok && presented.live && !stopping_.load(std::memory_order_acquire)) {
+            bool commandPending = false;
+            {
+                std::lock_guard lock(mutex_);
+                commandPending = !queue_.empty();
             }
-            // Re-presenting the last recording every tick is temporary: the frame
-            // loop proper (M5) only encodes when the UI thread submitted a frame.
-            render::SceneSnapshot scene =
-                frameScene(entry.scene, entry.clearColor, entry.dipSize, entry.dpiScale);
-            scene.epoch = id;
-            if (const Result<void> encoded = device->encodeFrame(*entry.swapchain, scene);
-                !encoded) {
-                if (encoded.error().code == ErrorCode::DeviceLost) {
-                    jewel::log(jewel::LogLevel::Critical, encoded.error().message);
-                    stopping_.store(true, std::memory_order_release);
-                    break;
-                }
-                jewel::log(jewel::LogLevel::Warning, encoded.error().message);
+            if (commandPending) {
+                break;
             }
+            presented = presentSurfaces(*device);
+        }
+        if (!presented.ok) {
+            break;
         }
 
         std::lock_guard lock(mutex_);
@@ -232,6 +254,46 @@ void RenderService::Impl::run(render::DeviceDesc desc) {
     surfaces_.clear();
     device->shutdown();
     jewel::log(jewel::LogLevel::Info, "render thread stopped");
+}
+
+RenderService::Impl::PresentResult
+RenderService::Impl::presentSurfaces(render::IRenderDevice& device) {
+    PresentResult result;
+    for (auto& [id, entry] : surfaces_) {
+        if (entry.swapchain == nullptr) {
+            continue;
+        }
+        render::SceneSnapshot scene =
+            frameScene(entry.scene, entry.clearColor, entry.dipSize, entry.dpiScale);
+        scene.epoch = id;
+        // 合成器动画通道：用两线程共享的单调时钟采样，只改条目数据，不重建场景。
+        const FrameTimePoint now = FrameClock::now();
+        scene.channels.apply(scene.items, now);
+        if (scene.channels.liveAt(now)) {
+            result.live = true;
+        }
+        const Result<void> encoded = device.encodeFrame(*entry.swapchain, scene);
+        if (!encoded) {
+            if (encoded.error().code == ErrorCode::DeviceLost) {
+                jewel::log(jewel::LogLevel::Critical, encoded.error().message);
+                stopping_.store(true, std::memory_order_release);
+                result.ok = false;
+            } else {
+                jewel::log(jewel::LogLevel::Warning, encoded.error().message);
+            }
+        }
+    }
+    return result;
+}
+
+bool RenderService::Impl::liveChannels() const {
+    const FrameTimePoint now = FrameClock::now();
+    for (const auto& [id, entry] : surfaces_) {
+        if (entry.swapchain != nullptr && entry.scene.channels.liveAt(now)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void RenderService::Impl::handle(render::IRenderDevice& device, Command& command) {
@@ -277,6 +339,8 @@ void RenderService::Impl::handle(render::IRenderDevice& device, Command& command
                                                  found->second.dipSize,
                                                  found->second.dpiScale);
         scene.epoch = command.surface;
+        // 同样要采样：UI 线程可能复用了过渡中录下的列表，条目里存的是当时的取值。
+        scene.channels.apply(scene.items, FrameClock::now());
         const Result<void> encoded = device.encodeFrame(*found->second.swapchain, scene);
         if (!encoded) {
             complete(command, false, encoded.error().message);

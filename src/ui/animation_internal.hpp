@@ -1,31 +1,28 @@
 #pragma once
 
 /// @file
-/// @brief 控件状态层过渡的登记表：谁在动、什么时候动。
+/// @brief 控件动画的采样时钟：生产环境就是共享的 `FrameClock`，测试可以推进它。
 ///
-/// 控件在绘制时把目标对齐到当前交互状态（`Control::updateStateLayerTarget()`），
-/// 需要过渡时登记自己；窗口按帧推进这份表，动画因此不依赖绘制被反复触发。
+/// 状态层这类合成属性由渲染线程按绝对时刻采样，因此控件不再需要「每帧被推一下」；
+/// 测试要观察过渡中间值，就把这把时钟往前拨。
 ///
 /// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
 
-#include <jewel/ui/control.hpp>
+#include <jewel/core/frame_clock.hpp>
 
-/// @brief 状态层过渡的内部实现细节
+/// @brief 控件动画的内部实现细节
 namespace jewel::detail {
 
-/// @brief 登记一个正在过渡的控件。
+/// @brief 控件动画的当前采样时刻。
 ///
-/// 重复登记只保留一份；句柄是弱引用，控件销毁后自动从表里消失。
-/// @param[in] control 目标控件。
-void registerStateLayerAnimation(Control& control);
+/// 与渲染线程使用的 `FrameClock` 是同一把单调时钟，两侧算出的过渡中间值一致。
+/// @return 采样时刻；生产环境等于 `FrameClock::now()`。
+FrameTimePoint animationNow();
 
-/// @brief 推进表里所有控件，并让仍在过渡的控件重绘。
-/// @param[in] deltaSeconds 距上一帧的秒数。
-/// @return 仍有控件在过渡时为 `true`，窗口据此继续要下一帧。
-bool advanceControlAnimations(float deltaSeconds);
-
-/// @brief 是否还有控件在过渡。
-/// @return 表非空时为 `true`。
-bool hasActiveControlAnimations();
+/// @brief 让控件动画的采样时钟前进（测试用）。
+///
+/// 只影响本线程里 `animationNow()` 的结果；应用运行期从不调用它。
+/// @param[in] seconds 前进的秒数。
+void advanceAnimationClock(float seconds);
 
 } // namespace jewel::detail

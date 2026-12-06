@@ -14,6 +14,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/subscription.hpp>
 #include <jewel/graphics/border_style.hpp>
 #include <jewel/graphics/brush.hpp>
+#include <jewel/graphics/composited_opacity.hpp>
 #include <jewel/graphics/geometry.hpp>
 #include <jewel/graphics/shadow_style.hpp>
 #include <jewel/graphics/stroke_style.hpp>
@@ -350,23 +351,26 @@ public:
     /// @return 当前交互状态。
     ControlState controlState() const;
 
-    /// @brief 状态层当前的不透明度，含过渡中的中间值。
-    /// @return 介于 0 与主题 token 之间的不透明度。
-    float stateLayerOpacity() const noexcept { return stateLayerValue_; }
+    /// @brief 状态层当前的合成不透明度，含过渡中的中间值。
+    ///
+    /// 返回值可以直接交给 `PaintContext::drawShape(shape, brush, opacity)`：过渡中
+    /// 携带合成器通道，渲染线程逐帧采样，UI 线程整段过渡不需要再参与。
+    /// @return 条目的合成不透明度。
+    CompositedOpacity stateLayerOpacity() const noexcept;
 
     /// @brief 把状态层对齐到当前交互状态的目标，必要时开始一段过渡。
     ///
     /// 绘制时调用：目标取主题的状态层 token，时长与曲线取动效 token（淡入减速、
-    /// 淡出加速）。过渡由窗口按帧推进，`paintInteraction()` 因此总是画当前值。
+    /// 淡出加速）。过渡由渲染线程采样，控件只在目标变化时重录一次显示列表。
     void updateStateLayerTarget();
 
     /// @brief 状态层是否仍在过渡中。
     /// @return 尚未到达目标时为 `true`。
-    bool isStateLayerAnimating() const noexcept { return stateLayerValue_ != stateLayerTo_; }
+    bool isStateLayerAnimating() const noexcept;
 
-    /// @brief 推进状态层过渡；由窗口的逐帧回调驱动。
-    /// @param[in] deltaSeconds 距上一帧的秒数。
-    void advanceStateLayer(float deltaSeconds);
+    /// @brief 状态层当前的不透明度取值（不带过渡描述）。
+    /// @return 采样得到的值，介于 0 与主题 token 之间。
+    float stateLayerValue() const noexcept;
 
     /// @brief 提示元素。
     /// @return 提示元素引用；没有时无效。
@@ -756,14 +760,10 @@ private:
     bool focusOnPress_ = false;
     bool focused_ = false;
 
-    // 状态层过渡（设计 08 §5.5）：`stateLayerFrom_` 走向 `stateLayerTo_`，进度由
-    // 窗口每帧推进，因此金色测试与真实交互拿到的是同一套数值。
-    float stateLayerValue_ = 0.0f;
-    float stateLayerFrom_ = 0.0f;
-    float stateLayerTo_ = 0.0f;
-    float stateLayerElapsed_ = 0.0f;
-    float stateLayerDuration_ = 0.0f;
-    style::Easing stateLayerEasing_;
+    // 状态层过渡（设计 08 §5.5）：记录一次「从哪到哪、何时开始、多长、什么曲线」，
+    // 之后由渲染线程按共享的 `FrameClock` 采样，UI 线程整段过渡不再参与。
+    CompositorFade stateLayerFade_{.from = 0.0f, .to = 0.0f};
+    float stateLayerTarget_ = 0.0f;
 
     // 模板实例状态（设计 05 §7.3）。根节点同时是子控件，因此两个引用保持
     // 一致；部件指向该树，并随树一起清除。

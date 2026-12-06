@@ -56,6 +56,7 @@ public:
         stats_ = PaintStats{};
         pageIds_.clear();
         pageOrder_.clear();
+        channels_.clear();
         glyphs_.beginFrame(++frame_);
 
         render::SceneSnapshot scene;
@@ -245,7 +246,9 @@ public:
                             break;
                         }
                     }
+                    const auto index = static_cast<std::uint32_t>(scene.items.size());
                     scene.items.push_back(std::move(fill));
+                    addChannel(command, index);
                     ++stats_.shapes;
                 }
                 if (command.stroked) {
@@ -328,6 +331,7 @@ public:
         }
 
         appendAtlasPages(scene);
+        scene.channels.channels = std::move(channels_);
         return scene;
     }
 
@@ -342,9 +346,20 @@ private:
         item.shape = command.shape;
         item.brush = command.brush;
         item.transform = command.transform;
-        item.opacity = opacity;
+        item.opacity = opacity * command.compositedOpacity.value;
         item.clip = clip;
         return item;
+    }
+
+    // 把条目登记的合成不透明度过渡放进通道表；下标是刚发布的那一条。
+    void addChannel(const PaintCommand& command, std::uint32_t item) {
+        if (!command.compositedOpacity.hasFade()) {
+            return;
+        }
+        render::AnimationChannel channel;
+        channel.item = item;
+        channel.fade = command.compositedOpacity.fade;
+        channels_.push_back(channel);
     }
 
     // 把场景空间的裁剪形状搬进条目自己的空间，再与几何求交。
@@ -413,6 +428,7 @@ private:
     GlyphCache glyphs_;
     std::unordered_set<std::uint32_t> pageIds_;
     std::vector<std::uint32_t> pageOrder_;
+    std::vector<render::AnimationChannel> channels_;
     std::uint64_t frame_ = 0;
     PaintStats stats_;
 };

@@ -477,6 +477,10 @@ Acrylic 输出
 - 系统级 Mica/Acrylic（Win11 22H2+）优先用 DWM 属性，减少 GPU 成本（见分册 06）；Win10 的 `WindowBackdrop` 回退 `None`，内容如需模糊需显式使用 `AcrylicBrush`/`BlurBrush`。
 - 阴影：对 SDF 形状外扩后做高斯模糊；elevation token 控制模糊半径、偏移与透明度；阴影可缓存为离屏层，内容平移时仅平移。
 - 状态层：在控件表面叠加半透明画刷，动画只改变 opacity/颜色；不重建几何，走合成器通道。
+- 合成器动画通道：`SceneSnapshot::channels` 记录 `{条目下标, CompositorFade}`，渲染线程在
+  每次呈现前用共享的 `FrameClock` 采样并写回 `ShapeItem::opacity`。UI 线程记录一次即退出，
+  过渡期间不重建场景、不重录显示列表；通道跑完后渲染线程回到等命令的状态，帧率由交换链
+  的 present（FIFO 阻塞到 vblank）决定，不预设刷新率。
 - 涟漪：SDF 圆形裁剪 + 缩放/透明度动画，作为设计语言的可选模板效果（MD3 默认使用状态层而非涟漪）。
 
 #### 7.2.1 当前实现范围（M5-S6.4 第二步：场景侧的图层跨度）

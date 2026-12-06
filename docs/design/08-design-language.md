@@ -387,8 +387,9 @@ struct Theme {
 - 叠加色通常为 `OnSurface`；主色控件使用 `Primary`/`OnPrimary`。
 - 状态层是合成层上的半透明画刷，动画只改变 opacity/color，不重建控件。
 - 切换状态不是瞬间跳变：不透明度按动效 token 过渡（淡入 `StandardDecelerate`、淡出
-  `StandardAccelerate`），由窗口的逐帧回调推进；`Control::stateLayerOpacity()` 给出过渡中的
-  当前值，绘制与断言都用它。
+  `StandardAccelerate`）。过渡以 `CompositorFade` 的形式记进显示列表，由渲染线程按共享
+  时钟采样（见分册 05 §8.4）；`Control::stateLayerOpacity()` 给出记录时的值、过渡描述与
+  当前采样值，绘制与断言都用它。
 - MD3 默认不使用涟漪；模板可选择启用 SDF 涟漪效果。
 
 ### 5.6 动效

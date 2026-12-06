@@ -109,13 +109,6 @@ public:
     /// @param[in] sink 新的接收者；传 `nullptr` 停止投递事件。
     virtual void setInputSink(IInputSink* sink) = 0;
 
-    /// @brief 打开或关闭逐帧回调
-    ///
-    /// 打开后平台按显示刷新节奏（约 16 ms）调用 `IInputSink::onFrameTick`，直到关闭。
-    /// 动画用它推进；没有动画时应当关掉，避免空转。
-    /// @param[in] enabled `true` 开始要帧，`false` 停止。
-    virtual void setFrameTicker(bool enabled) { (void)enabled; }
-
     /// @brief 为 `instance` 创建原生渲染表面
     ///
     /// 由渲染线程调用：只读取窗口句柄，不改变窗口状态。

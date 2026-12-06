@@ -1,6 +1,7 @@
 #include <jewel/ui/control.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -84,90 +85,66 @@ float stateLayerTargetFor(const Theme& theme, ControlState state) {
     return 0.0f;
 }
 
-// 三次贝塞尔求值：把主题里的控制点换成动画模块的曲线类型。
-float easeStateLayer(const style::Easing& easing, float progress) {
-    return anim::Easing{easing.x1, easing.y1, easing.x2, easing.y2}(progress);
-}
-
 } // namespace
-
-void Control::updateStateLayerTarget() {
-    const float target = stateLayerTargetFor(theme(), controlState());
-    if (target == stateLayerTo_) {
-        return;
-    }
-    // 淡入用减速曲线、淡出用加速曲线：与 MD3 状态层的进出方向一致。
-    const style::MotionSpec spec =
-        theme().motion(target > stateLayerValue_ ? style::MotionToken::StandardDecelerate
-                                                : style::MotionToken::StandardAccelerate);
-    stateLayerFrom_ = stateLayerValue_;
-    stateLayerTo_ = target;
-    stateLayerElapsed_ = 0.0f;
-    stateLayerDuration_ = std::max(static_cast<float>(spec.duration.count()), 1.0f) / 1000.0f;
-    stateLayerEasing_ = spec.easing;
-    detail::registerStateLayerAnimation(*this);
-}
-
-void Control::advanceStateLayer(float deltaSeconds) {
-    if (!isStateLayerAnimating()) {
-        return;
-    }
-    stateLayerElapsed_ += std::max(deltaSeconds, 0.0f);
-    const float progress = std::min(stateLayerElapsed_ / stateLayerDuration_, 1.0f);
-    const float eased = easeStateLayer(stateLayerEasing_, progress);
-    stateLayerValue_ = stateLayerFrom_ + (stateLayerTo_ - stateLayerFrom_) * eased;
-    if (progress >= 1.0f) {
-        stateLayerValue_ = stateLayerTo_;
-    }
-}
 
 namespace detail {
 
 namespace {
 
-// 正在过渡的控件。弱引用：控件被卸载或销毁后条目自动失效。
-std::vector<WeakRef<Widget>>& animatingControls() {
-    static thread_local std::vector<WeakRef<Widget>> registry;
-    return registry;
-}
+// 测试用的时钟偏移：控件动画据此在虚拟时间里前进，生产环境恒为零。
+thread_local FrameDuration animationClockOffset{};
 
 } // namespace
 
-void registerStateLayerAnimation(Control& control) {
-    std::vector<WeakRef<Widget>>& registry = animatingControls();
-    for (const WeakRef<Widget>& entry : registry) {
-        if (entry.lock().get() == &control) {
-            return;
-        }
-    }
-    registry.push_back(control.weakSelf());
+FrameTimePoint animationNow() {
+    return FrameClock::now() + animationClockOffset;
 }
 
-bool advanceControlAnimations(float deltaSeconds) {
-    std::vector<WeakRef<Widget>>& registry = animatingControls();
-    std::size_t kept = 0;
-    for (std::size_t index = 0; index < registry.size(); ++index) {
-        const Ref<Widget> widget = registry[index].lock();
-        auto* control = widget != nullptr ? dynamic_cast<Control*>(widget.get()) : nullptr;
-        if (control == nullptr || !control->isStateLayerAnimating()) {
-            continue;
-        }
-        control->advanceStateLayer(deltaSeconds);
-        // 下一帧要重画才能看到新的不透明度；状态层是录制进显示列表里的。
-        control->invalidatePaint();
-        if (control->isStateLayerAnimating()) {
-            registry[kept++] = registry[index];
-        }
-    }
-    registry.resize(kept);
-    return !registry.empty();
-}
-
-bool hasActiveControlAnimations() {
-    return !animatingControls().empty();
+void advanceAnimationClock(float seconds) {
+    animationClockOffset += std::chrono::duration_cast<FrameDuration>(
+        std::chrono::duration<double>(static_cast<double>(seconds)));
 }
 
 } // namespace detail
+
+void Control::updateStateLayerTarget() {
+    const float current = stateLayerValue();
+    const float target = stateLayerTargetFor(theme(), controlState());
+    if (target == stateLayerTarget_) {
+        return;
+    }
+    // 淡入用减速曲线、淡出用加速曲线：与 MD3 状态层的进出方向一致。
+    const style::MotionSpec spec =
+        theme().motion(target > current ? style::MotionToken::StandardDecelerate
+                                        : style::MotionToken::StandardAccelerate);
+    stateLayerFade_ =
+        CompositorFade::tween(detail::animationNow(),
+                              current,
+                              target,
+                              static_cast<double>(spec.duration.count()) / 1000.0,
+                              anim::Easing{spec.easing.x1, spec.easing.y1, spec.easing.x2, spec.easing.y2});
+    stateLayerTarget_ = target;
+    // 记录里的过渡起点变了，显示列表需要重录一次；之后的整段过渡都由渲染线程采样。
+    invalidatePaint();
+}
+
+float Control::stateLayerValue() const noexcept {
+    return stateLayerFade_.sample(detail::animationNow());
+}
+
+bool Control::isStateLayerAnimating() const noexcept {
+    return !stateLayerFade_.finished(detail::animationNow());
+}
+
+CompositedOpacity Control::stateLayerOpacity() const noexcept {
+    const FrameTimePoint now = detail::animationNow();
+    CompositedOpacity opacity;
+    opacity.value = stateLayerFade_.sample(now);
+    if (!stateLayerFade_.finished(now)) {
+        opacity.fade = stateLayerFade_;
+    }
+    return opacity;
+}
 
 Control& Control::enabled(bool value) {
     return static_cast<Control&>(setProperty(EnabledKey, value));
