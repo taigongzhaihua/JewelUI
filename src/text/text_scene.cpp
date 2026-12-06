@@ -114,6 +114,11 @@ std::optional<render::AtlasPageSnapshot> snapshotAtlasPage(const GlyphCache& cac
     if (page == nullptr) {
         return std::nullopt;
     }
+    // 像素只在页面内容变化时复制一次：每帧、每个文本块都复制一遍整页是数量级错误。
+    if (page->immutable == nullptr || page->immutableVersion != page->version) {
+        page->immutable = std::make_shared<const std::vector<std::uint8_t>>(page->pixels);
+        page->immutableVersion = page->version;
+    }
     render::AtlasPageSnapshot snapshot;
     snapshot.id = page->id;
     snapshot.layer = atlasLayer(cache, page->id);
@@ -121,7 +126,7 @@ std::optional<render::AtlasPageSnapshot> snapshotAtlasPage(const GlyphCache& cac
     snapshot.height = page->height;
     snapshot.format = page->format;
     snapshot.version = page->version;
-    snapshot.pixels = std::make_shared<const std::vector<std::uint8_t>>(page->pixels);
+    snapshot.pixels = page->immutable;
     return snapshot;
 }
 

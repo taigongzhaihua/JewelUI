@@ -11,6 +11,7 @@
 #include <jewel/core/result.hpp>
 
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -44,6 +45,12 @@ struct AtlasPage {
     std::uint32_t height = 0; ///< 页面高度，单位像素。
     std::uint64_t version = 0; ///< 内容版本，每次写入递增；渲染方据此重传。
     std::vector<std::uint8_t> pixels; ///< 紧密排列的行，每像素 1 或 4 字节。
+    /// @brief 与 `version` 对应的不可变副本
+    ///
+    /// 场景快照按版本共享它，因此每帧只是复制一个指针；页面内容变化时才会重建。
+    /// 由 `snapshotAtlasPage()` 惰性填写。
+    mutable std::shared_ptr<const std::vector<std::uint8_t>> immutable;
+    mutable std::uint64_t immutableVersion = 0; ///< `immutable` 对应的版本。
     std::uint32_t cursorY = 0; ///< 已分配到的行。
     std::uint32_t cursorX = 0; ///< 当前货架的空闲边缘。
     std::uint32_t shelfHeight = 0; ///< 当前货架的高度。
