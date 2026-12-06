@@ -195,9 +195,10 @@ TEST_CASE("Rebuilding a scene after one control repaints stays cheap", "[perf][s
     const double each = milliseconds(end - start) / kPasses;
     WARN("scene rebuild after one repaint: " << each << " ms for " << kCards << " cards");
 #if defined(NDEBUG)
-    // 实测 0.45–0.65 ms。预留指令容量之前是 1.2 ms：记录器按需增长时要重搬每一条
-    // 已录制的指令（400 条指令的复制成本由 0.34 ms 降到 0.04 ms）。
-    CHECK(each < 1.2);
+    // 实测 0.036–0.052 ms。演进：1.22 ms（整树压平 + 记录器逐条增长）→ 0.45–0.65 ms
+    // （一次预留到量）→ 0.21–0.27 ms（按子树缓存片段）→ 现在（片段以不可变块共享，
+    // 拼接只剩指针复制）。
+    CHECK(each < 0.2);
 #endif
 }
 

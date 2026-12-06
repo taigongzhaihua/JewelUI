@@ -389,15 +389,15 @@ private:
     // 只缓存指令量小的子树：容器整段拼进来虽然更省事，但会让缓存的内存随树深
     // 成倍增长，而容器的遍历本身很便宜（子控件各自命中缓存）。
     struct Segment {
-        std::uint64_t id = 0;      //< 控件唯一标识，排除地址复用。
-        std::uint64_t stamp = 0;   //< 产出时的子树变化计数。
-        Transform2D transform;     //< 产出时的累计变换。
-        Rect clip{};               //< 产出时的有效裁剪。
-        bool hasClip = false;      //< `clip` 是否有效。
-        std::vector<render::ShapeItem> items;          //< 该子树的形状条目。
-        std::vector<render::GlyphItem> glyphs;         //< 该子树的字形 run。
-        std::vector<render::AtlasPageSnapshot> pages;  //< 字形 run 采样到的图集页。
-        PaintStats stats; //< 该子树的统计增量。
+        std::uint64_t id = 0;      // 控件唯一标识，排除地址复用。
+        std::uint64_t stamp = 0;   // 产出时的子树变化计数。
+        Transform2D transform;     // 产出时的累计变换。
+        Rect clip{};               // 产出时的有效裁剪。
+        bool hasClip = false;      // `clip` 是否有效。
+        render::BlockList<render::ShapeItem>::Block items;   // 该子树的形状条目。
+        render::BlockList<render::GlyphItem>::Block glyphs;  // 该子树的字形 run。
+        std::vector<render::AtlasPageSnapshot> pages;  // 字形 run 采样到的图集页。
+        PaintStats stats; // 该子树的统计增量。
     };
 
     // 一段子树不超过这么多条条目时才缓存。
@@ -405,12 +405,9 @@ private:
 
     // 把一条缓存的子树产物并进当前场景。
     void spliceSegment(const Segment& segment, render::SceneSnapshot& scene) {
-        for (const render::ShapeItem& item : segment.items) {
-            scene.items.push_back(item);
-        }
-        for (const render::GlyphItem& run : segment.glyphs) {
-            scene.glyphs.push_back(run);
-        }
+        // 块共享：拼接只是把指针挂上去，条目不再逐条复制。
+        scene.items.appendBlock(segment.items);
+        scene.glyphs.appendBlock(segment.glyphs);
         for (const render::AtlasPageSnapshot& page : segment.pages) {
             // 复用片段自带它的像素快照，别再按当前版本重新取一份。
             if (pageIds_.insert(page.id).second) {
@@ -541,6 +538,9 @@ private:
                 return false;
             }
             const Segment& segment = found->second;
+            if (segment.items == nullptr) {
+                return false;
+            }
             if (segment.id != WidgetAccess::uniqueId(widget)) {
                 return false;
             }
@@ -569,13 +569,12 @@ private:
         }
 
         void beginSubtree(Widget& widget) override {
-            // 复用同一条缓存槽位：清空而不重建，向量容量因此得以保留，逐帧重建
-            // 不会为每个控件反复申请/释放内存。
+            // 复用同一条缓存槽位：只重置字段，块本身留给 endSubtree 重新填充。
             Segment& segment = owner_.segments_[&widget];
             segment.id = WidgetAccess::uniqueId(widget);
             segment.stamp = 0;
-            segment.items.clear();
-            segment.glyphs.clear();
+            segment.items = nullptr;
+            segment.glyphs = nullptr;
             segment.pages.clear();
             segment.stats = PaintStats{};
             owner_.openSegments_.push_back(&segment);
@@ -606,11 +605,15 @@ private:
                 owner_.segments_.erase(&widget);
                 return;
             }
-            segment.items.assign(scene_.items.begin() + static_cast<std::ptrdiff_t>(frame.firstItem),
-                                 scene_.items.end());
-            segment.glyphs.assign(
-                scene_.glyphs.begin() + static_cast<std::ptrdiff_t>(frame.firstGlyph),
-                scene_.glyphs.end());
+            // 这一段完全落在尾部块里时直接冻结（零拷贝），否则把跨块的区间复制成一块。
+            // 尾部为空说明这一帧没往尾部追加任何条目，绝不能把上一个兄弟的块当成自己的。
+            const std::size_t glyphCount = scene_.glyphs.size() - frame.firstGlyph;
+            segment.items = itemCount > 0 && frame.firstItem >= scene_.items.tailBegin()
+                                ? scene_.items.sealTail()
+                                : scene_.items.copyRange(frame.firstItem, itemCount);
+            segment.glyphs = glyphCount > 0 && frame.firstGlyph >= scene_.glyphs.tailBegin()
+                                 ? scene_.glyphs.sealTail()
+                                 : scene_.glyphs.copyRange(frame.firstGlyph, glyphCount);
             segment.stamp = WidgetAccess::subtreeStamp(widget);
             segment.transform = current();
             segment.hasClip = !clips_.empty();
@@ -621,11 +624,11 @@ private:
     private:
         // 一段子树的记录
         struct Frame {
-            Widget* widget = nullptr;  //< 该子树的根控件。
-            Segment* segment = nullptr; //< 正在填充的缓存条目。
-            std::size_t firstItem = 0;  //< 该子树首个形状条目的下标。
-            std::size_t firstGlyph = 0; //< 该子树首个字形 run 的下标。
-            PaintStats stats;           //< 进入该子树之前的统计。
+            Widget* widget = nullptr;  // 该子树的根控件。
+            Segment* segment = nullptr; // 正在填充的缓存条目。
+            std::size_t firstItem = 0;  // 该子树首个形状条目的下标。
+            std::size_t firstGlyph = 0; // 该子树首个字形 run 的下标。
+            PaintStats stats;           // 进入该子树之前的统计。
         };
 
         // 当前累计变换
@@ -706,9 +709,10 @@ private:
                 quad.transform = quad.transform.then(transform);
                 quad.color.a *= opacity;
             }
-            if (mergeWithPrevious && !scene.glyphs.empty() &&
+            if (mergeWithPrevious && scene.glyphs.tailMutable() &&
                 sameGlyphRun(scene.glyphs.back(), run.format, run.clip)) {
-                std::vector<render::GlyphQuad>& target = scene.glyphs.back().glyphs;
+                // 尾部块是可写的，合并只会改动这一帧自己的 run。
+                std::vector<render::GlyphQuad>& target = scene.glyphs.tailBack().glyphs;
                 target.insert(target.end(),
                               std::make_move_iterator(run.glyphs.begin()),
                               std::make_move_iterator(run.glyphs.end()));

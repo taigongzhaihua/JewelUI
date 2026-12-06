@@ -101,6 +101,188 @@ struct AtlasPageSnapshot {
     std::shared_ptr<const std::vector<std::uint8_t>> pixels;
 };
 
+/// @brief 由不可变块拼成的条目序列
+///
+/// 场景每帧重建，但没变过的子树直接沿用上一帧的条目：块共享让拼接退化成指针复制，
+/// 条目本身不再搬动。序列的尾部是可变的，供构建期逐条追加。
+///
+/// @tparam Item 条目类型，如 `ShapeItem` 或 `GlyphItem`。
+/// @par 线程安全
+/// 只读访问可跨线程；构建期只允许 UI 或渲染线程中的一个写入。
+template <typename Item>
+class BlockList {
+public:
+    using Block = std::shared_ptr<const std::vector<Item>>;
+
+    /// @brief 前向迭代器
+    ///
+    /// 跨块遍历，调用方不需要知道块边界。
+    class const_iterator {
+    public:
+        const_iterator() = default;
+
+        const Item& operator*() const { return *owner_->at(blockIndex_, itemIndex_); }
+        const Item* operator->() const { return owner_->at(blockIndex_, itemIndex_); }
+
+        const_iterator& operator++() {
+            ++itemIndex_;
+            skipEmpty();
+            return *this;
+        }
+
+        friend bool operator==(const const_iterator& left, const const_iterator& right) {
+            return left.blockIndex_ == right.blockIndex_ && left.itemIndex_ == right.itemIndex_;
+        }
+
+        friend bool operator!=(const const_iterator& left, const const_iterator& right) {
+            return !(left == right);
+        }
+
+    private:
+        friend class BlockList;
+        const_iterator(const BlockList* owner, std::size_t block, std::size_t index)
+            : owner_(owner), blockIndex_(block), itemIndex_(index) {}
+
+        void skipEmpty() {
+            while (blockIndex_ < owner_->blockCount()) {
+                if (itemIndex_ < owner_->blockSize(blockIndex_)) {
+                    return;
+                }
+                ++blockIndex_;
+                itemIndex_ = 0;
+            }
+        }
+
+        const BlockList* owner_ = nullptr;
+        std::size_t blockIndex_ = 0;
+        std::size_t itemIndex_ = 0;
+    };
+
+    /// @brief 预留尾部块的容量
+    /// @param[in] count 预计追加的条目数。
+    void reserve(std::size_t count) { tail_.reserve(count); }
+
+    /// @brief 追加一个条目到尾部块
+    /// @param[in] item 条目。
+    void push_back(Item item) {
+        tail_.push_back(std::move(item));
+        ++size_;
+    }
+
+    /// @brief 拼接一个不可变块
+    ///
+    /// 先冻结尾部，拼接因此不会把可变内容夹在块之间。
+    /// @param[in] block 要拼接的块；空指针或空块被忽略。
+    void appendBlock(Block block) {
+        if (block == nullptr || block->empty()) {
+            return;
+        }
+        sealTail();
+        blocks_.push_back(std::move(block));
+        size_ += blocks_.back()->size();
+    }
+
+    /// @brief 冻结尾部块
+    /// @return 冻结后的块；尾部为空时返回空指针。
+    Block sealTail() {
+        if (tail_.empty()) {
+            return nullptr;
+        }
+        auto frozen = std::make_shared<const std::vector<Item>>(std::move(tail_));
+        blocks_.push_back(frozen);
+        tail_ = std::vector<Item>{};
+        return frozen;
+    }
+
+    /// @brief 尾部块的首个条目在序列中的下标
+    /// @return 下标；尾部为空时等于 `size()`。
+    std::size_t tailBegin() const noexcept { return size_ - tail_.size(); }
+
+    /// @brief 尾部块是否可写
+    /// @return 尾部至少有一个条目时为 `true`。
+    bool tailMutable() const noexcept { return !tail_.empty(); }
+
+    /// @brief 序列中的条目总数
+    /// @return 条目数。
+    std::size_t size() const noexcept { return size_; }
+
+    /// @brief 序列是否为空
+    /// @return 没有任何条目时为 `true`。
+    bool empty() const noexcept { return size_ == 0; }
+
+    /// @brief 取最后一个条目
+    /// @return 最后一个条目；序列为空时行为未定义。
+    const Item& back() const { return tail_.empty() ? blocks_.back()->back() : tail_.back(); }
+
+    /// @brief 取尾部块最后一个条目的可写引用
+    /// @pre 尾部非空，见 `tailMutable()`。
+    /// @return 可写引用。
+    Item& tailBack() { return tail_.back(); }
+
+    /// @brief 按下标读取条目
+    ///
+    /// 走块查找，供诊断与测试使用；热路径请用迭代器顺序访问。
+    /// @param[in] index 条目下标，必须小于 `size()`。
+    /// @return 条目引用。
+    const Item& operator[](std::size_t index) const {
+        for (std::size_t block = 0; block < blockCount(); ++block) {
+            const std::size_t count = blockSize(block);
+            if (index < count) {
+                return *at(block, index);
+            }
+            index -= count;
+        }
+        return *at(blockCount() - 1, blockSize(blockCount() - 1) - 1);
+    }
+
+    /// @brief 复制一段连续条目
+    /// @param[in] first 首个条目的下标。
+    /// @param[in] count 条目数。
+    /// @return 新的不可变块；下标越界部分被裁掉。
+    Block copyRange(std::size_t first, std::size_t count) const {
+        auto items = std::make_shared<std::vector<Item>>();
+        items->reserve(count);
+        std::size_t index = 0;
+        for (auto item = begin(); item != end() && items->size() < count; ++item, ++index) {
+            if (index >= first) {
+                items->push_back(*item);
+            }
+        }
+        return items;
+    }
+
+    /// @brief 指向首条目的迭代器
+    /// @return 迭代器；空序列时等于 `end()`。
+    const_iterator begin() const {
+        const_iterator item(this, 0, 0);
+        item.skipEmpty();
+        return item;
+    }
+
+    /// @brief 指向末尾的迭代器
+    /// @return 迭代器。
+    const_iterator end() const { return const_iterator(this, blockCount(), 0); }
+
+private:
+    friend class const_iterator;
+
+    std::size_t blockCount() const noexcept {
+        return blocks_.size() + (tail_.empty() ? 0 : 1);
+    }
+
+    std::size_t blockSize(std::size_t block) const noexcept {
+        return block < blocks_.size() ? blocks_[block]->size() : tail_.size();
+    }
+
+    const Item* at(std::size_t block, std::size_t index) const {
+        return block < blocks_.size() ? &(*blocks_[block])[index] : &tail_[index];
+    }
+
+    std::vector<Block> blocks_;
+    std::vector<Item> tail_;
+    std::size_t size_ = 0;
+};
+
 /// @brief 由 `PaintContext::pushLayer` 产生的一个离屏合成组
 ///
 /// 层可以嵌套：`parent` 指向外层，`kRootLayer` 表示目标本身。`firstItem` 与
@@ -212,13 +394,16 @@ struct SceneSnapshot {
     /// 在布局与呈现解耦（异步缩放，M6-S7.2）之前与 `viewport` 相等。
     Size layoutSize;
     float dpiScale = 1.0f; ///< 每 DIP 的设备像素数，编码器用它换算剪裁与抗锯齿宽度。
-    std::vector<ShapeItem> items; ///< 画家顺序：后面的条目覆盖前面的条目。
+    /// @brief 画家顺序的形状条目：后面的条目覆盖前面的条目
+    ///
+    /// 由不可变块拼成，没变过的子树因此可以整块沿用。
+    BlockList<ShapeItem> items;
     std::vector<SceneLayer> layers; ///< 合成组，每组覆盖 `items` 的一段连续区间。
     /// @brief 字形运行
     ///
     /// 字形在 `items` 之后绘制；形状与文本交错需要合成器的统一条目流（M5），在
     /// 此之前文本总是位于最上层。
-    std::vector<GlyphItem> glyphs;
+    BlockList<GlyphItem> glyphs;
     /// @brief `glyphs` 引用的图集页面
     ///
     /// 以页面标识关联，同一页面在一帧内只需出现一次。

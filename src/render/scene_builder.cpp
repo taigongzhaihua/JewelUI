@@ -286,8 +286,10 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
     // 每个组的场景空间包围盒：实例画到哪个组，就并到它以及它的所有祖先里。
     std::vector<jewel::Rect> layerBounds(scene.layers.size());
 
-    for (std::size_t itemIndex = 0; itemIndex < scene.items.size(); ++itemIndex) {
-        const ShapeItem& item = scene.items[itemIndex];
+    // 条目由不可变块拼成，因此按迭代器顺序访问；下标只用来记录区间。
+    std::size_t itemIndex = 0;
+    for (auto itemIt = scene.items.begin(); itemIt != scene.items.end(); ++itemIt, ++itemIndex) {
+        const ShapeItem& item = *itemIt;
         itemFirstInstance[itemIndex] = static_cast<std::uint32_t>(built.instances.size());
         const jewel::detail::ShapeDescription description =
             jewel::detail::describeShape(item.shape);
