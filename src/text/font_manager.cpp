@@ -370,7 +370,18 @@ FontFamily TextEngine::genericFamily(GenericFamily kind) {
 }
 
 FontFamilyList TextEngine::roleFamilies(platform::FontRole role) {
-    return roleList(role, kMaxFamiliesPerRole);
+    const int key = static_cast<int>(role);
+    {
+        const std::lock_guard lock(roleMutex_);
+        if (const auto known = roleCache_.find(key); known != roleCache_.end()) {
+            return known->second;
+        }
+    }
+    // 平台查询要为每个候选名建一次 DirectWrite 集合并读字体面，是 `Font::systemUI()`
+    // 绝大多数开销的来源；候选表在进程内不变，因此只算一次。
+    FontFamilyList computed = roleList(role, kMaxFamiliesPerRole);
+    const std::lock_guard lock(roleMutex_);
+    return roleCache_.emplace(key, std::move(computed)).first->second;
 }
 
 FontFamilyList TextEngine::systemUIFamilies() {
@@ -464,9 +475,13 @@ std::vector<std::string> TextEngine::installedFamilies() {
 }
 
 void TextEngine::clearCache() {
-    const std::lock_guard lock(mutex_);
-    blobs_.clear();
-    faces_.clear();
+    {
+        const std::lock_guard lock(mutex_);
+        blobs_.clear();
+        faces_.clear();
+    }
+    const std::lock_guard roleLock(roleMutex_);
+    roleCache_.clear();
 }
 
 bool TextEngine::covers(const FontFamily& family, char32_t codepoint) {
@@ -483,7 +498,8 @@ bool TextEngine::providesColorEmoji(const FontFamily& family, const Font& font) 
     return match.face != nullptr && match.face->hasColor();
 }
 
-ResolvedFace TextEngine::matchFace(const FontFamily& family, const Font& font) {    ResolvedFace resolved;
+ResolvedFace TextEngine::matchFace(const FontFamily& family, const Font& font) {
+    ResolvedFace resolved;
     resolved.family = family;
 
     const std::vector<std::shared_ptr<FontFace>> faces = facesOf(family);

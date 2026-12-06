@@ -3,7 +3,8 @@ add_executable(jewel_perf_tests
     effects.cpp
     hit_bench.cpp
     layout_bench.cpp
-    sdf_batch.cpp)
+    sdf_batch.cpp
+    text_layout_bench.cpp)
 
 target_include_directories(jewel_perf_tests PRIVATE
     "${PROJECT_SOURCE_DIR}/src"

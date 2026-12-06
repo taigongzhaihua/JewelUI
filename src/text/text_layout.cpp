@@ -456,12 +456,8 @@ std::shared_ptr<const detail::LayoutData> buildLayout(std::string_view text,
         return nullptr;
     }
 
-    auto data = std::make_shared<detail::LayoutData>();
-    data->text = std::string(text);
-    data->style = style;
-    data->maxWidth = maxWidth;
-    data->dpiScale = scale;
-    data->keyHash = keyHash;
+    auto data = std::make_shared<detail::LayoutData>(std::string(text), style, maxWidth, scale,
+                                                    keyHash);
     // 截断会裁掉尾部，因此这里的字形与字簇必须是副本而不是共享的。
     data->glyphs = plan->glyphs;
     data->clusters = plan->clusters;

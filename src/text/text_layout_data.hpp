@@ -56,7 +56,27 @@ struct LayoutLineRange {
 };
 
 /// @brief 一次文本布局的完整内部载荷。
+///
+/// 只提供带参数的构造函数：默认构造会走 `TextStyle` 的默认字体（`Font::systemUI`），
+/// 而那份样式随即被真正的样式覆盖，等于每次布局白构造一个字体。
 struct LayoutData {
+    /// @brief 用已经解析好的参数直接组装载荷，不触碰任何默认样式。
+    /// @param[in] textValue 参与布局的原始 UTF-8 文本。
+    /// @param[in] styleValue 布局使用的样式。
+    /// @param[in] width 行宽上限，单位 DIP。
+    /// @param[in] scale 布局时使用的 DPI 缩放。
+    /// @param[in] hash 缓存键哈希。
+    LayoutData(std::string textValue,
+               TextStyle styleValue,
+               float width,
+               float scale,
+               std::size_t hash)
+        : text(std::move(textValue)),
+          style(std::move(styleValue)),
+          maxWidth(width),
+          dpiScale(scale),
+          keyHash(hash) {}
+
     std::string text;                ///< 参与布局的原始 UTF-8 文本。
     TextStyle style;                 ///< 布局使用的样式，已解析继承值。
     float maxWidth = 0.0f;           ///< 行宽上限，单位 DIP。

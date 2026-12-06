@@ -214,7 +214,7 @@ public:
 | 记忆字体 | `loadFromMemory` 复制字节、以 `mem:<字节数>:<fnv64>` 作 blobKey 登记，同一份内容重复登记会复用同一 blob 与 face |
 | 系统族 | `findFamily`/`fromName` 走 `platform::findSystemFontFamily`：返回每个 face 的文件 + faceIndex + 字重/字宽/斜体，作为 style 提示；真正的 style 以 face 打开后的 OS/2 表为准 |
 | 泛型族 | `generic(kind)` 由平台角色候选（`FontRole`）拼装，最多合并 3 个候选族以避免加载几十个 face；`name()` 取首个候选，平台无字体时返回类别名（`system-ui`/`sans-serif`…）且不失败 |
-| `systemUIFamilies` | `Ui` 角色 + `Emoji` 角色 + `Cjk` 角色依次追加，作为默认全局回退链；一个都找不到时记 `Warning`，文本将画 `.notdef` |
+| `systemUIFamilies` | `Ui` 角色 + `Emoji` 角色 + `Cjk` 角色依次追加，作为默认全局回退链；一个都找不到时记 `Warning`，文本将画 `.notdef`；每个角色的候选表按角色缓存（`roleCache_`），平台查询只做一次 |
 | 脚本链 | `defaultFallback(script)` 先查显式覆盖，再按脚本计算内置链（`Zsye`→Emoji、`Hani`/`Hira`/`Kana`/`Hang`/`Bopo`→Cjk、`Arab`/`Syrc`/`Thaa`→Arabic、其余→系统 UI），结果按小写脚本标签缓存；`setFallbackChain` 写入同一张表，因此显式覆盖优先且不会被内置链覆盖 |
 | `missingGlyphs` | 用 `itemizeText()`（见 §3.3）收集 tofu 码点并去重（码点 + 脚本），返回 `char32_t` 与脚本标签 |
 
@@ -491,7 +491,8 @@ public:
 - **位置以 cluster 为单位**：整形结果按 HarfBuzz cluster 归并成 `LayoutCluster`（含起止字节、x、advance、基线），字形只存相对 cluster 的偏移 `dx/dy`。光标位置只能是 cluster 起点，命中与绘制因此天然一致；连字和组合字符不会被拆开。
 - **命中**：`hitTest` 先按 `y / lineHeight` 选行，再在行内按 cluster 的 x 区间找最近边界，返回 `(cluster 起点字节, trailing)`；`caretRect(offset, trailing)` 用同一套 cluster 边界求 x，所以 `hitTest(caretRect(o).x)` 一定回到 `o`。
 - **装饰线**：`underlinePosition/underlineThickness` 取 `post`/`OS/2` 度量（`FontFace::decorationMetrics`），删除线默认落在 x-height 中线，上划线默认贴行框顶；厚度下限是 1 设备像素（`1 / dpiScale` DIP），所以细线在高 DPI 下不会消失。
-- **缓存**：键 = `TextStyle::key()`（含 Font 键、行高、对齐/换行/裁剪、最大行数、字距、每条装饰线的线型/厚度/偏移/画刷哈希）+ 文本 + `maxWidth` + `dpiScale`；LRU 上限 64 条，`detail::layoutCacheStats()/clearLayoutCache()/setLayoutCacheCapacity()` 供测试与诊断使用。
+- **缓存**：键 = `TextStyle::key()`（含 Font 键、行高、对齐/换行/裁剪、最大行数、字距、每条装饰线的线型/厚度/偏移/画刷哈希）+ 文本 + `maxWidth` + `dpiScale`；LRU 上限 2048 条，`detail::layoutCacheStats()/clearLayoutCache()/setLayoutCacheCapacity()` 供测试与诊断使用。容量按"一次缩放要让十几个文本块同时换宽度"取，命中率比内存更重要。
+- **构建成本**（release，实测）：一段中英混排文本在**新宽度**下重建一份布局约 30 µs。`LayoutData` 只提供带参构造函数——默认构造会走 `TextStyle` 的默认成员（`Font::systemUI(14)`），等于每次布局白解析一次系统 UI 字体。
 - **不可变**：`TextLayout` 是共享载荷的值类型，`create()` 命中的是同一份 `LayoutData`，布局 worker 与 UI 线程可同时读取（已有并发读取测试）。
 - 未做：双向算法（当前按逻辑顺序绘制，RTL 文本顺序错误）、字素簇级光标（UAX #29）、两端对齐的 CJK 字间距、装饰线的虚线与 `skipInk`。
 

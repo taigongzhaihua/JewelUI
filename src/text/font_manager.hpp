@@ -178,6 +178,9 @@ private:
     /// @return 内置回退链；没有内置映射时为空。
     FontFamilyList builtinFallback(const std::string& scriptTag);
     /// @brief 平台角色对应的候选字族。
+    ///
+    /// 结果按角色缓存：平台查询要建 DirectWrite 集合并逐个读字体面，而候选表在
+    /// 进程生命周期内不变。
     /// @param[in] role 平台字体角色。
     /// @return 候选字族，最优的排在最前；平台没有候选时为空。
     FontFamilyList roleFamilies(platform::FontRole role);
@@ -188,6 +191,9 @@ private:
     std::unordered_map<std::string, FontFamilyList> scriptChains_;
     FontFamilyList globalFallback_;
     FontFallbackPolicy policy_;
+
+    std::mutex roleMutex_;                              ///< 保护角色候选缓存。
+    std::unordered_map<int, FontFamilyList> roleCache_; ///< 角色到候选字族的缓存。
 };
 
 /// @brief 字体文件的字节块缓存键。
