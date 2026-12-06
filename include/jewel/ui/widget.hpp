@@ -955,6 +955,16 @@ private:
     std::uint64_t paintVersion_ = 0;
     std::uint64_t visualVersion_ = 0;
     std::uint64_t propertyVersion_ = 0;
+    /// @brief 本子树"画出来的东西已经变了"的计数
+    ///
+    /// 任何属性变更都会让本节点与所有祖先前进一格；场景缓存据此判断整棵子树能否
+    /// 沿用上一帧的条目，而不必逐节点比较。
+    std::uint64_t subtreeStamp_ = 0;
+    /// @brief 进程内唯一的控件标识
+    ///
+    /// 场景缓存按指针记录片段，控件销毁后地址可能被新控件复用；缓存条目因此同时
+    /// 比对标识。
+    std::uint64_t uniqueId_ = 0;
     bool measureDirty_ = true;
     bool arrangeDirty_ = true;
     bool paintDirty_ = true;

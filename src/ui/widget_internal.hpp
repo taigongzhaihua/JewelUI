@@ -23,6 +23,9 @@
 /// @brief 控件私有状态与树辅助函数的内部实现细节
 namespace jewel::detail {
 
+/// @brief 绘制遍历的接收者，定义在 `ui/paint_internal.hpp`
+class PaintVisitor;
+
 /// @brief 接管一个控件引用
 ///
 /// `Ref(T*)` 会接管一个已有引用，因此先增加计数；`nullptr` 返回空句柄。
@@ -136,6 +139,29 @@ public:
         root.frameRequested_ = false;
         return requested;
     }
+
+    /// @brief 按绘制顺序遍历控件树
+    ///
+    /// 遍历只负责变换、裁剪、图层的压栈顺序与子控件次序；具体的产出交给接收者，
+    /// 因此同一套顺序既能录成扁平显示列表，也能直接解释成场景条目。
+    /// @param[in,out] root 树根控件。
+    /// @param[in,out] visitor 绘制接收者。
+    static void visitPaint(Widget& root, PaintVisitor& visitor);
+
+    /// @brief 子树的变化计数
+    ///
+    /// 任何属性变更或槽位变化都会让该计数前进；场景缓存据此判断整棵子树能否沿用
+    /// 上一帧的条目。
+    /// @param[in] widget 目标控件。
+    /// @return 计数；只会递增。
+    static std::uint64_t subtreeStamp(const Widget& widget) noexcept {
+        return widget.subtreeStamp_;
+    }
+
+    /// @brief 控件的进程内唯一标识
+    /// @param[in] widget 目标控件。
+    /// @return 唯一标识，用于排除控件销毁后地址被复用造成的缓存误命中。
+    static std::uint64_t uniqueId(const Widget& widget) noexcept { return widget.uniqueId_; }
 };
 
 /// @brief 组件私有钩子的框架访问入口

@@ -9,8 +9,10 @@
 #include <jewel/ui/widget.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <iterator>
 #include <optional>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -18,6 +20,7 @@
 #include "text/glyph_cache.hpp"
 #include "text/text_scene.hpp"
 #include "ui/paint_internal.hpp"
+#include "ui/widget_internal.hpp"
 
 namespace jewel::detail {
 
@@ -53,9 +56,39 @@ bool sameGlyphRun(const render::GlyphItem& item,
 class SceneComposer::Impl {
 public:
     render::SceneSnapshot build(const DisplayList& list, const SceneBuildOptions& options) {
+        return run(options, list.damage(), [&list, this](const auto& apply, auto& scene) {
+            stats_.commands = list.size();
+            scene.items.reserve(list.drawCount());
+            for (const PaintCommand& command : list.commands()) {
+                apply(command);
+            }
+        });
+    }
+
+    // 解释一棵控件树
+    //
+    // 每条指令都在遍历时直接并进场景，不再先录成一份扁平显示列表；没变过的子树
+    // 可以从 `segments_` 里整段拼接，连遍历都省掉。
+    render::SceneSnapshot buildTree(Widget& root, const SceneBuildOptions& options) {
+        // 控件树路径不累计脏区：脏区是扁平显示列表的产物。
+        return run(options, Rect{}, [this, &root](const auto& apply, auto& scene) {
+            TreeVisitor<std::decay_t<decltype(apply)>> visitor(*this, apply, scene);
+            WidgetAccess::visitPaint(root, visitor);
+            stats_.commands = visitor.commands();
+            // 下一帧按这一帧的规模预留：拼接与逐条追加都往同一个数组里放。
+            itemHint_ = scene.items.size();
+            glyphHint_ = scene.glyphs.size();
+        });
+    }
+
+    template <typename Source>
+    render::SceneSnapshot run(const SceneBuildOptions& options, Rect damage, Source&& source) {
         stats_ = PaintStats{};
         pageIds_.clear();
         pageOrder_.clear();
+        extraPages_.clear();
+        openSegments_.clear();
+        mergeTextRuns_ = true;
         glyphs_.beginFrame(++frame_);
 
         render::SceneSnapshot scene;
@@ -68,18 +101,19 @@ public:
             scene.damage.entireTarget = false;
             scene.damage.rects.clear();
             scene.damage.bounds = Rect{};
-            scene.damage.add(list.damage());
+            scene.damage.add(damage);
         } else {
             scene.damage.entireTarget = true;
             scene.damage.bounds = Rect{0.0f, 0.0f, options.viewport.width, options.viewport.height};
         }
 
-        stats_.commands = list.size();
-        scene.items.reserve(list.drawCount());
         // 画刷（`BlurBrush`/`AcrylicBrush`）会额外引入隐式合成组，因此按上限预留，
         // 避免每帧为图层数组反复扩容。
         scene.layers.reserve(kMaxSceneLayers);
-        scene.glyphs.reserve(2);
+        scene.glyphs.reserve(glyphHint_ + 2);
+        // 条目数按上一帧的量预留：拼接与逐条追加都会往同一个数组里放，按需增长会
+        // 反复重搬整个数组。
+        scene.items.reserve(itemHint_ + itemHint_ / 8 + 8);
 
         // 打开中的合成组。`index == kNoLayer` 表示这一层被上限拒绝，它的透明度折进
         // 条目；`foldedOpacity`/`opacityProduct` 记录打开之前的累计值，关闭时恢复。
@@ -162,7 +196,7 @@ public:
             }
         };
 
-        for (const PaintCommand& command : list.commands()) {
+        const auto apply = [&](const PaintCommand& command) {
             switch (command.kind) {
             case PaintCommandKind::PushClip: {
                 const Shape shape = command.shape.transformed(command.transform);
@@ -319,14 +353,28 @@ public:
                     ++stats_.droppedPaints;
                     break;
                 }
-                appendText(scene, *text, command.transform, foldedOpacity);
+                appendText(scene, *text, command.transform, foldedOpacity, mergeTextRuns_);
                 ++stats_.texts;
                 stats_.glyphs += text.value().glyphs;
+                // 正在填充的片段都要记住这些图集页：祖先片段的字形区间里也含它。
+                for (Segment* segment : openSegments_) {
+                    for (const render::AtlasPageSnapshot& page : text.value().pages) {
+                        const bool known = std::any_of(segment->pages.begin(),
+                                                       segment->pages.end(),
+                                                       [&page](const auto& existing) {
+                                                           return existing.id == page.id;
+                                                       });
+                        if (!known) {
+                            segment->pages.push_back(page);
+                        }
+                    }
+                }
                 break;
             }
             }
-        }
+        };
 
+        source(apply, scene);
         appendAtlasPages(scene);
         return scene;
     }
@@ -336,6 +384,281 @@ public:
     std::size_t atlasPageCount() const noexcept { return pageIds_.size(); }
 
 private:
+    // 一段可整段复用的子树产物
+    //
+    // 只缓存指令量小的子树：容器整段拼进来虽然更省事，但会让缓存的内存随树深
+    // 成倍增长，而容器的遍历本身很便宜（子控件各自命中缓存）。
+    struct Segment {
+        std::uint64_t id = 0;      //< 控件唯一标识，排除地址复用。
+        std::uint64_t stamp = 0;   //< 产出时的子树变化计数。
+        Transform2D transform;     //< 产出时的累计变换。
+        Rect clip{};               //< 产出时的有效裁剪。
+        bool hasClip = false;      //< `clip` 是否有效。
+        std::vector<render::ShapeItem> items;          //< 该子树的形状条目。
+        std::vector<render::GlyphItem> glyphs;         //< 该子树的字形 run。
+        std::vector<render::AtlasPageSnapshot> pages;  //< 字形 run 采样到的图集页。
+        PaintStats stats; //< 该子树的统计增量。
+    };
+
+    // 一段子树不超过这么多条条目时才缓存。
+    static constexpr std::size_t kMaxSegmentItems = 128;
+
+    // 把一条缓存的子树产物并进当前场景。
+    void spliceSegment(const Segment& segment, render::SceneSnapshot& scene) {
+        for (const render::ShapeItem& item : segment.items) {
+            scene.items.push_back(item);
+        }
+        for (const render::GlyphItem& run : segment.glyphs) {
+            scene.glyphs.push_back(run);
+        }
+        for (const render::AtlasPageSnapshot& page : segment.pages) {
+            // 复用片段自带它的像素快照，别再按当前版本重新取一份。
+            if (pageIds_.insert(page.id).second) {
+                extraPages_.push_back(page);
+            }
+        }
+        const PaintStats& delta = segment.stats;
+        stats_.shapes += delta.shapes;
+        stats_.strokes += delta.strokes;
+        stats_.borders += delta.borders;
+        stats_.shadows += delta.shadows;
+        stats_.texts += delta.texts;
+        stats_.glyphs += delta.glyphs;
+        stats_.layers += delta.layers;
+        stats_.clips += delta.clips;
+        stats_.droppedPaints += delta.droppedPaints;
+        stats_.clippedOut += delta.clippedOut;
+    }
+
+    // 把控件树直接解释成场景的接收者
+    //
+    // 它维护遍历的变换、裁剪与图层栈（用来判断缓存片段的环境是否仍然一致），
+    // 并把每条指令交给解释器；命中缓存的子树整段拼进来，遍历不再深入。
+    template <typename Apply>
+    class TreeVisitor final : public PaintVisitor {
+    public:
+        // 绑定解释器与目标场景
+        // owner：持有缓存与统计的合成器。
+        // apply：逐条指令的解释器。
+        // scene：正在构建的场景。
+        TreeVisitor(Impl& owner, const Apply& apply, render::SceneSnapshot& scene)
+            : owner_(owner), apply_(apply), scene_(scene) {
+            // 逐控件单独生成字形 run：缓存按子树切分条目区间，跨控件的合并会让
+            // 区间边界落在别人的 run 里。
+            owner_.mergeTextRuns_ = false;
+        }
+
+        // 已产出的指令数
+        // 返回 交给解释器的指令条数。
+        std::size_t commands() const noexcept { return commands_; }
+
+        void pushTransform(const Transform2D& localToParent) override {
+            transforms_.push_back(current().then(localToParent));
+        }
+
+        void popTransform() override {
+            if (transforms_.size() > 1) {
+                transforms_.pop_back();
+            }
+        }
+
+        void pushClip(const Shape& shape, bool scissorOnly) override {
+            PaintCommand command;
+            command.kind = PaintCommandKind::PushClip;
+            command.shape = shape;
+            command.scissorOnly = scissorOnly;
+            command.transform = current();
+            apply_(command);
+            ++commands_;
+
+            Rect bounds = shape.transformed(current()).bounds();
+            if (!clips_.empty()) {
+                bounds = bounds.intersected(clips_.back());
+            }
+            clips_.push_back(bounds);
+            clipKinds_.push_back(scissorOnly);
+            if (!scissorOnly) {
+                ++shapeClipDepth_;
+            }
+        }
+
+        void popClip() override {
+            PaintCommand command;
+            command.kind = PaintCommandKind::PopClip;
+            command.transform = current();
+            apply_(command);
+            ++commands_;
+
+            if (!clips_.empty()) {
+                clips_.pop_back();
+            }
+            if (!clipKinds_.empty()) {
+                if (!clipKinds_.back()) {
+                    --shapeClipDepth_;
+                }
+                clipKinds_.pop_back();
+            }
+        }
+
+        void pushLayer(float opacity, float blurRadius) override {
+            PaintCommand command;
+            command.kind = PaintCommandKind::PushLayer;
+            command.opacity = opacity;
+            command.blurRadius = blurRadius;
+            command.transform = current();
+            apply_(command);
+            ++commands_;
+            ++layerDepth_;
+        }
+
+        void popLayer() override {
+            PaintCommand command;
+            command.kind = PaintCommandKind::PopLayer;
+            command.transform = current();
+            apply_(command);
+            ++commands_;
+            if (layerDepth_ > 0) {
+                --layerDepth_;
+            }
+        }
+
+        void play(const DisplayList& list) override {
+            for (const PaintCommand& command : list.commands()) {
+                PaintCommand copy = command;
+                copy.transform = current().then(command.transform);
+                apply_(copy);
+                ++commands_;
+            }
+        }
+
+        bool reuseSubtree(Widget& widget) override {
+            // 组不透明度与任意形状裁剪会把上下文折进条目，环境不一致时不能复用。
+            if (layerDepth_ != 0 || shapeClipDepth_ != 0) {
+                return false;
+            }
+            const auto found = owner_.segments_.find(&widget);
+            if (found == owner_.segments_.end()) {
+                return false;
+            }
+            const Segment& segment = found->second;
+            if (segment.id != WidgetAccess::uniqueId(widget)) {
+                return false;
+            }
+            if (segment.stamp != WidgetAccess::subtreeStamp(widget)) {
+                return false;
+            }
+            if (!(segment.transform == current())) {
+                return false;
+            }
+            if (segment.hasClip != !clips_.empty()) {
+                return false;
+            }
+            if (segment.hasClip && !(segment.clip == clips_.back())) {
+                return false;
+            }
+            // 图集页必须还是产出时的版本，否则旧 UV 会采到新像素。
+            for (const render::AtlasPageSnapshot& page : segment.pages) {
+                const std::optional<render::AtlasPageSnapshot> currentPage =
+                    snapshotAtlasPage(owner_.glyphs_, page.id);
+                if (!currentPage.has_value() || currentPage->version != page.version) {
+                    return false;
+                }
+            }
+            owner_.spliceSegment(segment, scene_);
+            return true;
+        }
+
+        void beginSubtree(Widget& widget) override {
+            // 复用同一条缓存槽位：清空而不重建，向量容量因此得以保留，逐帧重建
+            // 不会为每个控件反复申请/释放内存。
+            Segment& segment = owner_.segments_[&widget];
+            segment.id = WidgetAccess::uniqueId(widget);
+            segment.stamp = 0;
+            segment.items.clear();
+            segment.glyphs.clear();
+            segment.pages.clear();
+            segment.stats = PaintStats{};
+            owner_.openSegments_.push_back(&segment);
+            frames_.push_back(Frame{&widget,
+                                    &segment,
+                                    scene_.items.size(),
+                                    scene_.glyphs.size(),
+                                    owner_.stats_});
+        }
+
+        void endSubtree(Widget& widget) override {
+            if (frames_.empty()) {
+                return;
+            }
+            Frame frame = std::move(frames_.back());
+            frames_.pop_back();
+            if (!owner_.openSegments_.empty()) {
+                owner_.openSegments_.pop_back();
+            }
+            if (frame.widget != &widget) {
+                return;
+            }
+            Segment& segment = *frame.segment;
+            // 段内出现过图层时不能整段拼接：图层的条目区间与下标都记在场景里。
+            const bool layered = owner_.stats_.layers != frame.stats.layers;
+            const std::size_t itemCount = scene_.items.size() - frame.firstItem;
+            if (layered || itemCount > kMaxSegmentItems) {
+                owner_.segments_.erase(&widget);
+                return;
+            }
+            segment.items.assign(scene_.items.begin() + static_cast<std::ptrdiff_t>(frame.firstItem),
+                                 scene_.items.end());
+            segment.glyphs.assign(
+                scene_.glyphs.begin() + static_cast<std::ptrdiff_t>(frame.firstGlyph),
+                scene_.glyphs.end());
+            segment.stamp = WidgetAccess::subtreeStamp(widget);
+            segment.transform = current();
+            segment.hasClip = !clips_.empty();
+            segment.clip = clips_.empty() ? Rect{} : clips_.back();
+            segment.stats = difference(owner_.stats_, frame.stats);
+        }
+
+    private:
+        // 一段子树的记录
+        struct Frame {
+            Widget* widget = nullptr;  //< 该子树的根控件。
+            Segment* segment = nullptr; //< 正在填充的缓存条目。
+            std::size_t firstItem = 0;  //< 该子树首个形状条目的下标。
+            std::size_t firstGlyph = 0; //< 该子树首个字形 run 的下标。
+            PaintStats stats;           //< 进入该子树之前的统计。
+        };
+
+        // 当前累计变换
+        // 返回 变换栈顶。
+        Transform2D current() const noexcept { return transforms_.back(); }
+
+        static PaintStats difference(const PaintStats& after, const PaintStats& before) {
+            PaintStats delta;
+            delta.shapes = after.shapes - before.shapes;
+            delta.strokes = after.strokes - before.strokes;
+            delta.borders = after.borders - before.borders;
+            delta.shadows = after.shadows - before.shadows;
+            delta.texts = after.texts - before.texts;
+            delta.glyphs = after.glyphs - before.glyphs;
+            delta.layers = after.layers - before.layers;
+            delta.clips = after.clips - before.clips;
+            delta.droppedPaints = after.droppedPaints - before.droppedPaints;
+            delta.clippedOut = after.clippedOut - before.clippedOut;
+            return delta;
+        }
+
+        Impl& owner_;
+        const Apply& apply_;
+        render::SceneSnapshot& scene_;
+        std::vector<Transform2D> transforms_{Transform2D::identity()};
+        std::vector<Rect> clips_;
+        std::vector<bool> clipKinds_;
+        std::vector<Frame> frames_;
+        std::size_t shapeClipDepth_ = 0;
+        std::size_t layerDepth_ = 0;
+        std::size_t commands_ = 0;
+    };
+
     static render::ShapeItem
     shapeItem(const PaintCommand& command, const std::optional<Rect>& clip, float opacity) {
         render::ShapeItem item;
@@ -376,13 +699,15 @@ private:
     void appendText(render::SceneSnapshot& scene,
                     TextSceneData& text,
                     const Transform2D& transform,
-                    float opacity) {
+                    float opacity,
+                    bool mergeWithPrevious) {
         for (render::GlyphItem& run : text.items) {
             for (render::GlyphQuad& quad : run.glyphs) {
                 quad.transform = quad.transform.then(transform);
                 quad.color.a *= opacity;
             }
-            if (!scene.glyphs.empty() && sameGlyphRun(scene.glyphs.back(), run.format, run.clip)) {
+            if (mergeWithPrevious && !scene.glyphs.empty() &&
+                sameGlyphRun(scene.glyphs.back(), run.format, run.clip)) {
                 std::vector<render::GlyphQuad>& target = scene.glyphs.back().glyphs;
                 target.insert(target.end(),
                               std::make_move_iterator(run.glyphs.begin()),
@@ -401,18 +726,37 @@ private:
     // 图集页面由字形 UV 采样，因此必须在本帧所有布局完成光栅化后统一取快照：
     // 遍历途中取副本会漏掉后续产生的字形。
     void appendAtlasPages(render::SceneSnapshot& scene) {
-        scene.atlasPages.reserve(pageOrder_.size());
+        scene.atlasPages.reserve(pageOrder_.size() + extraPages_.size());
         for (const std::uint32_t pageId : pageOrder_) {
             if (std::optional<render::AtlasPageSnapshot> snapshot =
                     snapshotAtlasPage(glyphs_, pageId)) {
                 scene.atlasPages.push_back(std::move(*snapshot));
             }
         }
+        // 复用片段带来的页面：像素与 UV 来自同一次快照，不能再按当前版本重取。
+        for (const render::AtlasPageSnapshot& page : extraPages_) {
+            scene.atlasPages.push_back(page);
+        }
     }
 
     GlyphCache glyphs_;
     std::unordered_set<std::uint32_t> pageIds_;
     std::vector<std::uint32_t> pageOrder_;
+    // 复用片段携带的图集页快照
+    std::vector<render::AtlasPageSnapshot> extraPages_;
+    // 按控件记录的子树片段
+    std::unordered_map<const Widget*, Segment> segments_;
+    // 正在填充的片段，按嵌套顺序排列
+    //
+    // 文本产生的图集页要记进每一层正在填充的片段：祖先片段的字形区间里也含它。
+    std::vector<Segment*> openSegments_;
+    // 是否把相邻的同类字形 run 合并成一个
+    bool mergeTextRuns_ = true;
+    // 上一帧的条目与字形 run 数量
+    //
+    // 场景数组按它预留容量，逐帧重建因此不会反复重搬已产出的条目。
+    std::size_t itemHint_ = 0;
+    std::size_t glyphHint_ = 0;
     std::uint64_t frame_ = 0;
     PaintStats stats_;
 };
@@ -422,13 +766,7 @@ SceneComposer::SceneComposer() : impl_(std::make_unique<Impl>()) {}
 SceneComposer::~SceneComposer() = default;
 
 render::SceneSnapshot SceneComposer::build(Widget& root, const SceneBuildOptions& options) {
-    PaintContext context(options.viewport, options.dpiScale);
-    // 脏区只有增量重绘会读；关掉之后每条指令省一次几何变换。
-    PaintAccess::setDamageTracking(context, options.incrementalDamage);
-    // 一次预留到量：记录器按需增长时要重搬每一条已录制的指令。
-    PaintAccess::reserve(context, paintCommandEstimate(root));
-    paintWidget(root, context);
-    return impl_->build(context.finish(), options);
+    return impl_->buildTree(root, options);
 }
 
 render::SceneSnapshot SceneComposer::build(const DisplayList& list,

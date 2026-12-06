@@ -3,6 +3,7 @@
 #include <jewel/ui/widget.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <limits>
 #include <utility>
@@ -25,9 +26,15 @@ float clampExtent(float value, float minimum, float maximum) {
     return std::max(result, 0.0f);
 }
 
+// 控件的进程内唯一标识：场景缓存用它排除"控件销毁后地址被复用"造成的误命中。
+std::uint64_t nextUniqueId() {
+    static std::atomic<std::uint64_t> counter{1};
+    return counter.fetch_add(1, std::memory_order_relaxed);
+}
+
 } // namespace
 
-Widget::Widget(Dispatcher& dispatcher) : DispatcherObject(dispatcher) {}
+Widget::Widget(Dispatcher& dispatcher) : DispatcherObject(dispatcher), uniqueId_(nextUniqueId()) {}
 
 Widget::~Widget() {
     // Children may outlive the parent when someone else holds a reference; their
@@ -369,6 +376,11 @@ void Widget::bumpPropertyVersion() {
         root = root->parent_;
     }
     root->frameRequested_ = true;
+    // 场景缓存按子树判定能否复用：任何变更都要让本节点与所有祖先的"子树已变"计数
+    // 前进，否则整段子树会被当成没动过而直接沿用上一帧的条目。
+    for (Widget* node = this; node != nullptr; node = node->parent_) {
+        ++node->subtreeStamp_;
+    }
 }
 
 void Widget::storeAttachedValue(TypeId property, AttachedValue value) {
@@ -627,16 +639,28 @@ void arrangeWidget(Widget& widget, Rect slot) {
         }
     }
 
-    widget.layoutBounds_ = Rect{x, y, width, height};
+    const Rect bounds{x, y, width, height};
+    if (!(widget.layoutBounds_ == bounds)) {
+        // 新槽位会改变本子树在屏幕上的位置：场景缓存里这一段必须重建。
+        widget.layoutBounds_ = bounds;
+        for (Widget* node = &widget; node != nullptr; node = node->parent_) {
+            ++node->subtreeStamp_;
+        }
+    }
     widget.arrangeDirty_ = false;
     widget.arrange(widget.layoutBounds_);
 }
 
-void paintWidget(Widget& widget, PaintContext& context) {
+void WidgetAccess::visitPaint(Widget& widget, PaintVisitor& visitor) {
     if (!widget.isVisible() || !(widget.opacity_ > 0.0f)) {
         return;
     }
     widget.ensureOwnDisplayList();
+    // 整棵子树的绘制内容都还能用时，场景构建器会直接把上一帧的条目并进来。
+    if (visitor.reuseSubtree(widget)) {
+        return;
+    }
+    visitor.beginSubtree(widget);
 
     // The recording is in the widget's local space; the slot offset, the render
     // transform (about its origin) and the group opacity go on top of it here, so
@@ -652,33 +676,39 @@ void paintWidget(Widget& widget, PaintContext& context) {
     const bool clipped = widget.clipToBounds_ && local.width > 0.0f && local.height > 0.0f;
     const bool clipShape = !widget.clip_.isEmpty();
 
-    detail::PaintAccess::pushTransform(context, localToParent);
+    visitor.pushTransform(localToParent);
     // 裁剪在图层之前打开：离屏组因此拿到这一层的裁剪与圆角，模糊不会溢出控件。
     if (clipped) {
         // 只收紧剪刀矩形：矩形裁剪不需要为每条指令做几何求交。
-        context.pushClip(local);
+        visitor.pushClip(rectShape(local), true);
     }
     if (clipShape) {
-        context.pushClip(widget.clip_);
+        visitor.pushClip(widget.clip_, false);
     }
     if (layered) {
-        context.pushLayer(opacity, blurRadius);
+        visitor.pushLayer(opacity, blurRadius);
     }
-    detail::PaintAccess::play(context, widget.ownDisplayList_, Transform2D::identity());
+    visitor.play(widget.ownDisplayList_);
     for (Widget* child : paintOrder(widget.children_)) {
-        paintWidget(*child, context);
+        visitPaint(*child, visitor);
     }
     if (layered) {
-        context.popLayer();
+        visitor.popLayer();
     }
     if (clipShape) {
-        context.popClip();
+        visitor.popClip();
     }
     if (clipped) {
-        context.popClip();
+        visitor.popClip();
     }
-    detail::PaintAccess::popTransform(context);
+    visitor.popTransform();
+    visitor.endSubtree(widget);
     widget.paintDirty_ = false;
+}
+
+void paintWidget(Widget& widget, PaintContext& context) {
+    PaintContextVisitor visitor(context);
+    WidgetAccess::visitPaint(widget, visitor);
 }
 
 std::size_t paintCommandEstimate(Widget& widget) {

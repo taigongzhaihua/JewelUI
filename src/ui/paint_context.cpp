@@ -388,5 +388,37 @@ void PaintAccess::reserve(PaintContext& context, std::size_t commands) {
     context.recorder_->commands.reserve(commands);
 }
 
+void PaintContextVisitor::pushTransform(const Transform2D& localToParent) {
+    PaintAccess::pushTransform(context_, localToParent);
+}
+
+void PaintContextVisitor::popTransform() {
+    PaintAccess::popTransform(context_);
+}
+
+void PaintContextVisitor::pushClip(const Shape& shape, bool scissorOnly) {
+    if (scissorOnly) {
+        context_.pushClip(shape.bounds());
+        return;
+    }
+    context_.pushClip(shape);
+}
+
+void PaintContextVisitor::popClip() {
+    context_.popClip();
+}
+
+void PaintContextVisitor::pushLayer(float opacity, float blurRadius) {
+    context_.pushLayer(opacity, blurRadius);
+}
+
+void PaintContextVisitor::popLayer() {
+    context_.popLayer();
+}
+
+void PaintContextVisitor::play(const DisplayList& list) {
+    PaintAccess::play(context_, list, Transform2D::identity());
+}
+
 } // namespace detail
 } // namespace jewel

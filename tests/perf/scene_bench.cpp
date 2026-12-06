@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "render/api/scene_builder.hpp"
+#include "ui/paint_internal.hpp"
 #include "ui/scene_builder.hpp"
 #include "ui/widget_internal.hpp"
 
@@ -128,6 +129,49 @@ SceneBuildOptions options() {
 }
 
 } // namespace
+
+namespace {
+
+// 只走遍历、不产出任何东西的接收者：用来把遍历开销与解释开销分开。
+class NullVisitor final : public jewel::detail::PaintVisitor {
+public:
+    void pushTransform(const jewel::Transform2D&) override {}
+
+    void popTransform() override {}
+
+    void pushClip(const jewel::Shape&, bool) override {}
+
+    void popClip() override {}
+
+    void pushLayer(float, float) override {}
+
+    void popLayer() override {}
+
+    void play(const jewel::DisplayList&) override {}
+};
+
+} // namespace
+
+TEST_CASE("Walking the tree without interpreting it stays cheap", "[perf][scene]") {
+    Dispatcher dispatcher;
+    CardList tree(dispatcher);
+    jewel::detail::measureWidget(*tree.root, kViewport);
+    jewel::detail::arrangeWidget(*tree.root, Rect{0.0f, 0.0f, kViewport.width, kViewport.height});
+
+    double best = 1e9;
+    for (int pass = 0; pass < kPasses; ++pass) {
+        NullVisitor visitor;
+        const auto start = std::chrono::steady_clock::now();
+        jewel::detail::WidgetAccess::visitPaint(*tree.root, visitor);
+        const auto end = std::chrono::steady_clock::now();
+        best = std::min(best, milliseconds(end - start));
+    }
+    WARN("traversal only: " << best << " ms");
+#if defined(NDEBUG)
+    // 实测 0.010 ms。遍历本身不是瓶颈，逐条解释与条目复制才是。
+    CHECK(best < 0.2);
+#endif
+}
 
 TEST_CASE("Rebuilding a scene after one control repaints stays cheap", "[perf][scene]") {
     Dispatcher dispatcher;
