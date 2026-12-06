@@ -128,6 +128,78 @@ LayoutCache& layoutCache() {
     return cache;
 }
 
+// 宽度无关的整形结果：itemize、HarfBuzz 整形与字簇构建只依赖文本、样式与 DPI。
+//
+// 换行宽度变了只需要在它之上重新断行与定位，因此这两段分开缓存：拖动窗口时每个
+// 文本块都会拿到新的可用宽度，缓存命中的正是最贵的那一段。
+struct ShapePlan {
+    std::vector<detail::LayoutGlyph> glyphs;    // 按字簇顺序排列的字形
+    std::vector<detail::LayoutCluster> clusters;
+    std::vector<detail::BreakCluster> breaks;   // 供 `breakLines()` 使用的字簇摘要
+    detail::LineMetrics lineMetrics;
+};
+
+// 整形缓存。键为样式键加文本与 DPI 缩放，**不含换行宽度**。
+class ShapePlanCache {
+public:
+    std::shared_ptr<const ShapePlan> find(const std::string& key) {
+        const std::lock_guard lock(mutex_);
+        const auto found = entries_.find(key);
+        if (found == entries_.end()) {
+            return nullptr;
+        }
+        found->second.stamp = ++clock_;
+        return found->second.plan;
+    }
+
+    void store(const std::string& key, std::shared_ptr<const ShapePlan> plan) {
+        const std::lock_guard lock(mutex_);
+        Entry& entry = entries_[key];
+        entry.plan = std::move(plan);
+        entry.stamp = ++clock_;
+        while (entries_.size() > capacity_) {
+            evictOldest();
+        }
+    }
+
+    void setCapacity(std::size_t capacity) {
+        const std::lock_guard lock(mutex_);
+        capacity_ = std::max<std::size_t>(capacity, 1u);
+        while (entries_.size() > capacity_) {
+            evictOldest();
+        }
+    }
+
+private:
+    struct Entry {
+        std::shared_ptr<const ShapePlan> plan;
+        std::uint64_t stamp = 0;
+    };
+
+    // 调用方持锁。缓存很小，线性扫描最旧时间戳比维护侵入式链表更便宜。
+    void evictOldest() {
+        auto oldest = entries_.end();
+        for (auto entry = entries_.begin(); entry != entries_.end(); ++entry) {
+            if (oldest == entries_.end() || entry->second.stamp < oldest->second.stamp) {
+                oldest = entry;
+            }
+        }
+        if (oldest != entries_.end()) {
+            entries_.erase(oldest);
+        }
+    }
+
+    mutable std::mutex mutex_;
+    std::unordered_map<std::string, Entry> entries_;
+    std::uint64_t clock_ = 0;
+    std::size_t capacity_ = 256;
+};
+
+ShapePlanCache& shapePlanCache() {
+    static ShapePlanCache cache;
+    return cache;
+}
+
 // 整个进程共用一个整形器：其 HarfBuzz 字体按字面与尺寸缓存，所有入口已在
 // 共享字面互斥量下运行。
 detail::Shaper& sharedShaper() {
@@ -198,18 +270,10 @@ std::string TextStyle::key() const {
 
 namespace {
 
-// 构建载荷；保存 `keyHash`，使调用方可以低成本比较布局。
-std::shared_ptr<const detail::LayoutData> buildLayout(std::string_view text,
-                                                      const TextStyle& style,
-                                                      float maxWidth,
-                                                      float dpiScale,
-                                                      std::size_t keyHash) {
-    const float scale = dpiScale > 0.0f ? dpiScale : 1.0f;
-    const float fontSize = style.font.size();
-    if (text.empty() || !style.font.isValid() || !(fontSize > 0.0f)) {
-        return nullptr;
-    }
-
+// 只做与宽度无关的部分：itemize、整形、字簇与断行摘要。命中缓存时这一整段都不执行。
+std::shared_ptr<const ShapePlan> buildShapePlan(std::string_view text,
+                                                const TextStyle& style,
+                                                float scale) {
     detail::TextEngine& engine = detail::TextEngine::instance();
     const detail::ItemizeResult itemized =
         detail::itemizeText(text, style.font, engine, engine.itemizeOptions());
@@ -244,17 +308,12 @@ std::shared_ptr<const detail::LayoutData> buildLayout(std::string_view text,
     const std::vector<detail::DecodedCodepoint> codepoints = detail::decodeUtf8(text);
     const detail::LineMetrics lineMetrics = detail::lineMetrics(faces, style, scale);
 
-    auto data = std::make_shared<detail::LayoutData>();
-    data->text = std::string(text);
-    data->style = style;
-    data->maxWidth = maxWidth;
-    data->dpiScale = scale;
-    data->keyHash = keyHash;
+    auto plan = std::make_shared<ShapePlan>();
+    plan->lineMetrics = lineMetrics;
 
-    std::vector<detail::BreakCluster> breaks;
     std::size_t codepointIndex = 0;
-    for (const ShapedRunPlan& plan : plans) {
-        const std::vector<detail::ShapedGlyph>& glyphs = plan.shaped.glyphs;
+    for (const ShapedRunPlan& shapedPlan : plans) {
+        const std::vector<detail::ShapedGlyph>& glyphs = shapedPlan.shaped.glyphs;
         std::size_t index = 0;
         bool previousWasCr = false;
         while (index < glyphs.size()) {
@@ -262,9 +321,11 @@ std::shared_ptr<const detail::LayoutData> buildLayout(std::string_view text,
             while (glyphEnd < glyphs.size() && glyphs[glyphEnd].cluster == glyphs[index].cluster) {
                 ++glyphEnd;
             }
-            const auto beginByte = static_cast<std::uint32_t>(plan.begin + glyphs[index].cluster);
+            const auto beginByte =
+                static_cast<std::uint32_t>(shapedPlan.begin + glyphs[index].cluster);
             const auto endByte = static_cast<std::uint32_t>(
-                glyphEnd < glyphs.size() ? plan.begin + glyphs[glyphEnd].cluster : plan.end);
+                glyphEnd < glyphs.size() ? shapedPlan.begin + glyphs[glyphEnd].cluster
+                                         : shapedPlan.end);
 
             // Codepoints covered by this cluster, for the breaking rules.
             while (codepointIndex < codepoints.size() &&
@@ -305,18 +366,18 @@ std::shared_ptr<const detail::LayoutData> buildLayout(std::string_view text,
             detail::LayoutCluster cluster;
             cluster.beginByte = beginByte;
             cluster.endByte = endByte;
-            cluster.firstGlyph = static_cast<std::uint32_t>(data->glyphs.size());
+            cluster.firstGlyph = static_cast<std::uint32_t>(plan->glyphs.size());
             cluster.isSpace = detail::isBreakableSpace(lastCodepoint) && !mandatoryBreak;
 
             float advanceInCluster = 0.0f;
             for (std::size_t glyph = index; glyph < glyphEnd; ++glyph) {
                 detail::LayoutGlyph record;
-                record.face = plan.face;
+                record.face = shapedPlan.face;
                 record.glyphId = glyphs[glyph].glyphId;
-                record.clusterIndex = static_cast<std::uint32_t>(data->clusters.size());
+                record.clusterIndex = static_cast<std::uint32_t>(plan->clusters.size());
                 record.dx = advanceInCluster + glyphs[glyph].xOffset;
                 record.dy = glyphs[glyph].yOffset;
-                data->glyphs.push_back(std::move(record));
+                plan->glyphs.push_back(std::move(record));
                 advanceInCluster += glyphs[glyph].xAdvance;
                 ++cluster.glyphCount;
             }
@@ -329,7 +390,7 @@ std::shared_ptr<const detail::LayoutData> buildLayout(std::string_view text,
                 }
             }
             cluster.advance = std::max(advance, 0.0f);
-            data->clusters.push_back(cluster);
+            plan->clusters.push_back(cluster);
 
             detail::BreakCluster breakCluster;
             breakCluster.beginByte = beginByte;
@@ -339,18 +400,71 @@ std::shared_ptr<const detail::LayoutData> buildLayout(std::string_view text,
             breakCluster.lastCodepoint = lastCodepoint;
             breakCluster.isSpace = cluster.isSpace;
             breakCluster.isMandatoryBreak = mandatoryBreak;
-            breaks.push_back(breakCluster);
+            plan->breaks.push_back(breakCluster);
 
             index = glyphEnd;
         }
     }
 
-    if (data->clusters.empty()) {
+    if (plan->clusters.empty()) {
+        return nullptr;
+    }
+    return plan;
+}
+
+// 取得（或构建）某个文本在当前样式与 DPI 下的整形结果。
+std::shared_ptr<const ShapePlan> shapePlanFor(std::string_view text,
+                                              const TextStyle& style,
+                                              float scale) {
+    std::string key = style.key();
+    key.push_back('\x1f');
+    key.append(text);
+    key.push_back('@');
+    appendFloat(key, scale);
+
+    if (std::shared_ptr<const ShapePlan> cached = shapePlanCache().find(key)) {
+        return cached;
+    }
+    std::shared_ptr<const ShapePlan> plan = buildShapePlan(text, style, scale);
+    if (plan != nullptr) {
+        shapePlanCache().store(key, plan);
+    }
+    return plan;
+}
+
+// 构建载荷；保存 `keyHash`，使调用方可以低成本比较布局。
+//
+// 只有断行、截断与定位依赖 `maxWidth`：整形与字簇从缓存里取，因此可用宽度变化时
+// 不会重新整形。
+std::shared_ptr<const detail::LayoutData> buildLayout(std::string_view text,
+                                                      const TextStyle& style,
+                                                      float maxWidth,
+                                                      float dpiScale,
+                                                      std::size_t keyHash) {
+    const float scale = dpiScale > 0.0f ? dpiScale : 1.0f;
+    const float fontSize = style.font.size();
+    if (text.empty() || !style.font.isValid() || !(fontSize > 0.0f)) {
         return nullptr;
     }
 
+    const std::shared_ptr<const ShapePlan> plan = shapePlanFor(text, style, scale);
+    if (plan == nullptr) {
+        return nullptr;
+    }
+
+    auto data = std::make_shared<detail::LayoutData>();
+    data->text = std::string(text);
+    data->style = style;
+    data->maxWidth = maxWidth;
+    data->dpiScale = scale;
+    data->keyHash = keyHash;
+    // 截断会裁掉尾部，因此这里的字形与字簇必须是副本而不是共享的。
+    data->glyphs = plan->glyphs;
+    data->clusters = plan->clusters;
+    const detail::LineMetrics lineMetrics = plan->lineMetrics;
+
     std::vector<detail::BreakLine> brokenLines =
-        detail::breakLines(breaks, maxWidth, style.wrapping);
+        detail::breakLines(plan->breaks, maxWidth, style.wrapping);
 
     // Truncation: drop the lines past maxLines, then fit the ellipsis in the last
     // kept line.
