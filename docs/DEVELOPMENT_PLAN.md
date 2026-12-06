@@ -1747,11 +1747,33 @@ JewelUI/
 - UI/渲染共享 `FrameClock`。
 - 动画期间命中测试采样当前值。
 
+**已知现状（S6.4 收尾后的临时实现）**
+
+状态层过渡目前是"UI 线程逐帧推进"的简化版，能跑通但会卡：
+
+- 每帧 `invalidatePaint()` → 显示列表**重录**（状态层 alpha 在录制时烘死，
+  见 `src/ui/controls/control_paint.cpp`），再整棵树重建场景并同步阻塞提交
+  （`RenderService::renderOnce`）；
+- 节拍来自 Win32 `SetTimer(16 ms)`：WM_TIMER 是低优先级、会被输入合并的消息，
+  实际间隔 16–30 ms 抖动，不跟显示器刷新；
+- 250 ms 的淡入只有十几帧，任何一次抖动都看得见。
+
+**落地顺序（本阶段的第 0/1 步）**
+
+1. **状态层不重录**：给 `PaintCommand` 加运行时 alpha 槽（或把状态层单独发一条
+   场景 item，用实例的 `translation.z` 当不透明度），过渡期间只重建场景、不重录
+   显示列表。验收：过渡帧内 `LayoutStats::measured == 0` 且显示列表键不变。
+2. **渲染线程采样**：UI 线程只写一次 `{target, start, duration, curve}` 到
+   `SceneSnapshot::animationChannels`，渲染线程按 `FrameClock` 的 vsync 时间差推进
+   并写实例 uniform。验收：过渡期间 UI 线程零工作，帧间隔标准差 < 1 ms，
+   60 Hz 下每帧单调推进；命中测试用同一采样值。
+
 **验收**
 
 - UI 线程卡顿 100ms 时合成器动画仍流畅。
 - 动画期间命中/视觉一致。
 - 合成通道不触发重排/重绘。
+- 逐帧采样日志（帧间隔、UI 耗时）作为性能证据附在提交说明里。
 
 ---
 
