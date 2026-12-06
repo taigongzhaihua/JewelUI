@@ -157,7 +157,7 @@ std::optional<LRESULT> Win32Window::handleMessage(UINT message, WPARAM wParam, L
     }
 
     case kFrameRequestMessage: {
-        frameRequested_ = false;
+        frameRequested_.store(false);
         if (sink_ != nullptr) {
             sink_->onFrameTick();
         }
@@ -318,11 +318,18 @@ void Win32Window::setInputSink(IInputSink* sink) {
 }
 
 void Win32Window::requestFrame() {
-    if (handle_ == nullptr || frameRequested_) {
+    if (handle_ == nullptr) {
         return;
     }
-    // 已经有一个待处理请求就够：合并后消息队列不会因为动画而堆积。
-    frameRequested_ = ::PostMessageW(handle_, kFrameRequestMessage, 0, 0) != FALSE;
+    // 先置位再投递：消息处理函数负责清位。反过来的话，渲染线程可能在投递之后、
+    // 置位之前被 UI 线程的处理函数清掉标记，队列里没有消息而标记永远是 `true`，
+    // 之后所有帧请求都被当成重复请求丢弃——窗口从此只在强制路径上重绘。
+    if (frameRequested_.exchange(true)) {
+        return;
+    }
+    if (::PostMessageW(handle_, kFrameRequestMessage, 0, 0) == FALSE) {
+        frameRequested_.store(false);
+    }
 }
 
 void Win32Window::requestFrameAfter(std::uint32_t delayMs) {

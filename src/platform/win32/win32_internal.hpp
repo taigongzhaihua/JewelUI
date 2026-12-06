@@ -18,6 +18,7 @@
 #define _WIN32_WINNT 0x0A00
 #endif
 
+#include <atomic>
 #include <memory>
 #include <optional>
 #include <platform/api/platform.hpp>
@@ -245,7 +246,9 @@ private:
     /// @brief 当前表面创建时使用的实例，平台层不解释其内容
     void* surfaceInstance_ = nullptr;
     /// @brief 帧请求消息是否已经在队列里，用于合并重复请求
-    bool frameRequested_ = false;
+    ///
+    /// 渲染线程呈现完一帧后也会请求下一帧，因此这个标记跨线程访问。
+    std::atomic<bool> frameRequested_{false};
 };
 
 /// @brief Win32 平台后端
