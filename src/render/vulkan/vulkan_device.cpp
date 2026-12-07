@@ -136,6 +136,10 @@ bool hasBlurredLayer(const BuiltScene& scene) {
     return false;
 }
 
+double rectArea(const VkRect2D& rect) {
+    return static_cast<double>(rect.extent.width) * static_cast<double>(rect.extent.height);
+}
+
 } // namespace
 
 VulkanDevice::VulkanDevice() = default;
@@ -527,11 +531,12 @@ Result<void> VulkanDevice::encodeFrameImpl(ISwapchain& target, const SceneSnapsh
         const PassPlan plan =
             planPass(scene, built, extent, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, hasContent);
         if (plan.draw) {
+            const std::span<const VkRect2D> passes{plan.rects.data(), plan.count};
             if (const Result<void> batches = recordScene(frame.commandBuffer, built, frameIndex_,
                                                          swapchain->format(), extent,
                                                          resident.image.image,
                                                          resident.image.view, dpiScale,
-                                                         scene.clearColor, plan.limit);
+                                                         scene.clearColor, plan.limit, passes);
                 !batches) {
                 return batches;
             }
@@ -617,6 +622,7 @@ VulkanDevice::PassPlan VulkanDevice::planPass(const SceneSnapshot& scene, const 
     // 没有上一帧内容、整屏作废、或存在模糊合成组时只能整屏重绘。
     if (!hasContent || scene.damage.entireTarget || hasBlurredLayer(built)) {
         lastPass_.partial = false;
+        lastPass_.passes = 1;
         lastPass_.damage = Rect{0.0f, 0.0f, scene.viewport.width, scene.viewport.height};
         return plan;
     }
@@ -626,13 +632,38 @@ VulkanDevice::PassPlan VulkanDevice::planPass(const SceneSnapshot& scene, const 
         // 脏区为空：目标里的内容就是最新的。
         plan.draw = false;
         lastPass_.partial = true;
+        lastPass_.passes = 0;
         lastPass_.damage = Rect{};
         return plan;
     }
     plan.limit.rect = *dirty;
     plan.limit.partial = true;
     plan.limit.currentLayout = currentLayout;
+
+    // 脏区分散时按矩形分趟绘制：用它们的并集会把两块之间没变的区域一起重画。
+    // 条目重叠或太碎（超过趟数上限）时，一趟并集反而更省。
+    double paintedArea = 0.0;
+    std::size_t count = 0;
+    bool overflow = false;
+    for (const Rect& rect : scene.damage.rects) {
+        const std::optional<VkRect2D> converted =
+            deviceDamageRect(rect, extent, scene.dpiScale);
+        if (!converted.has_value()) {
+            continue;
+        }
+        paintedArea += rectArea(*converted);
+        if (count < kMaxDamagePasses) {
+            plan.rects[count++] = *converted;
+        } else {
+            overflow = true;
+        }
+    }
+    if (count < 2 || overflow || rectArea(*dirty) <= 2.0 * paintedArea) {
+        count = 0;
+    }
+    plan.count = count;
     lastPass_.partial = true;
+    lastPass_.passes = static_cast<std::uint32_t>(count == 0 ? 1 : count);
     lastPass_.damage = scene.damage.bounds;
     return plan;
 }

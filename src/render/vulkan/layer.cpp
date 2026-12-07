@@ -903,7 +903,8 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
 Result<void> VulkanDevice::recordScene(VkCommandBuffer commandBuffer, const BuiltScene& scene,
                                        std::uint32_t slot, VkFormat format, VkExtent2D extent,
                                        VkImage targetImage, VkImageView targetView, float dpiScale,
-                                       const ClearColor& clearColor, const ScenePassLimit& limit) {
+                                       const ClearColor& clearColor, const ScenePassLimit& limit,
+                                       std::span<const VkRect2D> passes) {
     if (const Result<void> pipeline = ensurePipeline(format); !pipeline) {
         return pipeline;
     }
@@ -918,14 +919,27 @@ Result<void> VulkanDevice::recordScene(VkCommandBuffer commandBuffer, const Buil
     } else {
         beginColorTarget(*api_, commandBuffer, targetImage, targetView, extent);
     }
-    drawClearTriangle(*api_, commandBuffer, scenePass_.rect, clearColor, pipeline_,
-                      pipelineLayout_);
 
-    // 顶层条目与顶层合成组；子组在 `recordLayerContent` 里递归合成进父组纹理。
-    // 渲染作用域保持打开：调用方随后用 `endColorTarget()` 转到最终布局。
-    return recordLayerContent(commandBuffer, scene, kRootLayerSpan, 0,
-                              static_cast<std::uint32_t>(scene.instances.size()), slot, format,
-                              extent, dpiScale, targetImage, targetView);
+    // 脏区分趟画：每趟只清、只画自己那块。图层合成在每趟里都会结束并重开渲染
+    // 作用域，因此趟与趟之间无需额外同步。
+    const auto drawPass = [&](VkRect2D area) -> Result<void> {
+        scenePass_.rect = area;
+        drawClearTriangle(*api_, commandBuffer, area, clearColor, pipeline_, pipelineLayout_);
+        // 顶层条目与顶层合成组；子组在 `recordLayerContent` 里递归合成进父组纹理。
+        // 渲染作用域保持打开：调用方随后用 `endColorTarget()` 转到最终布局。
+        return recordLayerContent(commandBuffer, scene, kRootLayerSpan, 0,
+                                  static_cast<std::uint32_t>(scene.instances.size()), slot, format,
+                                  extent, dpiScale, targetImage, targetView);
+    };
+    if (passes.size() < 2) {
+        return drawPass(scenePass_.rect);
+    }
+    for (const VkRect2D& area : passes) {
+        if (const Result<void> pass = drawPass(area); !pass) {
+            return pass;
+        }
+    }
+    return {};
 }
 
 Result<void> VulkanDevice::recordLayerContent(VkCommandBuffer commandBuffer,

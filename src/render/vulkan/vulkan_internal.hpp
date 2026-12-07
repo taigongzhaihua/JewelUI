@@ -352,6 +352,12 @@ struct ScenePassLimit {
     VkImageLayout currentLayout = VK_IMAGE_LAYOUT_UNDEFINED; ///< 目标当前布局（仅 `partial` 用）。
 };
 
+/// @brief 一帧最多分几趟绘制脏区
+///
+/// 脏区分散时按矩形分别绘制：一个并集剪刀会把两块之间没变的区域也重画。趟数太少
+/// 省不下多少，太多则让命令缓冲与状态切换的开销盖过收益。
+inline constexpr std::size_t kMaxDamagePasses = 4;
+
 /// @brief Vulkan 设备的前向声明。
 class VulkanDevice;
 
@@ -716,11 +722,13 @@ public:
     /// @param[in] dpiScale 设备像素每 DIP。
     /// @param[in] clearColor 清屏色。
 /// @param[in] limit 本帧允许写入的范围；`partial` 为真时保留目标其余内容。
+/// @param[in] passes 分趟绘制的范围；为空或只有一项时按 `limit.rect` 一趟画完。
     /// @return 成功或错误。
     Result<void> recordScene(VkCommandBuffer commandBuffer, const BuiltScene& scene,
                              std::uint32_t slot, VkFormat format, VkExtent2D extent,
                              VkImage targetImage, VkImageView targetView, float dpiScale,
-                         const ClearColor& clearColor, const ScenePassLimit& limit = {});
+                         const ClearColor& clearColor, const ScenePassLimit& limit = {},
+                         std::span<const VkRect2D> passes = {});
 
     /// @brief 渲染一个顶层图层并与父目标交换填充。
     /// @param[in] commandBuffer 命令缓冲。
@@ -820,8 +828,11 @@ private:
 
     /// @brief 一帧的写入计划
     struct PassPlan {
-        ScenePassLimit limit; ///< 允许写入的范围；`limit.partial` 为假表示整屏重绘。
-        bool draw = true;     ///< 为假时目标里的内容已经是最新的，跳过绘制。
+        ScenePassLimit limit; ///< 目标状态与整屏时的范围；`limit.partial` 为假表示整屏重绘。
+        /// 分趟绘制时的范围；`count == 0` 表示按 `limit.rect` 一趟画完。
+        std::array<VkRect2D, kMaxDamagePasses> rects{};
+        std::size_t count = 0;
+        bool draw = true; ///< 为假时目标里的内容已经是最新的，跳过绘制。
     };
 
     /// @brief 按快照的脏区决定这一帧要画多少

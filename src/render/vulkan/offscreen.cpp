@@ -299,9 +299,11 @@ Result<void> VulkanDevice::encodeOffscreen(IOffscreenTarget& target, const Scene
     const PassPlan plan = planPass(scene, built, image.extent,
                                    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, offscreen->hasContent());
     if (plan.draw) {
+        const std::span<const VkRect2D> passes{plan.rects.data(), plan.count};
         const Result<void> batches = recordScene(commandBuffer, built, slot, image.format,
                                                 image.extent, image.image, image.view,
-                                                scene.dpiScale, scene.clearColor, plan.limit);
+                                                scene.dpiScale, scene.clearColor, plan.limit,
+                                                passes);
         if (!batches) {
             return batches;
         }

@@ -204,6 +204,46 @@ TEST_CASE("Rebuilding a scene after one control repaints stays cheap", "[perf][s
 #endif
 }
 
+TEST_CASE("Flattening stays proportional to the item count", "[perf][scene]") {
+    // 增量重绘让"只有一小块变了"不再整帧上屏，剩下的每帧固定成本主要压在
+    // `buildScene()`：把条目压平成实例与批次。这里量它的斜率——每千条目的耗时
+    // 应当基本不变，否则大内容（表格、长列表）会先在这里撞墙。
+    const auto measure = [](std::size_t count) {
+        jewel::render::SceneSnapshot scene;
+        scene.viewport = kViewport;
+        scene.dpiScale = 1.0f;
+        for (std::size_t index = 0; index < count; ++index) {
+            jewel::render::ShapeItem entry;
+            // 栅格必须落在视口内：视口外的条目会在压平时被裁掉，量不到恒定成本。
+            entry.shape = jewel::rectShape(
+                Rect{static_cast<float>(index % 200) * 19.0f,
+                     static_cast<float>((index / 200) % 100) * 21.0f, 16.0f, 16.0f},
+                CornerRadii::uniform(4.0f));
+            entry.brush = SolidBrush{Color::fromHex(0xFF6750A4)};
+            scene.items.push_back(entry);
+        }
+        double best = 1e9;
+        for (int pass = 0; pass < kPasses; ++pass) {
+            const auto start = std::chrono::steady_clock::now();
+            const jewel::render::BuiltScene built = jewel::render::buildScene(scene);
+            const auto end = std::chrono::steady_clock::now();
+            REQUIRE(built.instances.size() == count);
+            best = std::min(best, milliseconds(end - start));
+        }
+        return best;
+    };
+
+    const double small = measure(500);
+    const double large = measure(8000);
+    WARN("flatten: " << small * 1000.0 / 500.0 << " us per 1000 items (500 items: "
+                     << small << " ms), " << large * 1000.0 / 8000.0
+                     << " us per 1000 items (8000 items: " << large << " ms)");
+#if defined(NDEBUG)
+    // 实测约 40–60 µs / 1000 条目：线性、且 8000 条目仍在一帧预算内。
+    CHECK(large * 1000.0 / 8000.0 < 200.0);
+#endif
+}
+
 TEST_CASE("Flattening a scene into GPU instances stays cheap", "[perf][scene]") {
     Dispatcher dispatcher;
     CardList tree(dispatcher);

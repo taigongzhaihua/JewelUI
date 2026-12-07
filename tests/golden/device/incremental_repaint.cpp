@@ -20,7 +20,7 @@ const Color kAccent = Color::fromHex(0x3366CC);
 
 // 与 `Fixture::render()` 相同的目标参数，但由调用方保留目标，好在两帧之间增量更新。
 jewel::render::SceneSnapshot snapshot(const std::vector<ShapeItem>& items, bool entireTarget,
-                               const Rect& damage) {
+                               const std::vector<Rect>& damage) {
     jewel::render::SceneSnapshot scene;
     scene.viewport = {static_cast<float>(kTargetSize), static_cast<float>(kTargetSize)};
     scene.dpiScale = 1.0f;
@@ -30,7 +30,9 @@ jewel::render::SceneSnapshot snapshot(const std::vector<ShapeItem>& items, bool 
     }
     scene.damage.entireTarget = entireTarget;
     if (!entireTarget) {
-        scene.damage.add(damage);
+        for (const Rect& rect : damage) {
+            scene.damage.add(rect);
+        }
     }
     return scene;
 }
@@ -88,7 +90,7 @@ TEST_CASE("An incremental repaint matches a full repaint", "[golden][device]") {
     const Image first = readTarget(*target);
     REQUIRE(first.coverage(20, 20) > 0.9);
 
-    REQUIRE(g.device->encodeOffscreen(*target, snapshot(changed, false, damage)));
+    REQUIRE(g.device->encodeOffscreen(*target, snapshot(changed, false, {damage})));
     const Image patched = readTarget(*target);
     // 这一帧必须真的只画了脏区，否则下面的一致性检查什么都证明不了。
     CHECK(g.device->lastPass().partial);
@@ -134,7 +136,7 @@ TEST_CASE("An incremental repaint clears what was removed", "[golden][device]") 
     const Image first = readTarget(*target);
     REQUIRE(first.coverage(64, 64) > 0.9);
 
-    REQUIRE(g.device->encodeOffscreen(*target, snapshot(without, false, damage)));
+    REQUIRE(g.device->encodeOffscreen(*target, snapshot(without, false, {damage})));
     const Image patched = readTarget(*target);
 
     auto fresh = g.device->createOffscreenTarget(desc);
@@ -171,7 +173,89 @@ TEST_CASE("An empty damage region leaves the target untouched", "[golden][device
     const Image first = readTarget(*target);
 
     // 脏区为空：后端应当跳过绘制，目标一个像素都不变。
-    REQUIRE(g.device->encodeOffscreen(*target, snapshot(content, false, Rect{})));
+    REQUIRE(g.device->encodeOffscreen(*target, snapshot(content, false, {})));
     const Image second = readTarget(*target);
     CHECK(countDifferingPixels(first, second) == 0);
+    CHECK(g.device->lastPass().partial);
+    CHECK(g.device->lastPass().passes == 0);
+}
+
+TEST_CASE("Scattered damage is repainted in one pass per region", "[golden][device]") {
+    Fixture& g = fixture();
+    if (!g.ready()) {
+        return;
+    }
+
+    // 两个改动分别落在左上与右下：用并集剪刀会把中间整条带一起重画，分趟各画各的。
+    const std::vector<ShapeItem> base{
+        item(box({0.0f, 0.0f, 128.0f, 128.0f}), SolidBrush{kBlack}),
+        item(box({8.0f, 8.0f, 24.0f, 24.0f}), SolidBrush{kWhite}),
+        item(box({96.0f, 96.0f, 24.0f, 24.0f}), SolidBrush{kWhite}),
+    };
+    std::vector<ShapeItem> changed(base.begin(), base.end());
+    changed[1].brush = SolidBrush{kAccent};
+    changed[2].brush = SolidBrush{kAccent};
+    const Rect topLeft{8.0f, 8.0f, 24.0f, 24.0f};
+    const Rect bottomRight{96.0f, 96.0f, 24.0f, 24.0f};
+
+    jewel::render::OffscreenDesc desc;
+    desc.width = kTargetSize;
+    desc.height = kTargetSize;
+    auto created = g.device->createOffscreenTarget(desc);
+    REQUIRE(created.hasValue());
+    auto target = std::move(created).value();
+
+    REQUIRE(g.device->encodeOffscreen(*target, snapshot(base, true, {})));
+    // 两块互不相邻，并集是几乎整幅目标，分趟才划算。
+    REQUIRE(g.device->encodeOffscreen(*target, snapshot(changed, false, {topLeft, bottomRight})));
+    const Image patched = readTarget(*target);
+    CHECK(g.device->lastPass().partial);
+    CHECK(g.device->lastPass().passes == 2);
+
+    auto fresh = g.device->createOffscreenTarget(desc);
+    REQUIRE(fresh.hasValue());
+    auto reference = std::move(fresh).value();
+    REQUIRE(g.device->encodeOffscreen(*reference, snapshot(changed, true, {})));
+    const Image expected = readTarget(*reference);
+
+    CHECK(countDifferingPixels(patched, expected) == 0);
+    REQUIRE(g.device->waitIdle());
+    CHECK(g.device->validationErrorCount() == 0);
+}
+
+TEST_CASE("Overlapping damage rects collapse into one pass", "[golden][device]") {
+    Fixture& g = fixture();
+    if (!g.ready()) {
+        return;
+    }
+
+    // 两块脏区重叠时分别绘制只会把重叠部分画两遍：并集一趟更省。
+    const std::vector<ShapeItem> base{
+        item(box({0.0f, 0.0f, 128.0f, 128.0f}), SolidBrush{kBlack}),
+        item(box({40.0f, 40.0f, 48.0f, 48.0f}), SolidBrush{kWhite}),
+    };
+    std::vector<ShapeItem> changed(base.begin(), base.end());
+    changed[1].brush = SolidBrush{kAccent};
+    const Rect first{40.0f, 40.0f, 40.0f, 40.0f};
+    const Rect second{48.0f, 48.0f, 40.0f, 40.0f};
+
+    jewel::render::OffscreenDesc desc;
+    desc.width = kTargetSize;
+    desc.height = kTargetSize;
+    auto created = g.device->createOffscreenTarget(desc);
+    REQUIRE(created.hasValue());
+    auto target = std::move(created).value();
+
+    REQUIRE(g.device->encodeOffscreen(*target, snapshot(base, true, {})));
+    REQUIRE(g.device->encodeOffscreen(*target, snapshot(changed, false, {first, second})));
+    CHECK(g.device->lastPass().partial);
+    CHECK(g.device->lastPass().passes == 1);
+
+    const Image patched = readTarget(*target);
+    auto fresh = g.device->createOffscreenTarget(desc);
+    REQUIRE(fresh.hasValue());
+    auto reference = std::move(fresh).value();
+    REQUIRE(g.device->encodeOffscreen(*reference, snapshot(changed, true, {})));
+    const Image expected = readTarget(*reference);
+    CHECK(countDifferingPixels(patched, expected) == 0);
 }

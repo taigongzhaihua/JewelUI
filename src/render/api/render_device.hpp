@@ -157,6 +157,7 @@ public:
     /// 能区分。
     struct FramePass {
         bool partial = false; ///< 为真时没有整屏重绘（可能只画了脏区，也可能没画）。
+        std::uint32_t passes = 0; ///< 这一帧画了几趟：整屏 1 趟，分散脏区按矩形各一趟。
         /// 实际重画的区域，单位 DIP：整屏重绘时是整幅视口，什么都没画时为空。
         Rect damage{};
     };
