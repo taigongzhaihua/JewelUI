@@ -1,4 +1,5 @@
 add_executable(jewel_perf_tests
+    batching.cpp
     boolean_bench.cpp
     effects.cpp
     hit_bench.cpp

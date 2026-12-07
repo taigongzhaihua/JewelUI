@@ -312,15 +312,18 @@ TEST_CASE("Flattening a scene into GPU instances stays cheap", "[perf][scene]") 
     const jewel::render::SceneSnapshot scene = composer.build(*tree.root, options());
     REQUIRE_FALSE(scene.items.empty());
 
+    std::size_t drawCalls = 0;
     const auto start = std::chrono::steady_clock::now();
     for (int pass = 0; pass < kPasses; ++pass) {
         const jewel::render::BuiltScene built = jewel::render::buildScene(scene);
         REQUIRE_FALSE(built.instances.empty());
+        drawCalls = built.batches.size();
     }
     const auto end = std::chrono::steady_clock::now();
 
     const double each = milliseconds(end - start) / kPasses;
-    WARN("flatten to instances: " << each << " ms for " << scene.items.size() << " items");
+    WARN("flatten to instances: " << each << " ms for " << scene.items.size() << " items, "
+                                  << drawCalls << " draw calls");
 #if defined(NDEBUG)
     CHECK(each < 1.0);
 #endif
