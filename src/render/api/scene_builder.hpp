@@ -6,6 +6,7 @@
 /// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <jewel/graphics/bitmap.hpp>
 #include <render/api/instance.hpp>
@@ -131,6 +132,10 @@ struct SceneStats {
     std::uint32_t clipped = 0;       ///< 带剪裁矩形的已绘制条目数。
     std::uint32_t glyphs = 0;        ///< 进入字形实例缓冲的字形数。
     std::uint32_t glyphsDropped = 0; ///< 因空或被剪掉而丢弃的字形数。
+    /// @brief 因图像纹理槽用尽而丢弃的条目数
+    ///
+    /// 非 0 表示这一帧的位图种类超过 `kMaxImageSlots`，属于降级路径。
+    std::uint32_t imageOverflow = 0;
 };
 
 /// @brief 一帧可以同时采样的图像数量
@@ -177,5 +182,76 @@ std::int32_t pixelFloor(float dip, float dpiScale) noexcept;
 /// @param[in] scene 待压平的场景快照。
 /// @return 实例与批次；空场景返回空实例列表与空批次列表。
 BuiltScene buildScene(const SceneSnapshot& scene);
+
+/// @brief 压平缓存生效的条目数门槛
+///
+/// 小场景逐帧全量压平只要几十微秒，缓存查找反而更贵；条目多到这个量级时，一次
+/// 全量压平开始进入毫秒级，按块复用才划算。
+inline constexpr std::size_t kFlattenCacheMinItems = 1024;
+
+/// @brief 压平缓存保留的块数上限
+///
+/// 超出后丢弃最久未用的块。块本身由共享指针持有，因此缓存时长也决定了这些条目
+/// 序列的存活时间。
+inline constexpr std::size_t kFlattenCacheMaxBlocks = 512;
+
+/// @brief 按块跨帧复用压平结果的压平器
+///
+/// 场景条目由不可变块拼成，没变过的子树跨帧共享同一块指针。压平器因此把每个冻结
+/// 块的压平结果（实例、批次、图像槽、图层包围盒与统计）缓存下来，下一帧遇到同一个
+/// 块时只把实例整块搬过去，跳过逐条目的形状解析、剔除、SDF 烘焙与渐变重采样。
+///
+/// 可缓存的块必须与周围场景无关，因此拼接时会校验三件事：DPI 与视口一致、条目归属
+/// 的图层游程一致、图层父链一致。任一不符就丢掉该块的缓存并就地重压；整帧图像槽
+/// 超过 `kMaxImageSlots` 时整体退回一次全量压平，结果与不缓存时逐字节相同。
+///
+/// @par 线程安全
+/// 绑定渲染线程：内部持有跨帧状态，不可并发调用。
+class SceneFlattenCache {
+public:
+    /// @brief 构造空缓存
+    SceneFlattenCache();
+    /// @brief 析构
+    ~SceneFlattenCache();
+    /// @brief 移动构造
+    /// @param[in,out] other 被移动的缓存。
+    SceneFlattenCache(SceneFlattenCache&& other) noexcept;
+    /// @brief 移动赋值
+    /// @param[in,out] other 被移动的缓存。
+    /// @return 自身引用。
+    SceneFlattenCache& operator=(SceneFlattenCache&& other) noexcept;
+    /// @brief 复制构造被删除：缓存持有跨帧状态
+    SceneFlattenCache(const SceneFlattenCache&) = delete;
+    /// @brief 复制赋值被删除：缓存持有跨帧状态
+    /// @return 自身引用。
+    SceneFlattenCache& operator=(const SceneFlattenCache&) = delete;
+
+    /// @brief 压平一帧场景
+    ///
+    /// 结果写入 `out`，`out` 的容量跨帧保留，避免每帧重新分配实例缓冲。
+    /// @param[in] scene 待压平的场景快照。
+    /// @param[out] out 本帧的输出；调用前的内容被覆盖。
+    void build(const SceneSnapshot& scene, BuiltScene& out);
+
+    /// @brief 丢弃全部缓存块
+    void clear();
+
+    /// @brief 最近一次统计中命中缓存的块数
+    /// @return 块数。
+    std::uint32_t reusedBlocks() const noexcept;
+
+    /// @brief 最近一次统计中重压的块数
+    /// @return 块数。
+    std::uint32_t rebuiltBlocks() const noexcept;
+
+    /// @brief 当前保留的缓存块数
+    /// @return 块数。
+    std::uint32_t cachedBlocks() const noexcept;
+
+private:
+    struct State;
+    std::unique_ptr<State> state_;
+};
+
 
 } // namespace jewel::render

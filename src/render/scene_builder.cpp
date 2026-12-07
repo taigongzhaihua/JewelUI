@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <render/api/scene_builder.hpp>
@@ -240,57 +241,74 @@ std::int32_t pixelFloor(float dip, float dpiScale) noexcept {
     return static_cast<std::int32_t>(std::floor(dip * dpiScale));
 }
 
-BuiltScene buildScene(const SceneSnapshot& scene) {
-    BuiltScene built;
-    built.stats.submitted = static_cast<std::uint32_t>(scene.items.size() + scene.glyphs.size());
+namespace {
 
-    const float dpiScale = scene.dpiScale > 0.0f ? scene.dpiScale : 1.0f;
-    const jewel::Rect viewport{0.0f, 0.0f, scene.viewport.width, scene.viewport.height};
-    const std::int32_t targetRight = pixelCeil(viewport.right(), dpiScale);
-    const std::int32_t targetBottom = pixelCeil(viewport.bottom(), dpiScale);
-
-    built.instances.reserve(scene.items.size());
-    built.batches.reserve(8);
-    std::size_t glyphCount = 0;
-    for (const GlyphItem& glyphItem : scene.glyphs) {
-        glyphCount += glyphItem.glyphs.size();
+// @brief 按位图身份取或分配一个图像纹理槽
+//
+// 同一张图在一个槽位空间内只占一个槽；槽位用尽时返回空并计入 `imageOverflow`，
+// 调用方据此丢弃该条目。
+// @param[in,out] images 槽位表。
+// @param[in] bitmap 要查询的位图。
+// @param[in,out] stats 压平统计，槽位用尽时累加 `imageOverflow`。
+// @return 槽位下标；槽位已满时为空。
+std::optional<std::uint32_t> acquireImageSlot(std::vector<Bitmap>& images,
+                                              const jewel::Bitmap& bitmap, SceneStats& stats) {
+    for (std::uint32_t index = 0; index < images.size(); ++index) {
+        if (images[index] == bitmap) {
+            return index;
+        }
     }
-    built.glyphInstances.reserve(glyphCount);
+    if (images.size() >= kMaxImageSlots) {
+        ++stats.imageOverflow;
+        return std::nullopt;
+    }
+    images.push_back(bitmap);
+    return static_cast<std::uint32_t>(images.size() - 1);
+}
 
-    // 图像按位图身份去重：同一张图在一帧内只占一个纹理槽。
-    const auto imageSlot = [&built](const jewel::Bitmap& bitmap) -> std::optional<std::uint32_t> {
-        for (std::uint32_t index = 0; index < built.images.size(); ++index) {
-            if (built.images[index] == bitmap) {
-                return index;
-            }
-        }
-        if (built.images.size() >= kMaxImageSlots) {
-            return std::nullopt;
-        }
-        built.images.push_back(bitmap);
-        return static_cast<std::uint32_t>(built.images.size() - 1);
+// @brief 一次形状压平运行的场景上下文
+//
+// 同一次运行的输出全部从零开始计：实例下标、图像槽与逐条目实例起点都是相对量，
+// 调用方拼接时再加基址。同一段条目因此既能直接写进整帧输出，也能写进可缓存的块。
+struct FlattenContext {
+    float dpiScale = 1.0f;  ///< 每 DIP 的设备像素数。
+    jewel::Rect viewport;   ///< 场景空间视口。
+    std::int32_t targetRight = 0;  ///< 视口右边的整像素坐标。
+    std::int32_t targetBottom = 0; ///< 视口下边的整像素坐标。
+    const std::vector<std::uint32_t>* itemLayer = nullptr; ///< 逐条目归属的图层。
+    const std::vector<SceneLayer>* layers = nullptr;       ///< 图层表。
+};
+
+// @brief 把一段连续条目压平进 `built`
+//
+// `built` 在这里只作为实例、批次、图像槽与统计的落点：它可以是整帧输出，也可以是
+// 一个块自己的输出。`itemLayer` 用绝对下标索引，`itemFirstInstance` 用段内下标。
+// @param[in] items 段内首个条目。
+// @param[in] count 段内条目数。
+// @param[in] firstItemIndex 段内首个条目在整帧条目序列中的下标。
+// @param[in] context 场景上下文。
+// @param[in,out] layerBounds 按图层下标累计的包围盒，含祖先。
+// @param[out] itemFirstInstance 逐条目的实例起点，长度 `count + 1`。
+// @param[out] built 实例、批次、图像槽与统计的落点。
+void flattenShapes(const ShapeItem* items, std::size_t count, std::size_t firstItemIndex,
+                   const FlattenContext& context, std::vector<jewel::Rect>& layerBounds,
+                   std::vector<std::uint32_t>& itemFirstInstance, BuiltScene& built) {
+    const float dpiScale = context.dpiScale;
+    const jewel::Rect& viewport = context.viewport;
+    const std::int32_t targetRight = context.targetRight;
+    const std::int32_t targetBottom = context.targetBottom;
+    const std::vector<std::uint32_t>& itemLayer = *context.itemLayer;
+    const std::vector<SceneLayer>& layers = *context.layers;
+
+    // 图像按位图身份去重：同一张图在一个运行内只占一个纹理槽。
+    const auto imageSlot = [&built](const jewel::Bitmap& bitmap) {
+        return acquireImageSlot(built.images, bitmap, built.stats);
     };
 
-    // 每个条目所属的合成组：内层后写，覆盖外层；不在任何组里的条目留 `kRootLayerSpan`。
-    std::vector<std::uint32_t> itemLayer(scene.items.size(), kRootLayerSpan);
-    for (std::size_t index = 0; index < scene.layers.size(); ++index) {
-        const SceneLayer& layer = scene.layers[index];
-        const std::size_t first = std::min<std::size_t>(layer.firstItem, itemLayer.size());
-        const std::size_t last = std::min<std::size_t>(first + layer.itemCount, itemLayer.size());
-        for (std::size_t item = first; item < last; ++item) {
-            itemLayer[item] = static_cast<std::uint32_t>(index);
-        }
-    }
-    // 逐条目的实例起点：组内可能有被丢弃的条目，实例区间因此与条目区间不相等。
-    std::vector<std::uint32_t> itemFirstInstance(scene.items.size() + 1, 0);
-    // 每个组的场景空间包围盒：实例画到哪个组，就并到它以及它的所有祖先里。
-    std::vector<jewel::Rect> layerBounds(scene.layers.size());
-
-    // 条目由不可变块拼成，因此按迭代器顺序访问；下标只用来记录区间。
-    std::size_t itemIndex = 0;
-    for (auto itemIt = scene.items.begin(); itemIt != scene.items.end(); ++itemIt, ++itemIndex) {
-        const ShapeItem& item = *itemIt;
-        itemFirstInstance[itemIndex] = static_cast<std::uint32_t>(built.instances.size());
+    for (std::size_t offset = 0; offset < count; ++offset) {
+        const ShapeItem& item = items[offset];
+        const std::size_t itemIndex = firstItemIndex + offset;
+        itemFirstInstance[offset] = static_cast<std::uint32_t>(built.instances.size());
         const jewel::detail::ShapeDescription description =
             jewel::detail::describeShape(item.shape);
         if (description.kind == jewel::detail::RenderableShapeKind::Empty ||
@@ -676,7 +694,7 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
         const std::uint32_t instanceIndex = static_cast<std::uint32_t>(built.instances.size());
         built.instances.push_back(instance);
         for (std::uint32_t open = itemLayer[itemIndex]; open != kRootLayerSpan;
-             open = scene.layers[open].parent) {
+             open = layers[open].parent) {
             jewel::Rect& accumulated = layerBounds[open];
             if (accumulated.isEmpty()) {
                 accumulated = bounds;
@@ -700,10 +718,222 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
             built.batches.push_back(batch);
         }
     }
+    itemFirstInstance[count] = static_cast<std::uint32_t>(built.instances.size());
+}
 
-    // // 字形在形状之后绘制（见 SceneSnapshot::glyphs）。它们只按格式与裁剪合批：
-    // // 图集页面是数组层，切换页面不会打断绘制。
-    itemFirstInstance.back() = static_cast<std::uint32_t>(built.instances.size());
+// @brief 一段条目在整帧条目序列中的位置与它的实例起点表
+struct RunRecord {
+    std::size_t firstItem = 0;                    ///< 段首条目下标。
+    std::size_t itemCount = 0;                    ///< 段内条目数。
+    std::vector<std::uint32_t> itemFirstInstance; ///< 逐条目的实例起点，整帧绝对下标。
+    std::uint32_t instanceBase = 0;               ///< 段首条目的实例下标。
+};
+
+// @brief 条目下标之前已经产生的实例数
+// @param[in] runs 按条目顺序排列的段。
+// @param[in] itemIndex 要查询的条目下标，可等于条目总数。
+// @param[in] totalInstances 整帧实例数，作为兜底返回值。
+// @return 实例数。
+std::uint32_t instancesBefore(const std::vector<RunRecord>& runs, std::size_t itemIndex,
+                              std::uint32_t totalInstances) {
+    for (const RunRecord& run : runs) {
+        if (itemIndex <= run.firstItem) {
+            return run.instanceBase;
+        }
+        if (itemIndex <= run.firstItem + run.itemCount) {
+            return run.itemFirstInstance[itemIndex - run.firstItem];
+        }
+    }
+    return totalInstances;
+}
+
+// @brief 逐条目归属的图层下标
+//
+// 内层后写，覆盖外层；不在任何组里的条目留 `kRootLayerSpan`。
+// @param[in] scene 场景快照。
+// @return 长度等于形状条目数。
+std::vector<std::uint32_t> buildItemLayer(const SceneSnapshot& scene) {
+    std::vector<std::uint32_t> itemLayer(scene.items.size(), kRootLayerSpan);
+    for (std::size_t index = 0; index < scene.layers.size(); ++index) {
+        const SceneLayer& layer = scene.layers[index];
+        const std::size_t first = std::min<std::size_t>(layer.firstItem, itemLayer.size());
+        const std::size_t last = std::min<std::size_t>(first + layer.itemCount, itemLayer.size());
+        for (std::size_t item = first; item < last; ++item) {
+            itemLayer[item] = static_cast<std::uint32_t>(index);
+        }
+    }
+    return itemLayer;
+}
+
+// @brief 图层父链
+// @param[in] scene 场景快照。
+// @return 逐图层的父层下标，顶层组为 `SceneLayer::kRootLayer`。
+std::vector<std::uint32_t> buildLayerParents(const SceneSnapshot& scene) {
+    std::vector<std::uint32_t> parents(scene.layers.size(), SceneLayer::kRootLayer);
+    for (std::size_t index = 0; index < scene.layers.size(); ++index) {
+        parents[index] = scene.layers[index].parent;
+    }
+    return parents;
+}
+
+// @brief 一段图层下标的游程
+//
+// 图层跨度天然成段，因此一段条目的归属可以用很少的游程描述；拼接缓存块时只要游程
+// 逐项相同，块内条目的批次键就仍然有效。
+// @param[in] itemLayer 逐条目归属的图层。
+// @param[in] first 段首条目下标。
+// @param[in] count 段内条目数。
+// @return (图层下标, 连续条目数) 列表。
+std::vector<std::pair<std::uint32_t, std::uint32_t>> layerRunsOf(
+    const std::vector<std::uint32_t>& itemLayer, std::size_t first, std::size_t count) {
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> runs;
+    const std::size_t end = std::min(first + count, itemLayer.size());
+    for (std::size_t index = first; index < end; ++index) {
+        const std::uint32_t layer = itemLayer[index];
+        if (!runs.empty() && runs.back().first == layer) {
+            ++runs.back().second;
+        } else {
+            runs.emplace_back(layer, 1u);
+        }
+    }
+    return runs;
+}
+
+// @brief 游程是否仍然逐项相同
+// @param[in] runs 缓存的游程。
+// @param[in] itemLayer 本帧逐条目归属的图层。
+// @param[in] first 段首条目下标。
+// @param[in] count 段内条目数。
+// @return 完全相同时为 `true`。
+bool layerRunsMatch(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& runs,
+                    const std::vector<std::uint32_t>& itemLayer, std::size_t first,
+                    std::size_t count) {
+    std::size_t index = first;
+    for (const auto& [layer, length] : runs) {
+        for (std::uint32_t step = 0; step < length; ++step) {
+            if (index >= itemLayer.size() || itemLayer[index] != layer) {
+                return false;
+            }
+            ++index;
+        }
+    }
+    return index == first + count || (first + count) > itemLayer.size();
+}
+
+// @brief 把批次键引用的局部图像槽换成整帧槽位
+// @param[in,out] key 待改写的批次键。
+// @param[in] mapping 局部槽到整帧槽的映射。
+void remapImageSlot(BatchKey& key, const std::vector<std::uint32_t>& mapping) {
+    const bool usesSlot =
+        key.kind == DrawKind::Shape &&
+        (key.materialKind == MaterialKind::Image || key.sdfKind == SdfKind::Texture);
+    if (usesSlot && key.imageSlot < mapping.size()) {
+        key.imageSlot = mapping[key.imageSlot];
+    }
+}
+
+// @brief 把统计累加到整帧统计上
+//
+// `submitted` 是整帧输入量，只由调用方设置，因此不参与累加。
+// @param[in,out] total 整帧统计。
+// @param[in] part 一段运行的统计。
+void addStats(SceneStats& total, const SceneStats& part) {
+    total.drawn += part.drawn;
+    total.dropped += part.dropped;
+    total.clipped += part.clipped;
+    total.glyphs += part.glyphs;
+    total.glyphsDropped += part.glyphsDropped;
+}
+
+// @brief 把一个矩形的包围盒并入另一个
+// @param[in,out] accumulated 待扩张的包围盒，空矩形表示尚未有任何内容。
+// @param[in] bounds 要并入的包围盒。
+void unionBounds(jewel::Rect& accumulated, const jewel::Rect& bounds) {
+    if (bounds.isEmpty()) {
+        return;
+    }
+    if (accumulated.isEmpty()) {
+        accumulated = bounds;
+        return;
+    }
+    const float left = (std::min)(accumulated.x, bounds.x);
+    const float top = (std::min)(accumulated.y, bounds.y);
+    const float right = (std::max)(accumulated.right(), bounds.right());
+    const float bottom = (std::max)(accumulated.bottom(), bounds.bottom());
+    accumulated = jewel::Rect{left, top, right - left, bottom - top};
+}
+
+// @brief 清空输出并保留容量
+//
+// 实例缓冲跨帧复用，因此清空而不是重新分配。
+// @param[out] built 要复用的输出。
+void resetSceneOutput(BuiltScene& built) {
+    built.instances.clear();
+    built.glyphInstances.clear();
+    built.batches.clear();
+    built.images.clear();
+    built.layers.clear();
+    built.stats = SceneStats{};
+}
+
+// @brief 由场景快照推导压平上下文
+// @param[in] scene 场景快照。
+// @return 上下文；`itemLayer` 与 `layers` 由调用方补齐。
+FlattenContext contextOf(const SceneSnapshot& scene) {
+    FlattenContext context;
+    const float dpiScale = scene.dpiScale > 0.0f ? scene.dpiScale : 1.0f;
+    const jewel::Rect viewport{0.0f, 0.0f, scene.viewport.width, scene.viewport.height};
+    context.dpiScale = dpiScale;
+    context.viewport = viewport;
+    context.targetRight = pixelCeil(viewport.right(), dpiScale);
+    context.targetBottom = pixelCeil(viewport.bottom(), dpiScale);
+    return context;
+}
+
+// @brief 把场景里的形状条目按块顺序全部压平进 `built`
+// @param[in] scene 场景快照。
+// @param[in] context 压平上下文。
+// @param[in,out] layerBounds 按图层下标累计的包围盒。
+// @param[out] runs 逐段的实例起点，供图层跨度换算实例区间。
+// @param[out] built 输出。
+void appendSceneItems(const SceneSnapshot& scene, const FlattenContext& context,
+                      std::vector<jewel::Rect>& layerBounds, std::vector<RunRecord>& runs,
+                      BuiltScene& built) {
+    std::size_t nextItem = 0;
+    const auto flattenRange = [&](const ShapeItem* items, std::size_t count) {
+        std::vector<std::uint32_t> firstInstances(count + 1, 0);
+        RunRecord record;
+        record.firstItem = nextItem;
+        record.itemCount = count;
+        record.instanceBase = static_cast<std::uint32_t>(built.instances.size());
+        flattenShapes(items, count, nextItem, context, layerBounds, firstInstances, built);
+        record.itemFirstInstance = std::move(firstInstances);
+        nextItem += count;
+        runs.push_back(std::move(record));
+    };
+    for (std::size_t index = 0; index < scene.items.frozenBlockCount(); ++index) {
+        const std::vector<ShapeItem>& block = *scene.items.frozenBlock(index);
+        flattenRange(block.data(), block.size());
+    }
+    const std::vector<ShapeItem>& tail = scene.items.tail();
+    flattenRange(tail.data(), tail.size());
+}
+
+// @brief 追加字形并换算图层跨度
+// @param[in] scene 场景快照。
+// @param[in] context 压平上下文。
+// @param[in] layerBounds 按图层下标累计的包围盒。
+// @param[in] runs 形状条目分段的实例起点。
+// @param[in,out] built 输出。
+void finishScene(const SceneSnapshot& scene, const FlattenContext& context,
+                 const std::vector<jewel::Rect>& layerBounds, const std::vector<RunRecord>& runs,
+                 BuiltScene& built) {
+    const float dpiScale = context.dpiScale;
+    const jewel::Rect& viewport = context.viewport;
+    const std::int32_t targetRight = context.targetRight;
+    const std::int32_t targetBottom = context.targetBottom;
+
+    const std::uint32_t totalInstances = static_cast<std::uint32_t>(built.instances.size());
     // 图层跨度：把条目区间换算成实例区间，并按父链补上嵌套深度。
     built.layers.reserve(scene.layers.size());
     for (std::size_t index = 0; index < scene.layers.size(); ++index) {
@@ -720,8 +950,8 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
         span.luminosity = std::clamp(layer.luminosity, -1.0f, 1.0f);
         span.saturation = (std::max)(layer.saturation, 0.0f);
         span.edge = layer.edge;
-        span.firstInstance = itemFirstInstance[first];
-        span.instanceCount = itemFirstInstance[last] - span.firstInstance;
+        span.firstInstance = instancesBefore(runs, first, totalInstances);
+        span.instanceCount = instancesBefore(runs, last, totalInstances) - span.firstInstance;
         span.bounds = layerBounds[index];
         span.clip = layer.clip;
         // 裁剪遮罩：解析成合成器能遮罩的几何。圆角矩形与椭圆用解析距离场，
@@ -753,7 +983,9 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
                 const std::shared_ptr<const PathSdf> sdf =
                     pathSdfFor(layer.clipShape.toPath(), texel, ::jewel::render::kPathSdfPaddingDip);
                 const std::optional<std::uint32_t> slot =
-                    sdf != nullptr ? imageSlot(sdf->bitmap) : std::nullopt;
+                    sdf != nullptr
+                        ? acquireImageSlot(built.images, sdf->bitmap, built.stats)
+                        : std::nullopt;
                 if (sdf != nullptr && slot.has_value()) {
                     span.clipMask = ClipMaskKind::Sdf;
                     span.clipMaskSlot = *slot;
@@ -844,7 +1076,259 @@ BuiltScene buildScene(const SceneSnapshot& scene) {
             }
         }
     }
+}
 
+// @brief 把整帧场景一次压平，不做任何跨帧复用
+// @param[in] scene 场景快照。
+// @param[out] built 输出；调用前的内容被覆盖。
+void flattenSceneInline(const SceneSnapshot& scene, BuiltScene& built) {
+    resetSceneOutput(built);
+    built.stats.submitted = static_cast<std::uint32_t>(scene.items.size() + scene.glyphs.size());
+
+    built.instances.reserve(scene.items.size());
+    built.batches.reserve(8);
+    std::size_t glyphCount = 0;
+    for (const GlyphItem& glyphItem : scene.glyphs) {
+        glyphCount += glyphItem.glyphs.size();
+    }
+    built.glyphInstances.reserve(glyphCount);
+
+    FlattenContext context = contextOf(scene);
+    const std::vector<std::uint32_t> itemLayer = buildItemLayer(scene);
+    context.itemLayer = &itemLayer;
+    context.layers = &scene.layers;
+    // 每个组的场景空间包围盒：实例画到哪个组，就并到它以及它的所有祖先里。
+    std::vector<jewel::Rect> layerBounds(scene.layers.size());
+    std::vector<RunRecord> runs;
+    appendSceneItems(scene, context, layerBounds, runs, built);
+    finishScene(scene, context, layerBounds, runs, built);
+}
+
+// @brief 一个已冻结块的压平结果
+//
+// 块指针就是内容身份，因此这条记录在块指针不变时可以跨帧复用。
+struct FlattenBlock {
+    std::shared_ptr<const std::vector<ShapeItem>> block; ///< 缓存键：块的共享身份。
+    BuiltScene output;                    ///< 局部输出：实例、批次、图像槽与统计。
+    std::vector<jewel::Rect> layerBounds; ///< 按图层下标累计的包围盒，含祖先。
+    std::vector<std::uint32_t> itemFirstInstance; ///< 逐条目实例起点，相对本块。
+    // @brief 条目归属图层的游程
+    //
+    // 拼接时游程逐项相同，块内条目的批次键才仍然有效。
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> layerRuns;
+    std::vector<std::uint32_t> parents; ///< 压平时使用的图层父链。
+    std::uint64_t stamp = 0;            ///< 最近一次命中的帧号，用于丢弃最久未用的块。
+};
+
+// @brief 缓存满时丢掉较旧的一半块
+//
+// 按最近使用帧号取中位数切分，保留这一帧刚用到的那批。
+// @param[in,out] blocks 缓存块。
+void evictOldestBlocks(std::vector<FlattenBlock>& blocks) {
+    std::vector<std::uint64_t> stamps;
+    stamps.reserve(blocks.size());
+    for (const FlattenBlock& block : blocks) {
+        stamps.push_back(block.stamp);
+    }
+    const auto middle = stamps.begin() + static_cast<std::ptrdiff_t>(stamps.size() / 2);
+    std::nth_element(stamps.begin(), middle, stamps.end());
+    const std::uint64_t cutoff = *middle;
+    blocks.erase(std::remove_if(blocks.begin(), blocks.end(),
+                                [cutoff](const FlattenBlock& block) {
+                                    return block.stamp < cutoff;
+                                }),
+                 blocks.end());
+    if (blocks.size() >= kFlattenCacheMaxBlocks) {
+        // 一帧就用掉了全部槽位：缓存本来就装不下这么多块，全丢，避免每帧反复扫描。
+        blocks.clear();
+    }
+}
+
+} // namespace
+
+struct SceneFlattenCache::State {
+    std::vector<FlattenBlock> blocks; ///< 保留的块，按最近使用排序无关。
+    std::uint64_t stamp = 0;          ///< 帧号，每次 `build()` 递增。
+    float dpiScale = 0.0f;            ///< 缓存块压平时使用的 DPI。
+    Size viewport;                    ///< 缓存块压平时使用的视口。
+    std::vector<std::uint32_t> parents; ///< 缓存块压平时使用的图层父链。
+    std::uint32_t reused = 0;           ///< 最近一帧命中的块数。
+    std::uint32_t rebuilt = 0;          ///< 最近一帧重压的块数。
+};
+
+SceneFlattenCache::SceneFlattenCache() : state_(std::make_unique<State>()) {}
+
+SceneFlattenCache::~SceneFlattenCache() = default;
+
+SceneFlattenCache::SceneFlattenCache(SceneFlattenCache&& other) noexcept = default;
+
+SceneFlattenCache& SceneFlattenCache::operator=(SceneFlattenCache&& other) noexcept = default;
+
+void SceneFlattenCache::clear() {
+    state_->blocks.clear();
+}
+
+std::uint32_t SceneFlattenCache::reusedBlocks() const noexcept {
+    return state_->reused;
+}
+
+std::uint32_t SceneFlattenCache::rebuiltBlocks() const noexcept {
+    return state_->rebuilt;
+}
+
+std::uint32_t SceneFlattenCache::cachedBlocks() const noexcept {
+    return static_cast<std::uint32_t>(state_->blocks.size());
+}
+
+void SceneFlattenCache::build(const SceneSnapshot& scene, BuiltScene& out) {
+    State& state = *state_;
+    state.reused = 0;
+    state.rebuilt = 0;
+
+    // 小场景或无块可复用的场景直接全量压平：缓存查找比逐条目压平更贵。
+    if (scene.items.size() < kFlattenCacheMinItems || scene.items.frozenBlockCount() == 0) {
+        flattenSceneInline(scene, out);
+        return;
+    }
+    const float dpiScale = scene.dpiScale > 0.0f ? scene.dpiScale : 1.0f;
+    const std::vector<std::uint32_t> parents = buildLayerParents(scene);
+    // 视口、DPI 或图层父链变了，块里记录的实例包围盒与图层下标全部失效。
+    if (state.dpiScale != dpiScale || state.viewport.width != scene.viewport.width ||
+        state.viewport.height != scene.viewport.height || state.parents != parents) {
+        state.blocks.clear();
+        state.dpiScale = dpiScale;
+        state.viewport = scene.viewport;
+        state.parents = parents;
+    }
+    ++state.stamp;
+
+    resetSceneOutput(out);
+    out.stats.submitted = static_cast<std::uint32_t>(scene.items.size() + scene.glyphs.size());
+    out.instances.reserve(scene.items.size());
+    out.batches.reserve(8);
+    if (!scene.glyphs.empty()) {
+        std::size_t glyphCount = 0;
+        for (const GlyphItem& glyphItem : scene.glyphs) {
+            glyphCount += glyphItem.glyphs.size();
+        }
+        out.glyphInstances.reserve(glyphCount);
+    }
+
+    FlattenContext context = contextOf(scene);
+    const std::vector<std::uint32_t> itemLayer = buildItemLayer(scene);
+    context.itemLayer = &itemLayer;
+    context.layers = &scene.layers;
+    std::vector<jewel::Rect> layerBounds(scene.layers.size());
+    std::vector<RunRecord> runs;
+    std::size_t nextItem = 0;
+
+    for (std::size_t index = 0; index < scene.items.frozenBlockCount(); ++index) {
+        const std::shared_ptr<const std::vector<ShapeItem>> block = scene.items.frozenBlock(index);
+        const std::size_t count = block->size();
+        const std::vector<std::pair<std::uint32_t, std::uint32_t>> layerRuns =
+            layerRunsOf(itemLayer, nextItem, count);
+
+        FlattenBlock* entry = nullptr;
+        std::size_t stale = state.blocks.size();
+        for (std::size_t candidate = 0; candidate < state.blocks.size(); ++candidate) {
+            if (state.blocks[candidate].block.get() != block.get()) {
+                continue;
+            }
+            if (layerRunsMatch(state.blocks[candidate].layerRuns, itemLayer, nextItem, count)) {
+                entry = &state.blocks[candidate];
+                ++state.reused;
+            } else {
+                // 同一个块这帧换了图层：槽位可以复用，但里面的结果必须重压。
+                stale = candidate;
+            }
+            break;
+        }
+        if (entry == nullptr) {
+            if (stale < state.blocks.size()) {
+                entry = &state.blocks[stale];
+                resetSceneOutput(entry->output);
+            } else {
+                if (state.blocks.size() >= kFlattenCacheMaxBlocks) {
+                    evictOldestBlocks(state.blocks);
+                }
+                state.blocks.emplace_back();
+                entry = &state.blocks.back();
+            }
+            entry->block = block;
+            entry->layerBounds.assign(scene.layers.size(), jewel::Rect{});
+            entry->parents = parents;
+            entry->layerRuns = layerRuns;
+            entry->itemFirstInstance.assign(count + 1, 0);
+            flattenShapes(block->data(), count, nextItem, context, entry->layerBounds,
+                          entry->itemFirstInstance, entry->output);
+            ++state.rebuilt;
+            if (entry->output.stats.imageOverflow > 0) {
+                // 槽位空间在块内就溢出了：拼接后的分配顺序会和逐条目压平不同，整帧退回。
+                state.blocks.clear();
+                flattenSceneInline(scene, out);
+                return;
+            }
+        }
+        entry->stamp = state.stamp;
+
+        // 拼接：实例整块搬一次，批次只改下标与图像槽，图像槽按块顺序登记到整帧表。
+        std::vector<std::uint32_t> mapping(entry->output.images.size(), 0);
+        for (std::size_t slot = 0; slot < entry->output.images.size(); ++slot) {
+            const std::optional<std::uint32_t> global =
+                acquireImageSlot(out.images, entry->output.images[slot], out.stats);
+            mapping[slot] = global.value_or(0);
+        }
+        RunRecord record;
+        record.firstItem = nextItem;
+        record.itemCount = count;
+        record.instanceBase = static_cast<std::uint32_t>(out.instances.size());
+        record.itemFirstInstance = entry->itemFirstInstance;
+        const std::uint32_t base = record.instanceBase;
+        // 块内起点是相对量，换算成整帧绝对下标后与就地压平一致的语义。
+        for (std::uint32_t& start : record.itemFirstInstance) {
+            start += base;
+        }
+        out.instances.insert(out.instances.end(), entry->output.instances.begin(),
+                             entry->output.instances.end());
+        for (DrawBatch batch : entry->output.batches) {
+            remapImageSlot(batch.key, mapping);
+            batch.firstInstance += base;
+            if (!out.batches.empty() && out.batches.back().key == batch.key) {
+                out.batches.back().instanceCount += batch.instanceCount;
+            } else {
+                out.batches.push_back(batch);
+            }
+        }
+        for (std::size_t layer = 0; layer < layerBounds.size(); ++layer) {
+            unionBounds(layerBounds[layer], entry->layerBounds[layer]);
+        }
+        addStats(out.stats, entry->output.stats);
+        nextItem += count;
+        runs.push_back(std::move(record));
+    }
+
+    // 尾部是可变的：这一帧新录的内容都在这里，只能就地压平。
+    const std::vector<ShapeItem>& tail = scene.items.tail();
+    std::vector<std::uint32_t> tailStarts(tail.size() + 1, 0);
+    RunRecord tailRun;
+    tailRun.firstItem = nextItem;
+    tailRun.itemCount = tail.size();
+    tailRun.instanceBase = static_cast<std::uint32_t>(out.instances.size());
+    flattenShapes(tail.data(), tail.size(), nextItem, context, layerBounds, tailStarts, out);
+    tailRun.itemFirstInstance = std::move(tailStarts);
+    runs.push_back(std::move(tailRun));
+
+    if (out.stats.imageOverflow > 0) {
+        state.blocks.clear();
+        flattenSceneInline(scene, out);
+        return;
+    }
+    finishScene(scene, context, layerBounds, runs, out);
+}
+
+BuiltScene buildScene(const SceneSnapshot& scene) {
+    BuiltScene built;
+    flattenSceneInline(scene, built);
     return built;
 }
 

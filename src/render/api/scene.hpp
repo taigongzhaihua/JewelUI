@@ -198,6 +198,22 @@ public:
     /// @return 下标；尾部为空时等于 `size()`。
     std::size_t tailBegin() const noexcept { return size_ - tail_.size(); }
 
+    /// @brief 已冻结块的数量
+    ///
+    /// 冻结块是不可变的，因此它的身份（`shared_ptr`）就是它内容的身份：同一块指针
+    /// 在两帧里出现，内容一定逐字节相同。跨帧缓存按块复用结果就依赖这一点。
+    /// @return 冻结块数；尾部可变块不计入。
+    std::size_t frozenBlockCount() const noexcept { return blocks_.size(); }
+
+    /// @brief 按下标取已冻结块
+    /// @param[in] index 块下标，必须小于 `frozenBlockCount()`。
+    /// @return 该块的共享指针。
+    Block frozenBlock(std::size_t index) const { return blocks_[index]; }
+
+    /// @brief 尾部可变块的只读内容
+    /// @return 尾部条目；尾部为空时为空向量。
+    const std::vector<Item>& tail() const noexcept { return tail_; }
+
     /// @brief 尾部块是否可写
     /// @return 尾部至少有一个条目时为 `true`。
     bool tailMutable() const noexcept { return !tail_.empty(); }

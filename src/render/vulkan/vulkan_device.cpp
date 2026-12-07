@@ -500,7 +500,9 @@ Result<void> VulkanDevice::encodeFrameImpl(ISwapchain& target, const SceneSnapsh
     }
 
     // // 本帧飞行槽的实例缓冲在录制绘制前重写；三个槽让 CPU 领先 GPU。
-    const BuiltScene built = buildScene(scene);
+    // // 大场景走块级复用：没变过的子树跳过压平，只把实例整块搬过来。
+    flattenCache_.build(scene, built_);
+    const BuiltScene& built = built_;
     if (const Result<void> uploaded = uploadInstances(frameIndex_, built.instances); !uploaded) {
         return uploaded;
     }

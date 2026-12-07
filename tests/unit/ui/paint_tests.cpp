@@ -162,6 +162,13 @@ TEST_CASE("Scene layers map onto instance spans", "[paint]") {
     CHECK(built.layers[0].instanceCount == 1);
     CHECK(built.layers[0].depth == 0);
     CHECK(built.layers[0].opacity == Catch::Approx(0.5f));
+    // 组包围盒来自组内实例的形状包围盒；它含抗锯齿外扩，因此包住形状即可。
+    CHECK(built.layers[0].bounds.x <= 0.0f);
+    CHECK(built.layers[0].bounds.y <= 0.0f);
+    CHECK(built.layers[0].bounds.right() >= 50.0f);
+    CHECK(built.layers[0].bounds.bottom() >= 50.0f);
+    CHECK(built.layers[0].bounds.width <= 56.0f);
+    CHECK(built.layers[0].bounds.height <= 56.0f);
 
     // 两个形状的批次键相同，但图层边界必须切断批次。
     REQUIRE(built.batches.size() == 2);

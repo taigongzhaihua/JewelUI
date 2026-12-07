@@ -15,7 +15,9 @@
 #include <algorithm>
 #include <catch_amalgamated.hpp>
 #include <cmath>
+#include <cstring>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <render/api/image_sampling.hpp>
 #include <render/api/instance.hpp>
@@ -931,4 +933,171 @@ TEST_CASE("A path stroke is expanded into an outline", "[scenebuilder]") {
     CHECK(instance.localBounds[3] == Catch::Approx(8.0f));
     CHECK(instance.stroke[0] == 0.0f);
     CHECK(instance.stroke[1] == 0.0f);
+}
+
+namespace {
+
+// 逐字节比较两帧压平结果：块级复用必须与全量压平产出完全相同的实例、批次与图层。
+bool sameScene(const BuiltScene& left, const BuiltScene& right) {
+    if (left.instances.size() != right.instances.size() ||
+        left.glyphInstances.size() != right.glyphInstances.size() ||
+        left.batches.size() != right.batches.size() || left.images.size() != right.images.size() ||
+        left.layers.size() != right.layers.size()) {
+        return false;
+    }
+    if (!left.instances.empty() &&
+        std::memcmp(left.instances.data(), right.instances.data(),
+                    left.instances.size() * sizeof(jewel::render::InstanceData)) != 0) {
+        return false;
+    }
+    for (std::size_t index = 0; index < left.batches.size(); ++index) {
+        if (!(left.batches[index].key == right.batches[index].key) ||
+            left.batches[index].firstInstance != right.batches[index].firstInstance ||
+            left.batches[index].instanceCount != right.batches[index].instanceCount) {
+            return false;
+        }
+    }
+    for (std::size_t index = 0; index < left.layers.size(); ++index) {
+        const jewel::render::LayerSpan& expected = right.layers[index];
+        const jewel::render::LayerSpan& actual = left.layers[index];
+        if (actual.firstInstance != expected.firstInstance ||
+            actual.instanceCount != expected.instanceCount ||
+            actual.bounds.x != expected.bounds.x || actual.bounds.y != expected.bounds.y ||
+            actual.bounds.width != expected.bounds.width ||
+            actual.bounds.height != expected.bounds.height) {
+            return false;
+        }
+    }
+    return left.stats.drawn == right.stats.drawn && left.stats.dropped == right.stats.dropped &&
+           left.stats.clipped == right.stats.clipped && left.stats.glyphs == right.stats.glyphs;
+}
+
+// 一个达到缓存门槛的场景：`blockCount` 段不可变块 + 一段可变尾部。
+SceneSnapshot blockedScene(std::size_t blockItems, std::size_t blockCount, std::size_t tailItems) {
+    SceneSnapshot scene;
+    scene.viewport = {800.0f, 800.0f};
+    for (std::size_t block = 0; block < blockCount; ++block) {
+        auto items = std::make_shared<std::vector<ShapeItem>>();
+        items->reserve(blockItems);
+        for (std::size_t index = 0; index < blockItems; ++index) {
+            const std::size_t ordinal = block * blockItems + index;
+            const float x = static_cast<float>(ordinal % 40) * 20.0f;
+            const float y = static_cast<float>(ordinal / 40) * 20.0f;
+            items->push_back(
+                solidItem(jewel::rectShape(Rect{x, y, 12.0f, 12.0f}), Color{1.0f, 0.5f, 0.25f, 1.0f}));
+        }
+        scene.items.appendBlock(std::move(items));
+    }
+    for (std::size_t index = 0; index < tailItems; ++index) {
+        scene.items.push_back(solidItem(jewel::rectShape(Rect{0.0f, 0.0f, 8.0f, 8.0f}),
+                                        Color{0.2f, 0.4f, 0.8f, 1.0f}));
+    }
+    return scene;
+}
+
+} // namespace
+
+TEST_CASE("Block reuse matches a full flatten", "[scenebuilder][flattencache]") {
+    const SceneSnapshot scene = blockedScene(400, 3, 400);
+    REQUIRE(scene.items.size() >= jewel::render::kFlattenCacheMinItems);
+
+    const BuiltScene expected = buildScene(scene);
+    jewel::render::SceneFlattenCache cache;
+    BuiltScene first;
+    cache.build(scene, first);
+    CHECK(sameScene(first, expected));
+    CHECK(cache.reusedBlocks() == 0);
+    CHECK(cache.rebuiltBlocks() == 3);
+
+    // 第二帧块全部命中，结果仍必须与全量压平逐字节相同。
+    BuiltScene second;
+    cache.build(scene, second);
+    CHECK(cache.reusedBlocks() == 3);
+    CHECK(cache.rebuiltBlocks() == 0);
+    CHECK(sameScene(second, expected));
+}
+
+TEST_CASE("Only the changed block is re-flattened", "[scenebuilder][flattencache]") {
+    SceneSnapshot scene = blockedScene(400, 3, 0);
+    jewel::render::SceneFlattenCache cache;
+    BuiltScene built;
+    cache.build(scene, built);
+    REQUIRE(cache.cachedBlocks() == 3);
+
+    // 换掉中间那块：只有它要重压，其余两块继续命中。
+    auto middle = std::make_shared<std::vector<ShapeItem>>();
+    middle->push_back(solidItem(jewel::rectShape(Rect{4.0f, 4.0f, 64.0f, 64.0f}),
+                                Color{0.0f, 1.0f, 0.0f, 1.0f}));
+    while (middle->size() < 400) {
+        middle->push_back(solidItem(jewel::rectShape(Rect{0.0f, 0.0f, 12.0f, 12.0f}),
+                                    Color{1.0f, 0.5f, 0.25f, 1.0f}));
+    }
+    SceneSnapshot changed = scene;
+    changed.items = jewel::render::BlockList<ShapeItem>{};
+    changed.items.appendBlock(scene.items.frozenBlock(0));
+    changed.items.appendBlock(std::move(middle));
+    changed.items.appendBlock(scene.items.frozenBlock(2));
+
+    BuiltScene afterChange;
+    cache.build(changed, afterChange);
+    CHECK(cache.reusedBlocks() == 2);
+    CHECK(cache.rebuiltBlocks() == 1);
+    CHECK(sameScene(afterChange, buildScene(changed)));
+}
+
+TEST_CASE("The mutable tail is re-flattened every frame", "[scenebuilder][flattencache]") {
+    SceneSnapshot scene = blockedScene(400, 3, 100);
+    jewel::render::SceneFlattenCache cache;
+    BuiltScene built;
+    cache.build(scene, built);
+    BuiltScene again;
+    cache.build(scene, again);
+    REQUIRE(cache.reusedBlocks() == 3);
+
+    // 尾部是新录的内容：块继续命中，新条目就地压平，并与此前批次合成同一批。
+    scene.items.push_back(solidItem(jewel::rectShape(Rect{2.0f, 2.0f, 10.0f, 10.0f}),
+                                    Color{1.0f, 0.5f, 0.25f, 1.0f}));
+    BuiltScene afterTail;
+    cache.build(scene, afterTail);
+    CHECK(cache.reusedBlocks() == 3);
+    CHECK(sameScene(afterTail, buildScene(scene)));
+}
+
+TEST_CASE("Changing the viewport drops cached blocks", "[scenebuilder][flattencache]") {
+    SceneSnapshot scene = blockedScene(400, 3, 0);
+    jewel::render::SceneFlattenCache cache;
+    BuiltScene built;
+    cache.build(scene, built);
+    BuiltScene again;
+    cache.build(scene, again);
+    REQUIRE(cache.reusedBlocks() == 3);
+
+    // 视口变了，块内按旧视口剔除的结果不再有效。
+    scene.viewport = {900.0f, 800.0f};
+    BuiltScene resized;
+    cache.build(scene, resized);
+    CHECK(cache.reusedBlocks() == 0);
+    CHECK(cache.rebuiltBlocks() == 3);
+    CHECK(sameScene(resized, buildScene(scene)));
+}
+
+TEST_CASE("A layer spanning cached blocks keeps its instance range", "[scenebuilder][flattencache]") {
+    SceneSnapshot scene = blockedScene(400, 3, 0);
+    // 组跨过第 0 块的边界：实例区间必须按条目区间重新换算。
+    jewel::render::SceneLayer layer;
+    layer.firstItem = 300;
+    layer.itemCount = 200;
+    layer.opacity = 0.5f;
+    layer.blurRadius = 4.0f;
+    scene.layers.push_back(layer);
+
+    const BuiltScene expected = buildScene(scene);
+    jewel::render::SceneFlattenCache cache;
+    BuiltScene built;
+    cache.build(scene, built);
+    CHECK(sameScene(built, expected));
+    BuiltScene again;
+    cache.build(scene, again);
+    CHECK(cache.reusedBlocks() == 3);
+    CHECK(sameScene(again, expected));
 }

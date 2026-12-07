@@ -923,6 +923,11 @@ private:
 
     std::uint32_t frameIndex_ = 0;
 
+    /// 跨帧复用的压平缓存：大场景按不可变块复用压平结果
+    SceneFlattenCache flattenCache_;
+    /// 缓存输出，按帧复用容量，避免每帧重新分配实例缓冲
+    BuiltScene built_;
+
     /// 本帧允许写入的范围：`recordScene()` 设置，条目批次与图层合成读取
     ScenePassLimit scenePass_;
     /// 最近一帧重画了多少，供诊断与测试读取
