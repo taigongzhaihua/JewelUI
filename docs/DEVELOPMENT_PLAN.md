@@ -1926,6 +1926,25 @@ owner/模态窗口、`effective*` 回退查询、`tests/manual/window_modes.md`�
 - 拖动期间若要同时做到"完全跟手 + 内容实时重排"，需要把布局移出 UI 线程（本步的
   多线程部分），代价是控件树要能跨线程访问。
 
+**已完成（第二段：布局代价复核 + 观测 API）**
+
+- `Window::layoutPending()` 公开（`include/jewel/ui/window.hpp` + `src/ui/window.cpp`）：
+  骨架屏/诊断/压测脚本可读，也是将来异步管线的入口条件。
+- `produceFrame()` 在 `LogLevel::Debug` 打印每次布局耗时与 `LayoutStats{nodes, measured, reused}`。
+- 复核了上表"冷路径 24.9 ms"的现状：`control_gallery`（24 节点）连续 resize 的实际布局耗时是
+  **0.024–0.159 ms**（Release，16 次采样），冷路径早已被文本布局缓存与图集快照修复消掉；剩下
+  的 6.8 ms/次是场景重建（不在布局里）。
+
+**为什么异步部分没有动**
+
+- 控件 `measure()`/`arrange()` 是虚函数且读写控件状态，属于 UI-affinity；`LayoutSnapshot` 目前是
+  **布局后**的检查用快照，不是驱动布局的输入。真正的异步布局要先有 `LayoutNode` 纯 measure API
+  （与 S8 自定义控件契约同一件事），否则只能做一个把 0.15 ms 搬到 worker 的调度器。
+- `TextLayout::create` 已线程安全（`LayoutCache`/`ShapePlanCache`/`FontManager` 都有互斥量），
+  所以障碍只在控件树访问本身。
+- 结论：异步布局的触发条件改成"布局真的成为瓶颈"（数千节点、每帧新建文本）。在那之前优先做
+  大内容侧的工作（增量压平/虚拟化，S7.4 并行录制）。
+
 ### S7.3 多窗口与服务
 
 **目标**：Application 作为应用实体，多窗口共享设备/UI 线程。

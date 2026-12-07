@@ -436,7 +436,16 @@ void Window::Impl::produceFrame() {
     if (layoutPending_) {
         layoutPending_ = false;
         const Size client = native_ != nullptr ? native_->clientSize() : Size{};
+        const FrameTimePoint layoutStart = FrameClock::now();
         layout_.layout(*owner_, Size{client.width, client.height}, native_->dpiScale());
+        const double layoutMs =
+            std::chrono::duration<double, std::milli>(FrameClock::now() - layoutStart).count();
+        const LayoutStats& stats = layout_.stats();
+        jewel::log(jewel::LogLevel::Debug,
+                   "layout: " + std::to_string(layoutMs) + " ms, nodes=" +
+                       std::to_string(stats.nodes) + " measured=" + std::to_string(stats.measured) +
+                       " reused=" + std::to_string(stats.reused) + " size=" +
+                       std::to_string(client.width) + "x" + std::to_string(client.height));
     }
     // 过渡中的控件按当前采样值重录，这一步会置脏。
     detail::advanceControlAnimations();
@@ -569,6 +578,10 @@ void Window::drag() {
     if (impl_->native_ != nullptr && !impl_->closed_) {
         impl_->native_->beginDrag();
     }
+}
+
+bool Window::layoutPending() const {
+    return impl_->layoutPending_;
 }
 
 WindowCapabilities Window::capabilities() const {
