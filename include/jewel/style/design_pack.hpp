@@ -58,26 +58,6 @@ struct ColorScheme {
     friend bool operator==(const ColorScheme&, const ColorScheme&) = default;
 };
 
-/// @brief 状态层透明度（设计 08 §5.5）。
-///
-/// 控件把这些值乘到覆盖色上；具体数值不应出现在控件代码中。
-struct StateLayerTokens {
-    float hover = 0.08f;   ///< 悬停层透明度。
-    float focus = 0.12f;   ///< 焦点层透明度。
-    float pressed = 0.12f; ///< 按下层透明度。
-    float dragged = 0.16f; ///< 拖动层透明度。
-
-    /// @brief 读取指定状态层的透明度。
-    /// @param[in] layer 状态层。
-    /// @return 透明度，范围 0–1。
-    float opacity(StateLayer layer) const noexcept;
-
-    /// @brief 比较两组状态层 token。
-    /// @param[in] other 待比较的 token。
-    /// @return 四个透明度都相等时为 `true`。
-    friend bool operator==(const StateLayerTokens&, const StateLayerTokens&) = default;
-};
-
 /// @brief 设计语言包贡献的全部 token（设计 08 §4.2）。
 ///
 /// 约定为不可变：设计包填充一个实例，运行时只读取。`Theme` 在其上叠加
@@ -97,7 +77,6 @@ struct DesignTokens {
     /// 所有条目默认为实心，设计包只填写需要半透明的角色（Fluent 2 在此为
     /// `Surface*` 角色填入 Mica/亚克力）。
     SurfaceMaterials surfaceMaterials;
-    StateLayerTokens stateLayers; ///< 状态层透明度。
     /// @brief 间距缩放；1.0 为标准，紧凑设计包使用小于 1 的值。
     float densityScale = 1.0f;
     /// @brief 应用请求 `WindowBackdrop::Auto` 时设计包偏好的背景。

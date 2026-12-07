@@ -231,10 +231,6 @@ style::MotionSpec Theme::motion(style::MotionToken token) const {
     return data_->motion[static_cast<std::size_t>(token)];
 }
 
-float Theme::stateLayerOpacity(style::StateLayer layer) const {
-    return data_->tokens->stateLayers.opacity(layer);
-}
-
 float Theme::density() const {
     return data_->densityScale;
 }

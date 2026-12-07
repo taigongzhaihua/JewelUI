@@ -1,12 +1,12 @@
-// 控件交互状态的黄金检查（设计 05 §7.1、设计 08 §5.5，S4.7）。
+// 控件交互状态的黄金检查（设计 05 §7.1，S4.7）。
 //
 // 状态来自路由器（悬停、捕获）与焦点管理器，因此用例真的驱动输入，而不是往控件里塞一个
 // "假装悬停"的标志。捕获期间悬停被冻结在捕获目标上（这是既有语义），所以悬停与按下
 // 分成两帧：同一棵树上，指针先停在按钮上，再按下去。
 //
-// 断言比较同一位置的通道值：MD3 状态层是在填充之上叠加 OnPrimary，悬停 8%、按下 12%，
-// 因此亮度严格递增；禁用换成 OnSurface 12% 的容器色，色度显著下降；焦点多一圈 2 DIP 的
-// 环，边缘像素因此接近 OnPrimary。
+// 断言只看两条仍然由框架保证的差别：禁用改用中性的容器色（色度显著下降），焦点多画一圈
+// 2 DIP 的环。悬停与按下目前不改画面——交互反馈是各控件自己的绘制细节，逐个控件补回来
+// 时再加对应的像素断言。
 
 #include <catch_amalgamated.hpp>
 
@@ -20,7 +20,6 @@
 #include <jewel/ui/widget.hpp>
 
 #include "support/golden_fixture.hpp"
-#include "ui/animation_internal.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
 
@@ -93,15 +92,6 @@ Image render(Widget& root) {
     return fixture().render(composer.build(root, options), kSize, 1.0f);
 }
 
-// 状态层是一段短过渡（MD3 动效 token）：断言只关心稳态，所以先画一帧让绘制把目标
-// 对齐到当前交互状态，再把采样时钟一步推完、让控件按终值重录，最后才采样。
-Image renderSettled(Widget& root) {
-    render(root);
-    jewel::detail::advanceAnimationClock(1.0f);
-    jewel::detail::advanceControlAnimations();
-    return render(root);
-}
-
 // 填充内部、避开花芯文字的采样点：圆角药丸在左边缘内 10 DIP 处仍然是纯填充。
 int fillRed(const Image& image, const Widget& widget) {
     const jewel::Rect bounds = widget.layoutBounds();
@@ -124,7 +114,7 @@ int edgeRed(const Image& image, const Widget& widget) {
 
 } // namespace
 
-TEST_CASE("Control states paint their MD3 state layers", "[golden][ui]") {
+TEST_CASE("Control states paint their MD3 container and focus ring", "[golden][ui]") {
     jewel::golden::Fixture& target = fixture();
     if (!target.ready()) {
         return;
@@ -140,24 +130,17 @@ TEST_CASE("Control states paint their MD3 state layers", "[golden][ui]") {
     InputRouter router(*states.root);
     REQUIRE(router.focus().focus(*states.focused));
 
-    // 第一帧：指针停在最后一个按钮上，因此它是 PointerOver，焦点环在第三个上。
+    // 第一帧：指针停在最后一个按钮上，焦点环在第三个上。
     router.pointerMove(centerOf(*states.target));
     REQUIRE(states.target->controlState() == jewel::ControlState::PointerOver);
-    const Image hovered = renderSettled(*states.root);
+    const Image hovered = render(*states.root);
     dump(hovered, "ui_states_hover");
 
-    // 第二帧：按下同一个按钮，状态层切到 Pressed，其余按钮不变。
+    // 第二帧：按下同一个按钮。
     router.pointerDown(centerOf(*states.target));
     REQUIRE(states.target->controlState() == jewel::ControlState::Pressed);
-    const Image pressed = renderSettled(*states.root);
+    const Image pressed = render(*states.root);
     dump(pressed, "ui_states_pressed");
-
-    SECTION("the state layer brightens the fill in MD3 order") {
-        CHECK(fillRed(hovered, *states.normal) < fillRed(hovered, *states.target));
-        CHECK(fillRed(hovered, *states.target) < fillRed(pressed, *states.target));
-        // 悬停与按下的差值就是两层状态层的差（8% 对 12%），应当仍然可见。
-        CHECK(fillRed(pressed, *states.target) - fillRed(hovered, *states.target) >= 3);
-    }
 
     SECTION("a disabled button drops to the neutral container colour") {
         // MD3 禁用容器是 12% 的 on-surface：盖在浅色表面上几乎无色度，而主色容器明显
@@ -170,9 +153,16 @@ TEST_CASE("Control states paint their MD3 state layers", "[golden][ui]") {
         CHECK(normalChroma > 40);
     }
 
+    SECTION("hover and press leave the fill to the control itself") {
+        // 框架不再为悬停/按下叠加状态层：同一按钮在两种交互下画的是同一块填充，
+        // 差别由控件自己的绘制给出（逐个控件细化时补回）。
+        CHECK(fillRed(pressed, *states.target) == fillRed(hovered, *states.target));
+        CHECK(fillBlue(pressed, *states.target) == fillBlue(hovered, *states.target));
+    }
+
     SECTION("focus draws a ring that a pointer press does not move") {
         CHECK(edgeRed(hovered, *states.focused) > edgeRed(hovered, *states.normal) + 100);
-        // 指针按下不抢焦点：第二帧里焦点环还在原来的按钮上，被按下的按钮只有状态层。
+        // 指针按下不抢焦点：第二帧里焦点环还在原来的按钮上。
         CHECK(edgeRed(pressed, *states.focused) > 200);
         CHECK(edgeRed(pressed, *states.target) < 200);
     }

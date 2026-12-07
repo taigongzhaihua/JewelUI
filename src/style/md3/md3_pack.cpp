@@ -32,7 +32,6 @@ DesignTokens makeTokens() {
     tokens.shape = detail::shape();
     tokens.elevation = elevationLevels();
     tokens.motion = detail::motion();
-    tokens.stateLayers = StateLayerTokens{0.08f, 0.12f, 0.12f, 0.16f};
     tokens.densityScale = 1.0f;
     tokens.defaultBackdrop = WindowBackdrop::None;
     tokens.accent = tokens.light[ColorRole::Primary];

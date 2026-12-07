@@ -20,7 +20,6 @@ using jewel::style::DesignTokens;
 using jewel::style::ElevationLevel;
 using jewel::style::MotionToken;
 using jewel::style::ShapeScale;
-using jewel::style::StateLayer;
 using jewel::style::TypeScale;
 using jewel::style::WindowBackdrop;
 
@@ -195,12 +194,8 @@ TEST_CASE("Elevation tints the surface and carries a shadow", "[theme]") {
           raised.surface.asSolid()->color);
 }
 
-TEST_CASE("State layers and window backdrop come from the pack", "[theme]") {
+TEST_CASE("Window backdrop and density come from the pack", "[theme]") {
     const Theme theme = Theme::light();
-    CHECK(theme.stateLayerOpacity(StateLayer::Hover) == 0.08f);
-    CHECK(theme.stateLayerOpacity(StateLayer::Focus) == 0.12f);
-    CHECK(theme.stateLayerOpacity(StateLayer::Pressed) == 0.12f);
-    CHECK(theme.stateLayerOpacity(StateLayer::Dragged) == 0.16f);
     CHECK(theme.windowBackdrop() == WindowBackdrop::None);
     CHECK(theme.density() == 1.0f);
     CHECK(theme.withDensity(0.8f).density() == 0.8f);

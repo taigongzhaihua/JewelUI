@@ -114,18 +114,6 @@ enum class ElevationLevel : std::uint8_t {
 inline constexpr std::size_t kElevationCount = 6;
 static_assert(static_cast<std::size_t>(ElevationLevel::Level5) == kElevationCount - 1);
 
-/// @brief 交互状态层（设计 08 §5.5）。
-enum class StateLayer : std::uint8_t {
-    Hover,   ///< 指针悬停。
-    Focus,   ///< 键盘焦点。
-    Pressed, ///< 按下。
-    Dragged  ///< 拖动。
-};
-
-/// @brief 状态层数量。
-inline constexpr std::size_t kStateLayerCount = 4;
-static_assert(static_cast<std::size_t>(StateLayer::Dragged) == kStateLayerCount - 1);
-
 /// @brief 动效 token（设计 08 §5.6）。
 enum class MotionToken : std::uint8_t {
     Emphasized,           ///< 强调动效。

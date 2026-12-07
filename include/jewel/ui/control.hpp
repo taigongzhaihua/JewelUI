@@ -10,9 +10,7 @@ static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #endif
 
-#include <jewel/animation/easing.hpp>
 #include <jewel/core/export.hpp>
-#include <jewel/core/frame_clock.hpp>
 #include <jewel/core/subscription.hpp>
 #include <jewel/graphics/border_style.hpp>
 #include <jewel/graphics/brush.hpp>
@@ -351,23 +349,6 @@ public:
     /// 优先级从高到低为禁用、按下、悬停、焦点，模板只需依赖一个值。
     /// @return 当前交互状态。
     ControlState controlState() const;
-
-    /// @brief 状态层当前的不透明度，含过渡中的中间值。
-    ///
-    /// 状态层就是叠在控件表面的一块半透明图形：绘制时用这个值调画刷 alpha 即可，
-    /// 不需要任何额外的底层数据。
-    /// @return 介于 0 与主题 token 之间的不透明度。
-    float stateLayerOpacity() const noexcept;
-
-    /// @brief 把状态层对齐到当前交互状态的目标，必要时开始一段过渡。
-    ///
-    /// 绘制时调用：目标取主题的状态层 token，时长与曲线取动效 token（淡入减速、
-    /// 淡出加速）。值按绝对时刻采样，因此过渡期间每次重绘都会得到新的中间值。
-    void updateStateLayerTarget();
-
-    /// @brief 状态层是否仍在过渡中。
-    /// @return 尚未到达目标时为 `true`。
-    bool isStateLayerAnimating() const noexcept;
 
     /// @brief 提示元素。
     /// @return 提示元素引用；没有时无效。
@@ -756,15 +737,6 @@ private:
     bool focusable_ = true;
     bool focusOnPress_ = false;
     bool focused_ = false;
-
-    // 状态层过渡（设计 08 §5.5）：记录「从哪到哪、何时开始、多长、什么曲线」，
-    // 值按绝对时刻采样；每帧重绘取一次当前值就够了，不涉及任何底层数据结构。
-    float stateLayerFrom_ = 0.0f;
-    float stateLayerTo_ = 0.0f;
-    float stateLayerTarget_ = 0.0f;
-    FrameTimePoint stateLayerStart_{};
-    double stateLayerDuration_ = 0.0;
-    anim::Easing stateLayerEasing_;
 
     // 模板实例状态（设计 05 §7.3）。根节点同时是子控件，因此两个引用保持
     // 一致；部件指向该树，并随树一起清除。

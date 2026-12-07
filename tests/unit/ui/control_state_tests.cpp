@@ -1,4 +1,4 @@
-// 控件交互状态（设计 05 §7.1、设计 08 §5.5）：Normal / PointerOver / Pressed / Focused /
+// 控件交互状态（设计 05 §7.1）：Normal / PointerOver / Pressed / Focused /
 // Disabled 的判定顺序、禁用态对所有指针状态的压制，以及状态变化必须让画面失效。
 //
 // 状态由路由器推出（悬停与捕获）而不是控件自己记录，因此用例通过真实的路由事件来驱动，
@@ -13,7 +13,6 @@
 
 #include <catch_amalgamated.hpp>
 
-#include "ui/animation_internal.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
 
@@ -206,74 +205,6 @@ TEST_CASE("State changes invalidate the paint channel", "[controlstate]") {
     page.top->enabled(false);
     CHECK(page.top->paintVersion() > beforeDisable);
     CHECK(page.top->measureVersion() == measureBefore);
-}
-
-TEST_CASE("The state layer fades in and out instead of jumping", "[controlstate]") {
-    Dispatcher dispatcher;
-    Reconciler reconciler;
-    const StatePage page = mountButtons(dispatcher, reconciler);
-    InputRouter router(*page.root);
-    const float hover = page.top->theme().stateLayerOpacity(jewel::style::StateLayer::Hover);
-
-    // 对齐目标：绘制时才把目标切到"悬停"，此时过渡从 0 开始。
-    router.pointerMove(centerOf(*page.top));
-    page.top->updateStateLayerTarget();
-    CHECK(page.top->isStateLayerAnimating());
-    // 起点就是记录那一刻的值：真实时钟已经走了一点点，因此给一个很小的余量。
-    CHECK(page.top->stateLayerOpacity() == Catch::Approx(0.0f).margin(0.001f));
-
-    // 推进一小段：既没到目标，也不该还停在 0。
-    jewel::detail::advanceAnimationClock(0.05f);
-    const float midway = page.top->stateLayerOpacity();
-    CHECK(midway > 0.0f);
-    CHECK(midway < hover);
-    CHECK(page.top->isStateLayerAnimating());
-
-    // 推进到底：停在主题 token 上。
-    jewel::detail::advanceAnimationClock(1.0f);
-    CHECK(page.top->stateLayerOpacity() == Catch::Approx(hover));
-    CHECK_FALSE(page.top->isStateLayerAnimating());
-    // 收尾那一帧仍要画一次终值，之后就不再要求下一帧。
-    CHECK(jewel::detail::advanceControlAnimations());
-    CHECK_FALSE(jewel::detail::advanceControlAnimations());
-
-    // 指针离开后反向过渡，终点回到 0。
-    router.pointerMove(Point{190.0f, 190.0f});
-    page.top->updateStateLayerTarget();
-    CHECK(page.top->isStateLayerAnimating());
-    jewel::detail::advanceAnimationClock(1.0f);
-    CHECK(page.top->stateLayerOpacity() == Catch::Approx(0.0f));
-}
-
-TEST_CASE("The state layer is a plain translucent fill at the sampled alpha", "[controlstate]") {
-    Dispatcher dispatcher;
-    Reconciler reconciler;
-    const StatePage page = mountButtons(dispatcher, reconciler);
-    InputRouter router(*page.root);
-    const float hover = page.top->theme().stateLayerOpacity(jewel::style::StateLayer::Hover);
-
-    jewel::detail::SceneBuildOptions options;
-    options.viewport = jewel::Size{200.0f, 200.0f};
-    jewel::detail::SceneComposer composer;
-
-    // 悬停后画一帧让过渡从 0 起步，再把采样时钟推完并让控件按终值重录。
-    router.pointerMove(centerOf(*page.top));
-    composer.build(*page.root, options);
-    jewel::detail::advanceAnimationClock(1.0f);
-    jewel::detail::advanceControlAnimations();
-    const jewel::render::SceneSnapshot scene = composer.build(*page.root, options);
-
-    // 场景里就是一条普通填充：过渡值落在画刷颜色上，底层不存任何动画数据。
-    bool found = false;
-    for (const jewel::render::ShapeItem& item : scene.items) {
-        const std::optional<jewel::Color> flat = item.brush.flatColor();
-        if (flat.has_value() && flat->a == Catch::Approx(hover).margin(0.002f)) {
-            found = true;
-            CHECK(item.opacity == Catch::Approx(1.0f));
-            break;
-        }
-    }
-    CHECK(found);
 }
 
 TEST_CASE("Hit testing follows the rounded surface, not its box", "[controlstate]") {

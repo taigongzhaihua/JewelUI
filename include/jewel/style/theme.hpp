@@ -118,11 +118,6 @@ public:
     /// @return 已应用 `motionScale()` 的动效规格。
     style::MotionSpec motion(style::MotionToken token) const;
 
-    /// @brief 状态层透明度。
-    /// @param[in] layer 状态层。
-    /// @return 透明度，范围 0–1。
-    float stateLayerOpacity(style::StateLayer layer) const;
-
     /// @brief 设计包的间距缩放。
     /// @return 缩放系数；1.0 为标准。
     float density() const;

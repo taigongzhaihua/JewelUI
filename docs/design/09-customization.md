@@ -106,12 +106,10 @@ ControlTemplate pillButton() {
                     Stack()
                         .children({
                             ContentPresenter{},              // 自动绑定 Content
-                            StateLayer{ "CommonStates" },    // 状态层/焦点环
                         }));
         },
         .parts = {
             { "PART_ContentPresenter", true },
-            { "PART_StateLayer", false },
         },
     };
 }
@@ -125,6 +123,7 @@ ControlTemplate pillButton() {
 - 模板中的 `TemplateBinding<T>` 自动订阅控件属性，属性变化只更新绑定目标，不重建整棵树。
 - `ContentPresenter` 自动绑定 `Content` 属性；`ItemsPresenter` 用于列表类控件。
 - 模板可声明 `parts`；控件在 `onApplyTemplate` 中查找并缓存。
+- 没有"状态层"这个模板部件：交互反馈是控件自己的画法，模板只提供结构与绑定。
 
 ### 3.3 模板绑定 `TemplateBinding<T>`
 
@@ -230,10 +229,12 @@ Button("Save").templateKey("Pill");
 
 ### 3.7 视觉状态
 
-- 模板声明状态组与状态；控件通过 `VisualStateManager` 驱动。
-- 标准状态组：`CommonStates`（Normal/PointerOver/Pressed/Disabled）、`FocusStates`、`CheckStates`、`SelectionStates`。
-- 状态表现由模板定义（颜色、状态层、缩放、阴影、描边）；状态切换使用 `MotionToken`。
-- 用户模板可增删视觉状态，但不得改变控件逻辑状态的含义。
+- 目前没有 `VisualStateManager`：模板不声明状态组，控件在自己的 `paint()` 里按
+  `isPointerOver()` / `isPressed()` / `isFocused()` 与自有属性绘制。
+- 需要多组正交状态（悬停 × 聚焦 × 勾选）时用 `ParallelStateMachine`（分册 05 §10.4），
+  它只描述状态转移，不规定画法。
+- 状态切换的时长与曲线取 `MotionToken`；过渡由控件自己用 `Property` 与动画调度器实现。
+- 用户模板只能改变结构，不得改变控件逻辑状态的含义。
 
 ### 3.8 直接绘制（叶控件）
 
@@ -412,9 +413,8 @@ protected:
 ```cpp
 class Button {
 public:
-    static constexpr std::array<TemplatePart, 2> kTemplateParts{{
+    static constexpr std::array<TemplatePart, 1> kTemplateParts{{
         { "PART_ContentPresenter", true },
-        { "PART_StateLayer", false },
     }};
 };
 ```
@@ -444,9 +444,9 @@ public:
 ```text
 include/jewel/ui/
 ├─ control_template.hpp     # ControlTemplate/TemplateBinding/PropertyKey
+├─ state_machine.hpp        # StateMachine / ParallelStateMachine
 ├─ behavior.hpp             # Behavior/BehaviorHandle
 ├─ presenters.hpp           # ContentPresenter/ItemsPresenter
-├─ visual_state.hpp         # VisualStateManager/StateLayer
 └─ controls/...             # 标准控件
 ```
 

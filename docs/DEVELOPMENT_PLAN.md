@@ -896,8 +896,8 @@ JewelUI/
 
 - `DesignPack`：token 基表、模板提供者、默认动效。
 - `Theme`：Light/Dark/HighContrast、accent、density、motionScale。
-- `ColorRole`、`TypeStyle`、`ShapeScale`、`ElevationStyle`、`MotionSpec`、`StateLayerTokens`。
-- `Theme::brush/typeStyle/shape/elevation/motion/stateLayerOpacity/windowBackdrop`。
+- `ColorRole`、`TypeStyle`、`ShapeScale`、`ElevationStyle`、`MotionSpec`。
+- `Theme::brush/typeStyle/shape/elevation/motion/windowBackdrop`。
 - `withAccent/withContrast/withMotionScale`。
 
 **验收**
@@ -1593,10 +1593,27 @@ JewelUI/
 - 验证实测：`tests/unit/ui/state_machine_tests.cpp` 18 例 117 断言，CTest 组 `ui.statemachine`；
   用真实 `Dispatcher` + 工作线程验证跨线程次序、无丢失、销毁后不再应用，`samples/state_machine`
   用 `runPending()`/`advance()` 单步演示状态、动画与销毁。
-- 未完成（后续阶段）：层级状态（`CompositeState` 与事件冒泡）、并行区域、浅/深历史；
+- 未完成（后续阶段）：层级状态（`CompositeState` 与事件冒泡）、浅/深历史；
   `Component::onUnmounted()` 到 `dispose()` 的自动接入（当前由应用代码显式调用）；
   带原因的动画停止（`StopReason::OwnerUnmounted` 目前没有公共入口，`dispose()` 用 `cancel()`
   时回调收到的是 `StopReason::User`）。
+
+**已完成（并行区域，`ParallelStateMachine`）**
+
+- 同一枚举上的多组正交状态：`region(name, initial)` 声明区域，之后的 `on`/`onEnter`/`onExit`/
+  `state` 落到当前区域；`send(signal)` 按声明顺序广播给每个区域，`sendTo(region, signal)` 定向
+  投递。至少一个区域接受即算已处理，全部忽略才按 `unhandled()` 策略记一次——广播的部分接受
+  不是错误。
+- 每个区域持有自己的转移表、进入/退出动作与 `Property<TState>`：`stateProperty(region)` 只在
+  该区域变化时通知，`onTransition` 收到 `RegionTransition{region, from, to, signal}`。
+- 汇合条件 `join(name, predicate, action)`：谓词收到按声明顺序排列的全部区域状态，每次广播之后
+  求值，由假变真时触发一次（边沿触发，回落后重新武装）。
+- 复用单状态机的线程模型：一次广播是一个队列任务，跨线程 `send()` 只入队，绑定 `Dispatcher`
+  时在归属线程抽取；动作里再 `send()` 排到队尾，级联次序确定。
+- 共用实现：转移表与动作表抽到 `detail::StateTable<TState, TSignal>`，单状态机与每个区域用
+  同一份查找/守卫/异常语义；`StateMachine` 的公开行为与既有 18 例测试不变。
+- 验证实测：`tests/unit/ui/state_machine_tests.cpp` 新增 `[parallel]` 8 例 70 断言（区域独立
+  演进、部分接受不算未处理、定向投递、逐区域通知、汇合边沿、队列次序、工作线程只入队、销毁）。
 
 ### S6.4 图层、模糊、亚克力、阴影、状态层
 
@@ -1619,7 +1636,7 @@ JewelUI/
 
 - `Layer`、`LayerBegin/End`、离屏附件、缓存键。
 - 高斯金字塔、背景捕获、噪点、亚克力。
-- SDF 阴影、状态层、涟漪预留。
+- SDF 阴影、涟漪预留（交互反馈由控件自备，框架不提供状态层）。
 - 背景缓存与脏区。
 
 **验收**
@@ -1757,16 +1774,25 @@ JewelUI/
   跑完就停。没有定时器，也没有写死的刷新率。
 - **没有变化的输入不产帧**：控件树的任何视觉变更会在根上置位，窗口取不到标记就直接返回，
   鼠标在控件内部移动因此不再挤占动画的帧。
-- **状态层留在控件层**：就是一块半透明图形，不透明度按绝对时刻采样、烘进显示列表；渲染层
-  不存任何动画数据（早先试过的 `CompositedOpacity` 通道已删除）。
+- **交互反馈留在控件层**：渲染层不存任何动画数据（早先试过的 `CompositedOpacity` 通道已删除）。
+  框架也不再提供"状态层"这个通用物——没有 `StateLayer` 类型、没有主题 token、没有
+  `Control::stateLayerOpacity()`；hover/pressed 画什么由各控件自己决定（设计参考值留在分册
+  08 §5.5）。框架只保留无障碍需要的焦点环。
 
 **验证**
 
 - `ui.controlstate`：过渡值随采样时钟单调推进，终点落在主题 token；状态层在场景里就是一条
   普通填充（不透明度在画刷颜色上，条目不透明度为 1），且收尾那一帧之后不再要求下一帧。
+  ——*该用例随"状态层不再作为通用物"一并删除（见下方注记）：框架不再替控件记过渡状态，
+  同样的画法将来由控件自己实现、由控件自己的用例覆盖。*
 - 运行期探针（Release，`control_gallery`）：一次悬停产生 8 帧，链路是
   `render present → tick → present(dirty=1) → 画出的 alpha 单调上升`；过渡结束后只剩
   `present(dirty=0)`（输入事件被脏标记挡住）。空闲 CPU 约 0.5% 单核。
+- **注记（后续决定）**：状态层被判定为"单一控件的私有绘制细节被做成了通用物"——`StateLayer`
+  enum、`StateLayerTokens`、`Theme::stateLayerOpacity()`、`Control::stateLayerOpacity()` /
+  `updateStateLayerTarget()` / `isStateLayerAnimating()`、`detail` 的全局"过渡中控件"登记表与
+  `advanceControlAnimations()` 全部删除。控件改为读 `isPointerOver()` / `isPressed()` /
+  `isFocused()` 自己画；逐个控件的交互细节在后续单独打磨。
 
 **后续修复：帧请求的跨线程合并（`c148f17` 之后的实测发现）**
 

@@ -109,12 +109,8 @@ void ToggleSwitch::paint(PaintContext& context) {
             context.drawBorder(track, border);
         }
     }
-    // The knob is the "on" colour of the track, the state layer sits on the track.
-    detail::paintInteraction(context,
-                             *this,
-                             track,
-                             checked_ ? style::ColorRole::Primary : style::ColorRole::OnSurface,
-                             style::ColorRole::Primary);
+    // 焦点环画在轨道上。
+    detail::paintFocusRing(context, *this, track, style::ColorRole::Primary);
     context.drawShape(knob,
                       resolveForeground(theme.brush(checked_ ? style::ColorRole::OnPrimary
                                                              : style::ColorRole::Outline)));

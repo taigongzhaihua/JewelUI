@@ -3,7 +3,7 @@
 /// @file
 /// @brief 交互控件共用的绘制辅助。
 ///
-/// 集中解析主题前景色并绘制交互反馈，避免每个控件各自推导状态层或焦点环。
+/// 集中解析主题前景色并绘制焦点环，避免每个控件各自推导。
 ///
 /// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
 
@@ -29,20 +29,17 @@ inline Brush resolveForeground(const Brush& explicitBrush,
     return explicitBrush.isNone() ? theme.brush(role) : explicitBrush;
 }
 
-/// @brief 绘制一个控件的交互反馈（设计 08 §5.5、§8.4）
+/// @brief 绘制控件的焦点环（设计 08 §8.4）
 ///
-/// 按下与悬停绘制主题定义的状态层；焦点改为绘制焦点环而不是 12% 状态层，
-/// 使获得焦点的控件在自己的表面上仍然可读。`overlay` 是状态层颜色（通常是
-/// `OnSurface` 或 `OnPrimary`），`ring` 是焦点颜色（通常是 `Primary`）。
+/// 焦点环是该控件自己的画法：只有获得键盘焦点时才画，颜色由调用方给定。它不参与
+/// 任何"状态层"，也不记录过渡——需要过渡的控件自己持有并播放动画。
 /// @param[in,out] context 目标绘制上下文。
 /// @param[in] control 目标控件。
-/// @param[in] shape 反馈使用的轮廓。
-/// @param[in] overlay 状态层颜色角色。
+/// @param[in] shape 焦点环沿用的轮廓。
 /// @param[in] ring 焦点环颜色角色。
-void paintInteraction(PaintContext& context,
-                      Control& control,
-                      const Shape& shape,
-                      style::ColorRole overlay,
-                      style::ColorRole ring);
+void paintFocusRing(PaintContext& context,
+                    Control& control,
+                    const Shape& shape,
+                    style::ColorRole ring);
 
 } // namespace jewel::detail

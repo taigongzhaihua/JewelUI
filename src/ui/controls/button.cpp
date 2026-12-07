@@ -122,12 +122,8 @@ Size Button::measure(Size availableSize) {
 void Button::paint(PaintContext& context) {
     const Shape bounds = surface();
     context.drawShape(bounds, resolvedBackground());
-    // The state layer sits on the fill, so the label stays readable on top of it.
-    detail::paintInteraction(context,
-                             *this,
-                             bounds,
-                             style::ColorRole::OnPrimary,
-                             style::ColorRole::OnPrimary);
+    // 焦点环画在填充之上，标签仍然压在最上层。
+    detail::paintFocusRing(context, *this, bounds, style::ColorRole::OnPrimary);
     // An outlined variant is just an override away; the control keeps no border of
     // its own, so the two never fight. Per-edge thickness keeps working here too.
     const BorderStyle border = resolveBorderStyle(BorderStyle{});

@@ -141,8 +141,6 @@ enum class ShapeScale { None, ExtraSmall, Small, Medium, Large, ExtraLarge, Full
 
 enum class ElevationLevel { Level0, Level1, Level2, Level3, Level4, Level5 };
 
-enum class StateLayer { Hover, Focus, Pressed, Dragged };
-
 enum class MotionToken {
     Emphasized, EmphasizedDecelerate, EmphasizedAccelerate,
     Standard, StandardDecelerate, StandardAccelerate, Linear
@@ -182,10 +180,6 @@ struct MotionSpec {
     Easing easing;
 };
 
-struct StateLayerTokens {
-    float hover, focus, pressed, dragged;
-};
-
 /// 表面材质配方：颜色仍由 ColorScheme 提供，材质只描述"怎么画"
 enum class MaterialKind { Solid, Blur, Acrylic };
 
@@ -208,7 +202,6 @@ struct DesignTokens {
     std::array<ElevationStyle, kElevationCount> elevation;
     std::array<MotionSpec, kMotionTokenCount> motion;
     SurfaceMaterials surfaceMaterials;          // 按 ColorRole 索引，默认全 Solid
-    StateLayerTokens stateLayers;
     float densityScale;                         // 1.0 = 标准
     WindowBackdrop defaultBackdrop;
     Color accent;                               // 默认强调色
@@ -238,7 +231,6 @@ struct Theme {
     float cornerRadius(style::ShapeScale scale) const;
     style::ElevationStyle elevation(style::ElevationLevel level) const;
     style::MotionSpec motion(style::MotionToken token) const;
-    float stateLayerOpacity(style::StateLayer layer) const;
     float density() const;
     WindowBackdrop windowBackdrop() const;
 };
@@ -258,10 +250,10 @@ struct Theme {
 + `src/style/{design_pack,theme}.cpp` + 构建期生成的 `jewel/style/active_design.hpp`。
 
 - **token schema**：`ColorRole`(34)/`TypeScale`(15)/`ShapeScale`(7)/`ElevationLevel`(6)/
-  `StateLayer`(4)/`MotionToken`(7)/`ContrastLevel` 全部落地，`kXxxCount` 与末位枚举用
+  `MotionToken`(7)/`ContrastLevel` 全部落地，`kXxxCount` 与末位枚举用
   `static_assert` 绑定，所以"加了角色却忘了扩表"会编译失败。
 - **`DesignTokens` / `DesignPack`**：`DesignTokens` 持有三套 `ColorScheme`、字体尺度、形状、
-  elevation、motion、状态层、density、默认 backdrop 与 accent；`DesignPack` 概念要求
+  elevation、motion、density、默认 backdrop 与 accent；`DesignPack` 概念要求
   `name()` 与 `tokens()`，包是编译期类型。
 - **`ShapeTokens`**：`Full` 不是长度，而是比例（`fullFactor`，默认 0.5），
   `radius(scale, shorterSide)` 才能解析它；固定档位直接读 token。
@@ -300,7 +292,7 @@ struct Theme {
     白字、Outline 全强度）。
   - `tests/unit/style/md3_tests.cpp` 逐对检查 11 组前景/背景的 WCAG 对比度 ≥ 4.5:1（三套
     scheme 都查），Outline 对 Surface ≥ 3:1；这是 §5.1 "对比度满足 AA" 的可执行版本。
-  - 类型尺度、形状、elevation tint 比例、动效时长/曲线、状态层、density、backdrop 均取自
+  - 类型尺度、形状、elevation tint 比例、动效时长/曲线、density、backdrop 均取自
     §5.2–§5.6，并由测试逐项对齐（改 token 忘了改测试会红）。
   - 表面材质：MD3 是平的 tonal 表面，`surfaceMaterials` 全部保持 `Solid`；亚克力/Mica 留给
     Fluent 2 包（S4.6）。
@@ -375,7 +367,7 @@ struct Theme {
 - 阴影：SDF 形状外扩 + 高斯模糊，按 `shadowBlur`/`shadowOffset` 绘制（分册 03）。
 - 阴影颜色使用 `Shadow` 角色，透明度由 elevation token 决定。
 
-### 5.5 状态层
+### 5.5 交互反馈（各控件自备）
 
 | 状态 | 透明度 |
 | --- | --- |
@@ -384,11 +376,15 @@ struct Theme {
 | Pressed | 12% |
 | Dragged | 16% |
 
+- 这组数值是**设计参考**，不是框架 API：框架不提供状态层类型、主题 token 或控件级
+  `stateLayerOpacity()`。反馈是各控件自己的绘制细节——控件读 `isPointerOver()`、
+  `isPressed()`、`isFocused()` 与自己的勾选状态，决定画什么；需要组合多个正交状态时用
+  `ParallelStateMachine`（分册 05 §10.4）。
 - 叠加色通常为 `OnSurface`；主色控件使用 `Primary`/`OnPrimary`。
-- 状态层是合成层上的半透明画刷，动画只改变 opacity/color，不重建控件。
-- 切换状态不是瞬间跳变：不透明度按动效 token 过渡（淡入 `StandardDecelerate`、淡出
-  `StandardAccelerate`）。状态层是一块画在控件表面上的半透明图形，值按绝对时刻采样，
-  `Control::stateLayerOpacity()` 给出当前值，绘制与断言都用它（见分册 05 §8.4）。
+- 切换状态应当连续：控件自己用 `Property` + 动画调度器实现过渡（淡入
+  `StandardDecelerate`、淡出 `StandardAccelerate`），而不是依赖框架层替它记一份过渡状态。
+- 焦点环是框架提供的唯一通用反馈（`detail::paintFocusRing()`）：它是无障碍要求，
+  不属于外观风格，因此不交给每个控件各写一遍。
 - MD3 默认不使用涟漪；模板可选择启用 SDF 涟漪效果。
 
 ### 5.6 动效
@@ -521,11 +517,11 @@ struct TemplateProvider<Button> {
 
 ### 7.3 视觉状态
 
-- 状态组：`CommonStates`、`CheckStates`、`FocusStates`、`SelectionStates`。
-- 设计包为每个状态提供视觉表现（颜色/状态层/描边/阴影/动画）。
-- 状态切换由 `VisualStateManager` 驱动；动画使用 `MotionToken`。
-- 用户模板可定义自己的状态视觉，但状态组/状态名必须符合控件契约（分册 09）。
-- 状态层与焦点环必须在浅色/深色/高对比度下均可见。
+- 设计包为每个交互状态提供参考表现（颜色/半透明叠加/描边/阴影/动画），由控件自己实现。
+- 多组正交状态（悬停 × 聚焦 × 勾选）用 `ParallelStateMachine` 表达（分册 05 §10.4）；
+  过渡时长与曲线取 `MotionToken`。
+- 交互反馈与焦点环必须在浅色/深色/高对比度下均可见。
+- 没有 `VisualStateManager`：模板只描述结构，不声明状态组（分册 09 §3.7）。
 
 ### 7.4 自定义控件
 
@@ -576,7 +572,7 @@ struct TemplateProvider<Button> {
   → 解析新 Theme 快照
   → 版本号 +1
   → 控件视觉失效
-  → 画刷/状态层动画过渡（颜色通道）
+  → 画刷/交互反馈过渡（颜色通道）
   → 不重建控件结构
 ```
 
@@ -670,10 +666,10 @@ cmake --preset windows-msvc-release -DJEWEL_DESIGN=custom -DJEWEL_DESIGN_TARGET=
 
 | 子系统 | 关系 |
 | --- | --- |
-| 图形/画刷（02） | token 解析为 `Brush`；状态层/阴影是画刷与 SDF 效果的组合 |
-| 渲染/合成（03） | 阴影 = SDF 外扩 + 模糊；状态层 = 半透明画刷；系统 Mica/Acrylic = DWM 合成；内容内 Acrylic = 背景捕获 |
+| 图形/画刷（02） | token 解析为 `Brush`；交互反馈/阴影是画刷与 SDF 效果的组合 |
+| 渲染/合成（03） | 阴影 = SDF 外扩 + 模糊；交互反馈 = 控件自己叠的半透明画刷；系统 Mica/Acrylic = DWM 合成；内容内 Acrylic = 背景捕获 |
 | 文本（04） | `TypeStyle` 转为 `TextStyle`；字体族/字号/行高来自 token |
-| 动画（05） | `MotionSpec` 转为时间线与缓动；状态层动画走合成器通道 |
+| 动画（05） | `MotionSpec` 转为时间线与缓动；交互反馈的过渡由控件用动画调度器播放 |
 | 平台（06） | 系统主题、强调色、高对比度、减弱动效、DPI 由平台层提供 |
 | 构建（07） | `JEWEL_DESIGN` 选择包；未选中的包被链接器裁剪；每包 Golden 测试 |
 

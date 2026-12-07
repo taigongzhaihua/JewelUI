@@ -10,7 +10,6 @@
 #include <platform/api/platform.hpp>
 #include <utility>
 #include <vector>
-#include "ui/animation_internal.hpp"
 #include "ui/internal.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/render_service.hpp"
@@ -447,8 +446,6 @@ void Window::Impl::produceFrame() {
                        " reused=" + std::to_string(stats.reused) + " size=" +
                        std::to_string(client.width) + "x" + std::to_string(client.height));
     }
-    // 过渡中的控件按当前采样值重录，这一步会置脏。
-    detail::advanceControlAnimations();
     present();
 }
 

@@ -25,7 +25,6 @@ using jewel::style::ElevationLevel;
 using jewel::style::kColorRoleCount;
 using jewel::style::MotionToken;
 using jewel::style::ShapeScale;
-using jewel::style::StateLayer;
 
 namespace {
 
@@ -215,11 +214,7 @@ TEST_CASE("MD3 type, shape, elevation and motion match the documented table", "[
     CHECK(emphasized.x2 == 0.0f);
     CHECK(emphasized.y2 == 1.0f);
 
-    // 状态层、密度与窗口背景都是 MD3 的默认值。
-    CHECK(tokens.stateLayers.opacity(StateLayer::Hover) == 0.08f);
-    CHECK(tokens.stateLayers.opacity(StateLayer::Focus) == 0.12f);
-    CHECK(tokens.stateLayers.opacity(StateLayer::Pressed) == 0.12f);
-    CHECK(tokens.stateLayers.opacity(StateLayer::Dragged) == 0.16f);
+    // 密度与窗口背景都是 MD3 的默认值。
     CHECK(tokens.densityScale == 1.0f);
     CHECK(tokens.defaultBackdrop == jewel::style::WindowBackdrop::None);
 }
