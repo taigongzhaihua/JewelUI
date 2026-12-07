@@ -25,6 +25,57 @@ enum class WindowMode {
     ToolWindow    ///< 工具窗口，标题栏与任务栏行为随平台。
 };
 
+/// @brief 窗口圆角偏好
+///
+/// 与 DWM 的 `DWMWCP_*` 一一对应：默认、直角、圆角、小圆角，没有更大的档位。
+enum class WindowCornerPreference {
+    Default, ///< 跟随系统（Win11 默认圆角）。
+    Square,  ///< 直角。
+    Round,   ///< 系统默认半径的圆角。
+    Small    ///< 比默认更小的圆角。
+};
+
+/// @brief 系统背景材质
+enum class WindowBackdrop {
+    None,   ///< 无材质，窗口内容自己画背景。
+    Mica,   ///< Mica：桌面壁纸的模糊采样。
+    Acrylic,///< Acrylic：噪声 + 背景模糊。
+    Tabbed  ///< 标签页式材质（Win11 22H2 的 Tabbed/Mica Alt）。
+};
+
+/// @brief 窗口能用到的一项平台外观能力
+enum class WindowFeature {
+    CornerPreference, ///< 圆角偏好。
+    Backdrop,         ///< 系统背景材质。
+    BorderColor,      ///< 边框颜色。
+    DarkTitleBar      ///< 深色标题栏。
+};
+
+/// @brief 当前系统支持哪些窗口外观能力
+struct WindowCapabilities {
+    bool cornerPreference = false; ///< 支持圆角偏好（Win11）。
+    bool backdrop = false;         ///< 支持系统背景材质（Win11 22H2）。
+    bool borderColor = false;      ///< 支持边框颜色（Win11）。
+    bool darkTitleBar = false;     ///< 支持深色标题栏（Win10 1809+）。
+
+    /// @brief 查询某一项能力
+    /// @param[in] feature 能力项。
+    /// @return 支持时为 `true`。
+    bool supports(WindowFeature feature) const noexcept {
+        switch (feature) {
+        case WindowFeature::CornerPreference:
+            return cornerPreference;
+        case WindowFeature::Backdrop:
+            return backdrop;
+        case WindowFeature::BorderColor:
+            return borderColor;
+        case WindowFeature::DarkTitleBar:
+            return darkTitleBar;
+        }
+        return false;
+    }
+};
+
 /// @brief 创建窗口的参数
 struct WindowDesc {
     std::string title = "JewelUI";        ///< 窗口标题，UTF-8 编码。
@@ -109,6 +160,51 @@ public:
     /// 接收者不随窗口销毁，调用方必须用 `nullptr` 解除，否则产生悬空指针。
     /// @param[in] sink 新的接收者；传 `nullptr` 停止投递事件。
     virtual void setInputSink(IInputSink* sink) = 0;
+
+    /// @brief 让系统开始拖动窗口
+    ///
+    /// 自绘标题栏在指针按下时调用：把这一串鼠标事件交给系统当作拖动标题栏处理，
+    /// 窗口跟随指针直到按钮松开（与拖动系统标题栏完全一致）。无边框窗口因此仍然
+    /// 可以被拖动，而不需要自己换算位移。
+    ///
+    /// 只能在窗口所属线程、指针按下之后调用；`Normal` 模式下点击客户区不会触发
+    /// 系统的非客户区行为，因此同样有效。
+    virtual void beginDrag() {}
+
+    /// @brief 系统支持哪些较新的窗口外观能力
+    ///
+    /// 只读且与具体窗口无关，用于在设置圆角/材质/边框颜色之前判断。
+    /// @return 能力集合；旧系统上全部为 `false`。
+    virtual WindowCapabilities capabilities() const { return {}; }
+
+    /// @brief 设置窗口圆角偏好
+    ///
+    /// 不支持时静默忽略（调用方可用 `capabilities()` 提前判断）。
+    /// @param[in] preference 圆角偏好。
+    virtual void setCornerPreference(WindowCornerPreference preference) { (void)preference; }
+
+    /// @brief 设置系统背景材质
+    ///
+    /// 材质由系统在客户区下方绘制，窗口内容需要是透明的才能看到它；不支持时静默
+    /// 忽略。
+    /// @param[in] backdrop 背景材质。
+    virtual void setBackdrop(WindowBackdrop backdrop) { (void)backdrop; }
+
+    /// @brief 设置深色标题栏
+    ///
+    /// 只影响系统绘制的标题栏；无边框模式没有标题栏，因此没有效果。
+    /// @param[in] dark 是否为深色。
+    virtual void setDarkTitleBar(bool dark) { (void)dark; }
+
+    /// @brief 设置系统绘制的窗口边框颜色
+    ///
+    /// `enabled` 为 `false` 时恢复系统默认边框。颜色按 `0xAARRGGBB` 编码。
+    /// @param[in] argb 边框颜色。
+    /// @param[in] enabled 是否启用自定义颜色。
+    virtual void setBorderColor(std::uint32_t argb, bool enabled) {
+        (void)argb;
+        (void)enabled;
+    }
 
     /// @brief 请求 UI 线程再产出一帧
     ///

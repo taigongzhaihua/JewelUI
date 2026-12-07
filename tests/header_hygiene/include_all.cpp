@@ -112,6 +112,7 @@
 #include <jewel/ui/type_id.hpp>
 #include <jewel/ui/widget.hpp>
 #include <jewel/ui/window.hpp>
+#include <jewel/ui/window_mode.hpp>
 #include <jewel/ui/window_options.hpp>
 
 

@@ -205,7 +205,7 @@ std::unique_ptr<IWindow> Win32Platform::createWindow(const WindowDesc& desc) {
     }
 
     registerWindowInstance();
-    return std::make_unique<Win32Window>(handle, windowDpiScale(handle), desc.minSize);
+    return std::make_unique<Win32Window>(handle, windowDpiScale(handle), desc.minSize, desc.mode);
 }
 
 void Win32Platform::runMessageLoop() {

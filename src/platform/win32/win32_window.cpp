@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 
 #include "win32_internal.hpp"
@@ -21,8 +22,11 @@ Size rectToDip(const RECT& rect, float dpiScale) noexcept {
 
 } // namespace
 
-Win32Window::Win32Window(HWND handle, float dpiScale, Size minSize) noexcept
-    : handle_(handle), dpiScale_(dpiScale > 0.0f ? dpiScale : 1.0f), minSize_(minSize) {
+Win32Window::Win32Window(HWND handle, float dpiScale, Size minSize, WindowMode mode) noexcept
+    : handle_(handle),
+      dpiScale_(dpiScale > 0.0f ? dpiScale : 1.0f),
+      minSize_(minSize),
+      mode_(mode) {
     input_.setDpiScale(dpiScale_);
     ::SetWindowLongPtrW(handle_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
 }
@@ -101,6 +105,29 @@ std::optional<LRESULT> Win32Window::handleMessage(UINT message, WPARAM wParam, L
         info->ptMinTrackSize.y = dipToPixels(minSize_.height, dpiScale_);
         return 0;
     }
+
+    case WM_NCCALCSIZE:
+        // Win11 会给无标题栏窗口在顶部多留一条非客户区，看起来顶边明显比其余三边宽。
+        // 让系统照常算边框（左右与底部保留原生的缩放边框与阴影），只把客户区的上边界
+        // 收回到窗口边缘。最大化时窗口本身被系统外扩了一圈，保持系统的结果。
+        if (wParam != FALSE && mode_ == WindowMode::TitleBarless &&
+            (::GetWindowLongPtrW(handle_, GWL_STYLE) & WS_MAXIMIZE) == 0) {
+            auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lParam);
+            const LONG windowTop = params->rgrc[0].top;
+            ::DefWindowProcW(handle_, message, wParam, lParam);
+            params->rgrc[0].top = windowTop;
+            return 0;
+        }
+        return std::nullopt;
+
+    case WM_NCHITTEST:
+        // 顶边不再是系统划分的非客户区，缩放命中要自己补上；其余三边仍由系统负责。
+        if (mode_ == WindowMode::TitleBarless) {
+            if (const std::optional<LRESULT> hit = resizeHitTest(lParam); hit.has_value()) {
+                return hit;
+            }
+        }
+        return std::nullopt;
 
     case WM_SETFOCUS:
         if (sink_ != nullptr) {
@@ -339,6 +366,65 @@ void Win32Window::requestFrameAfter(std::uint32_t delayMs) {
     // 同一个标识再次调用只是把截止时间往后推，不会堆积定时器；因此这里不需要
     // "已经排过队"的标志，反复调用永远安全。
     ::SetTimer(handle_, kSettleTimerId, delayMs, nullptr);
+}
+
+void Win32Window::beginDrag() {
+    win32BeginDrag(handle_);
+}
+
+int Win32Window::resizeBorder() const noexcept {
+    // 与系统给可缩放窗口的边框同宽：4 px 边框 + 4 px 内边距（96 DPI），按窗口 DPI 缩放。
+    const int base = ::GetSystemMetrics(SM_CXSIZEFRAME) + ::GetSystemMetrics(SM_CXPADDEDBORDER);
+    return (std::max)(static_cast<int>(std::lround(static_cast<float>(base) * dpiScale_)), 4);
+}
+
+std::optional<LRESULT> Win32Window::resizeHitTest(LPARAM lParam) const {
+    if (handle_ == nullptr) {
+        return std::nullopt;
+    }
+    // 最大化时不能缩放；还原状态下的左右与底部仍是非客户区，由系统自己判定，这里只
+    // 补顶部那条被收进客户区的边。
+    if ((::GetWindowLongPtrW(handle_, GWL_STYLE) & WS_MAXIMIZE) != 0) {
+        return std::nullopt;
+    }
+    POINT point{static_cast<LONG>(static_cast<short>(LOWORD(lParam))),
+                static_cast<LONG>(static_cast<short>(HIWORD(lParam)))};
+    if (::ScreenToClient(handle_, &point) == FALSE) {
+        return std::nullopt;
+    }
+    const int frame = resizeBorder();
+    if (point.y >= frame) {
+        return std::nullopt;
+    }
+    RECT bounds{};
+    ::GetClientRect(handle_, &bounds);
+    if (point.x < frame) {
+        return HTTOPLEFT;
+    }
+    if (point.x >= bounds.right - frame) {
+        return HTTOPRIGHT;
+    }
+    return HTTOP;
+}
+
+WindowCapabilities Win32Window::capabilities() const {
+    return win32WindowCapabilities();
+}
+
+void Win32Window::setCornerPreference(WindowCornerPreference preference) {
+    win32SetCornerPreference(handle_, preference);
+}
+
+void Win32Window::setBackdrop(WindowBackdrop backdrop) {
+    win32SetBackdrop(handle_, backdrop);
+}
+
+void Win32Window::setDarkTitleBar(bool dark) {
+    win32SetDarkTitleBar(handle_, dark);
+}
+
+void Win32Window::setBorderColor(std::uint32_t argb, bool enabled) {
+    win32SetBorderColor(handle_, argb, enabled);
 }
 
 } // namespace jewel::platform::win32

@@ -68,6 +68,35 @@ void registerWindowInstance();
 /// @brief 注销一个存活窗口，计数归零时投递退出消息
 void unregisterWindowInstance();
 
+/// @brief 探测系统支持的窗口外观能力（按版本号，结果缓存）
+/// @return 能力集合；旧系统上全部为 `false`。
+WindowCapabilities win32WindowCapabilities() noexcept;
+
+/// @brief 设置 DWM 深色标题栏
+/// @param[in] window 目标窗口。
+/// @param[in] dark 是否为深色；系统太旧时忽略。
+void win32SetDarkTitleBar(HWND window, bool dark) noexcept;
+
+/// @brief 设置 DWM 圆角偏好
+/// @param[in] window 目标窗口。
+/// @param[in] preference 圆角偏好；Win10 上忽略。
+void win32SetCornerPreference(HWND window, WindowCornerPreference preference) noexcept;
+
+/// @brief 设置 DWM 系统背景材质
+/// @param[in] window 目标窗口。
+/// @param[in] backdrop 背景材质；Win11 22H2 之前忽略。
+void win32SetBackdrop(HWND window, WindowBackdrop backdrop) noexcept;
+
+/// @brief 设置 DWM 边框颜色
+/// @param[in] window 目标窗口。
+/// @param[in] argb 颜色，`0xAARRGGBB` 编码。
+/// @param[in] enabled 是否启用；`false` 时恢复系统默认。
+void win32SetBorderColor(HWND window, std::uint32_t argb, bool enabled) noexcept;
+
+/// @brief 让系统把接下来的鼠标事件当作拖动标题栏
+/// @param[in] window 目标窗口；窗口销毁后不要调用。
+void win32BeginDrag(HWND window) noexcept;
+
 /// @brief 把原始 Win32 消息翻译为平台无关的输入事件
 ///
 /// 除读取修饰键的键盘状态外没有其他副作用，因此可以独立做单元测试。实例不做
@@ -133,7 +162,8 @@ public:
     /// @param[in] handle 原生窗口句柄，所有权转移给本对象。
     /// @param[in] dpiScale 当前 DPI 缩放系数，非正时按 1 处理。
     /// @param[in] minSize 最小客户区尺寸，单位 DIP。
-    Win32Window(HWND handle, float dpiScale, Size minSize) noexcept;
+    /// @param[in] mode 创建时使用的窗口样式。
+    Win32Window(HWND handle, float dpiScale, Size minSize, WindowMode mode) noexcept;
 
     /// @brief 销毁窗口；尚未关闭时补做销毁
     ~Win32Window() override;
@@ -217,6 +247,30 @@ public:
     /// @param[in] delayMs 延迟毫秒数。
     void requestFrameAfter(std::uint32_t delayMs) override;
 
+    /// @brief 让系统把接下来的鼠标事件当作拖动标题栏
+    void beginDrag() override;
+
+    /// @brief 系统支持哪些较新的窗口外观能力
+    /// @return 能力集合，按系统版本探测并缓存。
+    WindowCapabilities capabilities() const override;
+
+    /// @brief 设置窗口圆角偏好
+    /// @param[in] preference 圆角偏好；系统不支持时忽略。
+    void setCornerPreference(WindowCornerPreference preference) override;
+
+    /// @brief 设置系统背景材质
+    /// @param[in] backdrop 背景材质；系统不支持时不支持的项退化为 `None`。
+    void setBackdrop(WindowBackdrop backdrop) override;
+
+    /// @brief 设置深色标题栏
+    /// @param[in] dark 是否为深色。
+    void setDarkTitleBar(bool dark) override;
+
+    /// @brief 设置系统绘制的窗口边框颜色
+    /// @param[in] argb 颜色，`0xAARRGGBB` 编码。
+    /// @param[in] enabled 是否启用；`false` 时恢复系统默认。
+    void setBorderColor(std::uint32_t argb, bool enabled) override;
+
 private:
     /// @brief 处理窗口线程消息
     /// @param[in] message Win32 消息号。
@@ -233,9 +287,22 @@ private:
     /// @brief 把当前客户区尺寸通知给接收者
     void notifyResize();
 
+    /// @brief 无标题栏窗口的缩放边框厚度
+    /// @return 设备像素；边框命中的判定与最大化时的裁剪都用它。
+    int resizeBorder() const noexcept;
+
+    /// @brief 无标题栏窗口的非客户区命中测试
+    ///
+    /// 客户区覆盖整个窗口（`WM_NCCALCSIZE` 交给内容），缩放因此必须自己判定：
+    /// 边缘一圈返回 `HTLEFT`/`HTTOPLEFT` 等，其余交给默认处理（即 `HTCLIENT`）。
+    /// @param[in] lParam `WM_NCHITTEST` 的屏幕坐标。
+    /// @return 命中结果；不是可缩放边缘时为 `std::nullopt`。
+    std::optional<LRESULT> resizeHitTest(LPARAM lParam) const;
+
     HWND handle_ = nullptr;
     float dpiScale_ = 1.0f;
     Size minSize_{};
+    WindowMode mode_ = WindowMode::Normal;
     bool closed_ = false;
     IInputSink* sink_ = nullptr;
     InputTranslator input_;
@@ -282,6 +349,10 @@ public:
     /// @brief 请求消息泵退出
     /// @param[in] exitCode 进程退出码。
     void quit(int exitCode) override;
+
+    /// @brief 当前系统支持哪些窗口外观能力
+    /// @return 能力集合，按系统版本探测并缓存。
+    WindowCapabilities capabilities() const override { return win32WindowCapabilities(); }
 
 private:
     bool initialized_ = false;

@@ -66,7 +66,13 @@ public:
     /// 可从任意线程调用；退出码由 `runMessageLoop()` 的调用方取用。
     /// @param[in] exitCode 进程退出码。
     virtual void quit(int exitCode = 0) = 0;
-};
+
+    /// @brief 当前系统支持哪些较新的窗口外观能力
+    ///
+    /// 与具体窗口无关，只取决于系统版本；用于在创建窗口之前决定界面要露出哪些
+    /// 外观选项。
+    /// @return 能力集合；不支持时全部为 `false`。
+    virtual WindowCapabilities capabilities() const { return {}; }};
 
 /// @brief 创建 `JEWEL_PLATFORM` 选定的平台后端
 /// @return 新的后端实例；平台不受支持时返回 `nullptr`。

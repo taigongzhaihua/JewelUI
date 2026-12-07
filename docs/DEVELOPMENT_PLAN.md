@@ -1827,6 +1827,12 @@ JewelUI/
 
 ### S7.1 窗口模式、DWM、边框画刷、背景
 
+**状态：进行中。** 已完成：五种 `WindowMode` 映射、`TitleBarless` 的顶部非客户区归零 +
+`WM_NCHITTEST` 顶部缩放命中、`Window::drag()`（等价 WPF `DragMove()`）、DWM 圆角/背景材质/
+边框颜色/深色标题栏与 `capabilities()` 版本探测、样例 `samples/window_modes`、
+`tests/unit/ui/window_tests.cpp` 的外观选项与能力一致性用例。未做：`layered`（透明交换链）、
+owner/模态窗口、`effective*` 回退查询、`tests/manual/window_modes.md`。
+
 **目标**：Normal/TitleBarless/Borderless/Popup/ToolWindow 与 Win11 DWM 能力。
 
 **新增/修改文件**

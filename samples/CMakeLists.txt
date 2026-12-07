@@ -5,6 +5,7 @@ add_executable(custom_control custom_control/main.cpp)
 add_executable(control_gallery control_gallery/main.cpp)
 add_executable(state_machine state_machine/main.cpp)
 add_executable(effects_showcase effects_showcase/main.cpp)
+add_executable(window_modes window_modes/main.cpp)
 
 # 在 S0.7 把平台层接到 `Application` 之前，这里临时直接加入 `src` 目录。
 target_include_directories(hello_world PRIVATE "${PROJECT_SOURCE_DIR}/src")
@@ -35,3 +36,7 @@ jewel_apply_ipo(state_machine)
 target_link_libraries(effects_showcase
     PRIVATE JewelUI::jewel JewelUI::link_options JewelUI::warnings)
 jewel_apply_ipo(effects_showcase)
+
+target_link_libraries(window_modes
+    PRIVATE JewelUI::jewel JewelUI::link_options JewelUI::warnings)
+jewel_apply_ipo(window_modes)

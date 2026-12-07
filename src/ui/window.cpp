@@ -33,6 +33,70 @@ std::uint32_t toPixels(float dip, float scale) {
 // 内容仍然连续跟随。这不是刷新率：界面的逐帧节拍由呈现本身决定。
 constexpr double kLiveRelayoutMs = 15.0;
 
+// 窗口外观枚举与平台枚举一一对应，转换集中在这里。
+platform::WindowMode toPlatform(WindowMode mode) {
+    switch (mode) {
+    case WindowMode::Normal:
+        return platform::WindowMode::Normal;
+    case WindowMode::TitleBarless:
+        return platform::WindowMode::TitleBarless;
+    case WindowMode::Borderless:
+        return platform::WindowMode::Borderless;
+    case WindowMode::Popup:
+        return platform::WindowMode::Popup;
+    case WindowMode::ToolWindow:
+        return platform::WindowMode::ToolWindow;
+    }
+    return platform::WindowMode::Normal;
+}
+
+platform::WindowCornerPreference toPlatform(WindowCornerPreference preference) {
+    switch (preference) {
+    case WindowCornerPreference::Default:
+        return platform::WindowCornerPreference::Default;
+    case WindowCornerPreference::Square:
+        return platform::WindowCornerPreference::Square;
+    case WindowCornerPreference::Round:
+        return platform::WindowCornerPreference::Round;
+    case WindowCornerPreference::Small:
+        return platform::WindowCornerPreference::Small;
+    }
+    return platform::WindowCornerPreference::Default;
+}
+
+platform::WindowBackdrop toPlatform(WindowBackdrop backdrop) {
+    switch (backdrop) {
+    case WindowBackdrop::None:
+        return platform::WindowBackdrop::None;
+    case WindowBackdrop::Mica:
+        return platform::WindowBackdrop::Mica;
+    case WindowBackdrop::Acrylic:
+        return platform::WindowBackdrop::Acrylic;
+    case WindowBackdrop::Tabbed:
+        return platform::WindowBackdrop::Tabbed;
+    }
+    return platform::WindowBackdrop::None;
+}
+
+WindowCapabilities fromPlatform(const platform::WindowCapabilities& capabilities) {
+    WindowCapabilities result;
+    result.cornerPreference = capabilities.cornerPreference;
+    result.backdrop = capabilities.backdrop;
+    result.borderColor = capabilities.borderColor;
+    result.darkTitleBar = capabilities.darkTitleBar;
+    return result;
+}
+
+// DWM 需要 sRGB 的 8 位颜色，而 `Color` 的通道是线性空间。
+std::uint32_t argbOf(const Color& color) {
+    const auto channel = [](float value) {
+        const float srgb = srgbFromLinear(value);
+        return static_cast<std::uint32_t>((std::clamp)(srgb, 0.0f, 1.0f) * 255.0f + 0.5f);
+    };
+    return (channel(color.a) << 24) | (channel(color.r) << 16) | (channel(color.g) << 8) |
+           channel(color.b);
+}
+
 } // namespace
 
 class Window::Impl {
@@ -176,12 +240,20 @@ void Window::Impl::show() {
     desc.title = options_.title;
     desc.size = {options_.width, options_.height};
     desc.minSize = {options_.minWidth, options_.minHeight};
+    desc.mode = toPlatform(options_.mode);
     desc.resizable = options_.resizable;
     desc.centered = options_.centered;
 
     std::unique_ptr<platform::IWindow> native = services_->platform->createWindow(desc);
     if (!native) {
         throw Error{ErrorCode::Internal, "the platform could not create the window"};
+    }
+    // 外观项在窗口创建后立刻应用：它们只影响 DWM，不影响这个窗口能不能用。
+    native->setCornerPreference(toPlatform(options_.corner));
+    native->setBackdrop(toPlatform(options_.backdrop));
+    native->setDarkTitleBar(options_.darkTitleBar);
+    if (options_.borderColor.has_value()) {
+        native->setBorderColor(argbOf(*options_.borderColor), true);
     }
 
     events_ = std::make_unique<Events>(*this);
@@ -491,6 +563,52 @@ float Window::width() const {
 
 float Window::height() const {
     return impl_->options_.height;
+}
+
+void Window::drag() {
+    if (impl_->native_ != nullptr && !impl_->closed_) {
+        impl_->native_->beginDrag();
+    }
+}
+
+WindowCapabilities Window::capabilities() const {
+    if (impl_->native_ != nullptr) {
+        return fromPlatform(impl_->native_->capabilities());
+    }
+    // 还没有原生窗口时按当前系统探测一次，界面可以据此决定露出哪些外观选项。
+    if (detail::HostServices* services = detail::hostServices();
+        services != nullptr && services->platform != nullptr) {
+        return fromPlatform(services->platform->capabilities());
+    }
+    return {};
+}
+
+void Window::setCornerPreference(WindowCornerPreference preference) {
+    impl_->options_.corner = preference;
+    if (impl_->native_ != nullptr) {
+        impl_->native_->setCornerPreference(toPlatform(preference));
+    }
+}
+
+void Window::setBackdrop(WindowBackdrop backdrop) {
+    impl_->options_.backdrop = backdrop;
+    if (impl_->native_ != nullptr) {
+        impl_->native_->setBackdrop(toPlatform(backdrop));
+    }
+}
+
+void Window::setBorderColor(std::optional<Color> color) {
+    impl_->options_.borderColor = color;
+    if (impl_->native_ != nullptr) {
+        impl_->native_->setBorderColor(color.has_value() ? argbOf(*color) : 0u, color.has_value());
+    }
+}
+
+void Window::setDarkTitleBar(bool dark) {
+    impl_->options_.darkTitleBar = dark;
+    if (impl_->native_ != nullptr) {
+        impl_->native_->setDarkTitleBar(dark);
+    }
 }
 
 void Window::writeTitle(std::string value) {

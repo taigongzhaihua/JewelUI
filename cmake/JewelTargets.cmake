@@ -146,6 +146,7 @@ add_library(jewel_platform_api STATIC "${PROJECT_SOURCE_DIR}/src/platform/api/mo
 # 平台后端。把它并入聚合目标，使每个应用都能解析 `createPlatform()`；
 # `JEWEL_PLATFORM` 在配置期已校验，因此只会存在匹配的后端。
 add_library(jewel_platform_win32 STATIC
+    "${PROJECT_SOURCE_DIR}/src/platform/win32/dwm_chrome.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_dpi.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_fonts.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_image.cpp"
@@ -190,7 +191,7 @@ foreach(module IN LISTS JEWEL_MODULE_TARGETS)
 endforeach()
 
 target_link_libraries(jewel_platform_win32 PRIVATE jewel_platform_api jewel_core user32 ole32
-    shell32 windowscodecs dwrite)
+    shell32 windowscodecs dwrite dwmapi)
 target_compile_definitions(jewel_platform_win32 PRIVATE UNICODE _UNICODE)
 # 表面创建是平台层唯一与 Vulkan 相关的部分，且只存在于一个翻译单元中。
 target_link_libraries(jewel_platform_win32 PRIVATE jewel_vulkan_headers)

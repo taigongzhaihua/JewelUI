@@ -34,6 +34,11 @@ using jewel::TypeId;
 using jewel::WeakRef;
 using jewel::Widget;
 using jewel::Window;
+using jewel::WindowBackdrop;
+using jewel::WindowCapabilities;
+using jewel::WindowCornerPreference;
+using jewel::WindowFeature;
+using jewel::WindowMode;
 using jewel::WindowOptions;
 using jewel::detail::ElementAccess;
 using jewel::detail::WidgetFactoryRegistry;
@@ -295,4 +300,36 @@ TEST_CASE("Bindings drive window host properties", "[window]") {
     // 窗口 -> 来源：双向绑定把控件侧的写入送回 Property。
     window->resize(800.0f, 600.0f);
     CHECK(size.get() == (jewel::Size{800.0f, 600.0f}));
+}
+
+TEST_CASE("Window appearance options are recorded before the window exists", "[window]") {
+    Dispatcher dispatcher;
+    WindowOptions options;
+    options.mode = WindowMode::Borderless;
+    options.corner = WindowCornerPreference::Square;
+    options.backdrop = WindowBackdrop::Acrylic;
+    options.darkTitleBar = true;
+    options.borderColor = jewel::Color::fromArgb(0xFF7C5CFF);
+
+    Ref<Window> window(new Window(options, dispatcher));
+    // ?????????????????????????????????????
+    window->setCornerPreference(WindowCornerPreference::Small);
+    window->setBackdrop(WindowBackdrop::Tabbed);
+    window->setDarkTitleBar(false);
+    window->setBorderColor(std::nullopt);
+    window->drag();
+    CHECK_FALSE(window->isVisible());
+}
+
+TEST_CASE("Capabilities answer every feature consistently", "[window]") {
+    Dispatcher dispatcher;
+    Ref<Window> window(new Window(WindowOptions{}, dispatcher));
+    const WindowCapabilities capabilities = window->capabilities();
+    // ?????????????????? `supports()` ???????????
+    // ?????????
+    CHECK(capabilities.supports(WindowFeature::CornerPreference) ==
+          capabilities.cornerPreference);
+    CHECK(capabilities.supports(WindowFeature::Backdrop) == capabilities.backdrop);
+    CHECK(capabilities.supports(WindowFeature::BorderColor) == capabilities.borderColor);
+    CHECK(capabilities.supports(WindowFeature::DarkTitleBar) == capabilities.darkTitleBar);
 }

@@ -16,6 +16,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/window_options.hpp>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -114,6 +115,43 @@ public:
     /// @brief 客户区高度。
     /// @return 高度，单位 DIP。
     float height() const;
+
+    /// @brief 开始拖动窗口
+    ///
+    /// 自绘标题栏在指针按下时调用它，行为与拖动系统标题栏一致（相当于 WPF 的
+    /// `Window.DragMove()`）：窗口跟随指针直到按键松开，缩放与吸附也照常生效。
+    /// 无边框窗口因此不需要自己换算位移。
+    ///
+    /// 只应在指针按下之后、窗口显示期间调用；指针没有按下时调用没有任何效果。
+    void drag();
+
+    /// @brief 当前系统支持哪些窗口外观能力
+    ///
+    /// 圆角、系统背景材质、边框颜色与深色标题栏都依赖系统版本；不支持的设置在
+    /// 设置时被忽略，调用方可以先用它判断再决定 UI 上是否露出对应选项。
+    /// @return 能力集合；窗口尚未显示时按当前系统探测（与具体窗口无关）。
+    WindowCapabilities capabilities() const;
+
+    /// @brief 设置窗口圆角偏好
+    /// @param[in] preference 圆角偏好；系统不支持时忽略。
+    void setCornerPreference(WindowCornerPreference preference);
+
+    /// @brief 设置系统背景材质
+    ///
+    /// 材质由系统画在客户区下方，窗口内容需要透明才能看到它（`Window` 默认会画主题
+    /// 表面色，用材质时应当把窗口自身的背景设为透明）。
+    /// @param[in] backdrop 背景材质；系统不支持时忽略。
+    void setBackdrop(WindowBackdrop backdrop);
+
+    /// @brief 设置系统边框颜色
+    ///
+    /// 这是 DWM 画的窗口外框，与控件自己的 `Control::borderBrush()` 是两回事。
+    /// @param[in] color 颜色；空表示恢复系统默认。
+    void setBorderColor(std::optional<Color> color);
+
+    /// @brief 设置系统标题栏是否用深色
+    /// @param[in] dark 是否为深色；无边框窗口没有标题栏，因此没有效果。
+    void setDarkTitleBar(bool dark);
 
     /// @brief 窗口的类型标识。
     /// @return `Window` 的类型标识。
