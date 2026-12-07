@@ -104,6 +104,38 @@ int scoreDevice(const VkPhysicalDeviceProperties& properties,
     return score;
 }
 
+// 脏区换算到设备像素并夹进目标范围；空集（或完全在目标之外）返回空。
+std::optional<VkRect2D> deviceDamageRect(const Rect& bounds, VkExtent2D extent, float dpiScale) {
+    if (bounds.isEmpty()) {
+        return std::nullopt;
+    }
+    const float scale = dpiScale > 0.0f ? dpiScale : 1.0f;
+    const std::int32_t left = (std::max)(static_cast<std::int32_t>(std::floor(bounds.x * scale)), 0);
+    const std::int32_t top = (std::max)(static_cast<std::int32_t>(std::floor(bounds.y * scale)), 0);
+    const std::int32_t right =
+        (std::min)(static_cast<std::int32_t>(std::ceil(bounds.right() * scale)),
+                   static_cast<std::int32_t>(extent.width));
+    const std::int32_t bottom =
+        (std::min)(static_cast<std::int32_t>(std::ceil(bounds.bottom() * scale)),
+                   static_cast<std::int32_t>(extent.height));
+    if (right <= left || bottom <= top) {
+        return std::nullopt;
+    }
+    return VkRect2D{VkOffset2D{left, top},
+                    VkExtent2D{static_cast<std::uint32_t>(right - left),
+                               static_cast<std::uint32_t>(bottom - top)}};
+}
+
+// 带模糊的合成组把影响范围扩到条目包围盒之外（模糊支撑），脏区因此算不准；这类帧整屏重绘。
+bool hasBlurredLayer(const BuiltScene& scene) {
+    for (const LayerSpan& span : scene.layers) {
+        if (span.blurRadius > 0.0f || span.backdropBlurRadius > 0.0f) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 VulkanDevice::VulkanDevice() = default;
@@ -482,22 +514,57 @@ Result<void> VulkanDevice::encodeFrameImpl(ISwapchain& target, const SceneSnapsh
     }
 
     const VkExtent2D extent = swapchain->extent();
-    if (const Result<void> batches = recordScene(frame.commandBuffer,
-                                                 built,
-                                                 frameIndex_,
-                                                 swapchain->format(),
-                                                 extent,
-                                                 swapchain->images()[imageIndex],
-                                                 swapchain->imageViews()[imageIndex],
-                                                 scene.dpiScale,
-                                                 scene.clearColor);
-        !batches) {
-        return batches;
+    const float dpiScale = scene.dpiScale > 0.0f ? scene.dpiScale : 1.0f;
+    // 增量重绘：场景先画进常驻纹理（只更新脏区），再整块拷贝到交换链图像。交换链
+    // 图像的内容不保证跨帧保留，所以常驻纹理才是"上一帧"的唯一出处。
+    bool copied = false;
+    if (swapchain->canCopyIntoImages()) {
+        if (const Result<void> prepared = swapchain->ensureSceneTarget(); !prepared) {
+            return prepared;
+        }
+        VulkanSwapchain::SceneTarget& resident = swapchain->sceneTarget();
+        const bool hasContent = resident.valid && resident.dpiScale == dpiScale;
+        const PassPlan plan =
+            planPass(scene, built, extent, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, hasContent);
+        if (plan.draw) {
+            if (const Result<void> batches = recordScene(frame.commandBuffer, built, frameIndex_,
+                                                         swapchain->format(), extent,
+                                                         resident.image.image,
+                                                         resident.image.view, dpiScale,
+                                                         scene.clearColor, plan.limit);
+                !batches) {
+                return batches;
+            }
+            endColorTarget(*api_, frame.commandBuffer, resident.image.image,
+                           VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        }
+        resident.valid = true;
+        resident.dpiScale = dpiScale;
+        copyColorTarget(*api_, frame.commandBuffer, resident.image.image,
+                        swapchain->images()[imageIndex], extent);
+        copied = true;
     }
-    endColorTarget(*api_,
-                   frame.commandBuffer,
-                   swapchain->images()[imageIndex],
-                   VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+    if (!copied) {
+        // 交换链图像不能作为拷贝目标（或常驻纹理不可用）：退回整帧直绘。
+        lastPass_.partial = false;
+        lastPass_.damage = Rect{0.0f, 0.0f, scene.viewport.width, scene.viewport.height};
+        if (const Result<void> batches = recordScene(frame.commandBuffer,
+                                                     built,
+                                                     frameIndex_,
+                                                     swapchain->format(),
+                                                     extent,
+                                                     swapchain->images()[imageIndex],
+                                                     swapchain->imageViews()[imageIndex],
+                                                     scene.dpiScale,
+                                                     scene.clearColor);
+            !batches) {
+            return batches;
+        }
+        endColorTarget(*api_,
+                       frame.commandBuffer,
+                       swapchain->images()[imageIndex],
+                       VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+    }
 
     if (const Result<void> ended =
             check(api_->vkEndCommandBuffer(frame.commandBuffer), "vkEndCommandBuffer");
@@ -540,6 +607,34 @@ Result<void> VulkanDevice::encodeFrameImpl(ISwapchain& target, const SceneSnapsh
 
     frameIndex_ = (frameIndex_ + 1) % kFramesInFlight;
     return {};
+}
+
+VulkanDevice::PassPlan VulkanDevice::planPass(const SceneSnapshot& scene, const BuiltScene& built,
+                                              VkExtent2D extent, VkImageLayout currentLayout,
+                                              bool hasContent) {
+    PassPlan plan;
+    plan.limit.rect = VkRect2D{VkOffset2D{0, 0}, extent};
+    // 没有上一帧内容、整屏作废、或存在模糊合成组时只能整屏重绘。
+    if (!hasContent || scene.damage.entireTarget || hasBlurredLayer(built)) {
+        lastPass_.partial = false;
+        lastPass_.damage = Rect{0.0f, 0.0f, scene.viewport.width, scene.viewport.height};
+        return plan;
+    }
+    const std::optional<VkRect2D> dirty =
+        deviceDamageRect(scene.damage.bounds, extent, scene.dpiScale);
+    if (!dirty.has_value()) {
+        // 脏区为空：目标里的内容就是最新的。
+        plan.draw = false;
+        lastPass_.partial = true;
+        lastPass_.damage = Rect{};
+        return plan;
+    }
+    plan.limit.rect = *dirty;
+    plan.limit.partial = true;
+    plan.limit.currentLayout = currentLayout;
+    lastPass_.partial = true;
+    lastPass_.damage = scene.damage.bounds;
+    return plan;
 }
 
 Result<void> VulkanDevice::waitIdle() {

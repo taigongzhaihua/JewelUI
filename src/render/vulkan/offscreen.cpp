@@ -32,11 +32,18 @@ public:
 
     const OffscreenImage& image() const { return image_; }
 
+    // 目标里是否有可用的上一帧内容：只有渲染过才谈得上增量更新。
+    bool hasContent() const { return hasContent_; }
+
+    // 记录目标里已经有内容。
+    void setHasContent(bool value) { hasContent_ = value; }
+
 private:
     void destroy();
 
     VulkanDevice& device_;
     OffscreenImage image_;
+    bool hasContent_ = false;
 };
 
 void VulkanOffscreenTarget::destroy() {
@@ -289,19 +296,18 @@ Result<void> VulkanDevice::encodeOffscreen(IOffscreenTarget& target, const Scene
     const VkCommandBuffer commandBuffer = commands.value();
 
     const OffscreenImage& image = offscreen->image();
-    const Result<void> batches = recordScene(commandBuffer,
-                                             built,
-                                             slot,
-                                             image.format,
-                                             image.extent,
-                                             image.image,
-                                             image.view,
-                                             scene.dpiScale,
-                                             scene.clearColor);
-    if (!batches) {
-        return batches;
+    const PassPlan plan = planPass(scene, built, image.extent,
+                                   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, offscreen->hasContent());
+    if (plan.draw) {
+        const Result<void> batches = recordScene(commandBuffer, built, slot, image.format,
+                                                image.extent, image.image, image.view,
+                                                scene.dpiScale, scene.clearColor, plan.limit);
+        if (!batches) {
+            return batches;
+        }
+        endColorTarget(*api_, commandBuffer, image.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        offscreen->setHasContent(true);
     }
-    endColorTarget(*api_, commandBuffer, image.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 
     if (const Result<void> submitted = endUtilityCommands(commandBuffer); !submitted) {
         return submitted;

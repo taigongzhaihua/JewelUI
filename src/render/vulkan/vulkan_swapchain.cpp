@@ -174,9 +174,14 @@ Result<void> VulkanSwapchain::createImages() {
     const VkSwapchainKHR previous = swapchain_;
     const std::uint32_t imageCount = clampImageCount(capabilities);
     // 背景模糊要拷贝窗口内容，交换链因此需要拷贝源用途（驱动不支持时降级不可用）。
+    // TRANSFER_DST 让增量重绘可以把常驻场景纹理整块拷贝进来。
     VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     if ((capabilities.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0) {
         usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    }
+    transferDst_ = (capabilities.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT) != 0;
+    if (transferDst_) {
+        usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     }
 
     std::uint32_t presentModeCount = 0;
@@ -274,13 +279,43 @@ Result<void> VulkanSwapchain::createImages() {
     info_.format = formatName(format_);
     pendingWidth_ = extent.width;
     pendingHeight_ = extent.height;
+    // 重建后常驻场景纹理与新图像不匹配：丢掉它，下一帧整屏重绘。
+    destroySceneTarget();
     return {};
+}
+
+Result<void> VulkanSwapchain::ensureSceneTarget() {
+    if (!transferDst_) {
+        return Error{ErrorCode::Unsupported, "the swapchain images cannot be copy targets"};
+    }
+    SceneTarget& target = sceneTarget_;
+    if (target.image.image != VK_NULL_HANDLE && target.image.extent.width == extent_.width &&
+        target.image.extent.height == extent_.height && target.image.format == format_) {
+        return {};
+    }
+    destroySceneTarget();
+    if (const Result<void> created = device_.createTexture(extent_, format_, target.image);
+        !created) {
+        return created;
+    }
+    target.valid = false;
+    return {};
+}
+
+void VulkanSwapchain::destroySceneTarget() {
+    if (sceneTarget_.image.image == VK_NULL_HANDLE) {
+        return;
+    }
+    device_.destroyTexture(sceneTarget_.image);
+    sceneTarget_.valid = false;
+    sceneTarget_.dpiScale = 0.0f;
 }
 
 void VulkanSwapchain::destroy() {
     if (api_.module == nullptr) {
         return;
     }
+    destroySceneTarget();
     for (const VkImageView view : imageViews_) {
         if (view != VK_NULL_HANDLE) {
             api_.vkDestroyImageView(device_.device(), view, nullptr);

@@ -1,4 +1,5 @@
 add_executable(jewel_golden_tests
+    device/incremental_repaint.cpp
     effects/blur_brush.cpp
     effects/shadow.cpp
     effects/layer_blur.cpp

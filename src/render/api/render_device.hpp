@@ -151,6 +151,20 @@ public:
     virtual Result<void> encodeOffscreen(IOffscreenTarget& target,
                                         const SceneSnapshot& scene) = 0;
 
+    /// @brief 最近一帧重画了多少
+    ///
+    /// 增量重绘的验证与剖析都要用它：整屏重绘与"只更新脏区"在像素上一样，只有这里
+    /// 能区分。
+    struct FramePass {
+        bool partial = false; ///< 为真时没有整屏重绘（可能只画了脏区，也可能没画）。
+        /// 实际重画的区域，单位 DIP：整屏重绘时是整幅视口，什么都没画时为空。
+        Rect damage{};
+    };
+
+    /// @brief 最近一帧重画了多少
+    /// @return 最近一帧（含离屏与交换链渲染）的绘制范围。
+    virtual FramePass lastPass() const = 0;
+
     /// @brief 自 `initialize()` 以来后端报告的校验错误数
     ///
     /// 仅用于诊断；没有校验层的后端恒为 0。

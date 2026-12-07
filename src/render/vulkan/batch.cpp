@@ -17,7 +17,6 @@ VkRect2D batchScissor(const BatchKey& key, VkExtent2D extent) {
                     VkExtent2D{static_cast<std::uint32_t>(key.right - key.left),
                                static_cast<std::uint32_t>(key.bottom - key.top)}};
 }
-
 bool sameScissor(const VkRect2D& lhs, const VkRect2D& rhs) {
     return lhs.offset.x == rhs.offset.x && lhs.offset.y == rhs.offset.y &&
            lhs.extent.width == rhs.extent.width && lhs.extent.height == rhs.extent.height;
@@ -139,7 +138,10 @@ Result<void> VulkanDevice::recordBatches(VkCommandBuffer commandBuffer,
             api_->vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, boundPipeline);
         }
 
-        const VkRect2D scissor = batchScissor(batch.key, extent);
+        const VkRect2D scissor = intersectRect(batchScissor(batch.key, extent), scenePass_.rect);
+        if (scissor.extent.width == 0 || scissor.extent.height == 0) {
+            continue;
+        }
         if (!scissorSet || !sameScissor(scissor, boundScissor)) {
             api_->vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
             boundScissor = scissor;

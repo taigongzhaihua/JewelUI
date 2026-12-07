@@ -167,9 +167,34 @@ std::optional<std::uint32_t> findMemoryType(const VulkanApi& api, VkPhysicalDevi
 void beginColorTarget(const VulkanApi& api, VkCommandBuffer commandBuffer, VkImage image,
                       VkImageView view, VkExtent2D extent);
 
-/// Paints the whole target with one triangle. Runs inside beginColorTarget().
-void drawClearTriangle(const VulkanApi& api, VkCommandBuffer commandBuffer, VkExtent2D extent,
+/// @brief 重新打开目标，保留它已有的像素
+///
+/// 与 `beginColorTarget()` 相同，但不清屏：增量重绘要接着上一帧的内容往下画，
+/// 图层合成则要接着半成品继续。`oldLayout` 是当前布局。
+/// @param[in] api 入口点表。
+/// @param[in] commandBuffer 命令缓冲。
+/// @param[in] image 目标图像。
+/// @param[in] view 目标视图。
+/// @param[in] extent 目标范围。
+/// @param[in] oldLayout 目标当前布局。
+void beginColorTargetKeeping(const VulkanApi& api, VkCommandBuffer commandBuffer, VkImage image,
+                             VkImageView view, VkExtent2D extent, VkImageLayout oldLayout);
+
+/// Paints `area` with one triangle. Runs inside beginColorTarget()/beginColorTargetKeeping().
+void drawClearTriangle(const VulkanApi& api, VkCommandBuffer commandBuffer, VkRect2D area,
                        const ClearColor& color, VkPipeline pipeline, VkPipelineLayout layout);
+
+/// @brief 把常驻场景纹理整块拷贝到交换链图像
+///
+/// 源必须已经在 `TRANSFER_SRC_OPTIMAL`；目标从 `UNDEFINED` 转进、拷贝后转成
+/// `PRESENT_SRC_KHR`。
+/// @param[in] api 入口点表。
+/// @param[in] commandBuffer 命令缓冲。
+/// @param[in] source 拷贝源，布局为 `TRANSFER_SRC_OPTIMAL`。
+/// @param[in] target 交换链图像，布局为 `UNDEFINED`。
+/// @param[in] extent 图像范围，两者必须一致。
+void copyColorTarget(const VulkanApi& api, VkCommandBuffer commandBuffer, VkImage source,
+                     VkImage target, VkExtent2D extent);
 
 /// Closes the rendering scope and transitions `image` to `finalLayout`.
 /// Reopens a rendering scope on `image`, keeping the pixels it already holds.
@@ -178,6 +203,12 @@ void drawClearTriangle(const VulkanApi& api, VkCommandBuffer commandBuffer, VkEx
 /// resumes it afterwards; resuming must not discard the parent's pixels.
 void resumeColorTarget(const VulkanApi& api, VkCommandBuffer commandBuffer, VkImage image,
                        VkImageView view, VkExtent2D extent);
+
+/// @brief 两块矩形的交集，没有交集时返回零尺寸
+/// @param[in] lhs 第一个矩形。
+/// @param[in] rhs 第二个矩形。
+/// @return 交集矩形。
+VkRect2D intersectRect(const VkRect2D& lhs, const VkRect2D& rhs);
 
 /// @brief 结束当前渲染作用域并转到 `finalLayout`。
 void endColorTarget(const VulkanApi& api, VkCommandBuffer commandBuffer, VkImage image,
@@ -311,6 +342,16 @@ struct VulkanFrame {
     VkFence inFlight = VK_NULL_HANDLE;
 };
 
+/// @brief 一次场景绘制允许写入的范围
+///
+/// 增量重绘只重画脏区：清屏、条目批次与图层合成都被裁到这一块矩形里，目标其余
+/// 像素保留上一帧的内容。整屏重绘时它就是整个目标。
+struct ScenePassLimit {
+    VkRect2D rect{};         ///< 允许写入的像素范围，单位设备像素。
+    bool partial = false;    ///< 为真时只清 `rect`，不清整屏。
+    VkImageLayout currentLayout = VK_IMAGE_LAYOUT_UNDEFINED; ///< 目标当前布局（仅 `partial` 用）。
+};
+
 /// @brief Vulkan 设备的前向声明。
 class VulkanDevice;
 
@@ -385,6 +426,32 @@ public:
     /// @return 当前尺寸，单位设备像素。
     VkExtent2D extent() const { return extent_; }
 
+    /// @brief 常驻场景纹理
+    ///
+    /// 交换链图像的内容不保证跨帧保留，所以"只重画脏区"需要一张常驻纹理：每帧把
+    /// 场景画进这里，再整块拷贝到当前交换链图像。纹理随交换链一起重建，重建后
+    /// `valid` 为 `false`，下一帧必须整屏重绘。
+    struct SceneTarget {
+        OffscreenImage image;          ///< 颜色附件，也是拷贝源。
+        bool valid = false;            ///< 纹理里是否有可用的上一帧内容。
+        float dpiScale = 0.0f;         ///< 产出内容时的缩放；变化时必须整屏重绘。
+    };
+
+    /// @brief 交换链图像能否作为拷贝目标
+    /// @return 支持 `VK_IMAGE_USAGE_TRANSFER_DST_BIT` 时为 `true`。
+    bool canCopyIntoImages() const { return transferDst_; }
+
+    /// @brief 按当前范围与格式准备常驻场景纹理
+    /// @return 成功或错误。
+    Result<void> ensureSceneTarget();
+
+    /// @brief 释放常驻场景纹理。
+    void destroySceneTarget();
+
+    /// @brief 常驻场景纹理。
+    /// @return 纹理与有效性标记。
+    SceneTarget& sceneTarget() { return sceneTarget_; }
+
 private:
     Result<void> createSurface();
     Result<void> createImages();
@@ -403,6 +470,8 @@ private:
     VkExtent2D extent_{0, 0};
     std::vector<VkImage> images_;
     std::vector<VkImageView> imageViews_;
+    SceneTarget sceneTarget_;
+    bool transferDst_ = false;
 };
 
 /// @brief Vulkan 渲染设备实现。
@@ -466,6 +535,10 @@ public:
 
     /// Validation messages seen since initialize(); diagnostics only.
     std::uint32_t validationErrorCount() const override { return validationErrors_; }
+
+    /// @brief 最近一帧重画了多少
+    /// @return 最近一帧的绘制范围。
+    FramePass lastPass() const override { return lastPass_; }
 
     // 与交换链和帧代码共享的内部访问器。
     /// @brief 入口点表。
@@ -632,6 +705,7 @@ public:
 /// @brief 把整帧（含离屏图层）渲染到 `targetImage`。
     ///
     /// 返回时目标上的渲染作用域仍然打开，调用方按常规用 `endColorTarget()` 收尾。
+/// 增量重绘时只清、只画 `scenePass_` 里的矩形，其余像素保持目标上的原样。
     /// @param[in] commandBuffer 命令缓冲。
     /// @param[in] scene 已构建的场景。
     /// @param[in] slot 飞行帧槽。
@@ -641,11 +715,12 @@ public:
     /// @param[in] targetView 目标视图。
     /// @param[in] dpiScale 设备像素每 DIP。
     /// @param[in] clearColor 清屏色。
+/// @param[in] limit 本帧允许写入的范围；`partial` 为真时保留目标其余内容。
     /// @return 成功或错误。
     Result<void> recordScene(VkCommandBuffer commandBuffer, const BuiltScene& scene,
                              std::uint32_t slot, VkFormat format, VkExtent2D extent,
                              VkImage targetImage, VkImageView targetView, float dpiScale,
-                             const ClearColor& clearColor);
+                         const ClearColor& clearColor, const ScenePassLimit& limit = {});
 
     /// @brief 渲染一个顶层图层并与父目标交换填充。
     /// @param[in] commandBuffer 命令缓冲。
@@ -743,6 +818,33 @@ private:
     Result<void> encodeFrameImpl(ISwapchain& target, const SceneSnapshot& scene);
     void checkOwnerThread(std::string_view what) const;
 
+    /// @brief 一帧的写入计划
+    struct PassPlan {
+        ScenePassLimit limit; ///< 允许写入的范围；`limit.partial` 为假表示整屏重绘。
+        bool draw = true;     ///< 为假时目标里的内容已经是最新的，跳过绘制。
+    };
+
+    /// @brief 按快照的脏区决定这一帧要画多少
+    /// @param[in] scene 场景快照。
+    /// @param[in] built 已构建的场景：图层里的模糊会把影响范围扩到条目之外。
+    /// @param[in] extent 目标范围。
+    /// @param[in] currentLayout 目标在上一帧结束时停留的布局。
+    /// @param[in] hasContent 目标里是否有可用的上一帧内容。
+    /// @return 写入计划。
+    PassPlan planPass(const SceneSnapshot& scene, const BuiltScene& built, VkExtent2D extent,
+                      VkImageLayout currentLayout, bool hasContent);
+
+    /// @brief 创建一张设备本地的颜色纹理（图层纹理与常驻场景纹理共用）
+    /// @param[in] extent 纹理范围，单位设备像素。
+    /// @param[in] format 颜色格式。
+    /// @param[out] out 纹理的句柄与视图，成功时填好。
+    /// @return 成功或错误。
+    Result<void> createTexture(VkExtent2D extent, VkFormat format, OffscreenImage& out);
+
+    /// @brief 销毁 `createTexture()` 创建的纹理。
+    /// @param[in,out] image 纹理；销毁后句柄清零。
+    void destroyTexture(OffscreenImage& image);
+
     VulkanApi* api_ = nullptr;
     DeviceDesc desc_;    DeviceInfo info_;
 
@@ -809,6 +911,11 @@ private:
     std::vector<LayerTarget> layerTargets_;
 
     std::uint32_t frameIndex_ = 0;
+
+    /// 本帧允许写入的范围：`recordScene()` 设置，条目批次与图层合成读取
+    ScenePassLimit scenePass_;
+    /// 最近一帧重画了多少，供诊断与测试读取
+    FramePass lastPass_;
 
     bool deviceLost_ = false;
     std::uint32_t validationErrors_ = 0;

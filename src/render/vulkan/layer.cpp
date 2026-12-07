@@ -176,6 +176,23 @@ void writeComposeSource(const VulkanApi& api, VkDevice device, VkDescriptorSet s
 
 } // namespace
 
+VkRect2D intersectRect(const VkRect2D& lhs, const VkRect2D& rhs) {
+    const std::int32_t left = (std::max)(lhs.offset.x, rhs.offset.x);
+    const std::int32_t top = (std::max)(lhs.offset.y, rhs.offset.y);
+    const std::int32_t right =
+        (std::min)(lhs.offset.x + static_cast<std::int32_t>(lhs.extent.width),
+                   rhs.offset.x + static_cast<std::int32_t>(rhs.extent.width));
+    const std::int32_t bottom =
+        (std::min)(lhs.offset.y + static_cast<std::int32_t>(lhs.extent.height),
+                   rhs.offset.y + static_cast<std::int32_t>(rhs.extent.height));
+    if (right <= left || bottom <= top) {
+        return VkRect2D{VkOffset2D{left, top}, VkExtent2D{0, 0}};
+    }
+    return VkRect2D{VkOffset2D{left, top},
+                    VkExtent2D{static_cast<std::uint32_t>(right - left),
+                               static_cast<std::uint32_t>(bottom - top)}};
+}
+
 void VulkanDevice::destroyComposeResources() {
     if (device_ == VK_NULL_HANDLE) {
         return;
@@ -590,6 +607,28 @@ Result<void> VulkanDevice::blurTexture(VkCommandBuffer commandBuffer, VkExtent2D
     return {};
 }
 
+Result<void> VulkanDevice::createTexture(VkExtent2D extent, VkFormat format, OffscreenImage& out) {
+    if (extent.width == 0 || extent.height == 0 || format == VK_FORMAT_UNDEFINED) {
+        return Error{ErrorCode::InvalidArgument, "a texture needs a non-empty extent and a format"};
+    }
+    if (!createColorTexture(*api_, physicalDevice_, device_, extent, format, &out.image,
+                            &out.memory, &out.view)) {
+        return Error{ErrorCode::Unsupported, "a colour texture could not be created"};
+    }
+    out.extent = extent;
+    out.format = format;
+    return {};
+}
+
+void VulkanDevice::destroyTexture(OffscreenImage& image) {
+    if (image.image == VK_NULL_HANDLE) {
+        return;
+    }
+    destroyColorTexture(*api_, device_, &image.image, &image.memory, &image.view);
+    image.extent = VkExtent2D{0, 0};
+    image.format = VK_FORMAT_UNDEFINED;
+}
+
 Result<void> VulkanDevice::captureBackdrop(VkCommandBuffer commandBuffer, VkImage targetImage,
                                            LayerTarget& layer, VkRect2D region) {
     if (layer.backdropImage == VK_NULL_HANDLE &&
@@ -712,7 +751,7 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
         }
         return rect;
     };
-    const VkRect2D composeRect = deviceRect(reach, 0.0f);
+    const VkRect2D composeRect = intersectRect(deviceRect(reach, 0.0f), scenePass_.rect);
     if (composeRect.extent.width == 0 || composeRect.extent.height == 0) {
         return {};
     }
@@ -798,8 +837,8 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
     }
 
     beginColorTarget(*api_, commandBuffer, layer.image, layer.view, extent);
-    drawClearTriangle(*api_, commandBuffer, extent, ClearColor{0.0f, 0.0f, 0.0f, 0.0f}, pipeline_,
-                      pipelineLayout_);
+    drawClearTriangle(*api_, commandBuffer, VkRect2D{VkOffset2D{0, 0}, extent},
+                      ClearColor{0.0f, 0.0f, 0.0f, 0.0f}, pipeline_, pipelineLayout_);
     if (backdrop) {
         // 模糊后的背景铺满整张图层；组的圆角遮罩在最终合成时生效。
         const Result<VkPipeline> compose = composePipeline(format, kComposePremultiplied);
@@ -864,12 +903,23 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
 Result<void> VulkanDevice::recordScene(VkCommandBuffer commandBuffer, const BuiltScene& scene,
                                        std::uint32_t slot, VkFormat format, VkExtent2D extent,
                                        VkImage targetImage, VkImageView targetView, float dpiScale,
-                                       const ClearColor& clearColor) {
+                                       const ClearColor& clearColor, const ScenePassLimit& limit) {
     if (const Result<void> pipeline = ensurePipeline(format); !pipeline) {
         return pipeline;
     }
-    beginColorTarget(*api_, commandBuffer, targetImage, targetView, extent);
-    drawClearTriangle(*api_, commandBuffer, extent, clearColor, pipeline_, pipelineLayout_);
+    scenePass_ = limit;
+    if (scenePass_.rect.extent.width == 0 || scenePass_.rect.extent.height == 0) {
+        scenePass_.rect = VkRect2D{VkOffset2D{0, 0}, extent};
+    }
+    if (scenePass_.partial) {
+        // 接着上一帧的内容继续画：只把脏区清成背景色，其余像素留着。
+        beginColorTargetKeeping(*api_, commandBuffer, targetImage, targetView, extent,
+                                scenePass_.currentLayout);
+    } else {
+        beginColorTarget(*api_, commandBuffer, targetImage, targetView, extent);
+    }
+    drawClearTriangle(*api_, commandBuffer, scenePass_.rect, clearColor, pipeline_,
+                      pipelineLayout_);
 
     // 顶层条目与顶层合成组；子组在 `recordLayerContent` 里递归合成进父组纹理。
     // 渲染作用域保持打开：调用方随后用 `endColorTarget()` 转到最终布局。
