@@ -339,3 +339,43 @@ TEST_CASE("A cached scene matches a fresh build under a clipping ancestor", "[sc
     SceneComposer fresh;
     CHECK(signature(cached) == signature(fresh.build(*tree.root, options())));
 }
+
+TEST_CASE("Incremental damage covers what changed and what disappeared", "[scenecache]") {
+    Dispatcher dispatcher;
+    Tree tree(dispatcher, textStyle());
+    layoutTree(tree);
+
+    SceneBuildOptions damagedOptions = options();
+    damagedOptions.incrementalDamage = true;
+
+    SceneComposer composer;
+    const jewel::render::SceneSnapshot warm = composer.build(*tree.root, damagedOptions);
+    REQUIRE_FALSE(warm.damage.entireTarget);
+    // 第一帧把整棵树都算进脏区：之前没有任何内容可用。
+    REQUIRE_FALSE(warm.damage.bounds.isEmpty());
+
+    // 没有任何变化时脏区为空：这一帧后端可以完全跳过重绘。
+    const jewel::render::SceneSnapshot idle = composer.build(*tree.root, damagedOptions);
+    CHECK(idle.damage.bounds.isEmpty());
+
+    // 改一个控件的颜色：脏区必须盖住它画出来的矩形（这里是最上面那几张卡片之一）。
+    const jewel::Rect target = tree.boxes[2]->layoutBounds();
+    tree.boxes[2]->recolor(SolidBrush{Color::fromHex(0xFFFF0000)});
+    const jewel::render::SceneSnapshot repainted = composer.build(*tree.root, damagedOptions);
+    REQUIRE_FALSE(repainted.damage.bounds.isEmpty());
+    // 卡片自己只画 200 宽的矩形，槽位是整列宽；脏区应覆盖画出来的部分而不是整个槽位。
+    CHECK(repainted.damage.bounds.x <= target.x);
+    CHECK(repainted.damage.bounds.y <= target.y);
+    CHECK(repainted.damage.bounds.right() >= target.x + 200.0f);
+    CHECK(repainted.damage.bounds.bottom() >= target.y + 30.0f);
+    CHECK(repainted.damage.bounds.width < kViewport.width);
+
+    // 移除一个控件：旧内容占据的像素也必须在脏区里，否则重绘后还留着它的残影。
+    const jewel::Rect removedBounds = tree.label->layoutBounds();
+    tree.root->removeLast();
+    layoutTree(tree);
+    const jewel::render::SceneSnapshot removed = composer.build(*tree.root, damagedOptions);
+    REQUIRE_FALSE(removed.damage.bounds.isEmpty());
+    CHECK(removed.damage.bounds.y <= removedBounds.y);
+    CHECK(removed.damage.bounds.bottom() >= removedBounds.bottom());
+}

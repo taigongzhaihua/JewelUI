@@ -70,11 +70,19 @@ public:
     // 每条指令都在遍历时直接并进场景，不再先录成一份扁平显示列表；没变过的子树
     // 可以从 `segments_` 里整段拼接，连遍历都省掉。
     render::SceneSnapshot buildTree(Widget& root, const SceneBuildOptions& options) {
-        // 控件树路径不累计脏区：脏区是扁平显示列表的产物。
-        return run(options, Rect{}, [this, &root](const auto& apply, auto& scene) {
+        return run(options, Rect{}, [this, &root, &options](const auto& apply, auto& scene) {
+            // 控件树路径按指令累计脏区；扁平路径已经有整份列表的脏区，不再逐条加。
+            trackDamage_ = options.incrementalDamage;
+            // 换了一棵树：屏幕上的旧内容整屏作废，缓存条目也不再属于这棵树。
+            if (lastRoot_ != nullptr && lastRoot_ != &root) {
+                segments_.clear();
+                scene.damage.entireTarget = true;
+            }
+            lastRoot_ = &root;
             TreeVisitor<std::decay_t<decltype(apply)>> visitor(*this, apply, scene);
             WidgetAccess::visitPaint(root, visitor);
             stats_.commands = visitor.commands();
+            pruneSegments();
             // 下一帧按这一帧的规模预留：拼接与逐条追加都往同一个数组里放。
             itemHint_ = scene.items.size();
             glyphHint_ = scene.glyphs.size();
@@ -106,6 +114,7 @@ public:
             scene.damage.entireTarget = true;
             scene.damage.bounds = Rect{0.0f, 0.0f, options.viewport.width, options.viewport.height};
         }
+        trackDamage_ = false;
 
         // 画刷（`BlurBrush`/`AcrylicBrush`）会额外引入隐式合成组，因此按上限预留，
         // 避免每帧为图层数组反复扩容。
@@ -197,6 +206,16 @@ public:
         };
 
         const auto apply = [&](const PaintCommand& command) {
+            // 增量重绘要的是"这一帧画到了哪里"：只有真正绘制内容的指令才产生脏区，
+            // 并要落在当前裁剪之内。
+            if (trackDamage_) {
+                Rect touched = PaintAccess::commandBounds(command);
+                if (!clips.empty()) {
+                    touched = touched.intersected(clips.back());
+                }
+                scene.damage.add(touched);
+                paintOpenSegments(touched);
+            }
             switch (command.kind) {
             case PaintCommandKind::PushClip: {
                 const Shape shape = command.shape.transformed(command.transform);
@@ -391,6 +410,8 @@ private:
     struct Segment {
         std::uint64_t id = 0;      // 控件唯一标识，排除地址复用。
         std::uint64_t stamp = 0;   // 产出时的子树变化计数。
+        std::uint64_t visitedFrame = 0; // 最近一次被沿用或被重建的帧号，淘汰时用。
+        Rect paintedBounds{};      // 这段子树画到的范围，用于重画旧内容。
         Transform2D transform;     // 产出时的累计变换。
         Rect clip{};               // 产出时的有效裁剪。
         bool hasClip = false;      // `clip` 是否有效。
@@ -399,6 +420,61 @@ private:
         std::vector<render::AtlasPageSnapshot> pages;  // 字形 run 采样到的图集页。
         PaintStats stats; // 该子树的统计增量。
     };
+
+    // 旧内容占据的像素范围：片段被重建时，这块区域必须重画。
+    //
+    // 控件被移除或被销毁时不必单独记账：能把它从画面里拿掉的只有它的祖先，而祖先的
+    // 子树变化计数一定会前进，于是祖先片段会被重建，它的 `paintedBounds`（本来就含
+    // 这个子控件画过的像素）随之进入脏区。
+    void addSegmentDamage(const Segment& segment, render::SceneSnapshot& scene) const {
+        if (!trackDamage_) {
+            return;
+        }
+        // 早先在不记脏区的帧里产出的片段没有范围可用：宁可整屏重画一帧。
+        if (segment.paintedBounds.isEmpty() && segment.items != nullptr) {
+            scene.damage.entireTarget = true;
+            return;
+        }
+        scene.damage.add(segment.paintedBounds);
+    }
+
+    // 把一段范围并进所有正在构建的片段
+    //
+    // 祖先片段要记住整个子树画到了哪里，否则它被重建时算不出旧内容占的像素。
+    // 被拼接（复用）的子片段不经过解释器，因此它自己的范围要在拼接时补进来。
+    void paintOpenSegments(const Rect& touched) {
+        if (!trackDamage_ || touched.isEmpty()) {
+            return;
+        }
+        for (Segment* segment : openSegments_) {
+            segment->paintedBounds = segment->paintedBounds.isEmpty()
+                                         ? touched
+                                         : segment->paintedBounds.united(touched);
+        }
+    }
+
+    // 缓存条目数上限
+    //
+    // 控件销毁后这里绝不回头去碰它的指针（那时指针可能已经悬空），条目靠"最久没被
+    // 用到就先丢"淘汰。丢掉条目只是让下次多遍历一棵子树，不影响正确性。
+    static constexpr std::size_t kMaxSegments = 4096;
+
+    // 超出上限时按最后一次使用的帧号淘汰掉四分之一
+    void pruneSegments() {
+        if (segments_.size() <= kMaxSegments) {
+            return;
+        }
+        std::vector<std::pair<std::uint64_t, const Widget*>> byAge;
+        byAge.reserve(segments_.size());
+        for (const auto& entry : segments_) {
+            byAge.emplace_back(entry.second.visitedFrame, entry.first);
+        }
+        std::sort(byAge.begin(), byAge.end());
+        const std::size_t keep = kMaxSegments - kMaxSegments / 4;
+        for (std::size_t index = 0; index + keep < byAge.size(); ++index) {
+            segments_.erase(byAge[index].second);
+        }
+    }
 
     // 一段子树不超过这么多条条目时才缓存。
     static constexpr std::size_t kMaxSegmentItems = 128;
@@ -537,7 +613,7 @@ private:
             if (found == owner_.segments_.end()) {
                 return false;
             }
-            const Segment& segment = found->second;
+            Segment& segment = found->second;
             if (segment.items == nullptr) {
                 return false;
             }
@@ -565,10 +641,19 @@ private:
                 }
             }
             owner_.spliceSegment(segment, scene_);
+            // 拼接进来的内容同样占着像素：祖先片段的范围要把它算上。
+            owner_.paintOpenSegments(segment.paintedBounds);
+            segment.visitedFrame = owner_.frame_;
             return true;
         }
 
         void beginSubtree(Widget& widget) override {
+            // 上一次产出过内容、这一帧却要重建：旧内容占的像素也得重画。
+            const auto existing = owner_.segments_.find(&widget);
+            if (existing != owner_.segments_.end()) {
+                owner_.addSegmentDamage(existing->second, scene_);
+                owner_.segments_.erase(existing);
+            }
             // 复用同一条缓存槽位：只重置字段，块本身留给 endSubtree 重新填充。
             Segment& segment = owner_.segments_[&widget];
             segment.id = WidgetAccess::uniqueId(widget);
@@ -619,6 +704,7 @@ private:
             segment.hasClip = !clips_.empty();
             segment.clip = clips_.empty() ? Rect{} : clips_.back();
             segment.stats = difference(owner_.stats_, frame.stats);
+            segment.visitedFrame = owner_.frame_;
         }
 
     private:
@@ -750,12 +836,21 @@ private:
     std::vector<render::AtlasPageSnapshot> extraPages_;
     // 按控件记录的子树片段
     std::unordered_map<const Widget*, Segment> segments_;
+    // 上一帧解释的那棵树的根
+    //
+    // 换了根就等于换了内容：屏幕上的旧像素要整屏重画，旧条目也不再有用。
+    const Widget* lastRoot_ = nullptr;
     // 正在填充的片段，按嵌套顺序排列
     //
     // 文本产生的图集页要记进每一层正在填充的片段：祖先片段的字形区间里也含它。
     std::vector<Segment*> openSegments_;
     // 是否把相邻的同类字形 run 合并成一个
     bool mergeTextRuns_ = true;
+    // 是否累计脏区
+    //
+    // 只有增量重绘需要：解释每条指令时多算一次包围矩形，并在片段重建时把旧内容
+    // 占据的区域也算进去。
+    bool trackDamage_ = false;
     // 上一帧的条目与字形 run 数量
     //
     // 场景数组按它预留容量，逐帧重建因此不会反复重搬已产出的条目。

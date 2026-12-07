@@ -393,6 +393,9 @@ void Window::Impl::present(bool waitForFrame) {
     options.viewport = Size{client.width, client.height};
     options.dpiScale = native_->dpiScale();
     options.epoch = surface_;
+    // 场景带上脏区：后端一旦支持增量重绘（常驻目标 + 剪刀矩形），这里就是输入。
+    // 目前只有解释器会累计它，`encodeFrame` 仍按整帧提交。
+    options.incrementalDamage = true;
     // The window paints its own backdrop: the theme surface, so a tree that does not
     // fill the client area still sits on the application's colour instead of the
     // renderer's default clear value. The renderer keeps the clear colour per surface,

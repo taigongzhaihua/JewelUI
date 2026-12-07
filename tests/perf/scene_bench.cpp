@@ -125,6 +125,8 @@ SceneBuildOptions options() {
     SceneBuildOptions value;
     value.viewport = kViewport;
     value.dpiScale = 1.0f;
+    // 窗口就是这么用的：场景带脏区，后端将来据此做增量重绘。
+    value.incrementalDamage = true;
     return value;
 }
 

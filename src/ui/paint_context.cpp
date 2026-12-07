@@ -21,8 +21,64 @@ float clampOpacity(float opacity) {
     return std::clamp(opacity, 0.0f, 1.0f);
 }
 
+// 追加一条指令并保持块记账同步。与最内层打开块不匹配的 pop 会被丢弃，
+// 因此显示列表总能用单个栈重放。
+void appendCommand(PaintRecorder& recorder, PaintCommand command) {
+    switch (command.kind) {
+    case PaintCommandKind::PushClip: {
+        const Rect shapeBounds = command.shape.transformed(command.transform).bounds();
+        recorder.clips.push_back(shapeBounds.intersected(recorder.clipBounds()));
+        recorder.blocks.push_back(command.kind);
+        recorder.maxClipDepth = std::max(recorder.maxClipDepth, recorder.clips.size());
+        break;
+    }
+    case PaintCommandKind::PopClip: {
+        if (recorder.blocks.empty() || recorder.blocks.back() != PaintCommandKind::PushClip) {
+            return;
+        }
+        recorder.blocks.pop_back();
+        recorder.clips.pop_back();
+        break;
+    }
+    case PaintCommandKind::PushLayer: {
+        recorder.blocks.push_back(command.kind);
+        recorder.maxLayerDepth = std::max(recorder.maxLayerDepth, recorder.layerDepth());
+        break;
+    }
+    case PaintCommandKind::PopLayer: {
+        if (recorder.blocks.empty() || recorder.blocks.back() != PaintCommandKind::PushLayer) {
+            return;
+        }
+        recorder.blocks.pop_back();
+        break;
+    }
+    default:
+        if (recorder.trackDamage) {
+            recorder.addDamage(detail::PaintAccess::commandBounds(command));
+        }
+        break;
+    }
+    recorder.commands.push_back(std::move(command));
+}
+
+void appendBlock(PaintRecorder& recorder,
+                 PaintCommandKind kind,
+                 float opacity = 1.0f,
+                 float blurRadius = 0.0f) {
+    PaintCommand command;
+    command.kind = kind;
+    command.opacity = clampOpacity(opacity);
+    command.blurRadius = std::max(blurRadius, 0.0f);
+    command.transform = recorder.transform();
+    appendCommand(recorder, std::move(command));
+}
+
+} // namespace
+
+namespace detail {
+
 // 绘制指令可能触及的矩形区域，位于记录器空间。
-Rect commandBounds(const PaintCommand& command) {
+Rect paintCommandBounds(const PaintCommand& command) {
     switch (command.kind) {
     case PaintCommandKind::Shape: {
         Rect bounds = command.shape.transformed(command.transform).bounds();
@@ -70,59 +126,7 @@ Rect commandBounds(const PaintCommand& command) {
     }
 }
 
-// 追加一条指令并保持块记账同步。与最内层打开块不匹配的 pop 会被丢弃，
-// 因此显示列表总能用单个栈重放。
-void appendCommand(PaintRecorder& recorder, PaintCommand command) {
-    switch (command.kind) {
-    case PaintCommandKind::PushClip: {
-        const Rect shapeBounds = command.shape.transformed(command.transform).bounds();
-        recorder.clips.push_back(shapeBounds.intersected(recorder.clipBounds()));
-        recorder.blocks.push_back(command.kind);
-        recorder.maxClipDepth = std::max(recorder.maxClipDepth, recorder.clips.size());
-        break;
-    }
-    case PaintCommandKind::PopClip: {
-        if (recorder.blocks.empty() || recorder.blocks.back() != PaintCommandKind::PushClip) {
-            return;
-        }
-        recorder.blocks.pop_back();
-        recorder.clips.pop_back();
-        break;
-    }
-    case PaintCommandKind::PushLayer: {
-        recorder.blocks.push_back(command.kind);
-        recorder.maxLayerDepth = std::max(recorder.maxLayerDepth, recorder.layerDepth());
-        break;
-    }
-    case PaintCommandKind::PopLayer: {
-        if (recorder.blocks.empty() || recorder.blocks.back() != PaintCommandKind::PushLayer) {
-            return;
-        }
-        recorder.blocks.pop_back();
-        break;
-    }
-    default:
-        if (recorder.trackDamage) {
-            recorder.addDamage(commandBounds(command));
-        }
-        break;
-    }
-    recorder.commands.push_back(std::move(command));
-}
-
-void appendBlock(PaintRecorder& recorder,
-                 PaintCommandKind kind,
-                 float opacity = 1.0f,
-                 float blurRadius = 0.0f) {
-    PaintCommand command;
-    command.kind = kind;
-    command.opacity = clampOpacity(opacity);
-    command.blurRadius = std::max(blurRadius, 0.0f);
-    command.transform = recorder.transform();
-    appendCommand(recorder, std::move(command));
-}
-
-} // namespace
+} // namespace detail
 
 PaintContext::PaintContext() noexcept : recorder_(std::make_shared<detail::PaintRecorder>()) {}
 
@@ -386,6 +390,10 @@ void PaintAccess::reserve(PaintContext& context, std::size_t commands) {
         return;
     }
     context.recorder_->commands.reserve(commands);
+}
+
+Rect PaintAccess::commandBounds(const PaintCommand& command) {
+    return paintCommandBounds(command);
 }
 
 void PaintContextVisitor::pushTransform(const Transform2D& localToParent) {

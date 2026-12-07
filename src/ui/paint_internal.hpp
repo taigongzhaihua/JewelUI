@@ -223,6 +223,14 @@ public:
     /// @param[in] track 是否累计脏区。
     static void setDamageTracking(PaintContext& context, bool track);
 
+    /// @brief 一条绘制指令可能触及的矩形
+    ///
+    /// 描边、边框与阴影会向外扩张；裁剪与图层标记返回空矩形。坐标位于指令自身
+    /// 的记录空间，调用方负责换算与求交。
+    /// @param[in] command 绘制指令。
+    /// @return 保守的包围矩形；不绘制任何内容时为空矩形。
+    static Rect commandBounds(const PaintCommand& command);
+
     /// @brief 预留指令容量
     ///
     /// 记录器按需增长，而一条指令要搬动形状、画刷与样式；逐帧重录一棵大树时这些
