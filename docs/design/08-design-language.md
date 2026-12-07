@@ -379,7 +379,7 @@ struct Theme {
 - 这组数值是**设计参考**，不是框架 API：框架不提供状态层类型、主题 token 或控件级
   `stateLayerOpacity()`。反馈是各控件自己的绘制细节——控件读 `isPointerOver()`、
   `isPressed()`、`isFocused()` 与自己的勾选状态，决定画什么；需要组合多个正交状态时用
-  `ParallelStateMachine`（分册 05 §10.4）。
+  `VisualStateManager`（分册 05 §10.4）。
 - 叠加色通常为 `OnSurface`；主色控件使用 `Primary`/`OnPrimary`。
 - 切换状态应当连续：控件自己用 `Property` + 动画调度器实现过渡（淡入
   `StandardDecelerate`、淡出 `StandardAccelerate`），而不是依赖框架层替它记一份过渡状态。
@@ -518,8 +518,8 @@ struct TemplateProvider<Button> {
 ### 7.3 视觉状态
 
 - 设计包为每个交互状态提供参考表现（颜色/半透明叠加/描边/阴影/动画），由控件自己实现。
-- 多组正交状态（悬停 × 聚焦 × 勾选）用 `ParallelStateMachine` 表达（分册 05 §10.4）；
-  过渡时长与曲线取 `MotionToken`。
+- 多组正交状态（悬停 × 聚焦 × 勾选）用 `VisualStateManager` 表达（分册 05 §10.4）：
+  每组一个枚举，控件主动 `goToState()`，过渡时长与曲线取 `MotionToken`。
 - 交互反馈与焦点环必须在浅色/深色/高对比度下均可见。
 - 没有 `VisualStateManager`：模板只描述结构，不声明状态组（分册 09 §3.7）。
 

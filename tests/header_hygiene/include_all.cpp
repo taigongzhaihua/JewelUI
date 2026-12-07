@@ -110,6 +110,7 @@
 #include <jewel/ui/templates/template_part.hpp>
 #include <jewel/ui/templates/template_registry.hpp>
 #include <jewel/ui/type_id.hpp>
+#include <jewel/ui/visual_states.hpp>
 #include <jewel/ui/widget.hpp>
 #include <jewel/ui/window.hpp>
 #include <jewel/ui/window_mode.hpp>

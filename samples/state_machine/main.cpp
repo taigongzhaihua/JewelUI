@@ -11,9 +11,11 @@
 #include <jewel/core/dispatcher.hpp>
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/state_machine.hpp>
+#include <jewel/ui/visual_states.hpp>
 
 #include <chrono>
 #include <iostream>
+#include <string>
 #include <thread>
 
 using namespace std::chrono_literals;
@@ -57,78 +59,61 @@ const char* name(Signal signal) {
 
 namespace {
 
-// 并行区域：一个按钮同时具备"指针 / 焦点 / 勾选"三组正交状态。
-enum class Visual { Idle, Hover, Press, Unfocused, Focused, Off, On };
-enum class Gesture { Enter, Leave, Down, Up, Focus, Blur, Toggle, Disable };
+// 视觉状态组：一个按钮同时具备"指针 / 焦点 / 勾选"三组正交状态，每组一个枚举。
+enum class Pointer { Idle, Hover, Press };
+enum class Focus { Unfocused, Focused };
+enum class Toggled { Off, On };
 
-const char* name(Visual value) {
+const char* name(Pointer value) {
     switch (value) {
-    case Visual::Idle:
+    case Pointer::Idle:
         return "Idle";
-    case Visual::Hover:
+    case Pointer::Hover:
         return "Hover";
-    case Visual::Press:
+    case Pointer::Press:
         return "Press";
-    case Visual::Unfocused:
-        return "Unfocused";
-    case Visual::Focused:
-        return "Focused";
-    case Visual::Off:
-        return "Off";
-    case Visual::On:
-        return "On";
     }
     return "?";
 }
 
-void printRegions(const jewel::ParallelStateMachine<Visual, Gesture>& machine) {
-    std::cout << "  ";
-    for (std::size_t index = 0; index < machine.regionCount(); ++index) {
-        const std::string_view region = machine.regionName(index);
-        std::cout << region << "=" << name(machine.currentState(region)) << "  ";
-    }
-    std::cout << "\n";
+const char* name(Focus value) {
+    return value == Focus::Focused ? "Focused" : "Unfocused";
 }
 
-int parallelDemo() {
-    std::cout << "\n并行区域：一条信号广播给所有区域\n";
-    int joined = 0;
-    auto visuals = jewel::ParallelStateMachine<Visual, Gesture>::builder("Button")
-                       .region("pointer", Visual::Idle)
-                       .on(Visual::Idle, Gesture::Enter, Visual::Hover)
-                       .on(Visual::Hover, Gesture::Leave, Visual::Idle)
-                       .on(Visual::Hover, Gesture::Down, Visual::Press)
-                       .on(Visual::Press, Gesture::Up, Visual::Hover)
-                       .region("focus", Visual::Unfocused)
-                       .on(Visual::Unfocused, Gesture::Focus, Visual::Focused)
-                       .on(Visual::Focused, Gesture::Blur, Visual::Unfocused)
-                       .region("checked", Visual::Off)
-                       .on(Visual::Off, Gesture::Toggle, Visual::On)
-                       .on(Visual::On, Gesture::Toggle, Visual::Off)
-                       .join("悬停且聚焦",
-                             [](std::span<const Visual> states) {
-                                 return states[0] == Visual::Hover &&
-                                        states[1] == Visual::Focused;
-                             },
-                             [&joined] {
-                                 ++joined;
-                                 std::cout << "  汇合条件成立：悬停且聚焦\n";
-                             })
-                       .unhandled(jewel::UnhandledPolicy::Ignore)
-                       .build();
-    printRegions(visuals);
+const char* name(Toggled value) { return value == Toggled::On ? "On" : "Off"; }
 
-    for (const Gesture gesture :
-         {Gesture::Enter, Gesture::Focus, Gesture::Down, Gesture::Toggle}) {
-        std::cout << "广播信号 " << static_cast<int>(gesture) << "\n";
-        visuals.send(gesture);
-        printRegions(visuals);
-    }
-    // 没有任何区域认识 Disable：整条信号按未处理计数一次。
-    std::cout << "广播信号 Disable\n";
-    visuals.send(Gesture::Disable);
-    std::cout << "  没有区域接受 Disable，未处理累计 " << visuals.unhandledCount()
-              << " 条，汇合触发 " << joined << " 次\n";
+template <class TState>
+void print(const char* group, const jewel::VisualStateManager& states) {
+    std::cout << "  " << group << "=" << name(states.currentState<TState>()) << "\n";
+}
+
+int visualStateDemo() {
+    std::cout << "\n视觉状态组：每组一个枚举，主动 goToState\n";
+    int changes = 0;
+    auto states = jewel::VisualStateManager::builder("Button")
+                      .group(jewel::StateGroupDecl<Pointer>("CommonStates", Pointer::Idle).names(
+                          [](Pointer value) { return std::string(name(value)); }))
+                      .group(jewel::StateGroupDecl<Focus>("FocusStates", Focus::Unfocused))
+                      .group(jewel::StateGroupDecl<Toggled>("CheckStates", Toggled::Off))
+                      .onTransition([&changes](const jewel::VisualStateManager::StateChange& info) {
+                          ++changes;
+                          std::cout << "  变化 " << info.group << "：" << info.from << " -> "
+                                    << info.to << "\n";
+                      })
+                      .build();
+
+    print<Pointer>("CommonStates", states);
+    print<Focus>("FocusStates", states);
+    print<Toggled>("CheckStates", states);
+
+    // 控件自己决定什么时候切：三组互不排除，可以同时成立。
+    states.goToState(Pointer::Hover);
+    states.goToState(Focus::Focused);
+    states.goToState(Toggled::On);
+    print<Pointer>("CommonStates", states);
+    print<Focus>("FocusStates", states);
+    print<Toggled>("CheckStates", states);
+    std::cout << "  共 " << changes << " 次状态变化（订阅可以据此启动动画）\n";
     return 0;
 }
 
@@ -191,5 +176,5 @@ int main() {
               << machine.animationCount() << " 个，send 返回 "
               << (machine.send(Signal::Reset) ? "true" : "false") << "\n";
 
-    return parallelDemo();
+    return visualStateDemo();
 }

@@ -1598,22 +1598,33 @@ JewelUI/
   带原因的动画停止（`StopReason::OwnerUnmounted` 目前没有公共入口，`dispose()` 用 `cancel()`
   时回调收到的是 `StopReason::User`）。
 
-**已完成（并行区域，`ParallelStateMachine`）**
+**已完成（外观状态组，`VisualStateManager`）**
 
-- 同一枚举上的多组正交状态：`region(name, initial)` 声明区域，之后的 `on`/`onEnter`/`onExit`/
-  `state` 落到当前区域；`send(signal)` 按声明顺序广播给每个区域，`sendTo(region, signal)` 定向
-  投递。至少一个区域接受即算已处理，全部忽略才按 `unhandled()` 策略记一次——广播的部分接受
-  不是错误。
-- 每个区域持有自己的转移表、进入/退出动作与 `Property<TState>`：`stateProperty(region)` 只在
-  该区域变化时通知，`onTransition` 收到 `RegionTransition{region, from, to, signal}`。
-- 汇合条件 `join(name, predicate, action)`：谓词收到按声明顺序排列的全部区域状态，每次广播之后
-  求值，由假变真时触发一次（边沿触发，回落后重新武装）。
-- 复用单状态机的线程模型：一次广播是一个队列任务，跨线程 `send()` 只入队，绑定 `Dispatcher`
-  时在归属线程抽取；动作里再 `send()` 排到队尾，级联次序确定。
-- 共用实现：转移表与动作表抽到 `detail::StateTable<TState, TSignal>`，单状态机与每个区域用
-  同一份查找/守卫/异常语义；`StateMachine` 的公开行为与既有 18 例测试不变。
-- 验证实测：`tests/unit/ui/state_machine_tests.cpp` 新增 `[parallel]` 8 例 70 断言（区域独立
-  演进、部分接受不算未处理、定向投递、逐区域通知、汇合边沿、队列次序、工作线程只入队、销毁）。
+- 每组一个**枚举**、组名是字符串：`StateGroupDecl<Common>("CommonStates", Common::Normal)`
+  声明组、初始状态、逐状态进入/退出动作与诊断名；一个枚举类型只对应一个组，组间并行、组内
+  互斥。枚举本身就是状态表，因此没有拼错状态名的可能，自定义控件也不用改任何共享类型。
+- **主动触发**：`goToState(Common::Pressed)` 直接切换，没有 `(from, signal) → to` 转移表、没有
+  守卫；切到当前状态是空操作。没有对应组时返回 `false` 并计入 `unhandledCount()`（按
+  `unhandled()` 策略记录日志）。
+- **事件链条**：`goToState()` 入队 → 旧状态退出动作 → 写入 → 新状态进入动作 → `onChange` 宿主
+  通知 → 订阅者。`subscribe<Common>(fn(from, to))` 收到枚举；`subscribe(fn(StateChange))` 收到
+  诊断名。订阅里启动动画、请求重绘、通知业务层都由调用方决定。
+- **状态不是可绑定属性**：`currentState<Common>()` 是一次读取（组表不可变、当前值是一个原子
+  整数，任意线程可读）；需要响应变化就订阅，需要暴露给界面就自己建 `Property`。
+- 线程与生命周期复用 `StateMachine` 的队列内核：`goToState()` 可在任意线程调用，绑定
+  `Dispatcher` 时在归属线程处理；`dispose()` 丢弃待处理切换、取消本机动画、执行销毁钩子。
+- 验证实测：`tests/unit/ui/visual_states_tests.cpp` 8 例 58 断言（组/枚举定位、独立演进、
+  进入/退出顺序、逐组订阅与撤销、订阅驱动动画、工作线程只入队、销毁、移动后失效）；
+  `samples/state_machine` 打印三组状态随切换逐个变化。
+
+**设计取舍（与先前方案的对比）**
+
+- 先前的 `ParallelStateMachine` 把所有组压进**一个共享枚举**，加一组就要改共享类型——问题不在
+  枚举，而在"共享"。现在每组自带枚举，类型安全且互不影响；它已被 `VisualStateManager` 取代。
+- 组名保留字符串：它只用于诊断与外部工具，运行期定位靠枚举类型，因此拼错组名只会少一次切换
+  并被记录，不会静默改错状态。
+- 汇合条件的语义由"框架内建 `join`"改为"订阅者自己判断"：订阅收到 `(from, to)` 后组合多个组
+  的条件更灵活，也不需要框架为它维护边沿状态。
 
 ### S6.4 图层、模糊、亚克力、阴影、状态层
 

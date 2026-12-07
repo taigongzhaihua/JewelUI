@@ -229,10 +229,10 @@ Button("Save").templateKey("Pill");
 
 ### 3.7 视觉状态
 
-- 目前没有 `VisualStateManager`：模板不声明状态组，控件在自己的 `paint()` 里按
-  `isPointerOver()` / `isPressed()` / `isFocused()` 与自有属性绘制。
-- 需要多组正交状态（悬停 × 聚焦 × 勾选）时用 `ParallelStateMachine`（分册 05 §10.4），
-  它只描述状态转移，不规定画法。
+- 模板不声明状态组：控件用自己的 `VisualStateManager` 持有状态（分册 05 §10.4），在
+  `paint()` 里按当前状态绘制；模板只提供结构与绑定。
+- 每组一个枚举（`CommonStates` / `FocusStates` / `CheckStates` …），组间并行、组内互斥；
+  控件主动 `goToState()` 切换，并用 `subscribe<TState>` 或 `onEnter/onExit` 驱动动画与失效。
 - 状态切换的时长与曲线取 `MotionToken`；过渡由控件自己用 `Property` 与动画调度器实现。
 - 用户模板只能改变结构，不得改变控件逻辑状态的含义。
 
@@ -444,7 +444,8 @@ public:
 ```text
 include/jewel/ui/
 ├─ control_template.hpp     # ControlTemplate/TemplateBinding/PropertyKey
-├─ state_machine.hpp        # StateMachine / ParallelStateMachine
+├─ state_machine.hpp        # StateMachine（信号 × 转移表）
+├─ visual_states.hpp        # VisualStateManager（外观状态组）
 ├─ behavior.hpp             # Behavior/BehaviorHandle
 ├─ presenters.hpp           # ContentPresenter/ItemsPresenter
 └─ controls/...             # 标准控件
