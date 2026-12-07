@@ -211,6 +211,25 @@ endfunction()
 - 第三方代码**不接入** `jewel_warnings` / `jewel_language`：`/W4 /WX` 只作用于框架、测试与示例，vendored 源码以 `/W0` 编译（并额外加 `_CRT_SECURE_NO_WARNINGS`，因为 FT/HB 用 `fopen` 等 CRT 函数）。
 - 第三方目标**不参与 LTO**：FT/HB 都是 C 代码、没有跨目标内联收益，而 `/OPT:REF` 已按 COMDAT 丢弃未引用的成员；`JEWEL_USE_LTO=ON` 只让框架/示例/测试目标带上 `/GL`，链接期仍是同一个 `/LTCG` + `/OPT:REF /OPT:ICF`。混用 `/GL` 与非 `/GL` 目标为 MSVC 支持的组合，Release 预设（`JEWEL_USE_LTO=ON`）已验证可构建、可测试。
 - 最终链接选项由 `jewel_link_options` 提供：`/guard:cf`、`$<NOT:$<CONFIG:Debug>>:/OPT:REF /OPT:ICF>`；非 MSVC 用 `-Wl,--gc-sections`。
+- **三套预设与验证节奏**（2026-12-07 实测，x64 16 并行）：
+
+  | 预设 | 用途 | 全解决方案从零 | 单目标增量 | 全解决方案增量 |
+  |---|---|---|---|---|
+  | `windows-msvc-release`（`JEWEL_USE_LTO=ON`） | 交付/发版前完整验证 | ~14 分钟 | ~1.6 分钟 | 数分钟（每次链接都要 `/LTCG`） |
+  | `windows-msvc-release-fast`（`JEWEL_USE_LTO=OFF`） | 想一次干净验证但不想付 LTO | 16.6 分钟 | 数十秒 | 32 秒 |
+  | `windows-msvc-debug`（验证层 ON） | 断言、验证层、调试器 | — | 数十秒 | 1 分钟左右 |
+
+  要点：**编译时间与 LTO 无关**——从零构建的 16.6 分钟几乎全在编译约 370 个翻译单元（含
+  FreeType/HarfBuzz 的 C 源码）与 86 个测试可执行文件；LTO 的代价全在链接，一个 24k 函数的
+  可执行文件全量 `/LTCG` 要 3–4 分钟，增量 `/LTCG`（日志里 `13 of 24421 functions … compiled`）
+  只要几十秒。因此：
+  - 日常迭代**只构建改动涉及的目标**（`--target jewel_ui_tests` / `control_gallery`），
+    这也是 VS Code CMake Tools 的默认行为；不要用 `--clean-first` 跑整个解决方案。
+  - 提交前跑一次 `windows-msvc-release`，确认 LTO 下仍可链接、测试通过。
+  - `windows-msvc-release-fast` 的 buildPreset 额外带 `-nodeReuse:false`：避免残留的 MSBuild
+    节点持有输出文件句柄（曾导致 `LNK1104`）。
+  - 改了公共/内部头之后 MSBuild 的 tlog 依赖可能不全（曾出现 `LNK1163`：新旧对象混链）。
+    保险做法是删掉**受影响目标**的 `*.dir` 目录、或对那个目标单独 `--clean-first`。
 
 验证裁剪（可重复执行）：
 
