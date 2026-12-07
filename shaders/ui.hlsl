@@ -42,8 +42,11 @@ struct Instance {
 };
 
 StructuredBuffer<Instance> instances : register(t0);
-[[vk::binding(3, 0), vk::combinedImageSampler]] Texture2D<float4> imageTexture : register(t3);
-[[vk::binding(3, 0), vk::combinedImageSampler]] SamplerState imageSampler : register(s3);
+// 图像与距离场贴图共用一个纹理数组：本批采样哪一张由推送常量 `imageSlot` 决定，
+// 因此切换图像不需要换描述符集，也不必换管线。
+static const uint kMaxImages = 64;
+[[vk::binding(3, 0)]] Texture2D<float4> images[kMaxImages] : register(t3);
+[[vk::binding(4, 0)]] SamplerState imageSampler : register(s4);
 
 struct PushConstants {
     // 两个轴上的 2 * dpiScale / 像素尺寸。
@@ -52,6 +55,8 @@ struct PushConstants {
     float paddingDip;
     // 每个 DIP 对应的设备像素数。
     float dpiScale;
+    // 本批采样的图像槽；只有图像与距离场材质读它。
+    uint imageSlot;
 };
 
 [[vk::push_constant]] ConstantBuffer<PushConstants> constants;
@@ -60,6 +65,8 @@ struct VSOutput {
     float4 position : SV_Position;
     float2 local : TEXCOORD0;
     nointerpolation uint instance : TEXCOORD1;
+    // 已按包围盒夹取的圆角半径：夹取只依赖实例，放进顶点着色器省掉每像素四次除法。
+    nointerpolation float4 radii : TEXCOORD2;
 };
 
 static const float kPi = 3.14159265;
@@ -83,12 +90,12 @@ float4 clampRadii(float4 bounds, float4 radii) {
 }
 
 // 与 `jewel::detail::sdRoundedBox` 对应，包括半径夹取和
-// 平滑使用的超椭圆圆角。
-float roundedBoxDistance(float2 p, float4 bounds, float4 radiiIn, float4 smoothing) {
+// 平滑使用的超椭圆圆角。`radii` 必须已按 `bounds` 夹取过（顶点着色器做一次），
+// 因此这里不再出现每像素的除法。
+float roundedBoxDistance(float2 p, float4 bounds, float4 radii, float4 smoothing) {
     if (bounds.z <= 0.0 || bounds.w <= 0.0) {
         return 1e20;
     }
-    const float4 radii = clampRadii(bounds, radiiIn);
 
     const bool left = p.x < bounds.x + bounds.z * 0.5;
     const bool top = p.y < bounds.y + bounds.w * 0.5;
@@ -145,14 +152,16 @@ float convexPolygonDistance(Instance inst, float2 p) {
 float textureDistance(Instance inst, float2 p) {
     const float2 span = max(inst.sdfRect.zw, 1e-6);
     const float encoded =
-        imageTexture.SampleLevel(imageSampler, (p - inst.sdfRect.xy) / span, 0.0).a;
+        images[constants.imageSlot]
+            .SampleLevel(imageSampler, (p - inst.sdfRect.xy) / span, 0.0)
+            .a;
     const float magnitude = (encoded - 0.5) * 2.0;
     return sign(magnitude) * magnitude * magnitude * inst.sdfInfo.x;
 }
 
-float shapeDistance(Instance inst, float2 p) {
+float shapeDistance(Instance inst, float2 p, float4 radii) {
     if (SDF_KIND == 0) {
-        return roundedBoxDistance(p, inst.localBounds, inst.radii, inst.smoothing);
+        return roundedBoxDistance(p, inst.localBounds, radii, inst.smoothing);
     }
     if (SDF_KIND == 1) {
         return ellipseDistance(p, inst.localBounds);
@@ -196,7 +205,8 @@ float4 innerBorderRadii(Instance inst, float4 widths) {
 
 float innerBorderDistance(Instance inst, float2 p, float pixel) {
     const float4 widths = scaledBorderWidths(inst, pixel);
-    return roundedBoxDistance(p, innerBorderBounds(inst, widths), innerBorderRadii(inst, widths),
+    const float4 bounds = innerBorderBounds(inst, widths);
+    return roundedBoxDistance(p, bounds, clampRadii(bounds, innerBorderRadii(inst, widths)),
                              inst.smoothing);
 }
 
@@ -484,7 +494,7 @@ float4 imageColor(Instance inst, float2 local) {
         uv = (floor(uv * size) + 0.5) / size;
     }
     // 纹理是 sRGB 直通 alpha，采样结果已是线性值，色调直接乘上去。
-    return imageTexture.SampleLevel(imageSampler, uv, 0) * inst.stopColors[0];
+    return images[constants.imageSlot].SampleLevel(imageSampler, uv, 0) * inst.stopColors[0];
 }
 
 float4 materialColor(Instance inst, float2 local) {
@@ -557,6 +567,7 @@ VSOutput VSMain(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID) {
     output.position = float4(world * constants.dipToNdc + float2(-1.0, -1.0), 0.0, 1.0);
     output.local = local;
     output.instance = instanceId;
+    output.radii = clampRadii(inst.localBounds, inst.radii);
     return output;
 }
 
@@ -577,7 +588,7 @@ float4 PSMain(VSOutput input) : SV_Target {
     const Instance inst = instances[input.instance];
     const float2 p = input.local;
 
-    const float sd = shapeDistance(inst, p);
+    const float sd = shapeDistance(inst, p, input.radii);
     // 距离场的屏幕空间梯度同时驱动覆盖带与不随缩放的描边宽度，
     // 因此旋转与非均匀缩放都能保持正确。
     const float pixel = max(length(float2(ddx(sd), ddy(sd))), 1e-6);
@@ -595,7 +606,7 @@ float4 PSMain(VSOutput input) : SV_Target {
                       inst.stroke.yz)
                 : float2(0.0, 0.0);
         const float silhouette = shadowCoverage(sd, pixel, inst.stroke.x, constants.dpiScale);
-        const float body = saturate(0.5 - shapeDistance(inst, p + localOffset) / pixel);
+        const float body = saturate(0.5 - shapeDistance(inst, p + localOffset, input.radii) / pixel);
         const float shadow = silhouette * (1.0 - body);
         if (shadow <= 0.0) {
             return float4(0.0, 0.0, 0.0, 0.0);

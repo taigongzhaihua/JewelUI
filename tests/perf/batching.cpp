@@ -46,29 +46,34 @@ const Color kAccent = Color::fromHex(0x6750A4);
 // 一张卡片可能发布的三条指令：填充、逐边边框、阴影。`CardShape` 决定发哪几条。
 enum class CardShape {
     Fill,        ///< 只有填充：整屏应当合成一个绘制调用。
+    FillSmooth,  ///< 只有填充，圆角带平滑（每像素多三次 pow）。
     FillBorder,  ///< 填充 + 边框：两种 `ShapePaint` 交替，逐张卡片拆批。
     Full         ///< 填充 + 边框 + 阴影：三个批次逐张卡片交替。
 };
 
 // 卡片列表：`count` 张卡片（8 列 × 25 行刚好铺满 4K），可选逐张卡片各自的裁剪
 // 矩形（滚动容器里的行）。
-std::vector<ShapeItem> cards(std::size_t count, CardShape shape, bool perCardClip) {
+std::vector<ShapeItem> cards(std::size_t count, CardShape shape, bool perCardClip,
+                             float width = 440.0f, float height = 78.0f) {
     std::vector<ShapeItem> items;
     items.reserve(count * 3u);
     for (std::size_t index = 0; index < count; ++index) {
         const float column = static_cast<float>(index % 8) * 460.0f;
         const float row = static_cast<float>(index / 8) * 86.0f;
-        const Rect bounds{24.0f + column, 24.0f + row, 440.0f, 78.0f};
+        const Rect bounds{24.0f + column, 24.0f + row, width, height};
         const std::optional<Rect> clip =
             perCardClip ? std::optional<Rect>(bounds) : std::nullopt;
 
         ShapeItem fill;
-        fill.shape = jewel::rectShape(bounds, CornerRadii::uniform(12.0f));
+        fill.shape = shape == CardShape::FillSmooth
+                         ? jewel::rectShape(bounds, CornerRadii::uniform(12.0f),
+                                            jewel::CornerSmoothing{0.6f, 0.6f, 0.6f, 0.6f})
+                         : jewel::rectShape(bounds, CornerRadii::uniform(12.0f));
         fill.brush = SolidBrush{kSurface};
         fill.clip = clip;
         items.push_back(fill);
 
-        if (shape == CardShape::Fill) {
+        if (shape == CardShape::Fill || shape == CardShape::FillSmooth) {
             continue;
         }
         ShapeItem border;
@@ -249,6 +254,13 @@ TEST_CASE("Recording a frame scales with the draw call count", "[perf][batch]") 
     std::vector<ShapeItem> tiny;
     tiny.push_back(cards(1, CardShape::Fill, false).front());
     const double baseline = measure(sceneOf(std::move(tiny), kFourK), 1);
+    // 圆角平滑把每像素的距离求值变成三次 pow。
+    const double smooth = measure(sceneOf(cards(kCards, CardShape::FillSmooth, false), kFourK), 1);
+    // 同样 200 个实例、同样的绘制调用，但覆盖面积只有 1/86：用来把"每个实例的成本"
+    // 与"每个像素的成本"分开。
+    const double tinyCards = measure(sceneOf(cards(kCards, CardShape::Fill, false, 20.0f, 20.0f),
+                                             kFourK),
+                                     1);
     // 同一条目集合、同样的着色像素，只差分组方式：两次绘制对四百次，且后者每次
     // 都要切换管线（填充与边框是两种绘制部位）。
     const std::vector<ShapeItem> bordered = cards(kCards, CardShape::FillBorder, false);
@@ -261,6 +273,11 @@ TEST_CASE("Recording a frame scales with the draw call count", "[perf][batch]") 
                                 << " cards 1 draw " << one * 1000.0 << " us, " << kCards
                                 << " draws " << many * 1000.0 << " us (delta "
                                 << (many - one) * 1000.0 << " us)");
+    WARN("encode 4K: rounded fill " << one * 1000.0 << " us, smoothed corners "
+                                    << smooth * 1000.0 << " us (delta "
+                                    << (smooth - one) * 1000.0 << " us), tiny cards "
+                                    << tinyCards * 1000.0 << " us (delta "
+                                    << (tinyCards - baseline) * 1000.0 << " us over baseline)");
     WARN("encode 4K fill+border: 2 draws " << grouped * 1000.0 << " us, 400 draws "
                                            << interleaved * 1000.0 << " us, " << perSwitch
                                            << " us per extra draw with a pipeline switch");

@@ -13,6 +13,9 @@
 #include <span>
 #include <vector>
 
+#include <array>
+#include <render/api/scene_builder.hpp>
+
 namespace {
 
 using namespace jewel::golden;
@@ -141,4 +144,61 @@ TEST_CASE("A nine-slice keeps the corners and stretches the middle", "[golden][u
     CHECK(image.channel(64, 4, 0) < 40);
     CHECK(image.channel(64, 4, 1) < 40);
     CHECK(image.channel(64, 64, 0) > 200);
+}
+
+TEST_CASE("A frame samples far more than sixteen distinct images", "[golden][ui]") {
+    // 图像槽是一段描述符数组的下标，不再是逐个槽位的描述符集：一帧能同时采样的
+    // 位图数量因此不再受“每个槽一个描述符集”限制。这里画 24 张互不相同的位图，
+    // 每一张都必须落到自己的颜色上。
+    constexpr int kColumns = 6;
+    constexpr int kRows = 4;
+    constexpr int kTile = 20;
+    constexpr int kCount = kColumns * kRows;
+
+    std::vector<ImageBrush> brushes;
+    std::vector<std::array<int, 3>> expected;
+    brushes.reserve(kCount);
+    expected.reserve(kCount);
+    for (int index = 0; index < kCount; ++index) {
+        const std::array<int, 3> color{20 + index * 9, 240 - index * 8, 40 + index * 4};
+        const std::vector<std::uint8_t> pixel{static_cast<std::uint8_t>(color[0]),
+                                              static_cast<std::uint8_t>(color[1]),
+                                              static_cast<std::uint8_t>(color[2]), 255};
+        ImageBrush brush;
+        brush.image = squareBitmap(1, pixel);
+        brushes.push_back(brush);
+        expected.push_back(color);
+    }
+
+    SceneSnapshot scene;
+    scene.viewport = {static_cast<float>(kColumns * kTile), static_cast<float>(kRows * kTile)};
+    scene.dpiScale = 1.0f;
+    for (int index = 0; index < kCount; ++index) {
+        const int column = index % kColumns;
+        const int row = index / kColumns;
+        scene.items.push_back(item(
+            box(Rect{static_cast<float>(column * kTile), static_cast<float>(row * kTile),
+                     static_cast<float>(kTile), static_cast<float>(kTile)}),
+            brushes[static_cast<std::size_t>(index)]));
+    }
+    // 24 张不同的位图都得占一个槽，没有一件因为槽位不足被丢掉。
+    const jewel::render::BuiltScene built = jewel::render::buildScene(scene);
+    REQUIRE(built.images.size() == static_cast<std::size_t>(kCount));
+    REQUIRE(built.stats.dropped == 0);
+    // 槽位不同仍是不同的绘制状态，因此每张图一批。
+    CHECK(built.batches.size() == static_cast<std::size_t>(kCount));
+
+    const Image image = fixture().render(scene);
+    dump(image, "ui_image_many_slots");
+    for (int index = 0; index < kCount; ++index) {
+        const int column = index % kColumns;
+        const int row = index / kColumns;
+        const int x = column * kTile + kTile / 2;
+        const int y = row * kTile + kTile / 2;
+        for (int component = 0; component < 3; ++component) {
+            CHECK(std::abs(static_cast<int>(image.channel(x, y, component)) -
+                           expected[static_cast<std::size_t>(index)]
+                                   [static_cast<std::size_t>(component)]) <= 3);
+        }
+    }
 }

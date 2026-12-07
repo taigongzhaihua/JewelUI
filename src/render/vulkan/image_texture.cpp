@@ -276,52 +276,41 @@ VkImageView VulkanDevice::uploadedImageView(const Bitmap& bitmap) const {
     return VK_NULL_HANDLE;
 }
 
-Result<void> VulkanDevice::uploadImages(std::uint32_t slot, const std::vector<Bitmap>& images) {    ++imageFrame_;
+Result<void> VulkanDevice::uploadImages(std::uint32_t slot, const std::vector<Bitmap>& images) {
+    ++imageFrame_;
     if (images.empty()) {
         return {};
     }
     if (const Result<void> ready = ensureSceneDescriptorSet(); !ready) {
         return ready;
     }
-    if (slot >= imageSets_.size() || instanceBuffers_[slot].buffer == VK_NULL_HANDLE) {
+    if (slot >= instanceBuffers_.size() || instanceBuffers_[slot].descriptorSet == VK_NULL_HANDLE ||
+        instanceBuffers_[slot].buffer == VK_NULL_HANDLE) {
         return Error{ErrorCode::InvalidHandle, "no instance buffer for this frame"};
     }
-    if (const Result<void> sampler = ensureImageSampler(); !sampler) {
-        return sampler;
-    }
 
+    // 整个图像数组一次写完：槽位是推送常量，批次不再为换图重新绑定任何状态。
+    std::vector<VkDescriptorImageInfo> infos(kImageSlots);
+    for (VkDescriptorImageInfo& info : infos) {
+        info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        info.imageView = imageTextures_[*dummyImage_].view;
+    }
     const std::uint32_t slots =
         std::min(static_cast<std::uint32_t>(images.size()), static_cast<std::uint32_t>(kImageSlots));
-    VkDescriptorBufferInfo bufferInfo{};
-    bufferInfo.buffer = instanceBuffers_[slot].buffer;
-    bufferInfo.offset = 0;
-    bufferInfo.range = VK_WHOLE_SIZE;
     for (std::uint32_t index = 0; index < slots; ++index) {
         const std::optional<std::uint32_t> texture = imageTextureFor(images[index]);
-        if (!texture.has_value()) {
-            continue;
+        if (texture.has_value()) {
+            infos[index].imageView = imageTextures_[*texture].view;
         }
-        VkDescriptorImageInfo imageInfo{};
-        imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        imageInfo.imageView = imageTextures_[*texture].view;
-        imageInfo.sampler = imageSampler_;
-
-        std::array<VkWriteDescriptorSet, 2> writes{};
-        writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[0].dstSet = imageSets_[slot][index];
-        writes[0].dstBinding = 0;
-        writes[0].descriptorCount = 1;
-        writes[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        writes[0].pBufferInfo = &bufferInfo;
-        writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[1].dstSet = imageSets_[slot][index];
-        writes[1].dstBinding = 3;
-        writes[1].descriptorCount = 1;
-        writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        writes[1].pImageInfo = &imageInfo;
-        api_->vkUpdateDescriptorSets(device_, static_cast<std::uint32_t>(writes.size()),
-                                     writes.data(), 0, nullptr);
     }
+    VkWriteDescriptorSet write{};
+    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    write.dstSet = instanceBuffers_[slot].descriptorSet;
+    write.dstBinding = 3;
+    write.descriptorCount = kImageSlots;
+    write.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+    write.pImageInfo = infos.data();
+    api_->vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
 
     // Reclaim the least recently used textures once the cache grows past its budget.
     if (imageTextures_.size() > kMaxCachedImages) {

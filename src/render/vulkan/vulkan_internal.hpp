@@ -220,6 +220,9 @@ struct ScenePushConstants {
     float paddingDip = 0.0f;
     /// Device pixels per DIP, for strokes that must not scale with the shape.
     float dpiScale = 1.0f;
+    /// Image texture array index a batch samples; only image and distance-field
+    /// batches read it, so a stale value on other batches is harmless.
+    std::uint32_t imageSlot = 0;
 };
 
 /// Host visible, persistently mapped instance storage. One per frame in flight so
@@ -237,7 +240,7 @@ inline constexpr std::uint32_t kAtlasLayers = kMaxAtlasLayers;
 /// Atlas page edge the backend allocates. The CPU atlas defaults to the same size.
 inline constexpr std::uint32_t kAtlasPageSize = 1024;
 
-/// Image textures sampled by the shape pass, one descriptor set per slot.
+/// Image textures the shape pass samples, addressed as one descriptor array.
 inline constexpr std::uint32_t kImageSlots = kMaxImageSlots;
 
 /// One CPU bitmap resident on the GPU.
@@ -887,14 +890,12 @@ private:
     AtlasTexture coverageAtlas_;
     AtlasTexture colorAtlas_;
 
-    // Image pass: one sRGB texture per CPU bitmap, plus one descriptor set per
-    // (frame in flight, image slot) so a batch can bind its own texture.
+    // Image pass: one sRGB texture per CPU bitmap, addressed as the descriptor
+    // array at binding 3 of the scene set.
     VkSampler imageSampler_ = VK_NULL_HANDLE;
     std::vector<ImageTexture> imageTextures_;
-    /// Indexed [frame in flight][image slot]; empty until descriptors are created.
-    std::vector<std::vector<VkDescriptorSet>> imageSets_;
-    /// 1x1 white texture every set binds at slot 3: the shader references the
-    /// binding at specialization time even when the variant never samples it.
+    /// 1x1 white texture every set binds at slot 3: the shader indexes the array
+    /// even when the variant never samples it.
     std::optional<std::uint32_t> dummyImage_;
     /// Monotonic frame counter used by the image texture cache.
     std::uint64_t imageFrame_ = 0;

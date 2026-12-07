@@ -57,11 +57,13 @@ Result<void> VulkanDevice::recordBatches(VkCommandBuffer commandBuffer,
     push.dipToNdc[1] = 2.0f * scale / static_cast<float>(extent.height);
     push.paddingDip = 2.0f / scale;
     push.dpiScale = scale;
+    push.imageSlot = 0;
 
     DrawKind boundKind = DrawKind::Shape;
     VkPipelineLayout boundLayout = VK_NULL_HANDLE;
     VkPipeline boundPipeline = VK_NULL_HANDLE;
     VkDescriptorSet boundSet = VK_NULL_HANDLE;
+    std::uint32_t boundSlot = 0;
     VkRect2D boundScissor{};
     bool stateSet = false;
     bool scissorSet = false;
@@ -92,17 +94,14 @@ Result<void> VulkanDevice::recordBatches(VkCommandBuffer commandBuffer,
             drawFirst = static_cast<std::uint32_t>(begin);
             drawCount = static_cast<std::uint32_t>(end - begin);
         }
-        // Batches that sample their own texture bind the descriptor set of their slot:
-        // image materials sample the color texture, path fills sample the baked distance
-        // field. Everything else uses the pass default set (which carries a dummy texture).
-        VkDescriptorSet set = isGlyph ? glyphBuffers_[slot].descriptorSet
-                                      : instanceBuffers_[slot].descriptorSet;
-        const bool samplesTexture = batch.key.materialKind == MaterialKind::Image ||
-                                    batch.key.sdfKind == SdfKind::Texture;
-        if (!isGlyph && samplesTexture && slot < imageSets_.size() &&
-            batch.key.imageSlot < imageSets_[slot].size()) {
-            set = imageSets_[slot][batch.key.imageSlot];
-        }
+        // Batches that sample their own texture still bind the pass default set: the
+        // image array lives in that same set, so switching image is a push constant
+        // update and no state has to be rebound.
+        const VkDescriptorSet set = isGlyph ? glyphBuffers_[slot].descriptorSet
+                                            : instanceBuffers_[slot].descriptorSet;
+        const bool samplesTexture =
+            !isGlyph && (batch.key.materialKind == MaterialKind::Image ||
+                         batch.key.sdfKind == SdfKind::Texture);
         if (!stateSet || batch.key.kind != boundKind || set != boundSet) {
             boundKind = batch.key.kind;
             boundLayout = isGlyph ? glyphLayout.value() : sceneLayout.value();
@@ -124,6 +123,17 @@ Result<void> VulkanDevice::recordBatches(VkCommandBuffer commandBuffer,
             // Pipelines belong to a layout, so a layout switch always rebinds.
             boundPipeline = VK_NULL_HANDLE;
             stateSet = true;
+            boundSlot = push.imageSlot;
+        } else if (samplesTexture && batch.key.imageSlot != boundSlot) {
+            // 换图只改推送常量：管线与描述符集都不用动。
+            push.imageSlot = batch.key.imageSlot;
+            api_->vkCmdPushConstants(commandBuffer,
+                                     boundLayout,
+                                     VK_SHADER_STAGE_VERTEX_BIT,
+                                     0,
+                                     static_cast<std::uint32_t>(sizeof(ScenePushConstants)),
+                                     &push);
+            boundSlot = push.imageSlot;
         }
 
         const Result<VkPipeline> pipeline =

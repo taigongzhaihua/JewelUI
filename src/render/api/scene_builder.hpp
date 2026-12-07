@@ -140,8 +140,9 @@ struct SceneStats {
 
 /// @brief 一帧可以同时采样的图像数量
 ///
-/// 每个槽对应一个描述符集，槽位越多绑定开销越大；超出的图像按丢弃处理。
-inline constexpr std::uint32_t kMaxImageSlots = 16;
+/// 每个槽是着色器里纹理数组的一个下标，槽位多了只多占描述符，不再带来批次断裂。
+/// 超出的图像按丢弃处理。
+inline constexpr std::uint32_t kMaxImageSlots = 64;
 
 /// @brief `SceneSnapshot` 压平后的 GPU 就绪形式
 ///
