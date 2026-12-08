@@ -11,12 +11,15 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #endif
 
 #include <jewel/core/export.hpp>
+#include <jewel/graphics/color.hpp>
 #include <jewel/graphics/shape.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/command.hpp>
 #include <jewel/ui/property_key.hpp>
+#include <jewel/ui/visual_states.hpp>
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <type_traits>
@@ -25,9 +28,14 @@ namespace jewel {
 
 /// @brief 开关控件（设计 05 §7.1）。
 ///
-/// 由一条轨道与一个滑块组成；滑块在两个端点之间移动，暂时没有动画（动效令牌
-/// 会被读取，但动画系统在 M5 落地）。点击轨道切换状态，控件获得焦点时按空格
-/// 同样切换。
+/// 由一条轨道与一个滑块组成：点击轨道切换状态，控件获得焦点时按空格同样切换。
+///
+/// @par 状态与过渡
+/// 外观有三组并行状态：`CommonState`（普通 / 悬停 / 按下）、`FocusState` 与
+/// `CheckState`（关 / 开）。控件在输入到达时主动 `goToState()`，进入动作把四个**锚定变量**
+/// （悬停 / 按下 / 焦点 / 选中进度）动到目标值；绘制时进度同时决定滑块的位移与放大、
+/// 轨道与滑块的混色、未选中轮廓的淡出，以及状态蒙版强度。因此状态可以同时成立，过渡可以
+/// 互相打断而不会打架。
 ///
 /// @par 生命周期
 /// 由 `Ref<T>` 持有；切换回调在控件存活期间有效。
@@ -35,6 +43,25 @@ namespace jewel {
 /// 仅限 UI 线程。
 class JEWEL_API ToggleSwitch : public Control {
 public:
+    /// @brief 主状态组：同一时刻只有一个是当前状态。
+    enum class CommonState : std::uint8_t {
+        Normal,      ///< 指针不在开关上，也没有按下。
+        PointerOver, ///< 指针悬停在开关上。
+        Pressed,     ///< 指针主键在开关上按下且尚未释放。
+    };
+
+    /// @brief 焦点状态组：与其它两组并行。
+    enum class FocusState : std::uint8_t {
+        Unfocused, ///< 没有键盘焦点。
+        Focused,   ///< 持有键盘焦点。
+    };
+
+    /// @brief 勾选状态组：与其它两组并行。
+    enum class CheckState : std::uint8_t {
+        Off, ///< 关：轨道在左侧、浅色表面 + 描边。
+        On,  ///< 开：滑块移到右侧、轨道用主色。
+    };
+
     /// @brief 状态切换回调类型。
     ///
     /// 每次通过输入改变状态后以新值调用。
@@ -76,6 +103,18 @@ public:
     /// @return 自身引用，便于链式调用。
     ToggleSwitch& onToggled(ToggleHandler handler);
 
+    /// @brief 当前主状态。
+    /// @return 组内当前状态；用于模板分支与诊断。
+    CommonState commonState() const { return states_.currentState<CommonState>(); }
+
+    /// @brief 当前焦点状态。
+    /// @return 组内当前状态；与其它两组并行成立。
+    FocusState focusState() const { return states_.currentState<FocusState>(); }
+
+    /// @brief 当前勾选状态。
+    /// @return 组内当前状态；与其它两组并行成立。
+    CheckState checkState() const { return states_.currentState<CheckState>(); }
+
 private:
     void writeChecked(bool value);
 
@@ -99,6 +138,7 @@ protected:
     void paint(PaintContext& context) override;
     void onPointerEvent(PointerEventArgs& args) override;
     void onKeyEvent(KeyEventArgs& args) override;
+    void onFocusChanged(FocusEventArgs& args) override;
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
     void applyCommand(const Command& command) override;
     std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
@@ -110,9 +150,23 @@ protected:
 private:
     Shape trackShape() const;
     Shape knobShape() const;
+    // 建立三组状态与各自的进入动作；成员初始化调用，所有构造路径都覆盖。
+    VisualStateManager buildStates();
+    void applyCommonState(CommonState state);
+    void applyFocusState(FocusState state);
+    void applyCheckState(CheckState state);
+    // 轨道与滑块的当前颜色：由选中进度在两端角色之间插值。
+    Color trackColor() const;
+    Color knobColor() const;
 
     ToggleHandler toggled_;
     bool checked_ = false;
+    VisualStateManager states_ = buildStates();
+    // 过渡进度：不是属性，只被 `paint()` 与 `knobShape()` 读。
+    anim::AnimatedValue<float> hover_ = animatedValue(0.0f);
+    anim::AnimatedValue<float> press_ = animatedValue(0.0f);
+    anim::AnimatedValue<float> focus_ = animatedValue(0.0f);
+    anim::AnimatedValue<float> on_ = animatedValue(0.0f);
 };
 
 } // namespace jewel

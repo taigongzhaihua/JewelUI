@@ -7,6 +7,7 @@
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_box.hpp>
+#include <jewel/ui/controls/toggle_switch.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
@@ -19,6 +20,10 @@
 
 #include "render/api/scene.hpp"
 
+#include <tuple>
+#include <utility>
+#include <vector>
+
 using jewel::Button;
 using jewel::Column;
 using jewel::ControlState;
@@ -28,6 +33,7 @@ using jewel::InputRouter;
 using jewel::Point;
 using jewel::Ref;
 using jewel::TextBox;
+using jewel::ToggleSwitch;
 using jewel::Widget;
 using jewel::detail::Reconciler;
 
@@ -273,6 +279,90 @@ TEST_CASE("A disabled control ignores every pointer state", "[controlstate]") {
     CHECK(page.top->controlState() == ControlState::Normal);
     router.pointerMove(centerOf(*page.top));
     CHECK(page.top->controlState() == ControlState::PointerOver);
+}
+
+TEST_CASE("A switch layers masks and moves its knob from three state groups", "[controlstate]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> root = reconciler.mount(Column().children({Element(ToggleSwitch())}), dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{200.0f, 200.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 200.0f, 200.0f});
+    REQUIRE(root->children().size() == 1);
+    auto* toggle = dynamic_cast<ToggleSwitch*>(root->children()[0].get());
+    REQUIRE(toggle != nullptr);
+    InputRouter router(*root);
+
+    // 控件自己的坐标里，轨道是 52×32、滑块 24 见方；按绘制顺序读填充条目，
+    // 蒙版与轨道同形，滑块永远是最小的一条。
+    const auto fills = [&root] {
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {200.0f, 200.0f};
+        jewel::detail::SceneComposer composer;
+        std::vector<jewel::Rect> rects;
+        std::vector<float> alphas;
+        for (const jewel::render::ShapeItem& item : composer.build(*root, options).items) {
+            if (item.paint != jewel::render::ShapePaint::Fill) {
+                continue;
+            }
+            rects.push_back(item.shape.bounds());
+            alphas.push_back(item.brush.asSolid() != nullptr
+                                 ? item.brush.asSolid()->color.a
+                                 : 1.0f);
+        }
+        return std::pair{rects, alphas};
+    };
+
+    // 关闭、未交互：只有轨道与左侧滑块。轨道宽度跟着布局走（这里被子容器拉满），
+    // 滑块与内缩是控件自己的度量。
+    const float width = toggle->layoutBounds().width;
+    REQUIRE(toggle->checkState() == ToggleSwitch::CheckState::Off);
+    REQUIRE(toggle->commonState() == ToggleSwitch::CommonState::Normal);
+    auto [rects, alphas] = fills();
+    REQUIRE(rects.size() == 2);
+    CHECK(rects[0] == jewel::Rect{0.0f, 0.0f, width, 32.0f});
+    CHECK(rects[1] == jewel::Rect{4.0f, 4.0f, 24.0f, 24.0f});
+
+    // 选中：滑块滑到右侧内缩位置，勾选状态组与主状态组互不影响。
+    toggle->checked(true);
+    CHECK(toggle->checkState() == ToggleSwitch::CheckState::On);
+    CHECK(toggle->commonState() == ToggleSwitch::CommonState::Normal);
+    std::tie(rects, alphas) = fills();
+    REQUIRE(rects.size() == 2);
+    CHECK(rects[1] == jewel::Rect{width - 28.0f, 4.0f, 24.0f, 24.0f});
+
+    // 悬停：轨道上多一层 8% 蒙版；按下再叠 12%，滑块同时放大到 28 并保持右内缩。
+    router.pointerMove(centerOf(*toggle));
+    CHECK(toggle->commonState() == ToggleSwitch::CommonState::PointerOver);
+    CHECK(toggle->checkState() == ToggleSwitch::CheckState::On);
+    std::tie(rects, alphas) = fills();
+    REQUIRE(rects.size() == 3);
+    CHECK(alphas[1] == Catch::Approx(0.08f));
+
+    router.pointerDown(centerOf(*toggle));
+    CHECK(toggle->commonState() == ToggleSwitch::CommonState::Pressed);
+    std::tie(rects, alphas) = fills();
+    REQUIRE(rects.size() == 4);
+    CHECK(alphas[2] == Catch::Approx(0.12f));
+    CHECK(rects.back() == jewel::Rect{width - 32.0f, 2.0f, 28.0f, 28.0f});
+
+    // 焦点与上面两组并行：再多一层 12% 蒙版，滑块位置不变。
+    REQUIRE(router.focus().focus(*toggle));
+    CHECK(toggle->focusState() == ToggleSwitch::FocusState::Focused);
+    CHECK(toggle->commonState() == ToggleSwitch::CommonState::Pressed);
+    CHECK(toggle->checkState() == ToggleSwitch::CheckState::On);
+    std::tie(rects, alphas) = fills();
+    REQUIRE(rects.size() == 5);
+    CHECK(alphas[2] == Catch::Approx(0.12f));
+    CHECK(alphas[3] == Catch::Approx(0.12f));
+
+    // 松手后回到悬停；关回去时滑块滑回左侧，蒙版留在原处。
+    router.pointerUp(centerOf(*toggle));
+    toggle->checked(false);
+    CHECK(toggle->checkState() == ToggleSwitch::CheckState::Off);
+    CHECK(toggle->commonState() == ToggleSwitch::CommonState::PointerOver);
+    std::tie(rects, alphas) = fills();
+    CHECK(rects.back() == jewel::Rect{4.0f, 4.0f, 24.0f, 24.0f});
 }
 
 TEST_CASE("State changes invalidate the paint channel", "[controlstate]") {
