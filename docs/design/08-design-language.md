@@ -381,9 +381,13 @@ struct Theme {
   `isPressed()`、`isFocused()` 与自己的勾选状态，决定画什么；需要组合多个正交状态时用
   `VisualStateManager`（分册 05 §10.4）。
 - 叠加色通常为 `OnSurface`；主色控件使用 `Primary`/`OnPrimary`。
-- **界面实现方式（`Button`、`ToggleSwitch` 已落地，其余控件照此展开）**：蒙版是同一轮廓上
-  的第二次 `drawShape`（半透明填充），不是图层、不改几何；强度来自几个锚定变量（悬停 / 按下 /
-  焦点，开关还多一个"选中进度"），由状态组的进入动作起动画推进，绘制时只读值。
+- **界面实现方式（`Button`、`ToggleSwitch` 已落地，其余控件照此展开）**：反馈全部在绘制里由
+  锚定变量算出来，强度来自状态组进入动作起的那几条动画，绘制时只读值。
+  - `Button` 这类"没有自己状态层规格"的控件：蒙版是同一轮廓上的第二次 `drawShape`
+    （半透明填充），不是图层、不改几何。
+  - `ToggleSwitch` 按 MD3 自己的规格：轨道不染色，状态层是压在滑块下面的 40 DIP 圆，
+    另外滑块直径（16/24/28）与颜色（`Outline`↔`OnSurfaceVariant`、`OnPrimary`↔
+    `PrimaryContainer`）随交互与选中变化。
 - 切换状态应当连续：控件自己用锚定变量 + 动画调度器实现过渡（淡入
   `StandardDecelerate`、淡出 `StandardAccelerate`），而不是依赖框架层替它记一份过渡状态。
 - 焦点环是框架提供的唯一通用反馈（`detail::paintFocusRing()`）：它是无障碍要求，

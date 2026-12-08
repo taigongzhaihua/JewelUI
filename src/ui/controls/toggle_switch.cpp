@@ -18,16 +18,25 @@ namespace jewel {
 
 namespace {
 
-// MD3 开关度量，位于 4 DIP 网格。
+// MD3 开关度量，位于 4 DIP 网格（material-web 的 md-comp-switch v0_192）：
+// 轨道 52×32、outline 2 DIP；滑块未选中 16 DIP（内缩 8）、选中 24 DIP（内缩 4）、
+// 按下两种状态都放大到 28 DIP；状态层是压在滑块下面的 40 DIP 圆，不铺满轨道。
 constexpr float kTrackWidth = 52.0f;
 constexpr float kTrackHeight = 32.0f;
-constexpr float kKnobSize = 24.0f;
-// 按下时滑块放大，MD3 用它表达"这一下会生效"；放大后仍保持同样的内缩。
-constexpr float kKnobGrowth = 4.0f;
-constexpr float kKnobInset = 4.0f;
+// MD3 的 touch-target-size 是 48：控件本体比轨道大一圈，40 DIP 的状态层圆因此完整落在
+// 控件内部（不会被控件边界切掉），命中区域也达到 48 的无障碍下限。水平方向同样留出
+// `kHaloMargin`，圆在未选中时正好贴着左边缘。
+constexpr float kTouchHeight = 48.0f;
+constexpr float kHaloMargin = 4.0f;
+constexpr float kKnobSizeOff = 16.0f;
+constexpr float kKnobSizeOn = 24.0f;
+constexpr float kKnobSizePressed = 28.0f;
+constexpr float kKnobInsetOff = 8.0f;
+constexpr float kKnobInsetOn = 4.0f;
 constexpr float kOutlineWidth = 2.0f;
+constexpr float kStateLayerSize = 40.0f;
 
-// 状态蒙版强度（设计 08 §5.5 的设计参考值，不是主题 token）。
+// 状态层强度：md-sys-state 的 hover 8%、focus 12%、pressed 12%。
 constexpr float kHoverAlpha = 0.08f;
 constexpr float kFocusAlpha = 0.12f;
 constexpr float kPressAlpha = 0.12f;
@@ -127,9 +136,27 @@ Color ToggleSwitch::trackColor() const {
 Color ToggleSwitch::knobColor() const {
     const Theme& theme = this->theme();
     const Color fallback = theme.color(style::ColorRole::OnSurface);
-    const Color off = flatOf(resolveForeground(theme.brush(style::ColorRole::Outline)), fallback);
-    const Color on = flatOf(resolveForeground(theme.brush(style::ColorRole::OnPrimary)), fallback);
+    // 显式前景覆盖就是滑块的颜色，交互时不再改色。
+    const Brush& explicitForeground = foreground();
+    if (!explicitForeground.isNone()) {
+        return flatOf(explicitForeground, fallback);
+    }
+    // 交互中滑块换成"活动色"：未选中 on-surface-variant、选中 primary-container（MD3 的
+    // *-hover/focus/pressed-handle-color，三者同色，因此取最强的那一个插值）。
+    const float active = (std::max)({hover_.get(), focus_.get(), press_.get()});
+    const Color idleOff = flatOf(theme.brush(style::ColorRole::Outline), fallback);
+    const Color activeOff = flatOf(theme.brush(style::ColorRole::OnSurfaceVariant), fallback);
+    const Color idleOn = flatOf(theme.brush(style::ColorRole::OnPrimary), fallback);
+    const Color activeOn = flatOf(theme.brush(style::ColorRole::PrimaryContainer), fallback);
+    const Color off = anim::Lerp<Color>{}(idleOff, activeOff, active);
+    const Color on = anim::Lerp<Color>{}(idleOn, activeOn, active);
     return anim::Lerp<Color>{}(off, on, on_.get());
+}
+
+float ToggleSwitch::stateLayerOpacity() const {
+    // 三层取最大值而不是相加：按下的同时必然悬停，相加会画出 MD3 里没有的深色。
+    return (std::max)({kHoverAlpha * hover_.get(), kFocusAlpha * focus_.get(),
+                       kPressAlpha * press_.get()});
 }
 
 ToggleSwitch& ToggleSwitch::checked(bool value) {
@@ -162,60 +189,76 @@ ToggleSwitch& ToggleSwitch::onToggled(ToggleHandler handler) {
     return *this;
 }
 
-Shape ToggleSwitch::trackShape() const {
+Rect ToggleSwitch::trackRect() const {
     const Rect bounds = localBounds();
-    const float radius = theme().cornerRadius(style::ShapeScale::Full,
-                                              (std::min)(bounds.width, bounds.height));
-    return rectShape(bounds,
-                     resolveCornerRadii(CornerRadii::uniform(radius)),
+    // 控件本体比轨道大一圈：上下留给 40 DIP 的状态层圆（48 的触摸目标），左右各留
+    // `kHaloMargin`，圆在未选中时正好贴着控件左边缘，不会被边界切掉。
+    const float height = (std::min)(kTrackHeight, bounds.height);
+    const float width = (std::max)(bounds.width - 2.0f * kHaloMargin, 0.0f);
+    return Rect{kHaloMargin, (bounds.height - height) * 0.5f, width, height};
+}
+
+Shape ToggleSwitch::trackShape() const {
+    const Rect track = trackRect();
+    const float radius =
+        theme().cornerRadius(style::ShapeScale::Full, (std::min)(track.width, track.height));
+    return rectShape(track, resolveCornerRadii(CornerRadii::uniform(radius)),
                      resolveCornerSmoothing(CornerSmoothing{}));
 }
 
+float ToggleSwitch::knobCenterX() const {
+    const Rect track = trackRect();
+    // 圆心先按"静止尺寸"在两端之间插值（未选中 8+8、选中 4+12），再按尺寸向两侧各扩半径：
+    // 因此放大以圆心为锚，位置与尺寸互不干扰。
+    const float centerOff = track.x + kKnobInsetOff + kKnobSizeOff * 0.5f;
+    const float centerOn =
+        (std::max)(track.x + track.width - kKnobInsetOn - kKnobSizeOn * 0.5f, centerOff);
+    return centerOff + (centerOn - centerOff) * on_.get();
+}
+
+float ToggleSwitch::knobSize() const {
+    const float resting = kKnobSizeOff + (kKnobSizeOn - kKnobSizeOff) * on_.get();
+    // 按下时两种状态都放大到同一个直径，因此未选中长得更多（16 → 28，选中只有 24 → 28）。
+    return resting + (kKnobSizePressed - resting) * press_.get();
+}
+
 Shape ToggleSwitch::knobShape() const {
-    const Rect bounds = localBounds();
-    // 滑块以**静止状态的圆心**为锚点：位置由选中进度在两端圆心之间插值，按下放大时向两侧
-    // 同时长（而不是从一侧顶出去）。放大后内缩会从 4 DIP 收到 2 DIP，这正是 MD3 的表达。
-    const float inset = kKnobInset;
-    const float travel = (std::max)(bounds.width - 2.0f * inset - kKnobSize, 0.0f);
-    const float centerX = inset + kKnobSize * 0.5f + travel * on_.get();
-    const float size = kKnobSize + kKnobGrowth * press_.get();
-    const float x = centerX - size * 0.5f;
-    const float y = (bounds.height - size) * 0.5f;
-    return rectShape(Rect{x, y, size, size}, CornerRadii::uniform(size * 0.5f),
+    const float size = knobSize();
+    const float centerX = knobCenterX();
+    const float y = (localBounds().height - size) * 0.5f;
+    return rectShape(Rect{centerX - size * 0.5f, y, size, size},
+                     CornerRadii::uniform(size * 0.5f),
                      resolveCornerSmoothing(CornerSmoothing{}));
+}
+
+Shape ToggleSwitch::surfaceGeometry() const {
+    return rectShape(localBounds(), CornerRadii{});
 }
 
 Size ToggleSwitch::measure(Size availableSize) {
     (void)availableSize;
-    return Size{kTrackWidth, kTrackHeight};
+    return Size{kTrackWidth + 2.0f * kHaloMargin, kTouchHeight};
 }
 
 void ToggleSwitch::paint(PaintContext& context) {
     const Theme& theme = this->theme();
     const Shape track = trackShape();
-    const Shape knob = knobShape();
     const float on = on_.get();
 
     if (!isEnabled()) {
-        // Disabled: 12% track, 38% knob, like the MD3 disabled container.
+        // 禁用：轨道是 12% 的中性色；未选中滑块 38% 中性色，选中滑块是实心 surface
+        // （MD3 的 disabled-selected-handle 不降透明度）。
         context.drawShape(
             track, SolidBrush{theme.color(style::ColorRole::OnSurface).withAlpha(0.12f)});
-        context.drawShape(knob,
-                          SolidBrush{theme.color(style::ColorRole::OnSurface).withAlpha(0.38f)});
+        const Color knob = on >= 0.5f
+                               ? theme.color(style::ColorRole::Surface)
+                               : theme.color(style::ColorRole::OnSurface).withAlpha(0.38f);
+        context.drawShape(knobShape(), SolidBrush{knob});
         return;
     }
 
+    // 轨道只跟选中状态有关：MD3 的 hover/focus/pressed 轨道色与静止态相同。
     context.drawShape(track, SolidBrush{trackColor()});
-    // 状态蒙版叠在轨道上，颜色取滑块那一侧的对比色：关时压暗浅色轨道，开时提亮主色轨道。
-    const Color overlay = knobColor();
-    const auto mask = [&context, &track, &overlay](float progress, float alpha) {
-        if (progress > 0.0f) {
-            context.drawShape(track, SolidBrush{overlay.withAlpha(alpha * progress)});
-        }
-    };
-    mask(hover_.get(), kHoverAlpha);
-    mask(focus_.get(), kFocusAlpha);
-    mask(press_.get(), kPressAlpha);
     // 未选中的描边随选中进度淡出：开状态没有轮廓。
     BorderStyle outline;
     for (const BorderEdge edge :
@@ -228,9 +271,23 @@ void ToggleSwitch::paint(PaintContext& context) {
     if (on < 1.0f && !border.isEmpty()) {
         context.drawBorder(track, border);
     }
+    // 状态层是滑块下面的 40 DIP 圆（MD3 的 state-layer-size/shape），不铺满轨道：颜色按
+    // 选中状态取 on-surface/primary，强度取当前交互状态的目标值（取最大，不叠加）。
+    const float layer = stateLayerOpacity();
+    if (layer > 0.0f) {
+        const float centerX = knobCenterX();
+        const float centerY = localBounds().height * 0.5f;
+        const float radius = kStateLayerSize * 0.5f;
+        const Shape halo =
+            rectShape(Rect{centerX - radius, centerY - radius, kStateLayerSize, kStateLayerSize},
+                      CornerRadii::uniform(radius), CornerSmoothing{});
+        const Color color = anim::Lerp<Color>{}(
+            theme.color(style::ColorRole::OnSurface), theme.color(style::ColorRole::Primary), on);
+        context.drawShape(halo, SolidBrush{color.withAlpha(layer)});
+    }
     // 焦点环画在轨道上。
     detail::paintFocusRing(context, *this, track, style::ColorRole::Primary, focus_.get());
-    context.drawShape(knob, SolidBrush{knobColor()});
+    context.drawShape(knobShape(), SolidBrush{knobColor()});
 }
 
 void ToggleSwitch::onPointerEvent(PointerEventArgs& args) {

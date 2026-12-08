@@ -33,9 +33,19 @@ namespace jewel {
 /// @par 状态与过渡
 /// 外观有三组并行状态：`CommonState`（普通 / 悬停 / 按下）、`FocusState` 与
 /// `CheckState`（关 / 开）。控件在输入到达时主动 `goToState()`，进入动作把四个**锚定变量**
-/// （悬停 / 按下 / 焦点 / 选中进度）动到目标值；绘制时进度同时决定滑块的位移与放大、
-/// 轨道与滑块的混色、未选中轮廓的淡出，以及状态蒙版强度。因此状态可以同时成立，过渡可以
-/// 互相打断而不会打架。
+/// （悬停 / 按下 / 焦点 / 选中进度）动到目标值，绘制时全部由这四个值算出来：
+///
+/// - 控件本体 60×48：轨道 52×32 居中，四周留出的余量正好放下 40 DIP 的状态层圆，命中区域
+///   因此也是 MD3 的 48 DIP 触摸目标；
+/// - 滑块直径：未选中 16 DIP、选中 24 DIP，按下两种状态都放大到 28 DIP（以静止圆心为锚）；
+/// - 滑块颜色：未选中 `Outline`、选中 `OnPrimary`，交互中换成 `OnSurfaceVariant` /
+///   `PrimaryContainer`（MD3 的 *-hover/focus/pressed-handle-color）；
+/// - 状态层：滑块下面 40 DIP 的圆，颜色按选中取 `OnSurface`/`Primary`，强度取悬停 8%、
+///   焦点 12%、按下 12% 中的最大者（三者不叠加）；
+/// - 轨道：只在选中进度上混色（`SurfaceContainerHighest` ↔ `Primary`），交互时不变；未选中
+///   的 2 DIP 描边随选中淡出。
+///
+/// 因此状态可以同时成立，过渡可以互相打断而不会打架。
 ///
 /// @par 生命周期
 /// 由 `Ref<T>` 持有；切换回调在控件存活期间有效。
@@ -143,13 +153,18 @@ protected:
     void applyCommand(const Command& command) override;
     std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
     void applyElement(const detail::ElementPayload& payload) override;
-    /// @brief 轨道形状：命中范围与圆角一致。
-    /// @return 开关轨道的形状。
-    Shape surfaceGeometry() const override { return trackShape(); }
+    /// @brief 命中区域是 48 DIP 的触摸目标（控件边界），不是只有 32 DIP 高的轨道。
+    /// @return 控件边界矩形。
+    Shape surfaceGeometry() const override;
 
 private:
+    // 轨道矩形（控件本地坐标）：控件本体 = 轨道 + 每边 `kHaloMargin` + 上下给状态层留的余量。
+    Rect trackRect() const;
     Shape trackShape() const;
     Shape knobShape() const;
+    // 滑块的静止圆心与当前直径；状态层圆与滑块都以这个圆心为中心。
+    float knobCenterX() const;
+    float knobSize() const;
     // 建立三组状态与各自的进入动作；成员初始化调用，所有构造路径都覆盖。
     VisualStateManager buildStates();
     void applyCommonState(CommonState state);
@@ -158,6 +173,8 @@ private:
     // 轨道与滑块的当前颜色：由选中进度在两端角色之间插值。
     Color trackColor() const;
     Color knobColor() const;
+    // 状态层（滑块下面的圆）的强度。
+    float stateLayerOpacity() const;
 
     ToggleHandler toggled_;
     bool checked_ = false;

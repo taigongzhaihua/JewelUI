@@ -1905,10 +1905,17 @@ JewelUI/
   按钮填充在 sRGB 上从 `(103,80,164)` 平滑过渡到 `(125,109,173)`（线性空间里正好 8% 的
   `OnPrimary`），移出后回到原色；用例 `[animatedvalue]`（4 例）与 `[controlstate]` 的
   "两组状态并行" / "蒙版叠加在填充之上" 覆盖了链条两端。
-- **`ToggleSwitch` 照同一模式落地**：`CommonStates`/`FocusStates`/`CheckStates` 三组并行，
-  第四个锚定变量是"选中进度"——它同时决定滑块位移与按下放大、轨道与滑块的混色、未选中轮廓
-  的淡出，以及蒙版的对比色。实机实测：悬停叠 8%，点一下后轨道从 `(103,80,164)` 过渡到
-  `(224,218,227)`、滑块滑到左侧并变成 `Outline` 色，松手后按下放大归零。
+- **`ToggleSwitch` 照同一模式落地，几何与配色逐条对齐 MD3 token**
+  （`md-comp-switch` v0_192）：`CommonStates`/`FocusStates`/`CheckStates` 三组并行，四个锚定
+  变量（悬停 / 按下 / 焦点 / 选中进度）决定一切——控件本体 60×48（轨道 52×32 居中 + 四周给
+  40 DIP 状态层留位，命中区域因此是 MD3 的 48 触摸目标）；滑块 16（未选中）/ 24（选中）/
+  28（按下，两种状态同径，以静止圆心为锚）；轨道只在选中进度上混色（`SurfaceContainerHighest`
+  ↔ `Primary`）且交互时不染色；未选中的 2 DIP 描边随选中淡出；状态层是滑块下面的 40 DIP 圆
+  （颜色按选中取 `OnSurface`/`Primary`，强度取 8%/12%/12% 的最大值）；滑块在交互中换成
+  `OnSurfaceVariant`/`PrimaryContainer`，禁用态选中的滑块是实心 `Surface`。
+- 实机实测（`control_gallery`）：悬停 → 滑块变 `OnSurfaceVariant`/`PrimaryContainer` 并出现
+  40 DIP 状态层圆；点一下后轨道过渡到 `SurfaceContainerHighest`、滑块滑到左侧并缩到 16 DIP；
+  未选中按住时直径 16 → 28、圆心不动。
 - 逐个控件的交互细节按这两处的写法继续展开（`TextBox`、`CheckBox`、`ScrollViewer` …）。
 
 ---

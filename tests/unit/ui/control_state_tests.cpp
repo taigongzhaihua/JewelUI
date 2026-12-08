@@ -313,57 +313,65 @@ TEST_CASE("A switch layers masks and moves its knob from three state groups", "[
         return std::pair{rects, alphas};
     };
 
-    // 关闭、未交互：只有轨道与左侧滑块。轨道宽度跟着布局走（这里被子容器拉满），
-    // 滑块与内缩是控件自己的度量。
+    // 关闭、未交互：只有轨道与左侧滑块。控件本体 60×48（MD3 触摸目标，轨道 52×32 居中，
+    // 每边留 4 DIP 给 40 DIP 的状态层圆），因此轨道从 (4, 8) 起。
     const float width = toggle->layoutBounds().width;
     REQUIRE(toggle->checkState() == ToggleSwitch::CheckState::Off);
     REQUIRE(toggle->commonState() == ToggleSwitch::CommonState::Normal);
     auto [rects, alphas] = fills();
     REQUIRE(rects.size() == 2);
-    CHECK(rects[0] == jewel::Rect{0.0f, 0.0f, width, 32.0f});
-    CHECK(rects[1] == jewel::Rect{4.0f, 4.0f, 24.0f, 24.0f});
+    CHECK(rects[0] == jewel::Rect{4.0f, 8.0f, width - 8.0f, 32.0f});
+    CHECK(rects[1] == jewel::Rect{12.0f, 16.0f, 16.0f, 16.0f});
 
-    // 选中：滑块滑到右侧内缩位置，勾选状态组与主状态组互不影响。
+    // 选中：滑块滑到右侧内缩位置并长到 24 DIP，勾选状态组与主状态组互不影响。
     toggle->checked(true);
     CHECK(toggle->checkState() == ToggleSwitch::CheckState::On);
     CHECK(toggle->commonState() == ToggleSwitch::CommonState::Normal);
     std::tie(rects, alphas) = fills();
     REQUIRE(rects.size() == 2);
-    CHECK(rects[1] == jewel::Rect{width - 28.0f, 4.0f, 24.0f, 24.0f});
+    CHECK(rects[1] == jewel::Rect{width - 32.0f, 12.0f, 24.0f, 24.0f});
 
-    // 悬停：轨道上多一层 8% 蒙版；按下再叠 12%，滑块同时放大到 28 并保持右内缩。
+    // 悬停：MD3 的状态层是压在滑块下面的 40 DIP 圆，轨道本身不染色；滑块同时换成活动色。
     router.pointerMove(centerOf(*toggle));
     CHECK(toggle->commonState() == ToggleSwitch::CommonState::PointerOver);
     CHECK(toggle->checkState() == ToggleSwitch::CheckState::On);
     std::tie(rects, alphas) = fills();
     REQUIRE(rects.size() == 3);
+    CHECK(rects[1] == jewel::Rect{width - 40.0f, 4.0f, 40.0f, 40.0f});
     CHECK(alphas[1] == Catch::Approx(0.08f));
 
+    // 按下：圆不动、强度升到 12%，滑块放大到 28 DIP（左右各外扩 2 DIP）。
     router.pointerDown(centerOf(*toggle));
     CHECK(toggle->commonState() == ToggleSwitch::CommonState::Pressed);
     std::tie(rects, alphas) = fills();
-    REQUIRE(rects.size() == 4);
-    CHECK(alphas[2] == Catch::Approx(0.12f));
-    // 按下放大以静止圆心为锚：左右各外扩 2 DIP，右内缩从 4 收到 2。
-    CHECK(rects.back() == jewel::Rect{width - 30.0f, 2.0f, 28.0f, 28.0f});
+    REQUIRE(rects.size() == 3);
+    CHECK(alphas[1] == Catch::Approx(0.12f));
+    CHECK(rects.back() == jewel::Rect{width - 34.0f, 10.0f, 28.0f, 28.0f});
 
-    // 焦点与上面两组并行：再多一层 12% 蒙版，滑块位置不变。
+    // 焦点与上面两组并行：强度取最大值而不是相加，因此仍是 12%。
     REQUIRE(router.focus().focus(*toggle));
     CHECK(toggle->focusState() == ToggleSwitch::FocusState::Focused);
     CHECK(toggle->commonState() == ToggleSwitch::CommonState::Pressed);
     CHECK(toggle->checkState() == ToggleSwitch::CheckState::On);
     std::tie(rects, alphas) = fills();
-    REQUIRE(rects.size() == 5);
-    CHECK(alphas[2] == Catch::Approx(0.12f));
-    CHECK(alphas[3] == Catch::Approx(0.12f));
+    REQUIRE(rects.size() == 3);
+    CHECK(alphas[1] == Catch::Approx(0.12f));
 
-    // 松手后回到悬停；关回去时滑块滑回左侧，蒙版留在原处。
+    // 松手后回到悬停；关回去时滑块滑回左侧并缩到 16 DIP，状态层跟着滑块走。
     router.pointerUp(centerOf(*toggle));
     toggle->checked(false);
     CHECK(toggle->checkState() == ToggleSwitch::CheckState::Off);
     CHECK(toggle->commonState() == ToggleSwitch::CommonState::PointerOver);
     std::tie(rects, alphas) = fills();
-    CHECK(rects.back() == jewel::Rect{4.0f, 4.0f, 24.0f, 24.0f});
+    REQUIRE(rects.size() == 3);
+    CHECK(rects[1] == jewel::Rect{0.0f, 4.0f, 40.0f, 40.0f});
+    CHECK(rects.back() == jewel::Rect{12.0f, 16.0f, 16.0f, 16.0f});
+
+    // 未选中时按下要长到同一个 28：小滑块长得更多，圆心不动。
+    router.pointerDown(centerOf(*toggle));
+    std::tie(rects, alphas) = fills();
+    CHECK(rects.back() == jewel::Rect{6.0f, 10.0f, 28.0f, 28.0f});
+    router.pointerUp(centerOf(*toggle));
 }
 
 TEST_CASE("State changes invalidate the paint channel", "[controlstate]") {
