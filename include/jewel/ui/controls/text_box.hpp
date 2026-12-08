@@ -247,6 +247,8 @@ private:
     void moveCaretWord(bool forward, bool extend);
     // 光标闪烁：聚焦时起一个 1 秒周期的可见/隐藏动画，失焦时停在隐藏。
     void restartCaretBlink();
+    // 停掉正在跑的闪烁动画（换新周期或失焦时）。
+    void stopCaretBlink();
     // `offset` 之前或之后的字簇边界的字节偏移。
     std::size_t previousBoundary(std::size_t offset) const;
     std::size_t nextBoundary(std::size_t offset) const;
@@ -267,6 +269,9 @@ private:
     bool dragging_ = false;
     // 光标可见度：1 显示、0 隐藏，由闪烁动画驱动。
     anim::AnimatedValue<float> caretOpacity_ = animatedValue(1.0f);
+    // 闪烁动画的句柄。循环动画永远不会播完，必须由控件自己停：句柄是播放状态的
+    // 唯一所有者，留着旧的就会让每一帧多推进一个动画。
+    anim::AnimationHandle caretBlink_;
     // 布局缓存：`width`/`dpi`/文本版本/占位标志任一变化就重建。
     struct LayoutCache {
         TextLayout layout;

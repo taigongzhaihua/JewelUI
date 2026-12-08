@@ -459,7 +459,17 @@ std::size_t TextBox::nextWord(std::size_t offset) const {
     return index;
 }
 
+void TextBox::stopCaretBlink() {
+    if (!caretBlink_.isValid()) {
+        return;
+    }
+    caretBlink_.stop();
+    caretBlink_ = anim::AnimationHandle{};
+}
+
 void TextBox::restartCaretBlink() {
+    // 每次移动光标都重新计时：先停掉上一轮，循环动画永远不会自己结束。
+    stopCaretBlink();
     caretOpacity_.set(1.0f);
     // 减弱动效（`motionScale() == 0`）时光标常亮：它是定位信息，不是装饰。
     if (!isFocused() || theme().motionScale() <= 0.0f) {
@@ -469,7 +479,7 @@ void TextBox::restartCaretBlink() {
     const anim::Duration half = std::chrono::duration_cast<anim::Duration>(caretBlinkHalf);
     std::vector<anim::Keyframe<float>> frames{{anim::Duration{}, 1.0f}, {half, 0.0f},
                                               {half * 2, 1.0f}};
-    animate(anim::forever(anim::bind(
+    caretBlink_ = animate(anim::forever(anim::bind(
         anim::Keyframes<float, anim::Step<float>>{std::move(frames)}, caretOpacity_.target())));
 }
 
@@ -657,13 +667,13 @@ void TextBox::onTextInput(TextInputEventArgs& args) {
 
 void TextBox::onFocusChanged(FocusEventArgs& args) {
     Control::onFocusChanged(args);
-    // 聚焦：从可见开始闪烁；失焦：停在隐藏，同时替换掉闪烁动画。
+    // 聚焦：从可见开始闪烁；失焦：停掉闪烁并停在隐藏。
     if (isFocused()) {
         restartCaretBlink();
     } else {
-        // 失焦：把光标停在隐藏处，同时用一个零时长动画替换掉闪烁动画。
-        animate(anim::bind(anim::Tween<float>{0.0f, 0.0f, anim::Duration{}},
-                           caretOpacity_.target()));
+        // 失焦必须停掉循环动画：留着它窗口会一直按 16 ms 泵帧。
+        stopCaretBlink();
+        caretOpacity_.set(0.0f);
     }
     invalidatePaint();
 }

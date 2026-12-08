@@ -258,7 +258,7 @@ FontFallbackPolicy.lastResort      最后手段（符号/emoji 字体）
 - **候选链**：`Font.families()` → `globalFallback`（默认 `systemUIFamilies()`）→ `scriptFallback(script)`（默认 `defaultFallback`）→ `policy.lastResort`；按 `FontFamily::key()` 去重并保持顺序。`Zsye` 且 `preferColorEmoji` 时，color face 稳定前置。
 - **脚本表**：内置紧凑区间表（`kScriptRanges`）覆盖 Latn/Grek/Cyrl/Armn/Hebr/Arab/Syrc/Thaa/Thai/Laoo/Tibt/Mymr/Geor/Ethi/Cher/Cans/Khmr/Mong、10 种印度文字、Hani/Hira/Kana/Hang、Zinh（组合符）与 `Zsye`（emoji，含 U+1F000–1FAFF、U+2600–27BF、U+2B00–2BFF）。未命中一律 `Zyyy`。
 - **继承规则**：`Zinh` 继承前一个脚本；`Zyyy` 在已有前文时继承前一个脚本。因此空格/标点/组合符不会把单词切碎；开头的 `Zyyy` run 在同族的后继 run 出现时被合并并采用后者脚本。
-- **覆盖判定**：逐码点按候选顺序问 `covers`，命中即停；连续同族同脚本同 tofu 状态的码点合成一个 run。都没有命中时 run 记为 `tofu` 并回落到首选族（画 `.notdef`），同时上报缺字（码点 + 脚本，去重，首现偏移）。
+- **覆盖判定**：逐码点按候选顺序问 `covers`，命中即停；连续同族同脚本同 tofu 状态的码点合成一个 run。都没有命中时 run 记为 `tofu` 并回落到首选族（画 `.notdef`），同时上报缺字（码点 + 脚本，去重，首现偏移）。`TextEngine::covers()` 按（字族, 码位）记住答案：每个码位都重新枚举字族的字体面太贵（缓存冷时约 5 µs/码位），而打字每敲一下就是把整段重新问一遍——命中缓存后单次只是一次哈希查找，实测 2000 字符的分段从 10.7 ms 降到 0.34 ms。
 - **合成判定**（`decideSynthesis`）：请求字重 ≥ SemiBold 且匹配到的 face 字重 < SemiBold、且 `Font` 许可、且策略允许 → `syntheticBold`；请求 Italic/Oblique 而 face 既非 italic 也非 oblique、许可与策略都允许 → `syntheticOblique`。斜体/倾斜在族内按"精确 → 近义（italic↔oblique）→ 直立"打分。
 - **族内匹配**：`(样式惩罚, |字重差|, |字宽差|)` 字典序最小者胜，因此同族只差字重的 face 不会因为样式完全相同而任意选一个。
 - **诊断模式**：`policy.enabled == false` 或 `policy.perRun == false` 时整段文本只用首选族、一个 run、不做覆盖检查、不产生缺字记录（用于定位"是不是回退把字换掉了"）。

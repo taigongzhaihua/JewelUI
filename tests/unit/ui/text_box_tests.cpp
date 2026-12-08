@@ -4,7 +4,7 @@
 // 滚动该滚到哪里，都由排版结果决定，而不是在控件里塞一个"假装"的标志。
 
 #include <catch_amalgamated.hpp>
-
+#include <jewel/animation/scheduler.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_box.hpp>
@@ -13,6 +13,7 @@
 #include <jewel/ui/widget.hpp>
 
 #include "ui/reconciler.hpp"
+#include "ui/widget_factory.hpp"
 #include "ui/widget_internal.hpp"
 
 #include <string>
@@ -30,6 +31,20 @@ using jewel::Widget;
 using jewel::detail::Reconciler;
 
 namespace {
+
+// 让文本框在窗口之外也能找到时钟：根控件直接给出调度器，替身窗口。
+jewel::anim::AnimationScheduler* gScheduler = nullptr;
+
+class SchedulerHost final : public Column {
+public:
+    explicit SchedulerHost(Dispatcher& dispatcher) : Column(dispatcher) {}
+
+    static jewel::TypeId typeTag() noexcept { return typeIdOf<SchedulerHost>(); }
+
+    jewel::TypeId typeId() const noexcept override { return typeTag(); }
+
+    jewel::anim::AnimationScheduler* animationScheduler() override { return gScheduler; }
+};
 
 // 把一个文本框挂进可测量的树里：`width`/`height` 是排给它的矩形。
 struct Page {
@@ -227,4 +242,38 @@ TEST_CASE("Typing asks the window for another layout pass", "[textbox]") {
     REQUIRE_FALSE(jewel::detail::WidgetAccess::layoutRequested(*page.root));
     router.textInput("a");
     CHECK(jewel::detail::WidgetAccess::layoutRequested(*page.root));
+}
+
+TEST_CASE("Each caret move replaces the blink instead of stacking one", "[textbox]") {
+    Dispatcher dispatcher;
+    jewel::anim::AnimationScheduler scheduler;
+    jewel::detail::WidgetFactoryRegistry registry;
+    registry.add<jewel::TextBox>(TextBox::typeTag(), "TextBox");
+    registry.add<SchedulerHost>(SchedulerHost::typeTag(), "SchedulerHost");
+    gScheduler = &scheduler;
+    Reconciler reconciler(registry);
+    SchedulerHost host(dispatcher);
+    host.children({Element(TextBox())});
+    Ref<Widget> root = reconciler.mount(host, dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{240.0f, 120.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 240.0f, 120.0f});
+    REQUIRE(root->children().size() == 1);
+    TextBox* box = dynamic_cast<TextBox*>(root->children()[0].get());
+    REQUIRE(box != nullptr);
+
+    InputRouter router(*root);
+    REQUIRE(router.focus().focus(*box));
+    // 打字与按方向键都会重启闪烁：循环动画不会自己结束，旧的必须停掉，
+    // 否则每一帧要多推进一个动画，打字越久越卡。
+    for (int i = 0; i < 8; ++i) {
+        router.textInput("a");
+        router.keyDown(KeyCode::Left, Modifier::None, false);
+    }
+    CHECK(scheduler.activeCount() == 1);
+
+    // 失焦后不再有动画在跑；否则窗口会一直按 16 ms 泵帧。
+    router.focus().clear();
+    CHECK(scheduler.activeCount() == 0);
+    gScheduler = nullptr;
 }

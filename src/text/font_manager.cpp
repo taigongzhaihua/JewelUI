@@ -479,18 +479,48 @@ void TextEngine::clearCache() {
         const std::lock_guard lock(mutex_);
         blobs_.clear();
         faces_.clear();
+        coverage_.clear();
+        families_.clear();
     }
     const std::lock_guard roleLock(roleMutex_);
     roleCache_.clear();
 }
 
 bool TextEngine::covers(const FontFamily& family, char32_t codepoint) {
-    for (const std::shared_ptr<FontFace>& face : facesOf(family)) {
-        if (face->covers(codepoint)) {
-            return true;
+    if (!FontAccess::hasData(family)) {
+        return false;
+    }
+    // 每个码位都重新枚举字族的字体面太贵：整形一段 n 字符的文本会问 n 次，
+    // 打字时每敲一下就把整段重问一遍。按（字族, 码位）记住答案，命中时只是一次
+    // 哈希查找。字族句柄由缓存持有，载荷因此始终有效。
+    const void* identity = &FontAccess::get(family);
+    {
+        const std::lock_guard lock(mutex_);
+        const auto familyEntry = coverage_.find(identity);
+        if (familyEntry != coverage_.end()) {
+            const auto known = familyEntry->second.find(codepoint);
+            if (known != familyEntry->second.end()) {
+                return known->second;
+            }
         }
     }
-    return false;
+    bool covered = false;
+    for (const std::shared_ptr<FontFace>& face : facesOf(family)) {
+        if (face->covers(codepoint)) {
+            covered = true;
+            break;
+        }
+    }
+    {
+        const std::lock_guard lock(mutex_);
+        auto& entry = coverage_[identity];
+        if (entry.empty()) {
+            // 载荷指针只有在字族活着时才有效，这里顺手把句柄存进同一个表。
+            families_.emplace(identity, family);
+        }
+        entry.emplace(codepoint, covered);
+    }
+    return covered;
 }
 
 bool TextEngine::providesColorEmoji(const FontFamily& family, const Font& font) {

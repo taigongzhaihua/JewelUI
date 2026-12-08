@@ -192,6 +192,14 @@ private:
     FontFamilyList globalFallback_;
     FontFallbackPolicy policy_;
 
+    /// @brief `covers()` 的结果缓存，外层键是字族载荷地址。
+    ///
+    /// 只按码位记答案，因此重复布局同一段文本（打字时除新字符外全同）不再
+    /// 逐个码位枚举字体面。
+    std::unordered_map<const void*, std::unordered_map<char32_t, bool>> coverage_;
+    /// @brief 与 `coverage_` 对应的字族句柄，保证载荷地址一直有效。
+    std::unordered_map<const void*, FontFamily> families_;
+
     std::mutex roleMutex_;                              ///< 保护角色候选缓存。
     std::unordered_map<int, FontFamilyList> roleCache_; ///< 角色到候选字族的缓存。
 };
