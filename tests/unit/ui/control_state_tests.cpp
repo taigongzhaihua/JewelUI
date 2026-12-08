@@ -344,7 +344,8 @@ TEST_CASE("A switch layers masks and moves its knob from three state groups", "[
     std::tie(rects, alphas) = fills();
     REQUIRE(rects.size() == 4);
     CHECK(alphas[2] == Catch::Approx(0.12f));
-    CHECK(rects.back() == jewel::Rect{width - 32.0f, 2.0f, 28.0f, 28.0f});
+    // 按下放大以静止圆心为锚：左右各外扩 2 DIP，右内缩从 4 收到 2。
+    CHECK(rects.back() == jewel::Rect{width - 30.0f, 2.0f, 28.0f, 28.0f});
 
     // 焦点与上面两组并行：再多一层 12% 蒙版，滑块位置不变。
     REQUIRE(router.focus().focus(*toggle));

@@ -173,11 +173,13 @@ Shape ToggleSwitch::trackShape() const {
 
 Shape ToggleSwitch::knobShape() const {
     const Rect bounds = localBounds();
-    // 滑块大小跟着按下进度放大，位置跟着选中进度从左侧内缩滑到右侧内缩。
-    const float size = kKnobSize + kKnobGrowth * press_.get();
+    // 滑块以**静止状态的圆心**为锚点：位置由选中进度在两端圆心之间插值，按下放大时向两侧
+    // 同时长（而不是从一侧顶出去）。放大后内缩会从 4 DIP 收到 2 DIP，这正是 MD3 的表达。
     const float inset = kKnobInset;
-    const float travel = (std::max)(bounds.width - 2.0f * inset - size, 0.0f);
-    const float x = inset + travel * on_.get();
+    const float travel = (std::max)(bounds.width - 2.0f * inset - kKnobSize, 0.0f);
+    const float centerX = inset + kKnobSize * 0.5f + travel * on_.get();
+    const float size = kKnobSize + kKnobGrowth * press_.get();
+    const float x = centerX - size * 0.5f;
     const float y = (bounds.height - size) * 0.5f;
     return rectShape(Rect{x, y, size, size}, CornerRadii::uniform(size * 0.5f),
                      resolveCornerSmoothing(CornerSmoothing{}));
