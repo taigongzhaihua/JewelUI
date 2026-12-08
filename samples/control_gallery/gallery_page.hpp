@@ -113,6 +113,16 @@ inline jewel::Element buildPage(State& state) {
                 .withProperty(jewel::Widget::HorizontalAlignmentKey,
                               jewel::HorizontalAlignment::Left)
                 .withBinding(jewel::TextBox::TextKey, jewel::bindTwoWay(state.typed)),
+
+            // 多行盒子：回车换行、按内容折行，高度不够时纵向滚动。
+            jewel::Element(jewel::TextBox())
+                .withProperty(jewel::TextBox::PlaceholderKey,
+                              std::string("多行输入：回车换行，超出高度滚动"))
+                .withProperty(jewel::TextBox::AcceptsReturnKey, true)
+                .withProperty(jewel::TextBox::WrappingKey, jewel::TextWrapping::Wrap)
+                .withProperty(jewel::Widget::MaxHeightKey, 96.0f)
+                .withProperty(jewel::Widget::HorizontalAlignmentKey,
+                              jewel::HorizontalAlignment::Left),
             jewel::Element(jewel::TextBlock())
                 .withProperty(jewel::TextBlock::TypeScaleKey, jewel::style::TypeScale::BodyLarge)
                 .withProperty(jewel::Widget::HorizontalAlignmentKey,

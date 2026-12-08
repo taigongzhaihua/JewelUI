@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file
-/// @brief 单行文本编辑器 `TextBox`：输入、光标、选择与占位文本。
+/// @brief 文本编辑器 `TextBox`：输入、折行、滚动、光标与选择。
 
 // MSVC 未启用 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
@@ -19,20 +19,31 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/property_key.hpp>
 
 #include <cstddef>
+#include <chrono>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
 
 namespace jewel {
 
-/// @brief 单行文本编辑器（设计 05 §7.1、§9.4）。
+/// @brief 文本编辑器（设计 05 §7.1、§9.4）。
 ///
-/// 目前可用：输入（含平台输入法送来的文本）、光标移动、退格与删除、Shift 选择、
-/// 单击定位光标、拖拽选择，以及文本为空时显示的占位文本。剪贴板、撤销与预编辑
-/// 下划线在 §9.4 中定义，随后续输入里程碑落地。
+/// 输入（含平台输入法送来的文本）、退格与删除、Shift 选择、单击定位光标、拖拽选择、
+/// 上下左右/Home/End 移动、Ctrl + 左右按词移动、Ctrl+A 全选，以及文本为空时显示的
+/// 占位文本。
+///
+/// @par 折行与滚动
+/// `wrapping(Wrap)` 按内容宽度折行，`acceptsReturn(true)` 让回车插入换行；两者任一打开
+/// 都算多行编辑器——期望高度随内容增长，实际高度不够时纵向滚动（滚轮、PageUp/PageDown、
+/// 光标移动都会把光标滚进可见区域）。
+///
+/// @par 布局缓存
+/// 折行意味着每次测量都要重新整形文本，因此布局按（文本版本、宽度、DPI、占位标志）缓存：
+/// 文本、折行方式或 DPI 没变时不再重新整形。
 ///
 /// 控件用主题的 `BodyLarge` 字号在 MD3 填充文本框表面上自绘；光标是 `Primary`
-/// 颜色、宽 2 DIP 的细条。
+/// 颜色、宽 2 DIP 的细条，聚焦时按 1 秒周期闪烁。
 ///
 /// @par 生命周期
 /// 由 `Ref<T>` 持有；布局缓存随控件销毁。
@@ -73,6 +84,39 @@ public:
     /// @return 自身引用，便于链式调用。
     TextBox& placeholder(std::string value);
 
+    /// @brief 设置折行方式。
+    ///
+    /// `Wrap` 时按内容宽度折行（视觉行可以多于一行），`NoWrap` 时一行到底、水平溢出被裁剪。
+    /// @param value 折行方式。
+    /// @return 自身引用，便于链式调用。
+    TextBox& wrapping(TextWrapping value);
+
+    /// @brief 是否接受回车。
+    ///
+    /// 为假时按回车不插入换行（单行输入框的默认行为）；为真时插入 `\n`，控件随之变成
+    /// 可纵向滚动的多行编辑器。
+    /// @param value 是否接受回车。
+    /// @return 自身引用，便于链式调用。
+    TextBox& acceptsReturn(bool value);
+
+    /// @brief 当前折行方式。
+    /// @return 折行方式。
+    TextWrapping wrapping() const noexcept { return wrapping_; }
+
+    /// @brief 是否接受回车。
+    /// @return 接受回车时为 `true`。
+    bool acceptsReturn() const noexcept { return acceptsReturn_; }
+
+    /// @brief 光标闪烁的半周期。
+    ///
+    /// 这是系统级的光标节奏（与 Windows 默认光标闪烁一致），不是设计语言里的动效 token：
+    /// 它不随设计包变化，也不参与 `motionScale`——减弱动效时光标改为常亮。
+    static constexpr std::chrono::milliseconds caretBlinkHalf{500};
+
+    /// @brief 当前纵向滚动偏移。
+    /// @return 内容向上滚过的距离，单位 DIP；单行时为 0。
+    float scrollOffset() const noexcept { return scrollOffset_; }
+
     /// @brief 当前文本。
     /// @return 文本的引用；未输入时为空。
     const std::string& text() const noexcept { return text_; }
@@ -103,6 +147,8 @@ private:
     std::string placeholderValue() const { return placeholder_; }
     void writeText(std::string value);
     void writePlaceholder(std::string value);
+    void writeWrapping(TextWrapping value);
+    void writeAcceptsReturn(bool value);
 
 public:
     // 属性标识（设计 05 §3.4）。
@@ -129,8 +175,34 @@ public:
                              &TextBox::placeholderValue>("TextBox.Placeholder",
                                                          Invalidation::Paint);
 
+    /// @brief 属性标识：折行方式。
+    ///
+    /// 写入该键会触发重新测量（折行改变行数与高度）。
+    /// @param Wrapping 名称实参 `"TextBox.Wrapping"` 的末段，仅参与标识比较。
+    /// @param Measure 失效实参，写入后触发重新测量。
+    /// @return 以 `"TextBox.Wrapping"` 为名的属性标识。
+    static inline const PropertyKey<TextWrapping> WrappingKey =
+        detail::makeProperty<TextWrapping,
+                             TextBox,
+                             &TextBox::writeWrapping,
+                             &TextBox::wrapping>("TextBox.Wrapping", Invalidation::Measure);
+
+    /// @brief 属性标识：是否接受回车。
+    ///
+    /// 写入该键会触发重新测量（多行与单行的期望尺寸不同）。
+    /// @param AcceptsReturn 名称实参 `"TextBox.AcceptsReturn"` 的末段，仅参与标识比较。
+    /// @param Measure 失效实参，写入后触发重新测量。
+    /// @return 以 `"TextBox.AcceptsReturn"` 为名的属性标识。
+    static inline const PropertyKey<bool> AcceptsReturnKey =
+        detail::makeProperty<bool,
+                             TextBox,
+                             &TextBox::writeAcceptsReturn,
+                             &TextBox::acceptsReturn>("TextBox.AcceptsReturn",
+                                                      Invalidation::Measure);
+
 protected:
     Size measure(Size availableSize) override;
+    void arrange(Rect finalRect) override;
     void paint(PaintContext& context) override;
     void onPointerEvent(PointerEventArgs& args) override;
     void onKeyEvent(KeyEventArgs& args) override;
@@ -142,10 +214,22 @@ protected:
     Shape surfaceGeometry() const override { return surfaceShape(); }
 
 private:
-    // `text_`（或占位文本）在 `width` 内的布局。
-    TextLayout buildLayout(float width, bool usePlaceholder) const;
+    // 文本（或占位文本）在 `width` 内的布局；文本、宽度、DPI 或样式没变时复用上一次结果。
+    const TextLayout& layoutFor(float width, bool usePlaceholder = false) const;
+    // 文本或影响布局的样式变了：丢弃缓存。
+    void dropLayout();
     // 输入框表面的圆角矩形，绘制与命中共用。
     Shape surfaceShape() const;
+    // 内边距以内的绘制区（不含滚动）。
+    Rect contentBox() const;
+    // 是否可以纵向滚动：接受回车或折行都算多行。
+    bool isMultiline() const noexcept;
+    // 内容高度超出的部分，单位 DIP。
+    float maxScroll() const;
+    void clampScroll();
+    // 把光标滚进可见区域。
+    void ensureCaretVisible();
+    void scrollBy(float dy);
     // 删除选择范围（如果有），返回它的起始偏移。
     std::size_t eraseSelection();
     // 在光标处插入 `utf8`，替换当前选择范围。
@@ -153,9 +237,22 @@ private:
     // 光标按字簇左移或右移；`extend` 为真时扩展选择范围。
     void moveCaret(bool forward, bool extend);
     void moveCaretTo(std::size_t offset, bool extend);
+    // 按视觉行上下移动光标，保持横向位置。
+    void moveCaretVertically(bool up, bool extend);
+    // 移到当前视觉行的行首或行尾。
+    void moveCaretLineEdge(bool toEnd, bool extend);
+    // 光标所在的视觉行下标（软换行处算在下一行）。
+    std::size_t lineIndexAt(std::size_t offset) const;
+    // 按词移动（Ctrl + 左右）。
+    void moveCaretWord(bool forward, bool extend);
+    // 光标闪烁：聚焦时起一个 1 秒周期的可见/隐藏动画，失焦时停在隐藏。
+    void restartCaretBlink();
     // `offset` 之前或之后的字簇边界的字节偏移。
     std::size_t previousBoundary(std::size_t offset) const;
     std::size_t nextBoundary(std::size_t offset) const;
+    // `offset` 之前（`forward` 为假）或之后的一个词边界。
+    std::size_t previousWord(std::size_t offset) const;
+    std::size_t nextWord(std::size_t offset) const;
 
     std::string text_;
     std::string placeholder_;
@@ -163,7 +260,25 @@ private:
     std::size_t caret_ = 0;
     // 选择范围的另一端；没有选择时与 `caret_` 相等。
     std::size_t anchor_ = 0;
+    TextWrapping wrapping_ = TextWrapping::NoWrap;
+    bool acceptsReturn_ = false;
+    // 内容向上滚过的距离，单位 DIP；单行时恒为 0。
+    float scrollOffset_ = 0.0f;
     bool dragging_ = false;
+    // 光标可见度：1 显示、0 隐藏，由闪烁动画驱动。
+    anim::AnimatedValue<float> caretOpacity_ = animatedValue(1.0f);
+    // 布局缓存：`width`/`dpi`/文本版本/占位标志任一变化就重建。
+    struct LayoutCache {
+        TextLayout layout;
+        float width = -1.0f;
+        float dpi = 0.0f;
+        std::uint64_t textVersion = 0;
+        bool placeholder = false;
+    };
+    mutable LayoutCache textLayout_;
+    mutable LayoutCache placeholderLayout_;
+    // 每次文本变化自增，用来让缓存失效（文本可能只是原地修改）。
+    std::uint64_t textVersion_ = 0;
 };
 
 } // namespace jewel

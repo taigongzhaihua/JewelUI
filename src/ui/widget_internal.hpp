@@ -140,6 +140,14 @@ public:
         return requested;
     }
 
+    /// @brief 树上是否还有待重跑的测量
+    ///
+    /// 控件自己改了期望尺寸（文本、字号、间距）时只置脏标记，窗口的帧循环据此补一次
+    /// 布局；否则控件会一直停在旧尺寸上，直到窗口缩放这类强制路径才重排。
+    /// @param[in] root 树根控件。
+    /// @return 有节点等待重新测量时为 `true`。
+    static bool layoutRequested(const Widget& root) noexcept { return root.measureDirty_; }
+
     /// @brief 按绘制顺序遍历控件树
     ///
     /// 遍历只负责变换、裁剪、图层的压栈顺序与子控件次序；具体的产出交给接收者，

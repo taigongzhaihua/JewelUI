@@ -493,9 +493,12 @@ void Window::Impl::present(bool waitForFrame) {
     }
     const Size client = native_->clientSize();
     // A component that asked for a rebuild (a command or a state change) produces a new
-    // subtree here; the layout has to run again before the frame is composed.
+    // subtree here; the layout has to run again before the frame is composed. A control
+    // that changed its own desired size (text, font, spacing) only sets the dirty flag,
+    // so the same pass covers it.
     const Ref<Widget>& view = owner_->contentView();
-    if (view != nullptr && reconciler_.mountHosted(*view).changed()) {
+    const bool rebuilt = view != nullptr && reconciler_.mountHosted(*view).changed();
+    if (rebuilt || detail::WidgetAccess::layoutRequested(*owner_)) {
         layout_.layout(*owner_, Size{client.width, client.height}, native_->dpiScale());
     }
     detail::SceneBuildOptions options;

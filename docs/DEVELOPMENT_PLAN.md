@@ -1917,6 +1917,20 @@ JewelUI/
   40 DIP 状态层圆；点一下后轨道过渡到 `SurfaceContainerHighest`、滑块滑到左侧并缩到 16 DIP；
   未选中按住时直径 16 → 28、圆心不动。
 - 逐个控件的交互细节按这两处的写法继续展开（`TextBox`、`CheckBox`、`ScrollViewer` …）。
+- **`TextBox` 从单行扩到多行编辑器**（设计 05 §9.4.1）：`wrapping(Wrap)` 按内容宽度折行、
+  `acceptsReturn(true)` 放行回车，两者任一打开都算多行——期望高度随内容增长，实际高度不够时
+  纵向滚动（滚轮 ±`kNotchStep`、`PageUp/PageDown`、光标移动自动滚进可见区域、右缘滚动指示
+  条）；导航改成按 `TextLayout::lines()` 的视觉行给出字节区间，`Home`/`End`/`↑`/`↓` 因此对软
+  折行与显式换行一视同仁，另加 `Ctrl+←/→` 按词、`Ctrl+Home/End` 到文首尾；光标闪烁用
+  `forever(Keyframes<float, Step<float>>)` 动 `caretOpacity_`（`motionScale() <= 0` 时不启动）。
+  整形结果按 `(宽度, DPI, 文本版本, 占位标志)` 缓存，文本/折行/DPI 变化才重排。
+- 顺手补了一个框架缺口：输入文字会让期望高度变化，但窗口原来只在 resize 与组件重建时重跑
+  `LayoutEngine`，多行盒子因此一直停在单行高度。现在 `present()` 还检查
+  `WidgetAccess::layoutRequested()`（根节点上的待测量标记）；只改绘制不会触发重排，
+  用例"输入会让窗口补一次布局"（`[textbox]`）覆盖这条链。
+- `[textbox]` 七个用例走真实路由事件与真实排版：回车放行条件、折行后的行数与期望高度、
+  视觉行上的移动与 `Home`/`End`、短盒子滚到底与滚轮、`Ctrl` 按词移动、点击拖拽选择、
+  输入触发重排。
 
 ---
 
