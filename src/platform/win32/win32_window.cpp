@@ -1,7 +1,10 @@
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 #include "win32_internal.hpp"
+
+#include <imm.h>
 
 namespace jewel::platform::win32 {
 
@@ -18,6 +21,22 @@ Size rectToDip(const RECT& rect, float dpiScale) noexcept {
         pixelsToDip(static_cast<float>(rect.right - rect.left), dpiScale),
         pixelsToDip(static_cast<float>(rect.bottom - rect.top), dpiScale),
     };
+}
+
+// 读取输入法组合上下文里的一段字符串（组合串或提交结果），转成 UTF-8。
+std::string compositionString(HIMC context, DWORD kind) {
+    const LONG bytes = ::ImmGetCompositionStringW(context, kind, nullptr, 0);
+    if (bytes <= 0) {
+        return {};
+    }
+    std::wstring text(static_cast<std::size_t>(bytes) / sizeof(wchar_t), L'\0');
+    const LONG copied = ::ImmGetCompositionStringW(
+        context, kind, text.data(), static_cast<DWORD>(text.size() * sizeof(wchar_t)));
+    if (copied <= 0) {
+        return {};
+    }
+    text.resize(static_cast<std::size_t>(copied) / sizeof(wchar_t));
+    return toUtf8(text);
 }
 
 } // namespace
@@ -206,6 +225,10 @@ std::optional<LRESULT> Win32Window::handleMessage(UINT message, WPARAM wParam, L
     case WM_KEYUP:
     case WM_SYSKEYDOWN:
     case WM_SYSKEYUP: {
+        // 组合期间按键属于输入法（退格在删拼音、回车在提交候选），控件不能再动文本。
+        if (composing_) {
+            return std::nullopt;
+        }
         const std::optional<KeyEvent> event = input_.keyEvent(message, wParam, lParam);
         if (!event.has_value()) {
             return std::nullopt;
@@ -224,6 +247,64 @@ std::optional<LRESULT> Win32Window::handleMessage(UINT message, WPARAM wParam, L
         }
         return 0;
     }
+
+    case WM_IME_STARTCOMPOSITION:
+        composing_ = true;
+        resultDelivered_ = false;
+        return 0;
+
+    case WM_IME_COMPOSITION: {
+        composing_ = true;
+        HIMC context = ::ImmGetContext(handle_);
+        if (context == nullptr) {
+            // 拿不到上下文时把消息交回默认处理：宁可重复也不能把用户输入吞掉。
+            composing_ = false;
+            return std::nullopt;
+        }
+        std::optional<TextEvent> event;
+        if ((lParam & GCS_RESULTSTR) != 0) {
+            // 提交：组合串换成最终文本，之后的 WM_IME_CHAR 是同一段内容，不再重复插入。
+            event = TextEvent{compositionString(context, GCS_RESULTSTR), false};
+            resultDelivered_ = true;
+            // 提交即结束这一轮组合：即使 `ENDCOMPOSITION` 没来，按键也必须回到控件。
+            composing_ = false;
+        } else if ((lParam & GCS_COMPSTR) != 0) {
+            event = TextEvent{compositionString(context, GCS_COMPSTR), true};
+        }
+        ::ImmReleaseContext(handle_, context);
+        if (event.has_value() && sink_ != nullptr) {
+            sink_->onTextEvent(*event);
+        }
+        return 0;
+    }
+
+    case WM_IME_ENDCOMPOSITION: {
+        composing_ = false;
+        // 组合结束：让控件清掉组合串。取消组合（Esc）时没有提交事件，也要清干净。
+        if (sink_ != nullptr) {
+            sink_->onTextEvent(TextEvent{std::string{}, true});
+        }
+        resultDelivered_ = false;
+        return 0;
+    }
+
+    case WM_IME_CHAR:
+        // 组合结果已经从 `WM_IME_COMPOSITION`（GCS_RESULTSTR）取过；这里若交给
+        // DefWindowProc，它会再翻成 WM_CHAR，同一段文本会被插两次。没有组合的
+        // 输入法仍走 WM_IME_CHAR（直接输入模式），那时按单个 UTF-16 单元转出去。
+        if (!resultDelivered_ && sink_ != nullptr) {
+            const std::optional<TextEvent> event = input_.textEvent(WM_CHAR, wParam);
+            if (event.has_value()) {
+                sink_->onTextEvent(*event);
+            }
+        }
+        return 0;
+
+    case WM_INPUTLANGCHANGE:
+        return std::nullopt;
+
+    case WM_UNICHAR:
+        return std::nullopt;
 
     default:
         return std::nullopt;

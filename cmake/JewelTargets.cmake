@@ -192,7 +192,7 @@ foreach(module IN LISTS JEWEL_MODULE_TARGETS)
 endforeach()
 
 target_link_libraries(jewel_platform_win32 PRIVATE jewel_platform_api jewel_core user32 ole32
-    shell32 windowscodecs dwrite dwmapi)
+    shell32 windowscodecs dwrite dwmapi imm32)
 target_compile_definitions(jewel_platform_win32 PRIVATE UNICODE _UNICODE)
 # 表面创建是平台层唯一与 Vulkan 相关的部分，且只存在于一个翻译单元中。
 target_link_libraries(jewel_platform_win32 PRIVATE jewel_vulkan_headers)

@@ -36,9 +36,14 @@ struct KeyEvent {
     bool repeat = false;                 ///< 是否为按住产生的自动重复。
 };
 
-/// @brief 一段已提交的文本输入
+/// @brief 一段文本输入
+///
+/// 已提交的输入直接进入文本；输入法的组合串以 `composition == true` 反复送来，
+/// 每次给出当前的组合内容（可能是空串，表示组合被取消或结束），提交时再由
+/// `composition == false` 的事件送出最终文本。
 struct TextEvent {
-    std::string text; ///< UTF-8 文本，可能包含多个码位。
+    std::string text;      ///< UTF-8 文本，可能包含多个码位。
+    bool composition = false; ///< 是否为组合中的文本（尚未提交）。
 };
 
 /// @brief 窗口焦点变化

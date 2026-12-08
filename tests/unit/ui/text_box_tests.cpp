@@ -13,6 +13,7 @@
 #include <jewel/ui/widget.hpp>
 
 #include "ui/reconciler.hpp"
+#include "ui/scene_builder.hpp"
 #include "ui/widget_factory.hpp"
 #include "ui/widget_internal.hpp"
 
@@ -242,6 +243,141 @@ TEST_CASE("Typing asks the window for another layout pass", "[textbox]") {
     REQUIRE_FALSE(jewel::detail::WidgetAccess::layoutRequested(*page.root));
     router.textInput("a");
     CHECK(jewel::detail::WidgetAccess::layoutRequested(*page.root));
+}
+
+TEST_CASE("Backspace removes a whole UTF-8 sequence", "[textbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Page page = mountBox(dispatcher, reconciler, 240.0f, 120.0f);
+    InputRouter router(*page.root);
+    REQUIRE(router.focus().focus(*page.box));
+    page.box->text("汉字a");
+    REQUIRE(page.box->caretIndex() == page.box->text().size());
+
+    // 一个汉字是三个字节：退格必须整个删掉，不能只退一个字节留下半个字符。
+    router.keyDown(KeyCode::Backspace, Modifier::None, false);
+    CHECK(page.box->text() == "汉字");
+    router.keyDown(KeyCode::Backspace, Modifier::None, false);
+    CHECK(page.box->text() == "汉");
+    CHECK(page.box->caretIndex() == page.box->text().size());
+}
+
+TEST_CASE("An IME composition shows without entering the text", "[textbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Page page = mountBox(dispatcher, reconciler, 240.0f, 200.0f);
+    InputRouter router(*page.root);
+    REQUIRE(router.focus().focus(*page.box));
+    page.box->wrapping(jewel::TextWrapping::Wrap);
+    page.box->text("abc");
+    reflow(page, 240.0f, 200.0f);
+    const float plainHeight = page.box->desiredSize().height;
+
+    // 组合串只显示不写入：文本不变，排版却把它算进去（折行后盒子变高）。
+    router.textComposition("nihao nihao nihao nihao nihao nihao nihao nihao");
+    CHECK(page.box->text() == "abc");
+    CHECK(page.box->composition() == "nihao nihao nihao nihao nihao nihao nihao nihao");
+    reflow(page, 240.0f, 200.0f);
+    CHECK(page.box->desiredSize().height > plainHeight);
+
+    // 组合期间的按键属于输入法：退格不能删掉已提交的文本。
+    router.keyDown(KeyCode::Backspace, Modifier::None, false);
+    CHECK(page.box->text() == "abc");
+
+    // 提交：文本写入、组合串清空。
+    router.textInput("你好");
+    CHECK(page.box->text() == "abc你好");
+    CHECK(page.box->composition().empty());
+}
+
+TEST_CASE("Editing text damages the glyph area, not just the caret", "[textbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Page page = mountBox(dispatcher, reconciler, 240.0f, 120.0f);
+    InputRouter router(*page.root);
+    REQUIRE(router.focus().focus(*page.box));
+    page.box->text("hello world");
+    reflow(page, 240.0f, 120.0f);
+
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {240.0f, 120.0f};
+    options.incrementalDamage = true;
+    jewel::detail::SceneComposer composer;
+    const jewel::render::SceneSnapshot warm = composer.build(*page.root, options);
+    REQUIRE_FALSE(warm.damage.entireTarget);
+    const jewel::render::SceneSnapshot idle = composer.build(*page.root, options);
+    CHECK(idle.damage.bounds.isEmpty());
+
+    router.textInput("x");
+    const jewel::render::SceneSnapshot typed = composer.build(*page.root, options);
+    REQUIRE_FALSE(typed.damage.bounds.isEmpty());
+    // 字形本身也必须重画：只更新光标矩形会让新字符一直不出现。
+    CHECK(typed.damage.bounds.width > 40.0f);
+}
+
+TEST_CASE("Control characters from shortcuts never enter the text", "[textbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Page page = mountBox(dispatcher, reconciler, 240.0f, 120.0f);
+    InputRouter router(*page.root);
+    REQUIRE(router.focus().focus(*page.box));
+    page.box->text("abc");
+
+    // Ctrl+A、退格、回车这些按键在 Windows 上也会送一个 WM_CHAR（0x01/0x08/0x0D）。
+    // 它们写进文本就会变成看不见的字节：退格像是"删了却看不出删了什么"。
+    router.textInput(std::string_view("\x01", 1));
+    router.textInput(std::string_view("\x08", 1));
+    router.textInput(std::string_view("\r", 1));
+    CHECK(page.box->text() == "abc");
+
+    // 换行只在多行时放行。
+    page.box->acceptsReturn(true);
+    router.textInput(std::string_view("\n", 1));
+    CHECK(page.box->text() == "abc\n");
+}
+
+TEST_CASE("A composition string paints an underline at the caret", "[textbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Page page = mountBox(dispatcher, reconciler, 240.0f, 120.0f);
+    InputRouter router(*page.root);
+    REQUIRE(router.focus().focus(*page.box));
+    page.box->text("abc");
+    reflow(page, 240.0f, 120.0f);
+
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {240.0f, 120.0f};
+    jewel::detail::SceneComposer composer;
+    // 下划线是一条 1 DIP 高的填充；按这个特征数，不受光标闪烁相位影响。
+    const auto underlines = [](const jewel::render::SceneSnapshot& scene) {
+        std::size_t count = 0;
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            const std::optional<jewel::Rect> bounds = item.shape.bounds();
+            if (item.paint == jewel::render::ShapePaint::Fill && bounds.has_value() &&
+                bounds->height <= 1.5f && bounds->width > 1.0f) {
+                ++count;
+            }
+        }
+        return count;
+    };
+
+    const auto plain = composer.build(*page.root, options);
+    CHECK(underlines(plain) == 0);
+
+    // 组合串要立刻可见：排版把它算进去，并在光标处画一条下划线。
+    const std::uint64_t stampBefore = jewel::detail::WidgetAccess::subtreeStamp(*page.box);
+    router.textComposition("ni");
+    CHECK(page.box->composition() == "ni");
+    CHECK(jewel::detail::WidgetAccess::subtreeStamp(*page.box) != stampBefore);
+    const auto composed = composer.build(*page.root, options);
+    CHECK(underlines(composed) == 1);
+    CHECK(!composed.glyphs.empty());
+
+    // 提交后下划线消失，文本写入正文。
+    router.textInput("你");
+    CHECK(page.box->text() == "abc你");
+    const auto committed = composer.build(*page.root, options);
+    CHECK(underlines(committed) == 0);
 }
 
 TEST_CASE("Each caret move replaces the blink instead of stacking one", "[textbox]") {

@@ -125,6 +125,13 @@ public:
     /// @return 占位文本的引用；未设置时为空。
     const std::string& placeholder() const noexcept { return placeholder_; }
 
+    /// @brief 输入法正在组合的文本。
+    ///
+    /// 组合串只显示在光标处（带下划线），不进入 `text()`；提交后由一次普通文本
+    /// 输入写入，组合串随之清空。
+    /// @return 组合串的引用；没有组合时为空。
+    const std::string& composition() const noexcept { return composition_; }
+
     /// @brief 光标位置。
     /// @return 相对 `text()` 的字节偏移，始终位于字簇边界。
     std::size_t caretIndex() const noexcept { return caret_; }
@@ -230,6 +237,10 @@ private:
     // 把光标滚进可见区域。
     void ensureCaretVisible();
     void scrollBy(float dy);
+    // 更新输入法组合串（显示在光标处，不写入文本）。
+    void setComposition(std::string_view text);
+    // 参与排版与绘制的文本：已提交文本 + 光标处的组合串。
+    std::string displayText() const;
     // 删除选择范围（如果有），返回它的起始偏移。
     std::size_t eraseSelection();
     // 在光标处插入 `utf8`，替换当前选择范围。
@@ -258,6 +269,8 @@ private:
 
     std::string text_;
     std::string placeholder_;
+    // 输入法的组合串：只在光标处显示，回车/选词提交时才进入 `text_`。
+    std::string composition_;
     // 字节偏移，始终位于字簇边界。
     std::size_t caret_ = 0;
     // 选择范围的另一端；没有选择时与 `caret_` 相等。

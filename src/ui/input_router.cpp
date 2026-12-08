@@ -292,6 +292,19 @@ public:
         detail::InputAccess::dispatchText(*focused, args);
     }
 
+    void textComposition(std::string_view text) {
+        Widget* focused = focus_.focused();
+        if (focused == nullptr) {
+            return;
+        }
+        TextInputEventArgs args;
+        args.source = focused;
+        args.target = focused;
+        args.text = text;
+        args.composition = true;
+        detail::InputAccess::dispatchText(*focused, args);
+    }
+
     void pointerLeave() {
         if (captured() != nullptr) {
             return;
@@ -383,6 +396,10 @@ void InputRouter::keyUp(KeyCode code, Modifier modifiers) {
 
 void InputRouter::textInput(std::string_view text) {
     impl_->textInput(text);
+}
+
+void InputRouter::textComposition(std::string_view text) {
+    impl_->textComposition(text);
 }
 
 void InputRouter::reset() {

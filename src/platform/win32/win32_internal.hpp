@@ -306,6 +306,14 @@ private:
     bool closed_ = false;
     IInputSink* sink_ = nullptr;
     InputTranslator input_;
+    /// @brief 输入法正在组合（`WM_IME_STARTCOMPOSITION` 到 `WM_IME_ENDCOMPOSITION` 之间）
+    ///
+    /// 组合期间的按键属于输入法，平台层不再把它们送给控件。
+    bool composing_ = false;
+    /// @brief 本轮组合的最终文本是否已经由 `WM_IME_COMPOSITION` 送出
+    ///
+    /// 送出之后同一轮的 `WM_IME_CHAR` 是重复内容，不能再插一次。
+    bool resultDelivered_ = false;
     /// @brief 首次移动之后到 `WM_MOUSELEAVE` 之前为 `true`，用于驱动悬停跟踪
     bool trackingMouse_ = false;
     /// @brief 最近一次指针位置，单位 DIP，由合成的离开事件回报

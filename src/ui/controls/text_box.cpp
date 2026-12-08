@@ -82,10 +82,12 @@ void TextBox::writeText(std::string value) {
         return;
     }
     text_ = std::move(value);
+    composition_.clear();
     ++textVersion_;
     caret_ = text_.size();
     anchor_ = caret_;
     invalidateMeasure();
+    invalidatePaint();
     ensureCaretVisible();
 }
 
@@ -162,6 +164,29 @@ std::size_t TextBox::nextBoundary(std::size_t offset) const {
                       text_.size());
 }
 
+std::string TextBox::displayText() const {
+    if (composition_.empty()) {
+        return text_;
+    }
+    std::string display = text_;
+    display.insert(caret_, composition_);
+    return display;
+}
+
+void TextBox::setComposition(std::string_view text) {
+    if (composition_ == text) {
+        return;
+    }
+    composition_ = text;
+    // 组合串改变的是排版内容：与文本变化共用同一个版本号，缓存因此一起失效。
+    ++textVersion_;
+    invalidateMeasure();
+    // 排版变了不等于"要重画"：控件的绘制列表按 paintVersion 缓存，不在这里置脏
+    // 就会一直重放旧内容，新字符要等到别的失效（例如光标闪烁）才出现。
+    invalidatePaint();
+    ensureCaretVisible();
+}
+
 const TextLayout& TextBox::layoutFor(float width, bool usePlaceholder) const {
     const style::TypeStyle& body = theme().typography(style::TypeScale::BodyLarge);
     const float dpi = dpiScale();
@@ -181,11 +206,11 @@ const TextLayout& TextBox::layoutFor(float width, bool usePlaceholder) const {
     style.foreground = usePlaceholder
                            ? resolveForeground(theme().brush(style::ColorRole::OnSurfaceVariant))
                            : resolveForeground(theme().brush(style::ColorRole::OnSurface));
-    cache.layout = TextLayout::create(usePlaceholder ? std::string_view(placeholder_)
-                                                     : std::string_view(text_),
-                                      style,
-                                      width,
-                                      dpi);
+    // 输入法组合串也参与排版：它显示在光标处，盒子随组合内容长高。
+    const std::string composed = usePlaceholder ? std::string{} : displayText();
+    const std::string_view source = usePlaceholder ? std::string_view(placeholder_)
+                                                   : std::string_view(composed);
+    cache.layout = TextLayout::create(source, style, width, dpi);
     cache.width = width;
     cache.dpi = dpi;
     cache.textVersion = version;
@@ -306,7 +331,8 @@ void TextBox::paint(PaintContext& context) {
         return;
     }
 
-    const bool showPlaceholder = text_.empty() && !placeholder_.empty();
+    const bool showPlaceholder =
+        text_.empty() && composition_.empty() && !placeholder_.empty();
     const TextLayout& layout = layoutFor(content.width, showPlaceholder);
     // 多行从顶部开始并跟着滚动；单行垂直居中。
     const float originY =
@@ -328,6 +354,17 @@ void TextBox::paint(PaintContext& context) {
         }
     }
     context.drawText(layout, origin);
+    // 输入法组合串画下划线：与正文同样排版，只是没有写进 `text_`。
+    if (!composition_.empty()) {
+        const Brush underline = SolidBrush{theme.color(style::ColorRole::Primary)};
+        for (const Rect& rect : layout.selectionRect(caret_, caret_ + composition_.size())) {
+            context.drawShape(rectShape(Rect{origin.x + rect.x,
+                                             origin.y + rect.y + rect.height - 1.0f,
+                                             rect.width,
+                                             1.0f}),
+                              underline);
+        }
+    }
     if (isFocused() && selectionLength() == 0 && caretOpacity_.get() > 0.5f) {
         const Rect caretRect = layout.caretRect(caret_);
         context.drawShape(rectShape(Rect{origin.x + caretRect.x,
@@ -494,8 +531,10 @@ std::size_t TextBox::eraseSelection() {
     caret_ = start;
     anchor_ = start;
     invalidateMeasure();
+    invalidatePaint();
     ensureCaretVisible();
     restartCaretBlink();
+    notifyPropertyChanged(TextKey);
     return start;
 }
 
@@ -506,12 +545,19 @@ void TextBox::insertAtCaret(std::string_view utf8) {
     caret_ = start + utf8.size();
     anchor_ = caret_;
     invalidateMeasure();
+    invalidatePaint();
     ensureCaretVisible();
     restartCaretBlink();
+    // 键入同样要通知属性：双向绑定靠它把新文本写回状态。
+    notifyPropertyChanged(TextKey);
 }
 
 void TextBox::onPointerEvent(PointerEventArgs& args) {
     if (!isEnabled()) {
+        return;
+    }
+    // 组合期间不接受指针改光标：输入法还握着那段文本。
+    if (!composition_.empty()) {
         return;
     }
     if (args.action == PointerAction::Wheel && args.phase == RoutingPhase::Target) {
@@ -559,6 +605,10 @@ void TextBox::onPointerEvent(PointerEventArgs& args) {
 
 void TextBox::onKeyEvent(KeyEventArgs& args) {
     if (!isEnabled() || args.phase != RoutingPhase::Target || args.action != KeyAction::Down) {
+        return;
+    }
+    // 组合期间的按键属于输入法：退格在删拼音、回车在提交候选，控件不能同时动文本。
+    if (!composition_.empty()) {
         return;
     }
     const bool extend = hasModifier(args.modifiers, Modifier::Shift);
@@ -628,8 +678,10 @@ void TextBox::onKeyEvent(KeyEventArgs& args) {
             caret_ = previous;
             anchor_ = previous;
             invalidateMeasure();
+            invalidatePaint();
             ensureCaretVisible();
             restartCaretBlink();
+            notifyPropertyChanged(TextKey);
         }
         break;
     }
@@ -640,8 +692,10 @@ void TextBox::onKeyEvent(KeyEventArgs& args) {
             text_.erase(start, nextBoundary(start) - start);
             ++textVersion_;
             invalidateMeasure();
+            invalidatePaint();
             ensureCaretVisible();
             restartCaretBlink();
+            notifyPropertyChanged(TextKey);
         }
         break;
     }
@@ -658,10 +712,41 @@ void TextBox::onKeyEvent(KeyEventArgs& args) {
 }
 
 void TextBox::onTextInput(TextInputEventArgs& args) {
-    if (!isEnabled() || args.phase != RoutingPhase::Target || args.text.empty()) {
+    if (!isEnabled() || args.phase != RoutingPhase::Target) {
         return;
     }
-    insertAtCaret(args.text);
+    if (args.composition) {
+        // 输入法组合串：只做就地显示，等提交时再写入文本。
+        setComposition(args.text);
+        args.handled = true;
+        return;
+    }
+    // 只接受可见字符：Ctrl+A、退格、回车这些按键在 Windows 上也会产生一个 WM_CHAR
+    // （0x01/0x08/0x0D）。写进文本就是看不见的垃圾字节——退格时会像是"删了却看不出
+    // 删了什么"。
+    std::string filtered;
+    filtered.reserve(args.text.size());
+    bool dropped = false;
+    for (const char byte : args.text) {
+        const auto value = static_cast<unsigned char>(byte);
+        if (value == '\n') {
+            if (isMultiline()) {
+                filtered.push_back(byte);
+            } else {
+                dropped = true;
+            }
+        } else if (value < 0x20u || value == 0x7Fu) {
+            dropped = true;
+        } else {
+            filtered.push_back(byte);
+        }
+    }
+    if (filtered.empty()) {
+        args.handled = dropped;
+        return;
+    }
+    composition_.clear();
+    insertAtCaret(filtered);
     args.handled = true;
 }
 
@@ -674,6 +759,13 @@ void TextBox::onFocusChanged(FocusEventArgs& args) {
         // 失焦必须停掉循环动画：留着它窗口会一直按 16 ms 泵帧。
         stopCaretBlink();
         caretOpacity_.set(0.0f);
+        // 失焦也丢掉组合串：输入法不再送结束消息时它不该留在画面上。
+        if (!composition_.empty()) {
+            composition_.clear();
+            ++textVersion_;
+            invalidateMeasure();
+            invalidatePaint();
+        }
     }
     invalidatePaint();
 }

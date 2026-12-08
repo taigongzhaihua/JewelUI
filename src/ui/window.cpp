@@ -152,7 +152,11 @@ public:
         }
 
         void onTextEvent(const platform::TextEvent& event) override {
-            owner_.router_.textInput(event.text);
+            if (event.composition) {
+                owner_.router_.textComposition(event.text);
+            } else {
+                owner_.router_.textInput(event.text);
+            }
             owner_.present();
         }
 

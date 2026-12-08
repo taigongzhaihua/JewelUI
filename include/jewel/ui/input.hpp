@@ -77,6 +77,12 @@ struct TextInputEventArgs : RoutedEventArgs {
     ///
     /// 只投递给获得焦点的控件；仅在处理函数执行期间有效，输入法组合由平台解析。
     std::string_view text;
+
+    /// @brief 这段文本是输入法的组合串（尚未提交）时为 `true`。
+    ///
+    /// 组合串只用于就地显示，不写入控件的文本；提交后的最终文本再由一次普通
+    /// 文本输入送入。
+    bool composition = false;
 };
 
 /// @brief 焦点变化事件的字段。
@@ -185,6 +191,12 @@ public:
     /// @brief 把文本投递给获得焦点的控件。
     /// @param[in] text UTF-8 文本，仅在调用期间有效。
     void textInput(std::string_view text);
+
+    /// @brief 把输入法的组合串投递给获得焦点的控件。
+    ///
+    /// 空串表示组合被取消或结束；提交后的最终文本仍由 `textInput()` 送入。
+    /// @param[in] text 当前组合串的 UTF-8 文本，仅在调用期间有效。
+    void textComposition(std::string_view text);
 
     /// @brief 清除悬停与捕获；窗口失去激活状态时调用。
     void reset();
