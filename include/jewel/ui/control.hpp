@@ -12,6 +12,9 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 #include <jewel/core/export.hpp>
 #include <jewel/core/subscription.hpp>
+#include <jewel/animation/animated_value.hpp>
+#include <jewel/animation/animation_handle.hpp>
+#include <jewel/animation/options.hpp>
 #include <jewel/graphics/border_style.hpp>
 #include <jewel/graphics/brush.hpp>
 #include <jewel/graphics/geometry.hpp>
@@ -435,6 +438,30 @@ protected:
     /// @return 默认模板；默认实现返回空模板。
     virtual ControlTemplate buildDefaultTemplate() const { return {}; }
 
+    /// @brief 声明一个锚定变量：动画直接写它，写完让本控件失效重绘。
+    ///
+    /// 过渡值（状态蒙版强度、焦点环透明度……）不是属性，也不该占属性表一格；有了它，
+    /// 控件只要把返回值存成成员，`anim::tween(成员, ...)` 就能用，`paint()` 直接读值。
+    /// @tparam T 值的类型。
+    /// @param[in] initial 初始值。
+    /// @return 锚定变量。
+    template <class T>
+    anim::AnimatedValue<T> animatedValue(T initial) {
+        anim::AnimatedValue<T> value{std::move(initial)};
+        value.onChanged([this] { invalidatePaint(); });
+        return value;
+    }
+
+    /// @brief 在所属窗口的调度器上启动一段动画。
+    ///
+    /// 控件不自己持有时钟：调度器由窗口（控件树的根）提供，每帧推进。控件还没挂进窗口
+    /// 时没有时钟可推进，此时直接落到动画终点，界面不会停在过渡中间。
+    /// @param[in] animation 动画。
+    /// @param[in] options 播放选项。
+    /// @return 播放句柄；没有时钟时返回空句柄。
+    anim::AnimationHandle animate(anim::Animation animation,
+                                  anim::AnimationOptions options = {});
+
     /// @brief 是否绘制控件自身内容。
     ///
     /// 显示模板实例的控件不得再绘制自身主体；此时模板就是视觉树。
@@ -731,6 +758,8 @@ private:
     std::optional<FontWeight> fontWeight_;
     std::optional<FontStyle> fontStyle_;
     std::vector<AttachedBehavior> behaviors_;
+    // 控件自己发起的动画：句柄是播放状态的所有者，丢掉就停，因此留在这里直到播完。
+    std::vector<anim::AnimationHandle> animations_;
     std::uint64_t nextBehaviorId_ = 1;
     int tabIndex_ = 0;
     bool enabled_ = true;

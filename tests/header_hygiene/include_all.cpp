@@ -2,6 +2,7 @@
 // 翻译单元编译失败。
 
 #include <cstdio>
+#include <jewel/animation/animated_value.hpp>
 #include <jewel/animation/animation_handle.hpp>
 #include <jewel/animation/brush_target.hpp>
 #include <jewel/animation/channel.hpp>

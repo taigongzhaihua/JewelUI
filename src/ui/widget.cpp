@@ -548,6 +548,13 @@ void Widget::onFocusChanged(FocusEventArgs& args) {
     (void)args;
 }
 
+anim::AnimationScheduler* Widget::animationScheduler() {
+    // 只有根控件（窗口）知道调度器；控件沿父链问，不缓存父指针之外的东西，
+    // 因此子树换宿主后答案自动跟着变。
+    Widget* owner = parent();
+    return owner != nullptr ? owner->animationScheduler() : nullptr;
+}
+
 TypeId Widget::typeId() const noexcept {
     return typeIdOf<Widget>();
 }

@@ -7,6 +7,7 @@
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_box.hpp>
+#include <jewel/graphics/solid_brush.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/widget.hpp>
@@ -93,6 +94,96 @@ TEST_CASE("Pointer states drive the control state in order", "[controlstate]") {
     CHECK_FALSE(page.top->isPointerOver());
     CHECK(page.top->controlState() == ControlState::Normal);
     CHECK(page.bottom->controlState() == ControlState::PointerOver);
+}
+
+TEST_CASE("A button keeps hover, press and focus in independent state groups", "[controlstate]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    StatePage page = mountButtons(dispatcher, reconciler);
+    InputRouter router(*page.root);
+
+    REQUIRE(page.top->commonState() == Button::CommonState::Normal);
+    REQUIRE(page.top->focusState() == Button::FocusState::Unfocused);
+
+    // 悬停：主状态组前进，焦点组不动。
+    router.pointerMove(centerOf(*page.top));
+    CHECK(page.top->commonState() == Button::CommonState::PointerOver);
+    CHECK(page.top->focusState() == Button::FocusState::Unfocused);
+
+    // 按下：仍在悬停之上，再叠一层按下。
+    router.pointerDown(centerOf(*page.top));
+    CHECK(page.top->commonState() == Button::CommonState::Pressed);
+
+    // 焦点与按下并行：两组同时成立，互不覆盖。
+    REQUIRE(router.focus().focus(*page.top));
+    CHECK(page.top->focusState() == Button::FocusState::Focused);
+    CHECK(page.top->commonState() == Button::CommonState::Pressed);
+
+    // 松手回到悬停，焦点还在。
+    router.pointerUp(centerOf(*page.top));
+    CHECK(page.top->commonState() == Button::CommonState::PointerOver);
+    CHECK(page.top->focusState() == Button::FocusState::Focused);
+
+    // 移开指针：主状态组回到普通，焦点组仍独立成立。
+    router.pointerMove(centerOf(*page.bottom));
+    CHECK(page.top->commonState() == Button::CommonState::Normal);
+    CHECK(page.top->focusState() == Button::FocusState::Focused);
+
+    CHECK(router.focus().focus(*page.bottom));
+    CHECK(page.top->focusState() == Button::FocusState::Unfocused);
+    CHECK(page.bottom->focusState() == Button::FocusState::Focused);
+}
+
+TEST_CASE("A button overlays its state masks on the container fill", "[controlstate]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    StatePage page = mountButtons(dispatcher, reconciler);
+    InputRouter router(*page.root);
+
+    // 测试树没有窗口，控件拿不到动画时钟，过渡值直接落到终点：同一帧就能量到最终画面。
+    // 条目形状处于控件自己的坐标里，按钮之间靠 `transform` 分开，因此这里按绘制顺序看
+    // 全部填充的 alpha：填充、蒙版、下一个按钮的填充……
+    const auto fillAlphas = [&page] {
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {200.0f, 200.0f};
+        jewel::detail::SceneComposer composer;
+        std::vector<float> alphas;
+        for (const jewel::render::ShapeItem& item : composer.build(*page.root, options).items) {
+            if (item.paint != jewel::render::ShapePaint::Fill) {
+                continue;
+            }
+            if (const jewel::SolidBrush* solid = item.brush.asSolid(); solid != nullptr) {
+                alphas.push_back(solid->color.a);
+            }
+        }
+        return alphas;
+    };
+    const auto sameAs = [](const std::vector<float>& actual,
+                           const std::vector<float>& expected) {
+        if (actual.size() != expected.size()) {
+            return false;
+        }
+        for (std::size_t index = 0; index < actual.size(); ++index) {
+            if (std::abs(actual[index] - expected[index]) > 0.001f) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    CHECK(sameAs(fillAlphas(), {1.0f, 1.0f}));
+
+    router.pointerMove(centerOf(*page.top));
+    CHECK(sameAs(fillAlphas(), {1.0f, 0.08f, 1.0f}));
+
+    router.pointerDown(centerOf(*page.top));
+    CHECK(sameAs(fillAlphas(), {1.0f, 0.08f, 0.12f, 1.0f}));
+
+    // 换到另一个按钮：先松手（捕获期间悬停被冻结在捕获目标上），蒙版跟着状态走，
+    // 前一个按钮回到纯填充。
+    router.pointerUp(centerOf(*page.top));
+    router.pointerMove(centerOf(*page.bottom));
+    CHECK(sameAs(fillAlphas(), {1.0f, 1.0f, 0.08f}));
 }
 
 TEST_CASE("Focus is the fallback state when no pointer state applies", "[controlstate]") {

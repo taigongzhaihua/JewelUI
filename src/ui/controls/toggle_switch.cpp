@@ -110,7 +110,8 @@ void ToggleSwitch::paint(PaintContext& context) {
         }
     }
     // 焦点环画在轨道上。
-    detail::paintFocusRing(context, *this, track, style::ColorRole::Primary);
+    detail::paintFocusRing(context, *this, track, style::ColorRole::Primary,
+                           isFocused() ? 1.0f : 0.0f);
     context.drawShape(knob,
                       resolveForeground(theme.brush(checked_ ? style::ColorRole::OnPrimary
                                                              : style::ColorRole::Outline)));

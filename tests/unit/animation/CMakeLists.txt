@@ -1,4 +1,5 @@
 add_executable(jewel_animation_tests
+    animated_value_tests.cpp
     group_tests.cpp
     handle_tests.cpp
     target_tests.cpp
@@ -18,6 +19,6 @@ target_link_libraries(jewel_animation_tests PRIVATE
 
 jewel_apply_ipo(jewel_animation_tests)
 
-foreach(group easing group handle keyframes target timeline tween)
+foreach(group easing group handle keyframes target timeline tween animatedvalue)
     add_test(NAME "anim.${group}" COMMAND jewel_animation_tests "[${group}]")
 endforeach()

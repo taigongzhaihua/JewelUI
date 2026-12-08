@@ -42,6 +42,12 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 namespace jewel {
 
+/// @brief 动画与时间线。
+namespace anim {
+/// @brief 推进、替换与登记动画的时钟；窗口持有一份。
+class AnimationScheduler;
+} // namespace anim
+
 /// @brief UI 树的保留式节点，承载视觉属性、两趟布局、命中测试与失效。
 class Widget;
 
@@ -724,6 +730,13 @@ protected:
     /// 卡片轮廓），命中范围因此与画面一致，圆角以外不会吃掉指针事件。
     /// @return 用于命中的形状；为空表示沿用矩形边界。
     virtual Shape hitGeometry() const { return hitTestShape_; }
+
+    /// @brief 所属窗口的动画调度器。
+    ///
+    /// 默认沿父链向上问，由根控件（`Window`）给出答案；控件因此不需要自己持有时钟，
+    /// 也不需要知道窗口类型。没挂进窗口时为空，控件据此把动画直接落到终点。
+    /// @return 调度器指针；不在窗口里时为空。
+    virtual anim::AnimationScheduler* animationScheduler();
 
     /// @brief 在边界与裁剪之外追加的命中几何。
     ///

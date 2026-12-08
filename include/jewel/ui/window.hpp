@@ -11,6 +11,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #endif
 
 #include <jewel/core/export.hpp>
+#include <jewel/animation/scheduler.hpp>
 #include <jewel/ui/content_control.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/window_options.hpp>
@@ -163,6 +164,13 @@ public:
     /// @brief 窗口的类型标识。
     /// @return `Window` 的类型标识。
     TypeId typeId() const noexcept override;
+
+    /// @brief 本窗口的动画调度器。
+    ///
+    /// 窗口是控件树的根，因此也是整棵树唯一的动画时钟：每产出一帧就把真实时间差交给它
+    /// 推进一次。控件通过 `Widget::animationScheduler()` 沿父链拿到它，不需要自己持有时钟。
+    /// @return 调度器；窗口存活期间始终有效。
+    anim::AnimationScheduler* animationScheduler() override;
 
 private:
     // 键依赖的原始写入/读取函数。`Impl` 只在这里完整，因此只能在此声明。

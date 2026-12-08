@@ -1,5 +1,7 @@
 #include <jewel/ui/control.hpp>
 
+#include <jewel/animation/scheduler.hpp>
+
 #include <algorithm>
 #include <chrono>
 #include <memory>
@@ -63,6 +65,29 @@ ControlState Control::controlState() const {
 Shape Control::hitGeometry() const {
     const Shape& explicitShape = hitTestShape();
     return explicitShape.isEmpty() ? surfaceGeometry() : explicitShape;
+}
+
+anim::AnimationHandle Control::animate(anim::Animation animation,
+                                       anim::AnimationOptions options) {
+    anim::AnimationScheduler* scheduler = animationScheduler();
+    if (scheduler == nullptr) {
+        // 还没有得到时钟（控件没挂进窗口）：直接落到终点。循环动画没有终点，跳过。
+        const anim::Duration duration = animation.duration();
+        if (duration != anim::Duration::max()) {
+            animation.sampleFinal(duration);
+        }
+        return {};
+    }
+    // 句柄是播放状态的唯一所有者，丢开就停；控件因此把它们留在自己身上，播完再清理。
+    animations_.erase(std::remove_if(animations_.begin(), animations_.end(),
+                                     [](const anim::AnimationHandle& handle) {
+                                         const anim::PlayState state = handle.state();
+                                         return state == anim::PlayState::Completed ||
+                                                state == anim::PlayState::Stopped;
+                                     }),
+                      animations_.end());
+    animations_.push_back(scheduler->start(std::move(animation), options));
+    return animations_.back();
 }
 
 Control& Control::enabled(bool value) {

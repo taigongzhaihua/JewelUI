@@ -1519,8 +1519,16 @@ JewelUI/
   `withTransform()` 与 `withOpacityValue()`——`withOpacity()` 是乘数，反复写入会累积误差，
   也无法从 0 恢复到 1。
 - `options.hpp`：`AnimationOptions`（autoStart/fill/repeat/direction/playbackRate/
-  pauseWhenHidden/brush）与 `BrushInterpolation`。`FillMode`/`Repeat`/`PlaybackDirection`
+  pauseWhenHidden）。`FillMode`/`Repeat`/`PlaybackDirection`
   沿用 S6.1 的 `timeline.hpp`，没有第二套定义。
+- 插值规则回归值的类别（补做）：`Step<T>` 表达非连续值（保持起点值到进度 1，关键帧上就是
+  跳转），`IsDiscreteValue<T>` 让值类型自己声明类别（枚举与 `bool` 默认成立，其它离散类型
+  特化即可），`DefaultInterpolator<T>` 据此在 `Lerp<T>`/`Step<T>` 之间选，`Tween`/`Keyframes`
+  的缺省模板参数改用它。组合值补了 `Lerp<Thickness>`、`Lerp<CornerRadii>`、
+  `Lerp<CornerSmoothing>`——它们没有算术运算符，泛型 `Lerp` 根本编译不过。同时删掉
+  `BrushInterpolation` 与 `AnimationOptions::brush`：那是"运行期选插值方式"的开关，与"插值
+  属于值"直接冲突，而且从未被播放路径读取（`Lerp<Brush>` 自己处理同类型插值/跨类型离散，
+  纯离散用 `Tween<Brush, Step<Brush>>` 显式表达）。
 - `animation_handle.hpp` + `.cpp`（含内部 `playback.hpp`）：`PlayState`、`StopReason` 与
   `AnimationHandle` 的 play/pause/resume/stop/cancel/finish/reverse/seek/setPlaybackRate/
   setRepeat/setDirection/state/currentTime/currentIteration/onCompleted/onStopped/
@@ -1539,8 +1547,8 @@ JewelUI/
   与渐变的停靠点，演示了替换与 `finish()`。
 - 未做（按计划属后续阶段）：`Widget::animate()` 与 `Application` 的帧驱动（S6.5 的合成器
   通道会把 `FrameClock` 的时间差交给 `advance()`），`pauseWhenHidden` 的可见性来源，
-  `BrushInterpolation::CrossFade`（需要材质层同时持有两张画刷）。整刷动画的 `Lerp<Brush>`
-  已在同类型之间逐字段插值，跨类型按离散切换。
+  跨类型画刷的交叉淡化（需要材质层同时持有两张画刷）。整刷动画的 `Lerp<Brush>`
+  已在同类型之间逐字段插值，跨类型按离散切换；纯离散切换用 `Tween<Brush, Step<Brush>>`。
 
 
 ### S6.3 状态机
@@ -1874,6 +1882,29 @@ JewelUI/
 - 动画期间命中/视觉一致。
 - 没有视觉变化的输入不产生新的帧。
 - 帧节拍不依赖任何写死的刷新率。
+
+**补做：动画帧驱动与控件过渡值**
+
+- **时钟落在窗口上**：`Window::Impl` 拥有一个 `anim::AnimationScheduler`，`produceFrame()`
+  每帧用 `FrameClock` 的真实时间差推进它（单帧上限 32 ms，泵空闲后的大差值不会把新起的过渡
+  从起点拽到终点）。控件通过 `Widget::animationScheduler()` 沿父链取到它——控件不需要自己
+  持有时钟，也不需要知道窗口类型。
+- **起动画的入口**：`Control::animate(Animation, options)`；句柄是播放状态的唯一所有者，
+  因此控件把句柄留在自己身上、播完清理。控件没挂进窗口（没有时钟）时直接落到终点，界面不会
+  停在过渡中间。
+- **过渡值不占属性表**：`anim::AnimatedValue<T>`（`animated_value.hpp`）是一块"能读能写的
+  地方"——通道身份就是存储地址，写得变了就回调宿主（`Control::animatedValue()` 已接成
+  `invalidatePaint()`），存储销毁后仍在播的动画写入变成空操作。`bind()` 因此同时接受属性目标
+  与锚定变量。
+- **`Button` 按此重写**：`CommonStates`（普通 / 悬停 / 按下）与 `FocusStates` 两组并行状态，
+  输入到达时主动 `goToState()`，进入动作把悬停/按下/焦点三个锚定变量动到目标值（淡入
+  `StandardDecelerate`、淡出 `StandardAccelerate`，时长走 `Theme::motion()`）；绘制时读这三个
+  值画出状态蒙版（同一轮廓的第二次半透明填充，不建图层）与焦点环透明度。`paintFocusRing()`
+  改成接受不透明度参数，是否画由控件自己决定。
+- 端到端实测（Release，`control_gallery`）：悬停后帧泵按 5–16 ms 持续产帧、动画活动数为 2，
+  按钮填充在 sRGB 上从 `(103,80,164)` 平滑过渡到 `(125,109,173)`（线性空间里正好 8% 的
+  `OnPrimary`），移出后回到原色；用例 `[animatedvalue]`（4 例）与 `[controlstate]` 的
+  "两组状态并行" / "蒙版叠加在填充之上" 覆盖了链条两端。
 
 ---
 

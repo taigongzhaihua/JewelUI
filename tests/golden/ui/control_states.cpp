@@ -4,9 +4,9 @@
 // "假装悬停"的标志。捕获期间悬停被冻结在捕获目标上（这是既有语义），所以悬停与按下
 // 分成两帧：同一棵树上，指针先停在按钮上，再按下去。
 //
-// 断言只看两条仍然由框架保证的差别：禁用改用中性的容器色（色度显著下降），焦点多画一圈
-// 2 DIP 的环。悬停与按下目前不改画面——交互反馈是各控件自己的绘制细节，逐个控件补回来
-// 时再加对应的像素断言。
+// 断言覆盖框架保证的三处差别，以及按钮自己的绘制：禁用改用中性的容器色（色度显著下降），
+// 焦点多画一圈 2 DIP 的环，悬停叠 8% 蒙版、按下再叠 12%。测试树里没有窗口，控件拿不到
+// 动画时钟，过渡值因此直接落到终点，同一帧就能量到最终画面。
 
 #include <catch_amalgamated.hpp>
 
@@ -153,11 +153,15 @@ TEST_CASE("Control states paint their MD3 container and focus ring", "[golden][u
         CHECK(normalChroma > 40);
     }
 
-    SECTION("hover and press leave the fill to the control itself") {
-        // 框架不再为悬停/按下叠加状态层：同一按钮在两种交互下画的是同一块填充，
-        // 差别由控件自己的绘制给出（逐个控件细化时补回）。
-        CHECK(fillRed(pressed, *states.target) == fillRed(hovered, *states.target));
-        CHECK(fillBlue(pressed, *states.target) == fillBlue(hovered, *states.target));
+    SECTION("hover and press stack their own state masks") {
+        // 悬停叠一层 8% 的 on-primary 蒙版，按下再叠一层 12%：同一块填充逐层变亮，
+        // 而基准按钮一点没动。
+        const int normalRed = fillRed(hovered, *states.normal);
+        const int hoverRed = fillRed(hovered, *states.target);
+        const int pressRed = fillRed(pressed, *states.target);
+        CHECK(hoverRed > normalRed);
+        CHECK(pressRed > hoverRed);
+        CHECK(fillRed(pressed, *states.normal) == normalRed);
     }
 
     SECTION("focus draws a ring that a pointer press does not move") {

@@ -110,6 +110,25 @@ private:
     ChannelId channel_{};
 };
 
+/// @brief 把一个值动画（`Tween`/`Keyframes`）绑到属性目标上。
+///
+/// 这是"值动画"与"绑定"之间唯一的一步：动画本身只描述"进度 → 值"，绑定负责把值写进
+/// 目标、记住起始值用于 `stop()` 回退，并把通道身份交给调度器做替换。同一个值动画可以
+/// 绑到不同目标（各得一份 `Animation`），也可以只当值函数采样、完全不绑。
+/// @tparam Track 值动画类型，需提供 `value_type`、`timeline()`、`valueAt()`。
+/// @param track 值动画。
+/// @param target 目标通道；为空时动画仍然存在，但不产生写入。
+/// @return 已绑定的动画。
+template <class Track>
+Animation bind(Track track, PropertyTarget<typename Track::value_type> target) {
+    using value_type = typename Track::value_type;
+    const value_type base = track.valueAt(0.0f);
+    const PropertyTarget<value_type> sink = target;
+    return animate(
+        track, [sink](const value_type& value) { sink.write(value); },
+        [sink, base]() { sink.write(base); }, sink.channel());
+}
+
 /// @brief 从当前值动画到目标值。
 ///
 /// 起点是**创建动画时**读到的值；`stop()` 会写回这个值。
@@ -122,7 +141,7 @@ private:
 template <class T>
 Animation tween(PropertyTarget<T> target, T to, Duration duration, Easing easing = Easing{}) {
     const T base = target.current();
-    return tween(std::move(target), base, std::move(to), duration, easing);
+    return bind(Tween<T>{base, std::move(to), duration, easing}, std::move(target));
 }
 
 /// @brief 从指定起点动画到目标值。
@@ -136,12 +155,7 @@ Animation tween(PropertyTarget<T> target, T to, Duration duration, Easing easing
 template <class T>
 Animation tween(PropertyTarget<T> target, T from, T to, Duration duration,
                 Easing easing = Easing{}) {
-    const T base = from;
-    const Tween<T> sampler{from, to, duration, easing};
-    const PropertyTarget<T> sink = target;
-    return animate(
-        sampler, [sink](const T& value) { sink.write(value); },
-        [sink, base]() { sink.write(base); }, sink.channel());
+    return bind(Tween<T>{std::move(from), std::move(to), duration, easing}, std::move(target));
 }
 
 /// @brief 关键帧动画。
@@ -155,13 +169,7 @@ Animation tween(PropertyTarget<T> target, T from, T to, Duration duration,
 template <class T>
 Animation keyframes(PropertyTarget<T> target, std::vector<Keyframe<T>> frames,
                     Easing easing = Easing{}) {
-    const Keyframes<T> sampler{std::move(frames), easing};
-    const T base =
-        sampler.frames().empty() ? target.current() : sampler.frames().front().value;
-    const PropertyTarget<T> sink = target;
-    return animate(
-        sampler, [sink](const T& value) { sink.write(value); },
-        [sink, base]() { sink.write(base); }, sink.channel());
+    return bind(Keyframes<T>{std::move(frames), easing}, std::move(target));
 }
 
 } // namespace jewel::anim

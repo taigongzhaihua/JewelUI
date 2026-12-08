@@ -18,18 +18,21 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/command.hpp>
 #include <jewel/ui/property_key.hpp>
+#include <jewel/ui/visual_states.hpp>
 
+#include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace jewel {
 
 /// @brief 推式按钮（设计 05 §7.1）。
 ///
-/// 默认外观是 MD3 填充按钮：`Primary` 表面、`OnPrimary` 文字、全圆角、悬停与
-/// 按下状态层以及焦点环。颜色与圆角全部来自主题，模式切换无需改动控件代码，
-/// 控件也不保存任何字面量。
+/// 默认外观是 MD3 填充按钮：`Primary` 表面、`OnPrimary` 文字、全圆角，外加悬停/按下
+/// 状态蒙版与焦点环。颜色与圆角全部来自主题，模式切换无需改动控件代码，控件也不保存
+/// 任何字面量。
 ///
 /// 按钮不持有绘制属性：填充、文字色、轮廓、字体与圆角都是 `Control` 的外观属性
 /// （设计 05 §8.3）。描边或色调变体因此是数据而不是另一个 setter：
@@ -43,6 +46,12 @@ namespace jewel {
 /// `content()` 挂载普通子元素并由子元素自绘（模板绑定在 S4.4 落地前，画刷归
 /// 子元素自己所有）。
 ///
+/// @par 状态与过渡
+/// 外观状态有两组并行：`CommonState`（普通 / 悬停 / 按下）与 `FocusState`。控件在输入
+/// 到达时主动 `goToState()`，状态进入动作把三个**锚定变量**（`hover_`/`press_`/`focus_`）
+/// 动到目标值；这三个值不是属性，只在 `paint()` 里被读成蒙版强度与焦点环透明度。
+/// 因此状态可以同时成立，过渡可以互相打断而不会打架（同一锚变量上的新动画自动替换旧的）。
+///
 /// @par 生命周期
 /// 由 `Ref<T>` 持有；点击回调在控件存活期间有效，替换后旧的 `std::function`
 /// 随之释放。
@@ -50,6 +59,19 @@ namespace jewel {
 /// 仅限 UI 线程。
 class JEWEL_API Button : public ContentControl {
 public:
+    /// @brief 主状态组：同一时刻只有一个是当前状态。
+    enum class CommonState : std::uint8_t {
+        Normal,      ///< 指针不在按钮上，也没有按下。
+        PointerOver, ///< 指针悬停在按钮上。
+        Pressed,     ///< 指针主键在按钮上按下且尚未释放。
+    };
+
+    /// @brief 焦点状态组：与主状态组并行，互不影响。
+    enum class FocusState : std::uint8_t {
+        Unfocused, ///< 没有键盘焦点。
+        Focused,   ///< 持有键盘焦点。
+    };
+
     /// @brief 点击回调类型。
     ///
     /// `args` 携带来源控件，因此一个处理器可以为一组按钮服务。
@@ -92,6 +114,14 @@ public:
     /// @return 标签文本的引用；未设置时为空。
     const std::string& text() const noexcept { return text_; }
 
+    /// @brief 当前主状态。
+    /// @return 组内当前状态；用于模板分支与诊断。
+    CommonState commonState() const { return states_.currentState<CommonState>(); }
+
+    /// @brief 当前焦点状态。
+    /// @return 组内当前状态；与主状态并行成立。
+    FocusState focusState() const { return states_.currentState<FocusState>(); }
+
 private:
     std::string textValue() const { return text_; }
     void writeText(std::string value);
@@ -119,6 +149,7 @@ protected:
     void paint(PaintContext& context) override;
     void onPointerEvent(PointerEventArgs& args) override;
     void onKeyEvent(KeyEventArgs& args) override;
+    void onFocusChanged(FocusEventArgs& args) override;
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
     void applyCommand(const Command& command) override;
     /// @brief 药丸表面：命中范围与画面一致，圆角以外不吃指针事件。
@@ -133,9 +164,22 @@ private:
     Brush resolvedForeground() const;
     // 主题 `LabelLarge` 字号下的标签布局，按 `width` 换行。
     TextLayout labelLayout(float width) const;
+    // 建立两组状态与各自的进入动作；成员初始化调用，所有构造路径（含默认构造）都覆盖。
+    VisualStateManager buildStates();
+    // 主状态进入动作：把锚定变量动到该状态的目标值。
+    void applyCommonState(CommonState state);
+    // 焦点状态进入动作。
+    void applyFocusState(FocusState state);
+    // 状态蒙版的叠加色；前景不是纯色时退回 `OnSurface`。
+    std::optional<Color> overlayColor() const;
 
     std::string text_;
     ClickHandler click_;
+    VisualStateManager states_ = buildStates();
+    // 过渡进度：不是属性，只被 `paint()` 读成蒙版强度与焦点环透明度。
+    anim::AnimatedValue<float> hover_ = animatedValue(0.0f);
+    anim::AnimatedValue<float> press_ = animatedValue(0.0f);
+    anim::AnimatedValue<float> focus_ = animatedValue(0.0f);
 };
 
 } // namespace jewel

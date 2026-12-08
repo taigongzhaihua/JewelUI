@@ -43,8 +43,8 @@ struct Keyframe {
 /// @par 线程安全
 /// 构造完成之后不可变，可跨线程采样。
 /// @tparam T 被插值的值类型。
-/// @tparam Interpolator 插值规则；默认使用 `Lerp<T>`。
-template <class T, class Interpolator = Lerp<T>>
+/// @tparam Interpolator 插值规则；默认按值的类别选择（枚举/布尔阶跃，其余走 `Lerp<T>`）。
+template <class T, class Interpolator = DefaultInterpolator<T>>
 class Keyframes {
 public:
     /// @brief 采样值的类型。

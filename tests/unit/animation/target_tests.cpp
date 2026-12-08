@@ -19,6 +19,7 @@
 
 #include <chrono>
 #include <optional>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -37,6 +38,21 @@ using jewel::Dispatcher;
 using jewel::Point;
 using jewel::Ref;
 using jewel::Transform2D;
+
+// 非枚举的离散值：只有几个固定取值，靠特化 `IsDiscreteValue` 声明自己的类别。
+struct Alignment {
+    int horizontal = 0;
+    int vertical = 0;
+    friend bool operator==(const Alignment&, const Alignment&) = default;
+};
+
+// 离散值的常见形态：组内取值固定且互斥的枚举。
+enum class Phase { Idle, Ready };
+
+namespace jewel::anim {
+template <>
+struct IsDiscreteValue<Alignment> : std::true_type {};
+} // namespace jewel::anim
 
 namespace {
 
@@ -366,6 +382,73 @@ TEST_CASE("Whole brush interpolation snaps across kinds", "[target]") {
     // 空画刷同样按离散切换处理。
     CHECK(Lerp<Brush>{}(Brush::none(), from, 0.25f).isNone());
     CHECK(Lerp<Brush>{}(Brush::none(), from, 0.75f) == from);
+
+    // 要纯离散切换时换插值规则，而不是换插值方式选项。
+    const jewel::anim::Tween<Brush, jewel::anim::Step<Brush>> stepped{from, to, 100ms};
+    CHECK(stepped.valueAt(0.99f) == from);
+    CHECK(stepped.valueAt(1.0f) == to);
+}
+
+TEST_CASE("Composite and discrete values interpolate by their category", "[target]") {
+    // 组合值：逐分量插值，四个边独立。
+    const jewel::Thickness padding =
+        Lerp<jewel::Thickness>{}(jewel::Thickness{0.0f, 2.0f, 4.0f, 6.0f},
+                                 jewel::Thickness{8.0f, 10.0f, 12.0f, 14.0f}, 0.5f);
+    CHECK(padding.left == Catch::Approx(4.0f));
+    CHECK(padding.top == Catch::Approx(6.0f));
+    CHECK(padding.right == Catch::Approx(8.0f));
+    CHECK(padding.bottom == Catch::Approx(10.0f));
+
+    const jewel::CornerRadii radii = Lerp<jewel::CornerRadii>{}(
+        jewel::CornerRadii::uniform(0.0f), jewel::CornerRadii::uniform(8.0f), 0.25f);
+    CHECK(radii.topLeft == Catch::Approx(2.0f));
+    CHECK(radii.bottomRight == Catch::Approx(2.0f));
+
+    // 组合值由缺省插值直接支持：不需要额外的函子。
+    const jewel::anim::Tween<jewel::Thickness> paddingTrack{
+        jewel::Thickness::all(0.0f), jewel::Thickness::all(16.0f), 100ms};
+    CHECK(paddingTrack.valueAt(0.5f).left == Catch::Approx(8.0f));
+
+    // 非连续值：枚举与布尔按阶跃处理，进度到 1 才跳。
+    const jewel::anim::Tween<Phase> phaseTrack{Phase::Idle, Phase::Ready, 100ms};
+    CHECK(phaseTrack.valueAt(0.0f) == Phase::Idle);
+    CHECK(phaseTrack.valueAt(0.99f) == Phase::Idle);
+    CHECK(phaseTrack.valueAt(1.0f) == Phase::Ready);
+
+    const jewel::anim::Tween<bool> flagTrack{false, true, 100ms};
+    CHECK_FALSE(flagTrack.valueAt(0.5f));
+    CHECK(flagTrack.valueAt(1.0f));
+
+    // 关键帧上的非连续值：每一段保持该帧取值，下一帧时刻才切换。
+    const jewel::anim::Keyframes<Phase> phases{
+        {{0ms, Phase::Idle}, {50ms, Phase::Ready}, {100ms, Phase::Idle}}};
+    CHECK(phases.valueAt(0.0f) == Phase::Idle);
+    CHECK(phases.valueAt(0.4f) == Phase::Idle);
+    CHECK(phases.valueAt(0.5f) == Phase::Ready);
+    CHECK(phases.valueAt(0.9f) == Phase::Ready);
+    CHECK(phases.valueAt(1.0f) == Phase::Idle);
+}
+
+TEST_CASE("The default interpolation rule follows the value category", "[target]") {
+    // 类别由值类型声明，缺省规则据此选出，调用点不必重复选择。
+    static_assert(jewel::anim::IsDiscreteValue<bool>::value);
+    static_assert(jewel::anim::IsDiscreteValue<Phase>::value);
+    static_assert(jewel::anim::IsDiscreteValue<Alignment>::value);
+    static_assert(!jewel::anim::IsDiscreteValue<float>::value);
+    static_assert(!jewel::anim::IsDiscreteValue<jewel::Thickness>::value);
+
+    static_assert(
+        std::is_same_v<jewel::anim::DefaultInterpolator<Phase>, jewel::anim::Step<Phase>>);
+    static_assert(std::is_same_v<jewel::anim::DefaultInterpolator<Alignment>,
+                                 jewel::anim::Step<Alignment>>);
+    static_assert(std::is_same_v<jewel::anim::DefaultInterpolator<float>, Lerp<float>>);
+    static_assert(std::is_same_v<jewel::anim::DefaultInterpolator<jewel::Thickness>,
+                                 Lerp<jewel::Thickness>>);
+
+    // 离散的复合值同样按阶跃取值：没有中间取值，就不会出现"半个对齐方式"。
+    const jewel::anim::Tween<Alignment> alignment{Alignment{0, 0}, Alignment{2, 1}, 100ms};
+    CHECK(alignment.valueAt(0.9f) == Alignment{0, 0});
+    CHECK(alignment.valueAt(1.0f) == Alignment{2, 1});
 }
 
 TEST_CASE("Options default to a single forward pass", "[target]") {
@@ -376,7 +459,6 @@ TEST_CASE("Options default to a single forward pass", "[target]") {
     CHECK(options.direction == jewel::anim::PlaybackDirection::Forward);
     CHECK(options.playbackRate == 1.0f);
     CHECK(options.pauseWhenHidden);
-    CHECK(options.brush == jewel::anim::BrushInterpolation::Interpolate);
 
     // `Duration` 与设计包的毫秒时长可以直接换算。
     const Duration duration = 250ms;

@@ -32,6 +32,15 @@ std::uint32_t toPixels(float dip, float scale) {
 // 内容仍然连续跟随。这不是刷新率：界面的逐帧节拍由呈现本身决定。
 constexpr double kLiveRelayoutMs = 15.0;
 
+// 动画期间的自救节拍：动画写值会让控件树变脏，脏标记本身就足以驱动下一帧；这里额外排
+// 一次定时器，为的是"这段动画一个值都没改动"（两端取值相同、或只剩完成回调）时的推进与
+// 收尾。同一个标识重复排程只会把截止时间往后推，不会堆积。
+constexpr std::uint32_t kAnimationTickMs = 16;
+
+// 单帧最多推进多少动画时间：泵空闲一段时间后的第一个时间差可以很大，直接吃掉会把过渡
+// 从起点拽到终点。
+const anim::Duration kMaxAnimationStep = std::chrono::milliseconds(32);
+
 // 窗口外观枚举与平台枚举一一对应，转换集中在这里。
 platform::WindowMode toPlatform(WindowMode mode) {
     switch (mode) {
@@ -197,6 +206,10 @@ public:
     detail::Reconciler reconciler_;
     LayoutEngine layout_;
     detail::SceneComposer composer_;
+    // 整棵树唯一的动画时钟：每产出一帧推进一次，动画写值会置脏标记，下一帧因此还会来。
+    anim::AnimationScheduler animations_;
+    // 上一次推进动画的时刻；首帧之前没有基准，这一帧的时间差按 0 处理。
+    std::optional<FrameTimePoint> lastAnimationTick_;
     // 该窗口控件树的输入路由；先于原生窗口创建，使第一帧绘制时已有悬停/捕获/焦点
     // 状态。
     InputRouter router_;
@@ -432,6 +445,20 @@ void Window::Impl::produceFrame() {
         lastLiveLayout_ = now;
     }
     // 帧循环：先补上被合并的布局，再推进动画，最后按脏标记决定要不要真的出帧。
+    // 动画只吃真实时间差：呈现本身由 vsync 节拍，因此不需要定时器，也不需要写死帧率。
+    const FrameTimePoint frameTime = FrameClock::now();
+    const anim::Duration delta =
+        lastAnimationTick_.has_value()
+            ? std::chrono::duration_cast<anim::Duration>(frameTime - *lastAnimationTick_)
+            : anim::Duration{0};
+    lastAnimationTick_ = frameTime;
+    // 泵在空闲时不产帧，因此这段时间差可能很大（几百毫秒）。按真实差值推进会让新起的
+    // 过渡直接跨到终点，所以按两帧上限截断：慢一帧，好过跳变。
+    anim::Duration step = delta;
+    if (step > kMaxAnimationStep) {
+        step = kMaxAnimationStep;
+    }
+    animations_.advance(step);
     if (layoutPending_) {
         layoutPending_ = false;
         const Size client = native_ != nullptr ? native_->clientSize() : Size{};
@@ -447,6 +474,10 @@ void Window::Impl::produceFrame() {
                        std::to_string(client.width) + "x" + std::to_string(client.height));
     }
     present();
+    // 动画还没播完就再排一次节拍；播完就自然停下，不留任何定时器。
+    if (animations_.activeCount() > 0 && native_ != nullptr) {
+        native_->requestFrameAfter(kAnimationTickMs);
+    }
 }
 
 void Window::Impl::present(bool waitForFrame) {
@@ -672,6 +703,10 @@ void Window::onContentChanged() {
 
 TypeId Window::typeId() const noexcept {
     return typeIdOf<Window>();
+}
+
+anim::AnimationScheduler* Window::animationScheduler() {
+    return &impl_->animations_;
 }
 
 } // namespace jewel

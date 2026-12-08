@@ -22,6 +22,27 @@ constexpr float kVerticalPadding = 10.0f;
 constexpr float kMinHeight = 40.0f;
 constexpr float kMinWidth = 64.0f;
 
+// 状态蒙版强度（设计 08 §5.5 的设计参考值，不是主题 token）。
+constexpr float kHoverAlpha = 0.08f;
+constexpr float kFocusAlpha = 0.12f;
+constexpr float kPressAlpha = 0.12f;
+
+const char* nameOf(Button::CommonState state) noexcept {
+    switch (state) {
+    case Button::CommonState::Normal:
+        return "Normal";
+    case Button::CommonState::PointerOver:
+        return "PointerOver";
+    case Button::CommonState::Pressed:
+        return "Pressed";
+    }
+    return "Normal";
+}
+
+const char* nameOf(Button::FocusState state) noexcept {
+    return state == Button::FocusState::Focused ? "Focused" : "Unfocused";
+}
+
 // 按钮内容盒：内边距盒再按控件自身内边距内缩。这些度量属于控件，因此不放进
 // `Widget::padding`（那是属性）。
 Rect innerBox(const Rect& paddingBox) {
@@ -40,6 +61,48 @@ Button::Button(Element content) {
 }
 
 Button::Button(Dispatcher& dispatcher) : ContentControl(dispatcher) {}
+
+VisualStateManager Button::buildStates() {
+    // 每组一个枚举、一组进入动作：动作写的是"这个状态该是什么样"，不是"从上一个
+    // 状态怎么变过来"，因此切换幂等、可以任意打断。
+    return VisualStateManager::builder("Button")
+        .group(StateGroupDecl<CommonState>("CommonStates", CommonState::Normal)
+                   .names([](CommonState state) { return std::string(nameOf(state)); })
+                   .onEnter(CommonState::Normal, [this] { applyCommonState(CommonState::Normal); })
+                   .onEnter(CommonState::PointerOver,
+                            [this] { applyCommonState(CommonState::PointerOver); })
+                   .onEnter(CommonState::Pressed,
+                            [this] { applyCommonState(CommonState::Pressed); }))
+        .group(StateGroupDecl<FocusState>("FocusStates", FocusState::Unfocused)
+                   .names([](FocusState state) { return std::string(nameOf(state)); })
+                   .onEnter(FocusState::Unfocused, [this] { applyFocusState(FocusState::Unfocused); })
+                   .onEnter(FocusState::Focused, [this] { applyFocusState(FocusState::Focused); }))
+        .onChange([this] { invalidatePaint(); })
+        // 状态只在 UI 线程的输入回调里切换，因此就地处理即可；不绑定调度器，声明式构建
+        // （先建控件、后挂调度器）也不会踩到空调度器。
+        .build();
+}
+
+void Button::applyCommonState(CommonState state) {
+    // 淡入用标准减速、淡出用标准加速（设计 08 §5.5）；时长随主题的动效缩放。
+    const style::MotionToken token = state == CommonState::Normal
+                                         ? style::MotionToken::StandardAccelerate
+                                         : style::MotionToken::StandardDecelerate;
+    const detail::AnimMotion motion = detail::motionOf(theme(), token);
+    const float hover = state == CommonState::Normal ? 0.0f : 1.0f;
+    const float press = state == CommonState::Pressed ? 1.0f : 0.0f;
+    animate(anim::tween(hover_, hover, motion.duration, motion.easing));
+    animate(anim::tween(press_, press, motion.duration, motion.easing));
+}
+
+void Button::applyFocusState(FocusState state) {
+    const style::MotionToken token = state == FocusState::Focused
+                                         ? style::MotionToken::StandardDecelerate
+                                         : style::MotionToken::StandardAccelerate;
+    const detail::AnimMotion motion = detail::motionOf(theme(), token);
+    animate(anim::tween(focus_, state == FocusState::Focused ? 1.0f : 0.0f, motion.duration,
+                        motion.easing));
+}
 
 Button& Button::text(std::string value) {
     setProperty(TextKey, std::move(value));
@@ -119,11 +182,31 @@ Size Button::measure(Size availableSize) {
     return Size{(std::max)(desired.width, kMinWidth), (std::max)(desired.height, kMinHeight)};
 }
 
+std::optional<Color> Button::overlayColor() const {
+    const Brush foreground = resolvedForeground();
+    if (const std::optional<Color> flat = foreground.flatColor(); flat.has_value()) {
+        return flat;
+    }
+    return theme().color(style::ColorRole::OnSurface);
+}
+
 void Button::paint(PaintContext& context) {
     const Shape bounds = surface();
     context.drawShape(bounds, resolvedBackground());
+    // 状态蒙版是同一轮廓上的第二层半透明填充：不建图层、不改几何，两三种状态叠加就是
+    // 几条普通填充，代价可以忽略。
+    if (const std::optional<Color> overlay = overlayColor(); overlay.has_value()) {
+        const auto mask = [&context, &bounds, &overlay](float progress, float alpha) {
+            if (progress > 0.0f) {
+                context.drawShape(bounds, SolidBrush{overlay->withAlpha(alpha * progress)});
+            }
+        };
+        mask(hover_.get(), kHoverAlpha);
+        mask(focus_.get(), kFocusAlpha);
+        mask(press_.get(), kPressAlpha);
+    }
     // 焦点环画在填充之上，标签仍然压在最上层。
-    detail::paintFocusRing(context, *this, bounds, style::ColorRole::OnPrimary);
+    detail::paintFocusRing(context, *this, bounds, style::ColorRole::OnPrimary, focus_.get());
     // An outlined variant is just an override away; the control keeps no border of
     // its own, so the two never fight. Per-edge thickness keeps working here too.
     const BorderStyle border = resolveBorderStyle(BorderStyle{});
@@ -158,23 +241,44 @@ void Button::performClick() {
 }
 
 void Button::onPointerEvent(PointerEventArgs& args) {
-    if (!isEnabled() || args.phase != RoutingPhase::Target ||
-        args.button != PointerButton::Left) {
+    if (!isEnabled() || args.phase != RoutingPhase::Target) {
+        return;
+    }
+    // 悬停是"指针在不在"的问题，按下是"捕获在谁手里"的问题，两者属于同一组互斥状态，
+    // 因此在这里翻译成组内状态，绘制那边只认状态。
+    if (args.action == PointerAction::Enter) {
+        states_.goToState(isPressed() ? CommonState::Pressed : CommonState::PointerOver);
+        return;
+    }
+    if (args.action == PointerAction::Leave) {
+        states_.goToState(CommonState::Normal);
+        return;
+    }
+    if (args.button != PointerButton::Left) {
         return;
     }
     if (args.action == PointerAction::Down) {
         // Consumed so an ancestor does not start a drag from a press on the button.
         args.handled = true;
+        states_.goToState(CommonState::Pressed);
         return;
     }
     if (args.action == PointerAction::Up) {
         // The router sends the release to the capture target; the local point decides
         // whether the press ended on the button.
-        if (localBounds().contains(args.position)) {
+        const bool inside = localBounds().contains(args.position);
+        states_.goToState(inside ? CommonState::PointerOver : CommonState::Normal);
+        if (inside) {
             performClick();
         }
         args.handled = true;
     }
+}
+
+void Button::onFocusChanged(FocusEventArgs& args) {
+    ContentControl::onFocusChanged(args);
+    // 祖先也会收到这个事件，因此读自己的焦点标志而不是事件里的方向。
+    states_.goToState(isFocused() ? FocusState::Focused : FocusState::Unfocused);
 }
 
 void Button::onKeyEvent(KeyEventArgs& args) {

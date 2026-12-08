@@ -1,10 +1,11 @@
 #pragma once
 
 /// @file
-/// @brief 动画播放选项 `AnimationOptions` 与整刷插值方式 `BrushInterpolation`。
+/// @brief 动画播放选项 `AnimationOptions`。
 ///
 /// 选项描述"这段动画怎么播"，与动画本身（时间树）分开保存：同一份动画可以用不同的
-/// 填充、重复与速率播放多次。
+/// 填充、重复与速率播放多次。选项里没有插值方式——插值是值的属性，由值的类别决定
+/// （见 `tween.hpp` 的 `Lerp`/`Step`/`DefaultInterpolator`），不在播放时选择。
 
 // MSVC 未开启 `/Zc:__cplusplus` 时把 `__cplusplus` 报告为 199711L，
 // 因此优先用 `_MSVC_LANG` 判断语言标准。
@@ -14,21 +15,10 @@ static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #endif
 
-#include <cstdint>
-
 #include <jewel/animation/timeline.hpp>
 #include <jewel/core/export.hpp>
 
 namespace jewel::anim {
-
-/// @brief 整个画刷属性被动画时的插值方式（设计 05 §11.5）。
-///
-/// 子通道动画（`BrushTarget`）不使用它：子通道总是按数值插值。
-enum class BrushInterpolation : std::uint8_t {
-    Interpolate, ///< 同类型画刷逐字段插值；不同类型退化为离散切换。
-    CrossFade,   ///< 跨类型双画刷交叉淡化；需要材质层支持，当前按 `Snap` 处理。
-    Snap,        ///< 离散切换：进度过半时换成目标画刷。
-};
 
 /// @brief 一次播放的选项。
 ///
@@ -43,7 +33,6 @@ struct AnimationOptions {
     PlaybackDirection direction = PlaybackDirection::Forward; ///< 播放方向。
     float playbackRate = 1.0f; ///< 播放速率；负数表示反向播放，0 表示冻结。
     bool pauseWhenHidden = true; ///< 目标不可见时自动暂停（可见性来源随 M5 的帧驱动接入）。
-    BrushInterpolation brush = BrushInterpolation::Interpolate; ///< 整刷插值方式。
 };
 
 } // namespace jewel::anim

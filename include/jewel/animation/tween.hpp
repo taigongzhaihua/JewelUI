@@ -1,10 +1,16 @@
 #pragma once
 
 /// @file
-/// @brief `Tween`：两端插值的时间函数，以及它的插值规则 `Lerp`。
+/// @brief `Tween`：两端插值的时间函数，以及插值规则 `Lerp`/`Step`。
 ///
 /// `Tween` 只描述“给定时间返回什么值”，不持有目标、不知道 UI 的存在。把它接到属性上
 /// 由 `Animation`（见 `group.hpp`）与动画句柄负责。
+///
+/// 插值规则是**值的属性**，不是播放选项：值可分四类，各自有默认规则——
+/// 数值（`float`、`double`、整数）与颜色/画刷按分量连续插值，组合值（`Thickness`、
+/// `CornerRadii`……）逐分量插值，非连续值（枚举、`bool`）按 `Step<T>` 跳变。
+/// 缺省规则由 `DefaultInterpolator<T>` 按值的类别选出，需要特殊处理时特化 `Lerp<T>`、
+/// 特化 `IsDiscreteValue<T>`，或在构造 `Tween`/`Keyframes` 时显式传插值函子。
 
 // MSVC 未开启 `/Zc:__cplusplus` 时把 `__cplusplus` 报告为 199711L，
 // 因此优先用 `_MSVC_LANG` 判断语言标准。
@@ -54,6 +60,45 @@ struct Lerp<float> {
     }
 };
 
+/// @brief 阶跃插值：到达终点前保持起点值，之后直接跳到终点值。
+///
+/// 这是"非连续值"的插值方式——枚举、布尔，以及任何只有离散取值的类型。用在关键帧上时
+/// 就是跳变：每一段保持起点那一帧的取值，到下一帧的时刻才切换。
+/// @tparam T 被插值的值类型。
+template <class T>
+struct Step {
+    /// @brief 按阶跃规则取值。
+    /// @param[in] from 进度 0 处的取值。
+    /// @param[in] to 进度 1 处的取值。
+    /// @param[in] progress 进度；小于 1 时保持 `from`。
+    /// @return 取值。
+    constexpr T operator()(const T& from, const T& to, float progress) const {
+        return progress < 1.0f ? from : to;
+    }
+};
+
+/// @brief 值是否是非连续值（没有中间取值）。
+///
+/// 决定缺省插值规则走 `Step<T>` 还是 `Lerp<T>`。缺省只认枚举与 `bool`；其它离散类型
+/// （例如"对齐方式"这类枚举包装）特化这个模板声明自己是离散值即可，不必在每个调用点
+/// 手写 `Step<T>`。
+/// @tparam T 值类型。
+template <class T>
+struct IsDiscreteValue : std::is_enum<T> {};
+
+/// @brief `bool` 只有两个取值，按非连续值处理。
+template <>
+struct IsDiscreteValue<bool> : std::true_type {};
+
+/// @brief 缺省插值规则：连续值走 `Lerp<T>`，非连续值走 `Step<T>`。
+///
+/// 取值只有离散可能的类型没有"中间值"，对它们做算术插值既编译不过也没有意义，因此默认按
+/// 阶跃处理；其余类型（数值、颜色、变换、组合值）交给 `Lerp<T>` 及其特化。
+/// @tparam T 被插值的值类型。
+template <class T>
+using DefaultInterpolator =
+    std::conditional_t<IsDiscreteValue<T>::value, Step<T>, Lerp<T>>;
+
 /// @brief 一次采样得到的值，以及它在时间线上的状态。
 /// @tparam T 采样值的类型。
 template <class T>
@@ -72,9 +117,9 @@ struct ValueSample {
 /// @par 线程安全
 /// 值类型且不可变，可在任意线程采样。
 /// @tparam T 被插值的值类型。
-/// @tparam Interpolator 插值规则；默认要求 `T` 支持 `from + (to - from) * progress`，
-/// 需要特殊插值时传自定义函子，不必特化 `Lerp`。
-template <class T, class Interpolator = Lerp<T>>
+/// @tparam Interpolator 插值规则；默认按值的类别选择（枚举/布尔阶跃，其余走 `Lerp<T>`），
+/// 需要特殊插值时传自定义函子或特化 `Lerp<T>`。
+template <class T, class Interpolator = DefaultInterpolator<T>>
 class Tween {
 public:
     /// @brief 采样值的类型。

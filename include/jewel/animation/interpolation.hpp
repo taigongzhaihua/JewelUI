@@ -92,8 +92,9 @@ struct Lerp<Transform2D> {
 /// @brief `Brush` 的插值。
 ///
 /// 同类型且结构相容（纯色、停靠点数量相同的线性/径向渐变）时逐字段插值；其余组合
-/// 在进度过半时离散切换——跨类型的交叉淡化需要材质层同时持有两张画刷，见
-/// `BrushInterpolation::CrossFade`。
+/// 在进度过半时离散切换——跨类型的交叉淡化需要材质层同时持有两张画刷，见设计 05 §11.5。
+/// 完全不需要中间值、要纯离散切换时，用 `Tween<Brush, Step<Brush>>`（或
+/// `Keyframes<Brush, Step<Brush>>`）显式选择阶跃规则，而不是改这里的插值。
 template <>
 struct Lerp<Brush> {
     /// @brief 在两端画刷之间插值。
@@ -102,6 +103,59 @@ struct Lerp<Brush> {
     /// @param[in] progress 进度；0..1 之内为插值，之外为外推。
     /// @return 插值得到的画刷。
     Brush operator()(const Brush& from, const Brush& to, float progress) const;
+};
+
+/// @brief `Thickness` 的插值：四边逐分量插值。
+///
+/// 组合值（几个数字放在一起）是常见目标，逐分量插值就能表达"内边距从 8 涨到 16"。
+template <>
+struct Lerp<Thickness> {
+    /// @brief 在两端边宽之间插值。
+    /// @param[in] from 进度 0 处的边宽。
+    /// @param[in] to 进度 1 处的边宽。
+    /// @param[in] progress 进度；0..1 之内为插值，之外为外推。
+    /// @return 插值得到的边宽。
+    constexpr Thickness operator()(const Thickness& from, const Thickness& to,
+                                   float progress) const {
+        return Thickness{std::lerp(from.left, to.left, progress),
+                         std::lerp(from.top, to.top, progress),
+                         std::lerp(from.right, to.right, progress),
+                         std::lerp(from.bottom, to.bottom, progress)};
+    }
+};
+
+/// @brief `CornerRadii` 的插值：四角逐分量插值。
+template <>
+struct Lerp<CornerRadii> {
+    /// @brief 在两端圆角之间插值。
+    /// @param[in] from 进度 0 处的圆角。
+    /// @param[in] to 进度 1 处的圆角。
+    /// @param[in] progress 进度；0..1 之内为插值，之外为外推。
+    /// @return 插值得到的圆角。
+    constexpr CornerRadii operator()(const CornerRadii& from, const CornerRadii& to,
+                                     float progress) const {
+        return CornerRadii{std::lerp(from.topLeft, to.topLeft, progress),
+                           std::lerp(from.topRight, to.topRight, progress),
+                           std::lerp(from.bottomRight, to.bottomRight, progress),
+                           std::lerp(from.bottomLeft, to.bottomLeft, progress)};
+    }
+};
+
+/// @brief `CornerSmoothing` 的插值：四角平滑度逐分量插值。
+template <>
+struct Lerp<CornerSmoothing> {
+    /// @brief 在两端平滑度之间插值。
+    /// @param[in] from 进度 0 处的平滑度。
+    /// @param[in] to 进度 1 处的平滑度。
+    /// @param[in] progress 进度；0..1 之内为插值，之外为外推。
+    /// @return 插值得到的平滑度。
+    constexpr CornerSmoothing operator()(const CornerSmoothing& from,
+                                         const CornerSmoothing& to, float progress) const {
+        return CornerSmoothing{std::lerp(from.topLeft, to.topLeft, progress),
+                               std::lerp(from.topRight, to.topRight, progress),
+                               std::lerp(from.bottomRight, to.bottomRight, progress),
+                               std::lerp(from.bottomLeft, to.bottomLeft, progress)};
+    }
 };
 
 } // namespace jewel::anim
