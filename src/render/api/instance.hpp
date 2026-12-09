@@ -143,10 +143,16 @@ struct alignas(16) InstanceData {
     float sdfRect[4];
     /// @brief 距离场贴图：编码范围 DIP、纹素边长 DIP、备用
     float sdfInfo[4];
+    /// @brief 描边中线相对轮廓的偏移（局部 DIP，正值外扩），y、z、w 备用
+    ///
+    /// 解析距离场（矩形/椭圆/凸多边形）在片元着色器里把等宽带整体推出去，因此
+    /// "外扩一圈描边"既不改几何也不用放大变换；任意路径在 CPU 侧展开描边，用的也是
+    /// `StrokeStyle::offset`。
+    float strokeOffset[4];
 };
 
 static_assert(std::is_trivially_copyable_v<InstanceData>);
-static_assert(sizeof(InstanceData) == 736, "InstanceData must match shaders/ui.hlsl");
+static_assert(sizeof(InstanceData) == 752, "InstanceData must match shaders/ui.hlsl");
 static_assert(offsetof(InstanceData, localBounds) == 0);
 static_assert(offsetof(InstanceData, radii) == 16);
 static_assert(offsetof(InstanceData, smoothing) == 32);
@@ -173,6 +179,7 @@ static_assert(offsetof(InstanceData, imageTransform) == 672);
 static_assert(offsetof(InstanceData, imageOffset) == 688);
 static_assert(offsetof(InstanceData, sdfRect) == 704);
 static_assert(offsetof(InstanceData, sdfInfo) == 720);
+static_assert(offsetof(InstanceData, strokeOffset) == 736);
 
 /// @brief 字形图集页面的采样方式
 ///

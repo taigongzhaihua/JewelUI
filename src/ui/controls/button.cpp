@@ -1,6 +1,7 @@
 #include <jewel/ui/controls/button.hpp>
 
 #include <jewel/animation/easing.hpp>
+#include <jewel/animation/keyframes.hpp>
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/gradient_brush.hpp>
 #include <jewel/graphics/stroke_style.hpp>
@@ -39,25 +40,27 @@ constexpr float kDisabledContentAlpha = 0.38f;
 constexpr float kOutlineWidth = 1.0f;
 
 // 水波纹（Material Web `ripple`）：按压 450 ms 涨满、淡入 105 ms、淡出 375 ms，
-// 起始半径取长边的 20%，软边取短边的 35%（不小于 75 DIP）。
+// 起始半径取长边的 20%，实色到半径的 65%、再往外淡到透明。
 constexpr std::chrono::milliseconds kRippleGrow{450};
 constexpr std::chrono::milliseconds kRippleFadeIn{105};
 constexpr std::chrono::milliseconds kRippleFadeOut{375};
+// 松开时先把波纹补到满强度再淡出：点得快的时候淡入还没走完，直接把当前强度淡下去
+// 等于没画。Material 的 ripple 用 `MINIMUM_PRESS_MS` 保证同一件事。
+constexpr std::chrono::milliseconds kRippleCatchUp{80};
 constexpr float kRippleInitialScale = 0.2f;
 constexpr float kRipplePadding = 10.0f;
-constexpr float kRippleSoftEdgeMinimum = 75.0f;
-constexpr float kRippleSoftEdgeRatio = 0.35f;
-// 软边之外的一半用径向渐变收尾：`radial-gradient(closest-side, color 65%, transparent)`。
+// 实色与软边的分界：中心到 65% 是实色，往外淡到透明。
 constexpr float kRippleSolidStop = 0.65f;
 
-// MD3 焦点环（`md.comp.focus-ring`）：`secondary` 颜色、静止 3 DIP、脉冲到 8 DIP、
-// 外扩 2 DIP；时长与曲线取主题的强调动效（`long4`）。
+// MD3 焦点环（`md.comp.focus-ring`）：`secondary` 颜色、静止 3 DIP、脉冲到 8 DIP。
+// 外扩取 3 DIP（规格是 2 DIP），让环与容器之间留出 1.5 DIP 的空隙、不糊在轮廓上。
 constexpr float kFocusRingWidth = 3.0f;
 constexpr float kFocusRingActiveWidth = 8.0f;
-constexpr float kFocusRingOffset = 2.0f;
+constexpr float kFocusRingOffset = 3.0f;
 
-// 水波纹的成长曲线用 Material 的 standard：先快后慢地铺开。
-constexpr anim::Easing kStandardEasing{0.2f, 0.0f, 0.0f, 1.0f};
+// 水波纹的渐变载体是容器本身，所以成长的曲线必须是线性的：标准减速曲线会在头 100 ms
+// 就把按钮涂满，看到的效果和整块蒙版没有区别。
+constexpr anim::Easing kRippleGrowthEasing = anim::Linear;
 
 // 两个高度层级之间按进度过渡：SDF 阴影只有颜色 alpha、过渡半径与偏移三项，
 // 逐项插值即可，不必为每一帧换一份样式。
@@ -169,17 +172,23 @@ void Button::startRipple(Point origin) {
     rippleFade_.set(0.0f);
     animate(anim::tween(rippleProgress_, 1.0f,
                         std::chrono::duration_cast<anim::Duration>(kRippleGrow),
-                        kStandardEasing));
+                        kRippleGrowthEasing));
     animate(anim::tween(rippleFade_, 1.0f,
                         std::chrono::duration_cast<anim::Duration>(kRippleFadeIn),
                         anim::Linear));
 }
 
 void Button::fadeRipple() {
-    // 淡出比淡入慢得多：松开之后水波纹还要在画面上消失一会儿。
-    animate(anim::tween(rippleFade_, 0.0f,
-                        std::chrono::duration_cast<anim::Duration>(kRippleFadeOut),
-                        anim::Linear));
+    // 点得快的时候淡入还没走完，甚至同一帧里就按下又松开了：先补到完全不透明再按
+    // 375 ms 淡出，否则"点一下"出来的只是几个百分点。
+    const float from = std::clamp(rippleFade_.get(), 0.0f, 1.0f);
+    const anim::Duration hold = std::chrono::duration_cast<anim::Duration>(kRippleCatchUp);
+    const anim::Duration end =
+        std::chrono::duration_cast<anim::Duration>(kRippleCatchUp + kRippleFadeOut);
+    animate(anim::keyframes(rippleFade_,
+                            {anim::Keyframe<float>{anim::Duration{}, from},
+                             anim::Keyframe<float>{hold, 1.0f}, anim::Keyframe<float>{end, 0.0f}},
+                            anim::Linear));
 }
 
 Button& Button::text(std::string value) {
@@ -389,12 +398,12 @@ void Button::paintRipple(PaintContext& context, const Shape& bounds) const {
     if (!tint.has_value()) {
         return;
     }
-    // 起始半径按长边的 20%，最终盖住对角线与软边——与 Material Web 的 ripple 同算法。
-    const float maxDim = (std::max)(box.width, box.height);
-    const float initial = maxDim * kRippleInitialScale;
-    const float softEdge = (std::max)(maxDim * kRippleSoftEdgeRatio, kRippleSoftEdgeMinimum);
-    const float diagonal = std::sqrt(box.width * box.width + box.height * box.height);
-    const float target = diagonal + kRipplePadding + softEdge;
+    // 起始半径按长边的 20%，终点让实色边正好圈住整个按钮：整段动画里都能看到一条明确
+    // 的边界在扩散。终点取"中心到角"的一半对角线除以实色占比，软边因此恰好落在按钮外沿
+    // 之外一点点。
+    const float halfDiagonal = std::sqrt(box.width * box.width + box.height * box.height) * 0.5f;
+    const float initial = (std::max)(box.width, box.height) * kRippleInitialScale;
+    const float target = halfDiagonal / kRippleSolidStop + kRipplePadding;
     const float progress = std::clamp(rippleProgress_.get(), 0.0f, 1.0f);
     // 圆心同时向按钮中心收：起点是按压点，终点是正中，半径同步长大。
     const float centreX = rippleOrigin_.x + (box.width * 0.5f - rippleOrigin_.x) * progress;
@@ -428,23 +437,14 @@ void Button::paintFocusRingMd3(PaintContext& context) const {
     if (width <= 0.0f) {
         return;
     }
-    // 环在容器之外 2 DIP：用外扩过的同一药丸轮廓描边，颜色取 `secondary`。
-    // 注意 `rectShape()` 用 `edgeInsets` 表达原点，负坐标会被夹回 0，因此这里先画在
-    // 原点再整体平移，环才真的落在容器外面。
-    const Rect box = localBounds();
-    const float full = theme().cornerRadius(style::ShapeScale::Full,
-                                            (std::min)(box.width, box.height));
-    const Shape shape =
-        rectShape(Rect{0.0f, 0.0f, box.width + 2.0f * kFocusRingOffset,
-                       box.height + 2.0f * kFocusRingOffset},
-                  CornerRadii::uniform(full + kFocusRingOffset),
-                  resolveCornerSmoothing(CornerSmoothing{}))
-            .transformed(Transform2D::translation(
-                Point{-kFocusRingOffset, -kFocusRingOffset}));
+    // 环画在容器轮廓**外面**：用描边自己的偏移把中线推到轮廓外 2 DIP，形状仍是容器
+    // 那一条（连按下时的形变也跟着），不改几何、不做外扩变换，距离场因此始终是解析的，
+    // 边缘也就不会因为 CPU 展宽而长出锯齿。
     StrokeStyle stroke;
     stroke.width = width;
+    stroke.offset = kFocusRingOffset;
     stroke.brush = SolidBrush{theme().color(style::ColorRole::Secondary)};
-    context.drawShape(shape, Brush{}, stroke);
+    context.drawShape(surface(), Brush{}, stroke);
 }
 
 void Button::paint(PaintContext& context) {

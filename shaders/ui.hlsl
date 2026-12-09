@@ -39,6 +39,7 @@ struct Instance {
     float4 imageOffset;      // 画刷平移 dx、dy、位图像素宽、高
     float4 sdfRect;          // 距离场贴图覆盖的局部 DIP 范围
     float4 sdfInfo;          // 距离场贴图：编码范围 DIP、纹素边长 DIP
+    float4 strokeOffset;     // 描边中线相对轮廓的偏移（局部 DIP，正值外扩），yzw 备用
 };
 
 StructuredBuffer<Instance> instances : register(t0);
@@ -545,7 +546,8 @@ VSOutput VSMain(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID) {
     const float minScale = max(min(scale.x, scale.y), 1e-4);
     float strokeExtent = 0.0;
     if (PAINT_KIND == 1) {
-        strokeExtent = inst.stroke.x * 0.5;
+        // 描边带的外沿 = 中线偏移 + 半个线宽，两者都可能落在轮廓之外。
+        strokeExtent = inst.stroke.x * 0.5 + max(inst.strokeOffset.x, 0.0);
         if ((uint)inst.stroke.w & 1u) {
             strokeExtent /= minScale;
         }
@@ -621,7 +623,13 @@ float4 PSMain(VSOutput input) : SV_Target {
         if ((uint)inst.stroke.w & 1u) {
             halfWidth *= constants.dpiScale * pixel;
         }
-        distance = abs(sd) - halfWidth;
+        // 中线偏移：把轮廓整体当成"向外挪了 offset"的形状，等宽带于是落在轮廓外面
+        // （正值）或里面（负值）。偏移按与线宽相同的口径换算到局部空间。
+        float offset = inst.strokeOffset.x;
+        if ((uint)inst.stroke.w & 1u) {
+            offset *= constants.dpiScale * pixel;
+        }
+        distance = abs(sd - offset) - halfWidth;
     } else if (PAINT_KIND == 2) {
         distance = max(sd, -innerBorderDistance(inst, p, pixel));
     } else {

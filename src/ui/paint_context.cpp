@@ -83,8 +83,8 @@ Rect paintCommandBounds(const PaintCommand& command) {
     case PaintCommandKind::Shape: {
         Rect bounds = command.shape.transformed(command.transform).bounds();
         if (command.stroked) {
-            // 描边跨在轮廓上，因此向外伸出半个线宽。
-            const float padding = command.stroke.effectiveWidth() * 0.5f;
+            // 描边跨在轮廓上（还可能被整体外扩），因此向外伸出"偏移 + 半个线宽"。
+            const float padding = command.stroke.outerExtent();
             bounds = Rect{bounds.x - padding,
                           bounds.y - padding,
                           bounds.width + 2.0f * padding,

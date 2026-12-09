@@ -611,6 +611,62 @@ TEST_CASE("A ripple grows from the press point toward the centre", "[controls]")
     CHECK(later.radius.height > early.radius.height);
 }
 
+TEST_CASE("A tap that ends in the same frame still shows a ripple", "[controls]") {
+    jewel::anim::AnimationScheduler scheduler;
+    gScheduler = &scheduler;
+    struct ClockGuard {
+        ~ClockGuard() { gScheduler = nullptr; }
+    } guard;
+
+    Dispatcher dispatcher;
+    jewel::detail::WidgetFactoryRegistry registry;
+    registry.add<Button>(Button::typeTag(), "Button");
+    registry.add<ClockedColumn>(ClockedColumn::typeTag(), "ClockedColumn");
+    Reconciler reconciler(registry);
+    ClockedColumn host(dispatcher);
+    host.children({Element(Button("保存")).withProperty(Widget::HorizontalAlignmentKey,
+                                                        jewel::HorizontalAlignment::Left)});
+    Ref<Widget> root = reconciler.mount(host, dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{240.0f, 80.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 240.0f, 80.0f});
+    REQUIRE(root->children().size() == 1);
+    const jewel::Rect box = root->children().front()->layoutBounds();
+
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {240.0f, 80.0f};
+    jewel::detail::SceneComposer composer;
+    const auto alpha = [&composer, &options, &root]() {
+        for (const jewel::render::ShapeItem& item : composer.build(*root, options).items) {
+            if (item.paint != jewel::render::ShapePaint::Fill) {
+                continue;
+            }
+            if (const jewel::RadialGradientBrush* brush = item.brush.asRadialGradient();
+                brush != nullptr && !brush->stops.empty()) {
+                return brush->stops.front().color.a;
+            }
+        }
+        return 0.0f;
+    };
+
+    // 按下与松开落在同一帧里（消息合并、脚本化点击都会这样）：一帧都不能白过。
+    InputRouter router(*root);
+    const jewel::Point press{box.x + box.width * 0.5f, box.y + box.height * 0.5f};
+    router.pointerDown(press);
+    router.pointerUp(press);
+
+    float peak = 0.0f;
+    for (int frame = 0; frame < 40; ++frame) {
+        peak = (std::max)(peak, alpha());
+        scheduler.advance(std::chrono::milliseconds(10));
+    }
+    // 12% 的按下状态层：松手后仍应看到满强度的波纹再淡出。
+    CHECK(peak > 0.11f);
+    // 淡出之后必须彻底消失，不能留在画面上。
+    scheduler.advance(std::chrono::milliseconds(600));
+    CHECK(alpha() == 0.0f);
+}
+
 TEST_CASE("A focused button draws the MD3 focus ring outside its container", "[controls]") {
     using jewel::render::ShapePaint;
 
@@ -630,10 +686,10 @@ TEST_CASE("A focused button draws the MD3 focus ring outside its container", "[c
     options.viewport = {240.0f, 80.0f};
     jewel::detail::SceneComposer composer;
     const auto ring = [](const jewel::render::SceneSnapshot& scene)
-        -> std::optional<jewel::Rect> {
+        -> std::optional<jewel::render::ShapeItem> {
         for (const jewel::render::ShapeItem& item : scene.items) {
             if (item.paint == ShapePaint::Stroke) {
-                return item.shape.bounds();
+                return item;
             }
         }
         return std::nullopt;
@@ -641,11 +697,14 @@ TEST_CASE("A focused button draws the MD3 focus ring outside its container", "[c
 
     CHECK_FALSE(ring(composer.build(*root, options)).has_value());
 
-    // 聚焦：环在容器之外 2 DIP，因此比容器宽 4 DIP。
+    // 聚焦：环就是容器那一条轮廓，靠描边自己的外扩偏移落在外面——不改几何、不做变换，
+    // 所以距离场始终是解析的，边缘不会因为 CPU 展宽而长出锯齿。
     InputRouter router(*root);
     REQUIRE(router.focus().focus(*button));
-    const std::optional<jewel::Rect> focused = ring(composer.build(*root, options));
+    const std::optional<jewel::render::ShapeItem> focused = ring(composer.build(*root, options));
     REQUIRE(focused.has_value());
+    CHECK(focused->stroke.offset == Catch::Approx(3.0f));
+    CHECK(focused->stroke.width == Catch::Approx(3.0f));
     // 容器自身的条目也是从场景里取的：两处用同一套坐标，不受布局盒与局部坐标差异影响。
     const auto containerBounds = [](const jewel::render::SceneSnapshot& scene) {
         for (const jewel::render::ShapeItem& item : scene.items) {
@@ -656,8 +715,10 @@ TEST_CASE("A focused button draws the MD3 focus ring outside its container", "[c
         return jewel::Rect{};
     };
     const jewel::Rect box = containerBounds(composer.build(*root, options));
-    CHECK(focused->width == Catch::Approx(box.width + 4.0f));
-    CHECK(focused->height == Catch::Approx(box.height + 4.0f));
+    CHECK(focused->shape.bounds().width == Catch::Approx(box.width));
+    CHECK(focused->shape.bounds().height == Catch::Approx(box.height));
+    // 描边带的外沿确实伸出去了。
+    CHECK(focused->stroke.outerExtent() == Catch::Approx(4.5f));
 
     // 失焦：环消失。
     router.focus().clear();

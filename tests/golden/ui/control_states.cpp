@@ -11,6 +11,7 @@
 
 #include <catch_amalgamated.hpp>
 
+#include <jewel/animation/scheduler.hpp>
 #include <jewel/style/color_role.hpp>
 #include <jewel/style/theme.hpp>
 #include <jewel/ui/controls/border.hpp>
@@ -23,6 +24,7 @@
 #include "support/golden_fixture.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
+#include "ui/widget_factory.hpp"
 
 namespace {
 
@@ -106,8 +108,8 @@ int fillBlue(const Image& image, const Widget& widget) {
                          static_cast<int>(bounds.y + bounds.height * 0.5f), 2);
 }
 
-// 药丸左边缘往外的四个像素：焦点环（`md.comp.focus-ring`）画在容器外面 2 DIP 处，
-// 取最暗的那个。有环时是 `secondary` 的描边，没环时就是表面色本身。
+// 药丸左边缘往外的四个像素：焦点环画在容器外面（描边偏移 3 DIP），取最暗的那个。
+// 有环时是 `secondary` 的描边，没环时就是表面色本身。
 int ringRed(const Image& image, const Widget& widget) {
     const jewel::Rect bounds = widget.layoutBounds();
     int darkest = 255;
@@ -179,4 +181,66 @@ TEST_CASE("Control states paint their MD3 container and focus ring", "[golden][u
         CHECK(ringRed(pressed, *states.focused) < surface - 40);
         CHECK(ringRed(pressed, *states.target) == surface);
     }
+}
+
+namespace {
+
+// 给控件一棵能拿到时钟的树：水波纹是有时长的动画，没有时钟时它只会落到终点。
+jewel::anim::AnimationScheduler* gScheduler = nullptr;
+
+class ClockedColumn final : public Column {
+public:
+    explicit ClockedColumn(Dispatcher& dispatcher) : Column(dispatcher) {}
+
+    static jewel::TypeId typeTag() noexcept { return typeIdOf<ClockedColumn>(); }
+
+    jewel::TypeId typeId() const noexcept override { return typeTag(); }
+
+    jewel::anim::AnimationScheduler* animationScheduler() override { return gScheduler; }
+};
+
+} // namespace
+
+TEST_CASE("A pressed button shows a ripple circle, not a flat mask", "[golden][ui]") {
+    jewel::golden::Fixture& target = fixture();
+    if (!target.ready()) {
+        return;
+    }
+
+    jewel::anim::AnimationScheduler scheduler;
+    gScheduler = &scheduler;
+    struct ClockGuard {
+        ~ClockGuard() { gScheduler = nullptr; }
+    } guard;
+
+    Dispatcher dispatcher;
+    jewel::detail::WidgetFactoryRegistry registry;
+    registry.add<Button>(Button::typeTag(), "Button");
+    registry.add<ClockedColumn>(ClockedColumn::typeTag(), "ClockedColumn");
+    Reconciler reconciler(registry);
+
+    ClockedColumn host(dispatcher);
+    host.children({Element(Button("Ripple")).withProperty(Widget::HorizontalAlignmentKey,
+                                                          jewel::HorizontalAlignment::Left)});
+    Ref<Widget> root = reconciler.mount(host, dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{320.0f, 80.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 80.0f});
+    REQUIRE(root->children().size() == 1);
+    const jewel::Rect box = root->children().front()->layoutBounds();
+
+    // 按在左端：波纹的圆心在那里。动画中途中段应当明显比右端亮——这正是"波纹"与
+    // "整块蒙版"的区别，也是按下时唯一能看出来的东西。
+    InputRouter router(*root);
+    router.pointerDown(Point{box.x + 14.0f, box.y + box.height * 0.5f});
+    scheduler.advance(std::chrono::milliseconds(120));
+    const Image mid = render(*root);
+    dump(mid, "ui_states_ripple_mid");
+
+    const auto redAt = [&mid, &box](float fraction) {
+        return static_cast<int>(
+            mid.channel(static_cast<int>(box.x + box.width * fraction),
+                        static_cast<int>(box.y + box.height * 0.5f), 0));
+    };
+    CHECK(redAt(0.10f) > redAt(0.95f) + 8);
 }

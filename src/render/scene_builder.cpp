@@ -392,8 +392,7 @@ void flattenShapes(const ShapeItem* items, std::size_t count, std::size_t firstI
         // // 描边会伸出轮廓，因此裁剪包围盒按线宽的一半在场景空间中扩张。
         float padding = kAaPaddingPixels / dpiScale;
         if (item.paint == ShapePaint::Stroke) {
-            padding +=
-                item.stroke.effectiveWidth() * 0.5f * jewel::detail::maxScaleFactor(combined);
+            padding += item.stroke.outerExtent() * jewel::detail::maxScaleFactor(combined);
         }
         jewel::Rect bounds = combined.transformBounds(description.localBounds);
         bounds = jewel::Rect{bounds.x - padding,
@@ -500,8 +499,10 @@ void flattenShapes(const ShapeItem* items, std::size_t count, std::size_t firstI
             if (item.paint == ShapePaint::Stroke) {
                 jewel::StrokeStyle style = item.stroke;
                 if (style.scaling == jewel::StrokeScaling::NonScaling) {
-                    // 线宽以屏幕 DIP 给出：换算成局部长度后再展开。
-                    style.width = style.effectiveWidth() / (std::max)(scale, 1e-3f);
+                    // 线宽与偏移都以屏幕 DIP 给出：换算成局部长度后再展开。
+                    const float scaleFactor = (std::max)(scale, 1e-3f);
+                    style.width = style.effectiveWidth() / scaleFactor;
+                    style.offset /= scaleFactor;
                 }
                 target = description.path.stroked(style);
                 key.paint = ShapePaint::Fill;
@@ -675,6 +676,9 @@ void flattenShapes(const ShapeItem* items, std::size_t count, std::size_t firstI
             if (item.paint == ShapePaint::Stroke && sdfKind != SdfKind::Texture) {
                 const jewel::StrokeStyle& style = item.stroke;
                 instance.stroke[0] = style.effectiveWidth();
+                // 偏移以"DIP，正值外扩"给出；`ScaleWithShape` 时它就是局部长度，
+                // `NonScaling` 时片元着色器按像素换算，与线宽同一套口径。
+                instance.strokeOffset[0] = style.offset;
                 if (style.scaling == jewel::StrokeScaling::NonScaling) {
                     instance.stroke[3] = static_cast<float>(kFlagStrokeNonScaling);
                 }

@@ -469,6 +469,7 @@ struct DashStyle {
 
 struct StrokeStyle {
     float width = 1.0f;
+    float offset = 0.0f;                     // 描边中线相对轮廓的偏移：正外扩、负内缩
     LineCap cap = LineCap::Butt;
     LineJoin join = LineJoin::Miter;
     float miterLimit = 4.0f;
@@ -507,6 +508,11 @@ struct BorderStyle {
 渲染：
 
 - 规则形状的描边在着色器中解析求值：`coverage = clamp(0.5 - (|sd| - w/2) / fwidth(sd), 0, 1)`。
+- `offset` 把等宽带整体推到轮廓之外（正值）或之内（负值）：着色器只需判定
+  `|sd - offset| - w/2`，因此"外扩一圈描边"不必构造更大的形状、也不用放大变换，边缘
+  仍然按距离场抗锯齿。焦点环、发光边与缩放描边都由它表达；`ScaleWithShape`/`NonScaling`
+  与线宽同一套口径。任意路径在 CPU 侧展开描边，两条侧线各按 `offset` 平移，开放轮廓的
+  端帽暂不跟随偏移。
 - 圆角连接/端点由 SDF 的角部距离自然处理；miter/bevel 通过解析角部区域或编译为填充路径。
 - 任意路径描边：优先将描边编译为偏移路径（填充）；圆角连接可直接用路径 SDF 双通道。
 - 四边独立边框：计算外轮廓 SDF 与内轮廓 SDF（每边独立内缩 = 独立宽度），边框区域 = `max(sdOuter, -sdInner)`；按最近边选择对应画刷，角部分按角平分线混合/斜接。
@@ -519,7 +525,7 @@ struct BorderStyle {
 
 | 能力 | 已实现 | 待补齐 |
 | --- | --- | --- |
-| 数据模型 | `DashStyle`（pattern/offset/adjustToPerimeter，奇数复制、负值钳制、`period()`、`normalizedPattern()`、`adjustedForPerimeter()`、`isOn(arcLength)`）、`StrokeStyle`（width/cap/join/miterLimit/dash/scaling/brush + `effectiveWidth()`/`effectiveMiterLimit()`/`isEmpty()`）、`EdgeStroke`/`BorderStyle`（四边独立 + `edge()`/`innerBounds()`/`innerRadii()`） | — |
+| 数据模型 | `DashStyle`（pattern/offset/adjustToPerimeter，奇数复制、负值钳制、`period()`、`normalizedPattern()`、`adjustedForPerimeter()`、`isOn(arcLength)`）、`StrokeStyle`（width/offset/cap/join/miterLimit/dash/scaling/brush + `outerExtent()`/`effectiveWidth()`/`effectiveMiterLimit()`/`isEmpty()`）、`EdgeStroke`/`BorderStyle`（四边独立 + `edge()`/`innerBounds()`/`innerRadii()`） | — |
 | 闭合轮廓描边 | 片元着色器按 `|sd| - w/2` 求带宽，一次抗锯齿；Box/Ellipse/凸多边形全部支持；`StrokeScaling::NonScaling` 用 `dpiScale * 一像素距离` 换算出局部半宽，屏幕宽度不随形状缩放 | 极细线最小宽度提升 |
 | 任意轮廓描边 | `Path::stroked()`：外侧遵守 `cap`/`join`/`miterLimit`，内侧取偏移线交点（不留假内边），闭合轮廓生成内外双环、方向相反，填充规则 `NonZero` 挖空；结果走 3.9 的距离场烘焙 | — |
 | 虚线 | 按轮廓弧长求 dash mask：圆角矩形（单一半径、无平滑）走解析分段，多边形按最近边 + `edges[i].w` 的切线原点累加，椭圆按参数角 + Ramanujan 周长近似；dash 相位存在实例里，动画只改数据 | — |

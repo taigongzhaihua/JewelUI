@@ -148,6 +148,12 @@ Path Path::stroked(const StrokeStyle& style) const {
         return dashed(style.dash).stroked(solid);
     }
 
+    // 偏移把整条带推到轮廓外侧（或内侧）：两条侧线各自按 `offset` 平移，中线因此落在
+    // 轮廓外 `offset` 处。开放轮廓的端点会变成不对称的端帽，这里暂不处理（保持原宽）。
+    const float leftWidth = halfWidth + style.offset;
+    const float rightWidth = halfWidth - style.offset;
+    const bool closedOffset = leftWidth > 0.0f && rightWidth > 0.0f;
+
     detail::PathBuilder builder;
     bool any = false;
     for (std::size_t contourIndex = 0; contourIndex < subpathCount(); ++contourIndex) {
@@ -157,6 +163,7 @@ Path Path::stroked(const StrokeStyle& style) const {
             continue;
         }
         const bool closed = isSubpathClosed(contourIndex);
+        const bool offsetSides = closed && closedOffset;
         std::vector<Point> left;
         std::vector<Point> right;
         left.reserve(count + 16);
@@ -183,10 +190,12 @@ Path Path::stroked(const StrokeStyle& style) const {
             const Point previousDirection =
                 unitVector(Point{vertex.x - previous.x, vertex.y - previous.y});
             const Point nextDirection = unitVector(Point{next.x - vertex.x, next.y - vertex.y});
-            appendSide(left, vertex, previousDirection, nextDirection, 1.0f, halfWidth, style.join,
+            appendSide(left, vertex, previousDirection, nextDirection, 1.0f,
+                       offsetSides ? leftWidth : halfWidth, style.join,
                        style.effectiveMiterLimit());
-            appendSide(right, vertex, previousDirection, nextDirection, -1.0f, halfWidth,
-                       style.join, style.effectiveMiterLimit());
+            appendSide(right, vertex, previousDirection, nextDirection, -1.0f,
+                       offsetSides ? rightWidth : halfWidth, style.join,
+                       style.effectiveMiterLimit());
         }
         if (!closed) {
             left.push_back(Point{points[count - 1].x - lastDirection.y * halfWidth,
@@ -237,6 +246,11 @@ Path Path::stroked(const StrokeStyle& style) const {
 
 float StrokeStyle::effectiveWidth() const noexcept {
     return std::max(width, 0.0f);
+}
+
+float StrokeStyle::outerExtent() const noexcept {
+    // 带的外沿 = 中线偏移 + 半个线宽；内缩描边不会伸出轮廓，返回 0。
+    return std::max(offset + effectiveWidth() * 0.5f, 0.0f);
 }
 
 float StrokeStyle::effectiveMiterLimit() const noexcept {
