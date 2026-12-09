@@ -2008,10 +2008,20 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 用例用离屏场景断言每个变体的容器色、有无轮廓与阴影、禁用态的 12% 容器，以及 Text 变体窄
 24 DIP，`[controls]` 13 例 122 断言。
 
+**Button（按压反馈，本轮完成）**：按下不再叠整块蒙版，而是三件 MD3 反馈一起做——① 形状
+形变：圆角从 `corner-full` 收到 `ShapeScale::Medium`（`morph_` 锚定变量驱动 `surface()`）；
+② 水波纹：从按压点长出的径向渐变（450 ms 涨满、105 ms 淡入、松开 375 ms 淡出，半径与软边
+按 Material Web 的 ripple 算法），载体直接用容器形状，不建裁剪也不会有半透明漏出；
+③ 焦点环：`md.comp.focus-ring` 规格的 `secondary` 环，外扩 2 DIP、静止 3 DIP、出现时先涨到
+8 DIP 再回落，曲线取主题强调动效。踩到的坑：`rectShape()` 用 `edgeInsets` 表达原点、负坐标
+被夹回 0，所以外扩的环必须先画在原点再整体平移。用例新增"按下变形并长出波纹""焦点环画在
+容器外面"，`[controls]` 15 例 137 断言；`control_states.cpp` 的黄金帧改成按"纯色/径向渐变"
+两种填充核对，`ui_states_pressed` 里能直接看到波纹与收紧的圆角。
+
 | 控件 | 缺什么 | 为什么要改 |
 | --- | --- | --- |
 | ~~`TextBox`~~ | ~~状态组、MD3 变体、禁用视觉、双击选词~~ | 本轮完成；余浮动标签、supporting/error text、右键菜单 |
-| ~~`Button`~~ | ~~五变体、高度过渡~~ | 本轮补齐 MD3 的五个常用类型与水平内边距；余 leading/trailing icon |
+| ~~`Button`~~ | ~~五变体、高度过渡、按压形变/水波纹、MD3 焦点环~~ | 本轮完成；余 leading/trailing icon |
 | `ScrollViewer` | 平滑滚动、滑块拖动、轨道翻页、悬停淡入、主题 token、触摸/惯性 | `applyOffset` 直接改偏移，滚轮是瞬跳；`onPointerEvent` 只处理 Wheel，滑块抓不住；`kThumbOpacity = 0.6` 是常量而非设计语言 token |
 | `VectorImage` | 声明式注册 | **`builtin_factories.cpp` 里没有它**，`Element(VectorImage())` 在树上无法挂载，只能命令式创建——这是缺陷，不是优化 |
 | `Border` | 悬停抬升动画、Card 语义 | elevation 是静态值；MD3 Card 的 hover 需要抬升过渡 |
@@ -2024,6 +2034,9 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 - ~~`PointerEventArgs` 没有点击次数~~：已在 `TextBox` 内按时间与落点自己判，平台层保持
   “只翻译消息”；其它控件若要多击再抽成公用工具。
 - 上下文菜单还没有控件，TextBox 的右键菜单要等 `Menu`/`Popover`。
+- MD3 焦点环（`secondary`、外扩 2 DIP、3→8 DIP 脉冲）目前只在 `Button` 里实现；应抽成
+  `control_paint` 的公用 `paintMd3FocusRing()`，让 `ToggleSwitch` 等也换掉旧的
+  `detail::paintFocusRing()`（贴着轮廓、与标签同色）。
 - `ScrollViewer` 的平滑滚动需要一个驱动源：优先用现有的 `anim::AnimatedValue` 锚点（与
   光标闪烁同一个调度器），不引入第二套节拍。
 

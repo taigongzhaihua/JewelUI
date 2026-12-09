@@ -5,8 +5,9 @@
 // 分成两帧：同一棵树上，指针先停在按钮上，再按下去。
 //
 // 断言覆盖框架保证的三处差别，以及按钮自己的绘制：禁用改用中性的容器色（色度显著下降），
-// 焦点多画一圈 2 DIP 的环，悬停叠 8% 蒙版、按下再叠 12%。测试树里没有窗口，控件拿不到
-// 动画时钟，过渡值因此直接落到终点，同一帧就能量到最终画面。
+// 焦点在容器**外面** 2 DIP 画一圈 `secondary` 环，悬停叠 8% 蒙版，按下则长出一层水波纹
+// （按压点为中心、径向渐变的软边）。测试树里没有窗口，控件拿不到动画时钟，过渡值因此
+// 直接落到终点，同一帧就能量到最终画面。
 
 #include <catch_amalgamated.hpp>
 
@@ -105,11 +106,17 @@ int fillBlue(const Image& image, const Widget& widget) {
                          static_cast<int>(bounds.y + bounds.height * 0.5f), 2);
 }
 
-// 药丸左端的轮廓像素：聚焦环（2 DIP）正压在这条轮廓线上。
-int edgeRed(const Image& image, const Widget& widget) {
+// 药丸左边缘往外的四个像素：焦点环（`md.comp.focus-ring`）画在容器外面 2 DIP 处，
+// 取最暗的那个。有环时是 `secondary` 的描边，没环时就是表面色本身。
+int ringRed(const Image& image, const Widget& widget) {
     const jewel::Rect bounds = widget.layoutBounds();
-    return image.channel(static_cast<int>(bounds.x + 0.5f),
-                         static_cast<int>(bounds.y + bounds.height * 0.5f), 0);
+    int darkest = 255;
+    for (int dx = 4; dx >= 1; --dx) {
+        darkest = (std::min)(darkest, static_cast<int>(image.channel(
+                                          static_cast<int>(bounds.x) - dx,
+                                          static_cast<int>(bounds.y + bounds.height * 0.5f), 0)));
+    }
+    return darkest;
 }
 
 } // namespace
@@ -154,7 +161,7 @@ TEST_CASE("Control states paint their MD3 container and focus ring", "[golden][u
     }
 
     SECTION("hover and press stack their own state masks") {
-        // 悬停叠一层 8% 的 on-primary 蒙版，按下再叠一层 12%：同一块填充逐层变亮，
+        // 悬停叠一层 8% 的蒙版，按下再由水波纹盖上一层 12%：同一块填充逐层变亮，
         // 而基准按钮一点没动。
         const int normalRed = fillRed(hovered, *states.normal);
         const int hoverRed = fillRed(hovered, *states.target);
@@ -164,10 +171,12 @@ TEST_CASE("Control states paint their MD3 container and focus ring", "[golden][u
         CHECK(fillRed(pressed, *states.normal) == normalRed);
     }
 
-    SECTION("focus draws a ring that a pointer press does not move") {
-        CHECK(edgeRed(hovered, *states.focused) > edgeRed(hovered, *states.normal) + 100);
+    SECTION("focus draws a ring outside the container that a press does not move") {
+        // 表面是浅色（红通道接近 255），`secondary` 的焦点环明显更暗。
+        const int surface = ringRed(hovered, *states.normal);
+        CHECK(ringRed(hovered, *states.focused) < surface - 40);
         // 指针按下不抢焦点：第二帧里焦点环还在原来的按钮上。
-        CHECK(edgeRed(pressed, *states.focused) > 200);
-        CHECK(edgeRed(pressed, *states.target) < 200);
+        CHECK(ringRed(pressed, *states.focused) < surface - 40);
+        CHECK(ringRed(pressed, *states.target) == surface);
     }
 }

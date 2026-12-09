@@ -198,7 +198,7 @@ private:
     Shape surface() const;
     Brush resolvedBackground() const;
     Brush resolvedForeground() const;
-    // 状态层（悬停/按下/焦点蒙版）的颜色角色：与标签同色，MD3 如此。
+    // 状态层（悬停蒙版）的颜色角色：与标签同色，MD3 如此。
     style::ColorRole stateLayerRole() const;
     // 变体给的轮廓令牌；空表示没有轮廓。
     BorderStyle tokenBorder() const;
@@ -208,6 +208,14 @@ private:
     float horizontalPadding() const noexcept;
     // 主题 `LabelLarge` 字号下的标签布局，按 `width` 换行。
     TextLayout labelLayout(float width) const;
+    // 按下时的水波纹：从按压点扩散到覆盖整个按钮，再随松开淡出。
+    void startRipple(Point origin);
+    void fadeRipple();
+    // 把水波纹画在容器内部：径向渐变的软边由药丸轮廓自己裁掉。
+    void paintRipple(PaintContext& context, const Shape& bounds) const;
+    // MD3 焦点环：在容器外 2 DIP 处画一圈，宽度按脉冲曲线在 8 DIP 与 3 DIP 之间回落。
+    void paintFocusRingMd3(PaintContext& context) const;
+
     // 建立两组状态与各自的进入动作；成员初始化调用，所有构造路径（含默认构造）都覆盖。
     VisualStateManager buildStates();
     // 主状态进入动作：把锚定变量动到该状态的目标值。
@@ -225,6 +233,15 @@ private:
     anim::AnimatedValue<float> hover_ = animatedValue(0.0f);
     anim::AnimatedValue<float> press_ = animatedValue(0.0f);
     anim::AnimatedValue<float> focus_ = animatedValue(0.0f);
+    // MD3 按压反馈是水波纹而不是整块蒙版：按住时从按压点长满整个按钮（450 ms），
+    // 松开后 375 ms 淡出。两个进度分开，因为淡入淡出的时长不同。
+    anim::AnimatedValue<float> rippleProgress_ = animatedValue(0.0f);
+    anim::AnimatedValue<float> rippleFade_ = animatedValue(0.0f);
+    Point rippleOrigin_{};
+    // 形状变形：按下时圆角从 `full` 收到 `medium`（M3 Expressive 的 shape morph）。
+    anim::AnimatedValue<float> morph_ = animatedValue(0.0f);
+    // 焦点环的脉冲进度：0 → 1 走过"涨到 8 DIP 再回落到 3 DIP"的整条曲线。
+    anim::AnimatedValue<float> focusRing_ = animatedValue(0.0f);
 };
 
 } // namespace jewel

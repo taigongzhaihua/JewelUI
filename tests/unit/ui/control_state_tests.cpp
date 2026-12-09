@@ -8,18 +8,17 @@
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
+#include <jewel/graphics/gradient_brush.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/widget.hpp>
-
 #include <catch_amalgamated.hpp>
-
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
-
 #include "render/api/scene.hpp"
-
+#include <cstdio>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -140,7 +139,7 @@ TEST_CASE("A button keeps hover, press and focus in independent state groups", "
     CHECK(page.bottom->focusState() == Button::FocusState::Focused);
 }
 
-TEST_CASE("A button overlays its state masks on the container fill", "[controlstate]") {
+TEST_CASE("A button overlays its state layers on the container fill", "[controlstate]") {
     Dispatcher dispatcher;
     Reconciler reconciler;
     StatePage page = mountButtons(dispatcher, reconciler);
@@ -148,48 +147,41 @@ TEST_CASE("A button overlays its state masks on the container fill", "[controlst
 
     // 测试树没有窗口，控件拿不到动画时钟，过渡值直接落到终点：同一帧就能量到最终画面。
     // 条目形状处于控件自己的坐标里，按钮之间靠 `transform` 分开，因此这里按绘制顺序看
-    // 全部填充的 alpha：填充、蒙版、下一个按钮的填充……
-    const auto fillAlphas = [&page] {
+    // 全部填充：纯色记成 `S/alpha`，水波纹的径向渐变记成 `G`——填、蒙版、下一个按钮的填。
+    const auto fills = [&page] {
         jewel::detail::SceneBuildOptions options;
         options.viewport = {200.0f, 200.0f};
         jewel::detail::SceneComposer composer;
-        std::vector<float> alphas;
+        std::vector<std::string> layers;
         for (const jewel::render::ShapeItem& item : composer.build(*page.root, options).items) {
             if (item.paint != jewel::render::ShapePaint::Fill) {
                 continue;
             }
             if (const jewel::SolidBrush* solid = item.brush.asSolid(); solid != nullptr) {
-                alphas.push_back(solid->color.a);
+                char text[32] = {};
+                std::snprintf(text, sizeof(text), "S/%.2f", static_cast<double>(solid->color.a));
+                layers.emplace_back(text);
+            } else if (item.brush.asRadialGradient() != nullptr) {
+                layers.emplace_back("G");
             }
         }
-        return alphas;
-    };
-    const auto sameAs = [](const std::vector<float>& actual,
-                           const std::vector<float>& expected) {
-        if (actual.size() != expected.size()) {
-            return false;
-        }
-        for (std::size_t index = 0; index < actual.size(); ++index) {
-            if (std::abs(actual[index] - expected[index]) > 0.001f) {
-                return false;
-            }
-        }
-        return true;
+        return layers;
     };
 
-    CHECK(sameAs(fillAlphas(), {1.0f, 1.0f}));
+    CHECK(fills() == std::vector<std::string>{"S/1.00", "S/1.00"});
 
     router.pointerMove(centerOf(*page.top));
-    CHECK(sameAs(fillAlphas(), {1.0f, 0.08f, 1.0f}));
+    CHECK(fills() == std::vector<std::string>{"S/1.00", "S/0.08", "S/1.00"});
 
+    // 按下：悬停蒙版之上再盖一层水波纹，它是从按压点扩散的径向渐变，不是整块蒙版。
     router.pointerDown(centerOf(*page.top));
-    CHECK(sameAs(fillAlphas(), {1.0f, 0.08f, 0.12f, 1.0f}));
+    CHECK(fills() == std::vector<std::string>{"S/1.00", "S/0.08", "G", "S/1.00"});
 
-    // 换到另一个按钮：先松手（捕获期间悬停被冻结在捕获目标上），蒙版跟着状态走，
-    // 前一个按钮回到纯填充。
+    // 换到另一个按钮：先松手（捕获期间悬停被冻结在捕获目标上），水波纹淡出，蒙版跟着
+    // 状态走，前一个按钮回到纯填充。
     router.pointerUp(centerOf(*page.top));
     router.pointerMove(centerOf(*page.bottom));
-    CHECK(sameAs(fillAlphas(), {1.0f, 1.0f, 0.08f}));
+    CHECK(fills() == std::vector<std::string>{"S/1.00", "S/1.00", "S/0.08"});
 }
 
 TEST_CASE("Focus is the fallback state when no pointer state applies", "[controlstate]") {

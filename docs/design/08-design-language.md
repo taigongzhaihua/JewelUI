@@ -383,17 +383,19 @@ struct Theme {
 - 叠加色通常为 `OnSurface`；主色控件使用 `Primary`/`OnPrimary`。
 - **界面实现方式（`Button`、`ToggleSwitch` 已落地，其余控件照此展开）**：反馈全部在绘制里由
   锚定变量算出来，强度来自状态组进入动作起的那几条动画，绘制时只读值。
-  - `Button` 这类"没有自己状态层规格"的控件：蒙版是同一轮廓上的第二次 `drawShape`
-    （半透明填充），不是图层、不改几何。
+  - `Button`：容器之上叠悬停/焦点状态层（同一轮廓上的第二次 `drawShape`，半透明填充，
+    不是图层、不改几何）；按下换成水波纹 + 圆角形变。
   - `ToggleSwitch` 按 MD3 自己的规格：轨道不染色，状态层是压在滑块下面的 40 DIP 圆，
     另外滑块直径（16/24/28）与颜色（`Outline`↔`OnSurfaceVariant`、`OnPrimary`↔
     `PrimaryContainer`）随交互与选中变化。
 - 切换状态应当连续：控件自己用锚定变量 + 动画调度器实现过渡（淡入
   `StandardDecelerate`、淡出 `StandardAccelerate`），而不是依赖框架层替它记一份过渡状态。
-- 焦点环是框架提供的唯一通用反馈（`detail::paintFocusRing()`）：它是无障碍要求，
-  不属于外观风格，因此不交给每个控件各写一遍。它只接受一个不透明度参数——要淡入淡出的
-  控件把自己的过渡值传进去即可。
-- MD3 默认不使用涟漪；模板可选择启用 SDF 涟漪效果。
+- 焦点环是框架提供的通用无障碍反馈：MD3 的规格（`md.comp.focus-ring`）是容器外 2 DIP 的
+  `secondary` 环、静止 3 DIP、出现时先涨到 8 DIP 再回落，`Button` 已按此实现
+  （`Button::paintFocusRingMd3()`）；旧的 `detail::paintFocusRing()` 仍服务
+  `ToggleSwitch` 等贴着轮廓的控件，后续统一到同一份实现（开发计划 §S6.6）。
+- 按下的反馈按 MD3 各自的规格：`Button` 用形状形变（圆角收到 `medium`）+ 从按压点长出的
+  水波纹（径向渐变、软边由容器轮廓裁掉）；`ToggleSwitch` 用滑块尺寸与轨道色变化。
 
 ### 5.6 动效
 

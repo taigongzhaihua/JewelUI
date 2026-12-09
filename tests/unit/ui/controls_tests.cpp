@@ -4,7 +4,9 @@
 
 #include <jewel/core/binding.hpp>
 #include <jewel/core/property.hpp>
+#include <jewel/animation/scheduler.hpp>
 #include <jewel/graphics/bitmap.hpp>
+#include <jewel/graphics/gradient_brush.hpp>
 #include <jewel/ui/component.hpp>
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/button.hpp>
@@ -14,17 +16,20 @@
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
 #include <jewel/ui/element.hpp>
+#include <jewel/ui/input.hpp>
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/widget.hpp>
 
 #include <catch_amalgamated.hpp>
 
+#include <chrono>
 #include <limits>
 #include <vector>
 
 #include "graphics/shape_desc.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
+#include "ui/widget_factory.hpp"
 
 using jewel::Border;
 using jewel::Button;
@@ -32,6 +37,7 @@ using jewel::Column;
 using jewel::CornerRadii;
 using jewel::Dispatcher;
 using jewel::Element;
+using jewel::InputRouter;
 using jewel::Ref;
 using jewel::Row;
 using jewel::TextBlock;
@@ -42,6 +48,20 @@ using jewel::Widget;
 using jewel::detail::Reconciler;
 
 namespace {
+
+// 让控件在窗口之外也能找到动画时钟：根容器直接给出调度器（与文本框用例同一个替身）。
+jewel::anim::AnimationScheduler* gScheduler = nullptr;
+
+class ClockedColumn final : public Column {
+public:
+    explicit ClockedColumn(Dispatcher& dispatcher) : Column(dispatcher) {}
+
+    static jewel::TypeId typeTag() noexcept { return typeIdOf<ClockedColumn>(); }
+
+    jewel::TypeId typeId() const noexcept override { return typeTag(); }
+
+    jewel::anim::AnimationScheduler* animationScheduler() override { return gScheduler; }
+};
 
 Element text(std::string value) {
     return Element(TextBlock(std::move(value)));
@@ -472,6 +492,178 @@ TEST_CASE("Each button variant paints the container, label and elevation its tok
     CHECK(std::abs(disabledColor->a - 0.12f) < 0.01f);
     CHECK_FALSE(has(build(Button::Variant::Elevated, false), ShapePaint::Shadow));
 }
+
+TEST_CASE("Pressing a button morphs its shape and grows a ripple from the press point",
+          "[controls]") {
+    using jewel::render::ShapePaint;
+
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> root = reconciler.mount(
+        Column().children({Element(Button("保存")).withProperty(Widget::HorizontalAlignmentKey,
+                                                               jewel::HorizontalAlignment::Left)}),
+        dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{240.0f, 80.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 240.0f, 80.0f});
+    REQUIRE(root->children().size() == 1);
+    Widget* button = root->children().front().get();
+    const jewel::Rect box = button->layoutBounds();
+
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {240.0f, 80.0f};
+    jewel::detail::SceneComposer composer;
+    const auto gradientFills = [](const jewel::render::SceneSnapshot& scene) {
+        std::size_t count = 0;
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            // 水波纹是径向渐变（软边），状态蒙版与容器都是纯色——用它区分两者。
+            if (item.paint == ShapePaint::Fill && item.brush.asRadialGradient() != nullptr) {
+                ++count;
+            }
+        }
+        return count;
+    };
+    const auto containerRadius = [](const jewel::render::SceneSnapshot& scene) {
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint == ShapePaint::Fill && item.brush.flatColor().has_value()) {
+                return jewel::detail::describeShape(item.shape).radii.topLeft;
+            }
+        }
+        return 0.0f;
+    };
+
+    const auto idle = composer.build(*root, options);
+    REQUIRE(gradientFills(idle) == 0);
+    const float idleRadius = containerRadius(idle);
+
+    // 按下：圆角收紧（M3 Expressive 的形状变形），并且长出一层水波纹填充。
+    InputRouter router(*root);
+    const jewel::Point press{box.x + 12.0f, box.y + box.height * 0.5f};
+    router.pointerDown(press);
+    const auto pressed = composer.build(*root, options);
+    const float pressedRadius = containerRadius(pressed);
+    CHECK(pressedRadius < idleRadius);
+    CHECK(gradientFills(pressed) == 1);
+
+    // 松开：水波纹淡出，圆角回到药丸。
+    router.pointerUp(press);
+    const auto released = composer.build(*root, options);
+    CHECK(gradientFills(released) == 0);
+    CHECK(containerRadius(released) == Catch::Approx(idleRadius));
+}
+
+TEST_CASE("A ripple grows from the press point toward the centre", "[controls]") {
+    using jewel::render::ShapePaint;
+
+    jewel::anim::AnimationScheduler scheduler;
+    gScheduler = &scheduler;
+    struct ClockGuard {
+        ~ClockGuard() { gScheduler = nullptr; }
+    } guard;
+
+    Dispatcher dispatcher;
+    jewel::detail::WidgetFactoryRegistry registry;
+    registry.add<Button>(Button::typeTag(), "Button");
+    registry.add<ClockedColumn>(ClockedColumn::typeTag(), "ClockedColumn");
+    Reconciler reconciler(registry);
+    ClockedColumn host(dispatcher);
+    host.children({Element(Button("保存")).withProperty(Widget::HorizontalAlignmentKey,
+                                                        jewel::HorizontalAlignment::Left)});
+    Ref<Widget> root = reconciler.mount(host, dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{240.0f, 80.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 240.0f, 80.0f});
+    REQUIRE(root->children().size() == 1);
+    const jewel::Rect box = root->children().front()->layoutBounds();
+
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {240.0f, 80.0f};
+    jewel::detail::SceneComposer composer;
+    // 水波纹是唯一带径向渐变的填充；它的相对中心与半径就是"长到哪里"。
+    const auto ripple = [](const jewel::render::SceneSnapshot& scene) {
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint != ShapePaint::Fill) {
+                continue;
+            }
+            if (const jewel::RadialGradientBrush* brush = item.brush.asRadialGradient();
+                brush != nullptr) {
+                return *brush;
+            }
+        }
+        return jewel::RadialGradientBrush{};
+    };
+
+    // 按在按钮左端而不是正中：波纹的圆心应当从那里出发，再向按钮中心收。
+    InputRouter router(*root);
+    const jewel::Point press{box.x + 8.0f, box.y + box.height * 0.5f};
+    router.pointerDown(press);
+    scheduler.advance(std::chrono::milliseconds(60));
+    const jewel::RadialGradientBrush early = ripple(composer.build(*root, options));
+    REQUIRE_FALSE(early.stops.empty());
+    REQUIRE(early.stops.size() == 3);
+    CHECK(early.center.x < 0.5f);
+
+    scheduler.advance(std::chrono::milliseconds(240));
+    const jewel::RadialGradientBrush later = ripple(composer.build(*root, options));
+    REQUIRE_FALSE(later.stops.empty());
+    CHECK(later.center.x > early.center.x);
+    CHECK(later.radius.width > early.radius.width);
+    CHECK(later.radius.height > early.radius.height);
+}
+
+TEST_CASE("A focused button draws the MD3 focus ring outside its container", "[controls]") {
+    using jewel::render::ShapePaint;
+
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> root = reconciler.mount(
+        Column().children({Element(Button("保存")).withProperty(Widget::HorizontalAlignmentKey,
+                                                               jewel::HorizontalAlignment::Left)}),
+        dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{240.0f, 80.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 240.0f, 80.0f});
+    REQUIRE(root->children().size() == 1);
+    Widget* button = root->children().front().get();
+
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {240.0f, 80.0f};
+    jewel::detail::SceneComposer composer;
+    const auto ring = [](const jewel::render::SceneSnapshot& scene)
+        -> std::optional<jewel::Rect> {
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint == ShapePaint::Stroke) {
+                return item.shape.bounds();
+            }
+        }
+        return std::nullopt;
+    };
+
+    CHECK_FALSE(ring(composer.build(*root, options)).has_value());
+
+    // 聚焦：环在容器之外 2 DIP，因此比容器宽 4 DIP。
+    InputRouter router(*root);
+    REQUIRE(router.focus().focus(*button));
+    const std::optional<jewel::Rect> focused = ring(composer.build(*root, options));
+    REQUIRE(focused.has_value());
+    // 容器自身的条目也是从场景里取的：两处用同一套坐标，不受布局盒与局部坐标差异影响。
+    const auto containerBounds = [](const jewel::render::SceneSnapshot& scene) {
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint == ShapePaint::Fill) {
+                return item.shape.bounds();
+            }
+        }
+        return jewel::Rect{};
+    };
+    const jewel::Rect box = containerBounds(composer.build(*root, options));
+    CHECK(focused->width == Catch::Approx(box.width + 4.0f));
+    CHECK(focused->height == Catch::Approx(box.height + 4.0f));
+
+    // 失焦：环消失。
+    router.focus().clear();
+    CHECK_FALSE(ring(composer.build(*root, options)).has_value());
+}
+
 
 TEST_CASE("A text button keeps the narrower MD3 horizontal padding", "[controls]") {
     // MD3 的 text button 是 12 DIP 的 leading/trailing space，其余变体 24 DIP。

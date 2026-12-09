@@ -1,11 +1,15 @@
 #include <jewel/ui/controls/button.hpp>
 
+#include <jewel/animation/easing.hpp>
 #include <jewel/graphics/box_shape.hpp>
+#include <jewel/graphics/gradient_brush.hpp>
+#include <jewel/graphics/stroke_style.hpp>
 #include <jewel/style/color_role.hpp>
 #include <jewel/text/text_layout.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <chrono>
 #include <utility>
 
 #include "ui/controls/control_paint.hpp"
@@ -33,6 +37,27 @@ constexpr float kDisabledContentAlpha = 0.38f;
 
 // 轮廓宽度：MD3 `outline-width` 是 1 DIP。
 constexpr float kOutlineWidth = 1.0f;
+
+// 水波纹（Material Web `ripple`）：按压 450 ms 涨满、淡入 105 ms、淡出 375 ms，
+// 起始半径取长边的 20%，软边取短边的 35%（不小于 75 DIP）。
+constexpr std::chrono::milliseconds kRippleGrow{450};
+constexpr std::chrono::milliseconds kRippleFadeIn{105};
+constexpr std::chrono::milliseconds kRippleFadeOut{375};
+constexpr float kRippleInitialScale = 0.2f;
+constexpr float kRipplePadding = 10.0f;
+constexpr float kRippleSoftEdgeMinimum = 75.0f;
+constexpr float kRippleSoftEdgeRatio = 0.35f;
+// 软边之外的一半用径向渐变收尾：`radial-gradient(closest-side, color 65%, transparent)`。
+constexpr float kRippleSolidStop = 0.65f;
+
+// MD3 焦点环（`md.comp.focus-ring`）：`secondary` 颜色、静止 3 DIP、脉冲到 8 DIP、
+// 外扩 2 DIP；时长与曲线取主题的强调动效（`long4`）。
+constexpr float kFocusRingWidth = 3.0f;
+constexpr float kFocusRingActiveWidth = 8.0f;
+constexpr float kFocusRingOffset = 2.0f;
+
+// 水波纹的成长曲线用 Material 的 standard：先快后慢地铺开。
+constexpr anim::Easing kStandardEasing{0.2f, 0.0f, 0.0f, 1.0f};
 
 // 两个高度层级之间按进度过渡：SDF 阴影只有颜色 alpha、过渡半径与偏移三项，
 // 逐项插值即可，不必为每一帧换一份样式。
@@ -115,6 +140,8 @@ void Button::applyCommonState(CommonState state) {
     const float press = state == CommonState::Pressed ? 1.0f : 0.0f;
     animate(anim::tween(hover_, hover, motion.duration, motion.easing));
     animate(anim::tween(press_, press, motion.duration, motion.easing));
+    // 形状变形跟着按下走：M3 Expressive 的按钮按下时圆角收紧，松开恢复。
+    animate(anim::tween(morph_, press, motion.duration, motion.easing));
 }
 
 void Button::applyFocusState(FocusState state) {
@@ -124,6 +151,35 @@ void Button::applyFocusState(FocusState state) {
     const detail::AnimMotion motion = detail::motionOf(theme(), token);
     animate(anim::tween(focus_, state == FocusState::Focused ? 1.0f : 0.0f, motion.duration,
                         motion.easing));
+    // 焦点环只做"出现"：涨到 8 DIP 再回落到 3 DIP 并停在那里。失焦直接消失，
+    // 与 `md-focus-ring` 一致（它也只有 grow/shrink 两条关键帧）。时长与曲线取主题的
+    // 强调动效，因此跟随动效缩放（减少动效时几乎瞬间到位）。
+    if (state == FocusState::Focused) {
+        const detail::AnimMotion ring = detail::motionOf(theme(), style::MotionToken::Emphasized);
+        focusRing_.set(0.0f);
+        animate(anim::tween(focusRing_, 1.0f, ring.duration, ring.easing));
+    } else {
+        focusRing_.set(0.0f);
+    }
+}
+
+void Button::startRipple(Point origin) {
+    rippleOrigin_ = origin;
+    rippleProgress_.set(0.0f);
+    rippleFade_.set(0.0f);
+    animate(anim::tween(rippleProgress_, 1.0f,
+                        std::chrono::duration_cast<anim::Duration>(kRippleGrow),
+                        kStandardEasing));
+    animate(anim::tween(rippleFade_, 1.0f,
+                        std::chrono::duration_cast<anim::Duration>(kRippleFadeIn),
+                        anim::Linear));
+}
+
+void Button::fadeRipple() {
+    // 淡出比淡入慢得多：松开之后水波纹还要在画面上消失一会儿。
+    animate(anim::tween(rippleFade_, 0.0f,
+                        std::chrono::duration_cast<anim::Duration>(kRippleFadeOut),
+                        anim::Linear));
 }
 
 Button& Button::text(std::string value) {
@@ -166,8 +222,11 @@ float Button::horizontalPadding() const noexcept {
 Shape Button::surface() const {
     // A fully rounded (pill) surface: `Full` is a ratio of the shorter side.
     const Rect bounds = localBounds();
-    const float radius = theme().cornerRadius(style::ShapeScale::Full,
-                                              (std::min)(bounds.width, bounds.height));
+    const float full = theme().cornerRadius(style::ShapeScale::Full,
+                                            (std::min)(bounds.width, bounds.height));
+    // 按压时圆角收到 `medium`：M3 Expressive 的按钮按下会"变形"，不是只换蒙版。
+    const float pressed = theme().cornerRadius(style::ShapeScale::Medium);
+    const float radius = full + (pressed - full) * std::clamp(morph_.get(), 0.0f, 1.0f);
     return rectShape(bounds,
                      resolveCornerRadii(CornerRadii::uniform(radius)),
                      resolveCornerSmoothing(CornerSmoothing{}));
@@ -317,6 +376,77 @@ std::optional<Color> Button::overlayColor() const {
     return theme().color(stateLayerRole());
 }
 
+void Button::paintRipple(PaintContext& context, const Shape& bounds) const {
+    const float fade = std::clamp(rippleFade_.get(), 0.0f, 1.0f);
+    if (!(fade > 0.0f)) {
+        return;
+    }
+    const Rect box = localBounds();
+    if (box.width <= 0.0f || box.height <= 0.0f) {
+        return;
+    }
+    const std::optional<Color> tint = overlayColor();
+    if (!tint.has_value()) {
+        return;
+    }
+    // 起始半径按长边的 20%，最终盖住对角线与软边——与 Material Web 的 ripple 同算法。
+    const float maxDim = (std::max)(box.width, box.height);
+    const float initial = maxDim * kRippleInitialScale;
+    const float softEdge = (std::max)(maxDim * kRippleSoftEdgeRatio, kRippleSoftEdgeMinimum);
+    const float diagonal = std::sqrt(box.width * box.width + box.height * box.height);
+    const float target = diagonal + kRipplePadding + softEdge;
+    const float progress = std::clamp(rippleProgress_.get(), 0.0f, 1.0f);
+    // 圆心同时向按钮中心收：起点是按压点，终点是正中，半径同步长大。
+    const float centreX = rippleOrigin_.x + (box.width * 0.5f - rippleOrigin_.x) * progress;
+    const float centreY = rippleOrigin_.y + (box.height * 0.5f - rippleOrigin_.y) * progress;
+    const float radius = initial + (target - initial) * progress;
+    if (radius <= 0.0f) {
+        return;
+    }
+    // 载体直接用容器本身：径向渐变的软边被药丸轮廓裁掉，不必再套一层裁剪，
+    // 也不会有半透明的水波纹漏到按钮外面。相对半径按两轴分别归一化，圆才是圆。
+    RadialGradientBrush brush;
+    brush.center = Point{centreX / box.width, centreY / box.height};
+    brush.radius = Size{radius / box.width, radius / box.height};
+    brush.stops = {GradientStop{0.0f, tint->withAlpha(kPressAlpha * fade)},
+                   GradientStop{kRippleSolidStop, tint->withAlpha(kPressAlpha * fade)},
+                   GradientStop{1.0f, tint->withAlpha(0.0f)}};
+    context.drawShape(bounds, brush);
+}
+
+void Button::paintFocusRingMd3(PaintContext& context) const {
+    const float progress = std::clamp(focusRing_.get(), 0.0f, 1.0f);
+    if (!(progress > 0.0f)) {
+        return;
+    }
+    // 脉冲：前 1/4 从 0 涨到 8 DIP，后 3/4 回落到 3 DIP（`md-focus-ring` 的两条关键帧）。
+    const float width = progress < 0.25f
+                            ? kFocusRingActiveWidth * (progress / 0.25f)
+                            : kFocusRingActiveWidth +
+                                  (kFocusRingWidth - kFocusRingActiveWidth) *
+                                      ((progress - 0.25f) / 0.75f);
+    if (width <= 0.0f) {
+        return;
+    }
+    // 环在容器之外 2 DIP：用外扩过的同一药丸轮廓描边，颜色取 `secondary`。
+    // 注意 `rectShape()` 用 `edgeInsets` 表达原点，负坐标会被夹回 0，因此这里先画在
+    // 原点再整体平移，环才真的落在容器外面。
+    const Rect box = localBounds();
+    const float full = theme().cornerRadius(style::ShapeScale::Full,
+                                            (std::min)(box.width, box.height));
+    const Shape shape =
+        rectShape(Rect{0.0f, 0.0f, box.width + 2.0f * kFocusRingOffset,
+                       box.height + 2.0f * kFocusRingOffset},
+                  CornerRadii::uniform(full + kFocusRingOffset),
+                  resolveCornerSmoothing(CornerSmoothing{}))
+            .transformed(Transform2D::translation(
+                Point{-kFocusRingOffset, -kFocusRingOffset}));
+    StrokeStyle stroke;
+    stroke.width = width;
+    stroke.brush = SolidBrush{theme().color(style::ColorRole::Secondary)};
+    context.drawShape(shape, Brush{}, stroke);
+}
+
 void Button::paint(PaintContext& context) {
     const Shape bounds = surface();
     // 高度层级先画：阴影必须压在容器**下面**，否则会把按钮自己涂暗。
@@ -330,8 +460,8 @@ void Button::paint(PaintContext& context) {
     if (!container.isNone()) {
         context.drawShape(bounds, container);
     }
-    // 状态蒙版是同一轮廓上的第二层半透明填充：不建图层、不改几何，两三种状态叠加就是
-    // 几条普通填充，代价可以忽略。颜色跟随变体（MD3 的状态层与标签同色）。
+    // 状态蒙版：悬停用整块 8% 蒙版（MD3 的 hover state layer）；按下交给水波纹，
+    // 不再有整块蒙版——那是 M2 的做法。焦点也用状态层（12%）。
     if (const std::optional<Color> overlay = overlayColor(); overlay.has_value()) {
         const auto mask = [&context, &bounds, &overlay](float progress, float alpha) {
             if (progress > 0.0f) {
@@ -340,16 +470,16 @@ void Button::paint(PaintContext& context) {
         };
         mask(hover_.get(), kHoverAlpha);
         mask(focus_.get(), kFocusAlpha);
-        mask(press_.get(), kPressAlpha);
     }
-    // 键盘焦点指示：MD3 本身只给焦点状态层，这里额外画一圈 2 DIP 的环——纯键盘用户
-    // 需要比 12% 蒙版更明确的定位。颜色跟随变体，压在容器之上、标签之下。
-    detail::paintFocusRing(context, *this, bounds, stateLayerRole(), focus_.get());
+    // 水波纹画在容器之上、内容之下，并按药丸轮廓裁剪。
+    paintRipple(context, bounds);
     // 变体给的轮廓（目前只有描边式有）；显式 `border` 覆盖它。
     const BorderStyle border = resolveBorderStyle(tokenBorder());
     if (!border.isEmpty()) {
         context.drawBorder(bounds, border);
     }
+    // MD3 焦点环：容器外 2 DIP 的 `secondary` 环，宽度按脉冲曲线回落。
+    paintFocusRingMd3(context);
     if (!text_.empty()) {
         const Rect inner = innerBox(contentSlot(), horizontalPadding());
         // Centring needs the ink width, not the box width: a layout built with a width
@@ -398,6 +528,8 @@ void Button::onPointerEvent(PointerEventArgs& args) {
         // Consumed so an ancestor does not start a drag from a press on the button.
         args.handled = true;
         states_.goToState(CommonState::Pressed);
+        // 水波纹从按压点长出来，而不是整块蒙版淡入。
+        startRipple(args.position);
         return;
     }
     if (args.action == PointerAction::Up) {
@@ -405,6 +537,7 @@ void Button::onPointerEvent(PointerEventArgs& args) {
         // whether the press ended on the button.
         const bool inside = localBounds().contains(args.position);
         states_.goToState(inside ? CommonState::PointerOver : CommonState::Normal);
+        fadeRipple();
         if (inside) {
             performClick();
         }
