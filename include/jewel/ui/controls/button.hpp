@@ -30,16 +30,17 @@ namespace jewel {
 
 /// @brief 推式按钮（设计 05 §7.1）。
 ///
-/// 默认外观是 MD3 填充按钮：`Primary` 表面、`OnPrimary` 文字、全圆角，外加悬停/按下
-/// 状态蒙版与焦点环。颜色与圆角全部来自主题，模式切换无需改动控件代码，控件也不保存
-/// 任何字面量。
+/// 外观有五种 MD3 变体（`Variant`），默认是填充按钮：`Primary` 表面、`OnPrimary`
+/// 文字、全圆角（40 DIP 高、24 DIP 水平内边距、`LabelLarge` 字号），外加悬停/按下
+/// 状态蒙版与键盘焦点指示。颜色、圆角与高度全部来自主题，模式切换无需改动控件代码，
+/// 控件也不保存任何字面量。
 ///
 /// 按钮不持有绘制属性：填充、文字色、轮廓、字体与圆角都是 `Control` 的外观属性
-/// （设计 05 §8.3）。描边或色调变体因此是数据而不是另一个 setter：
+/// （设计 05 §8.3）。显式属性会覆盖变体的令牌，因此仍然可以逐项微调：
 ///
 /// @code{.cpp}
+/// Button("Save").variant(Button::Variant::Outlined);
 /// Button("Save").border(StrokeStyle{.width = 2.0f, .brush = outline});
-/// Button("Save").cornerRadii(CornerRadii::uniform(8.0f));
 /// @endcode
 ///
 /// 内容有两种形式：`text()` 让按钮用主题的 `LabelLarge` 字号自绘标签；
@@ -59,6 +60,18 @@ namespace jewel {
 /// 仅限 UI 线程。
 class JEWEL_API Button : public ContentControl {
 public:
+    /// @brief MD3 的常用按钮类型（`md.comp.*-button` 的五个种类）。
+    ///
+    /// 变体只决定令牌：容器色、标签色、状态层色、轮廓与高度层级都按它取主题，
+    /// 交互与点击行为完全一致。
+    enum class Variant : std::uint8_t {
+        Filled,   ///< `primary` 容器、`on-primary` 标签，无轮廓。
+        Tonal,    ///< `secondary-container` 容器、`on-secondary-container` 标签。
+        Outlined, ///< 透明容器、`primary` 标签、1 DIP `outline` 轮廓（聚焦转 `primary`）。
+        Text,     ///< 透明容器、`primary` 标签、无轮廓，水平内边距收窄到 12 DIP。
+        Elevated, ///< `surface-container-low` 容器、`primary` 标签、高度 1（悬停 2）。
+    };
+
     /// @brief 主状态组：同一时刻只有一个是当前状态。
     enum class CommonState : std::uint8_t {
         Normal,      ///< 指针不在按钮上，也没有按下。
@@ -110,6 +123,17 @@ public:
     /// @return 自身引用，便于链式调用。
     Button& onClick(ClickHandler handler);
 
+    /// @brief 设置按钮变体。
+    ///
+    /// 只换令牌，不改行为与尺寸（`Text` 变体的水平内边距按 MD3 收窄到 12 DIP）。
+    /// @param value 变体。
+    /// @return 自身引用，便于链式调用。
+    Button& variant(Variant value);
+
+    /// @brief 当前变体。
+    /// @return 变体；默认 `Variant::Filled`。
+    Variant variant() const noexcept { return variant_; }
+
     /// @brief 当前标签文本。
     /// @return 标签文本的引用；未设置时为空。
     const std::string& text() const noexcept { return text_; }
@@ -124,7 +148,9 @@ public:
 
 private:
     std::string textValue() const { return text_; }
+    Variant variantValue() const noexcept { return variant_; }
     void writeText(std::string value);
+    void writeVariant(Variant value);
 
 public:
     // 属性标识（设计 05 §3.4）。点击处理器留在载荷中：键无法比较
@@ -138,6 +164,16 @@ public:
     static inline const PropertyKey<std::string> TextKey =
         detail::makeProperty<std::string, Button, &Button::writeText, &Button::textValue>(
             "Button.Text", Invalidation::Measure);
+
+    /// @brief 属性标识：按钮变体。
+    ///
+    /// 写入该键只触发重绘；`Text` 变体的内边距不同，因此同时置测量失效。
+    /// @param Variant 名称实参 `"Button.Variant"` 的末段，仅参与标识比较。
+    /// @param Measure 失效实参，写入后触发重新测量。
+    /// @return 以 `"Button.Variant"` 为名的属性标识。
+    static inline const PropertyKey<Variant> VariantKey =
+        detail::makeProperty<Variant, Button, &Button::writeVariant, &Button::variantValue>(
+            "Button.Variant", Invalidation::Measure);
 
     /// @brief 触发一次点击，效果与完成一次按压相同。
     ///
@@ -162,6 +198,14 @@ private:
     Shape surface() const;
     Brush resolvedBackground() const;
     Brush resolvedForeground() const;
+    // 状态层（悬停/按下/焦点蒙版）的颜色角色：与标签同色，MD3 如此。
+    style::ColorRole stateLayerRole() const;
+    // 变体给的轮廓令牌；空表示没有轮廓。
+    BorderStyle tokenBorder() const;
+    // 变体与状态决定的高度层级，按悬停/按下进度在两级之间过渡。
+    ShadowStyle tokenShadow() const;
+    // 水平内边距：`Text` 变体 12 DIP，其余 24 DIP（MD3 的 leading/trailing space）。
+    float horizontalPadding() const noexcept;
     // 主题 `LabelLarge` 字号下的标签布局，按 `width` 换行。
     TextLayout labelLayout(float width) const;
     // 建立两组状态与各自的进入动作；成员初始化调用，所有构造路径（含默认构造）都覆盖。
@@ -174,6 +218,7 @@ private:
     std::optional<Color> overlayColor() const;
 
     std::string text_;
+    Variant variant_ = Variant::Filled;
     ClickHandler click_;
     VisualStateManager states_ = buildStates();
     // 过渡进度：不是属性，只被 `paint()` 读成蒙版强度与焦点环透明度。

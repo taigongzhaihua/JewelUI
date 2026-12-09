@@ -2000,9 +2000,18 @@ JewelUI/
 用例新增 4 例（多击选择的词/段边界、描边式不再画底部指示条、状态组可同时成立、禁用态
 不画光标且不收输入），`[textbox]` 共 28 例 258 断言。
 
+**Button（补齐 MD3）**：原来只有一种填充外观，`Button::Variant{Filled, Tonal, Outlined,
+Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器/标签/轮廓/高度层级都由
+变体决定，`Text` 变体的水平内边距收窄到 12 DIP；补上了被漏掉的 `hover-container-elevation`
+（填充/色调悬停抬到 level1、抬升式 level1→level2、按下回 level1），阴影按悬停/按下进度在
+两级 `ShadowStyle` 之间插值，并且改到容器**之前**绘制（原来画在上层会把按钮涂暗）。
+用例用离屏场景断言每个变体的容器色、有无轮廓与阴影、禁用态的 12% 容器，以及 Text 变体窄
+24 DIP，`[controls]` 13 例 122 断言。
+
 | 控件 | 缺什么 | 为什么要改 |
 | --- | --- | --- |
 | ~~`TextBox`~~ | ~~状态组、MD3 变体、禁用视觉、双击选词~~ | 本轮完成；余浮动标签、supporting/error text、右键菜单 |
+| ~~`Button`~~ | ~~五变体、高度过渡~~ | 本轮补齐 MD3 的五个常用类型与水平内边距；余 leading/trailing icon |
 | `ScrollViewer` | 平滑滚动、滑块拖动、轨道翻页、悬停淡入、主题 token、触摸/惯性 | `applyOffset` 直接改偏移，滚轮是瞬跳；`onPointerEvent` 只处理 Wheel，滑块抓不住；`kThumbOpacity = 0.6` 是常量而非设计语言 token |
 | `VectorImage` | 声明式注册 | **`builtin_factories.cpp` 里没有它**，`Element(VectorImage())` 在树上无法挂载，只能命令式创建——这是缺陷，不是优化 |
 | `Border` | 悬停抬升动画、Card 语义 | elevation 是静态值；MD3 Card 的 hover 需要抬升过渡 |

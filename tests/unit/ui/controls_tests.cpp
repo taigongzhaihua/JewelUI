@@ -24,6 +24,7 @@
 
 #include "graphics/shape_desc.hpp"
 #include "ui/reconciler.hpp"
+#include "ui/scene_builder.hpp"
 
 using jewel::Border;
 using jewel::Button;
@@ -374,6 +375,122 @@ TEST_CASE("Corner smoothing drives the shape's continuous corners", "[controls]"
     const jewel::detail::ShapeDescription reset = jewel::detail::describeShape(paintedShape());
     CHECK(reset.radii.topLeft == 4.0f);
     CHECK(reset.smoothing.topLeft == 0.7f);
+}
+
+TEST_CASE("Each button variant paints the container, label and elevation its tokens name",
+          "[controls]") {
+    using jewel::Button;
+    using jewel::render::ShapePaint;
+    using jewel::style::ColorRole;
+    using jewel::style::ElevationLevel;
+
+    const jewel::Theme theme = jewel::Theme::light();
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+
+    // 一个变体一棵树：只放一只按钮，场景里的条目就全是它的。
+    const auto build = [&](Button::Variant variant, bool enabled) {
+        Ref<Widget> root = reconciler.mount(
+            Column().children({Element(Button("保存"))
+                                   .withProperty(Button::VariantKey, variant)
+                                   .withProperty(jewel::Control::EnabledKey, enabled)}),
+            dispatcher);
+        REQUIRE(root);
+        jewel::detail::measureWidget(*root, jewel::Size{240.0f, 80.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 240.0f, 80.0f});
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {240.0f, 80.0f};
+        jewel::detail::SceneComposer composer;
+        return composer.build(*root, options);
+    };
+    const auto fills = [](const jewel::render::SceneSnapshot& scene) {
+        std::vector<jewel::render::ShapeItem> items;
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint == ShapePaint::Fill) {
+                items.push_back(item);
+            }
+        }
+        return items;
+    };
+    const auto has = [](const jewel::render::SceneSnapshot& scene, ShapePaint paint) {
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint == paint) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const auto sameColor = [](const jewel::Brush& brush, const jewel::Color& expected) {
+        const std::optional<jewel::Color> flat = brush.flatColor();
+        return flat.has_value() && std::abs(flat->r - expected.r) < 0.001f &&
+               std::abs(flat->g - expected.g) < 0.001f &&
+               std::abs(flat->b - expected.b) < 0.001f;
+    };
+
+    // 填充式：primary 容器，无轮廓、无阴影。
+    const auto filled = fills(build(Button::Variant::Filled, true));
+    REQUIRE(filled.size() == 1);
+    CHECK(sameColor(filled.front().brush, theme.color(ColorRole::Primary)));
+    CHECK_FALSE(has(build(Button::Variant::Filled, true), ShapePaint::Border));
+    CHECK_FALSE(has(build(Button::Variant::Filled, true), ShapePaint::Shadow));
+
+    // 色调式：secondary-container 容器。
+    const auto tonal = fills(build(Button::Variant::Tonal, true));
+    REQUIRE(tonal.size() == 1);
+    CHECK(sameColor(tonal.front().brush, theme.color(ColorRole::SecondaryContainer)));
+
+    // 描边式：没有容器，只有 1 DIP 轮廓。
+    const auto outlinedScene = build(Button::Variant::Outlined, true);
+    CHECK(fills(outlinedScene).empty());
+    CHECK(has(outlinedScene, ShapePaint::Border));
+
+    // 纯文字：既没有容器也没有轮廓。
+    const auto textScene = build(Button::Variant::Text, true);
+    CHECK(fills(textScene).empty());
+    CHECK_FALSE(has(textScene, ShapePaint::Border));
+    CHECK_FALSE(has(textScene, ShapePaint::Shadow));
+
+    // 抬升式：surface-container-low 容器 + level1 阴影。
+    const auto elevatedScene = build(Button::Variant::Elevated, true);
+    const auto elevated = fills(elevatedScene);
+    REQUIRE(elevated.size() == 1);
+    CHECK(sameColor(elevated.front().brush, theme.color(ColorRole::SurfaceContainerLow)));
+    REQUIRE(has(elevatedScene, ShapePaint::Shadow));
+    // 阴影强度就是主题 level1 的：比 level0（空）亮、比 level2 弱。
+    const jewel::ShadowStyle level1 = theme.elevation(ElevationLevel::Level1).toShadow();
+    for (const jewel::render::ShapeItem& item : elevatedScene.items) {
+        if (item.paint == ShapePaint::Shadow) {
+            CHECK(std::abs(item.brush.flatColor()->a - level1.color.a) < 0.02f);
+        }
+    }
+
+    // 禁用：容器变成 on-surface 的 12%，且没有阴影。
+    const auto disabled = fills(build(Button::Variant::Elevated, false));
+    REQUIRE(disabled.size() == 1);
+    const std::optional<jewel::Color> disabledColor = disabled.front().brush.flatColor();
+    REQUIRE(disabledColor.has_value());
+    CHECK(std::abs(disabledColor->a - 0.12f) < 0.01f);
+    CHECK_FALSE(has(build(Button::Variant::Elevated, false), ShapePaint::Shadow));
+}
+
+TEST_CASE("A text button keeps the narrower MD3 horizontal padding", "[controls]") {
+    // MD3 的 text button 是 12 DIP 的 leading/trailing space，其余变体 24 DIP。
+    // 同一个标签因此更窄，差值正好是两侧各 12 DIP。
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    const auto width = [&](Button::Variant variant) {
+        // 标签要足够长，否则两种变体都被 `kMinWidth` 夹到同一个下限，差值就看不出来。
+        Ref<Widget> root = reconciler.mount(
+            Column().children({Element(Button("A label wide enough to measure"))
+                                   .withProperty(Button::VariantKey, variant)}),
+            dispatcher);
+        REQUIRE(root);
+        jewel::detail::measureWidget(*root, jewel::Size{400.0f, 80.0f});
+        return root->desiredSize().width;
+    };
+    const float filled = width(Button::Variant::Filled);
+    const float text = width(Button::Variant::Text);
+    CHECK(std::abs((filled - text) - 24.0f) < 0.5f);
 }
 
 TEST_CASE("An image control measures to its bitmap and relayouts only on a new bitmap",

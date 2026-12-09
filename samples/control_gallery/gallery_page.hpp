@@ -73,7 +73,6 @@ inline jewel::Bitmap checkerBitmap() {
 inline jewel::Element buildPage(State& state) {
     const jewel::Brush accent = jewel::SolidBrush{color(0xFF6750A4)};
     const jewel::Brush tint = jewel::SolidBrush{color(0x336750A4)};
-    const jewel::Brush outlineFill = jewel::SolidBrush{color(0xFFFDF7FF)};
     const jewel::Bitmap checker = checkerBitmap();
     // 平铺按位图的原始尺寸重复，因此棋盘不会被拉伸成渐变。
     jewel::ImageBrush tiled{.image = checker};
@@ -89,6 +88,8 @@ inline jewel::Element buildPage(State& state) {
                  jewel::style::TypeScale::BodyMedium),
 
             // A command is the declarative form of "when the user acts on this".
+            // MD3 的五个常用按钮变体在这里各出现一次：容器、标签、轮廓与高度层级
+            // 全部由变体决定，代码里没有颜色字面量。
             jewel::Row().spacing(12.0f).children({
                 jewel::Element(jewel::Button("确定"))
                     .withCommand(jewel::Command([&state] {
@@ -96,13 +97,20 @@ inline jewel::Element buildPage(State& state) {
                             state.onClick();
                         }
                     })),
+                jewel::Element(jewel::Button("色调"))
+                    .withProperty(jewel::Button::VariantKey,
+                                  jewel::Button::Variant::Tonal),
+                jewel::Element(jewel::Button("轮廓"))
+                    .withProperty(jewel::Button::VariantKey,
+                                  jewel::Button::Variant::Outlined),
+                jewel::Element(jewel::Button("文字"))
+                    .withProperty(jewel::Button::VariantKey,
+                                  jewel::Button::Variant::Text),
+                jewel::Element(jewel::Button("抬升"))
+                    .withProperty(jewel::Button::VariantKey,
+                                  jewel::Button::Variant::Elevated),
                 jewel::Element(jewel::Button("不可用"))
                     .withProperty(jewel::Control::EnabledKey, false),
-                jewel::Element(jewel::Button("轮廓按钮"))
-                    .withProperty(jewel::Control::BackgroundKey, outlineFill)
-                    .withProperty(jewel::Control::ForegroundKey, accent)
-                    .withProperty(jewel::Control::BorderKey,
-                                  jewel::StrokeStyle{.width = 1.0f, .brush = accent}),
             }),
             text("已点击 " + std::to_string(state.clicks) + " 次",
                  jewel::style::TypeScale::BodySmall),
