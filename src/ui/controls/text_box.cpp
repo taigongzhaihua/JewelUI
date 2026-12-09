@@ -611,8 +611,9 @@ void TextBox::paste() {
 }
 
 void TextBox::refreshImeAnchor() {
+    // 没有焦点就没有光标：锚点由 `onFocusChanged()` 在失焦时清掉。这里不能顺手清，
+    // 否则多框布局里另一个没焦点的框重排一次就把正在输入的那个框的锚点抹了。
     if (!isFocused()) {
-        reportImeCaret(Rect{});
         return;
     }
     const Rect content = contentBox();
@@ -867,6 +868,8 @@ void TextBox::onFocusChanged(FocusEventArgs& args) {
     // 聚焦：从可见开始闪烁；失焦：停掉闪烁并停在隐藏。
     if (isFocused()) {
         restartCaretBlink();
+        // 光标从此存在：把它的位置交给输入法。
+        refreshImeAnchor();
     } else {
         // 失焦必须停掉循环动画：留着它窗口会一直按 16 ms 泵帧。
         stopCaretBlink();
@@ -878,9 +881,9 @@ void TextBox::onFocusChanged(FocusEventArgs& args) {
             invalidateMeasure();
             invalidatePaint();
         }
+        // 光标没有了，候选窗锚点一并清空。
+        reportImeCaret(Rect{});
     }
-    // 聚焦时光标出现、失焦时它不存在：候选窗锚点随之出现或清空。
-    refreshImeAnchor();
     invalidatePaint();
 }
 

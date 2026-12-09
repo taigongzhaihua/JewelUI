@@ -576,6 +576,36 @@ TEST_CASE("The caret rect follows the caret and clears on blur", "[textbox]") {
     CHECK(host->anchored.isEmpty());
 }
 
+TEST_CASE("Another box re-arranging does not clear the focused box's anchor", "[textbox]") {
+    // 多框布局里重排会走到每个框的 `arrange()`：没焦点的框不能顺手把锚点抹掉，
+    // 否则正在输入的那个框刚要弹候选窗，位置就被邻居清空了。
+    Dispatcher dispatcher;
+    jewel::detail::WidgetFactoryRegistry registry;
+    registry.add<jewel::TextBox>(TextBox::typeTag(), "TextBox");
+    registry.add<ImeHost>(ImeHost::typeTag(), "ImeHost");
+    Reconciler reconciler(registry);
+    Ref<Widget> root = reconciler.mount(
+        Element(ImeHost(dispatcher).children({Element(TextBox()), Element(TextBox())})),
+        dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{320.0f, 200.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 200.0f});
+    auto* host = dynamic_cast<ImeHost*>(root.get());
+    REQUIRE(host != nullptr);
+    REQUIRE(root->children().size() == 2);
+    auto* first = dynamic_cast<TextBox*>(root->children()[0].get());
+    REQUIRE(first != nullptr);
+    InputRouter router(*root);
+
+    REQUIRE(router.focus().focus(*first));
+    first->text("abc");
+    REQUIRE(!host->anchored.isEmpty());
+
+    jewel::detail::measureWidget(*root, jewel::Size{320.0f, 200.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 200.0f});
+    CHECK(!host->anchored.isEmpty());
+}
+
 TEST_CASE("Rebuilding the tree keeps what the user typed", "[textbox]") {
     // 点按钮 = 宿主 setState → 重新 build 出同一棵树再协调。控件没被重建，用户输入
     // 就该留在控件里；声明里没写 Text 的盒子更不该被写成空串。反过来，声明本身变了
