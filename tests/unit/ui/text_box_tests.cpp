@@ -699,6 +699,36 @@ TEST_CASE("Setting the text programmatically starts a fresh history", "[textbox]
     CHECK(page.box->text() == "loaded");
 }
 
+TEST_CASE("Undo writes the restored text back through a two-way binding", "[textbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    jewel::Property<std::string> shared{std::string("abc")};
+    auto build = [&shared] {
+        return Element(Column().children(
+            {Element(TextBox()).withBinding(TextBox::TextKey, jewel::bindTwoWay(shared))}));
+    };
+    Ref<Widget> root = reconciler.mount(build(), dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{320.0f, 120.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 120.0f});
+    REQUIRE(root->children().size() == 1);
+    auto* box = dynamic_cast<TextBox*>(root->children()[0].get());
+    REQUIRE(box != nullptr);
+    InputRouter router(*root);
+    REQUIRE(router.focus().focus(*box));
+
+    router.textInput("d");
+    REQUIRE(shared.get() == "abcd");
+    router.keyDown(KeyCode::Z, Modifier::Control, false);
+    CHECK(box->text() == "abc");
+    // 绑定源必须跟着回退，否则界面显示旧值、状态却还是新的。
+    CHECK(shared.get() == "abc");
+    // 绑定把值写回控件时不能把历史清掉：重做仍然能拿回刚才那次键入。
+    router.keyDown(KeyCode::Y, Modifier::Control, false);
+    CHECK(box->text() == "abcd");
+    CHECK(shared.get() == "abcd");
+}
+
 TEST_CASE("Rebuilding the tree keeps what the user typed", "[textbox]") {
     // 点按钮 = 宿主 setState → 重新 build 出同一棵树再协调。控件没被重建，用户输入
     // 就该留在控件里；声明里没写 Text 的盒子更不该被写成空串。反过来，声明本身变了
