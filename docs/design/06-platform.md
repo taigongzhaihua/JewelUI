@@ -252,13 +252,14 @@ ITfThreadMgr / ITfDocumentMgr / ITfContext
 
 | 消息 | 处理 |
 | --- | --- |
-| `WM_IME_STARTCOMPOSITION` | 标记组合开始，抑制按键投递，并把控件最后报告的光标位置再送一次（输入法此时才读候选窗位置） |
+| `WM_IME_STARTCOMPOSITION` | 标记组合开始，抑制按键投递，并把控件最后报告的光标位置再送一次（输入法此时才读组合窗与候选窗位置） |
 | `WM_IME_COMPOSITION` + `GCS_COMPSTR` | `ImmGetCompositionStringW` 取组合串 → `TextEvent{composition=true}`，控件就地显示（下划线、参与排版） |
 | `WM_IME_COMPOSITION` + `GCS_RESULTSTR` | 取提交结果 → `TextEvent{composition=false}`；同一轮的 `WM_IME_CHAR` 不再转 `WM_CHAR`，否则同一段文本会被插两次 |
 | `WM_IME_ENDCOMPOSITION` | 清掉组合串（Esc 取消时没有提交事件） |
 | `WM_IME_SETCONTEXT` | 清掉 `ISC_SHOWUICOMPOSITIONWINDOW`：组合串由控件自己画，输入法不必再悬浮一个组合窗 |
 
-- **候选窗定位**：自绘光标意味着系统不知道光标在哪，因此控件必须报告。`Widget::reportImeCaret(Rect)` 像 `animationScheduler()` 一样沿父链把矩形换算到窗口坐标，`Window` 转发给 `IWindow::setImeCaretRect()`；Win32 侧把 DIP 换算成客户区像素再 `ClientToScreen`，用 `CANDIDATEFORM{CFS_CANDIDATEPOS}` 交给 `ImmSetCandidateWindow`。失焦或控件隐藏时报告空矩形。只累加平移，旋转/缩放的容器不参与定位。
+- **输入窗跟随光标**：自绘光标意味着系统不知道光标在哪，因此控件必须报告。`Widget::reportImeCaret(Rect)` 像 `animationScheduler()` 一样沿父链把矩形换算到窗口坐标，`Window` 转发给 `IWindow::setImeCaretRect()`；Win32 侧据此设置两处位置——`COMPOSITIONFORM{CFS_POINT}`（客户区坐标）交给 `ImmSetCompositionWindow`，`CANDIDATEFORM{CFS_CANDIDATEPOS}`（屏幕坐标，光标下沿）交给 `ImmSetCandidateWindow`。失焦或控件隐藏时报告空矩形。只累加平移，旋转/缩放的容器不参与定位。
+- **框架不解释输入方式**：组合、候选、翻页都是输入法自己的事，框架只做两件——把提交后的文字送进控件、把组合串交给控件就地显示；输入法换成 TSF 或别的实现，这条链路不变。
 
 ### 4.6 主题与系统事件
 

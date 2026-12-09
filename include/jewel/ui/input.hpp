@@ -194,7 +194,8 @@ public:
 
     /// @brief 把输入法的组合串投递给获得焦点的控件。
     ///
-    /// 空串表示组合被取消或结束；提交后的最终文本仍由 `textInput()` 送入。
+    /// 组合串只用于就地显示；空串表示组合被取消或结束，提交后的最终文本仍由
+    /// `textInput()` 送入。
     /// @param[in] text 当前组合串的 UTF-8 文本，仅在调用期间有效。
     void textComposition(std::string_view text);
 

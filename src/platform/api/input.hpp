@@ -40,7 +40,8 @@ struct KeyEvent {
 ///
 /// 已提交的输入直接进入文本；输入法的组合串以 `composition == true` 反复送来，
 /// 每次给出当前的组合内容（可能是空串，表示组合被取消或结束），提交时再由
-/// `composition == false` 的事件送出最终文本。
+/// `composition == false` 的事件送出最终文本。组合串只是"显示用"的数据，输入法
+/// 本身怎么组合、弹什么窗口都不由框架决定——框架只负责把光标位置告诉它。
 struct TextEvent {
     std::string text;      ///< UTF-8 文本，可能包含多个码位。
     bool composition = false; ///< 是否为组合中的文本（尚未提交）。

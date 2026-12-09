@@ -290,8 +290,9 @@ private:
 
     /// @brief 把最近一次报告的光标位置交给输入法
     ///
-    /// 只有拿到注入上下文时才能设置；组合开始时再调用一次，因为输入法是在那时
-    /// 才去读候选窗位置的。
+    /// 同时设置组合窗（客户区坐标 `CFS_POINT`）与候选窗（屏幕坐标 `CFS_CANDIDATEPOS`）
+    /// 的位置——两扇窗都是输入法自己画的，框架只告诉它光标在哪。只有拿到注入上下文
+    /// 时才能设置；组合开始时再调用一次，因为输入法是在那时才去读这些位置。
     void applyImeCaret();
 
     /// @brief 把当前客户区尺寸通知给接收者
@@ -318,7 +319,8 @@ private:
     InputTranslator input_;
     /// @brief 输入法正在组合（`WM_IME_STARTCOMPOSITION` 到 `WM_IME_ENDCOMPOSITION` 之间）
     ///
-    /// 组合期间的按键属于输入法，平台层不再把它们送给控件。
+    /// 组合期间的按键属于输入法（退格在删拼音、回车在提交候选），平台层不再把它们
+    /// 送给控件。
     bool composing_ = false;
     /// @brief 本轮组合的最终文本是否已经由 `WM_IME_COMPOSITION` 送出
     ///
@@ -326,7 +328,7 @@ private:
     bool resultDelivered_ = false;
     /// @brief 控件最近报告的光标矩形，单位 DIP；`hasImeCaret_` 为假时无意义
     ///
-    /// 组合开始时输入法才读候选窗位置，因此这里留一份最新的供那时重放。
+    /// 组合开始时输入法才读组合窗与候选窗的位置，因此这里留一份最新的供那时重放。
     Rect imeCaret_{};
     bool hasImeCaret_ = false;
     /// @brief 首次移动之后到 `WM_MOUSELEAVE` 之前为 `true`，用于驱动悬停跟踪

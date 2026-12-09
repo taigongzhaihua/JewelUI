@@ -1961,11 +1961,13 @@ JewelUI/
   打开失败按 8 ms 重试 5 次）；UI 层在 `src/ui/clipboard.hpp` 留了替换接缝，单元用例用假
   剪贴板，只有 `platform.clipboard` 那组才碰真实剪贴板（先存后还）。剪切先复制再删——写不
   进去就保留文本。粘贴与键入共用一条过滤：单行不吃换行、`CR` 丢掉、制表符只在粘贴时换成
-  空格（键入的 Tab 属于焦点导航）。输入法这一轮补的是候选窗定位：`WM_IME_SETCONTEXT` 清
-  `ISC_SHOWUICOMPOSITIONWINDOW`（组合串由控件自己画，不让输入法再悬浮一个窗），
+  空格（键入的 Tab 属于焦点导航）。输入法这一轮补的是"输入窗跟随光标"：`WM_IME_SETCONTEXT`
+  清 `ISC_SHOWUICOMPOSITIONWINDOW`（组合串由控件自己画，不让输入法再悬浮一个窗），
   `Widget::reportImeCaret()` 沿父链把光标矩形换算到窗口坐标，`Window` →
-  `IWindow::setImeCaretRect()` → `ImmSetCandidateWindow(CFS_CANDIDATEPOS)`；组合开始时重放
-  一次，失焦报告空矩形。
+  `IWindow::setImeCaretRect()` → 同时设置 `ImmSetCompositionWindow(CFS_POINT)` 与
+  `ImmSetCandidateWindow(CFS_CANDIDATEPOS)`；组合开始时重放一次，失焦报告空矩形。框架
+  不解释输入方式：组合、候选、翻页归输入法，框架只把提交的文字送进控件、把组合串拿来
+  就地显示。
 - **撤销/重做**：`Ctrl+Z` / `Ctrl+Y`（`Ctrl+Shift+Z` 同重做）。文本框还没有文档模型，
   历史因此按快照走：每一步只存编辑前的文本与光标、选择（上限 100 步），连续键入合并成
   一步，光标移动、选区变化、换焦点、输入法组合都打断合并；退格/删除/剪切/粘贴各占一步。
@@ -2253,13 +2255,13 @@ owner/模态窗口、`effective*` 回退查询、`tests/manual/window_modes.md`�
 - 键盘导航、焦点可视化、屏幕阅读器。
 
 **现状与衔接**：IMM32 路径已完成（M3 的 TextBox：组合串就地显示 + 下划线、
-`WM_IME_SETCONTEXT` 关掉输入法自己的组合窗、候选窗跟随 `Widget::reportImeCaret()`）。
-TSF 是替换**输入通道**，不是替换候选窗定位：TSF 下候选窗位置由应用实现的
-`ITextStoreACP::GetTextExt`（配合 `ITfContextView`）回答，而它的数据源就是同一条
-“控件报告光标矩形”的链路。因此平台侧保留 `IWindow::setImeCaretRect()` 作为唯一入口，
-内部两套后端：IMM32（`ImmSetCandidateWindow`，已实现）与 TSF（`ITfTextInputProcessorEx`
-+ `ITfThreadMgr`/`ITfDocumentMgr` + `ITextStoreACP`，`GetTextExt` 直接返回该矩形），
-TSF 激活失败时回退 IMM32；UI 层不需要改。落地 TSF 之前，可先把 TextBox 的
+`WM_IME_SETCONTEXT` 关掉输入法自己的组合窗、组合窗与候选窗都跟随
+`Widget::reportImeCaret()`）。按当前设计，框架**不解释输入方式**：组合、候选、翻页都归
+输入法，框架只做两件事——把提交后的文字送进控件、把组合串拿来就地显示，并把光标矩形
+交给系统。TSF 若要落地，替换的只是**输入通道**（`ITfTextInputProcessorEx` +
+`ITfThreadMgr`/`ITfDocumentMgr` + `ITextStoreACP`），候选窗位置仍由同一条"控件报告光标
+矩形"的链路回答（`ITextStoreACP::GetTextExt` 返回该矩形），`IWindow::setImeCaretRect()`
+因此是平台的唯一入口，TSF 激活失败时回退 IMM32，UI 层不需要改。落地前可先把 TextBox 的
 “文本 + 光标 + 选区 + 光标矩形”抽成一个小接口，`ITextStoreACP` 届时直接实现它。
 
 **验收**
