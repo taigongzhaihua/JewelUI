@@ -97,6 +97,16 @@ public:
     /// @param[in] binding 指向 `Binding<T>` 的指针。
     virtual void applyBinding(Widget& widget, const void* binding) const = 0;
 
+    /// @brief 比较同一属性键的两次声明取值。
+    ///
+    /// 协调器据此区分"声明没变"与"声明改了"：没变就不写回控件，控件里由用户
+    /// 交互出来的状态（例如已经输入的文本）因此不会被重建清掉。值类型没有
+    /// `operator==` 的键返回 `false`，退化成每次重建都写入。
+    /// @param[in] lhs 指向第一个取值，类型由 `valueType()` 规定。
+    /// @param[in] rhs 指向第二个取值，类型由 `valueType()` 规定。
+    /// @return 两个取值相等时为 `true`。
+    virtual bool equals(const void* lhs, const void* rhs) const = 0;
+
 protected:
     /// @brief 由派生键构造。
     /// @param[in] name 属性名。
@@ -178,6 +188,23 @@ public:
     /// @param[in] binding 指向 `Binding<T>` 的指针。
     void applyBinding(Widget& widget, const void* binding) const override {
         binder_(widget, *this, *static_cast<const Binding<T>*>(binding));
+    }
+
+    /// @brief 类型擦除比较。
+    ///
+    /// 值类型没有 `operator==` 时退化成"不相等"，协调器因此照旧每次重建都写入。
+    /// @param[in] lhs 指向第一个 `T`。
+    /// @param[in] rhs 指向第二个 `T`。
+    /// @return 两个取值相等时为 `true`。
+    bool equals(const void* lhs, const void* rhs) const override {
+        if (lhs == nullptr || rhs == nullptr) {
+            return lhs == rhs;
+        }
+        if constexpr (requires(const T& a, const T& b) { static_cast<bool>(a == b); }) {
+            return static_cast<bool>(*static_cast<const T*>(lhs) == *static_cast<const T*>(rhs));
+        } else {
+            return false;
+        }
     }
 
     /// @brief 通过键的唯一写入路径写入取值。

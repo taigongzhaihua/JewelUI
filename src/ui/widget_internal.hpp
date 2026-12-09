@@ -103,6 +103,20 @@ public:
         widget.appliedVersion_ = version;
     }
 
+    /// @brief 上一次应用的元素属性声明
+    /// @param[in] widget 目标控件。
+    /// @return 属性表；从未应用过时为空。
+    static const std::vector<PropertyEntry>& declaredProperties(const Widget& widget) noexcept {
+        return widget.declaredProperties_;
+    }
+
+    /// @brief 记下这次应用的元素属性声明
+    /// @param[in,out] widget 目标控件。
+    /// @param[in] properties 元素属性表。
+    static void setDeclaredProperties(Widget& widget, std::span<const PropertyEntry> properties) {
+        widget.declaredProperties_.assign(properties.begin(), properties.end());
+    }
+
     /// @brief 应用元素命令
     /// @param[in,out] widget 目标控件。
     /// @param[in] command 命令。

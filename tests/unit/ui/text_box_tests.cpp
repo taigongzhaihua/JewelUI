@@ -5,8 +5,11 @@
 
 #include <catch_amalgamated.hpp>
 #include <jewel/animation/scheduler.hpp>
+#include <jewel/core/binding.hpp>
+#include <jewel/core/property.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/ui/controls/stack.hpp>
+#include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
@@ -404,6 +407,50 @@ TEST_CASE("A freshly rasterized glyph ships with the frame's atlas page", "[text
     REQUIRE(before.atlasPages[0].pixels != nullptr);
     CHECK(*after.atlasPages[0].pixels != *before.atlasPages[0].pixels);
     CHECK(!after.glyphs.empty());
+}
+
+TEST_CASE("Rebuilding the tree keeps what the user typed", "[textbox]") {
+    // 点按钮 = 宿主 setState → 重新 build 出同一棵树再协调。控件没被重建，用户输入
+    // 就该留在控件里；声明里没写 Text 的盒子更不该被写成空串。反过来，声明本身变了
+    // 的文案（计数器标签）必须照旧推下去，否则重建就什么也刷新不了。
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    jewel::Property<std::string> shared{std::string("初始")};
+    int clicks = 0;
+    auto build = [&shared, &clicks] {
+        return Element(Column().spacing(8.0f).children({
+            Element(TextBox()).withBinding(TextBox::TextKey, jewel::bindTwoWay(shared)),
+            Element(TextBox()).withProperty(TextBox::AcceptsReturnKey, true),
+            jewel::Element(jewel::TextBlock("已点击 " + std::to_string(clicks) + " 次")),
+        }));
+    };
+
+    Ref<Widget> root = reconciler.mount(build(), dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{240.0f, 160.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 240.0f, 160.0f});
+    REQUIRE(root->children().size() == 3);
+    auto* bound = dynamic_cast<TextBox*>(root->children()[0].get());
+    auto* plain = dynamic_cast<TextBox*>(root->children()[1].get());
+    auto* label = dynamic_cast<jewel::TextBlock*>(root->children()[2].get());
+    REQUIRE(bound != nullptr);
+    REQUIRE(plain != nullptr);
+    REQUIRE(label != nullptr);
+    InputRouter router(*root);
+
+    REQUIRE(router.focus().focus(*bound));
+    router.textInput("abc");
+    REQUIRE(shared.get() == "初始abc");
+    REQUIRE(router.focus().focus(*plain));
+    router.textInput("xyz");
+    REQUIRE(plain->text() == "xyz");
+
+    ++clicks;
+    reconciler.reconcile(build(), *root);
+
+    CHECK(bound->text() == "初始abc");
+    CHECK(plain->text() == "xyz");
+    CHECK(label->text() == "已点击 1 次");
 }
 
 TEST_CASE("Each caret move replaces the blink instead of stacking one", "[textbox]") {

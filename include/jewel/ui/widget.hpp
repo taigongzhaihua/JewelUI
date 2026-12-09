@@ -944,6 +944,9 @@ private:
     bool loaded_ = false;
     // 协调器最后应用的元素版本；0 表示从未应用。
     std::uint64_t appliedVersion_ = 0;
+    // 协调器最后应用的元素属性声明：重建时只写入真正变了的声明，控件自己
+    // 因用户交互产生的取值（例如输入框里的文本）因此不会被清掉。
+    std::vector<PropertyEntry> declaredProperties_;
 
     // 本控件所在窗口的路由器；只有根控件持有，
     // 子控件通过 `parent()` 取得。

@@ -25,21 +25,44 @@ void applyAttachments(Widget& widget, const Element& element) {
     }
 }
 
+// 该键上一次应用的声明取值是否与这次相同；同一键出现两次时以后出现的为准。
+bool declaresSameValue(const std::vector<PropertyEntry>& previous, const PropertyEntry& entry) {
+    const PropertyEntry* applied = nullptr;
+    for (const PropertyEntry& candidate : previous) {
+        if (candidate.key == entry.key) {
+            applied = &candidate;
+        }
+    }
+    if (applied == nullptr || applied->isBinding() || applied->value == nullptr) {
+        return false;
+    }
+    return entry.key->equals(applied->value.get(), entry.value.get());
+}
+
 // 应用元素的属性表（设计 05 §3.4）：值走属性键的写入路径，绑定推送快照并
 // 保持订阅。
+//
+// 只写入"声明本身变了"的取值。控件里由用户交互产生的状态（输入框的文本、开关
+// 的位置）不该因为宿主重建而回到声明时的默认值——点一下按钮触发 `setState`，
+// 再把元素表原样推一遍就会把这些状态清掉。
 void applyProperties(Widget& widget, const Element& element) {
-    for (const PropertyEntry& entry : ElementAccess::properties(element)) {
+    const std::span<const PropertyEntry> declared = ElementAccess::properties(element);
+    const std::vector<PropertyEntry>& previous = WidgetAccess::declaredProperties(widget);
+    for (const PropertyEntry& entry : declared) {
         if (entry.key == nullptr) {
             continue;
         }
         if (entry.isBinding()) {
             entry.key->applyBinding(widget, entry.binding.get());
-        } else if (entry.value != nullptr && entry.key->apply(widget, entry.value.get())) {
-            // A real change on an element-supplied value notifies like any other
-            // write, so observers see one stream regardless of who wrote.
-            widget.notifyPropertyChanged(*entry.key);
+        } else if (entry.value != nullptr && !declaresSameValue(previous, entry)) {
+            if (entry.key->apply(widget, entry.value.get())) {
+                // A real change on an element-supplied value notifies like any other
+                // write, so observers see one stream regardless of who wrote.
+                widget.notifyPropertyChanged(*entry.key);
+            }
         }
     }
+    WidgetAccess::setDeclaredProperties(widget, declared);
 }
 
 } // namespace
