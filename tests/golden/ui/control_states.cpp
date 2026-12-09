@@ -276,7 +276,7 @@ TEST_CASE("A focused switch draws the MD3 ring outside its track", "[golden][ui]
 
     // 轨道左边缘外 2 DIP：聚焦前是表面色，聚焦后是 `secondary` 的环。
     const auto ringRed = [&box](const Image& image) {
-        return static_cast<int>(image.channel(static_cast<int>(box.x) + 2,
+        return static_cast<int>(image.channel(static_cast<int>(box.x) + 1,
                                              static_cast<int>(box.y + box.height * 0.5f), 0));
     };
     const Image idle = render(*root);

@@ -401,7 +401,7 @@ TEST_CASE("A focused switch draws the MD3 focus ring around its track", "[contro
     // 轨道是"控件本体每边收 4 DIP、上下居中 32 DIP"，环因此就是轨道那一条轮廓。
     const float width = toggle->layoutBounds().width;
     CHECK(focused->shape.bounds() == jewel::Rect{4.0f, 8.0f, width - 8.0f, 32.0f});
-    CHECK(focused->stroke.offset == Catch::Approx(2.5f));
+    CHECK(focused->stroke.offset == Catch::Approx(3.5f));
     CHECK(focused->stroke.width == Catch::Approx(3.0f));
     const std::optional<jewel::Color> color = focused->stroke.brush.flatColor();
     REQUIRE(color.has_value());

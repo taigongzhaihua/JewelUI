@@ -41,9 +41,10 @@ constexpr float kHoverAlpha = 0.08f;
 constexpr float kFocusAlpha = 0.12f;
 constexpr float kPressAlpha = 0.12f;
 
-// 焦点环沿轨道外扩 2.5 DIP：带宽 1..4 DIP，正好落在控件为状态层预留的 4 DIP 边距内，
-// 两条边也都落在整设备像素上（与按钮的 3.5 DIP 是同一个取舍）。
-constexpr float kFocusRingOffset = 2.5f;
+// 焦点环沿轨道外扩 3.5 DIP（与按钮同一个取舍）：带宽 2..5 DIP，与轨道自己的 2 DIP
+// 轮廓之间留出 1 DIP，两条边也都落在整设备像素上。水平方向会伸出控件本体 1 DIP——
+// 控件不裁剪，命中与失效区域都按描边宽度扩张过，因此无碍。
+constexpr float kFocusRingOffset = 3.5f;
 
 const char* nameOf(ToggleSwitch::CommonState state) noexcept {
     switch (state) {
