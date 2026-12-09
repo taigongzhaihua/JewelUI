@@ -703,7 +703,7 @@ TEST_CASE("A focused button draws the MD3 focus ring outside its container", "[c
     REQUIRE(router.focus().focus(*button));
     const std::optional<jewel::render::ShapeItem> focused = ring(composer.build(*root, options));
     REQUIRE(focused.has_value());
-    CHECK(focused->stroke.offset == Catch::Approx(3.0f));
+    CHECK(focused->stroke.offset == Catch::Approx(3.5f));
     CHECK(focused->stroke.width == Catch::Approx(3.0f));
     // 容器自身的条目也是从场景里取的：两处用同一套坐标，不受布局盒与局部坐标差异影响。
     const auto containerBounds = [](const jewel::render::SceneSnapshot& scene) {
@@ -717,8 +717,8 @@ TEST_CASE("A focused button draws the MD3 focus ring outside its container", "[c
     const jewel::Rect box = containerBounds(composer.build(*root, options));
     CHECK(focused->shape.bounds().width == Catch::Approx(box.width));
     CHECK(focused->shape.bounds().height == Catch::Approx(box.height));
-    // 描边带的外沿确实伸出去了。
-    CHECK(focused->stroke.outerExtent() == Catch::Approx(4.5f));
+    // 描边带的外沿确实伸出去了（偏移 3.5 + 半线宽 1.5）。
+    CHECK(focused->stroke.outerExtent() == Catch::Approx(5.0f));
 
     // 失焦：环消失。
     router.focus().clear();

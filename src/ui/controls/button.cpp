@@ -53,10 +53,11 @@ constexpr float kRipplePadding = 10.0f;
 constexpr float kRippleSolidStop = 0.65f;
 
 // MD3 焦点环（`md.comp.focus-ring`）：`secondary` 颜色、静止 3 DIP、脉冲到 8 DIP。
-// 外扩取 3 DIP（规格是 2 DIP），让环与容器之间留出 1.5 DIP 的空隙、不糊在轮廓上。
+// 外扩取 3.5 DIP（规格是 2 DIP）：既让环与容器之间留出 2 DIP 空隙，又让带宽的两条边
+// 落在整设备像素上（1x/2x 下是 2..5 DIP），细线因此不会有一圈半像素的灰色台阶。
 constexpr float kFocusRingWidth = 3.0f;
 constexpr float kFocusRingActiveWidth = 8.0f;
-constexpr float kFocusRingOffset = 3.0f;
+constexpr float kFocusRingOffset = 3.5f;
 
 // 水波纹的渐变载体是容器本身，所以成长的曲线必须是线性的：标准减速曲线会在头 100 ms
 // 就把按钮涂满，看到的效果和整块蒙版没有区别。

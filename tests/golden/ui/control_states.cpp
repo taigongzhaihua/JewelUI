@@ -108,12 +108,12 @@ int fillBlue(const Image& image, const Widget& widget) {
                          static_cast<int>(bounds.y + bounds.height * 0.5f), 2);
 }
 
-// 药丸左边缘往外的四个像素：焦点环画在容器外面（描边偏移 3 DIP），取最暗的那个。
-// 有环时是 `secondary` 的描边，没环时就是表面色本身。
+// 药丸左边缘往外的像素：焦点环画在容器外面（描边偏移 3.5 DIP、宽 3 DIP，即 2..5 DIP
+// 这一带），取最暗的那个。有环时是 `secondary` 的描边，没环时就是表面色本身。
 int ringRed(const Image& image, const Widget& widget) {
     const jewel::Rect bounds = widget.layoutBounds();
     int darkest = 255;
-    for (int dx = 4; dx >= 1; --dx) {
+    for (int dx = 6; dx >= 2; --dx) {
         darkest = (std::min)(darkest, static_cast<int>(image.channel(
                                           static_cast<int>(bounds.x) - dx,
                                           static_cast<int>(bounds.y + bounds.height * 0.5f), 0)));
