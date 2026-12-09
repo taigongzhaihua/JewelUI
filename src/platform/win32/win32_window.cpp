@@ -39,6 +39,27 @@ std::string compositionString(HIMC context, DWORD kind) {
     return toUtf8(text);
 }
 
+// 系统界面字体：只用来给输入法一个"度量参照"，显示的字形仍由我们自己画。
+//
+// 高度会按光标行高覆盖，字体名沿用系统 UI 字体，因此这里不需要知道设计语言用的是什么
+// 字体，也不会把某个字体名硬编码进平台层。
+const LOGFONTW& messageFont() {
+    static const LOGFONTW font = [] {
+        LOGFONTW value{};
+        NONCLIENTMETRICSW metrics{};
+        metrics.cbSize = sizeof(metrics);
+        if (::SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0) !=
+            FALSE) {
+            value = metrics.lfMessageFont;
+        } else {
+            value.lfCharSet = DEFAULT_CHARSET;
+            value.lfQuality = CLEARTYPE_QUALITY;
+        }
+        return value;
+    }();
+    return font;
+}
+
 } // namespace
 
 Win32Window::Win32Window(HWND handle, float dpiScale, Size minSize, WindowMode mode) noexcept
@@ -254,6 +275,32 @@ std::optional<LRESULT> Win32Window::handleMessage(UINT message, WPARAM wParam, L
         // 组合窗与候选窗的位置都在这时被输入法读取：把控件最后报告的光标位置再送一次。
         applyImeCaret();
         return 0;
+
+    case WM_IME_REQUEST: {
+        if (wParam != IMR_QUERYCHARPOSITION || lParam == 0 || !hasImeCaret_) {
+            return std::nullopt;
+        }
+        // 输入法问"光标在哪"。这条路必须自己回答：微软拼音是 TSF 输入法，经 IMM32
+        // 兼容层跑在普通窗口里时不认 `ImmSetCandidateWindow`，而是照这个回答摆候选窗；
+        // 不回它，输入法只能自己猜，候选窗就跑到离光标很远的地方。
+        // 坐标一律是屏幕像素，`ptCurrentPos` 指光标所在字符的左上角。
+        auto* position = reinterpret_cast<IMECHARPOSITION*>(lParam);
+        if (position->dwSize < sizeof(IMECHARPOSITION)) {
+            return std::nullopt;
+        }
+        const RECT caret = screenCaretRect();
+        RECT document{0, 0, 0, 0};
+        ::GetClientRect(handle_, &document);
+        ::ClientToScreen(handle_, reinterpret_cast<POINT*>(&document.left));
+        ::ClientToScreen(handle_, reinterpret_cast<POINT*>(&document.right));
+        // 字符下标只服务于重转换（把已提交的文字再交给输入法编辑），我们没有这条
+        // 通道，位置信息全在 `pt` 与 `cLineHeight` 里，因此填 0。
+        position->dwCharPos = 0;
+        position->pt = POINT{caret.left, caret.top};
+        position->cLineHeight = static_cast<UINT>(caret.bottom - caret.top);
+        position->rcDocument = document;
+        return TRUE;
+    }
 
     case WM_IME_SETCONTEXT: {
         // 组合串由控件就地绘制（带下划线），不要输入法再画一个悬浮的组合窗。
@@ -486,17 +533,25 @@ void Win32Window::applyImeCaret() {
     if (context == nullptr) {
         return;
     }
-    // 组合窗与候选窗都贴着这个矩形：DIP → 客户区像素。组合窗用的是客户区坐标，
-    // 候选窗用的是屏幕坐标，所以两份都算出来。
-    const POINT topLeft{dipToPixels(imeCaret_.x, dpiScale_),
-                        dipToPixels(imeCaret_.y, dpiScale_)};
+    // 光标矩形：DIP → 客户区像素。组合窗用客户区坐标，候选窗用屏幕坐标。
+    const int left = dipToPixels(imeCaret_.x, dpiScale_);
+    const int top = dipToPixels(imeCaret_.y, dpiScale_);
+    const int lineHeight = (std::max)(dipToPixels(imeCaret_.height, dpiScale_), 1);
+
+    // 组合字体：输入法拿它算行高与基线，再据此摆自己的窗口。高度对不上时，候选窗
+    // 会与光标错开几像素，而且不同输入法的默认字号不同，错开量也各不相同。
+    LOGFONTW font = messageFont();
+    font.lfHeight = -lineHeight;
+    ::ImmSetCompositionFontW(context, &font);
+
+    // CFS_FORCE_POSITION：告诉输入法"光标就在这里，别自己挪"。用 CFS_POINT 时
+    // 输入法可以重新安置组合窗，位置就会漂。
     COMPOSITIONFORM composition{};
-    composition.dwStyle = CFS_POINT;
-    composition.ptCurrentPos = topLeft;
+    composition.dwStyle = CFS_FORCE_POSITION;
+    composition.ptCurrentPos = POINT{left, top};
     ::ImmSetCompositionWindow(context, &composition);
 
-    POINT below = topLeft;
-    below.y = dipToPixels(imeCaret_.y + imeCaret_.height, dpiScale_);
+    POINT below{left, top + lineHeight};
     ::ClientToScreen(handle_, &below);
     CANDIDATEFORM candidate{};
     // IMM32 只为下标 0 到 3 的候选窗保留位置；我们只需要第一个。
@@ -506,6 +561,14 @@ void Win32Window::applyImeCaret() {
     candidate.rcArea = RECT{below.x, below.y, below.x, below.y};
     ::ImmSetCandidateWindow(context, &candidate);
     ::ImmReleaseContext(handle_, context);
+}
+
+RECT Win32Window::screenCaretRect() const {
+    POINT origin{dipToPixels(imeCaret_.x, dpiScale_), dipToPixels(imeCaret_.y, dpiScale_)};
+    ::ClientToScreen(handle_, &origin);
+    const int width = (std::max)(dipToPixels(imeCaret_.width, dpiScale_), 1);
+    const int height = (std::max)(dipToPixels(imeCaret_.height, dpiScale_), 1);
+    return RECT{origin.x, origin.y, origin.x + width, origin.y + height};
 }
 
 int Win32Window::resizeBorder() const noexcept {

@@ -257,8 +257,9 @@ ITfThreadMgr / ITfDocumentMgr / ITfContext
 | `WM_IME_COMPOSITION` + `GCS_RESULTSTR` | 取提交结果 → `TextEvent{composition=false}`；同一轮的 `WM_IME_CHAR` 不再转 `WM_CHAR`，否则同一段文本会被插两次 |
 | `WM_IME_ENDCOMPOSITION` | 清掉组合串（Esc 取消时没有提交事件） |
 | `WM_IME_SETCONTEXT` | 清掉 `ISC_SHOWUICOMPOSITIONWINDOW`：组合串由控件自己画，输入法不必再悬浮一个组合窗 |
+| `WM_IME_REQUEST` + `IMR_QUERYCHARPOSITION` | 填 `IMECHARPOSITION`（屏幕坐标的光标左上角、行高、文档区）并返回 `TRUE`：TSF 输入法（微软拼音经 IMM32 兼容层）不认 `ImmSetCandidateWindow`，只信这个回答 |
 
-- **输入窗跟随光标**：自绘光标意味着系统不知道光标在哪，因此控件必须报告。`Widget::reportImeCaret(Rect)` 像 `animationScheduler()` 一样沿父链把矩形换算到窗口坐标，`Window` 转发给 `IWindow::setImeCaretRect()`；Win32 侧据此设置两处位置——`COMPOSITIONFORM{CFS_POINT}`（客户区坐标）交给 `ImmSetCompositionWindow`，`CANDIDATEFORM{CFS_CANDIDATEPOS}`（屏幕坐标，光标下沿）交给 `ImmSetCandidateWindow`。失焦或控件隐藏时报告空矩形。只累加平移，旋转/缩放的容器不参与定位。
+- **输入窗跟随光标**：自绘光标意味着系统不知道光标在哪，因此控件必须报告。`Widget::reportImeCaret(Rect)` 像 `animationScheduler()` 一样沿父链把矩形换算到窗口坐标，`Window` 转发给 `IWindow::setImeCaretRect()`；Win32 侧用同一个矩形喂三条通道——**组合字体**（`ImmSetCompositionFont`，高度取光标行高，输入法据此算行高与基线）、**组合窗**（`COMPOSITIONFORM{CFS_FORCE_POSITION}`，客户区坐标，`CFS_FORCE_POSITION` 表示"别自己挪"）、**候选窗**（`CANDIDATEFORM{CFS_CANDIDATEPOS}`，屏幕坐标、光标下沿），外加 `IMR_QUERYCHARPOSITION` 的屏幕坐标回答。三条都要给：原生 IMM32 输入法（搜狗）看组合窗与组合字体，TSF 输入法（微软拼音）看字符位置请求，只给一条就会出现"一个准一个跑偏"。失焦或控件隐藏时报告空矩形。只累加平移，旋转/缩放的容器不参与定位。
 - **框架不解释输入方式**：组合、候选、翻页都是输入法自己的事，框架只做两件——把提交后的文字送进控件、把组合串交给控件就地显示；输入法换成 TSF 或别的实现，这条链路不变。
 
 ### 4.6 主题与系统事件

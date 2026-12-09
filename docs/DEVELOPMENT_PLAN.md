@@ -1962,12 +1962,15 @@ JewelUI/
   剪贴板，只有 `platform.clipboard` 那组才碰真实剪贴板（先存后还）。剪切先复制再删——写不
   进去就保留文本。粘贴与键入共用一条过滤：单行不吃换行、`CR` 丢掉、制表符只在粘贴时换成
   空格（键入的 Tab 属于焦点导航）。输入法这一轮补的是"输入窗跟随光标"：`WM_IME_SETCONTEXT`
-  清 `ISC_SHOWUICOMPOSITIONWINDOW`（组合串由控件自己画，不让输入法再悬浮一个窗），
+  清 `ISC_SHOWUICOMPOSITIONWINDOW`（组合串由控件自己画，不让输入法再悬浮一个窗）；
   `Widget::reportImeCaret()` 沿父链把光标矩形换算到窗口坐标，`Window` →
-  `IWindow::setImeCaretRect()` → 同时设置 `ImmSetCompositionWindow(CFS_POINT)` 与
-  `ImmSetCandidateWindow(CFS_CANDIDATEPOS)`；组合开始时重放一次，失焦报告空矩形。框架
-  不解释输入方式：组合、候选、翻页归输入法，框架只把提交的文字送进控件、把组合串拿来
-  就地显示。
+  `IWindow::setImeCaretRect()`，Win32 侧用同一个矩形喂三条通道——组合字体
+  （`ImmSetCompositionFont`，高度取光标行高）、组合窗（`CFS_FORCE_POSITION`，客户区坐标）、
+  候选窗（`CFS_CANDIDATEPOS`，屏幕坐标），加上 `WM_IME_REQUEST`/`IMR_QUERYCHARPOSITION`
+  用屏幕坐标回答"光标在哪"。三条缺一不可：搜狗（原生 IMM32）看组合窗与组合字体，微软拼音
+  （TSF 经 IMM32 兼容层）不认候选窗表单、只信字符位置请求，只给一条就会出现"一个准一个
+  跑偏、还高一点点"。框架不解释输入方式：组合、候选、翻页归输入法，框架只把提交的文字
+  送进控件、把组合串拿来就地显示。
 - **撤销/重做**：`Ctrl+Z` / `Ctrl+Y`（`Ctrl+Shift+Z` 同重做）。文本框还没有文档模型，
   历史因此按快照走：每一步只存编辑前的文本与光标、选择（上限 100 步），连续键入合并成
   一步，光标移动、选区变化、换焦点、输入法组合都打断合并；退格/删除/剪切/粘贴各占一步。
