@@ -24,6 +24,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace jewel {
 
@@ -244,7 +245,9 @@ private:
     // 删除选择范围（如果有），返回它的起始偏移。
     std::size_t eraseSelection();
     // 在光标处插入 `utf8`，替换当前选择范围。
-    void insertAtCaret(std::string_view utf8);
+    //
+    // `typing` 决定这一步能否与前后连续键入合并；粘贴传 `false`，使它自占一步。
+    void insertAtCaret(std::string_view utf8, bool typing = true);
     // 把选择范围写进剪贴板；没有选择时什么也不做。
     bool copySelection();
     // 复制并删除选择范围；写剪贴板失败时保留文本。
@@ -253,6 +256,15 @@ private:
     void paste();
     // 把光标矩形报告给窗口，供输入法安放候选窗；没有光标时报告空矩形。
     void refreshImeAnchor();
+    // 撤销与重做：按编辑前的文本、光标与选择还原。
+    void undo();
+    void redo();
+    // 记下当前状态作为一步可撤销的编辑；连续键入合并成一步。
+    void recordEdit(bool typing);
+    // 应用一步历史状态。
+    void applySnapshot(std::string text, std::size_t caret, std::size_t anchor);
+    // 打断"连续键入合并成一步"的规则：光标移动、选区变化、换个地方输入都算新的一步。
+    void breakTypingRun() noexcept { lastEditTyping_ = false; }
     // 光标按字簇左移或右移；`extend` 为真时扩展选择范围。
     void moveCaret(bool forward, bool extend);
     void moveCaretTo(std::size_t offset, bool extend);
@@ -305,6 +317,16 @@ private:
     mutable LayoutCache placeholderLayout_;
     // 每次文本变化自增，用来让缓存失效（文本可能只是原地修改）。
     std::uint64_t textVersion_ = 0;
+    // 撤销/重做栈：每一步只存编辑前的文本与光标、选择，历史因此不持有旧布局。
+    struct EditSnapshot {
+        std::string text;
+        std::size_t caret = 0;
+        std::size_t anchor = 0;
+    };
+    std::vector<EditSnapshot> undoStack_;
+    std::vector<EditSnapshot> redoStack_;
+    // 上一步是不是连续键入：为真时下一个键入字符不再单独占一步。
+    bool lastEditTyping_ = false;
 };
 
 } // namespace jewel

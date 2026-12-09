@@ -30,6 +30,8 @@ constexpr float kMinWidth = 120.0f;
 constexpr float kCaretWidth = 2.0f;
 // 滚轮一格滚动的距离（与 `ScrollViewer` 同值）。
 constexpr float kNotchStep = 48.0f;
+// 撤销栈上限：快照只有文本与两个下标，留 100 步足够，又不会让长文档常驻太多内存。
+constexpr std::size_t kUndoLimit = 100;
 
 // 从 `offset` 的首字节开始的 UTF-8 序列字节长度。
 std::size_t sequenceLength(unsigned char lead) noexcept {
@@ -119,6 +121,10 @@ void TextBox::writeText(std::string value) {
     }
     text_ = std::move(value);
     composition_.clear();
+    // 程序化换掉整段内容等于打开一份新文档：旧历史再撤销回去只会让人困惑。
+    undoStack_.clear();
+    redoStack_.clear();
+    lastEditTyping_ = false;
     ++textVersion_;
     caret_ = text_.size();
     anchor_ = caret_;
@@ -176,6 +182,7 @@ std::size_t TextBox::selectionLength() const noexcept {
 }
 
 void TextBox::selectAll() {
+    breakTypingRun();
     anchor_ = 0;
     caret_ = text_.size();
     invalidatePaint();
@@ -214,6 +221,8 @@ void TextBox::setComposition(std::string_view text) {
     if (composition_ == text) {
         return;
     }
+    // 组合串是另一次输入：提交后的文本不并进之前那串键入。
+    breakTypingRun();
     composition_ = text;
     // 组合串改变的是排版内容：与文本变化共用同一个版本号，缓存因此一起失效。
     ++textVersion_;
@@ -440,6 +449,8 @@ void TextBox::arrange(Rect finalRect) {
 }
 
 void TextBox::moveCaretTo(std::size_t offset, bool extend) {
+    // 换了输入位置：后续键入不再和之前的合成一步。
+    breakTypingRun();
     caret_ = (std::min)(offset, text_.size());
     if (!extend) {
         anchor_ = caret_;
@@ -593,6 +604,7 @@ void TextBox::cutSelection() {
     if (!copySelection()) {
         return;
     }
+    recordEdit(false);
     eraseSelection();
     restartCaretBlink();
 }
@@ -607,7 +619,58 @@ void TextBox::paste() {
     if (filtered.empty()) {
         return;
     }
-    insertAtCaret(filtered);
+    // 粘贴是独立的一步：既不并进前面那串键入，也不被后面的键入吞掉。
+    insertAtCaret(filtered, false);
+}
+
+void TextBox::recordEdit(bool typing) {
+    // 连续键入合并成一步：撤销一次删掉刚敲的整段，而不是一个字符一个字符往回退。
+    if (typing && lastEditTyping_ && !undoStack_.empty()) {
+        return;
+    }
+    undoStack_.push_back(EditSnapshot{text_, caret_, anchor_});
+    if (undoStack_.size() > kUndoLimit) {
+        undoStack_.erase(undoStack_.begin());
+    }
+    redoStack_.clear();
+    lastEditTyping_ = typing;
+}
+
+void TextBox::applySnapshot(std::string text, std::size_t caret, std::size_t anchor) {
+    composition_.clear();
+    text_ = std::move(text);
+    caret_ = (std::min)(caret, text_.size());
+    anchor_ = (std::min)(anchor, text_.size());
+    ++textVersion_;
+    invalidateMeasure();
+    invalidatePaint();
+    ensureCaretVisible();
+    restartCaretBlink();
+    refreshImeAnchor();
+    // 撤销也是一次文本变化：双向绑定与外部观察者都要看到新内容。
+    notifyPropertyChanged(TextKey);
+}
+
+void TextBox::undo() {
+    if (undoStack_.empty()) {
+        return;
+    }
+    EditSnapshot previous = std::move(undoStack_.back());
+    undoStack_.pop_back();
+    redoStack_.push_back(EditSnapshot{text_, caret_, anchor_});
+    lastEditTyping_ = false;
+    applySnapshot(std::move(previous.text), previous.caret, previous.anchor);
+}
+
+void TextBox::redo() {
+    if (redoStack_.empty()) {
+        return;
+    }
+    EditSnapshot next = std::move(redoStack_.back());
+    redoStack_.pop_back();
+    undoStack_.push_back(EditSnapshot{text_, caret_, anchor_});
+    lastEditTyping_ = false;
+    applySnapshot(std::move(next.text), next.caret, next.anchor);
 }
 
 void TextBox::refreshImeAnchor() {
@@ -631,7 +694,8 @@ void TextBox::refreshImeAnchor() {
                         (std::max)(caret.height, 1.0f)});
 }
 
-void TextBox::insertAtCaret(std::string_view utf8) {
+void TextBox::insertAtCaret(std::string_view utf8, bool typing) {
+    recordEdit(typing);
     const std::size_t start = eraseSelection();
     text_.insert(start, utf8);
     ++textVersion_;
@@ -764,8 +828,13 @@ void TextBox::onKeyEvent(KeyEventArgs& args) {
         break;
     case KeyCode::Backspace: {
         const bool hadSelection = selectionLength() > 0;
+        if (!hadSelection && caret_ == 0) {
+            // 光标已经在开头：没有可删的，也不该占一步撤销。
+            break;
+        }
+        recordEdit(false);
         const std::size_t start = eraseSelection();
-        if (!hadSelection && start > 0) {
+        if (!hadSelection) {
             const std::size_t previous = previousBoundary(start);
             text_.erase(previous, start - previous);
             ++textVersion_;
@@ -787,8 +856,12 @@ void TextBox::onKeyEvent(KeyEventArgs& args) {
             break;
         }
         const bool hadSelection = selectionLength() > 0;
+        if (!hadSelection && caret_ >= text_.size()) {
+            break;
+        }
+        recordEdit(false);
         const std::size_t start = eraseSelection();
-        if (!hadSelection && start < text_.size()) {
+        if (!hadSelection) {
             text_.erase(start, nextBoundary(start) - start);
             ++textVersion_;
             invalidateMeasure();
@@ -800,6 +873,23 @@ void TextBox::onKeyEvent(KeyEventArgs& args) {
         }
         break;
     }
+    case KeyCode::Z:
+        if (!control) {
+            return;
+        }
+        // Ctrl+Shift+Z 与 Ctrl+Y 一样是重做：两种习惯都有人用。
+        if (shift) {
+            redo();
+        } else {
+            undo();
+        }
+        break;
+    case KeyCode::Y:
+        if (!control) {
+            return;
+        }
+        redo();
+        break;
     case KeyCode::Insert:
         // Shift+Insert 粘贴、Ctrl+Insert 复制：与 Windows 编辑控件一致的老习惯。
         if (control) {
@@ -865,13 +955,14 @@ void TextBox::onTextInput(TextInputEventArgs& args) {
 
 void TextBox::onFocusChanged(FocusEventArgs& args) {
     Control::onFocusChanged(args);
+    // 聚焦或失焦都结束当前这串输入：回来继续打字应该另起一步。
+    breakTypingRun();
     // 聚焦：从可见开始闪烁；失焦：停掉闪烁并停在隐藏。
     if (isFocused()) {
         restartCaretBlink();
         // 光标从此存在：把它的位置交给输入法。
         refreshImeAnchor();
-    } else {
-        // 失焦必须停掉循环动画：留着它窗口会一直按 16 ms 泵帧。
+    } else {        // 失焦必须停掉循环动画：留着它窗口会一直按 16 ms 泵帧。
         stopCaretBlink();
         caretOpacity_.set(0.0f);
         // 失焦也丢掉组合串：输入法不再送结束消息时它不该留在画面上。

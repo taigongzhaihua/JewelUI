@@ -606,6 +606,99 @@ TEST_CASE("Another box re-arranging does not clear the focused box's anchor", "[
     CHECK(!host->anchored.isEmpty());
 }
 
+TEST_CASE("Typing is one undo step until the caret moves", "[textbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Page page = mountBox(dispatcher, reconciler, 320.0f, 160.0f);
+    InputRouter router(*page.root);
+    REQUIRE(router.focus().focus(*page.box));
+
+    // 连续键入合并成一步：撤销一次删掉这一整段。
+    router.textInput("a");
+    router.textInput("b");
+    router.textInput("c");
+    REQUIRE(page.box->text() == "abc");
+    router.keyDown(KeyCode::Z, Modifier::Control, false);
+    CHECK(page.box->text().empty());
+    CHECK(page.box->caretIndex() == 0);
+
+    // 再撤销没有更多历史，文本保持原样。
+    router.keyDown(KeyCode::Z, Modifier::Control, false);
+    CHECK(page.box->text().empty());
+
+    // 重做把整段还回来，光标回到编辑后的位置。
+    router.keyDown(KeyCode::Y, Modifier::Control, false);
+    CHECK(page.box->text() == "abc");
+    CHECK(page.box->caretIndex() == 3);
+
+    // 光标移动打断合并：此后键入另起一步。
+    router.keyDown(KeyCode::Home, Modifier::None, false);
+    router.textInput("x");
+    REQUIRE(page.box->text() == "xabc");
+    router.keyDown(KeyCode::Z, Modifier::Control, false);
+    CHECK(page.box->text() == "abc");
+    router.keyDown(KeyCode::Z, Modifier::Control, false);
+    CHECK(page.box->text().empty());
+}
+
+TEST_CASE("Delete, cut and paste are separate undo steps", "[textbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Page page = mountBox(dispatcher, reconciler, 320.0f, 160.0f);
+    InputRouter router(*page.root);
+    REQUIRE(router.focus().focus(*page.box));
+    ClipboardFake clipboard("XY");
+
+    page.box->text("abc");
+    router.keyDown(KeyCode::Backspace, Modifier::None, false);
+    REQUIRE(page.box->text() == "ab");
+    router.keyDown(KeyCode::Z, Modifier::Control, false);
+    CHECK(page.box->text() == "abc");
+    CHECK(page.box->caretIndex() == 3);
+
+    // 剪切：撤销把被剪掉的那一段放回去，剪贴板内容不受撤销影响。
+    page.box->selectAll();
+    router.keyDown(KeyCode::X, Modifier::Control, false);
+    REQUIRE(page.box->text().empty());
+    CHECK(clipboard.text == "abc");
+    router.keyDown(KeyCode::Z, Modifier::Control, false);
+    CHECK(page.box->text() == "abc");
+    CHECK(clipboard.text == "abc");
+
+    // 粘贴一次占一步：撤销只拿掉粘贴进来的内容。剪切已经把剪贴板换成 "abc"，
+    // 这里重新放回要粘贴的内容。
+    clipboard.text = "XY";
+    page.box->selectAll();
+    router.keyDown(KeyCode::V, Modifier::Control, false);
+    REQUIRE(page.box->text() == "XY");
+    router.keyDown(KeyCode::Z, Modifier::Control, false);
+    CHECK(page.box->text() == "abc");
+
+    // 撤销后再做新的编辑，重做历史就没了。
+    router.keyDown(KeyCode::Y, Modifier::Control, false);
+    REQUIRE(page.box->text() == "XY");
+    router.keyDown(KeyCode::Z, Modifier::Control, false);
+    router.textInput("q");
+    CHECK(page.box->text() == "q");
+    router.keyDown(KeyCode::Y, Modifier::Control, false);
+    CHECK(page.box->text() == "q");
+}
+
+TEST_CASE("Setting the text programmatically starts a fresh history", "[textbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Page page = mountBox(dispatcher, reconciler, 320.0f, 160.0f);
+    InputRouter router(*page.root);
+    REQUIRE(router.focus().focus(*page.box));
+
+    router.textInput("typed");
+    REQUIRE(page.box->text() == "typed");
+    // 程序化换内容等于打开新文档：不该还能撤销回上一份内容。
+    page.box->text("loaded");
+    router.keyDown(KeyCode::Z, Modifier::Control, false);
+    CHECK(page.box->text() == "loaded");
+}
+
 TEST_CASE("Rebuilding the tree keeps what the user typed", "[textbox]") {
     // 点按钮 = 宿主 setState → 重新 build 出同一棵树再协调。控件没被重建，用户输入
     // 就该留在控件里；声明里没写 Text 的盒子更不该被写成空串。反过来，声明本身变了
