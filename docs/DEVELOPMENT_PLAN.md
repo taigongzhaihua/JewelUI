@@ -1986,6 +1986,30 @@ JewelUI/
   计数器标签照常刷新，用户输入不受影响；绑定条目照旧每次推送。用例"重建不会动用户输入"
   （`[textbox]`）同时盯这两半：两个盒子重建后各自保留输入，声明变了的中文标签也已经更新。
 
+### S6.6 既有控件的改造清单
+
+**状态：待办（逐项推进，一项一提交）。** Button 与 ToggleSwitch 已按新架构改造完毕，
+可以当作样板：状态组（`VisualStateManager`）+ 动画值（`anim::AnimatedValue` 锚点）+
+“效果不是属性”的绘制层（状态蒙版、焦点环、抬升）。其余既有控件按下面的顺序收口。
+
+| 控件 | 缺什么 | 为什么要改 |
+| --- | --- | --- |
+| `TextBox` | 状态组、MD3 filled/outlined 变体、悬停/聚焦表面动画、浮动标签、禁用视觉、右键菜单、双击选词 | 现在 hover/focus 靠 `isPointerOver()`/`isFocused()` 直接判断颜色，边框跳变；变体只有一种“表面 + 边框”的混搭；`isEnabled()` 只拦输入、不改外观；选中只能靠拖拽 |
+| `ScrollViewer` | 平滑滚动、滑块拖动、轨道翻页、悬停淡入、主题 token、触摸/惯性 | `applyOffset` 直接改偏移，滚轮是瞬跳；`onPointerEvent` 只处理 Wheel，滑块抓不住；`kThumbOpacity = 0.6` 是常量而非设计语言 token |
+| `VectorImage` | 声明式注册 | **`builtin_factories.cpp` 里没有它**，`Element(VectorImage())` 在树上无法挂载，只能命令式创建——这是缺陷，不是优化 |
+| `Border` | 悬停抬升动画、Card 语义 | elevation 是静态值；MD3 Card 的 hover 需要抬升过渡 |
+| `TextBlock` | 富文本 run、超链接、可选中文本 | 单一样式整段；分色/加粗混排与链接都做不了 |
+| `Image` | 占位与失败态、`Stretch` 之外的 `Tile` 校验 | 现在解码失败就是空白，没有占位骨架 |
+| 布局容器（`Stack`/`Grid`/`Dock`/`Canvas`/`Wrap`） | 布局动画（`Spacing` 变化的过渡） | 功能完整，优先级最低 |
+
+配套的框架缺口（改造时一并补）：
+
+- `PointerEventArgs` 没有点击次数，双击选词/三击选段要么在平台层计数，要么在控件里按
+  时间间隔自己判；倾向后者，平台层保持“只翻译消息”。
+- 上下文菜单还没有控件，TextBox 的右键菜单要等 `Menu`/`Popover`。
+- `ScrollViewer` 的平滑滚动需要一个驱动源：优先用现有的 `anim::AnimatedValue` 锚点（与
+  光标闪烁同一个调度器），不引入第二套节拍。
+
 ---
 
 ## 阶段 7：窗口、异步布局与多线程（M6）
