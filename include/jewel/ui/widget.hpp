@@ -738,6 +738,14 @@ protected:
     /// @return 调度器指针；不在窗口里时为空。
     virtual anim::AnimationScheduler* animationScheduler();
 
+    /// @brief 报告文本光标的矩形，供输入法安放候选窗。
+    ///
+    /// 与 `animationScheduler()` 同样的路子：默认把矩形换算到父控件坐标再继续上移，
+    /// 由根控件（`Window`）交给平台。只累加平移——旋转与缩放的容器不参与候选窗
+    /// 定位，文本控件通常也不在这样的容器里。传空矩形表示没有光标（失焦）。
+    /// @param[in] rect 本控件坐标系中的光标矩形，单位 DIP；空表示没有光标。
+    virtual void reportImeCaret(Rect rect);
+
     /// @brief 在边界与裁剪之外追加的命中几何。
     ///
     /// 默认接受 `hitGeometry()` 内的任意点；形状为空时接受局部边界内的点。

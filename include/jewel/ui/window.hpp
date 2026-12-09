@@ -172,6 +172,13 @@ public:
     /// @return 调度器；窗口存活期间始终有效。
     anim::AnimationScheduler* animationScheduler() override;
 
+    /// @brief 把输入法候选窗的锚点（客户区坐标，DIP）交给平台窗口。
+    ///
+    /// 控件通过 `Widget::reportImeCaret()` 沿父链把光标矩形送到这里；窗口再换算成
+    /// 屏幕像素告诉系统。
+    /// @param[in] rect 客户区坐标系中的光标矩形；空表示没有光标。
+    void reportImeCaret(Rect rect) override;
+
 private:
     // 键依赖的原始写入/读取函数。`Impl` 只在这里完整，因此只能在此声明。
     void writeTitle(std::string value);

@@ -15,6 +15,7 @@
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/widget.hpp>
 
+#include "ui/clipboard.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
 #include "ui/widget_factory.hpp"
@@ -77,6 +78,47 @@ Point centerOf(const Widget& widget) {
     const jewel::Rect bounds = widget.layoutBounds();
     return Point{bounds.x + bounds.width * 0.5f, bounds.y + bounds.height * 0.5f};
 }
+
+// 测试用的假剪贴板：不碰用户真正的剪贴板，也不让用例之间互相影响。
+struct ClipboardFake {
+    std::string text;
+    bool acceptWrites = true;
+
+    explicit ClipboardFake(std::string initial = {}) : text(std::move(initial)) {
+        jewel::detail::setClipboardForTesting(
+            [this] { return text; },
+            [this](std::string_view value) {
+                if (!acceptWrites) {
+                    return false;
+                }
+                text = std::string(value);
+                return true;
+            });
+    }
+
+    ClipboardFake(const ClipboardFake&) = delete;
+    ClipboardFake& operator=(const ClipboardFake&) = delete;
+
+    ~ClipboardFake() { jewel::detail::setClipboardForTesting({}, {}); }
+};
+
+// 记录光标矩形的替身窗口：候选窗锚点沿父链上移到根，这里就是终点。
+class ImeHost final : public Column {
+public:
+    explicit ImeHost(Dispatcher& dispatcher) : Column(dispatcher) {}
+
+    static jewel::TypeId typeTag() noexcept { return typeIdOf<ImeHost>(); }
+
+    jewel::TypeId typeId() const noexcept override { return typeTag(); }
+
+    void reportImeCaret(jewel::Rect rect) override {
+        anchored = rect;
+        ++reported;
+    }
+
+    jewel::Rect anchored{};
+    int reported = 0;
+};
 
 } // namespace
 
@@ -337,6 +379,10 @@ TEST_CASE("Control characters from shortcuts never enter the text", "[textbox]")
     page.box->acceptsReturn(true);
     router.textInput(std::string_view("\n", 1));
     CHECK(page.box->text() == "abc\n");
+
+    // 制表符属于焦点导航：焦点已经移走，字符更不能换成空格落进正文。
+    router.textInput(std::string_view("\t", 1));
+    CHECK(page.box->text() == "abc\n");
 }
 
 TEST_CASE("A composition string paints an underline at the caret", "[textbox]") {
@@ -407,6 +453,127 @@ TEST_CASE("A freshly rasterized glyph ships with the frame's atlas page", "[text
     REQUIRE(before.atlasPages[0].pixels != nullptr);
     CHECK(*after.atlasPages[0].pixels != *before.atlasPages[0].pixels);
     CHECK(!after.glyphs.empty());
+}
+
+TEST_CASE("Clipboard copy, cut and paste respect the selection", "[textbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Page page = mountBox(dispatcher, reconciler, 320.0f, 160.0f);
+    InputRouter router(*page.root);
+    REQUIRE(router.focus().focus(*page.box));
+    ClipboardFake clipboard;
+
+    page.box->text("hello world");
+    // 选中 "world"（从末尾退 5 个字簇），再复制。
+    router.keyDown(KeyCode::Home, Modifier::Control, false);
+    router.keyDown(KeyCode::Right, Modifier::Control, false);  // 到 "world" 开头
+    router.keyDown(KeyCode::End, Modifier::None, false);
+    router.keyDown(KeyCode::Right, Modifier::None, false);
+    router.keyDown(KeyCode::Left, Modifier::Shift, false);
+    router.keyDown(KeyCode::Left, Modifier::Shift, false);
+    router.keyDown(KeyCode::Left, Modifier::Shift, false);
+    router.keyDown(KeyCode::Left, Modifier::Shift, false);
+    router.keyDown(KeyCode::Left, Modifier::Shift, false);
+    REQUIRE(page.box->selectionLength() == 5);
+    router.keyDown(KeyCode::C, Modifier::Control, false);
+    CHECK(clipboard.text == "world");
+    // 复制不动文本。
+    CHECK(page.box->text() == "hello world");
+
+    // 剪切：内容进剪贴板，正文少掉这一段。
+    router.keyDown(KeyCode::X, Modifier::Control, false);
+    CHECK(clipboard.text == "world");
+    CHECK(page.box->text() == "hello ");
+    CHECK(page.box->caretIndex() == 6);
+
+    // 粘贴回到光标处。
+    router.keyDown(KeyCode::V, Modifier::Control, false);
+    CHECK(page.box->text() == "hello world");
+    CHECK(page.box->caretIndex() == 11);
+}
+
+TEST_CASE("Paste replaces the selection and sanitizes line breaks", "[textbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Page page = mountBox(dispatcher, reconciler, 320.0f, 160.0f);
+    InputRouter router(*page.root);
+    REQUIRE(router.focus().focus(*page.box));
+    ClipboardFake clipboard("one\r\ntwo\tthree");
+
+    // 单行：CR/LF 丢掉、制表符按一个空格，粘贴到光标处替换选择。
+    page.box->text("abc");
+    router.keyDown(KeyCode::Home, Modifier::None, false);
+    router.keyDown(KeyCode::Right, Modifier::None, false);
+    router.keyDown(KeyCode::Right, Modifier::Shift, false);
+    REQUIRE(page.box->selectionLength() == 1);
+    router.keyDown(KeyCode::V, Modifier::Control, false);
+    CHECK(page.box->text() == "aonetwo threec");
+
+    // 多行：换行保留，粘贴因此能一次带进多行文本。
+    page.box->acceptsReturn(true);
+    page.box->text("");
+    router.keyDown(KeyCode::V, Modifier::Control, false);
+    CHECK(page.box->text() == "one\ntwo three");
+}
+
+TEST_CASE("Cutting keeps the text when the clipboard refuses it", "[textbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Page page = mountBox(dispatcher, reconciler, 320.0f, 160.0f);
+    InputRouter router(*page.root);
+    REQUIRE(router.focus().focus(*page.box));
+    ClipboardFake clipboard("previous");
+    clipboard.acceptWrites = false;
+
+    page.box->text("keep me");
+    page.box->selectAll();
+    router.keyDown(KeyCode::X, Modifier::Control, false);
+    // 剪贴板写不进去就等于没剪：正文必须原样留着。
+    CHECK(page.box->text() == "keep me");
+    CHECK(clipboard.text == "previous");
+}
+
+TEST_CASE("The caret rect follows the caret and clears on blur", "[textbox]") {
+    Dispatcher dispatcher;
+    jewel::detail::WidgetFactoryRegistry registry;
+    registry.add<jewel::TextBox>(TextBox::typeTag(), "TextBox");
+    registry.add<ImeHost>(ImeHost::typeTag(), "ImeHost");
+    Reconciler reconciler(registry);
+    Ref<Widget> root =
+        reconciler.mount(Element(ImeHost(dispatcher).padding(jewel::Thickness::all(20.0f))
+                                     .children({Element(TextBox())})),
+                         dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{320.0f, 160.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 160.0f});
+    auto* host = dynamic_cast<ImeHost*>(root.get());
+    REQUIRE(host != nullptr);
+    REQUIRE(root->children().size() == 1);
+    auto* box = dynamic_cast<TextBox*>(root->children()[0].get());
+    REQUIRE(box != nullptr);
+    InputRouter router(*root);
+
+    REQUIRE(router.focus().focus(*box));
+    box->text("abc");
+    jewel::detail::measureWidget(*root, jewel::Size{320.0f, 160.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 160.0f});
+    const jewel::Rect bounds = box->layoutBounds();
+    REQUIRE(host->reported > 0);
+    // 锚点在窗口坐标里：内边距已经把盒子推到 20 DIP，光标必须落在盒子内部。
+    CHECK(host->anchored.x >= bounds.x);
+    CHECK(host->anchored.x <= bounds.x + bounds.width);
+    CHECK(host->anchored.y >= bounds.y);
+    CHECK(host->anchored.y <= bounds.y + bounds.height);
+    CHECK(host->anchored.height > 0.0f);
+
+    // 光标移动：锚点跟着走。文本写入后光标在末尾，按 Home 回到行首。
+    const float atEnd = host->anchored.x;
+    router.keyDown(KeyCode::Home, Modifier::None, false);
+    CHECK(host->anchored.x < atEnd);
+
+    // 失焦：没有光标，锚点清空。
+    router.focus().clear();
+    CHECK(host->anchored.isEmpty());
 }
 
 TEST_CASE("Rebuilding the tree keeps what the user typed", "[textbox]") {

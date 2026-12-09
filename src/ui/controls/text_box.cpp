@@ -13,6 +13,8 @@
 #include <cmath>
 #include <utility>
 
+#include "ui/clipboard.hpp"
+
 
 
 namespace jewel {
@@ -49,6 +51,40 @@ std::size_t sequenceLength(unsigned char lead) noexcept {
 // 词字符：ASCII 的字母数字下划线，以及所有非 ASCII 字节（CJK 按"整段算一个词"处理）。
 bool isWordByte(unsigned char value) noexcept {
     return value >= 0x80u || std::isalnum(value) != 0 || value == '_';
+}
+
+// 可以进入文本框的字节：可见字符加上（多行时的）换行。
+//
+// 键入与粘贴共用一条规则：Windows 对 `Ctrl+A`、退格、回车也会发 `WM_CHAR`
+// （0x01/0x08/0x0D），剪贴板里也常有行尾符与制表符。写进文本就是看不见的垃圾
+// 字节——退格时会像是"删了却看不出删了什么"。
+//
+// 制表符两种来源处理不同：键入时它属于焦点导航（焦点已经移走，字符不能再落进
+// 新焦点），粘贴时它是分隔符，换成一个空格比丢掉整列内容更接近原意。
+enum class InsertionSource { Typing, Paste };
+
+std::string filterInsertion(std::string_view text, bool multiline, InsertionSource source) {
+    std::string filtered;
+    filtered.reserve(text.size());
+    for (std::size_t index = 0; index < text.size();) {
+        const auto lead = static_cast<unsigned char>(text[index]);
+        const std::size_t length = (std::min)(sequenceLength(lead), text.size() - index);
+        if (lead == '\n') {
+            if (multiline) {
+                filtered.append(text.substr(index, length));
+            }
+        } else if (lead == '\r') {
+            // 单行粘贴常带 CRLF；CR 一律丢掉，多行时 LF 还在。
+        } else if (lead == '\t') {
+            if (source == InsertionSource::Paste) {
+                filtered.push_back(' ');
+            }
+        } else if (lead >= 0x20u && lead != 0x7Fu) {
+            filtered.append(text.substr(index, length));
+        }
+        index += length;
+    }
+    return filtered;
 }
 
 } // namespace
@@ -89,6 +125,7 @@ void TextBox::writeText(std::string value) {
     invalidateMeasure();
     invalidatePaint();
     ensureCaretVisible();
+    refreshImeAnchor();
 }
 
 void TextBox::writePlaceholder(std::string value) {
@@ -185,6 +222,7 @@ void TextBox::setComposition(std::string_view text) {
     // 就会一直重放旧内容，新字符要等到别的失效（例如光标闪烁）才出现。
     invalidatePaint();
     ensureCaretVisible();
+    refreshImeAnchor();
 }
 
 const TextLayout& TextBox::layoutFor(float width, bool usePlaceholder) const {
@@ -262,6 +300,7 @@ void TextBox::scrollBy(float dy) {
     clampScroll();
     if (scrollOffset_ != before) {
         invalidatePaint();
+        refreshImeAnchor();
     }
 }
 
@@ -396,6 +435,8 @@ void TextBox::arrange(Rect finalRect) {
     Control::arrange(finalRect);
     // 尺寸变化可能让内容不再溢出（或溢出更多）：滚动偏移必须立刻回到合法范围。
     clampScroll();
+    // 控件换了位置，输入法候选窗也要跟着挪。
+    refreshImeAnchor();
 }
 
 void TextBox::moveCaretTo(std::size_t offset, bool extend) {
@@ -406,6 +447,7 @@ void TextBox::moveCaretTo(std::size_t offset, bool extend) {
     ensureCaretVisible();
     invalidatePaint();
     restartCaretBlink();
+    refreshImeAnchor();
 }
 
 void TextBox::moveCaret(bool forward, bool extend) {
@@ -538,6 +580,56 @@ std::size_t TextBox::eraseSelection() {
     return start;
 }
 
+bool TextBox::copySelection() {
+    if (selectionLength() == 0) {
+        return false;
+    }
+    return detail::setClipboardText(
+        std::string_view(text_).substr(selectionStart(), selectionLength()));
+}
+
+void TextBox::cutSelection() {
+    // 先复制：写剪贴板失败时不能把文本删掉，否则内容就丢了。
+    if (!copySelection()) {
+        return;
+    }
+    eraseSelection();
+    restartCaretBlink();
+}
+
+void TextBox::paste() {
+    std::string text = detail::clipboardText();
+    if (text.empty()) {
+        return;
+    }
+    // 粘贴与键入走同一条过滤：单行框里不会凭空出现换行，制表符换成空格。
+    std::string filtered = filterInsertion(text, isMultiline(), InsertionSource::Paste);
+    if (filtered.empty()) {
+        return;
+    }
+    insertAtCaret(filtered);
+}
+
+void TextBox::refreshImeAnchor() {
+    if (!isFocused()) {
+        reportImeCaret(Rect{});
+        return;
+    }
+    const Rect content = contentBox();
+    if (content.isEmpty()) {
+        reportImeCaret(Rect{});
+        return;
+    }
+    // 与 `paint()` 用同一份排版与同样的起点：候选窗必须贴着真正画出来的光标。
+    const TextLayout& layout =
+        layoutFor(content.width, text_.empty() && composition_.empty());
+    const float originY = isMultiline() ? content.y - scrollOffset_
+                                        : content.y + (content.height - layout.height()) * 0.5f;
+    const Rect caret = layout.caretRect(caret_);
+    reportImeCaret(Rect{content.x + caret.x, originY + caret.y, kCaretWidth,
+                        (std::max)(caret.height, 1.0f)});
+}
+
 void TextBox::insertAtCaret(std::string_view utf8) {
     const std::size_t start = eraseSelection();
     text_.insert(start, utf8);
@@ -548,6 +640,7 @@ void TextBox::insertAtCaret(std::string_view utf8) {
     invalidatePaint();
     ensureCaretVisible();
     restartCaretBlink();
+    refreshImeAnchor();
     // 键入同样要通知属性：双向绑定靠它把新文本写回状态。
     notifyPropertyChanged(TextKey);
 }
@@ -611,55 +704,55 @@ void TextBox::onKeyEvent(KeyEventArgs& args) {
     if (!composition_.empty()) {
         return;
     }
-    const bool extend = hasModifier(args.modifiers, Modifier::Shift);
+    const bool shift = hasModifier(args.modifiers, Modifier::Shift);
     const bool control = hasModifier(args.modifiers, Modifier::Control);
     switch (args.code) {
     case KeyCode::Left:
         if (control) {
-            moveCaretWord(false, extend);
+            moveCaretWord(false, shift);
         } else {
-            moveCaret(false, extend);
+            moveCaret(false, shift);
         }
         break;
     case KeyCode::Right:
         if (control) {
-            moveCaretWord(true, extend);
+            moveCaretWord(true, shift);
         } else {
-            moveCaret(true, extend);
+            moveCaret(true, shift);
         }
         break;
     case KeyCode::Up:
-        moveCaretVertically(true, extend);
+        moveCaretVertically(true, shift);
         break;
     case KeyCode::Down:
-        moveCaretVertically(false, extend);
+        moveCaretVertically(false, shift);
         break;
     case KeyCode::Home:
         // Ctrl+Home 到文本开头；多行时 Home 回到当前视觉行的行首。
         if (control) {
-            moveCaretTo(0, extend);
+            moveCaretTo(0, shift);
         } else if (isMultiline()) {
-            moveCaretLineEdge(false, extend);
+            moveCaretLineEdge(false, shift);
         } else {
-            moveCaretTo(0, extend);
+            moveCaretTo(0, shift);
         }
         break;
     case KeyCode::End:
         if (control) {
-            moveCaretTo(text_.size(), extend);
+            moveCaretTo(text_.size(), shift);
         } else if (isMultiline()) {
-            moveCaretLineEdge(true, extend);
+            moveCaretLineEdge(true, shift);
         } else {
-            moveCaretTo(text_.size(), extend);
+            moveCaretTo(text_.size(), shift);
         }
         break;
     case KeyCode::PageUp:
         scrollBy(-contentBox().height);
-        moveCaretVertically(true, extend);
+        moveCaretVertically(true, shift);
         break;
     case KeyCode::PageDown:
         scrollBy(contentBox().height);
-        moveCaretVertically(false, extend);
+        moveCaretVertically(false, shift);
         break;
     case KeyCode::Enter:
     case KeyCode::NumpadEnter:
@@ -681,11 +774,17 @@ void TextBox::onKeyEvent(KeyEventArgs& args) {
             invalidatePaint();
             ensureCaretVisible();
             restartCaretBlink();
+            refreshImeAnchor();
             notifyPropertyChanged(TextKey);
         }
         break;
     }
     case KeyCode::Delete: {
+        // Shift+Delete 是"剪切"的老约定，优先于向后删除。
+        if (shift) {
+            cutSelection();
+            break;
+        }
         const bool hadSelection = selectionLength() > 0;
         const std::size_t start = eraseSelection();
         if (!hadSelection && start < text_.size()) {
@@ -695,15 +794,44 @@ void TextBox::onKeyEvent(KeyEventArgs& args) {
             invalidatePaint();
             ensureCaretVisible();
             restartCaretBlink();
+            refreshImeAnchor();
             notifyPropertyChanged(TextKey);
         }
         break;
     }
+    case KeyCode::Insert:
+        // Shift+Insert 粘贴、Ctrl+Insert 复制：与 Windows 编辑控件一致的老习惯。
+        if (control) {
+            copySelection();
+        } else if (shift) {
+            paste();
+        } else {
+            return;
+        }
+        break;
     case KeyCode::A:
         if (!control) {
             return;
         }
         selectAll();
+        break;
+    case KeyCode::C:
+        if (!control) {
+            return;
+        }
+        copySelection();
+        break;
+    case KeyCode::X:
+        if (!control) {
+            return;
+        }
+        cutSelection();
+        break;
+    case KeyCode::V:
+        if (!control) {
+            return;
+        }
+        paste();
         break;
     default:
         return;
@@ -724,25 +852,9 @@ void TextBox::onTextInput(TextInputEventArgs& args) {
     // 只接受可见字符：Ctrl+A、退格、回车这些按键在 Windows 上也会产生一个 WM_CHAR
     // （0x01/0x08/0x0D）。写进文本就是看不见的垃圾字节——退格时会像是"删了却看不出
     // 删了什么"。
-    std::string filtered;
-    filtered.reserve(args.text.size());
-    bool dropped = false;
-    for (const char byte : args.text) {
-        const auto value = static_cast<unsigned char>(byte);
-        if (value == '\n') {
-            if (isMultiline()) {
-                filtered.push_back(byte);
-            } else {
-                dropped = true;
-            }
-        } else if (value < 0x20u || value == 0x7Fu) {
-            dropped = true;
-        } else {
-            filtered.push_back(byte);
-        }
-    }
+    const std::string filtered = filterInsertion(args.text, isMultiline(), InsertionSource::Typing);
     if (filtered.empty()) {
-        args.handled = dropped;
+        args.handled = true;
         return;
     }
     composition_.clear();
@@ -767,6 +879,8 @@ void TextBox::onFocusChanged(FocusEventArgs& args) {
             invalidatePaint();
         }
     }
+    // 聚焦时光标出现、失焦时它不存在：候选窗锚点随之出现或清空。
+    refreshImeAnchor();
     invalidatePaint();
 }
 

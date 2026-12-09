@@ -251,7 +251,17 @@ std::optional<LRESULT> Win32Window::handleMessage(UINT message, WPARAM wParam, L
     case WM_IME_STARTCOMPOSITION:
         composing_ = true;
         resultDelivered_ = false;
+        // 候选窗位置在组合开始时才被输入法读取：把控件最后报告的光标位置再送一次。
+        applyImeCaret();
         return 0;
+
+    case WM_IME_SETCONTEXT: {
+        // 组合串由控件就地绘制（带下划线），不要输入法再画一个悬浮的组合窗。
+        // 候选窗、状态窗等其余 UI 位保持原样。
+        auto flags = static_cast<DWORD>(lParam);
+        flags &= ~static_cast<DWORD>(ISC_SHOWUICOMPOSITIONWINDOW);
+        return ::DefWindowProcW(handle_, message, wParam, static_cast<LPARAM>(flags));
+    }
 
     case WM_IME_COMPOSITION: {
         composing_ = true;
@@ -451,6 +461,43 @@ void Win32Window::requestFrameAfter(std::uint32_t delayMs) {
 
 void Win32Window::beginDrag() {
     win32BeginDrag(handle_);
+}
+
+void Win32Window::setImeCaretRect(Rect rect) {
+    if (handle_ == nullptr) {
+        return;
+    }
+    if (rect.isEmpty()) {
+        // 没有光标：把候选窗的锚点清掉，输入法下次组合时会重新问位置。
+        imeCaret_ = Rect{};
+        hasImeCaret_ = false;
+        return;
+    }
+    imeCaret_ = rect;
+    hasImeCaret_ = true;
+    applyImeCaret();
+}
+
+void Win32Window::applyImeCaret() {
+    if (handle_ == nullptr || !hasImeCaret_) {
+        return;
+    }
+    HIMC context = ::ImmGetContext(handle_);
+    if (context == nullptr) {
+        return;
+    }
+    // 候选窗贴着光标下沿：DIP → 客户区像素 → 屏幕像素，输入法只认屏幕坐标。
+    POINT anchor{dipToPixels(imeCaret_.x, dpiScale_),
+                 dipToPixels(imeCaret_.y + imeCaret_.height, dpiScale_)};
+    ::ClientToScreen(handle_, &anchor);
+    CANDIDATEFORM form{};
+    // IMM32 只为下标 0 到 3 的候选窗保留位置；我们只需要第一个。
+    form.dwIndex = 0;
+    form.dwStyle = CFS_CANDIDATEPOS;
+    form.ptCurrentPos = anchor;
+    form.rcArea = RECT{anchor.x, anchor.y, anchor.x, anchor.y};
+    ::ImmSetCandidateWindow(context, &form);
+    ::ImmReleaseContext(handle_, context);
 }
 
 int Win32Window::resizeBorder() const noexcept {

@@ -1,4 +1,5 @@
 add_executable(jewel_platform_tests
+    clipboard_tests.cpp
     display_tests.cpp
     input_tests.cpp
     window_tests.cpp)
@@ -15,6 +16,6 @@ target_link_libraries(jewel_platform_tests PRIVATE
 
 jewel_apply_ipo(jewel_platform_tests)
 
-foreach(group display input window)
+foreach(group clipboard display input window)
     add_test(NAME "platform.${group}" COMMAND jewel_platform_tests "[${group}]")
 endforeach()

@@ -245,6 +245,14 @@ private:
     std::size_t eraseSelection();
     // 在光标处插入 `utf8`，替换当前选择范围。
     void insertAtCaret(std::string_view utf8);
+    // 把选择范围写进剪贴板；没有选择时什么也不做。
+    bool copySelection();
+    // 复制并删除选择范围；写剪贴板失败时保留文本。
+    void cutSelection();
+    // 把剪贴板文本插入光标处，经过与键入相同的过滤。
+    void paste();
+    // 把光标矩形报告给窗口，供输入法安放候选窗；没有光标时报告空矩形。
+    void refreshImeAnchor();
     // 光标按字簇左移或右移；`extend` 为真时扩展选择范围。
     void moveCaret(bool forward, bool extend);
     void moveCaretTo(std::size_t offset, bool extend);

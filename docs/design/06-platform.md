@@ -122,8 +122,8 @@ S0.5 只落地"窗口壳"所需的最小闭合回路：创建窗口、显示、�
 | `WindowDesc` | `title`、`size`、`minSize`、`mode`、`resizable`、`centered`、`alwaysOnTop` | `layered`、`backdrop`、`borderColor`、`corner`（S0.6–S0.7） |
 | `IWindow` | `nativeHandle`、`show`/`hide`/`close`/`isClosed`、`setTitle`/`setSize`/`setAlwaysOnTop`、`size`/`clientSize`/`dpiScale`/`display`、`setInputSink`、`createSurface`/`destroySurface`（S0.6） | `setBackdrop`/`setBorderColor`/`setCornerPreference`/`capabilities`（S0.7） |
 | `IInputSink` | `onPointerEvent`/`onKeyEvent`/`onTextEvent`/`onFocusEvent`/`onDpiChanged`/`onResized`/`onCloseRequested` | `onImeEvent`（S3.x）、`onThemeChanged`（S0.7） |
-| `IPlatform` | `initialize`、`shutdown`、`createWindow`、`runMessageLoop`、`quit` | `windowCapabilities`、`clipboard`、`fileDialogs`、`themeWatcher`、`monitors`、`accessibility` |
-| 自由函数 | `createPlatform()`、`commandLineArguments()`、`decodeImageFromFile()`/`decodeImageFromMemory()`（S1.2，WIC）、`findSystemFontFamily()`/`systemFontFamilyNames()`/`systemFontCandidates()`/`readFontFile()`（S2.2，DirectWrite） | 文件对话框、剪贴板等随各自里程碑加入 |
+| `IPlatform` | `initialize`、`shutdown`、`createWindow`、`runMessageLoop`、`quit` | `windowCapabilities`、`fileDialogs`、`themeWatcher`、`monitors`、`accessibility` |
+| 自由函数 | `createPlatform()`、`commandLineArguments()`、`decodeImageFromFile()`/`decodeImageFromMemory()`（S1.2，WIC）、`findSystemFontFamily()`/`systemFontFamilyNames()`/`systemFontCandidates()`/`readFontFile()`（S2.2，DirectWrite）、`readClipboardText()`/`hasClipboardText()`/`writeClipboardText()`（`src/platform/api/clipboard.hpp`，纯文本） | 文件对话框、剪贴板里的图片/自定义格式 |
 实现约定：
 
 - `Size`/`Point`/`Rect` 暂定义在内部头 `src/platform/api/display.hpp`；S1.1 引入公开几何类型后统一，避免当下就固化错误的公开形态。
@@ -131,6 +131,7 @@ S0.5 只落地"窗口壳"所需的最小闭合回路：创建窗口、显示、�
 - `quit()` 记录 `initialize()` 时的 UI 线程 ID 并 `PostThreadMessageW(uiThreadId, WM_QUIT, ...)`；`PostQuitMessage` 只对调用线程的队列生效，跨线程调用不会唤醒消息循环。
 - `WindowMode` 均按 §4.2 创建：`Normal`/`ToolWindow` 用 `WS_OVERLAPPEDWINDOW`，`TitleBarless` 用 `WS_POPUP | WS_THICKFRAME | WS_SYSMENU`，`Borderless` 用 `WS_POPUP`，`Popup` 额外加 `WS_EX_TOOLWINDOW`。自绘标题栏所需的 `WM_NCCALCSIZE`/`WM_NCHITTEST`/`WM_GETMINMAXINFO` 命中测试在 S0.7 随自定义标题栏实现。
 - 输入在 UI 线程翻译：鼠标消息 → `PointerEvent`（坐标为 DIP，滚轮按行折算），`WM_CHAR` 的 UTF-16 码元转 UTF-8 交给 `TextEvent`，`WM_SETFOCUS`/`WM_KILLFOCUS` → `FocusEvent`。`WM_DPICHANGED` 应用建议矩形并回传新的缩放比。
+- **剪贴板**（`src/platform/api/clipboard.hpp` + `win32_clipboard.cpp`）：只做纯文本，读写都从 `OpenClipboard` 开始——同一时刻只有一方能持有剪贴板，所以失败时按 8 ms 间隔重试 5 次再放弃，避免在按键处理里长时间阻塞。写入先 `EmptyClipboard` 再 `SetClipboardData(CF_UNICODETEXT)`（`GlobalAlloc` 的字节数含结尾 NUL，`SetClipboardData` 失败时要自己 `GlobalFree`）；读取优先 `CF_UNICODETEXT`，只有 `CF_TEXT` 的老程序按 `CP_ACP` 解码。UI 层通过 `src/ui/clipboard.hpp` 调它，那里留了一个测试用的替换接缝：单元测试不碰用户真正的剪贴板。
 - 平台层不缓存显示器与主题状态：`display()` 每次按 `MonitorFromWindow` 现查，避免多显示器热插拔后的陈旧数据。
 - 几何类型（`Point`/`Size`/`Rect`）来自基础模块 `jewel/core/geometry.hpp`，平台层不再维护自己的副本；DIP↔像素只保留 `pixelsToDip`/`dipToPixels` 与 `kReferenceDpi`（96）三个定义。
 - 表面创建（S0.6）：`createSurface(VkInstance)` 由渲染线程调用，Win32 实现只读取 `HWND`、用 `GetModuleHandleW` 作 `hinstance`，`vulkan-1.dll` 在首次使用时加载；Vulkan 声明只出现在 `win32_surface.cpp`，窗口接口保持不透明句柄。`destroySurface` 复用创建时记录的实例。
@@ -246,6 +247,18 @@ ITfThreadMgr / ITfDocumentMgr / ITfContext
 - 组合文本在 `TextBox` 内以下划线/高亮显示；候选窗位置由控件提供 `CaretRect`。
 - 中文/日文/韩文输入法专项测试；全角/半角、标点转换。
 - 禁用 IME 的控件（密码框）通过 TSF 标志控制。
+
+当前实现走 IMM32（TSF 留到 M7 的无障碍轮次），消息映射：
+
+| 消息 | 处理 |
+| --- | --- |
+| `WM_IME_STARTCOMPOSITION` | 标记组合开始，抑制按键投递，并把控件最后报告的光标位置再送一次（输入法此时才读候选窗位置） |
+| `WM_IME_COMPOSITION` + `GCS_COMPSTR` | `ImmGetCompositionStringW` 取组合串 → `TextEvent{composition=true}`，控件就地显示（下划线、参与排版） |
+| `WM_IME_COMPOSITION` + `GCS_RESULTSTR` | 取提交结果 → `TextEvent{composition=false}`；同一轮的 `WM_IME_CHAR` 不再转 `WM_CHAR`，否则同一段文本会被插两次 |
+| `WM_IME_ENDCOMPOSITION` | 清掉组合串（Esc 取消时没有提交事件） |
+| `WM_IME_SETCONTEXT` | 清掉 `ISC_SHOWUICOMPOSITIONWINDOW`：组合串由控件自己画，输入法不必再悬浮一个组合窗 |
+
+- **候选窗定位**：自绘光标意味着系统不知道光标在哪，因此控件必须报告。`Widget::reportImeCaret(Rect)` 像 `animationScheduler()` 一样沿父链把矩形换算到窗口坐标，`Window` 转发给 `IWindow::setImeCaretRect()`；Win32 侧把 DIP 换算成客户区像素再 `ClientToScreen`，用 `CANDIDATEFORM{CFS_CANDIDATEPOS}` 交给 `ImmSetCandidateWindow`。失焦或控件隐藏时报告空矩形。只累加平移，旋转/缩放的容器不参与定位。
 
 ### 4.6 主题与系统事件
 

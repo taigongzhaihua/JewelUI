@@ -271,6 +271,10 @@ public:
     /// @param[in] enabled 是否启用；`false` 时恢复系统默认。
     void setBorderColor(std::uint32_t argb, bool enabled) override;
 
+    /// @brief 报告文本光标矩形，供输入法安放候选窗
+    /// @param[in] rect 客户区坐标系中的光标矩形，单位 DIP；空表示没有光标。
+    void setImeCaretRect(Rect rect) override;
+
 private:
     /// @brief 处理窗口线程消息
     /// @param[in] message Win32 消息号。
@@ -283,6 +287,12 @@ private:
     /// @param[in] dpi 新的系统 DPI。
     /// @param[in] suggested 系统建议的新窗口矩形，单位为设备像素。
     void applyDpiChange(UINT dpi, const RECT& suggested);
+
+    /// @brief 把最近一次报告的光标位置交给输入法
+    ///
+    /// 只有拿到注入上下文时才能设置；组合开始时再调用一次，因为输入法是在那时
+    /// 才去读候选窗位置的。
+    void applyImeCaret();
 
     /// @brief 把当前客户区尺寸通知给接收者
     void notifyResize();
@@ -314,6 +324,11 @@ private:
     ///
     /// 送出之后同一轮的 `WM_IME_CHAR` 是重复内容，不能再插一次。
     bool resultDelivered_ = false;
+    /// @brief 控件最近报告的光标矩形，单位 DIP；`hasImeCaret_` 为假时无意义
+    ///
+    /// 组合开始时输入法才读候选窗位置，因此这里留一份最新的供那时重放。
+    Rect imeCaret_{};
+    bool hasImeCaret_ = false;
     /// @brief 首次移动之后到 `WM_MOUSELEAVE` 之前为 `true`，用于驱动悬停跟踪
     bool trackingMouse_ = false;
     /// @brief 最近一次指针位置，单位 DIP，由合成的离开事件回报

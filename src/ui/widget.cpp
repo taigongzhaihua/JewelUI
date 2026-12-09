@@ -555,6 +555,16 @@ anim::AnimationScheduler* Widget::animationScheduler() {
     return owner != nullptr ? owner->animationScheduler() : nullptr;
 }
 
+void Widget::reportImeCaret(Rect rect) {
+    // 本控件坐标 → 父控件坐标，再由父控件继续上移；根控件把结果交给平台。
+    // 只累加平移：候选窗不需要跟随旋转/缩放，那类容器里也不会放文本输入。
+    rect.x += layoutBounds_.x;
+    rect.y += layoutBounds_.y;
+    if (Widget* owner = parent(); owner != nullptr) {
+        owner->reportImeCaret(rect);
+    }
+}
+
 TypeId Widget::typeId() const noexcept {
     return typeIdOf<Widget>();
 }

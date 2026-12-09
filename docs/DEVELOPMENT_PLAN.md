@@ -1956,6 +1956,16 @@ JewelUI/
   golden 用例"新字形在加上它的那一帧就画出来"（`tests/golden/ui/text_repaint.cpp`）照这个
   次序搭场景：两个文本框，前一个片段被整段复用、后一个打字，断言本帧快照版本已前进、且
   画面深色像素变多。
+- **剪贴板与输入法候选窗**：`Ctrl+C/X/V`（外加 `Ctrl+Insert`/`Shift+Delete`/`Shift+Insert`
+  的老习惯）走新增的平台剪贴板（`src/platform/api/clipboard.hpp`，`CF_UNICODETEXT`，
+  打开失败按 8 ms 重试 5 次）；UI 层在 `src/ui/clipboard.hpp` 留了替换接缝，单元用例用假
+  剪贴板，只有 `platform.clipboard` 那组才碰真实剪贴板（先存后还）。剪切先复制再删——写不
+  进去就保留文本。粘贴与键入共用一条过滤：单行不吃换行、`CR` 丢掉、制表符只在粘贴时换成
+  空格（键入的 Tab 属于焦点导航）。输入法这一轮补的是候选窗定位：`WM_IME_SETCONTEXT` 清
+  `ISC_SHOWUICOMPOSITIONWINDOW`（组合串由控件自己画，不让输入法再悬浮一个窗），
+  `Widget::reportImeCaret()` 沿父链把光标矩形换算到窗口坐标，`Window` →
+  `IWindow::setImeCaretRect()` → `ImmSetCandidateWindow(CFS_CANDIDATEPOS)`；组合开始时重放
+  一次，失焦报告空矩形。
 - **重建会清掉输入**：控制台示例里点「确定」按钮，多行输入框的文字没了。原因不在文本框，
   而在协调器：`Widget::operator Element()` 的快照包含控件的**全部**属性（`Text` 也在内），
   而协调器每次重新协调都把整张属性表原样推回控件。示例里第一个盒子绑了 `state.typed`，

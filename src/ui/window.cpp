@@ -716,4 +716,10 @@ anim::AnimationScheduler* Window::animationScheduler() {
     return &impl_->animations_;
 }
 
+void Window::reportImeCaret(Rect rect) {
+    if (impl_->native_ != nullptr) {
+        impl_->native_->setImeCaretRect(rect);
+    }
+}
+
 } // namespace jewel

@@ -62,6 +62,7 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/application.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/behaviors/behavior_collection.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/behaviors/behavior_handle.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/clipboard.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/command_line.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/component.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/content_control.cpp"
@@ -148,6 +149,7 @@ add_library(jewel_platform_api STATIC "${PROJECT_SOURCE_DIR}/src/platform/api/mo
 # `JEWEL_PLATFORM` 在配置期已校验，因此只会存在匹配的后端。
 add_library(jewel_platform_win32 STATIC
     "${PROJECT_SOURCE_DIR}/src/platform/win32/dwm_chrome.cpp"
+    "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_clipboard.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_dpi.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_fonts.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_image.cpp"
