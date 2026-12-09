@@ -2252,6 +2252,16 @@ owner/模态窗口、`effective*` 回退查询、`tests/manual/window_modes.md`�
 - UIA 名称/角色/值/模式。
 - 键盘导航、焦点可视化、屏幕阅读器。
 
+**现状与衔接**：IMM32 路径已完成（M3 的 TextBox：组合串就地显示 + 下划线、
+`WM_IME_SETCONTEXT` 关掉输入法自己的组合窗、候选窗跟随 `Widget::reportImeCaret()`）。
+TSF 是替换**输入通道**，不是替换候选窗定位：TSF 下候选窗位置由应用实现的
+`ITextStoreACP::GetTextExt`（配合 `ITfContextView`）回答，而它的数据源就是同一条
+“控件报告光标矩形”的链路。因此平台侧保留 `IWindow::setImeCaretRect()` 作为唯一入口，
+内部两套后端：IMM32（`ImmSetCandidateWindow`，已实现）与 TSF（`ITfTextInputProcessorEx`
++ `ITfThreadMgr`/`ITfDocumentMgr` + `ITextStoreACP`，`GetTextExt` 直接返回该矩形），
+TSF 激活失败时回退 IMM32；UI 层不需要改。落地 TSF 之前，可先把 TextBox 的
+“文本 + 光标 + 选区 + 光标矩形”抽成一个小接口，`ITextStoreACP` 届时直接实现它。
+
 **验收**
 
 - 中/日/韩 IME 组合正确。
