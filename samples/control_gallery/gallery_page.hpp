@@ -114,6 +114,14 @@ inline jewel::Element buildPage(State& state) {
                               jewel::HorizontalAlignment::Left)
                 .withBinding(jewel::TextBox::TextKey, jewel::bindTwoWay(state.typed)),
 
+            // 变体只改绘制：同一个控件，描边式（MD3 outlined）与填充式行为完全一致。
+            jewel::Element(jewel::TextBox())
+                .withProperty(jewel::TextBox::VariantKey,
+                              jewel::TextBox::TextFieldVariant::Outlined)
+                .withProperty(jewel::TextBox::PlaceholderKey, std::string("描边变体 Outlined"))
+                .withProperty(jewel::Widget::HorizontalAlignmentKey,
+                              jewel::HorizontalAlignment::Left),
+
             // 多行盒子：回车换行、按内容折行，高度不够时纵向滚动。
             jewel::Element(jewel::TextBox())
                 .withProperty(jewel::TextBox::PlaceholderKey,

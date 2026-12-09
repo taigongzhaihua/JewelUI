@@ -1988,13 +1988,21 @@ JewelUI/
 
 ### S6.6 既有控件的改造清单
 
-**状态：待办（逐项推进，一项一提交）。** Button 与 ToggleSwitch 已按新架构改造完毕，
-可以当作样板：状态组（`VisualStateManager`）+ 动画值（`anim::AnimatedValue` 锚点）+
-“效果不是属性”的绘制层（状态蒙版、焦点环、抬升）。其余既有控件按下面的顺序收口。
+**状态：进行中。** Button、ToggleSwitch 与 TextBox 已按新架构改造完毕，可以当作样板：
+状态组（`VisualStateManager`）+ 动画值（`anim::AnimatedValue` 锚点）+ “效果不是属性”的
+绘制层（状态蒙版、焦点环、激活指示条）。其余既有控件按下面的顺序收口。
+
+**TextBox（本轮完成）**：`CommonStates`/`FocusStates` 两组并行状态取代原来的
+`isPointerOver()`/`isFocused()` 直判；`TextFieldVariant{Filled, Outlined}` 两个 MD3 变体
+（填充式 `SurfaceContainerHighest` 容器 + 上圆角 + 底部激活指示条 1→2 DIP，描边式透明底 +
+四周 `Outline` 轮廓，两者都用“弱色底 + 聚焦色按进度叠加”代替颜色插值）；禁用态容器 4%、
+文字 38%、不画光标；双击选词、三击选整段（连击判定放在控件里：±4 DIP、≤500 ms）。
+用例新增 4 例（多击选择的词/段边界、描边式不再画底部指示条、状态组可同时成立、禁用态
+不画光标且不收输入），`[textbox]` 共 28 例 258 断言。
 
 | 控件 | 缺什么 | 为什么要改 |
 | --- | --- | --- |
-| `TextBox` | 状态组、MD3 filled/outlined 变体、悬停/聚焦表面动画、浮动标签、禁用视觉、右键菜单、双击选词 | 现在 hover/focus 靠 `isPointerOver()`/`isFocused()` 直接判断颜色，边框跳变；变体只有一种“表面 + 边框”的混搭；`isEnabled()` 只拦输入、不改外观；选中只能靠拖拽 |
+| ~~`TextBox`~~ | ~~状态组、MD3 变体、禁用视觉、双击选词~~ | 本轮完成；余浮动标签、supporting/error text、右键菜单 |
 | `ScrollViewer` | 平滑滚动、滑块拖动、轨道翻页、悬停淡入、主题 token、触摸/惯性 | `applyOffset` 直接改偏移，滚轮是瞬跳；`onPointerEvent` 只处理 Wheel，滑块抓不住；`kThumbOpacity = 0.6` 是常量而非设计语言 token |
 | `VectorImage` | 声明式注册 | **`builtin_factories.cpp` 里没有它**，`Element(VectorImage())` 在树上无法挂载，只能命令式创建——这是缺陷，不是优化 |
 | `Border` | 悬停抬升动画、Card 语义 | elevation 是静态值；MD3 Card 的 hover 需要抬升过渡 |
@@ -2004,8 +2012,8 @@ JewelUI/
 
 配套的框架缺口（改造时一并补）：
 
-- `PointerEventArgs` 没有点击次数，双击选词/三击选段要么在平台层计数，要么在控件里按
-  时间间隔自己判；倾向后者，平台层保持“只翻译消息”。
+- ~~`PointerEventArgs` 没有点击次数~~：已在 `TextBox` 内按时间与落点自己判，平台层保持
+  “只翻译消息”；其它控件若要多击再抽成公用工具。
 - 上下文菜单还没有控件，TextBox 的右键菜单要等 `Menu`/`Popover`。
 - `ScrollViewer` 的平滑滚动需要一个驱动源：优先用现有的 `anim::AnimatedValue` 锚点（与
   光标闪烁同一个调度器），不引入第二套节拍。

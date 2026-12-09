@@ -17,6 +17,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/property_key.hpp>
+#include <jewel/ui/visual_states.hpp>
 
 #include <cstddef>
 #include <chrono>
@@ -52,6 +53,24 @@ namespace jewel {
 /// 仅限 UI 线程。
 class JEWEL_API TextBox : public Control {
 public:
+    /// @brief 文本框的 MD3 变体。
+    enum class TextFieldVariant : std::uint8_t {
+        Filled,   ///< 填充式：`SurfaceContainerHighest` 容器、上圆角、底部激活指示条。
+        Outlined, ///< 描边式：透明底、四周 1 DIP `Outline` 轮廓，聚焦时变 2 DIP `Primary`。
+    };
+
+    /// @brief 主状态组：同一时刻只有一个是当前状态。
+    enum class CommonState : std::uint8_t {
+        Normal,      ///< 指针不在文本框上。
+        PointerOver, ///< 指针悬停在文本框上。
+    };
+
+    /// @brief 焦点状态组：与主状态组并行。
+    enum class FocusState : std::uint8_t {
+        Unfocused, ///< 没有键盘焦点。
+        Focused,   ///< 持有键盘焦点并显示光标。
+    };
+
     /// @brief 构造空文本框，光标位于 0。
     TextBox() noexcept;
 
@@ -91,6 +110,25 @@ public:
     /// @param value 折行方式。
     /// @return 自身引用，便于链式调用。
     TextBox& wrapping(TextWrapping value);
+
+    /// @brief 设置外观变体。
+    ///
+    /// 变体只改绘制：容器、轮廓与激活指示条各自取主题 token，交互与编辑行为完全一致。
+    /// @param value 变体。
+    /// @return 自身引用，便于链式调用。
+    TextBox& variant(TextFieldVariant value);
+
+    /// @brief 当前外观变体。
+    /// @return 变体；默认 `Filled`。
+    TextFieldVariant variant() const noexcept { return variant_; }
+
+    /// @brief 当前主状态。
+    /// @return 状态组里的当前状态。
+    CommonState commonState() const { return states_.currentState<CommonState>(); }
+
+    /// @brief 当前焦点状态。
+    /// @return 焦点组里的当前状态。
+    FocusState focusState() const { return states_.currentState<FocusState>(); }
 
     /// @brief 是否接受回车。
     ///
@@ -150,13 +188,28 @@ public:
     /// 选择范围覆盖整个文本，光标移到末尾。
     void selectAll();
 
+    /// @brief 选中 `offset` 所在的一个词（双击）。
+    ///
+    /// 词的边界与 `Ctrl+←/→` 一致：ASCII 字母数字与下划线成词，连续的非 ASCII
+    /// 字节（CJK）算一段。落在空白上时只选中那一簇。
+    /// @param offset 字节偏移。
+    void selectWordAt(std::size_t offset);
+
+    /// @brief 选中 `offset` 所在的段落（三击）。
+    ///
+    /// 段落以换行为界，因此多行框里三击选中一行文字，单行框里等于全选。
+    /// @param offset 字节偏移。
+    void selectParagraphAt(std::size_t offset);
+
 private:
     std::string textValue() const { return text_; }
     std::string placeholderValue() const { return placeholder_; }
+    TextFieldVariant variantValue() const noexcept { return variant_; }
     void writeText(std::string value);
     void writePlaceholder(std::string value);
     void writeWrapping(TextWrapping value);
     void writeAcceptsReturn(bool value);
+    void writeVariant(TextFieldVariant value);
 
 public:
     // 属性标识（设计 05 §3.4）。
@@ -208,6 +261,18 @@ public:
                              &TextBox::acceptsReturn>("TextBox.AcceptsReturn",
                                                       Invalidation::Measure);
 
+    /// @brief 属性标识：外观变体。
+    ///
+    /// 写入该键只触发重绘（变体不改尺寸）。
+    /// @param Variant 名称实参 `"TextBox.Variant"` 的末段，仅参与标识比较。
+    /// @param Paint 失效实参，写入后触发重绘。
+    /// @return 以 `"TextBox.Variant"` 为名的属性标识。
+    static inline const PropertyKey<TextFieldVariant> VariantKey =
+        detail::makeProperty<TextFieldVariant,
+                             TextBox,
+                             &TextBox::writeVariant,
+                             &TextBox::variantValue>("TextBox.Variant", Invalidation::Paint);
+
 protected:
     Size measure(Size availableSize) override;
     void arrange(Rect finalRect) override;
@@ -222,6 +287,14 @@ protected:
     Shape surfaceGeometry() const override { return surfaceShape(); }
 
 private:
+    // 状态组声明：悬停与焦点各成一组，互斥组内切换、彼此并行。
+    VisualStateManager buildStates();
+    void applyCommonState(CommonState state);
+    void applyFocusState(FocusState state);
+    // 容器填充：变体 + 禁用态一起决定。
+    Brush containerFill() const;
+    // 轮廓（描边式）或激活指示条（填充式）的当前颜色角色。
+    style::ColorRole indicatorRole() const;
     // 文本（或占位文本）在 `width` 内的布局；文本、宽度、DPI 或样式没变时复用上一次结果。
     const TextLayout& layoutFor(float width, bool usePlaceholder = false) const;
     // 文本或影响布局的样式变了：丢弃缓存。
@@ -289,6 +362,16 @@ private:
 
     std::string text_;
     std::string placeholder_;
+    TextFieldVariant variant_ = TextFieldVariant::Filled;
+    // 状态组：悬停与焦点各一组，进入动作把锚定值动到目标，绘制只读锚定值。
+    VisualStateManager states_ = buildStates();
+    // 悬停/焦点的过渡进度：0 静止、1 完全生效。不是属性，只在 `paint()` 里读。
+    anim::AnimatedValue<float> hover_ = animatedValue(0.0f);
+    anim::AnimatedValue<float> focus_ = animatedValue(0.0f);
+    // 连击计数：与上一次按下同一位置、间隔在阈值内就算同一次连击。
+    int clickCount_ = 0;
+    std::chrono::steady_clock::time_point lastClickTime_{};
+    Point lastClickPosition_{};
     // 输入法的组合串：只在光标处显示，回车/选词提交时才进入 `text_`。
     std::string composition_;
     // 字节偏移，始终位于字簇边界。

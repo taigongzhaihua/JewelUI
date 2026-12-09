@@ -22,6 +22,7 @@
 #include "ui/widget_internal.hpp"
 
 #include <string>
+#include <chrono>
 
 using jewel::Column;
 using jewel::Dispatcher;
@@ -397,13 +398,14 @@ TEST_CASE("A composition string paints an underline at the caret", "[textbox]") 
     jewel::detail::SceneBuildOptions options;
     options.viewport = {240.0f, 120.0f};
     jewel::detail::SceneComposer composer;
-    // 下划线是一条 1 DIP 高的填充；按这个特征数，不受光标闪烁相位影响。
+    // 组合串的下划线是一条 1 DIP 高、只有几个字宽的填充。按"细且窄"数，不受光标闪烁相位
+    // 影响，也不会把（铺满整个控件的）填充式底部指示条算进来。
     const auto underlines = [](const jewel::render::SceneSnapshot& scene) {
         std::size_t count = 0;
         for (const jewel::render::ShapeItem& item : scene.items) {
             const std::optional<jewel::Rect> bounds = item.shape.bounds();
             if (item.paint == jewel::render::ShapePaint::Fill && bounds.has_value() &&
-                bounds->height <= 1.5f && bounds->width > 1.0f) {
+                bounds->height <= 1.5f && bounds->width > 1.0f && bounds->width < 100.0f) {
                 ++count;
             }
         }
@@ -606,6 +608,144 @@ TEST_CASE("Another box re-arranging does not clear the focused box's anchor", "[
     CHECK(!host->anchored.isEmpty());
 }
 
+TEST_CASE("Double-click selects a word and triple-click selects the paragraph", "[textbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Page page = mountBox(dispatcher, reconciler, 320.0f, 160.0f);
+    InputRouter router(*page.root);
+    REQUIRE(router.focus().focus(*page.box));
+    page.box->acceptsReturn(true);
+    page.box->text("hello world\nsecond line");
+    reflow(page, 320.0f, 160.0f);
+
+    // 选择入口本身：双击/三击只是"用点击位置调用它"，落点解析已由拖拽用例覆盖。
+    page.box->selectWordAt(page.box->text().find("world"));
+    CHECK(page.box->selectionStart() == 6);
+    CHECK(page.box->selectionLength() == 5);
+
+    // 三击选中整段（到换行为止）。
+    page.box->selectParagraphAt(page.box->text().find("world"));
+    CHECK(page.box->selectionStart() == 0);
+    CHECK(page.box->selectionLength() == 11);
+
+    // 第二段的任意位置三击只选中第二段。
+    page.box->selectParagraphAt(page.box->text().find("line"));
+    CHECK(page.box->selectionStart() == 12);
+    CHECK(page.box->selectionLength() == 11);
+
+    // CJK 连续字节算一个词。
+    page.box->text("中文测试 abc");
+    page.box->selectWordAt(3);
+    CHECK(page.box->selectionStart() == 0);
+    CHECK(page.box->selectionLength() == 12);
+
+    // 点在空白上：至少选中那一簇，不会得到空选择。
+    page.box->text("a b");
+    page.box->selectWordAt(1);
+    CHECK(page.box->selectionLength() >= 1);
+}
+
+TEST_CASE("The outlined variant paints an outline instead of the active indicator", "[textbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Page page = mountBox(dispatcher, reconciler, 240.0f, 120.0f);
+    page.box->text("abc");
+    reflow(page, 240.0f, 120.0f);
+
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {240.0f, 120.0f};
+    jewel::detail::SceneComposer composer;
+    // 1 DIP 高、铺满宽度的填充就是填充式的底部激活指示条；描边式不该有这条。
+    const auto bottomRule = [](const jewel::render::SceneSnapshot& scene) {
+        std::size_t count = 0;
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            const std::optional<jewel::Rect> bounds = item.shape.bounds();
+            if (item.paint == jewel::render::ShapePaint::Fill && bounds.has_value() &&
+                bounds->height <= 1.5f && bounds->width > 100.0f) {
+                ++count;
+            }
+        }
+        return count;
+    };
+    const auto borders = [](const jewel::render::SceneSnapshot& scene) {
+        std::size_t count = 0;
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            // `drawBorder` 走 `Border`（四边独立宽度），不是 `Stroke`。
+            if (item.paint == jewel::render::ShapePaint::Border ||
+                item.paint == jewel::render::ShapePaint::Stroke) {
+                ++count;
+            }
+        }
+        return count;
+    };
+
+    const auto filled = composer.build(*page.root, options);
+    CHECK(bottomRule(filled) == 1);
+    CHECK(borders(filled) == 0);
+
+    // 描边式：没有底部指示条，改画四周轮廓。
+    page.box->variant(jewel::TextBox::TextFieldVariant::Outlined);
+    const auto outlined = composer.build(*page.root, options);
+    CHECK(bottomRule(outlined) == 0);
+    CHECK(borders(outlined) > 0);
+}
+
+TEST_CASE("Hovering and focusing move the text box's state groups", "[textbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Page page = mountBox(dispatcher, reconciler, 240.0f, 120.0f);
+    InputRouter router(*page.root);
+    REQUIRE(page.box->commonState() == jewel::TextBox::CommonState::Normal);
+    REQUIRE(page.box->focusState() == jewel::TextBox::FocusState::Unfocused);
+
+    // 悬停是主状态组，焦点是另一组：两者可以同时成立。
+    router.pointerMove(jewel::Point{30.0f, 20.0f});
+    CHECK(page.box->commonState() == jewel::TextBox::CommonState::PointerOver);
+    REQUIRE(router.focus().focus(*page.box));
+    CHECK(page.box->focusState() == jewel::TextBox::FocusState::Focused);
+    CHECK(page.box->commonState() == jewel::TextBox::CommonState::PointerOver);
+
+    router.pointerLeave();
+    CHECK(page.box->commonState() == jewel::TextBox::CommonState::Normal);
+    CHECK(page.box->focusState() == jewel::TextBox::FocusState::Focused);
+
+    router.focus().clear();
+    CHECK(page.box->focusState() == jewel::TextBox::FocusState::Unfocused);
+}
+
+TEST_CASE("A disabled text box draws no cursor and takes no input", "[textbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Page page = mountBox(dispatcher, reconciler, 240.0f, 120.0f);
+    InputRouter router(*page.root);
+    REQUIRE(router.focus().focus(*page.box));
+
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {240.0f, 120.0f};
+    jewel::detail::SceneComposer composer;
+    // 光标是 2 DIP 宽、比行高更高的细条。
+    const auto carets = [](const jewel::render::SceneSnapshot& scene) {
+        std::size_t count = 0;
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            const std::optional<jewel::Rect> bounds = item.shape.bounds();
+            if (item.paint == jewel::render::ShapePaint::Fill && bounds.has_value() &&
+                bounds->width <= 2.5f && bounds->height > 5.0f) {
+                ++count;
+            }
+        }
+        return count;
+    };
+
+    page.box->text("abc");
+    reflow(page, 240.0f, 120.0f);
+    page.box->enabled(false);
+    const auto disabled = composer.build(*page.root, options);
+    CHECK(carets(disabled) == 0);
+    // 禁用态不接受输入。
+    router.textInput("x");
+    CHECK(page.box->text() == "abc");
+}
+
 TEST_CASE("Typing is one undo step until the caret moves", "[textbox]") {
     Dispatcher dispatcher;
     Reconciler reconciler;
@@ -799,10 +939,14 @@ TEST_CASE("Each caret move replaces the blink instead of stacking one", "[textbo
         router.textInput("a");
         router.keyDown(KeyCode::Left, Modifier::None, false);
     }
+    // 走到所有过渡结束：悬停/焦点的状态过渡是有限动画，播完就被摘掉，剩下的只该是
+    // 那一个永不结束的光标闪烁。
+    scheduler.advance(std::chrono::seconds(5));
     CHECK(scheduler.activeCount() == 1);
 
     // 失焦后不再有动画在跑；否则窗口会一直按 16 ms 泵帧。
     router.focus().clear();
+    scheduler.advance(std::chrono::seconds(5));
     CHECK(scheduler.activeCount() == 0);
     gScheduler = nullptr;
 }

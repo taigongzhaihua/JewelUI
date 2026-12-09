@@ -14,6 +14,8 @@
 #include <utility>
 
 #include "ui/clipboard.hpp"
+#include "ui/controls/control_paint.hpp"
+#include "ui/controls/control_paint.hpp"
 
 
 
@@ -32,6 +34,24 @@ constexpr float kCaretWidth = 2.0f;
 constexpr float kNotchStep = 48.0f;
 // 撤销栈上限：快照只有文本与两个下标，留 100 步足够，又不会让长文档常驻太多内存。
 constexpr std::size_t kUndoLimit = 100;
+// 悬停状态层强度（设计 08 §5.5 的设计参考值，不是主题 token）。
+constexpr float kHoverAlpha = 0.08f;
+// 填充式的底部激活指示条：静止 1 DIP、聚焦 2 DIP（MD3 的两个档位）。
+constexpr float kIndicatorRest = 1.0f;
+constexpr float kIndicatorFocused = 2.0f;
+// 填充式的上圆角与描边式的四角圆角：MD3 的文本框用 extra-small。
+constexpr float kFieldCornerRadius = 4.0f;
+// 连击阈值：两次按下间隔不超过它、且落点相近，就算同一次连击。
+constexpr std::chrono::milliseconds kMultiClickInterval{500};
+constexpr float kMultiClickSlop = 4.0f;
+
+const char* nameOf(TextBox::CommonState state) noexcept {
+    return state == TextBox::CommonState::PointerOver ? "PointerOver" : "Normal";
+}
+
+const char* nameOf(TextBox::FocusState state) noexcept {
+    return state == TextBox::FocusState::Focused ? "Focused" : "Unfocused";
+}
 
 // 从 `offset` 的首字节开始的 UTF-8 序列字节长度。
 std::size_t sequenceLength(unsigned char lead) noexcept {
@@ -105,6 +125,67 @@ TextBox::TextBox(Dispatcher& dispatcher) : Control(dispatcher) {
     focusOnPress(true);
 }
 
+VisualStateManager TextBox::buildStates() {
+    // 与 Button 同一套写法：每组一个枚举、一组进入动作，动作只描述"这个状态该是什么样"，
+    // 因此切换幂等、可任意打断（同一锚定值上的新动画自动替换旧的）。
+    return VisualStateManager::builder("TextBox")
+        .group(StateGroupDecl<CommonState>("CommonStates", CommonState::Normal)
+                   .names([](CommonState state) { return std::string(nameOf(state)); })
+                   .onEnter(CommonState::Normal, [this] { applyCommonState(CommonState::Normal); })
+                   .onEnter(CommonState::PointerOver,
+                            [this] { applyCommonState(CommonState::PointerOver); }))
+        .group(StateGroupDecl<FocusState>("FocusStates", FocusState::Unfocused)
+                   .names([](FocusState state) { return std::string(nameOf(state)); })
+                   .onEnter(FocusState::Unfocused,
+                            [this] { applyFocusState(FocusState::Unfocused); })
+                   .onEnter(FocusState::Focused, [this] { applyFocusState(FocusState::Focused); }))
+        .onChange([this] { invalidatePaint(); })
+        // 状态只在输入回调里切换，就地处理即可：不绑调度器，声明式构建也不会踩到空调度器。
+        .build();
+}
+
+void TextBox::applyCommonState(CommonState state) {
+    const style::MotionToken token = state == CommonState::Normal
+                                         ? style::MotionToken::StandardAccelerate
+                                         : style::MotionToken::StandardDecelerate;
+    const detail::AnimMotion motion = detail::motionOf(theme(), token);
+    animate(anim::tween(hover_, state == CommonState::Normal ? 0.0f : 1.0f, motion.duration,
+                        motion.easing));
+}
+
+void TextBox::applyFocusState(FocusState state) {
+    const style::MotionToken token = state == FocusState::Focused
+                                         ? style::MotionToken::StandardDecelerate
+                                         : style::MotionToken::StandardAccelerate;
+    const detail::AnimMotion motion = detail::motionOf(theme(), token);
+    animate(anim::tween(focus_, state == FocusState::Focused ? 1.0f : 0.0f, motion.duration,
+                        motion.easing));
+}
+
+Brush TextBox::containerFill() const {
+    if (!isEnabled()) {
+        // MD3 禁用容器：on-surface 的 4% 铺在下面，文字再降到 38%。
+        return SolidBrush{theme().color(style::ColorRole::OnSurface).withAlpha(0.04f)};
+    }
+    if (variant_ == TextFieldVariant::Outlined) {
+        // 描边式的容器是透明的：只画轮廓，背景交给下面的内容。
+        return Brush::none();
+    }
+    return resolveBackground(theme().brush(style::ColorRole::SurfaceContainerHighest));
+}
+
+style::ColorRole TextBox::indicatorRole() const {
+    if (!isEnabled()) {
+        return style::ColorRole::OnSurface;
+    }
+    if (isFocused() || isPointerOver()) {
+        return style::ColorRole::Primary;
+    }
+    // MD3：填充式的激活指示条静止时是 `OnSurfaceVariant`，描边式的静止轮廓是 `Outline`。
+    return variant_ == TextFieldVariant::Filled ? style::ColorRole::OnSurfaceVariant
+                                                : style::ColorRole::Outline;
+}
+
 TextBox& TextBox::text(std::string value) {
     setProperty(TextKey, std::move(value));
     return *this;
@@ -147,6 +228,20 @@ TextBox& TextBox::wrapping(TextWrapping value) {
     return *this;
 }
 
+TextBox& TextBox::variant(TextFieldVariant value) {
+    setProperty(VariantKey, value);
+    return *this;
+}
+
+void TextBox::writeVariant(TextFieldVariant value) {
+    if (variant_ == value) {
+        return;
+    }
+    variant_ = value;
+    // 变体只改绘制：容器、轮廓、指示条都在 `paint()` 里按 token 现算。
+    invalidatePaint();
+}
+
 TextBox& TextBox::acceptsReturn(bool value) {
     setProperty(AcceptsReturnKey, value);
     return *this;
@@ -186,6 +281,50 @@ void TextBox::selectAll() {
     anchor_ = 0;
     caret_ = text_.size();
     invalidatePaint();
+}
+
+void TextBox::selectWordAt(std::size_t offset) {
+    breakTypingRun();
+    if (text_.empty()) {
+        caret_ = 0;
+        anchor_ = 0;
+        invalidatePaint();
+        return;
+    }
+    const std::size_t at = (std::min)(offset, text_.size());
+    // 双击落在词内就选中整个词；落在空白/标点上只选中那一簇。
+    std::size_t begin = at;
+    while (begin > 0 && isWordByte(static_cast<unsigned char>(text_[begin - 1]))) {
+        begin = previousBoundary(begin);
+    }
+    std::size_t end = at;
+    while (end < text_.size() && isWordByte(static_cast<unsigned char>(text_[end]))) {
+        end = nextBoundary(end);
+    }
+    if (begin == end && end < text_.size()) {
+        // 点中的不是词字符：把这一簇本身选上，双击至少有可见反馈。
+        end = nextBoundary(end);
+    }
+    anchor_ = begin;
+    caret_ = end;
+    ensureCaretVisible();
+    invalidatePaint();
+    restartCaretBlink();
+    refreshImeAnchor();
+}
+
+void TextBox::selectParagraphAt(std::size_t offset) {
+    breakTypingRun();
+    const std::size_t at = (std::min)(offset, text_.size());
+    // 段落以换行为界：向前找上一个换行（不含当前位置），向后找下一个。
+    const std::size_t newlineBefore = at == 0 ? std::string::npos : text_.rfind('\n', at - 1);
+    anchor_ = newlineBefore == std::string::npos ? 0 : newlineBefore + 1;
+    const std::size_t newlineAfter = text_.find('\n', at);
+    caret_ = newlineAfter == std::string::npos ? text_.size() : newlineAfter;
+    ensureCaretVisible();
+    invalidatePaint();
+    restartCaretBlink();
+    refreshImeAnchor();
 }
 
 std::size_t TextBox::previousBoundary(std::size_t offset) const {
@@ -250,13 +389,17 @@ const TextLayout& TextBox::layoutFor(float width, bool usePlaceholder) const {
     // 折行由控件自己决定：单行时一行到底，多行时按内容宽度折行；显式换行始终保留。
     style.wrapping = wrapping_;
     style.maxLines = isMultiline() ? 0u : 1u;
-    style.foreground = usePlaceholder
-                           ? resolveForeground(theme().brush(style::ColorRole::OnSurfaceVariant))
-                           : resolveForeground(theme().brush(style::ColorRole::OnSurface));
     // 输入法组合串也参与排版：它显示在光标处，盒子随组合内容长高。
     const std::string composed = usePlaceholder ? std::string{} : displayText();
     const std::string_view source = usePlaceholder ? std::string_view(placeholder_)
                                                    : std::string_view(composed);
+    style.foreground = usePlaceholder
+                           ? resolveForeground(theme().brush(style::ColorRole::OnSurfaceVariant))
+                           : resolveForeground(theme().brush(style::ColorRole::OnSurface));
+    // 禁用态整段降到 38%：与 MD3 的 disabled content 一致，控件也不再报告光标。
+    if (!isEnabled()) {
+        style.foreground = SolidBrush{theme().color(style::ColorRole::OnSurface).withAlpha(0.38f)};
+    }
     cache.layout = TextLayout::create(source, style, width, dpi);
     cache.width = width;
     cache.dpi = dpi;
@@ -349,29 +492,72 @@ Size TextBox::measure(Size availableSize) {
 }
 
 Shape TextBox::surfaceShape() const {
-    return rectShape(localBounds(),
-                     resolveCornerRadii(CornerRadii::uniform(
-                         theme().cornerRadius(style::ShapeScale::ExtraSmall))),
-                     resolveCornerSmoothing(CornerSmoothing{}));
+    const Rect bounds = localBounds();
+    // 填充式只有上圆角（MD3 filled），描边式四角都圆。
+    CornerRadii corners = resolveCornerRadii(CornerRadii::uniform(
+        theme().cornerRadius(style::ShapeScale::ExtraSmall)));
+    if (variant_ == TextFieldVariant::Filled) {
+        corners.bottomLeft = 0.0f;
+        corners.bottomRight = 0.0f;
+    }
+    return rectShape(bounds, corners, resolveCornerSmoothing(CornerSmoothing{}));
 }
 
 void TextBox::paint(PaintContext& context) {
     const Theme& theme = this->theme();
     const Shape surface = surfaceShape();
-    context.drawShape(surface, resolveBackground(theme.brush(style::ColorRole::SurfaceContainerHighest)));
+    const Rect bounds = localBounds();
 
-    // MD3 focus: the outline turns into a 2 DIP primary rule.
-    BorderStyle outline;
-    for (const BorderEdge edge : {BorderEdge::Top, BorderEdge::Right, BorderEdge::Bottom,
-                                  BorderEdge::Left}) {
-        EdgeStroke& target = outline.edge(edge);
-        target.width = isFocused() ? 2.0f : 1.0f;
-        target.brush = theme.brush(isFocused() || isPointerOver() ? style::ColorRole::Primary
-                                                                  : style::ColorRole::Outline);
+    const Brush container = containerFill();
+    if (!container.isNone()) {
+        context.drawShape(surface, container);
     }
-    const BorderStyle border = resolveBorderStyle(outline);
-    if (!border.isEmpty()) {
-        context.drawBorder(surface, border);
+    // 悬停状态层：同一轮廓上再叠一层半透明填充，不建图层、不改几何。
+    if (const float hover = hover_.get(); hover > 0.0f && isEnabled()) {
+        context.drawShape(surface, SolidBrush{theme.color(style::ColorRole::OnSurface)
+                                                  .withAlpha(kHoverAlpha * hover)});
+    }
+
+    // 轮廓与激活指示条：两者都从"静止"过渡到"聚焦"，因此用同一个进度画两层——
+    // 底层的弱色始终在，聚焦色按进度叠上去，颜色就不需要在两种画刷之间插值。
+    const float progress = focus_.get();
+    const style::ColorRole role = indicatorRole();
+    const Brush restBrush = SolidBrush{theme.color(role).withAlpha(isEnabled() ? 1.0f : 0.38f)};
+    const Brush focusedBrush = SolidBrush{theme.color(style::ColorRole::Primary)};
+    if (variant_ == TextFieldVariant::Filled) {
+        // 底部激活指示条：静止 1 DIP、聚焦 2 DIP，宽度铺满。
+        const float thickness = kIndicatorRest + (kIndicatorFocused - kIndicatorRest) * progress;
+        const Rect rule{bounds.x, bounds.bottom() - thickness, bounds.width, thickness};
+        context.drawShape(rectShape(rule), restBrush);
+        if (progress > 0.0f && isEnabled()) {
+            context.drawShape(rectShape(rule), SolidBrush{theme.color(style::ColorRole::Primary)
+                                                              .withAlpha(progress)});
+        }
+    } else {
+        // 描边式：四周轮廓，宽度与颜色同样按聚焦进度过渡。
+        const float thickness = kIndicatorRest + (kIndicatorFocused - kIndicatorRest) * progress;
+        BorderStyle outline;
+        for (const BorderEdge edge : {BorderEdge::Top, BorderEdge::Right, BorderEdge::Bottom,
+                                      BorderEdge::Left}) {
+            outline.edge(edge).width = thickness;
+            outline.edge(edge).brush = restBrush;
+        }
+        const BorderStyle border = resolveBorderStyle(outline);
+        if (!border.isEmpty()) {
+            context.drawBorder(surface, border);
+        }
+        if (progress > 0.0f && isEnabled()) {
+            BorderStyle focused;
+            for (const BorderEdge edge : {BorderEdge::Top, BorderEdge::Right, BorderEdge::Bottom,
+                                          BorderEdge::Left}) {
+                focused.edge(edge).width = thickness;
+                focused.edge(edge).brush = SolidBrush{theme.color(style::ColorRole::Primary)
+                                                          .withAlpha(progress)};
+            }
+            if (const BorderStyle overlay = resolveBorderStyle(focused); !overlay.isEmpty()) {
+                context.drawBorder(surface, overlay);
+            }
+        }
     }
 
     const Rect content = contentBox();
@@ -402,8 +588,9 @@ void TextBox::paint(PaintContext& context) {
         }
     }
     context.drawText(layout, origin);
-    // 输入法组合串画下划线：与正文同样排版，只是没有写进 `text_`。
-    if (!composition_.empty()) {
+    // 输入法组合串画下划线：与正文同样排版，只是没有写进 `text_`。禁用态不接受输入，
+    // 组合串本来也不会出现，这里仍判一次以免将来漏掉。
+    if (!composition_.empty() && isEnabled()) {
         const Brush underline = SolidBrush{theme.color(style::ColorRole::Primary)};
         for (const Rect& rect : layout.selectionRect(caret_, caret_ + composition_.size())) {
             context.drawShape(rectShape(Rect{origin.x + rect.x,
@@ -413,7 +600,7 @@ void TextBox::paint(PaintContext& context) {
                               underline);
         }
     }
-    if (isFocused() && selectionLength() == 0 && caretOpacity_.get() > 0.5f) {
+    if (isEnabled() && isFocused() && selectionLength() == 0 && caretOpacity_.get() > 0.5f) {
         const Rect caretRect = layout.caretRect(caret_);
         context.drawShape(rectShape(Rect{origin.x + caretRect.x,
                                          origin.y + caretRect.y,
@@ -714,6 +901,15 @@ void TextBox::onPointerEvent(PointerEventArgs& args) {
     if (!isEnabled()) {
         return;
     }
+    // 悬停与焦点各自成组：这里只把"指针在不在"翻译成组内状态，绘制那边只认状态。
+    if (args.phase == RoutingPhase::Target && args.action == PointerAction::Enter) {
+        states_.goToState(CommonState::PointerOver);
+        return;
+    }
+    if (args.action == PointerAction::Leave) {
+        states_.goToState(CommonState::Normal);
+        return;
+    }
     // 组合期间不接受指针改光标：输入法还握着那段文本。
     if (!composition_.empty()) {
         return;
@@ -750,8 +946,27 @@ void TextBox::onPointerEvent(PointerEventArgs& args) {
         // Hit testing maps to a cluster start; a click in the right half of the
         // cluster puts the caret after it.
         const std::size_t offset = hit.trailing ? nextBoundary(hit.byteOffset) : hit.byteOffset;
-        moveCaretTo(offset, hasModifier(args.modifiers, Modifier::Shift));
-        dragging_ = true;
+        // 连击：同一位置、间隔在阈值内。多击的语义由选中范围表达。
+        const auto now = std::chrono::steady_clock::now();
+        const Point window = args.windowPosition;
+        const bool sameSpot = std::abs(window.x - lastClickPosition_.x) <= kMultiClickSlop &&
+                              std::abs(window.y - lastClickPosition_.y) <= kMultiClickSlop;
+        const bool chained =
+            clickCount_ > 0 && sameSpot && now - lastClickTime_ <= kMultiClickInterval;
+        clickCount_ = chained ? clickCount_ + 1 : 1;
+        lastClickTime_ = now;
+        lastClickPosition_ = window;
+
+        if (clickCount_ >= 3) {
+            selectParagraphAt(offset);
+            dragging_ = false;
+        } else if (clickCount_ == 2) {
+            selectWordAt(offset);
+            dragging_ = false;
+        } else {
+            moveCaretTo(offset, hasModifier(args.modifiers, Modifier::Shift));
+            dragging_ = true;
+        }
         args.handled = true;
         return;
     }
@@ -955,6 +1170,8 @@ void TextBox::onTextInput(TextInputEventArgs& args) {
 
 void TextBox::onFocusChanged(FocusEventArgs& args) {
     Control::onFocusChanged(args);
+    // 焦点是一组状态：绘制那边只认状态，不直接问 `isFocused()`。
+    states_.goToState(isFocused() ? FocusState::Focused : FocusState::Unfocused);
     // 聚焦或失焦都结束当前这串输入：回来继续打字应该另起一步。
     breakTypingRun();
     // 聚焦：从可见开始闪烁；失焦：停掉闪烁并停在隐藏。
@@ -982,6 +1199,7 @@ void TextBox::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
     addProperty(properties, TextKey, text_);
     addProperty(properties, PlaceholderKey, placeholder_);
+    addProperty(properties, VariantKey, variant_);
 }
 
 } // namespace jewel
