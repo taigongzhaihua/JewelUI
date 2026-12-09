@@ -2010,13 +2010,20 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 
 **Button（按压反馈，本轮完成）**：按下不再叠整块蒙版，而是三件 MD3 反馈一起做——① 形状
 形变：圆角从 `corner-full` 收到 `ShapeScale::Medium`（`morph_` 锚定变量驱动 `surface()`）；
-② 水波纹：从按压点长出的径向渐变（450 ms 涨满、105 ms 淡入、松开 375 ms 淡出，半径与软边
-按 Material Web 的 ripple 算法），载体直接用容器形状，不建裁剪也不会有半透明漏出；
-③ 焦点环：`md.comp.focus-ring` 规格的 `secondary` 环，外扩 2 DIP、静止 3 DIP、出现时先涨到
-8 DIP 再回落，曲线取主题强调动效。踩到的坑：`rectShape()` 用 `edgeInsets` 表达原点、负坐标
-被夹回 0，所以外扩的环必须先画在原点再整体平移。用例新增"按下变形并长出波纹""焦点环画在
-容器外面"，`[controls]` 15 例 137 断言；`control_states.cpp` 的黄金帧改成按"纯色/径向渐变"
-两种填充核对，`ui_states_pressed` 里能直接看到波纹与收紧的圆角。
+② 水波纹：从按压点长出的径向渐变（450 ms 涨满、105 ms 淡入、松开 375 ms 淡出），成长曲线
+必须是线性的、半径终点取"实色边正好圈住按钮"，否则头 100 ms 就铺满、和整块蒙版没区别；
+松手时先把强度补满（80 ms）再淡出，点得快也能看到；③ 焦点环见下面一条。用例新增"按下变形
+并长出波纹""波纹从按压点向中心长""同一帧按下又松开也要有波纹"，`control_states.cpp` 的黄金帧
+改成按"纯色/径向渐变"两种填充核对，`ui_states_pressed` 里能直接看到波纹与收紧的圆角。
+
+**焦点环抽出公用实现（本轮完成）**：`StrokeStyle` 新增 `offset`（正外扩/负内缩）——解析
+距离场只需判定 `|sd - offset| - w/2`，所以"外扩一圈描边"既不用构造更大的形状、也不用放大
+变换，边缘仍按距离场抗锯齿。`detail::paintMd3FocusRing()` 与 `detail::md3FocusRingPulse()`
+因此成为唯一一份 MD3 焦点环实现，`Button`（外扩 3.5 DIP）与 `ToggleSwitch`（外扩 2.5 DIP、
+沿轨道轮廓）共用，旧的 `detail::paintFocusRing()` 删除。另一个坑：细线的观感取决于带宽是否
+落在整设备像素上，半像素对齐会得到"灰边 + 台阶"，所以两处外扩量都取成让带宽落在整像素上
+（2..5 / 1..4 DIP）。用例：切换开关的环（几何、偏移、颜色、失焦消失）+ 黄金帧
+`ui_states_switch_focus`。
 
 | 控件 | 缺什么 | 为什么要改 |
 | --- | --- | --- |
@@ -2034,9 +2041,10 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 - ~~`PointerEventArgs` 没有点击次数~~：已在 `TextBox` 内按时间与落点自己判，平台层保持
   “只翻译消息”；其它控件若要多击再抽成公用工具。
 - 上下文菜单还没有控件，TextBox 的右键菜单要等 `Menu`/`Popover`。
-- MD3 焦点环（`secondary`、外扩 2 DIP、3→8 DIP 脉冲）目前只在 `Button` 里实现；应抽成
-  `control_paint` 的公用 `paintMd3FocusRing()`，让 `ToggleSwitch` 等也换掉旧的
-  `detail::paintFocusRing()`（贴着轮廓、与标签同色）。
+- ~~MD3 焦点环只在 `Button` 里实现~~：已是 `control_paint` 的公用实现
+  （`detail::paintMd3FocusRing()`），`Button` 与 `ToggleSwitch` 共用，旧的
+  `detail::paintFocusRing()` 已删除。后续控件（`CheckBox`、`RadioButton`、`Slider` 等）接入时
+  只需给出轮廓与外扩量。
 - `ScrollViewer` 的平滑滚动需要一个驱动源：优先用现有的 `anim::AnimatedValue` 锚点（与
   光标闪烁同一个调度器），不引入第二套节拍。
 

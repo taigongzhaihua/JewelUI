@@ -3,10 +3,11 @@
 /// @file
 /// @brief 交互控件共用的绘制辅助。
 ///
-/// 集中解析主题前景色并绘制焦点环，避免每个控件各自推导。
+/// 集中解析主题前景色、画 MD3 焦点环与换算动效 token，避免每个控件各自推导。
 ///
 /// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
 
+#include <jewel/animation/animated_value.hpp>
 #include <jewel/animation/easing.hpp>
 #include <jewel/animation/timeline.hpp>
 #include <jewel/graphics/brush.hpp>
@@ -34,20 +35,42 @@ inline Brush resolveForeground(const Brush& explicitBrush,
     return explicitBrush.isNone() ? theme.brush(role) : explicitBrush;
 }
 
-/// @brief 绘制控件的焦点环（设计 08 §8.4）
+/// @brief MD3 焦点环（`md.comp.focus-ring`）的静止宽度。
+inline constexpr float kMd3FocusRingWidth = 3.0f;
+
+/// @brief 焦点环刚出现时的脉冲峰值宽度。
+inline constexpr float kMd3FocusRingActiveWidth = 8.0f;
+
+/// @brief 焦点环的脉冲宽度：进度 0→1 时先涨到峰值，再回落到静止宽度。
 ///
-/// 焦点环是该控件自己的画法：颜色由调用方给定，是否画由调用方用 `opacity` 决定——
-/// 需要淡出过渡的控件把动画进度传进来即可。它不参与任何"状态层"，也不记录过渡。
+/// 曲线就是 `md-focus-ring` 的两条关键帧：前 1/4 涨、后 3/4 落。
+/// @param[in] progress 出现进度 0..1；0 表示不画。
+/// @return 当前的环宽（DIP）。
+float md3FocusRingWidth(float progress) noexcept;
+
+/// @brief 焦点环"出现"的动画：把锚定变量从 0 动到 1。
+///
+/// 时长与曲线取主题的强调动效（MD3 的 long4），因此跟随动效缩放。失焦时调用方直接把
+/// 变量置 0——反向播放会先涨宽再消失，那不是 MD3 的行为。
+/// @param[in] theme 当前主题。
+/// @param[in,out] value 焦点环进度锚定变量。
+/// @return 可以直接交给 `Control::animate` 的动画。
+anim::Animation md3FocusRingPulse(const Theme& theme, anim::AnimatedValue<float>& value);
+
+/// @brief 画 MD3 焦点环：沿 `shape` 外扩 `offset` 处描一圈 `secondary`。
+///
+/// 环跟随的是容器**自己**的轮廓：外扩靠描边偏移表达，既不改几何也不做放大变换，
+/// 距离场因此始终是解析的，边缘不会因为 CPU 展宽而发毛。
 /// @param[in,out] context 目标绘制上下文。
-/// @param[in] control 目标控件。
-/// @param[in] shape 焦点环沿用的轮廓。
-/// @param[in] ring 焦点环颜色角色。
-/// @param[in] opacity 不透明度，0 表示不画；超过 1 按 1 处理。
-void paintFocusRing(PaintContext& context,
-                    Control& control,
-                    const Shape& shape,
-                    style::ColorRole ring,
-                    float opacity = 1.0f);
+/// @param[in] theme 当前主题。
+/// @param[in] shape 容器轮廓（通常是本体，不做外扩变换）。
+/// @param[in] offset 环的中线相对轮廓的偏移，单位 DIP。
+/// @param[in] progress 出现进度 0..1；0 表示不画。
+void paintMd3FocusRing(PaintContext& context,
+                       const Theme& theme,
+                       const Shape& shape,
+                       float offset,
+                       float progress);
 
 /// @brief 一次过渡的时长与曲线。
 struct AnimMotion {

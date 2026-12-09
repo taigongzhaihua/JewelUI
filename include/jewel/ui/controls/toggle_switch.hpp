@@ -184,6 +184,8 @@ private:
     anim::AnimatedValue<float> press_ = animatedValue(0.0f);
     anim::AnimatedValue<float> focus_ = animatedValue(0.0f);
     anim::AnimatedValue<float> on_ = animatedValue(0.0f);
+    // 焦点环的脉冲进度：与 `focus_` 分开，因为环只做"出现"、失焦直接消失（与按钮一致）。
+    anim::AnimatedValue<float> focusRing_ = animatedValue(0.0f);
 };
 
 } // namespace jewel

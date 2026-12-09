@@ -17,6 +17,7 @@
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/stack.hpp>
+#include <jewel/ui/controls/toggle_switch.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/widget.hpp>
@@ -243,4 +244,47 @@ TEST_CASE("A pressed button shows a ripple circle, not a flat mask", "[golden][u
                         static_cast<int>(box.y + box.height * 0.5f), 0));
     };
     CHECK(redAt(0.10f) > redAt(0.95f) + 8);
+}
+
+TEST_CASE("A focused switch draws the MD3 ring outside its track", "[golden][ui]") {
+    jewel::golden::Fixture& target = fixture();
+    if (!target.ready()) {
+        return;
+    }
+
+    const jewel::Theme theme = jewel::Theme::light();
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> root = reconciler.mount(
+        Border()
+            .background(theme.brush(jewel::style::ColorRole::Surface))
+            .children({Column()
+                           .padding(jewel::Thickness::all(16.0f))
+                           .children({Element(jewel::ToggleSwitch()).withProperty(
+                               Widget::HorizontalAlignmentKey, jewel::HorizontalAlignment::Left)})}),
+        dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{static_cast<float>(kSize),
+                                                    static_cast<float>(kSize)});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, static_cast<float>(kSize),
+                                                    static_cast<float>(kSize)});
+    const std::span<const Ref<Widget>> columns = root->children();
+    REQUIRE(columns.size() == 1);
+    REQUIRE(columns[0]->children().size() == 1);
+    Widget* toggle = columns[0]->children()[0].get();
+    const jewel::Rect box = toggle->layoutBounds();
+
+    // 轨道左边缘外 2 DIP：聚焦前是表面色，聚焦后是 `secondary` 的环。
+    const auto ringRed = [&box](const Image& image) {
+        return static_cast<int>(image.channel(static_cast<int>(box.x) + 2,
+                                             static_cast<int>(box.y + box.height * 0.5f), 0));
+    };
+    const Image idle = render(*root);
+    CHECK(ringRed(idle) > 240);
+
+    InputRouter router(*root);
+    REQUIRE(router.focus().focus(*toggle));
+    const Image focused = render(*root);
+    dump(focused, "ui_states_switch_focus");
+    CHECK(ringRed(focused) < 160);
 }

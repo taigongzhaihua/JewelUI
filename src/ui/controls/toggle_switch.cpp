@@ -41,6 +41,10 @@ constexpr float kHoverAlpha = 0.08f;
 constexpr float kFocusAlpha = 0.12f;
 constexpr float kPressAlpha = 0.12f;
 
+// 焦点环沿轨道外扩 2.5 DIP：带宽 1..4 DIP，正好落在控件为状态层预留的 4 DIP 边距内，
+// 两条边也都落在整设备像素上（与按钮的 3.5 DIP 是同一个取舍）。
+constexpr float kFocusRingOffset = 2.5f;
+
 const char* nameOf(ToggleSwitch::CommonState state) noexcept {
     switch (state) {
     case ToggleSwitch::CommonState::Normal:
@@ -114,6 +118,12 @@ void ToggleSwitch::applyFocusState(FocusState state) {
     const detail::AnimMotion motion = detail::motionOf(theme(), token);
     animate(anim::tween(focus_, state == FocusState::Focused ? 1.0f : 0.0f, motion.duration,
                         motion.easing));
+    // 焦点环与按钮同一套：只做"出现"，失焦直接消失。
+    if (state == FocusState::Focused) {
+        animate(detail::md3FocusRingPulse(theme(), focusRing_));
+    } else {
+        focusRing_.set(0.0f);
+    }
 }
 
 void ToggleSwitch::applyCheckState(CheckState state) {
@@ -285,8 +295,8 @@ void ToggleSwitch::paint(PaintContext& context) {
             theme.color(style::ColorRole::OnSurface), theme.color(style::ColorRole::Primary), on);
         context.drawShape(halo, SolidBrush{color.withAlpha(layer)});
     }
-    // 焦点环画在轨道上。
-    detail::paintFocusRing(context, *this, track, style::ColorRole::Primary, focus_.get());
+    // MD3 焦点环：沿轨道外扩，环跟随的是轨道那一条轮廓（与按钮同一份实现）。
+    detail::paintMd3FocusRing(context, theme, track, kFocusRingOffset, focusRing_.get());
     context.drawShape(knobShape(), SolidBrush{knobColor()});
 }
 

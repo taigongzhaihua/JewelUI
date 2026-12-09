@@ -10,6 +10,7 @@
 #include <jewel/ui/controls/toggle_switch.hpp>
 #include <jewel/graphics/gradient_brush.hpp>
 #include <jewel/graphics/solid_brush.hpp>
+#include <jewel/style/color_role.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/widget.hpp>
@@ -18,6 +19,7 @@
 #include "ui/scene_builder.hpp"
 #include "render/api/scene.hpp"
 #include <cstdio>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -364,6 +366,50 @@ TEST_CASE("A switch layers masks and moves its knob from three state groups", "[
     std::tie(rects, alphas) = fills();
     CHECK(rects.back() == jewel::Rect{6.0f, 10.0f, 28.0f, 28.0f});
     router.pointerUp(centerOf(*toggle));
+}
+
+TEST_CASE("A focused switch draws the MD3 focus ring around its track", "[controlstate]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> root = reconciler.mount(Column().children({Element(ToggleSwitch())}), dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{200.0f, 200.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 200.0f, 200.0f});
+    REQUIRE(root->children().size() == 1);
+    auto* toggle = dynamic_cast<ToggleSwitch*>(root->children()[0].get());
+    REQUIRE(toggle != nullptr);
+    InputRouter router(*root);
+
+    // 与按钮共用同一份实现：环是轨道轮廓上的一条描边，靠偏移落在容器外面。
+    const auto ring = [&root]() -> std::optional<jewel::render::ShapeItem> {
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {200.0f, 200.0f};
+        jewel::detail::SceneComposer composer;
+        for (const jewel::render::ShapeItem& item : composer.build(*root, options).items) {
+            if (item.paint == jewel::render::ShapePaint::Stroke) {
+                return item;
+            }
+        }
+        return std::nullopt;
+    };
+
+    CHECK_FALSE(ring().has_value());
+
+    REQUIRE(router.focus().focus(*toggle));
+    const std::optional<jewel::render::ShapeItem> focused = ring();
+    REQUIRE(focused.has_value());
+    // 轨道是"控件本体每边收 4 DIP、上下居中 32 DIP"，环因此就是轨道那一条轮廓。
+    const float width = toggle->layoutBounds().width;
+    CHECK(focused->shape.bounds() == jewel::Rect{4.0f, 8.0f, width - 8.0f, 32.0f});
+    CHECK(focused->stroke.offset == Catch::Approx(2.5f));
+    CHECK(focused->stroke.width == Catch::Approx(3.0f));
+    const std::optional<jewel::Color> color = focused->stroke.brush.flatColor();
+    REQUIRE(color.has_value());
+    CHECK(*color == toggle->theme().color(jewel::style::ColorRole::Secondary));
+
+    // 失焦：环直接消失，不做反向动画。
+    router.focus().clear();
+    CHECK_FALSE(ring().has_value());
 }
 
 TEST_CASE("State changes invalidate the paint channel", "[controlstate]") {

@@ -52,11 +52,9 @@ constexpr float kRipplePadding = 10.0f;
 // 实色与软边的分界：中心到 65% 是实色，往外淡到透明。
 constexpr float kRippleSolidStop = 0.65f;
 
-// MD3 焦点环（`md.comp.focus-ring`）：`secondary` 颜色、静止 3 DIP、脉冲到 8 DIP。
-// 外扩取 3.5 DIP（规格是 2 DIP）：既让环与容器之间留出 2 DIP 空隙，又让带宽的两条边
-// 落在整设备像素上（1x/2x 下是 2..5 DIP），细线因此不会有一圈半像素的灰色台阶。
-constexpr float kFocusRingWidth = 3.0f;
-constexpr float kFocusRingActiveWidth = 8.0f;
+// MD3 焦点环（`md.comp.focus-ring`）：`secondary`、静止 3 DIP、脉冲到 8 DIP。外扩取
+// 3.5 DIP（规格是 2 DIP）：既让环与容器之间留出 2 DIP 空隙，又让带宽的两条边落在整
+// 设备像素上（1x/2x 下是 2..5 DIP），细线因此不会有一圈半像素的灰色台阶。
 constexpr float kFocusRingOffset = 3.5f;
 
 // 水波纹的渐变载体是容器本身，所以成长的曲线必须是线性的：标准减速曲线会在头 100 ms
@@ -156,12 +154,9 @@ void Button::applyFocusState(FocusState state) {
     animate(anim::tween(focus_, state == FocusState::Focused ? 1.0f : 0.0f, motion.duration,
                         motion.easing));
     // 焦点环只做"出现"：涨到 8 DIP 再回落到 3 DIP 并停在那里。失焦直接消失，
-    // 与 `md-focus-ring` 一致（它也只有 grow/shrink 两条关键帧）。时长与曲线取主题的
-    // 强调动效，因此跟随动效缩放（减少动效时几乎瞬间到位）。
+    // 与 `md-focus-ring` 一致（它也只有 grow/shrink 两条关键帧）。
     if (state == FocusState::Focused) {
-        const detail::AnimMotion ring = detail::motionOf(theme(), style::MotionToken::Emphasized);
-        focusRing_.set(0.0f);
-        animate(anim::tween(focusRing_, 1.0f, ring.duration, ring.easing));
+        animate(detail::md3FocusRingPulse(theme(), focusRing_));
     } else {
         focusRing_.set(0.0f);
     }
@@ -425,27 +420,7 @@ void Button::paintRipple(PaintContext& context, const Shape& bounds) const {
 }
 
 void Button::paintFocusRingMd3(PaintContext& context) const {
-    const float progress = std::clamp(focusRing_.get(), 0.0f, 1.0f);
-    if (!(progress > 0.0f)) {
-        return;
-    }
-    // 脉冲：前 1/4 从 0 涨到 8 DIP，后 3/4 回落到 3 DIP（`md-focus-ring` 的两条关键帧）。
-    const float width = progress < 0.25f
-                            ? kFocusRingActiveWidth * (progress / 0.25f)
-                            : kFocusRingActiveWidth +
-                                  (kFocusRingWidth - kFocusRingActiveWidth) *
-                                      ((progress - 0.25f) / 0.75f);
-    if (width <= 0.0f) {
-        return;
-    }
-    // 环画在容器轮廓**外面**：用描边自己的偏移把中线推到轮廓外 2 DIP，形状仍是容器
-    // 那一条（连按下时的形变也跟着），不改几何、不做外扩变换，距离场因此始终是解析的，
-    // 边缘也就不会因为 CPU 展宽而长出锯齿。
-    StrokeStyle stroke;
-    stroke.width = width;
-    stroke.offset = kFocusRingOffset;
-    stroke.brush = SolidBrush{theme().color(style::ColorRole::Secondary)};
-    context.drawShape(surface(), Brush{}, stroke);
+    detail::paintMd3FocusRing(context, theme(), surface(), kFocusRingOffset, focusRing_.get());
 }
 
 void Button::paint(PaintContext& context) {
