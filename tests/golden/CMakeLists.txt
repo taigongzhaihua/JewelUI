@@ -17,7 +17,8 @@ add_executable(jewel_golden_tests
     ui/controls_md3.cpp
     ui/custom_template.cpp
     ui/image_brush.cpp
-    ui/layout_controls.cpp)
+    ui/layout_controls.cpp
+    ui/text_repaint.cpp)
 
 target_include_directories(jewel_golden_tests PRIVATE
     "${PROJECT_SOURCE_DIR}/src"

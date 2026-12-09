@@ -310,7 +310,8 @@ Result<void> VulkanDevice::uploadAtlasPages(const std::vector<AtlasPageSnapshot>
             continue;
         }
         if (const auto known = texture.uploadedVersion.find(page.id);
-            known != texture.uploadedVersion.end() && known->second == page.version) {
+            known != texture.uploadedVersion.end() && known->second >= page.version) {
+            // 页版本只前进：拿旧快照覆盖新像素会让刚光栅化的字形消失一帧。
             continue;
         }
         texture.uploadedVersion[page.id] = page.version;

@@ -94,7 +94,6 @@ public:
         stats_ = PaintStats{};
         pageIds_.clear();
         pageOrder_.clear();
-        extraPages_.clear();
         openSegments_.clear();
         mergeTextRuns_ = true;
         glyphs_.beginFrame(++frame_);
@@ -485,9 +484,9 @@ private:
         scene.items.appendBlock(segment.items);
         scene.glyphs.appendBlock(segment.glyphs);
         for (const render::AtlasPageSnapshot& page : segment.pages) {
-            // 复用片段自带它的像素快照，别再按当前版本重新取一份。
+            // 只记页 id：本帧之后还可能往这页写进字形，快照必须在收尾时按最新版本取。
             if (pageIds_.insert(page.id).second) {
-                extraPages_.push_back(page);
+                pageOrder_.push_back(page.id);
             }
         }
         const PaintStats& delta = segment.stats;
@@ -815,25 +814,24 @@ private:
 
     // 图集页面由字形 UV 采样，因此必须在本帧所有布局完成光栅化后统一取快照：
     // 遍历途中取副本会漏掉后续产生的字形。
+    //
+    // 复用片段带来的页 id 也走这条路径：那个片段记录的是它产出时的版本，本帧后段
+    // 若又往同一页写进字形，旧快照会把刚写好的像素覆盖掉，新字要等下一次重建
+    // （例如光标闪烁）才出现。快照本身很便宜——像素按版本共享，版本没变时只是
+    // 复制一个指针。
     void appendAtlasPages(render::SceneSnapshot& scene) {
-        scene.atlasPages.reserve(pageOrder_.size() + extraPages_.size());
+        scene.atlasPages.reserve(pageOrder_.size());
         for (const std::uint32_t pageId : pageOrder_) {
             if (std::optional<render::AtlasPageSnapshot> snapshot =
                     snapshotAtlasPage(glyphs_, pageId)) {
                 scene.atlasPages.push_back(std::move(*snapshot));
             }
         }
-        // 复用片段带来的页面：像素与 UV 来自同一次快照，不能再按当前版本重取。
-        for (const render::AtlasPageSnapshot& page : extraPages_) {
-            scene.atlasPages.push_back(page);
-        }
     }
 
     GlyphCache glyphs_;
     std::unordered_set<std::uint32_t> pageIds_;
     std::vector<std::uint32_t> pageOrder_;
-    // 复用片段携带的图集页快照
-    std::vector<render::AtlasPageSnapshot> extraPages_;
     // 按控件记录的子树片段
     std::unordered_map<const Widget*, Segment> segments_;
     // 上一帧解释的那棵树的根

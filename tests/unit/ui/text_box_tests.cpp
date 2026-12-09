@@ -380,6 +380,32 @@ TEST_CASE("A composition string paints an underline at the caret", "[textbox]") 
     CHECK(underlines(committed) == 0);
 }
 
+TEST_CASE("A freshly rasterized glyph ships with the frame's atlas page", "[textbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Page page = mountBox(dispatcher, reconciler, 240.0f, 120.0f);
+    InputRouter router(*page.root);
+    REQUIRE(router.focus().focus(*page.box));
+    page.box->text("abc");
+    reflow(page, 240.0f, 120.0f);
+
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {240.0f, 120.0f};
+    jewel::detail::SceneComposer composer;
+    const auto before = composer.build(*page.root, options);
+    REQUIRE(before.atlasPages.size() == 1);
+
+    // 冷字形：这一帧既要有新的字形条目，也要带上写进了新像素的图集页。
+    router.textInput("漢");
+    const auto after = composer.build(*page.root, options);
+    REQUIRE(after.atlasPages.size() == 1);
+    CHECK(after.atlasPages[0].version != before.atlasPages[0].version);
+    REQUIRE(after.atlasPages[0].pixels != nullptr);
+    REQUIRE(before.atlasPages[0].pixels != nullptr);
+    CHECK(*after.atlasPages[0].pixels != *before.atlasPages[0].pixels);
+    CHECK(!after.glyphs.empty());
+}
+
 TEST_CASE("Each caret move replaces the blink instead of stacking one", "[textbox]") {
     Dispatcher dispatcher;
     jewel::anim::AnimationScheduler scheduler;
