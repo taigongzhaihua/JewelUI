@@ -13,6 +13,7 @@
 
 #include "support/ui_probes.hpp"
 #include "ui/input_internal.hpp"
+#include "ui/widget_internal.hpp"
 
 using jewel::Canvas;
 using jewel::Column;
@@ -401,6 +402,27 @@ TEST_CASE("Clicking and dragging the scroll bar moves the view", "[layoutcontrol
     // 松开之后移动不再影响滚动。
     sendPointer(viewer, jewel::PointerAction::Move, jewel::Point{96.0f, 90.0f});
     CHECK(viewer.scrollOffset().y == Catch::Approx(50.0f));
+}
+
+TEST_CASE("Changing the scroll offset asks for a layout pass", "[layoutcontrols]") {
+    // 窗口只在 `layoutRequested(根)` 为真时才跑布局。偏移变化如果送不到根，滚动条会
+    // 按新偏移画、内容却停在原地——滚动容器最核心的那条链路。
+    Dispatcher dispatcher;
+    ScrollViewer viewer(dispatcher);
+    Ref<FixedSizeWidget> content = leaf(dispatcher, Size{100.0f, 400.0f});
+    viewer.content(content);
+
+    layout(viewer, Size{100.0f, 100.0f});
+    REQUIRE_FALSE(jewel::detail::WidgetAccess::layoutRequested(viewer));
+    REQUIRE(content->layoutBounds().y == 0.0f);
+
+    viewer.scrollTo(jewel::Point{0.0f, 120.0f});
+    CHECK(jewel::detail::WidgetAccess::layoutRequested(viewer));
+
+    layout(viewer, Size{100.0f, 100.0f});
+    CHECK(content->layoutBounds().y == -120.0f);
+    // 排过一次之后标记要落下去，否则每一帧都白跑布局。
+    CHECK_FALSE(jewel::detail::WidgetAccess::layoutRequested(viewer));
 }
 
 TEST_CASE("ScrollViewer shows a bar only when the content overflows", "[layoutcontrols]") {

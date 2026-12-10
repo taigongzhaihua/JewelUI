@@ -333,6 +333,12 @@ void Widget::invalidateArrange() {
     arrangeDirty_ = true;
     paintDirty_ = true;
     bumpPropertyVersion();
+    // 排列变了不等于尺寸变了，所以不能借用 `measureDirty_`；但窗口只在根部看到脏
+    // 标记才会跑布局，因此这里同样要把标记送到根，否则子树里的偏移变化（滚动的
+    // 全部内容就是它）永远等不到重排。
+    for (Widget* ancestor = parent_; ancestor != nullptr; ancestor = ancestor->parent_) {
+        ancestor->arrangeDirty_ = true;
+    }
 }
 
 void Widget::invalidatePaint() {

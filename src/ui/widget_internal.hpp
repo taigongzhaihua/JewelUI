@@ -154,13 +154,16 @@ public:
         return requested;
     }
 
-    /// @brief 树上是否还有待重跑的测量
+    /// @brief 树上是否还有待重跑的布局
     ///
     /// 控件自己改了期望尺寸（文本、字号、间距）时只置脏标记，窗口的帧循环据此补一次
-    /// 布局；否则控件会一直停在旧尺寸上，直到窗口缩放这类强制路径才重排。
+    /// 布局；否则控件会一直停在旧尺寸上，直到窗口缩放这类强制路径才重排。只改排列
+    /// （滚动的偏移）同样要跑布局，所以排列脏位也算数。
     /// @param[in] root 树根控件。
-    /// @return 有节点等待重新测量时为 `true`。
-    static bool layoutRequested(const Widget& root) noexcept { return root.measureDirty_; }
+    /// @return 有节点等待重新测量或排列时为 `true`。
+    static bool layoutRequested(const Widget& root) noexcept {
+        return root.measureDirty_ || root.arrangeDirty_;
+    }
 
     /// @brief 按绘制顺序遍历控件树
     ///
