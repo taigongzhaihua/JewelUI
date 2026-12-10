@@ -312,7 +312,7 @@ TEST_CASE("Window appearance options are recorded before the window exists", "[w
     options.borderColor = jewel::Color::fromArgb(0xFF7C5CFF);
 
     Ref<Window> window(new Window(options, dispatcher));
-    // ?????????????????????????????????????
+    // 窗口还没显示：这些外观设置应当安静地失效，拖动请求也一样，且不会把它变成可见。
     window->setCornerPreference(WindowCornerPreference::Small);
     window->setBackdrop(WindowBackdrop::Tabbed);
     window->setDarkTitleBar(false);
@@ -325,8 +325,7 @@ TEST_CASE("Capabilities answer every feature consistently", "[window]") {
     Dispatcher dispatcher;
     Ref<Window> window(new Window(WindowOptions{}, dispatcher));
     const WindowCapabilities capabilities = window->capabilities();
-    // ?????????????????? `supports()` ???????????
-    // ?????????
+    // `supports()` 必须与各项能力字段逐一相符：没实现的能力不能谎报支持。
     CHECK(capabilities.supports(WindowFeature::CornerPreference) ==
           capabilities.cornerPreference);
     CHECK(capabilities.supports(WindowFeature::Backdrop) == capabilities.backdrop);

@@ -243,7 +243,7 @@ public:
 private:
     ScrollBarVisibility verticalVisibility_ = ScrollBarVisibility::Auto;
     ScrollBarVisibility horizontalVisibility_ = ScrollBarVisibility::Auto;
-    // ???????????????????
+    // 空表示由设计包决定；显式设置才存下来。
     std::optional<float> scrollBarThickness_;
     Brush scrollBarBrush_;
     // 外观实现（滚动条的形状与颜色）由当前设计语言包提供，编译期选定。
