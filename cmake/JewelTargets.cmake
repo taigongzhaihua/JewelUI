@@ -90,7 +90,6 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/layout_engine.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/layout_result.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/layout_snapshot.cpp"
-    "${PROJECT_SOURCE_DIR}/src/ui/paint_context.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/panel.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/property_key.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/reconciler.cpp"
@@ -104,6 +103,10 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/widget_factory.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/window.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/window_registry.cpp")
+
+# 绘制记录器与场景构建、控件绘制共用，设计包的视觉实现也要用它（包不能依赖
+# `jewel_ui`，否则 `ui → 包` 成环），因此单独成一个库。
+add_library(jewel_paint STATIC "${PROJECT_SOURCE_DIR}/src/ui/paint_context.cpp")
 add_library(jewel_style_api STATIC
     "${PROJECT_SOURCE_DIR}/src/style/design_pack.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/theme.cpp")
@@ -119,10 +122,17 @@ add_library(jewel_style_md3 STATIC
     "${PROJECT_SOURCE_DIR}/src/style/md3/shape_scale.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/type_scale.cpp")
 
+# 视觉实现：控件怎么画、怎么动都归设计包。它要用 `Theme`（`jewel_style_api`）与绘制
+# 记录器（`jewel_paint`），因此不能并入 token 目标——那条链必须保持无环。
+add_library(jewel_style_md3_visuals STATIC
+    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/button_visual.cpp")
+
 set(JEWEL_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 set(JEWEL_DESIGN_PACK_TARGET "")
+set(JEWEL_DESIGN_VISUALS_TARGET "")
 if(JEWEL_DESIGN_RESOLVED STREQUAL "md3")
     set(JEWEL_DESIGN_PACK_TARGET jewel_style_md3)
+    set(JEWEL_DESIGN_VISUALS_TARGET jewel_style_md3_visuals)
     set(JEWEL_ACTIVE_DESIGN_INCLUDE "#include <jewel/style/md3.hpp>")
     set(JEWEL_ACTIVE_DESIGN_TYPE "jewel::style::md3::Design")
 elseif(JEWEL_DESIGN_RESOLVED STREQUAL "fluent2")
@@ -135,7 +145,21 @@ if(NOT JEWEL_DESIGN_PACK_TARGET)
         "JEWEL_DESIGN=${JEWEL_DESIGN_RESOLVED} needs a pack target; custom packs are wired "
         "through JEWEL_DESIGN_TARGET in S4.6.")
 endif()
+# 视觉实现（绘制 + 动画 + 度量）与 token 表一起由 `JEWEL_DESIGN` 选中：一个选项换掉
+# 外观与外观行为。自定义设计包必须提供 `<JEWEL_DESIGN_TARGET>_visuals`，否则配置直接失败，
+# 而不是悄悄退回内置外观。
+if(JEWEL_DESIGN_RESOLVED STREQUAL "custom")
+    if(NOT JEWEL_DESIGN_VISUALS_TARGET)
+        set(JEWEL_DESIGN_VISUALS_TARGET "${JEWEL_DESIGN_TARGET}_visuals" CACHE STRING
+            "CMake target providing the custom design pack's control visuals")
+    endif()
+endif()
+if(NOT JEWEL_DESIGN_VISUALS_TARGET)
+    message(FATAL_ERROR
+        "JEWEL_DESIGN=${JEWEL_DESIGN_RESOLVED} must name a control-visuals target.")
+endif()
 message(STATUS "design pack      : ${JEWEL_DESIGN_RESOLVED} (${JEWEL_ACTIVE_DESIGN_TYPE})")
+message(STATUS "design visuals   : ${JEWEL_DESIGN_VISUALS_TARGET}")
 configure_file("${PROJECT_SOURCE_DIR}/cmake/active_design.hpp.in"
     "${JEWEL_GENERATED_INCLUDE_DIR}/jewel/style/active_design.hpp" @ONLY)
 
@@ -178,6 +202,7 @@ set(JEWEL_MODULE_TARGETS
     jewel_animation
     jewel_graphics
     jewel_text
+    jewel_paint
     jewel_ui
     jewel_style_api
     jewel_render_api
@@ -232,7 +257,7 @@ target_link_libraries(jewel_style_api PUBLIC ${JEWEL_DESIGN_PACK_TARGET})
 
 # 设计包按模块的方式构建（相同的包含根目录、警告与语言级别），但不并入聚合目标，
 # 以免第二个设计包意外混入构建。
-foreach(pack ${JEWEL_DESIGN_PACK_TARGET})
+foreach(pack ${JEWEL_DESIGN_PACK_TARGET} ${JEWEL_DESIGN_VISUALS_TARGET})
     target_include_directories(${pack}
         PUBLIC "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
         PRIVATE "${PROJECT_SOURCE_DIR}/src")
@@ -241,13 +266,26 @@ foreach(pack ${JEWEL_DESIGN_PACK_TARGET})
     jewel_apply_ipo(${pack})
 endforeach()
 
+# 视觉实现比 token 表多两样依赖：`Theme`（查询 token）与绘制记录器。
+target_link_libraries(jewel_style_md3_visuals PUBLIC jewel_style_api jewel_paint)
+
 # UI 层驱动平台后端与渲染服务；设计语言宏告诉 `Application` 本次构建携带哪个
 # 设计包。绘制会把文本布局转换为字形序列，因此场景构建器链接文本模块。
 # `Widget::operator[]` 在公开头文件里返回动画目标，因此动画模块是公开依赖。
+# 绘制记录器单独成库（`jewel_paint`），因为设计包的视觉实现也要用它。
+target_link_libraries(jewel_paint PUBLIC jewel_graphics jewel_text)
+
 target_link_libraries(jewel_ui
     PUBLIC jewel_animation
     PRIVATE jewel_core jewel_graphics jewel_text jewel_platform_api jewel_platform_win32
-            jewel_render_api jewel_style_api)
+            jewel_render_api jewel_paint jewel_style_api)
+
+# 设计包的视觉实现（绘制 + 动画 + 度量）在独立目标里，由 `JEWEL_DESIGN` 一并选中。
+# 它依赖 `jewel_style_api`（要用 `Theme`）与 `jewel_paint`（要画东西），而 `jewel_ui`
+# 依赖它——包永远不依赖 `jewel_ui`，因此不会成环。
+if(JEWEL_DESIGN_VISUALS_TARGET)
+    target_link_libraries(jewel_ui PRIVATE ${JEWEL_DESIGN_VISUALS_TARGET})
+endif()
 
 # 构建矩阵属于二进制身份的一部分，因此对链接相应模块的代码可见。
 target_compile_definitions(jewel_platform_api PUBLIC JEWEL_PLATFORM_NAME="${JEWEL_PLATFORM}")

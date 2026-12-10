@@ -65,6 +65,7 @@
 #include <jewel/graphics/transform.hpp>
 #include <jewel/jewel.hpp>
 #include <jewel/style/color_role.hpp>
+#include <jewel/style/control_visual.hpp>
 #include <jewel/style/design_pack.hpp>
 #include <jewel/style/elevation.hpp>
 #include <jewel/style/material.hpp>
