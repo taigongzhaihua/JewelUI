@@ -20,6 +20,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/graphics/geometry.hpp>
 #include <jewel/graphics/shadow_style.hpp>
 #include <jewel/graphics/stroke_style.hpp>
+#include <jewel/style/control_visual.hpp>
 #include <jewel/text/font.hpp>
 #include <jewel/ui/behaviors/behavior.hpp>
 #include <jewel/ui/behaviors/behavior_handle.hpp>
@@ -82,7 +83,7 @@ enum class ControlState : std::uint8_t {
 /// 仅限 UI 线程。
 /// @par 生命周期
 /// 由 `Ref<T>` 持有；父容器持有子控件，行为与模板实例随控件销毁。
-class JEWEL_API Control : public Widget {
+class JEWEL_API Control : public Widget, private style::VisualHost {
 public:
     /// @brief 销毁控件、行为与模板实例。
     ~Control() override;
@@ -438,6 +439,13 @@ protected:
     /// @return 默认模板；默认实现返回空模板。
     virtual ControlTemplate buildDefaultTemplate() const { return {}; }
 
+    /// @brief 本控件作为外观实现的运行环境。
+    ///
+    /// 控件把它交给设计包的 `create*Visual()`；实现的动画、锚定变量与外观覆盖合并都经由
+    /// 这个接口回到控件。
+    /// @return 运行环境引用，生命周期与控件相同。
+    style::VisualHost& visualHost() noexcept { return *this; }
+
     /// @brief 声明一个锚定变量：动画直接写它，写完让本控件失效重绘。
     ///
     /// 过渡值（状态蒙版强度、焦点环透明度……）不是属性，也不该占属性表一格；有了它，
@@ -508,6 +516,39 @@ protected:
 
 private:
     friend class detail::InputAccess;
+
+    // --- 外观实现的运行环境（`style::VisualHost`）---
+    //
+    // 设计包的实现不能依赖 `jewel_ui`，所以这些能力都经由这个虚接口回给控件：动画照旧由
+    // 控件登记播放句柄，外观覆盖也照旧由控件按令牌合并。放在 `Control` 里实现一次，所有
+    // 控件（present 与将来）都自动可用，不会再出现"某个控件忘了转发某一项覆盖"。
+    anim::AnimationHandle animateVisual(anim::Animation animation) override {
+        return animate(std::move(animation));
+    }
+    anim::AnimatedValue<float> createAnimatedValue(float initial) override {
+        return animatedValue(initial);
+    }
+    Brush resolveVisualBackground(const Brush& tokenFill) const override {
+        return resolveBackground(tokenFill);
+    }
+    Brush resolveVisualForeground(const Brush& tokenForeground) const override {
+        return resolveForeground(tokenForeground);
+    }
+    BorderStyle resolveVisualBorder(const BorderStyle& tokenBorder) const override {
+        return resolveBorderStyle(tokenBorder);
+    }
+    ShadowStyle resolveVisualShadow(const ShadowStyle& tokenShadow) const override {
+        return resolveShadow(tokenShadow);
+    }
+    CornerRadii resolveVisualCorners(const CornerRadii& tokenCorners) const override {
+        return resolveCornerRadii(tokenCorners);
+    }
+    CornerSmoothing resolveVisualSmoothing(const CornerSmoothing& tokenSmoothing) const override {
+        return resolveCornerSmoothing(tokenSmoothing);
+    }
+    Font resolveVisualFont(const Font& tokenFont) const override {
+        return resolveFont(tokenFont);
+    }
 
     struct AttachedBehavior {
         std::uint64_t id = 0;

@@ -115,13 +115,13 @@ class Md3ButtonVisual final : public ButtonVisual {
 public:
     explicit Md3ButtonVisual(VisualHost& host)
         : host_(host),
-          hover_(host.animatedValue(0.0f)),
-          press_(host.animatedValue(0.0f)),
-          focus_(host.animatedValue(0.0f)),
-          rippleProgress_(host.animatedValue(0.0f)),
-          rippleFade_(host.animatedValue(0.0f)),
-          morph_(host.animatedValue(0.0f)),
-          focusRing_(host.animatedValue(0.0f)) {}
+          hover_(host.createAnimatedValue(0.0f)),
+          press_(host.createAnimatedValue(0.0f)),
+          focus_(host.createAnimatedValue(0.0f)),
+          rippleProgress_(host.createAnimatedValue(0.0f)),
+          rippleFade_(host.createAnimatedValue(0.0f)),
+          morph_(host.createAnimatedValue(0.0f)),
+          focusRing_(host.createAnimatedValue(0.0f)) {}
 
     Size measure(const ButtonView& view, Size available, std::optional<Size> content) override;
     Shape surface(const ButtonView& view) const override;
@@ -179,8 +179,8 @@ Shape Md3ButtonVisual::surface(const ButtonView& view) const {
     // 按压时圆角收到 `medium`：M3 Expressive 的按钮按下会"变形"，不是只换蒙版。
     const float pressed = view.theme.cornerRadius(style::ShapeScale::Medium);
     const float radius = full + (pressed - full) * std::clamp(morph_.get(), 0.0f, 1.0f);
-    return rectShape(bounds, host_.resolveCornerRadii(CornerRadii::uniform(radius)),
-                     host_.resolveCornerSmoothing(CornerSmoothing{}));
+    return rectShape(bounds, host_.resolveVisualCorners(CornerRadii::uniform(radius)),
+                     host_.resolveVisualSmoothing(CornerSmoothing{}));
 }
 
 style::ColorRole Md3ButtonVisual::stateLayerRole(const ButtonView& view) const {
@@ -211,17 +211,17 @@ Brush Md3ButtonVisual::resolvedBackground(const ButtonView& view) const {
     // 变体给的令牌；显式 `background()` 仍然优先。
     switch (variantOf(view)) {
     case Variant::Filled:
-        return host_.resolveBackground(theme.brush(style::ColorRole::Primary));
+        return host_.resolveVisualBackground(theme.brush(style::ColorRole::Primary));
     case Variant::Tonal:
-        return host_.resolveBackground(theme.brush(style::ColorRole::SecondaryContainer));
+        return host_.resolveVisualBackground(theme.brush(style::ColorRole::SecondaryContainer));
     case Variant::Outlined:
     case Variant::Text:
         // 两者都没有容器：背景透明，内容就是标签本身。
-        return host_.resolveBackground(Brush::none());
+        return host_.resolveVisualBackground(Brush::none());
     case Variant::Elevated:
-        return host_.resolveBackground(theme.brush(style::ColorRole::SurfaceContainerLow));
+        return host_.resolveVisualBackground(theme.brush(style::ColorRole::SurfaceContainerLow));
     }
-    return host_.resolveBackground(theme.brush(style::ColorRole::Primary));
+    return host_.resolveVisualBackground(theme.brush(style::ColorRole::Primary));
 }
 
 Brush Md3ButtonVisual::resolvedForeground(const ButtonView& view) const {
@@ -232,15 +232,15 @@ Brush Md3ButtonVisual::resolvedForeground(const ButtonView& view) const {
     }
     switch (variantOf(view)) {
     case Variant::Filled:
-        return host_.resolveForeground(theme.brush(style::ColorRole::OnPrimary));
+        return host_.resolveVisualForeground(theme.brush(style::ColorRole::OnPrimary));
     case Variant::Tonal:
-        return host_.resolveForeground(theme.brush(style::ColorRole::OnSecondaryContainer));
+        return host_.resolveVisualForeground(theme.brush(style::ColorRole::OnSecondaryContainer));
     case Variant::Outlined:
     case Variant::Text:
     case Variant::Elevated:
-        return host_.resolveForeground(theme.brush(style::ColorRole::Primary));
+        return host_.resolveVisualForeground(theme.brush(style::ColorRole::Primary));
     }
-    return host_.resolveForeground(theme.brush(style::ColorRole::OnPrimary));
+    return host_.resolveVisualForeground(theme.brush(style::ColorRole::OnPrimary));
 }
 
 BorderStyle Md3ButtonVisual::tokenBorder(const ButtonView& view) const {
@@ -300,7 +300,7 @@ std::optional<Color> Md3ButtonVisual::overlayColor(const ButtonView& view) const
 TextLayout Md3ButtonVisual::labelLayout(const ButtonView& view, float width) const {
     const style::TypeStyle& label = view.theme.typography(style::TypeScale::LabelLarge);
     TextStyle style;
-    style.font = host_.resolveFont(label.font);
+    style.font = host_.resolveVisualFont(label.font);
     style.lineHeight = label.lineHeight;
     style.letterSpacing = label.letterSpacing;
     style.wrapping = TextWrapping::NoWrap;
@@ -342,24 +342,24 @@ void Md3ButtonVisual::stateChanged(const ButtonView& view) {
         const detail::AnimMotion motion = detail::motionOf(view.theme, token);
         const float hover = view.hovered ? 1.0f : 0.0f;
         const float press = view.pressed ? 1.0f : 0.0f;
-        host_.animate(anim::tween(hover_, hover, motion.duration, motion.easing));
-        host_.animate(anim::tween(press_, press, motion.duration, motion.easing));
+        host_.animateVisual(anim::tween(hover_, hover, motion.duration, motion.easing));
+        host_.animateVisual(anim::tween(press_, press, motion.duration, motion.easing));
         // 形状变形跟着按下走：M3 Expressive 的按钮按下时圆角收紧，松开恢复。
-        host_.animate(anim::tween(morph_, press, motion.duration, motion.easing));
+        host_.animateVisual(anim::tween(morph_, press, motion.duration, motion.easing));
     }
     if (view.focused != focused_) {
         focused_ = view.focused;
         const style::MotionToken token = view.focused ? style::MotionToken::StandardDecelerate
                                                       : style::MotionToken::StandardAccelerate;
         const detail::AnimMotion motion = detail::motionOf(view.theme, token);
-        host_.animate(
+        host_.animateVisual(
             anim::tween(focus_, view.focused ? 1.0f : 0.0f, motion.duration, motion.easing));
         // 焦点环只做"出现"：涨到 8 DIP 再回落到 3 DIP 并停在那里。失焦直接消失，
         // 与 `md-focus-ring` 一致（它也只有 grow/shrink 两条关键帧）。
         if (view.focused) {
-            host_.animate(detail::md3FocusRingPulse(view.theme, focusRing_));
+            host_.animateVisual(detail::md3FocusRingPulse(view.theme, focusRing_));
         } else {
-            host_.animate(detail::md3FocusRingHide(focusRing_));
+            host_.animateVisual(detail::md3FocusRingHide(focusRing_));
         }
     }
 }
@@ -369,10 +369,10 @@ void Md3ButtonVisual::pressed(const ButtonView& view, Point position) {
     rippleOrigin_ = position;
     rippleProgress_.set(0.0f);
     rippleFade_.set(0.0f);
-    host_.animate(anim::tween(rippleProgress_, 1.0f,
+    host_.animateVisual(anim::tween(rippleProgress_, 1.0f,
                               std::chrono::duration_cast<anim::Duration>(kRippleGrow),
                               kRippleGrowthEasing));
-    host_.animate(anim::tween(rippleFade_, 1.0f,
+    host_.animateVisual(anim::tween(rippleFade_, 1.0f,
                               std::chrono::duration_cast<anim::Duration>(kRippleFadeIn),
                               anim::Linear));
 }
@@ -385,7 +385,7 @@ void Md3ButtonVisual::released(const ButtonView& view) {
     const anim::Duration hold = std::chrono::duration_cast<anim::Duration>(kRippleCatchUp);
     const anim::Duration end =
         std::chrono::duration_cast<anim::Duration>(kRippleCatchUp + kRippleFadeOut);
-    host_.animate(anim::keyframes(rippleFade_,
+    host_.animateVisual(anim::keyframes(rippleFade_,
                                   {anim::Keyframe<float>{anim::Duration{}, from},
                                    anim::Keyframe<float>{hold, 1.0f},
                                    anim::Keyframe<float>{end, 0.0f}},
@@ -437,7 +437,7 @@ void Md3ButtonVisual::paint(PaintContext& context, const ButtonView& view) {
     // 高度层级先画：阴影必须压在容器**下面**，否则会把按钮自己涂暗。
     // `Elevated` 常驻 level1、悬停 level2；填充/色调悬停抬到 level1，两者都按进度插值，
     // 因此抬升是过渡而不是跳变。显式 `shadow()` 仍然优先。
-    const ShadowStyle shadow = host_.resolveShadow(tokenShadow(view));
+    const ShadowStyle shadow = host_.resolveVisualShadow(tokenShadow(view));
     if (!shadow.isEmpty()) {
         context.drawShadow(bounds, shadow);
     }
@@ -459,7 +459,7 @@ void Md3ButtonVisual::paint(PaintContext& context, const ButtonView& view) {
     // 水波纹画在容器之上、内容之下，并按药丸轮廓裁剪。
     paintRipple(context, view, bounds);
     // 变体给的轮廓（目前只有描边式有）；显式 `border` 覆盖它。
-    const BorderStyle border = host_.resolveBorderStyle(tokenBorder(view));
+    const BorderStyle border = host_.resolveVisualBorder(tokenBorder(view));
     if (!border.isEmpty()) {
         context.drawBorder(bounds, border);
     }

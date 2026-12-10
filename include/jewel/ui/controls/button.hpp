@@ -58,7 +58,7 @@ namespace jewel {
 /// 随之释放。
 /// @par 线程安全
 /// 仅限 UI 线程。
-class JEWEL_API Button : public ContentControl, private style::VisualHost {
+class JEWEL_API Button : public ContentControl {
 public:
     /// @brief MD3 的常用按钮类型（`md.comp.*-button` 的五个种类）。
     ///
@@ -200,43 +200,11 @@ private:
     // 建立两组状态的组声明；成员初始化调用，所有构造路径（含默认构造）都覆盖。
     VisualStateManager buildStates();
 
-    // --- 外观实现的运行环境（`style::VisualHost`）---
-    //
-    // 包的实现不能依赖 `jewel_ui`，所以这些能力都经由虚接口回给控件：动画照旧由控件
-    // 登记播放句柄，外观覆盖也照旧由控件按令牌合并。
-    anim::AnimationHandle animate(anim::Animation animation) override {
-        return Control::animate(std::move(animation));
-    }
-    anim::AnimatedValue<float> animatedValue(float initial) override {
-        return Control::animatedValue(initial);
-    }
-    Brush resolveBackground(const Brush& tokenFill) const override {
-        return Control::resolveBackground(tokenFill);
-    }
-    Brush resolveForeground(const Brush& tokenForeground) const override {
-        return Control::resolveForeground(tokenForeground);
-    }
-    BorderStyle resolveBorderStyle(const BorderStyle& tokenBorder) const override {
-        return Control::resolveBorderStyle(tokenBorder);
-    }
-    ShadowStyle resolveShadow(const ShadowStyle& tokenShadow) const override {
-        return Control::resolveShadow(tokenShadow);
-    }
-    CornerRadii resolveCornerRadii(const CornerRadii& tokenCorners) const override {
-        return Control::resolveCornerRadii(tokenCorners);
-    }
-    CornerSmoothing resolveCornerSmoothing(const CornerSmoothing& tokenSmoothing) const override {
-        return Control::resolveCornerSmoothing(tokenSmoothing);
-    }
-    Font resolveFont(const Font& tokenFont) const override {
-        return Control::resolveFont(tokenFont);
-    }
-
     std::string text_;
     Variant variant_ = Variant::Filled;
     ClickHandler click_;
     // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
-    std::unique_ptr<style::ButtonVisual> visual_ = style::createButtonVisual(*this);
+    std::unique_ptr<style::ButtonVisual> visual_ = style::createButtonVisual(visualHost());
     VisualStateManager states_ = buildStates();
 };
 

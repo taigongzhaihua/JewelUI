@@ -45,49 +45,49 @@ public:
     /// 同一通道上的新动画会替换旧的，因此实现可以在每次状态变化时放心重发。
     /// @param[in] animation 动画。
     /// @return 播放句柄；控件没有时钟时立刻落到终点。
-    virtual anim::AnimationHandle animate(anim::Animation animation) = 0;
+    virtual anim::AnimationHandle animateVisual(anim::Animation animation) = 0;
 
     /// @brief 新建一块"值一变就重绘"的锚定变量。
     ///
     /// 实现把返回值声明成成员，过渡进度就归实现自己所有：控件只负责在值变化后重画。
     /// @param[in] initial 初始值。
     /// @return 锚定变量。
-    virtual anim::AnimatedValue<float> animatedValue(float initial) = 0;
+    virtual anim::AnimatedValue<float> createAnimatedValue(float initial) = 0;
 
     /// @brief 按令牌合并显式背景。
     /// @param[in] tokenFill 实现自己的背景令牌。
     /// @return 实际使用的背景。
-    virtual Brush resolveBackground(const Brush& tokenFill) const = 0;
+    virtual Brush resolveVisualBackground(const Brush& tokenFill) const = 0;
 
     /// @brief 按令牌合并显式前景。
     /// @param[in] tokenForeground 实现自己的前景令牌。
     /// @return 实际使用的前景。
-    virtual Brush resolveForeground(const Brush& tokenForeground) const = 0;
+    virtual Brush resolveVisualForeground(const Brush& tokenForeground) const = 0;
 
     /// @brief 按令牌合并显式轮廓。
     /// @param[in] tokenBorder 实现自己的轮廓令牌。
     /// @return 实际使用的轮廓。
-    virtual BorderStyle resolveBorderStyle(const BorderStyle& tokenBorder) const = 0;
+    virtual BorderStyle resolveVisualBorder(const BorderStyle& tokenBorder) const = 0;
 
     /// @brief 按令牌合并显式阴影。
     /// @param[in] tokenShadow 实现自己的阴影令牌。
     /// @return 实际使用的阴影。
-    virtual ShadowStyle resolveShadow(const ShadowStyle& tokenShadow) const = 0;
+    virtual ShadowStyle resolveVisualShadow(const ShadowStyle& tokenShadow) const = 0;
 
     /// @brief 按令牌合并显式圆角。
     /// @param[in] tokenCorners 实现自己的圆角令牌。
     /// @return 实际使用的圆角。
-    virtual CornerRadii resolveCornerRadii(const CornerRadii& tokenCorners) const = 0;
+    virtual CornerRadii resolveVisualCorners(const CornerRadii& tokenCorners) const = 0;
 
     /// @brief 按令牌合并显式圆角平滑度。
     /// @param[in] tokenSmoothing 实现自己的平滑度令牌。
     /// @return 实际使用的平滑度。
-    virtual CornerSmoothing resolveCornerSmoothing(const CornerSmoothing& tokenSmoothing) const = 0;
+    virtual CornerSmoothing resolveVisualSmoothing(const CornerSmoothing& tokenSmoothing) const = 0;
 
     /// @brief 按令牌合并显式字体（含家族/字号/字重的逐项覆盖）。
     /// @param[in] tokenFont 实现自己的字体令牌。
     /// @return 实际使用的字体。
-    virtual Font resolveFont(const Font& tokenFont) const = 0;
+    virtual Font resolveVisualFont(const Font& tokenFont) const = 0;
 };
 
 /// @brief 按钮交给自己外观实现的输入快照。
