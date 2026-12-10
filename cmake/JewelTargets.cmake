@@ -133,7 +133,6 @@ add_library(jewel_style_md3_visuals STATIC
 
 set(JEWEL_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 set(JEWEL_DESIGN_PACK_TARGET "")
-set(JEWEL_DESIGN_VISUALS_TARGET "")
 if(JEWEL_DESIGN_RESOLVED STREQUAL "md3")
     set(JEWEL_DESIGN_PACK_TARGET jewel_style_md3)
     set(JEWEL_DESIGN_VISUALS_TARGET jewel_style_md3_visuals)
@@ -150,13 +149,12 @@ if(NOT JEWEL_DESIGN_PACK_TARGET)
         "through JEWEL_DESIGN_TARGET in S4.6.")
 endif()
 # 视觉实现（绘制 + 动画 + 度量）与 token 表一起由 `JEWEL_DESIGN` 选中：一个选项换掉
-# 外观与外观行为。自定义设计包必须提供 `<JEWEL_DESIGN_TARGET>_visuals`，否则配置直接失败，
-# 而不是悄悄退回内置外观。
-if(JEWEL_DESIGN_RESOLVED STREQUAL "custom")
-    if(NOT JEWEL_DESIGN_VISUALS_TARGET)
-        set(JEWEL_DESIGN_VISUALS_TARGET "${JEWEL_DESIGN_TARGET}_visuals" CACHE STRING
-            "CMake target providing the custom design pack's control visuals")
-    endif()
+# 外观与外观行为。内置包自带实现；自定义设计包必须提供 `<JEWEL_DESIGN_TARGET>_visuals`
+# （或显式给出 `JEWEL_DESIGN_VISUALS_TARGET`），否则配置直接失败，而不是悄悄退回内置外观。
+# 注意：内置包用普通变量覆盖同名缓存项，自定义包读的是用户给的那一项，因此这里不能先清零。
+if(NOT JEWEL_DESIGN_VISUALS_TARGET AND JEWEL_DESIGN_RESOLVED STREQUAL "custom" AND JEWEL_DESIGN_TARGET)
+    set(JEWEL_DESIGN_VISUALS_TARGET "${JEWEL_DESIGN_TARGET}_visuals" CACHE STRING
+        "CMake target providing the custom design pack's control visuals")
 endif()
 if(NOT JEWEL_DESIGN_VISUALS_TARGET)
     message(FATAL_ERROR

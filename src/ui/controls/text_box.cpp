@@ -341,7 +341,6 @@ void TextBox::setComposition(std::string_view text) {
 }
 
 const TextLayout& TextBox::layoutFor(float width, bool usePlaceholder) const {
-    const style::TypeStyle& body = theme().typography(style::TypeScale::BodyLarge);
     const float dpi = dpiScale();
     LayoutCache& cache = usePlaceholder ? placeholderLayout_ : textLayout_;
     const std::uint64_t version = usePlaceholder ? 0u : textVersion_;
@@ -349,24 +348,14 @@ const TextLayout& TextBox::layoutFor(float width, bool usePlaceholder) const {
         cache.textVersion == version && cache.placeholder == usePlaceholder) {
         return cache.layout;
     }
-    TextStyle style;
-    style.font = resolveFont(body.font);
-    style.lineHeight = body.lineHeight;
-    style.letterSpacing = body.letterSpacing;
-    // 折行由控件自己决定：单行时一行到底，多行时按内容宽度折行；显式换行始终保留。
+    // 字体、行高与文字色归外观实现；折行与行数上限归控件（它们是属性）。
+    TextStyle style = visual_->textStyle(view(), usePlaceholder);
     style.wrapping = wrapping_;
     style.maxLines = isMultiline() ? 0u : 1u;
     // 输入法组合串也参与排版：它显示在光标处，盒子随组合内容长高。
     const std::string composed = usePlaceholder ? std::string{} : displayText();
     const std::string_view source = usePlaceholder ? std::string_view(placeholder_)
                                                    : std::string_view(composed);
-    style.foreground = usePlaceholder
-                           ? resolveForeground(theme().brush(style::ColorRole::OnSurfaceVariant))
-                           : resolveForeground(theme().brush(style::ColorRole::OnSurface));
-    // 禁用态整段降到 38%：与 MD3 的 disabled content 一致，控件也不再报告光标。
-    if (!isEnabled()) {
-        style.foreground = SolidBrush{theme().color(style::ColorRole::OnSurface).withAlpha(0.38f)};
-    }
     cache.layout = TextLayout::create(source, style, width, dpi);
     cache.width = width;
     cache.dpi = dpi;

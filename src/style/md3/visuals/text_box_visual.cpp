@@ -48,6 +48,7 @@ public:
 
     Size measure(const TextBoxView& view, Size available) override;
     Rect contentBox(const TextBoxView& view) const override;
+    TextStyle textStyle(const TextBoxView& view, bool placeholder) const override;
     Shape surface(const TextBoxView& view) const override;
     void stateChanged(const TextBoxView& view) override;
     void paint(PaintContext& context, const TextBoxView& view) override;
@@ -75,8 +76,26 @@ Rect Md3TextBoxVisual::contentBox(const TextBoxView& view) const {
                 (std::max)(bounds.height - 2.0f * kVerticalPadding, 0.0f)};
 }
 
-Brush Md3TextBoxVisual::containerFill(const TextBoxView& view) const {
+TextStyle Md3TextBoxVisual::textStyle(const TextBoxView& view, bool placeholder) const {
     const Theme& theme = view.theme;
+    const style::TypeStyle& body = theme.typography(style::TypeScale::BodyLarge);
+    TextStyle style;
+    style.font = host_.resolveVisualFont(body.font);
+    style.lineHeight = body.lineHeight;
+    style.letterSpacing = body.letterSpacing;
+    style.foreground =
+        placeholder
+            ? host_.resolveVisualForeground(theme.brush(style::ColorRole::OnSurfaceVariant))
+            : host_.resolveVisualForeground(theme.brush(style::ColorRole::OnSurface));
+    // 禁用态整段降到 38%：与 MD3 的 disabled content 一致，控件也不再报告光标。
+    if (!view.enabled) {
+        style.foreground =
+            SolidBrush{theme.color(style::ColorRole::OnSurface).withAlpha(0.38f)};
+    }
+    return style;
+}
+
+Brush Md3TextBoxVisual::containerFill(const TextBoxView& view) const {    const Theme& theme = view.theme;
     if (!view.enabled) {
         // MD3 禁用容器：on-surface 的 4% 铺在下面，文字再降到 38%。
         return SolidBrush{theme.color(style::ColorRole::OnSurface).withAlpha(0.04f)};

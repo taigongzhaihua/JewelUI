@@ -265,6 +265,14 @@ public:
     /// @return 内容矩形，控件本地坐标。
     virtual Rect contentBox(const TextBoxView& view) const = 0;
 
+    /// @brief 正文或占位文本的样式（字体、行高、字距与文字色）。
+    ///
+    /// 折行方式与行数上限由控件按自己的属性覆盖，因此实现不必设它们。
+    /// @param[in] view 输入快照。
+    /// @param[in] placeholder 取占位文本的样式而不是正文的。
+    /// @return 交给控件排版用的样式。
+    virtual TextStyle textStyle(const TextBoxView& view, bool placeholder) const = 0;
+
     /// @brief 容器轮廓：绘制与命中共用。
     /// @param[in] view 输入快照。
     /// @return 容器形状。
