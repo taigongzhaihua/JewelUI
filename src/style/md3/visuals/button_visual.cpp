@@ -18,9 +18,10 @@ public:
         return Size{};
     }
 
-    void paint(PaintContext& context, const ButtonView& view) override {
+    void paint(PaintContext& context, const ButtonView& view, VisualHost& host) override {
         (void)context;
         (void)view;
+        (void)host;
     }
 };
 
