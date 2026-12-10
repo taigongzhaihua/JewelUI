@@ -104,11 +104,9 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/window_registry.cpp")
 
 # 绘制记录器与场景构建、控件绘制共用，设计包的视觉实现也要用它（包不能依赖
-# `jewel_ui`，否则 `ui → 包` 成环），因此单独成一个库。控件绘制辅助（前景解析、
-# 动效换算、焦点环）也在这里，因为实现要画什么就画什么的包实现同样需要它们。
-add_library(jewel_paint STATIC
-    "${PROJECT_SOURCE_DIR}/src/ui/control_paint.cpp"
-    "${PROJECT_SOURCE_DIR}/src/ui/paint_context.cpp")
+# `jewel_ui`，否则 `ui → 包` 成环），因此单独成一个库。控件绘制的通用辅助（前景解析、
+# 动效换算）也在这里，但这里**不放任何主题的画法**——那是包自己的事。
+add_library(jewel_paint STATIC "${PROJECT_SOURCE_DIR}/src/ui/paint_context.cpp")
 add_library(jewel_style_api STATIC
     "${PROJECT_SOURCE_DIR}/src/style/design_pack.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/theme.cpp")
@@ -128,6 +126,7 @@ add_library(jewel_style_md3 STATIC
 # 记录器（`jewel_paint`），因此不能并入 token 目标——那条链必须保持无环。
 add_library(jewel_style_md3_visuals STATIC
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/button_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/focus_ring.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/text_box_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/toggle_switch_visual.cpp")
 

@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <optional>
 
+#include "focus_ring.hpp"
+
 namespace jewel::style::md3 {
 namespace {
 
@@ -216,9 +218,9 @@ void Md3ToggleSwitchVisual::stateChanged(const ToggleSwitchView& view) {
             anim::tween(focus_, view.focused ? 1.0f : 0.0f, motion.duration, motion.easing));
         // 焦点环与按钮同一套：只做"出现"，失焦直接消失。
         if (view.focused) {
-            host_.animateVisual(detail::md3FocusRingPulse(view.theme, focusRing_));
+            host_.animateVisual(focusRingPulse(view.theme, focusRing_));
         } else {
-            host_.animateVisual(detail::md3FocusRingHide(focusRing_));
+            host_.animateVisual(focusRingHide(focusRing_));
         }
     }
     if (view.checked != checked_) {
@@ -278,7 +280,7 @@ void Md3ToggleSwitchVisual::paint(PaintContext& context, const ToggleSwitchView&
         context.drawShape(halo, SolidBrush{color.withAlpha(layer)});
     }
     // MD3 焦点环：沿轨道外扩，环跟随的是轨道那一条轮廓（与按钮同一份实现）。
-    detail::paintMd3FocusRing(context, theme, track, kFocusRingOffset, focusRing_.get());
+    paintFocusRing(context, theme, track, kFocusRingOffset, focusRing_.get());
     context.drawShape(knobShape(view), SolidBrush{knobColor(view)});
 }
 

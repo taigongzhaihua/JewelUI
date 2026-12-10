@@ -15,6 +15,8 @@
 #include <cmath>
 #include <optional>
 
+#include "focus_ring.hpp"
+
 namespace jewel::style::md3 {
 namespace {
 
@@ -357,9 +359,9 @@ void Md3ButtonVisual::stateChanged(const ButtonView& view) {
         // 焦点环只做"出现"：涨到 8 DIP 再回落到 3 DIP 并停在那里。失焦直接消失，
         // 与 `md-focus-ring` 一致（它也只有 grow/shrink 两条关键帧）。
         if (view.focused) {
-            host_.animateVisual(detail::md3FocusRingPulse(view.theme, focusRing_));
+            host_.animateVisual(focusRingPulse(view.theme, focusRing_));
         } else {
-            host_.animateVisual(detail::md3FocusRingHide(focusRing_));
+            host_.animateVisual(focusRingHide(focusRing_));
         }
     }
 }
@@ -466,7 +468,7 @@ void Md3ButtonVisual::paint(PaintContext& context, const ButtonView& view) {
     // MD3 焦点环：容器外 2 DIP 的 `secondary` 环，宽度按脉冲曲线回落。禁用时不画——
     // 焦点可能还留在控件上（例如它刚被禁用），但禁用控件不应再显示键盘焦点指示。
     if (view.enabled) {
-        detail::paintMd3FocusRing(context, view.theme, bounds, kFocusRingOffset, focusRing_.get());
+        paintFocusRing(context, view.theme, bounds, kFocusRingOffset, focusRing_.get());
     }
     if (!view.text.empty()) {
         const Rect inner = innerBox(view.contentBounds, horizontalPadding(view));

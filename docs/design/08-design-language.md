@@ -81,7 +81,7 @@ cmake --preset windows-msvc-release -DJEWEL_DESIGN=custom -DJEWEL_DESIGN_TARGET=
 
 ```text
 jewel_style_api           # 公开 token 类型、Theme、模板契约、控件视觉契约
-jewel_paint               # 绘制记录器 PaintContext 与控件绘制辅助
+jewel_paint               # 绘制记录器 PaintContext 与主题无关的绘制辅助
 jewel_style_md3           # 默认 MD3 包（token 表）
 jewel_style_md3_visuals   # 默认 MD3 包的控件视觉实现
 jewel_style_fluent2       # Fluent 2 / fd2 包
@@ -412,12 +412,16 @@ struct Theme {
 - 切换状态应当连续：控件用锚定变量 + 动画调度器实现过渡（淡入
   `StandardDecelerate`、淡出 `StandardAccelerate`），而不是依赖框架层替它记一份过渡状态。
   迁移到视觉实现后，这些锚定变量归实现所有，控件只负责转发状态（§5.9）。
-- 焦点环是框架提供的通用无障碍反馈，只有一份实现：`detail::paintMd3FocusRing()` 按
-  `md.comp.focus-ring` 画 `secondary` 环（静止 3 DIP、出现时先涨到 8 DIP 再回落），环用
-  `StrokeStyle::offset` 落在容器轮廓外面，形状就是容器自己那一条。调用方只说"沿哪条轮廓、
-  外扩多少"（`Button` 3.5 DIP、`ToggleSwitch` 3.5 DIP），出现用 `detail::md3FocusRingPulse()`、
-  消失用 `detail::md3FocusRingHide()`——后者把零时长动画接管同一通道，只写变量值是停不掉
-  还在播的脉冲的。两个函数都在 `jewel_paint` 里，因此包的实现与 `jewel_ui` 里的控件都能用。
+- 焦点环是**设计包自己的绘制**，框架不提供"焦点环"这个外观概念：框架只跟踪"谁有焦点"
+  （`isFocused()`），画不画、画成什么形状、要不要脉冲全归视觉实现。MD3 的三份实现共用
+  `src/style/md3/visuals/focus_ring.hpp` 里的一组辅助（`paintFocusRing()` /
+  `focusRingPulse()` / `focusRingHide()`，按 `md.comp.focus-ring` 画 `secondary` 环、静止
+  3 DIP、出现时先涨到 8 DIP 再回落），但那是 MD3 包内部的复用——换一个包就换一套。
+  调用方只说"沿哪条轮廓、外扩多少"（`Button` 3.5 DIP、`ToggleSwitch` 3.5 DIP）。
+- 两个细节与主题无关，因此写在实现里也要照做：① 环用 `StrokeStyle::offset` 外扩，既不改
+  几何也不做放大变换，距离场始终是解析的；② 消失必须用零时长动画接管同一通道
+  （`focusRingHide()` 的做法），只把变量写成 0 停不掉还在队列里的脉冲，下一帧会被推回去，
+  表现就是"焦点环有时候不会消失"。
 - 按下的反馈按 MD3 各自的规格：`Button` 用形状形变（圆角收到 `medium`）+ 从按压点长出的
   水波纹（径向渐变、软边由容器轮廓裁掉）；`ToggleSwitch` 用滑块尺寸与轨道色变化。
 

@@ -2047,11 +2047,10 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 - ~~`PointerEventArgs` 没有点击次数~~：已在 `TextBox` 内按时间与落点自己判，平台层保持
   “只翻译消息”；其它控件若要多击再抽成公用工具。
 - 上下文菜单还没有控件，TextBox 的右键菜单要等 `Menu`/`Popover`。
-- ~~MD3 焦点环只在 `Button` 里实现~~：已是公用实现
-  （`include/jewel/ui/control_paint.hpp` 的 `detail::paintMd3FocusRing()`，随 `jewel_paint`
-  编译），`Button` 与 `ToggleSwitch` 共用，旧的 `detail::paintFocusRing()` 已删除。它放在
-  `jewel_paint` 而不是 `jewel_ui` 里，是为了让设计包的视觉实现也能用（§6.6.1）。后续控件
-  （`CheckBox`、`RadioButton`、`Slider` 等）接入时只需给出轮廓与外扩量。
+- ~~MD3 焦点环是框架实现~~：已连同 `md3FocusRing*` 一起搬进 md3 包
+  （`src/style/md3/visuals/focus_ring.hpp`）。框架侧不再有任何"焦点环"概念——
+  `include/jewel/ui/control_paint.hpp` 现在只剩主题无关的前景解析与动效换算，其它包
+  想怎么画焦点环就怎么画。
 - `ScrollViewer` 的平滑滚动需要一个驱动源：优先用现有的 `anim::AnimatedValue` 锚点（与
   光标闪烁同一个调度器），不引入第二套节拍。
 
@@ -2081,8 +2080,8 @@ cmake --preset windows-msvc-release -DJEWEL_DESIGN=md3
   `toggle_switch.cpp` 376 → 172 行，`text_box.cpp` 1202 → 1019 行（布局缓存、编辑与撤销
   留在控件，绘制搬走）。
 - `include/jewel/ui/control.hpp`：`Control` 自己实现 `style::VisualHost`，九个转发只写一遍。
-- `include/jewel/ui/control_paint.hpp` + `src/ui/control_paint.cpp`：从 `src/ui/controls/`
-  迁出并编入 `jewel_paint`，让包实现与 `jewel_ui` 共用。
+- `src/style/md3/visuals/focus_ring.{hpp,cpp}`：MD3 焦点环的画法只在包里，`include/` 下
+  不再出现任何 `md3` 前缀的绘制函数。
 
 **链接图（必须无环）**
 
