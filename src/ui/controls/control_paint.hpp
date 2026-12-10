@@ -50,12 +50,21 @@ float md3FocusRingWidth(float progress) noexcept;
 
 /// @brief 焦点环"出现"的动画：把锚定变量从 0 动到 1。
 ///
-/// 时长与曲线取主题的强调动效（MD3 的 long4），因此跟随动效缩放。失焦时调用方直接把
-/// 变量置 0——反向播放会先涨宽再消失，那不是 MD3 的行为。
+/// 时长与曲线取主题的强调动效（MD3 的 long4），因此跟随动效缩放。
 /// @param[in] theme 当前主题。
 /// @param[in,out] value 焦点环进度锚定变量。
 /// @return 可以直接交给 `Control::animate` 的动画。
 anim::Animation md3FocusRingPulse(const Theme& theme, anim::AnimatedValue<float>& value);
+
+/// @brief 焦点环消失：立刻归零，并让还在播的"出现"动画停下。
+///
+/// 只写值是不够的：`md-focus-ring` 的出现是一段几百毫秒的脉冲，若在它跑完之前失焦，
+/// 那条动画仍在队列里，下一帧会把刚清零的进度又推回去，环于是留在画面上。
+/// 返回值必须交给 `Control::animate`——零时长动画替换同一通道上的旧播放，替换过程中
+/// 旧动画不会再写值。
+/// @param[in,out] value 焦点环进度锚定变量。
+/// @return 可以直接交给 `Control::animate` 的零时长动画。
+anim::Animation md3FocusRingHide(anim::AnimatedValue<float>& value);
 
 /// @brief 画 MD3 焦点环：沿 `shape` 外扩 `offset` 处描一圈 `secondary`。
 ///

@@ -123,7 +123,7 @@ void ToggleSwitch::applyFocusState(FocusState state) {
     if (state == FocusState::Focused) {
         animate(detail::md3FocusRingPulse(theme(), focusRing_));
     } else {
-        focusRing_.set(0.0f);
+        animate(detail::md3FocusRingHide(focusRing_));
     }
 }
 

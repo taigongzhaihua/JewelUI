@@ -667,6 +667,80 @@ TEST_CASE("A tap that ends in the same frame still shows a ripple", "[controls]"
     CHECK(alpha() == 0.0f);
 }
 
+TEST_CASE("Losing focus mid-pulse removes the ring instead of leaving it behind",
+          "[controls]") {
+    using jewel::render::ShapePaint;
+
+    jewel::anim::AnimationScheduler scheduler;
+    gScheduler = &scheduler;
+    struct ClockGuard {
+        ~ClockGuard() { gScheduler = nullptr; }
+    } guard;
+
+    Dispatcher dispatcher;
+    jewel::detail::WidgetFactoryRegistry registry;
+    registry.add<Button>(Button::typeTag(), "Button");
+    registry.add<ToggleSwitch>(ToggleSwitch::typeTag(), "ToggleSwitch");
+    registry.add<ClockedColumn>(ClockedColumn::typeTag(), "ClockedColumn");
+    Reconciler reconciler(registry);
+    ClockedColumn host(dispatcher);
+    host.children({Element(Button("保存")), Element(ToggleSwitch())});
+    Ref<Widget> root = reconciler.mount(host, dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{240.0f, 160.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 240.0f, 160.0f});
+    REQUIRE(root->children().size() == 2);
+    Widget* button = root->children()[0].get();
+    Widget* toggle = root->children()[1].get();
+
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {240.0f, 160.0f};
+    jewel::detail::SceneComposer composer;
+    // 场景里的描边只有焦点环一种（填充按钮没有轮廓，开关的轮廓走 Border）。
+    const auto ringCount = [&composer, &options, &root]() {
+        std::size_t count = 0;
+        for (const jewel::render::ShapeItem& item : composer.build(*root, options).items) {
+            if (item.paint == ShapePaint::Stroke) {
+                ++count;
+            }
+        }
+        return count;
+    };
+
+    // 焦点环的出现是一段几百毫秒的脉冲：在它跑完之前就失焦，那条动画不能留在队列里
+    // 把刚清零的进度又推回去——否则环会一直停在画面上（tab 快速掠过时最明显）。
+    InputRouter router(*root);
+    REQUIRE(router.focus().focus(*button));
+    scheduler.advance(std::chrono::milliseconds(80));
+    CHECK(ringCount() == 1);
+
+    router.focus().clear();
+    CHECK(ringCount() == 0);
+    // 关键：脉冲跑完也不能把环画回来。
+    scheduler.advance(std::chrono::seconds(1));
+    CHECK(ringCount() == 0);
+
+    // 开关同一套：脉冲中途把焦点交给别的控件，它的环同样必须消失。
+    REQUIRE(router.focus().focus(*toggle));
+    scheduler.advance(std::chrono::milliseconds(80));
+    CHECK(ringCount() == 1);
+    REQUIRE(router.focus().focus(*button));
+    scheduler.advance(std::chrono::seconds(1));
+    // 只剩按钮自己的环。
+    CHECK(ringCount() == 1);
+    router.focus().clear();
+    scheduler.advance(std::chrono::seconds(1));
+    CHECK(ringCount() == 0);
+
+    // 禁用时也不该留下环：焦点可能还挂在控件上（它刚被禁用），但禁用控件不该再显示
+    // 键盘焦点指示。
+    REQUIRE(router.focus().focus(*button));
+    scheduler.advance(std::chrono::seconds(1));
+    CHECK(ringCount() == 1);
+    static_cast<Button*>(button)->enabled(false);
+    CHECK(ringCount() == 0);
+}
+
 TEST_CASE("A focused button draws the MD3 focus ring outside its container", "[controls]") {
     using jewel::render::ShapePaint;
 

@@ -393,8 +393,9 @@ struct Theme {
 - 焦点环是框架提供的通用无障碍反馈，只有一份实现：`detail::paintMd3FocusRing()` 按
   `md.comp.focus-ring` 画 `secondary` 环（静止 3 DIP、出现时先涨到 8 DIP 再回落），环用
   `StrokeStyle::offset` 落在容器轮廓外面，形状就是容器自己那一条。控件只说"沿哪条轮廓、
-  外扩多少"（`Button` 3.5 DIP、`ToggleSwitch` 2.5 DIP），出现动画由
-  `detail::md3FocusRingPulse()` 提供。
+  外扩多少"（`Button` 3.5 DIP、`ToggleSwitch` 3.5 DIP），出现用 `detail::md3FocusRingPulse()`、
+  消失用 `detail::md3FocusRingHide()`——后者把零时长动画接管同一通道，只写变量值是停不掉
+  还在播的脉冲的。
 - 按下的反馈按 MD3 各自的规格：`Button` 用形状形变（圆角收到 `medium`）+ 从按压点长出的
   水波纹（径向渐变、软边由容器轮廓裁掉）；`ToggleSwitch` 用滑块尺寸与轨道色变化。
 

@@ -158,7 +158,7 @@ void Button::applyFocusState(FocusState state) {
     if (state == FocusState::Focused) {
         animate(detail::md3FocusRingPulse(theme(), focusRing_));
     } else {
-        focusRing_.set(0.0f);
+        animate(detail::md3FocusRingHide(focusRing_));
     }
 }
 
@@ -454,8 +454,11 @@ void Button::paint(PaintContext& context) {
     if (!border.isEmpty()) {
         context.drawBorder(bounds, border);
     }
-    // MD3 焦点环：容器外 2 DIP 的 `secondary` 环，宽度按脉冲曲线回落。
-    paintFocusRingMd3(context);
+    // MD3 焦点环：容器外 2 DIP 的 `secondary` 环，宽度按脉冲曲线回落。禁用时不画——
+    // 焦点可能还留在控件上（例如它刚被禁用），但禁用控件不应再显示键盘焦点指示。
+    if (isEnabled()) {
+        paintFocusRingMd3(context);
+    }
     if (!text_.empty()) {
         const Rect inner = innerBox(contentSlot(), horizontalPadding());
         // Centring needs the ink width, not the box width: a layout built with a width
