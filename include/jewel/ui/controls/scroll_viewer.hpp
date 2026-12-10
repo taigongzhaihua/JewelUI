@@ -169,6 +169,12 @@ private:
     bool canScrollHorizontally() const noexcept;
     // 应用限制后的偏移；变化时返回 `true`。
     bool applyOffset(Point value);
+    // 平滑滚动：把偏移从当前值动到 `target`；已经在那儿或正在去同一个终点时返回 `false`。
+    bool scrollSmoothly(Point target);
+    // 停下正在播的平滑滚动（抓住滑块时要先接管，否则两者会互相拉扯）。
+    void stopSmoothScroll();
+    // 平滑滚动的锚定变量：值变化时把偏移插值到目标，并重排。
+    anim::AnimatedValue<float> makeScrollAnimation();
     // 交给外观实现的输入快照。
     style::ScrollViewerView view() const;
     // 实际生效的滚动条厚度：显式设置优先，否则问设计包。
@@ -245,6 +251,17 @@ private:
     ScrollBarVisibility horizontalVisibility_ = ScrollBarVisibility::Auto;
     // 空表示由设计包决定；显式设置才存下来。
     std::optional<float> scrollBarThickness_;
+    // 正在拖的滚动条：无、垂直或水平。
+    enum class BarAxis : std::uint8_t { None, Vertical, Horizontal };
+    BarAxis dragAxis_ = BarAxis::None;
+    // 拖动起点：指针位置、当时的偏移，以及"指针 1 DIP 对应内容多少 DIP"。
+    Point dragPointer_{};
+    Point dragOffset_{};
+    float dragScale_ = 0.0f;
+    // 平滑滚动：偏移从 `smoothFrom_` 插值到 `smoothTo_`，进度在 `smooth_` 里。
+    Point smoothFrom_{};
+    Point smoothTo_{};
+    anim::AnimatedValue<float> smooth_ = makeScrollAnimation();
     Brush scrollBarBrush_;
     // 外观实现（滚动条的形状与颜色）由当前设计语言包提供，编译期选定。
     std::unique_ptr<style::ScrollViewerVisual> visual_ =

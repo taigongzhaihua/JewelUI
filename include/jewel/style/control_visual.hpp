@@ -352,6 +352,15 @@ struct ScrollViewerView {
     bool pressed = false;      ///< 指针主键是否在滚动器上按下。
 };
 
+/// @brief 一根滚动条的两块几何。
+///
+/// 滑块的长度与位置由外观实现决定（它知道最短长度与圆角），控件按 `track` 做命中、
+/// 按 `thumb` 做拖拽，因此命中区域与画面永远不会脱节。
+struct ScrollBarGeometry {
+    Rect track; ///< 轨道；空表示这根条不显示。
+    Rect thumb; ///< 滑块；空表示没有可拖的部分。
+};
+
 /// @brief 滚动容器的外观实现：滚动条长什么样。
 ///
 /// 滚动与布局留在控件；实现只回答"滑块画成什么形状、什么颜色、多短算最短"。
@@ -367,6 +376,16 @@ public:
     /// @param[in] theme 当前主题，单位与颜色都可从中取。
     /// @return 默认厚度，单位 DIP。
     virtual float barThickness(const Theme& theme) const = 0;
+
+    /// @brief 垂直滚动条的轨道与滑块。
+    /// @param[in] view 输入快照。
+    /// @return 两块矩形；不显示垂直条时都为空。
+    virtual ScrollBarGeometry verticalBar(const ScrollViewerView& view) const = 0;
+
+    /// @brief 水平滚动条的轨道与滑块。
+    /// @param[in] view 输入快照。
+    /// @return 两块矩形；不显示水平条时都为空。
+    virtual ScrollBarGeometry horizontalBar(const ScrollViewerView& view) const = 0;
 
     /// @brief 交互状态变化：实现在这里起自己的外观过渡（例如悬停淡入）。
     ///

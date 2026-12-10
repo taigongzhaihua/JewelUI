@@ -27,16 +27,16 @@ public:
         : host_(host), hover_(host.createAnimatedValue(0.0f)) {}
 
     float barThickness(const Theme& theme) const override;
+    ScrollBarGeometry verticalBar(const ScrollViewerView& view) const override;
+    ScrollBarGeometry horizontalBar(const ScrollViewerView& view) const override;
     void stateChanged(const ScrollViewerView& view) override;
     void paint(PaintContext& context, const ScrollViewerView& view) override;
 
 private:
     Brush barBrush(const ScrollViewerView& view) const;
-    void paintThumb(PaintContext& context,
-                    const Brush& paint,
-                    Rect track,
-                    float visibleRatio,
-                    float offsetRatio) const;
+    // 一根条的两块几何：轨道按控件给定的厚度铺满对应边，滑块长度按可见比例、位置按滚动比例。
+    static ScrollBarGeometry barGeometry(const ScrollViewerView& view, bool vertical);
+    void paintThumb(PaintContext& context, const Brush& paint, const ScrollBarGeometry& bar) const;
 
     VisualHost& host_;
     // 悬停强度：0 静止、1 完全悬停。控件在绘制前喂状态，这里只做差异检测。
@@ -70,49 +70,59 @@ void Md3ScrollViewerVisual::stateChanged(const ScrollViewerView& view) {
                                     motion.easing));
 }
 
-void Md3ScrollViewerVisual::paintThumb(PaintContext& context,
-                                       const Brush& paint,
-                                       Rect track,
-                                       float visibleRatio,
-                                       float offsetRatio) const {
-    if (paint.isNone() || track.isEmpty()) {
-        return;
+ScrollBarGeometry Md3ScrollViewerVisual::barGeometry(const ScrollViewerView& view, bool vertical) {
+    ScrollBarGeometry bar;
+    const Rect content = view.contentBounds;
+    const bool shown = vertical ? view.verticalBar : view.horizontalBar;
+    if (!shown || view.barThickness <= 0.0f) {
+        return bar;
     }
-    const bool vertical = track.height >= track.width;
-    const float trackLength = vertical ? track.height : track.width;
-    const float thickness = vertical ? track.width : track.height;
+    if (vertical) {
+        bar.track = Rect{content.width - view.barThickness, 0.0f, view.barThickness,
+                         view.viewport.height};
+    } else {
+        bar.track = Rect{0.0f, content.height - view.barThickness, view.viewport.width,
+                         view.barThickness};
+    }
+    const float offset = vertical ? view.offset.y : view.offset.x;
+    const float trackLength = vertical ? bar.track.height : bar.track.width;
+    const float thickness = vertical ? bar.track.width : bar.track.height;
+    const float extent = vertical ? view.extent.height : view.extent.width;
+    const float viewport = vertical ? view.viewport.height : view.viewport.width;
+    const float visibleRatio = extent > 0.0f ? (std::min)(viewport / extent, 1.0f) : 1.0f;
+    const float maxOffset = (std::max)(extent - viewport, 0.0f);
+    const float offsetRatio = maxOffset > 0.0f ? offset / maxOffset : 0.0f;
     const float thumbLength =
         (std::min)((std::max)(trackLength * visibleRatio, kMinThumb), trackLength);
     const float travel = trackLength - thumbLength;
-    const Rect thumb = vertical
-                           ? Rect{track.x, track.y + travel * offsetRatio, thickness, thumbLength}
-                           : Rect{track.x + travel * offsetRatio, track.y, thumbLength, thickness};
-    context.drawShape(rectShape(thumb, CornerRadii::uniform(thickness * 0.5f)), paint);
+    bar.thumb = vertical
+                    ? Rect{bar.track.x, bar.track.y + travel * offsetRatio, thickness, thumbLength}
+                    : Rect{bar.track.x + travel * offsetRatio, bar.track.y, thumbLength, thickness};
+    return bar;
+}
+
+ScrollBarGeometry Md3ScrollViewerVisual::verticalBar(const ScrollViewerView& view) const {
+    return barGeometry(view, true);
+}
+
+ScrollBarGeometry Md3ScrollViewerVisual::horizontalBar(const ScrollViewerView& view) const {
+    return barGeometry(view, false);
+}
+
+void Md3ScrollViewerVisual::paintThumb(PaintContext& context,
+                                       const Brush& paint,
+                                       const ScrollBarGeometry& bar) const {
+    if (paint.isNone() || bar.thumb.isEmpty()) {
+        return;
+    }
+    const float radius = (std::min)(bar.thumb.width, bar.thumb.height) * 0.5f;
+    context.drawShape(rectShape(bar.thumb, CornerRadii::uniform(radius)), paint);
 }
 
 void Md3ScrollViewerVisual::paint(PaintContext& context, const ScrollViewerView& view) {
     const Brush paint = barBrush(view);
-    const Rect content = view.contentBounds;
-    if (view.verticalBar && view.barThickness > 0.0f) {
-        const Rect track{
-            content.width - view.barThickness, 0.0f, view.barThickness, view.viewport.height};
-        const float ratio =
-            view.extent.height > 0.0f ? (std::min)(view.viewport.height / view.extent.height, 1.0f)
-                                      : 1.0f;
-        const float maxOffset = (std::max)(view.extent.height - view.viewport.height, 0.0f);
-        const float offsetRatio = maxOffset > 0.0f ? view.offset.y / maxOffset : 0.0f;
-        paintThumb(context, paint, track, ratio, offsetRatio);
-    }
-    if (view.horizontalBar && view.barThickness > 0.0f) {
-        const Rect track{
-            0.0f, content.height - view.barThickness, view.viewport.width, view.barThickness};
-        const float ratio =
-            view.extent.width > 0.0f ? (std::min)(view.viewport.width / view.extent.width, 1.0f)
-                                     : 1.0f;
-        const float maxOffset = (std::max)(view.extent.width - view.viewport.width, 0.0f);
-        const float offsetRatio = maxOffset > 0.0f ? view.offset.x / maxOffset : 0.0f;
-        paintThumb(context, paint, track, ratio, offsetRatio);
-    }
+    paintThumb(context, paint, verticalBar(view));
+    paintThumb(context, paint, horizontalBar(view));
 }
 
 } // namespace

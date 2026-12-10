@@ -1,5 +1,7 @@
+#include <jewel/animation/tween.hpp>
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/solid_brush.hpp>
+#include <jewel/ui/control_paint.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 
 #include <algorithm>
@@ -141,6 +143,42 @@ void ScrollViewer::scrollBy(Point delta) {
     applyOffset(Point{offset_.x + delta.x, offset_.y + delta.y});
 }
 
+bool ScrollViewer::scrollSmoothly(Point target) {
+    const Point next = clamped(target);
+    if (next == smoothTo_ && smooth_.get() < 1.0f) {
+        // 同一目标的动画还在播，不必重启，否则连续的滚轮事件会一直把曲线打断。
+        return false;
+    }
+    if (next == offset_) {
+        return false;
+    }
+    smoothFrom_ = offset_;
+    smoothTo_ = next;
+    // 从"当前显示值"起手，中途改目标不会跳回，视觉上是连续的。
+    const detail::AnimMotion motion =
+        detail::motionOf(theme(), style::MotionToken::StandardDecelerate);
+    smooth_.set(0.0f);
+    animate(anim::tween(smooth_, 1.0f, motion.duration, motion.easing));
+    return true;
+}
+
+void ScrollViewer::stopSmoothScroll() {
+    smoothFrom_ = offset_;
+    smoothTo_ = offset_;
+    // 写值不会掐断正在跑的曲线，要停下只能喂一个零时长补间到同一条通道。
+    animate(anim::tween(smooth_, 1.0f, anim::Duration{}));
+}
+
+anim::AnimatedValue<float> ScrollViewer::makeScrollAnimation() {
+    anim::AnimatedValue<float> value{1.0f};
+    value.onChanged([this] {
+        const float t = std::clamp(smooth_.get(), 0.0f, 1.0f);
+        applyOffset(Point{smoothFrom_.x + (smoothTo_.x - smoothFrom_.x) * t,
+                          smoothFrom_.y + (smoothTo_.y - smoothFrom_.y) * t});
+    });
+    return value;
+}
+
 void ScrollViewer::onScrollChanged(Point previous, Point current) {
     (void)previous;
     (void)current;
@@ -248,14 +286,84 @@ void ScrollViewer::paint(PaintContext& context) {
 void ScrollViewer::onPointerEvent(PointerEventArgs& args) {
     // A wheel turns over the content, so the viewer sees it while it bubbles out of
     // whichever child is under the pointer.
-    if (args.action != PointerAction::Wheel ||
-        (args.phase != RoutingPhase::Target && args.phase != RoutingPhase::Bubble)) {
+    if (args.action == PointerAction::Wheel) {
+        if (args.phase != RoutingPhase::Target && args.phase != RoutingPhase::Bubble) {
+            return;
+        }
+        const bool horizontal = hasModifier(args.modifiers, Modifier::Shift);
+        const Point delta = horizontal ? Point{args.wheelDelta * kNotchStep, 0.0f}
+                                       : Point{0.0f, -args.wheelDelta * kNotchStep};
+        if (scrollSmoothly(Point{offset_.x + delta.x, offset_.y + delta.y})) {
+            args.handled = true;
+        }
         return;
     }
-    const bool horizontal = hasModifier(args.modifiers, Modifier::Shift);
-    const Point delta = horizontal ? Point{args.wheelDelta * kNotchStep, 0.0f}
-                                   : Point{0.0f, -args.wheelDelta * kNotchStep};
-    if (applyOffset(Point{offset_.x + delta.x, offset_.y + delta.y})) {
+
+    // 拖动期间指针被捕获，事件仍以自己为目标送达，所以这里只认 Target 阶段。
+    if (args.phase != RoutingPhase::Target) {
+        return;
+    }
+    if (args.action == PointerAction::Move) {
+        if (dragAxis_ == BarAxis::None) {
+            return;
+        }
+        const Point delta{args.position.x - dragPointer_.x, args.position.y - dragPointer_.y};
+        const float along = dragAxis_ == BarAxis::Vertical ? delta.y : delta.x;
+        const Point next = dragAxis_ == BarAxis::Vertical
+                               ? Point{dragOffset_.x, dragOffset_.y + along * dragScale_}
+                               : Point{dragOffset_.x + along * dragScale_, dragOffset_.y};
+        applyOffset(next);
+        args.handled = true;
+        return;
+    }
+    if (args.action == PointerAction::Up) {
+        if (dragAxis_ == BarAxis::None) {
+            return;
+        }
+        dragAxis_ = BarAxis::None;
+        releasePointer();
+        args.handled = true;
+        return;
+    }
+    if (args.action != PointerAction::Down || args.button != PointerButton::Left) {
+        return;
+    }
+
+    // 命中的轨道与滑块由外观实现给出，这样点到的地方就是画出来的地方。
+    const style::ScrollViewerView snapshot = view();
+    const auto press = [&](const style::ScrollBarGeometry& bar, BarAxis axis) {
+        if (bar.thumb.isEmpty() || !bar.track.contains(args.position)) {
+            return false;
+        }
+        if (bar.thumb.contains(args.position)) {
+            const bool vertical = axis == BarAxis::Vertical;
+            const float trackLength = vertical ? bar.track.height : bar.track.width;
+            const float thumbLength = vertical ? bar.thumb.height : bar.thumb.width;
+            const float travel = trackLength - thumbLength;
+            const float extent = vertical ? extent_.height : extent_.width;
+            const float viewport = vertical ? viewport_.height : viewport_.width;
+            const float maxOffset = (std::max)(extent - viewport, 0.0f);
+            dragAxis_ = axis;
+            dragPointer_ = args.position;
+            dragOffset_ = offset_;
+            // 滑块走多远对应内容滚多远：比例超过 1 才是"拉一点滚很多"。
+            dragScale_ = travel > 0.0f ? maxOffset / travel : 0.0f;
+            // 抓滑块时先停掉正在播的滚动，否则两条曲线会同时写偏移。
+            stopSmoothScroll();
+            capturePointer();
+            return true;
+        }
+        // 点空白处朝那一侧翻一屏，方向由落点在滑块哪边决定。
+        const bool forward = axis == BarAxis::Vertical ? args.position.y > bar.thumb.y
+                                                       : args.position.x > bar.thumb.x;
+        const float step = axis == BarAxis::Vertical ? viewport_.height : viewport_.width;
+        const Point delta = axis == BarAxis::Vertical ? Point{0.0f, forward ? step : -step}
+                                                      : Point{forward ? step : -step, 0.0f};
+        scrollSmoothly(Point{offset_.x + delta.x, offset_.y + delta.y});
+        return true;
+    };
+    if (press(visual_->verticalBar(snapshot), BarAxis::Vertical) ||
+        press(visual_->horizontalBar(snapshot), BarAxis::Horizontal)) {
         args.handled = true;
     }
 }
@@ -289,19 +397,19 @@ void ScrollViewer::onKeyEvent(KeyEventArgs& args) {
         delta = Point{0.0f, pageStep};
         break;
     case KeyCode::Home:
-        if (applyOffset(Point{offset_.x, 0.0f})) {
+        if (scrollSmoothly(Point{offset_.x, 0.0f})) {
             args.handled = true;
         }
         return;
     case KeyCode::End:
-        if (applyOffset(Point{offset_.x, extent_.height})) {
+        if (scrollSmoothly(Point{offset_.x, extent_.height})) {
             args.handled = true;
         }
         return;
     default:
         return;
     }
-    if (applyOffset(Point{offset_.x + delta.x, offset_.y + delta.y})) {
+    if (scrollSmoothly(Point{offset_.x + delta.x, offset_.y + delta.y})) {
         args.handled = true;
     }
 }

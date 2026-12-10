@@ -62,6 +62,20 @@ void sendWheel(Widget& widget,
     jewel::detail::InputAccess::dispatchPointer(widget, args);
 }
 
+// 在 Target 阶段把一个指针事件直接投递给 `widget`。
+void sendPointer(Widget& widget,
+                 jewel::PointerAction action,
+                 jewel::Point position,
+                 jewel::PointerButton button = jewel::PointerButton::Left) {
+    jewel::PointerEventArgs args;
+    args.action = action;
+    args.phase = jewel::RoutingPhase::Target;
+    args.target = &widget;
+    args.position = position;
+    args.button = button;
+    jewel::detail::InputAccess::dispatchPointer(widget, args);
+}
+
 void sendKey(Widget& widget, jewel::KeyCode code) {
     jewel::KeyEventArgs args;
     args.action = jewel::KeyAction::Down;
@@ -356,6 +370,37 @@ TEST_CASE("ScrollViewer clips and scrolls its content", "[layoutcontrols]") {
     CHECK(viewer.scrollOffset().y == 100.0f);
     sendKey(viewer, jewel::KeyCode::Down);
     CHECK(viewer.scrollOffset().y == 100.0f);
+}
+
+TEST_CASE("Clicking and dragging the scroll bar moves the view", "[layoutcontrols]") {
+    Dispatcher dispatcher;
+    ScrollViewer viewer(dispatcher);
+    viewer.scrollBarThickness(8.0f);
+    viewer.horizontalScrollBarVisibility(ScrollBarVisibility::Disabled);
+    Ref<FixedSizeWidget> content = leaf(dispatcher, Size{100.0f, 200.0f});
+    viewer.content(content);
+
+    layout(viewer, Size{100.0f, 100.0f});
+    // 视口 100 高、内容 200：可滚范围 100，垂直条在右缘 8 DIP。
+    // 滑块长度按可见比例：100 × (100/200) = 50 DIP，因此占据轨道的上半段。
+    REQUIRE(viewer.viewport() == (jewel::Size{92.0f, 100.0f}));
+
+    // 点滑轨空白处（滑块下方）：朝那一侧翻一屏，夹取到最大偏移。
+    sendPointer(viewer, jewel::PointerAction::Down, jewel::Point{96.0f, 80.0f});
+    sendPointer(viewer, jewel::PointerAction::Up, jewel::Point{96.0f, 80.0f});
+    CHECK(viewer.scrollOffset().y == 100.0f);
+
+    viewer.scrollTo(jewel::Point{0.0f, 0.0f});
+
+    // 抓滑块往下拖 25 DIP：滑块行程 50 DIP 对应内容 100 DIP，因此内容走 50 DIP。
+    sendPointer(viewer, jewel::PointerAction::Down, jewel::Point{96.0f, 10.0f});
+    sendPointer(viewer, jewel::PointerAction::Move, jewel::Point{96.0f, 35.0f});
+    CHECK(viewer.scrollOffset().y == Catch::Approx(50.0f));
+    sendPointer(viewer, jewel::PointerAction::Up, jewel::Point{96.0f, 35.0f});
+
+    // 松开之后移动不再影响滚动。
+    sendPointer(viewer, jewel::PointerAction::Move, jewel::Point{96.0f, 90.0f});
+    CHECK(viewer.scrollOffset().y == Catch::Approx(50.0f));
 }
 
 TEST_CASE("ScrollViewer shows a bar only when the content overflows", "[layoutcontrols]") {
