@@ -13,6 +13,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/graphics/color.hpp>
 #include <jewel/graphics/shape.hpp>
+#include <jewel/style/control_visual.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/command.hpp>
@@ -32,8 +33,9 @@ namespace jewel {
 ///
 /// @par 状态与过渡
 /// 外观有三组并行状态：`CommonState`（普通 / 悬停 / 按下）、`FocusState` 与
-/// `CheckState`（关 / 开）。控件在输入到达时主动 `goToState()`，进入动作把四个**锚定变量**
-/// （悬停 / 按下 / 焦点 / 选中进度）动到目标值，绘制时全部由这四个值算出来：
+/// `CheckState`（关 / 开）。控件在输入到达时主动 `goToState()`，状态一变就把快照交给
+/// 外观实现，怎么动、动多久都由实现决定（设计 08 §5.9）。MD3 的实现把三个交互进度与
+/// 一个选中进度作为自己的锚定变量，绘制时全部由这四个值算出来：
 ///
 /// - 控件本体 60×48：轨道 52×32 居中，四周留出的余量正好放下 40 DIP 的状态层圆，命中区域
 ///   因此也是 MD3 的 48 DIP 触摸目标；
@@ -45,7 +47,7 @@ namespace jewel {
 /// - 轨道：只在选中进度上混色（`SurfaceContainerHighest` ↔ `Primary`），交互时不变；未选中
 ///   的 2 DIP 描边随选中淡出。
 ///
-/// 因此状态可以同时成立，过渡可以互相打断而不会打架。
+/// 因此状态可以同时成立，两组过渡互不打断。
 ///
 /// @par 生命周期
 /// 由 `Ref<T>` 持有；切换回调在控件存活期间有效。
@@ -154,38 +156,21 @@ protected:
     std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
     void applyElement(const detail::ElementPayload& payload) override;
     /// @brief 命中区域是 48 DIP 的触摸目标（控件边界），不是只有 32 DIP 高的轨道。
-    /// @return 控件边界矩形。
-    Shape surfaceGeometry() const override;
+    /// @return 外观实现给的命中形状。
+    Shape surfaceGeometry() const override { return visual_->surface(view()); }
 
 private:
-    // 轨道矩形（控件本地坐标）：控件本体 = 轨道 + 每边 `kHaloMargin` + 上下给状态层留的余量。
-    Rect trackRect() const;
-    Shape trackShape() const;
-    Shape knobShape() const;
-    // 滑块的静止圆心与当前直径；状态层圆与滑块都以这个圆心为中心。
-    float knobCenterX() const;
-    float knobSize() const;
-    // 建立三组状态与各自的进入动作；成员初始化调用，所有构造路径都覆盖。
+    // 交给外观实现的输入快照。
+    style::ToggleSwitchView view() const;
+    // 建立三组状态的组声明；成员初始化调用，所有构造路径都覆盖。
     VisualStateManager buildStates();
-    void applyCommonState(CommonState state);
-    void applyFocusState(FocusState state);
-    void applyCheckState(CheckState state);
-    // 轨道与滑块的当前颜色：由选中进度在两端角色之间插值。
-    Color trackColor() const;
-    Color knobColor() const;
-    // 状态层（滑块下面的圆）的强度。
-    float stateLayerOpacity() const;
 
     ToggleHandler toggled_;
     bool checked_ = false;
+    // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
+    std::unique_ptr<style::ToggleSwitchVisual> visual_ =
+        style::createToggleSwitchVisual(visualHost());
     VisualStateManager states_ = buildStates();
-    // 过渡进度：不是属性，只被 `paint()` 与 `knobShape()` 读。
-    anim::AnimatedValue<float> hover_ = animatedValue(0.0f);
-    anim::AnimatedValue<float> press_ = animatedValue(0.0f);
-    anim::AnimatedValue<float> focus_ = animatedValue(0.0f);
-    anim::AnimatedValue<float> on_ = animatedValue(0.0f);
-    // 焦点环的脉冲进度：与 `focus_` 分开，因为环只做"出现"、失焦直接消失（与按钮一致）。
-    anim::AnimatedValue<float> focusRing_ = animatedValue(0.0f);
 };
 
 } // namespace jewel
