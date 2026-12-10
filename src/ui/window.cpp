@@ -452,7 +452,7 @@ void Window::Impl::updateCursor() {
         return;
     }
     // 悬停控件可能只是叶子，形状却由最近的表态祖先决定；没有悬停控件时回到箭头。
-    const Widget* hovered = router_.hoveredWidget();
+    const Widget* hovered = router_.hovered();
     const platform::CursorShape shape =
         toPlatform(hovered != nullptr ? hovered->effectiveCursor() : CursorShape::Arrow);
     if (shape == cursorShape_) {

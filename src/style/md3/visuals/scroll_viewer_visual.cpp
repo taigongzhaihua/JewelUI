@@ -1,8 +1,10 @@
 #include <jewel/style/control_visual.hpp>
 
+#include <jewel/animation/tween.hpp>
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/style/color_role.hpp>
+#include <jewel/ui/control_paint.hpp>
 
 #include <algorithm>
 
@@ -13,15 +15,19 @@ namespace {
 constexpr float kBarThickness = 8.0f;
 // 滚动条滑块的最小尺寸，使极大的内容范围仍显示可抓取的部分。
 constexpr float kMinThumb = 24.0f;
-// 滑块使用主题轮廓色并稍微收一档不透明度，避免抢走内容的注意力。
+// 滑块使用主题轮廓色并稍微收一档不透明度，避免抢走内容的注意力；悬停时提亮一档
+// （MD3 的滚动条在指针上来时变得更明显）。
 constexpr float kThumbOpacity = 0.6f;
+constexpr float kThumbHoverOpacity = 0.9f;
 
 // MD3 的滚动条：一条与轨道等宽的胶囊，长度按可见比例、位置按滚动比例。
 class Md3ScrollViewerVisual final : public ScrollViewerVisual {
 public:
-    explicit Md3ScrollViewerVisual(VisualHost& host) : host_(host) {}
+    explicit Md3ScrollViewerVisual(VisualHost& host)
+        : host_(host), hover_(host.createAnimatedValue(0.0f)) {}
 
     float barThickness(const Theme& theme) const override;
+    void stateChanged(const ScrollViewerView& view) override;
     void paint(PaintContext& context, const ScrollViewerView& view) override;
 
 private:
@@ -33,6 +39,9 @@ private:
                     float offsetRatio) const;
 
     VisualHost& host_;
+    // ?????0 ???1 ????????????????????????
+    anim::AnimatedValue<float> hover_;
+    bool hovered_ = false;
 };
 
 float Md3ScrollViewerVisual::barThickness(const Theme& theme) const {
@@ -44,7 +53,21 @@ Brush Md3ScrollViewerVisual::barBrush(const ScrollViewerView& view) const {
     if (!view.barBrush.isNone()) {
         return view.barBrush;
     }
-    return view.theme.brush(style::ColorRole::Outline).withOpacity(kThumbOpacity);
+    const float t = std::clamp(hover_.get(), 0.0f, 1.0f);
+    const float opacity = kThumbOpacity + (kThumbHoverOpacity - kThumbOpacity) * t;
+    return view.theme.brush(style::ColorRole::Outline).withOpacity(opacity);
+}
+
+void Md3ScrollViewerVisual::stateChanged(const ScrollViewerView& view) {
+    if (view.hovered == hovered_) {
+        return;
+    }
+    hovered_ = view.hovered;
+    const style::MotionToken token = view.hovered ? style::MotionToken::StandardDecelerate
+                                                  : style::MotionToken::StandardAccelerate;
+    const detail::AnimMotion motion = detail::motionOf(view.theme, token);
+    host_.animateVisual(anim::tween(hover_, view.hovered ? 1.0f : 0.0f, motion.duration,
+                                    motion.easing));
 }
 
 void Md3ScrollViewerVisual::paintThumb(PaintContext& context,

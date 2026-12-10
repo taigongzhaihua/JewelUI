@@ -348,6 +348,8 @@ struct ScrollViewerView {
     Size extent;               ///< 内容尺寸。
     Size viewport;             ///< 视口尺寸（已扣掉滚动条占用的空间）。
     Point offset;              ///< 当前滚动偏移。
+    bool hovered = false;      ///< 指针是否在滚动器（含内容）之上。
+    bool pressed = false;      ///< 指针主键是否在滚动器上按下。
 };
 
 /// @brief 滚动容器的外观实现：滚动条长什么样。
@@ -365,6 +367,14 @@ public:
     /// @param[in] theme 当前主题，单位与颜色都可从中取。
     /// @return 默认厚度，单位 DIP。
     virtual float barThickness(const Theme& theme) const = 0;
+
+    /// @brief 交互状态变化：实现在这里起自己的外观过渡（例如悬停淡入）。
+    ///
+    /// 控件的悬停状态是从路由器派生的（指针停在内容上也算悬停），因此它拿不到一个
+    /// "指针进入"的事件——控件在绘制前用当前快照调用本方法，实现按快照差异各自动画，
+    /// 因此重复调用必须幂等。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const ScrollViewerView& view) { (void)view; }
 
     /// @brief 画滚动条。
     /// @param[in,out] context 绘制上下文。

@@ -232,10 +232,18 @@ style::ScrollViewerView ScrollViewer::view() const {
         .extent = extent_,
         .viewport = viewport_,
         .offset = offset_,
+        .hovered = isPointerOver(),
+        .pressed = isPressed(),
     };
 }
 
-void ScrollViewer::paint(PaintContext& context) { visual_->paint(context, view()); }
+void ScrollViewer::paint(PaintContext& context) {
+    // ???????????????????????????"????"???????
+    // ???????????????????????????????
+    const style::ScrollViewerView snapshot = view();
+    visual_->stateChanged(snapshot);
+    visual_->paint(context, snapshot);
+}
 
 void ScrollViewer::onPointerEvent(PointerEventArgs& args) {
     // A wheel turns over the content, so the viewer sees it while it bubbles out of
