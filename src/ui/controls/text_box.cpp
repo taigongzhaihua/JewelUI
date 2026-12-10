@@ -20,24 +20,10 @@ namespace jewel {
 
 namespace {
 
-// MD3 填充文本框度量位于 4 DIP 网格；圆角是形状 token 而非字面量，设计语言
-// 因此可以重新设计文本框。
-constexpr float kHorizontalPadding = 12.0f;
-constexpr float kVerticalPadding = 10.0f;
-constexpr float kMinHeight = 40.0f;
-constexpr float kMinWidth = 120.0f;
-constexpr float kCaretWidth = 2.0f;
 // 滚轮一格滚动的距离（与 `ScrollViewer` 同值）。
 constexpr float kNotchStep = 48.0f;
 // 撤销栈上限：快照只有文本与两个下标，留 100 步足够，又不会让长文档常驻太多内存。
 constexpr std::size_t kUndoLimit = 100;
-// 悬停状态层强度（设计 08 §5.5 的设计参考值，不是主题 token）。
-constexpr float kHoverAlpha = 0.08f;
-// 填充式的底部激活指示条：静止 1 DIP、聚焦 2 DIP（MD3 的两个档位）。
-constexpr float kIndicatorRest = 1.0f;
-constexpr float kIndicatorFocused = 2.0f;
-// 填充式的上圆角与描边式的四角圆角：MD3 的文本框用 extra-small。
-constexpr float kFieldCornerRadius = 4.0f;
 // 连击阈值：两次按下间隔不超过它、且落点相近，就算同一次连击。
 constexpr std::chrono::milliseconds kMultiClickInterval{500};
 constexpr float kMultiClickSlop = 4.0f;
@@ -123,64 +109,48 @@ TextBox::TextBox(Dispatcher& dispatcher) : Control(dispatcher) {
 }
 
 VisualStateManager TextBox::buildStates() {
-    // 与 Button 同一套写法：每组一个枚举、一组进入动作，动作只描述"这个状态该是什么样"，
-    // 因此切换幂等、可任意打断（同一锚定值上的新动画自动替换旧的）。
+    // 与 Button 同一套写法：状态名保留下来供模板分支与诊断，"这个状态该长什么样"交给
+    // 外观实现，因此切换幂等、可任意打断。
     return VisualStateManager::builder("TextBox")
         .group(StateGroupDecl<CommonState>("CommonStates", CommonState::Normal)
-                   .names([](CommonState state) { return std::string(nameOf(state)); })
-                   .onEnter(CommonState::Normal, [this] { applyCommonState(CommonState::Normal); })
-                   .onEnter(CommonState::PointerOver,
-                            [this] { applyCommonState(CommonState::PointerOver); }))
+                   .names([](CommonState state) { return std::string(nameOf(state)); }))
         .group(StateGroupDecl<FocusState>("FocusStates", FocusState::Unfocused)
-                   .names([](FocusState state) { return std::string(nameOf(state)); })
-                   .onEnter(FocusState::Unfocused,
-                            [this] { applyFocusState(FocusState::Unfocused); })
-                   .onEnter(FocusState::Focused, [this] { applyFocusState(FocusState::Focused); }))
-        .onChange([this] { invalidatePaint(); })
+                   .names([](FocusState state) { return std::string(nameOf(state)); }))
+        .onChange([this] {
+            invalidatePaint();
+            // 状态变了才通知实现：它自己按快照差异决定起哪些过渡。
+            visual_->stateChanged(view());
+        })
         // 状态只在输入回调里切换，就地处理即可：不绑调度器，声明式构建也不会踩到空调度器。
         .build();
 }
 
-void TextBox::applyCommonState(CommonState state) {
-    const style::MotionToken token = state == CommonState::Normal
-                                         ? style::MotionToken::StandardAccelerate
-                                         : style::MotionToken::StandardDecelerate;
-    const detail::AnimMotion motion = detail::motionOf(theme(), token);
-    animate(anim::tween(hover_, state == CommonState::Normal ? 0.0f : 1.0f, motion.duration,
-                        motion.easing));
-}
-
-void TextBox::applyFocusState(FocusState state) {
-    const style::MotionToken token = state == FocusState::Focused
-                                         ? style::MotionToken::StandardDecelerate
-                                         : style::MotionToken::StandardAccelerate;
-    const detail::AnimMotion motion = detail::motionOf(theme(), token);
-    animate(anim::tween(focus_, state == FocusState::Focused ? 1.0f : 0.0f, motion.duration,
-                        motion.easing));
-}
-
-Brush TextBox::containerFill() const {
-    if (!isEnabled()) {
-        // MD3 禁用容器：on-surface 的 4% 铺在下面，文字再降到 38%。
-        return SolidBrush{theme().color(style::ColorRole::OnSurface).withAlpha(0.04f)};
-    }
-    if (variant_ == TextFieldVariant::Outlined) {
-        // 描边式的容器是透明的：只画轮廓，背景交给下面的内容。
-        return Brush::none();
-    }
-    return resolveBackground(theme().brush(style::ColorRole::SurfaceContainerHighest));
-}
-
-style::ColorRole TextBox::indicatorRole() const {
-    if (!isEnabled()) {
-        return style::ColorRole::OnSurface;
-    }
-    if (isFocused() || isPointerOver()) {
-        return style::ColorRole::Primary;
-    }
-    // MD3：填充式的激活指示条静止时是 `OnSurfaceVariant`，描边式的静止轮廓是 `Outline`。
-    return variant_ == TextFieldVariant::Filled ? style::ColorRole::OnSurfaceVariant
-                                                : style::ColorRole::Outline;
+style::TextBoxView TextBox::view() const {
+    const CommonState common = states_.currentState<CommonState>();
+    const std::size_t selection = selectionLength();
+    return style::TextBoxView{
+        .theme = theme(),
+        .bounds = localBounds(),
+        .dpiScale = dpiScale(),
+        // 包的实现不依赖 `jewel_ui`，因此变体以数值过桥，取值见 `TextFieldVariant`。
+        .emphasis = static_cast<int>(variant_),
+        .enabled = isEnabled(),
+        .hovered = common == CommonState::PointerOver,
+        .focused = isFocused(),
+        .multiline = isMultiline(),
+        .hasText = !text_.empty(),
+        .placeholderVisible = text_.empty() && composition_.empty() && !placeholder_.empty(),
+        .compositionVisible = !composition_.empty(),
+        .showCaret = isEnabled() && isFocused() && selection == 0 && caretOpacity_.get() > 0.5f,
+        .caret = caret_,
+        .selectionStart = selectionStart(),
+        .selectionLength = selection,
+        .compositionLength = composition_.size(),
+        .scrollOffset = scrollOffset_,
+        .layout = [this](float width, bool placeholder) -> const TextLayout& {
+            return layoutFor(width, placeholder);
+        },
+    };
 }
 
 TextBox& TextBox::text(std::string value) {
@@ -410,13 +380,7 @@ void TextBox::dropLayout() {
     placeholderLayout_ = LayoutCache{};
 }
 
-Rect TextBox::contentBox() const {
-    const Rect bounds = localBounds();
-    return Rect{bounds.x + kHorizontalPadding,
-                bounds.y + kVerticalPadding,
-                (std::max)(bounds.width - 2.0f * kHorizontalPadding, 0.0f),
-                (std::max)(bounds.height - 2.0f * kVerticalPadding, 0.0f)};
-}
+Rect TextBox::contentBox() const { return visual_->contentBox(view()); }
 
 bool TextBox::isMultiline() const noexcept {
     return acceptsReturn_ || wrapping_ == TextWrapping::Wrap;
@@ -471,158 +435,10 @@ void TextBox::ensureCaretVisible() {
 }
 
 Size TextBox::measure(Size availableSize) {
-    const Size inner = contentConstraint(availableSize);
-    const float bounded = std::isfinite(inner.width) ? inner.width : 0.0f;
-    const float fieldWidth = bounded > 0.0f ? bounded : 0.0f;
-    const float textWidth = (std::max)(fieldWidth - 2.0f * kHorizontalPadding, 0.0f);
-    const TextLayout& layout = layoutFor(textWidth, text_.empty());
-    const float width = (std::max)(fieldWidth, kMinWidth);
-    const float height =
-        (std::max)(layout.height() + 2.0f * kVerticalPadding, kMinHeight);
-    // 单行按文本宽度增长；多行按可用宽度折行，高度随内容增长。
-    if (!isMultiline() && text_.size() > 0) {
-        return Size{(std::max)((std::max)(layout.width() + 2.0f * kHorizontalPadding, kMinWidth),
-                              fieldWidth),
-                    height};
-    }
-    return Size{width, height};
+    return visual_->measure(view(), contentConstraint(availableSize));
 }
 
-Shape TextBox::surfaceShape() const {
-    const Rect bounds = localBounds();
-    // 填充式只有上圆角（MD3 filled），描边式四角都圆。
-    CornerRadii corners = resolveCornerRadii(CornerRadii::uniform(
-        theme().cornerRadius(style::ShapeScale::ExtraSmall)));
-    if (variant_ == TextFieldVariant::Filled) {
-        corners.bottomLeft = 0.0f;
-        corners.bottomRight = 0.0f;
-    }
-    return rectShape(bounds, corners, resolveCornerSmoothing(CornerSmoothing{}));
-}
-
-void TextBox::paint(PaintContext& context) {
-    const Theme& theme = this->theme();
-    const Shape surface = surfaceShape();
-    const Rect bounds = localBounds();
-
-    const Brush container = containerFill();
-    if (!container.isNone()) {
-        context.drawShape(surface, container);
-    }
-    // 悬停状态层：同一轮廓上再叠一层半透明填充，不建图层、不改几何。
-    if (const float hover = hover_.get(); hover > 0.0f && isEnabled()) {
-        context.drawShape(surface, SolidBrush{theme.color(style::ColorRole::OnSurface)
-                                                  .withAlpha(kHoverAlpha * hover)});
-    }
-
-    // 轮廓与激活指示条：两者都从"静止"过渡到"聚焦"，因此用同一个进度画两层——
-    // 底层的弱色始终在，聚焦色按进度叠上去，颜色就不需要在两种画刷之间插值。
-    const float progress = focus_.get();
-    const style::ColorRole role = indicatorRole();
-    const Brush restBrush = SolidBrush{theme.color(role).withAlpha(isEnabled() ? 1.0f : 0.38f)};
-    const Brush focusedBrush = SolidBrush{theme.color(style::ColorRole::Primary)};
-    if (variant_ == TextFieldVariant::Filled) {
-        // 底部激活指示条：静止 1 DIP、聚焦 2 DIP，宽度铺满。
-        const float thickness = kIndicatorRest + (kIndicatorFocused - kIndicatorRest) * progress;
-        const Rect rule{bounds.x, bounds.bottom() - thickness, bounds.width, thickness};
-        context.drawShape(rectShape(rule), restBrush);
-        if (progress > 0.0f && isEnabled()) {
-            context.drawShape(rectShape(rule), SolidBrush{theme.color(style::ColorRole::Primary)
-                                                              .withAlpha(progress)});
-        }
-    } else {
-        // 描边式：四周轮廓，宽度与颜色同样按聚焦进度过渡。
-        const float thickness = kIndicatorRest + (kIndicatorFocused - kIndicatorRest) * progress;
-        BorderStyle outline;
-        for (const BorderEdge edge : {BorderEdge::Top, BorderEdge::Right, BorderEdge::Bottom,
-                                      BorderEdge::Left}) {
-            outline.edge(edge).width = thickness;
-            outline.edge(edge).brush = restBrush;
-        }
-        const BorderStyle border = resolveBorderStyle(outline);
-        if (!border.isEmpty()) {
-            context.drawBorder(surface, border);
-        }
-        if (progress > 0.0f && isEnabled()) {
-            BorderStyle focused;
-            for (const BorderEdge edge : {BorderEdge::Top, BorderEdge::Right, BorderEdge::Bottom,
-                                          BorderEdge::Left}) {
-                focused.edge(edge).width = thickness;
-                focused.edge(edge).brush = SolidBrush{theme.color(style::ColorRole::Primary)
-                                                          .withAlpha(progress)};
-            }
-            if (const BorderStyle overlay = resolveBorderStyle(focused); !overlay.isEmpty()) {
-                context.drawBorder(surface, overlay);
-            }
-        }
-    }
-
-    const Rect content = contentBox();
-    if (content.isEmpty()) {
-        return;
-    }
-
-    const bool showPlaceholder =
-        text_.empty() && composition_.empty() && !placeholder_.empty();
-    const TextLayout& layout = layoutFor(content.width, showPlaceholder);
-    // 多行从顶部开始并跟着滚动；单行垂直居中。
-    const float originY =
-        isMultiline() ? content.y - scrollOffset_
-                      : content.y + (content.height - layout.height()) * 0.5f;
-    const Point origin{content.x, originY};
-
-    context.pushClip(rectShape(content));
-    if (selectionLength() > 0 && !showPlaceholder) {
-        const Brush selection =
-            SolidBrush{theme.color(style::ColorRole::Primary).withAlpha(0.24f)};
-        for (const Rect& rect : layout.selectionRect(selectionStart(),
-                                                     selectionStart() + selectionLength())) {
-            context.drawShape(rectShape(Rect{origin.x + rect.x,
-                                             origin.y + rect.y,
-                                             rect.width,
-                                             rect.height}),
-                              selection);
-        }
-    }
-    context.drawText(layout, origin);
-    // 输入法组合串画下划线：与正文同样排版，只是没有写进 `text_`。禁用态不接受输入，
-    // 组合串本来也不会出现，这里仍判一次以免将来漏掉。
-    if (!composition_.empty() && isEnabled()) {
-        const Brush underline = SolidBrush{theme.color(style::ColorRole::Primary)};
-        for (const Rect& rect : layout.selectionRect(caret_, caret_ + composition_.size())) {
-            context.drawShape(rectShape(Rect{origin.x + rect.x,
-                                             origin.y + rect.y + rect.height - 1.0f,
-                                             rect.width,
-                                             1.0f}),
-                              underline);
-        }
-    }
-    if (isEnabled() && isFocused() && selectionLength() == 0 && caretOpacity_.get() > 0.5f) {
-        const Rect caretRect = layout.caretRect(caret_);
-        context.drawShape(rectShape(Rect{origin.x + caretRect.x,
-                                         origin.y + caretRect.y,
-                                         kCaretWidth,
-                                         caretRect.height}),
-                          theme.brush(style::ColorRole::Primary));
-    }
-    context.popClip();
-    // 多行内容超出时画一条右缘滚动指示：轨道宽度按可见比例，位置按滚动比例。
-    if (isMultiline()) {
-        const float overflow = maxScroll();
-        if (overflow > 0.0f && layout.height() > 0.0f) {
-            const float trackHeight = content.height;
-            const float thumbHeight =
-                (std::max)(trackHeight * (content.height / layout.height()), 8.0f);
-            const float travel = trackHeight - thumbHeight;
-            const float t = std::clamp(scrollOffset_ / overflow, 0.0f, 1.0f);
-            const float thumbY = content.y + travel * t;
-            context.drawShape(rectShape(Rect{content.right() - 3.0f, thumbY, 3.0f, thumbHeight},
-                                        CornerRadii::uniform(1.5f)),
-                              SolidBrush{theme.color(style::ColorRole::OnSurfaceVariant)
-                                             .withAlpha(0.38f)});
-        }
-    }
-}
+void TextBox::paint(PaintContext& context) { visual_->paint(context, view()); }
 
 void TextBox::arrange(Rect finalRect) {
     Control::arrange(finalRect);
@@ -869,12 +685,13 @@ void TextBox::refreshImeAnchor() {
         return;
     }
     // 与 `paint()` 用同一份排版与同样的起点：候选窗必须贴着真正画出来的光标。
+    // 候选窗只需要位置与行高，光标的线宽归外观实现，这里因此给一个名义宽度。
     const TextLayout& layout =
         layoutFor(content.width, text_.empty() && composition_.empty());
     const float originY = isMultiline() ? content.y - scrollOffset_
                                         : content.y + (content.height - layout.height()) * 0.5f;
     const Rect caret = layout.caretRect(caret_);
-    reportImeCaret(Rect{content.x + caret.x, originY + caret.y, kCaretWidth,
+    reportImeCaret(Rect{content.x + caret.x, originY + caret.y, 1.0f,
                         (std::max)(caret.height, 1.0f)});
 }
 

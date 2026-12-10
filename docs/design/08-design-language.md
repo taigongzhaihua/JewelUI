@@ -398,15 +398,18 @@ struct Theme {
   `isPressed()`、`isFocused()` 与自己的勾选状态，决定画什么；需要组合多个正交状态时用
   `VisualStateManager`（分册 05 §10.4）。
 - 叠加色通常为 `OnSurface`；主色控件使用 `Primary`/`OnPrimary`。
-- **界面实现方式（`Button` 已迁到视觉实现，`ToggleSwitch` 待迁）**：反馈全部在绘制里由
-  锚定变量算出来，强度来自状态变化时起的那几条动画，绘制时只读值。
+- **界面实现方式（`Button`、`ToggleSwitch`、`TextBox` 已迁到视觉实现）**：反馈全部在绘制里
+  由锚定变量算出来，强度来自状态变化时起的那几条动画，绘制时只读值。
   - `Button`（`src/style/md3/visuals/button_visual.cpp`）：容器之上叠悬停/焦点状态层（同一
     轮廓上的第二次 `drawShape`，半透明填充，不是图层、不改几何）；按下换成水波纹 + 圆角
     形变。状态变化的通知来自控件的 `VisualStateManager`，动画与绘制都在包里。
-  - `ToggleSwitch` 按 MD3 自己的规格：轨道不染色，状态层是压在滑块下面的 40 DIP 圆，
-    另外滑块直径（16/24/28）与颜色（`Outline`↔`OnSurfaceVariant`、`OnPrimary`↔
-    `PrimaryContainer`）随交互与选中变化。迁移方式与 `Button` 相同。
-- 切换状态应当连续：控件自己用锚定变量 + 动画调度器实现过渡（淡入
+  - `ToggleSwitch`（`toggle_switch_visual.cpp`）按 MD3 自己的规格：轨道不染色，状态层是
+    压在滑块下面的 40 DIP 圆，另外滑块直径（16/24/28）与颜色（`Outline`↔
+    `OnSurfaceVariant`、`OnPrimary`↔`PrimaryContainer`）随交互与选中变化。
+  - `TextBox`（`text_box_visual.cpp`）：容器、悬停层、底部激活指示条（填充式）或四周轮廓
+    （描边式）都按聚焦进度过渡；正文、选区、输入法组合串下划线、光标与多行滚动条也在包里。
+    编辑状态与排版缓存留在控件，视图把它们带给实现。
+- 切换状态应当连续：控件用锚定变量 + 动画调度器实现过渡（淡入
   `StandardDecelerate`、淡出 `StandardAccelerate`），而不是依赖框架层替它记一份过渡状态。
   迁移到视觉实现后，这些锚定变量归实现所有，控件只负责转发状态（§5.9）。
 - 焦点环是框架提供的通用无障碍反馈，只有一份实现：`detail::paintMd3FocusRing()` 按
@@ -420,32 +423,52 @@ struct Theme {
 
 ### 5.9 控件视觉契约（`jewel/style/control_visual.hpp`）
 
-外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**：
+外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。已经落地的三个契约：
 
 ```cpp
 class ButtonVisual {
 public:
     virtual Size measure(const ButtonView&, Size available, std::optional<Size> content) = 0;
-    virtual Shape surface(const ButtonView&) const = 0;      // 命中范围与画面一致
-    virtual void stateChanged(const ButtonView&) = 0;        // 状态变了：起自己的过渡
+    virtual Shape surface(const ButtonView&) const = 0;       // 命中范围与画面一致
+    virtual void stateChanged(const ButtonView&) = 0;         // 状态变了：起自己的过渡
     virtual void paint(PaintContext&, const ButtonView&) = 0; // 只读状态
     virtual void pressed(const ButtonView&, Point position);  // 水波纹要从按点长出来
     virtual void released(const ButtonView&);
 };
-std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);
+
+class ToggleSwitchVisual {
+public:
+    virtual Size measure(const ToggleSwitchView&, Size available) = 0;
+    virtual Shape surface(const ToggleSwitchView&) const = 0;
+    virtual void stateChanged(const ToggleSwitchView&) = 0;
+    virtual void paint(PaintContext&, const ToggleSwitchView&) = 0;
+};
+
+class TextBoxVisual {
+public:
+    virtual Size measure(const TextBoxView&, Size available) = 0;
+    virtual Rect contentBox(const TextBoxView&) const = 0;  // 控件按它摆光标、算滚动范围
+    virtual Shape surface(const TextBoxView&) const = 0;
+    virtual void stateChanged(const TextBoxView&) = 0;
+    virtual void paint(PaintContext&, const TextBoxView&) = 0;
+};
+
+std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);          // 以及另两个
 ```
 
-- **控件负责语义**：用户做了什么、这算什么状态（`VisualStateManager` 的两组状态）、命中
-  范围、焦点与键盘、点击回调。
+- **控件负责语义**：用户做了什么、这算什么状态（`VisualStateManager` 的状态组）、命中
+  范围、焦点与键盘、点击/切换/回调、编辑与撤销。
 - **实现负责外观**：画什么、什么顺序、用什么令牌、过渡多长、要不要水波纹/形变/描边——
   全在包里，没有枚举、没有效果开关，也没有"只有框架预设的几种外观"这一说。第三方包直接
-  实现这个接口，想画什么都行。
-- `ButtonView` 只装"控件知道而实现不知道"的东西：主题、文本、几何、强调级别、交互状态。
-- `VisualHost` 回给实现三样能力，避免实现依赖 `jewel_ui`：`animate()`（句柄由控件保管）、
-  `animatedValue()`（值变即重绘的锚定变量）、`resolve*()`（按令牌合并 `background()` 等显式
-  外观属性）。合并规则只有一处实现，实现不会因为"读不到属性"而让覆盖失效。
-- 选择在编译期：`createButtonVisual()` 由选中的视觉实现目标提供，`jewel_ui` 只链接选中的
-  那一个。
+  实现这些接口，想画什么都行。
+- `*View` 只装"控件知道而实现不知道"的东西：主题、文本与编辑状态、几何、强调级别、交互
+  状态。编辑类的视图额外带一个"按宽度取排版"的访问器，因为排版缓存归控件（它还要用同一
+  份布局做命中测试），而折行宽度取决于实现自己的内边距。
+- `VisualHost` 回给实现三样能力，避免实现依赖 `jewel_ui`：`animateVisual()`（句柄由控件
+  保管）、`createAnimatedValue()`（值变即重绘的锚定变量）、`resolveVisual*()`（按令牌合并
+  `background()` 等显式外观属性）。合并规则只有一处实现（`Control` 自己实现这个接口，因此
+  每个控件都自动具备），实现不会因为"读不到属性"而让覆盖失效。
+- 选择在编译期：三个工厂函数都由选中的视觉实现目标提供，`jewel_ui` 只链接选中的那一个。
 
 ### 5.6 动效
 

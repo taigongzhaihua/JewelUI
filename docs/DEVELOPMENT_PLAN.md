@@ -2057,7 +2057,7 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 
 ### S6.6.1 控件视觉实现迁入设计包
 
-**状态：进行中（`Button` 已迁，`ToggleSwitch`/`TextBox` 待迁）。**
+**状态：已完成三个标准控件的迁移（`Button`、`ToggleSwitch`、`TextBox`）。**
 
 **目标**：把"怎么画、怎么动"从 `jewel_ui` 的控件里搬到设计包里，并且做到**一条 configure
 命令**换掉整套外观与外观行为：
@@ -2069,16 +2069,20 @@ cmake --preset windows-msvc-release -DJEWEL_DESIGN=md3
 **为什么不做成"效果表"**：一开始的方案是把外观拆成"效果种类 + 参数表"（内外焦点环、蒙版
 或水波纹……），由框架穷举。这条路走不通——它把"外观有哪些"固化进了框架，第三方包既不能
 加第三种焦点环，也不能重排绘制顺序。正确的形状是**包提供实现类**：控件只转发状态，包实现
-`measure`/`surface`/`stateChanged`/`paint`/`pressed`/`released`，想画什么都行。
+`measure`/`surface`/`stateChanged`/`paint`（按钮另有 `pressed`/`released`，文本框另有
+`contentBox`），想画什么都行。
 
 **新增/修改文件**
 
-- `include/jewel/style/control_visual.hpp`：`VisualHost`、`ButtonView`、`ButtonVisual`、
-  `createButtonVisual()`。
-- `src/style/md3/visuals/button_visual.cpp`：MD3 的按钮全部绘制与动画。
-- `src/ui/controls/button.cpp`：只剩语义（状态组、命中、焦点、点击），约 469 行降到 ~230 行。
-- `include/jewel/ui/control_paint.hpp` + `src/ui/control_paint.cpp`：从
-  `src/ui/controls/` 迁出并编入 `jewel_paint`，让包实现与 `jewel_ui` 共用。
+- `include/jewel/style/control_visual.hpp`：`VisualHost`、`ButtonView`/`ButtonVisual`、
+  `ToggleSwitchView`/`ToggleSwitchVisual`、`TextBoxView`/`TextBoxVisual` 与三个工厂函数。
+- `src/style/md3/visuals/{button,toggle_switch,text_box}_visual.cpp`：MD3 的全部绘制与动画。
+- `src/ui/controls/{button,toggle_switch,text_box}.cpp`：只剩语义。`button.cpp` 469 → 203 行，
+  `toggle_switch.cpp` 376 → 172 行，`text_box.cpp` 1202 → 1019 行（布局缓存、编辑与撤销
+  留在控件，绘制搬走）。
+- `include/jewel/ui/control.hpp`：`Control` 自己实现 `style::VisualHost`，九个转发只写一遍。
+- `include/jewel/ui/control_paint.hpp` + `src/ui/control_paint.cpp`：从 `src/ui/controls/`
+  迁出并编入 `jewel_paint`，让包实现与 `jewel_ui` 共用。
 
 **链接图（必须无环）**
 
@@ -2098,11 +2102,11 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
 外观覆盖合并）回给实现，所以实现既能自己拥有动画，又不会与 `Control` 的合并规则出现两套
 真相。
 
-**验收**：ui 232 用例 / 1841 断言、golden 83 / 1041、style 20 / 576 全绿，且黄金帧与迁移
-前逐像素一致（迁移只搬代码，不改外观）。
+**验收**：ui 232 用例 / 1841 断言、golden 83 / 1041、style 20 / 576、perf 23 / 841 全绿，
+且黄金帧与迁移前逐像素一致（迁移只搬代码，不改外观）。
 
-**下一步**：`ToggleSwitch`、`TextBox` 按同一形状迁移；随后 `CheckBox`/`RadioButton`/
-`Slider` 直接以视觉实现落地，不再往 `jewel_ui` 里写绘制代码。
+**下一步**：`ScrollViewer`、`Border`、`Image`、`TextBlock` 按同一形状迁移；`CheckBox`/
+`RadioButton`/`Slider` 等新控件直接以视觉实现落地，不再往 `jewel_ui` 里写绘制代码。
 
 ---
 

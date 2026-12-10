@@ -13,6 +13,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/graphics/brush.hpp>
 #include <jewel/graphics/shape.hpp>
+#include <jewel/style/control_visual.hpp>
 #include <jewel/text/text_layout.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/input.hpp>
@@ -44,8 +45,9 @@ namespace jewel {
 /// 折行意味着每次测量都要重新整形文本，因此布局按（文本版本、宽度、DPI、占位标志）缓存：
 /// 文本、折行方式或 DPI 没变时不再重新整形。
 ///
-/// 控件用主题的 `BodyLarge` 字号在 MD3 填充文本框表面上自绘；光标是 `Primary`
-/// 颜色、宽 2 DIP 的细条，聚焦时按 1 秒周期闪烁。
+/// 控件用主题的 `BodyLarge` 字号排版，外观（容器、轮廓或激活指示条、正文、选区、
+/// 组合串、光标与多行滚动条）全部由设计包的视觉实现画出（设计 08 §5.9）；光标聚焦时
+/// 按 1 秒周期闪烁。
 ///
 /// @par 生命周期
 /// 由 `Ref<T>` 持有；布局缓存随控件销毁。
@@ -284,23 +286,17 @@ protected:
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
     /// @brief 输入框表面：命中范围与圆角一致。
     /// @return 表面形状。
-    Shape surfaceGeometry() const override { return surfaceShape(); }
+    Shape surfaceGeometry() const override { return visual_->surface(view()); }
 
 private:
     // 状态组声明：悬停与焦点各成一组，互斥组内切换、彼此并行。
     VisualStateManager buildStates();
-    void applyCommonState(CommonState state);
-    void applyFocusState(FocusState state);
-    // 容器填充：变体 + 禁用态一起决定。
-    Brush containerFill() const;
-    // 轮廓（描边式）或激活指示条（填充式）的当前颜色角色。
-    style::ColorRole indicatorRole() const;
+    // 交给外观实现的输入快照。
+    style::TextBoxView view() const;
     // 文本（或占位文本）在 `width` 内的布局；文本、宽度、DPI 或样式没变时复用上一次结果。
     const TextLayout& layoutFor(float width, bool usePlaceholder = false) const;
     // 文本或影响布局的样式变了：丢弃缓存。
     void dropLayout();
-    // 输入框表面的圆角矩形，绘制与命中共用。
-    Shape surfaceShape() const;
     // 内边距以内的绘制区（不含滚动）。
     Rect contentBox() const;
     // 是否可以纵向滚动：接受回车或折行都算多行。
@@ -363,11 +359,10 @@ private:
     std::string text_;
     std::string placeholder_;
     TextFieldVariant variant_ = TextFieldVariant::Filled;
-    // 状态组：悬停与焦点各一组，进入动作把锚定值动到目标，绘制只读锚定值。
+    // 状态组：悬停与焦点各一组，状态一变就交给外观实现去起过渡。
     VisualStateManager states_ = buildStates();
-    // 悬停/焦点的过渡进度：0 静止、1 完全生效。不是属性，只在 `paint()` 里读。
-    anim::AnimatedValue<float> hover_ = animatedValue(0.0f);
-    anim::AnimatedValue<float> focus_ = animatedValue(0.0f);
+    // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
+    std::unique_ptr<style::TextBoxVisual> visual_ = style::createTextBoxVisual(visualHost());
     // 连击计数：与上一次按下同一位置、间隔在阈值内就算同一次连击。
     int clickCount_ = 0;
     std::chrono::steady_clock::time_point lastClickTime_{};
