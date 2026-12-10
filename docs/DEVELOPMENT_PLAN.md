@@ -2056,7 +2056,8 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 
 ### S6.6.1 控件视觉实现迁入设计包
 
-**状态：已完成三个标准控件的迁移（`Button`、`ToggleSwitch`、`TextBox`）。**
+**状态：已完成——五个会画东西的标准控件全部迁移（`Button`、`ToggleSwitch`、`TextBox`、
+`TextBlock`、`ScrollViewer`），`src/ui` 里不再有任何主题专属的绘制或令牌。**
 
 **目标**：把"怎么画、怎么动"从 `jewel_ui` 的控件里搬到设计包里，并且做到**一条 configure
 命令**换掉整套外观与外观行为：
@@ -2073,12 +2074,13 @@ cmake --preset windows-msvc-release -DJEWEL_DESIGN=md3
 
 **新增/修改文件**
 
-- `include/jewel/style/control_visual.hpp`：`VisualHost`、`ButtonView`/`ButtonVisual`、
-  `ToggleSwitchView`/`ToggleSwitchVisual`、`TextBoxView`/`TextBoxVisual` 与三个工厂函数。
-- `src/style/md3/visuals/{button,toggle_switch,text_box}_visual.cpp`：MD3 的全部绘制与动画。
-- `src/ui/controls/{button,toggle_switch,text_box}.cpp`：只剩语义。`button.cpp` 469 → 203 行，
-  `toggle_switch.cpp` 376 → 172 行，`text_box.cpp` 1202 → 1019 行（布局缓存、编辑与撤销
-  留在控件，绘制搬走）。
+- `include/jewel/style/control_visual.hpp`：`VisualHost`、五组 `*View`/`*Visual` 与五个工厂
+  函数。
+- `src/style/md3/visuals/{button,toggle_switch,text_box,text_block,scroll_viewer}_visual.cpp`：
+  MD3 的全部绘制与动画。
+- `src/ui/controls/*.cpp`：只剩语义与布局。`button.cpp` 469 → 203 行，`toggle_switch.cpp`
+  376 → 172 行，`text_box.cpp` 1202 → 1019 行，`text_block.cpp` 236 → 222 行，
+  `scroll_viewer.cpp` 333 → 301 行（布局缓存、编辑、撤销、滚动几何都留在控件，绘制搬走）。
 - 变体**不再是框架枚举**：`Button::Variant` 与 `TextFieldVariant` 删除，改为设置样式名
   `variant("outlined")`。框架不认识任何名字，包自己解释；空字符串与不认识的名字落到包的
   默认样式。`ButtonView`/`TextBoxView` 里的 `int emphasis` 随之换成 `std::string_view variant`。
@@ -2104,11 +2106,13 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
 外观覆盖合并）回给实现，所以实现既能自己拥有动画，又不会与 `Control` 的合并规则出现两套
 真相。
 
-**验收**：ui 232 用例 / 1841 断言、golden 83 / 1041、style 20 / 576、perf 23 / 841 全绿，
+**验收**：ui 232 用例 / 1847 断言、golden 83 / 1041、style 20 / 576、perf 23 / 841 全绿，
 且黄金帧与迁移前逐像素一致（迁移只搬代码，不改外观）。
 
-**下一步**：`ScrollViewer`、`Border`、`Image`、`TextBlock` 按同一形状迁移；`CheckBox`/
-`RadioButton`/`Slider` 等新控件直接以视觉实现落地，不再往 `jewel_ui` 里写绘制代码。
+**下一步**：`CheckBox`/`RadioButton`/`Slider`/`Card` 等新控件直接以视觉实现落地，不再往
+`jewel_ui` 里写绘制代码；`Border`、`Image`、`VectorImage` 也按同一形状迁移它们的画法。
+`Window` 仍取 `ColorRole::Surface` 作为客户端底色——那是 token schema 的语义角色，任何包
+都必须提供，因此不算主题专属知识。
 
 ---
 

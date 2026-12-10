@@ -427,7 +427,7 @@ struct Theme {
 
 ### 5.9 控件视觉契约（`jewel/style/control_visual.hpp`）
 
-外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。已经落地的三个契约：
+外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。框架里每个会画东西的标准控件都有一个这样的契约（目前五个，全部已由 MD3 包实现）：
 
 ```cpp
 class ButtonVisual {
@@ -451,13 +451,25 @@ public:
 class TextBoxVisual {
 public:
     virtual Size measure(const TextBoxView&, Size available) = 0;
-    virtual Rect contentBox(const TextBoxView&) const = 0;  // 控件按它摆光标、算滚动范围
+    virtual Rect contentBox(const TextBoxView&) const = 0;   // 控件按它摆光标、算滚动范围
+    virtual TextStyle textStyle(const TextBoxView&, bool placeholder) const = 0;
     virtual Shape surface(const TextBoxView&) const = 0;
     virtual void stateChanged(const TextBoxView&) = 0;
     virtual void paint(PaintContext&, const TextBoxView&) = 0;
 };
 
-std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);          // 以及另两个
+class TextBlockVisual {
+public:
+    virtual TextStyle style(const TextBlockView&) const = 0;  // 字体/行高/字距默认值/文字色
+    virtual void paint(PaintContext&, const TextBlockView&, const TextLayout&) = 0;
+};
+
+class ScrollViewerVisual {
+public:
+    virtual void paint(PaintContext&, const ScrollViewerView&) = 0;  // 滚动条长什么样
+};
+
+std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及其余四个
 ```
 
 - **控件负责语义**：用户做了什么、这算什么状态（`VisualStateManager` 的状态组）、命中

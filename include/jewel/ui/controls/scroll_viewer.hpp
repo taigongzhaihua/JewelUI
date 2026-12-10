@@ -13,6 +13,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/graphics/brush.hpp>
 #include <jewel/graphics/geometry.hpp>
+#include <jewel/style/control_visual.hpp>
 #include <jewel/ui/content_control.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/property_key.hpp>
@@ -167,9 +168,8 @@ private:
     bool canScrollHorizontally() const noexcept;
     // 应用限制后的偏移；变化时返回 `true`。
     bool applyOffset(Point value);
-    void paintThumb(PaintContext& context, Rect track, float visibleRatio, float offsetRatio) const;
-    // 滑块画刷：显式设置优先，否则取主题的语义角色，控件里不写死颜色。
-    Brush resolveScrollBarBrush() const;
+    // 交给外观实现的输入快照。
+    style::ScrollViewerView view() const;
 
     // 属性键下方的原始写入函数与按值读取函数：公开 getter 返回引用，
     // 而键的读取函数只能按值返回。
@@ -242,6 +242,9 @@ private:
     ScrollBarVisibility horizontalVisibility_ = ScrollBarVisibility::Auto;
     float scrollBarThickness_ = 8.0f;
     Brush scrollBarBrush_;
+    // 外观实现（滚动条的形状与颜色）由当前设计语言包提供，编译期选定。
+    std::unique_ptr<style::ScrollViewerVisual> visual_ =
+        style::createScrollViewerVisual(visualHost());
 
     // 最近一次布局的状态，供访问器与输入处理器读取。
     Point offset_;

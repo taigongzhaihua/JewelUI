@@ -220,54 +220,22 @@ void ScrollViewer::arrange(Rect finalRect) {
     }
 }
 
-Brush ScrollViewer::resolveScrollBarBrush() const {
-    if (!scrollBarBrush_.isNone()) {
-        return scrollBarBrush_;
-    }
-    return theme().brush(style::ColorRole::Outline).withOpacity(kThumbOpacity);
+style::ScrollViewerView ScrollViewer::view() const {
+    return style::ScrollViewerView{
+        .theme = theme(),
+        .contentBounds = contentSlot(),
+        .dpiScale = dpiScale(),
+        .barBrush = scrollBarBrush_,
+        .barThickness = scrollBarThickness_,
+        .verticalBar = bars_.vertical,
+        .horizontalBar = bars_.horizontal,
+        .extent = extent_,
+        .viewport = viewport_,
+        .offset = offset_,
+    };
 }
 
-void ScrollViewer::paintThumb(PaintContext& context,
-                              Rect track,
-                              float visibleRatio,
-                              float offsetRatio) const {
-    const Brush paint = resolveScrollBarBrush();
-    if (paint.isNone() || track.isEmpty()) {
-        return;
-    }
-    const bool vertical = track.height >= track.width;
-    const float trackLength = vertical ? track.height : track.width;
-    const float thickness = vertical ? track.width : track.height;
-    const float thumbLength =
-        (std::min)((std::max)(trackLength * visibleRatio, kMinThumb), trackLength);
-    const float travel = trackLength - thumbLength;
-    const Rect thumb = vertical
-                           ? Rect{track.x, track.y + travel * offsetRatio, thickness, thumbLength}
-                           : Rect{track.x + travel * offsetRatio, track.y, thumbLength, thickness};
-    context.drawShape(rectShape(thumb, CornerRadii::uniform(thickness * 0.5f)), paint);
-}
-
-void ScrollViewer::paint(PaintContext& context) {
-    const Rect content = contentSlot();
-    if (bars_.vertical && scrollBarThickness_ > 0.0f) {
-        const Rect track{
-            content.width - scrollBarThickness_, 0.0f, scrollBarThickness_, viewport_.height};
-        const float ratio =
-            extent_.height > 0.0f ? (std::min)(viewport_.height / extent_.height, 1.0f) : 1.0f;
-        const float maxOffset = (std::max)(extent_.height - viewport_.height, 0.0f);
-        const float offsetRatio = maxOffset > 0.0f ? offset_.y / maxOffset : 0.0f;
-        paintThumb(context, track, ratio, offsetRatio);
-    }
-    if (bars_.horizontal && scrollBarThickness_ > 0.0f) {
-        const Rect track{
-            0.0f, content.height - scrollBarThickness_, viewport_.width, scrollBarThickness_};
-        const float ratio =
-            extent_.width > 0.0f ? (std::min)(viewport_.width / extent_.width, 1.0f) : 1.0f;
-        const float maxOffset = (std::max)(extent_.width - viewport_.width, 0.0f);
-        const float offsetRatio = maxOffset > 0.0f ? offset_.x / maxOffset : 0.0f;
-        paintThumb(context, track, ratio, offsetRatio);
-    }
-}
+void ScrollViewer::paint(PaintContext& context) { visual_->paint(context, view()); }
 
 void ScrollViewer::onPointerEvent(PointerEventArgs& args) {
     // A wheel turns over the content, so the viewer sees it while it bubbles out of

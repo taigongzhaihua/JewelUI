@@ -293,4 +293,79 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<TextBoxVisual> createTextBoxVisual(VisualHost& host);
 
+/// @brief 文本块交给自己外观实现的输入快照。
+struct TextBlockView {
+    const Theme& theme;      ///< 当前主题。
+    std::string_view text;   ///< 文本内容。
+    Rect contentBounds;      ///< 内边距以内的绘制区，控件本地坐标。
+    float dpiScale = 1.0f;   ///< 设备像素比。
+    TypeScale scale;         ///< 字号阶梯上的哪一级，即这段文字的语义级别。
+};
+
+/// @brief 文本块的外观实现：字体、行高与文字色，以及文字与装饰线怎么画。
+///
+/// 排版（宽度、折行、截断、行数）与布局缓存留在控件——它们是控件的属性，也可能是命中的
+/// 依据；实现只回答"用什么字、什么颜色、怎么落笔"。
+class TextBlockVisual {
+public:
+    /// @brief 析构；实现没有动画状态时也没什么可做。
+    virtual ~TextBlockVisual() = default;
+
+    /// @brief 基础文字样式：字体、行高与字距的**默认值**、文字色。
+    ///
+    /// 控件会把显式设置的 `lineHeight()`/`letterSpacing()`/`alignment()`/`wrapping()`/
+    /// `trimming()`/`maxLines()`/`decorations()` 逐项盖上去，因此实现不必管它们。
+    /// @param[in] view 输入快照。
+    /// @return 交给控件排版用的样式。
+    virtual TextStyle style(const TextBlockView& view) const = 0;
+
+    /// @brief 画文字与它的装饰线。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    /// @param[in] layout 控件已经排好的布局。
+    virtual void paint(PaintContext& context,
+                       const TextBlockView& view,
+                       const TextLayout& layout) = 0;
+};
+
+/// @brief 当前设计语言包提供的文本块外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<TextBlockVisual> createTextBlockVisual(VisualHost& host);
+
+/// @brief 滚动容器交给自己外观实现的输入快照。
+///
+/// 只有滚动条比例与几何：内容怎么摆、偏移怎么夹、什么时候显示滚动条都是控件的布局逻辑。
+struct ScrollViewerView {
+    const Theme& theme;        ///< 当前主题。
+    Rect contentBounds;        ///< 内边距以内的区域，控件本地坐标。
+    float dpiScale = 1.0f;     ///< 设备像素比。
+    Brush barBrush;            ///< 显式滑块画刷；空表示由包决定。
+    float barThickness = 0.0f; ///< 滚动条厚度，单位 DIP。
+    bool verticalBar = false;  ///< 是否画垂直滚动条。
+    bool horizontalBar = false;///< 是否画水平滚动条。
+    Size extent;               ///< 内容尺寸。
+    Size viewport;             ///< 视口尺寸（已扣掉滚动条占用的空间）。
+    Point offset;              ///< 当前滚动偏移。
+};
+
+/// @brief 滚动容器的外观实现：滚动条长什么样。
+///
+/// 滚动与布局留在控件；实现只回答"滑块画成什么形状、什么颜色、多短算最短"。
+class ScrollViewerVisual {
+public:
+    /// @brief 析构；实现没有动画状态时也没什么可做。
+    virtual ~ScrollViewerVisual() = default;
+
+    /// @brief 画滚动条。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const ScrollViewerView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的滚动容器外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<ScrollViewerVisual> createScrollViewerVisual(VisualHost& host);
+
 } // namespace jewel::style

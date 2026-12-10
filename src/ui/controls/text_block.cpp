@@ -64,6 +64,16 @@ Brush TextBlock::foreground() const {
     return Control::foreground();
 }
 
+style::TextBlockView TextBlock::view() const {
+    return style::TextBlockView{
+        .theme = theme(),
+        .text = text_,
+        .contentBounds = contentSlot(),
+        .dpiScale = dpiScale(),
+        .scale = typeScale_,
+    };
+}
+
 TextBlock& TextBlock::lineHeight(float multiplier) {
     return static_cast<TextBlock&>(setProperty(LineHeightKey, std::optional<float>(multiplier)));
 }
@@ -142,24 +152,16 @@ void TextBlock::writeDecorations(std::vector<TextDecoration> value) {
     invalidateMeasure();
 }
 
-Brush TextBlock::textForeground() const {
-    return resolveForeground(theme().brush(style::ColorRole::OnSurface));
-}
-
 TextStyle TextBlock::resolveStyle() const {
-    const style::TypeStyle& token = theme().typography(typeScale_);
-    TextStyle style;
-    style.font = resolveFont(token.font);
-    style.lineHeight = lineHeight_.value_or(token.lineHeight);
-    style.letterSpacing = letterSpacing_.value_or(token.letterSpacing);
+    // 字体、行高与字距的默认值、文字色都归外观实现；显式属性在其上逐项覆盖。
+    TextStyle style = visual_->style(view());
+    style.lineHeight = lineHeight_.value_or(style.lineHeight);
+    style.letterSpacing = letterSpacing_.value_or(style.letterSpacing);
     style.alignment = alignment_;
     style.wrapping = wrapping_;
     style.trimming = trimming_;
     style.maxLines = maxLines_;
     style.decorations = decorations_;
-    // Paint-only, so it never reaches the layout cache key; keeping it here means
-    // `TextLayout::foreground()` already carries the right brush.
-    style.foreground = textForeground();
     return style;
 }
 
@@ -188,24 +190,8 @@ void TextBlock::paint(PaintContext& context) {
     // A stretched block can be given a different width after measure, so the final
     // box decides the wrap width; the layout cache makes the second pass cheap.
     updateLayout(content.width);
-
-    const Point origin{content.x, content.y};
-    context.drawText(layout_, origin, textForeground());
-
-    // Decorations are rules in layout space, painted with their own brush when they
-    // carry one and with the text foreground otherwise.
-    const TextStyle& style = layout_.style();
-    for (const TextDecorationRect& rule : layout_.decorationRects()) {
-        const Brush paint = rule.decoration < style.decorations.size() &&
-                                    !style.decorations[rule.decoration].brush.isNone()
-                                ? style.decorations[rule.decoration].brush
-                                : textForeground();
-        const Rect bounds{origin.x + rule.bounds.x,
-                          origin.y + rule.bounds.y,
-                          rule.bounds.width,
-                          rule.bounds.height};
-        context.drawShape(rectShape(bounds), paint);
-    }
+    // 落笔（含装饰线）全归外观实现；排版仍由控件缓存，因此把布局交给它。
+    visual_->paint(context, view(), layout_);
 }
 
 const PropertyKey<std::vector<TextDecoration>> TextBlock::DecorationsKey{

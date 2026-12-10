@@ -1,0 +1,97 @@
+#include <jewel/style/control_visual.hpp>
+
+#include <jewel/graphics/box_shape.hpp>
+#include <jewel/graphics/solid_brush.hpp>
+#include <jewel/style/color_role.hpp>
+
+#include <algorithm>
+
+namespace jewel::style::md3 {
+namespace {
+
+// 滚动条滑块的最小尺寸，使极大的内容范围仍显示可抓取的部分。
+constexpr float kMinThumb = 24.0f;
+// 滑块使用主题轮廓色并稍微收一档不透明度，避免抢走内容的注意力。
+constexpr float kThumbOpacity = 0.6f;
+
+// MD3 的滚动条：一条与轨道等宽的胶囊，长度按可见比例、位置按滚动比例。
+class Md3ScrollViewerVisual final : public ScrollViewerVisual {
+public:
+    explicit Md3ScrollViewerVisual(VisualHost& host) : host_(host) {}
+
+    void paint(PaintContext& context, const ScrollViewerView& view) override;
+
+private:
+    Brush barBrush(const ScrollViewerView& view) const;
+    void paintThumb(PaintContext& context,
+                    const Brush& paint,
+                    Rect track,
+                    float visibleRatio,
+                    float offsetRatio) const;
+
+    VisualHost& host_;
+};
+
+Brush Md3ScrollViewerVisual::barBrush(const ScrollViewerView& view) const {
+    if (!view.barBrush.isNone()) {
+        return view.barBrush;
+    }
+    return view.theme.brush(style::ColorRole::Outline).withOpacity(kThumbOpacity);
+}
+
+void Md3ScrollViewerVisual::paintThumb(PaintContext& context,
+                                       const Brush& paint,
+                                       Rect track,
+                                       float visibleRatio,
+                                       float offsetRatio) const {
+    if (paint.isNone() || track.isEmpty()) {
+        return;
+    }
+    const bool vertical = track.height >= track.width;
+    const float trackLength = vertical ? track.height : track.width;
+    const float thickness = vertical ? track.width : track.height;
+    const float thumbLength =
+        (std::min)((std::max)(trackLength * visibleRatio, kMinThumb), trackLength);
+    const float travel = trackLength - thumbLength;
+    const Rect thumb = vertical
+                           ? Rect{track.x, track.y + travel * offsetRatio, thickness, thumbLength}
+                           : Rect{track.x + travel * offsetRatio, track.y, thumbLength, thickness};
+    context.drawShape(rectShape(thumb, CornerRadii::uniform(thickness * 0.5f)), paint);
+}
+
+void Md3ScrollViewerVisual::paint(PaintContext& context, const ScrollViewerView& view) {
+    const Brush paint = barBrush(view);
+    const Rect content = view.contentBounds;
+    if (view.verticalBar && view.barThickness > 0.0f) {
+        const Rect track{
+            content.width - view.barThickness, 0.0f, view.barThickness, view.viewport.height};
+        const float ratio =
+            view.extent.height > 0.0f ? (std::min)(view.viewport.height / view.extent.height, 1.0f)
+                                      : 1.0f;
+        const float maxOffset = (std::max)(view.extent.height - view.viewport.height, 0.0f);
+        const float offsetRatio = maxOffset > 0.0f ? view.offset.y / maxOffset : 0.0f;
+        paintThumb(context, paint, track, ratio, offsetRatio);
+    }
+    if (view.horizontalBar && view.barThickness > 0.0f) {
+        const Rect track{
+            0.0f, content.height - view.barThickness, view.viewport.width, view.barThickness};
+        const float ratio =
+            view.extent.width > 0.0f ? (std::min)(view.viewport.width / view.extent.width, 1.0f)
+                                     : 1.0f;
+        const float maxOffset = (std::max)(view.extent.width - view.viewport.width, 0.0f);
+        const float offsetRatio = maxOffset > 0.0f ? view.offset.x / maxOffset : 0.0f;
+        paintThumb(context, paint, track, ratio, offsetRatio);
+    }
+}
+
+} // namespace
+
+} // namespace jewel::style::md3
+
+namespace jewel::style {
+
+std::unique_ptr<ScrollViewerVisual> createScrollViewerVisual(VisualHost& host) {
+    return std::make_unique<md3::Md3ScrollViewerVisual>(host);
+}
+
+} // namespace jewel::style

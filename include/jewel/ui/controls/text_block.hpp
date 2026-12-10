@@ -13,6 +13,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/graphics/brush.hpp>
 #include <jewel/style/color_role.hpp>
+#include <jewel/style/control_visual.hpp>
 #include <jewel/text/text_layout.hpp>
 #include <jewel/text/text_style.hpp>
 #include <jewel/ui/control.hpp>
@@ -163,8 +164,8 @@ public:
     /// @return 装饰线列表的副本；未设置时为空。
     std::vector<TextDecoration> decorations() const { return decorations_; }
 
-    /// @brief 实际生效的前景色。
-    /// @return 覆盖用的画刷；未覆盖时为主题的 `OnSurface`。
+    /// @brief 当前显式前景覆盖。
+    /// @return 覆盖用的画刷；空表示由设计包决定文字色。
     Brush foreground() const;
 
     /// @brief 最近一次测量产生的布局。
@@ -177,9 +178,10 @@ protected:
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
 
 private:
-    // 主题令牌加上显式覆盖，即把文本变成布局所需的全部输入。
+    // 交给外观实现的输入快照。
+    style::TextBlockView view() const;
+    // 外观实现给的令牌加上显式覆盖，即把文本变成布局所需的全部输入。
     TextStyle resolveStyle() const;
-    Brush textForeground() const;
     // 按 `availableWidth` 排版；相同输入的重复调用由布局缓存直接命中。
     void updateLayout(float availableWidth);
 
@@ -304,6 +306,8 @@ private:
     std::vector<TextDecoration> decorations_;
     TextLayout layout_;
     float layoutWidth_ = -1.0f;
+    // 外观实现（字体、文字色、落笔）由当前设计语言包提供，编译期选定。
+    std::unique_ptr<style::TextBlockVisual> visual_ = style::createTextBlockVisual(visualHost());
 };
 
 } // namespace jewel
