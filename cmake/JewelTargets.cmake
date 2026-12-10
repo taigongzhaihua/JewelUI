@@ -71,7 +71,6 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/controls/button.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/builtin_factories.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/canvas.cpp"
-    "${PROJECT_SOURCE_DIR}/src/ui/controls/control_paint.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/dock.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/grid.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/image.cpp"
@@ -105,8 +104,11 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/window_registry.cpp")
 
 # 绘制记录器与场景构建、控件绘制共用，设计包的视觉实现也要用它（包不能依赖
-# `jewel_ui`，否则 `ui → 包` 成环），因此单独成一个库。
-add_library(jewel_paint STATIC "${PROJECT_SOURCE_DIR}/src/ui/paint_context.cpp")
+# `jewel_ui`，否则 `ui → 包` 成环），因此单独成一个库。控件绘制辅助（前景解析、
+# 动效换算、焦点环）也在这里，因为实现要画什么就画什么的包实现同样需要它们。
+add_library(jewel_paint STATIC
+    "${PROJECT_SOURCE_DIR}/src/ui/control_paint.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/paint_context.cpp")
 add_library(jewel_style_api STATIC
     "${PROJECT_SOURCE_DIR}/src/style/design_pack.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/theme.cpp")
@@ -273,7 +275,9 @@ target_link_libraries(jewel_style_md3_visuals PUBLIC jewel_style_api jewel_paint
 # 设计包。绘制会把文本布局转换为字形序列，因此场景构建器链接文本模块。
 # `Widget::operator[]` 在公开头文件里返回动画目标，因此动画模块是公开依赖。
 # 绘制记录器单独成库（`jewel_paint`），因为设计包的视觉实现也要用它。
-target_link_libraries(jewel_paint PUBLIC jewel_graphics jewel_text)
+# 控件绘制辅助要用主题 token（`jewel_style_api`）与动画（`jewel_animation`），
+# 因此这两项也是 `jewel_paint` 的公开依赖。
+target_link_libraries(jewel_paint PUBLIC jewel_animation jewel_graphics jewel_text jewel_style_api)
 
 target_link_libraries(jewel_ui
     PUBLIC jewel_animation

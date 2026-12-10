@@ -14,7 +14,6 @@
 #include <jewel/graphics/shape.hpp>
 #include <jewel/style/motion_spec.hpp>
 #include <jewel/style/theme.hpp>
-#include <jewel/ui/control.hpp>
 #include <jewel/ui/paint_context.hpp>
 
 #include <chrono>

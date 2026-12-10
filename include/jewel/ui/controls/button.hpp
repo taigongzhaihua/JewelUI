@@ -13,6 +13,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/graphics/brush.hpp>
 #include <jewel/graphics/shape.hpp>
+#include <jewel/style/control_visual.hpp>
 #include <jewel/ui/content_control.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
@@ -32,8 +33,8 @@ namespace jewel {
 ///
 /// 外观有五种 MD3 变体（`Variant`），默认是填充按钮：`Primary` 表面、`OnPrimary`
 /// 文字、全圆角（40 DIP 高、24 DIP 水平内边距、`LabelLarge` 字号），外加悬停/按下
-/// 状态蒙版与键盘焦点指示。颜色、圆角与高度全部来自主题，模式切换无需改动控件代码，
-/// 控件也不保存任何字面量。
+/// 状态蒙版与键盘焦点指示。这些外观全部由当前设计语言包的视觉实现给出，控件不保存
+/// 任何字面量，也不保存绘制代码。
 ///
 /// 按钮不持有绘制属性：填充、文字色、轮廓、字体与圆角都是 `Control` 的外观属性
 /// （设计 05 §8.3）。显式属性会覆盖变体的令牌，因此仍然可以逐项微调：
@@ -43,22 +44,21 @@ namespace jewel {
 /// Button("Save").border(StrokeStyle{.width = 2.0f, .brush = outline});
 /// @endcode
 ///
-/// 内容有两种形式：`text()` 让按钮用主题的 `LabelLarge` 字号自绘标签；
+/// 内容有两种形式：`text()` 让外观实现按主题字号自绘标签；
 /// `content()` 挂载普通子元素并由子元素自绘（模板绑定在 S4.4 落地前，画刷归
 /// 子元素自己所有）。
 ///
 /// @par 状态与过渡
 /// 外观状态有两组并行：`CommonState`（普通 / 悬停 / 按下）与 `FocusState`。控件在输入
-/// 到达时主动 `goToState()`，状态进入动作把三个**锚定变量**（`hover_`/`press_`/`focus_`）
-/// 动到目标值；这三个值不是属性，只在 `paint()` 里被读成蒙版强度与焦点环透明度。
-/// 因此状态可以同时成立，过渡可以互相打断而不会打架（同一锚变量上的新动画自动替换旧的）。
+/// 到达时主动 `goToState()`，状态一变就把快照交给外观实现；怎么动、动多久都由实现
+/// 决定（设计 08 §5）。因此状态可以同时成立，两组过渡互不打断。
 ///
 /// @par 生命周期
 /// 由 `Ref<T>` 持有；点击回调在控件存活期间有效，替换后旧的 `std::function`
 /// 随之释放。
 /// @par 线程安全
 /// 仅限 UI 线程。
-class JEWEL_API Button : public ContentControl {
+class JEWEL_API Button : public ContentControl, private style::VisualHost {
 public:
     /// @brief MD3 的常用按钮类型（`md.comp.*-button` 的五个种类）。
     ///
@@ -189,59 +189,55 @@ protected:
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
     void applyCommand(const Command& command) override;
     /// @brief 药丸表面：命中范围与画面一致，圆角以外不吃指针事件。
-    /// @return 按钮表面的形状。
-    Shape surfaceGeometry() const override { return surface(); }
+    /// @return 外观实现给的容器形状。
+    Shape surfaceGeometry() const override { return visual_->surface(view()); }
     std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
     void applyElement(const detail::ElementPayload& payload) override;
 
 private:
-    Shape surface() const;
-    Brush resolvedBackground() const;
-    Brush resolvedForeground() const;
-    // 状态层（悬停蒙版）的颜色角色：与标签同色，MD3 如此。
-    style::ColorRole stateLayerRole() const;
-    // 变体给的轮廓令牌；空表示没有轮廓。
-    BorderStyle tokenBorder() const;
-    // 变体与状态决定的高度层级，按悬停/按下进度在两级之间过渡。
-    ShadowStyle tokenShadow() const;
-    // 水平内边距：`Text` 变体 12 DIP，其余 24 DIP（MD3 的 leading/trailing space）。
-    float horizontalPadding() const noexcept;
-    // 主题 `LabelLarge` 字号下的标签布局，按 `width` 换行。
-    TextLayout labelLayout(float width) const;
-    // 按下时的水波纹：从按压点扩散到覆盖整个按钮，再随松开淡出。
-    void startRipple(Point origin);
-    void fadeRipple();
-    // 把水波纹画在容器内部：径向渐变的软边由药丸轮廓自己裁掉。
-    void paintRipple(PaintContext& context, const Shape& bounds) const;
-    // MD3 焦点环：在容器外 2 DIP 处画一圈，宽度按脉冲曲线在 8 DIP 与 3 DIP 之间回落。
-    void paintFocusRingMd3(PaintContext& context) const;
-
-    // 建立两组状态与各自的进入动作；成员初始化调用，所有构造路径（含默认构造）都覆盖。
+    // 交给外观实现的输入快照；每次需要时按当前状态现做。
+    style::ButtonView view() const;
+    // 建立两组状态的组声明；成员初始化调用，所有构造路径（含默认构造）都覆盖。
     VisualStateManager buildStates();
-    // 主状态进入动作：把锚定变量动到该状态的目标值。
-    void applyCommonState(CommonState state);
-    // 焦点状态进入动作。
-    void applyFocusState(FocusState state);
-    // 状态蒙版的叠加色；前景不是纯色时退回 `OnSurface`。
-    std::optional<Color> overlayColor() const;
+
+    // --- 外观实现的运行环境（`style::VisualHost`）---
+    //
+    // 包的实现不能依赖 `jewel_ui`，所以这些能力都经由虚接口回给控件：动画照旧由控件
+    // 登记播放句柄，外观覆盖也照旧由控件按令牌合并。
+    anim::AnimationHandle animate(anim::Animation animation) override {
+        return Control::animate(std::move(animation));
+    }
+    anim::AnimatedValue<float> animatedValue(float initial) override {
+        return Control::animatedValue(initial);
+    }
+    Brush resolveBackground(const Brush& tokenFill) const override {
+        return Control::resolveBackground(tokenFill);
+    }
+    Brush resolveForeground(const Brush& tokenForeground) const override {
+        return Control::resolveForeground(tokenForeground);
+    }
+    BorderStyle resolveBorderStyle(const BorderStyle& tokenBorder) const override {
+        return Control::resolveBorderStyle(tokenBorder);
+    }
+    ShadowStyle resolveShadow(const ShadowStyle& tokenShadow) const override {
+        return Control::resolveShadow(tokenShadow);
+    }
+    CornerRadii resolveCornerRadii(const CornerRadii& tokenCorners) const override {
+        return Control::resolveCornerRadii(tokenCorners);
+    }
+    CornerSmoothing resolveCornerSmoothing(const CornerSmoothing& tokenSmoothing) const override {
+        return Control::resolveCornerSmoothing(tokenSmoothing);
+    }
+    Font resolveFont(const Font& tokenFont) const override {
+        return Control::resolveFont(tokenFont);
+    }
 
     std::string text_;
     Variant variant_ = Variant::Filled;
     ClickHandler click_;
+    // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
+    std::unique_ptr<style::ButtonVisual> visual_ = style::createButtonVisual(*this);
     VisualStateManager states_ = buildStates();
-    // 过渡进度：不是属性，只被 `paint()` 读成蒙版强度与焦点环透明度。
-    anim::AnimatedValue<float> hover_ = animatedValue(0.0f);
-    anim::AnimatedValue<float> press_ = animatedValue(0.0f);
-    anim::AnimatedValue<float> focus_ = animatedValue(0.0f);
-    // MD3 按压反馈是水波纹而不是整块蒙版：按住时从按压点长满整个按钮（450 ms），
-    // 松开后 375 ms 淡出。两个进度分开，因为淡入淡出的时长不同。
-    anim::AnimatedValue<float> rippleProgress_ = animatedValue(0.0f);
-    anim::AnimatedValue<float> rippleFade_ = animatedValue(0.0f);
-    Point rippleOrigin_{};
-    // 形状变形：按下时圆角从 `full` 收到 `medium`（M3 Expressive 的 shape morph）。
-    anim::AnimatedValue<float> morph_ = animatedValue(0.0f);
-    // 焦点环的脉冲进度：0 → 1 走过"涨到 8 DIP 再回落到 3 DIP"的整条曲线。
-    anim::AnimatedValue<float> focusRing_ = animatedValue(0.0f);
 };
 
 } // namespace jewel

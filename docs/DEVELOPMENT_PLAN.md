@@ -2047,12 +2047,62 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 - ~~`PointerEventArgs` 没有点击次数~~：已在 `TextBox` 内按时间与落点自己判，平台层保持
   “只翻译消息”；其它控件若要多击再抽成公用工具。
 - 上下文菜单还没有控件，TextBox 的右键菜单要等 `Menu`/`Popover`。
-- ~~MD3 焦点环只在 `Button` 里实现~~：已是 `control_paint` 的公用实现
-  （`detail::paintMd3FocusRing()`），`Button` 与 `ToggleSwitch` 共用，旧的
-  `detail::paintFocusRing()` 已删除。后续控件（`CheckBox`、`RadioButton`、`Slider` 等）接入时
-  只需给出轮廓与外扩量。
+- ~~MD3 焦点环只在 `Button` 里实现~~：已是公用实现
+  （`include/jewel/ui/control_paint.hpp` 的 `detail::paintMd3FocusRing()`，随 `jewel_paint`
+  编译），`Button` 与 `ToggleSwitch` 共用，旧的 `detail::paintFocusRing()` 已删除。它放在
+  `jewel_paint` 而不是 `jewel_ui` 里，是为了让设计包的视觉实现也能用（§6.6.1）。后续控件
+  （`CheckBox`、`RadioButton`、`Slider` 等）接入时只需给出轮廓与外扩量。
 - `ScrollViewer` 的平滑滚动需要一个驱动源：优先用现有的 `anim::AnimatedValue` 锚点（与
   光标闪烁同一个调度器），不引入第二套节拍。
+
+### S6.6.1 控件视觉实现迁入设计包
+
+**状态：进行中（`Button` 已迁，`ToggleSwitch`/`TextBox` 待迁）。**
+
+**目标**：把"怎么画、怎么动"从 `jewel_ui` 的控件里搬到设计包里，并且做到**一条 configure
+命令**换掉整套外观与外观行为：
+
+```powershell
+cmake --preset windows-msvc-release -DJEWEL_DESIGN=md3
+```
+
+**为什么不做成"效果表"**：一开始的方案是把外观拆成"效果种类 + 参数表"（内外焦点环、蒙版
+或水波纹……），由框架穷举。这条路走不通——它把"外观有哪些"固化进了框架，第三方包既不能
+加第三种焦点环，也不能重排绘制顺序。正确的形状是**包提供实现类**：控件只转发状态，包实现
+`measure`/`surface`/`stateChanged`/`paint`/`pressed`/`released`，想画什么都行。
+
+**新增/修改文件**
+
+- `include/jewel/style/control_visual.hpp`：`VisualHost`、`ButtonView`、`ButtonVisual`、
+  `createButtonVisual()`。
+- `src/style/md3/visuals/button_visual.cpp`：MD3 的按钮全部绘制与动画。
+- `src/ui/controls/button.cpp`：只剩语义（状态组、命中、焦点、点击），约 469 行降到 ~230 行。
+- `include/jewel/ui/control_paint.hpp` + `src/ui/control_paint.cpp`：从
+  `src/ui/controls/` 迁出并编入 `jewel_paint`，让包实现与 `jewel_ui` 共用。
+
+**链接图（必须无环）**
+
+```text
+jewel_paint ────┬──────────────┐
+                │              │
+jewel_style_md3 │              │      （token 表，不依赖 style_api）
+      ↑         │              │
+jewel_style_api ┴──────────────┤
+      ↑                        │
+jewel_style_md3_visuals ───────┘      （依赖 style_api + paint）
+      ↑
+jewel_ui                              （PRIVATE 链接选中的视觉实现）
+```
+
+包实现永远不依赖 `jewel_ui`；反过来 `VisualHost` 用虚接口把控件能力（动画、锚定变量、
+外观覆盖合并）回给实现，所以实现既能自己拥有动画，又不会与 `Control` 的合并规则出现两套
+真相。
+
+**验收**：ui 232 用例 / 1841 断言、golden 83 / 1041、style 20 / 576 全绿，且黄金帧与迁移
+前逐像素一致（迁移只搬代码，不改外观）。
+
+**下一步**：`ToggleSwitch`、`TextBox` 按同一形状迁移；随后 `CheckBox`/`RadioButton`/
+`Slider` 直接以视觉实现落地，不再往 `jewel_ui` 里写绘制代码。
 
 ---
 

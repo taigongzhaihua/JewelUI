@@ -1,80 +1,15 @@
 #include <jewel/ui/controls/button.hpp>
 
-#include <jewel/animation/easing.hpp>
-#include <jewel/animation/keyframes.hpp>
-#include <jewel/graphics/box_shape.hpp>
-#include <jewel/graphics/gradient_brush.hpp>
-#include <jewel/graphics/stroke_style.hpp>
-#include <jewel/style/color_role.hpp>
-#include <jewel/text/text_layout.hpp>
+#include <jewel/graphics/geometry.hpp>
 
-#include <algorithm>
-#include <cmath>
-#include <chrono>
+#include <optional>
 #include <utility>
 
-#include "ui/controls/control_paint.hpp"
 #include "ui/element_payloads.hpp"
 
 namespace jewel {
 
 namespace {
-
-// 按钮度量来自 MD3 令牌：容器 40 DIP、水平内边距 24 DIP（Text 变体 12 DIP）。
-constexpr float kHorizontalPadding = 24.0f;
-constexpr float kTextHorizontalPadding = 12.0f;
-constexpr float kVerticalPadding = 10.0f;
-constexpr float kMinHeight = 40.0f;
-constexpr float kMinWidth = 64.0f;
-
-// 状态层强度取自 `md.sys.state`：悬停 0.08、焦点 0.12、按下 0.12。
-constexpr float kHoverAlpha = 0.08f;
-constexpr float kFocusAlpha = 0.12f;
-constexpr float kPressAlpha = 0.12f;
-
-// MD3 禁用态：容器 `on-surface` 12%、标签 38%。
-constexpr float kDisabledContainerAlpha = 0.12f;
-constexpr float kDisabledContentAlpha = 0.38f;
-
-// 轮廓宽度：MD3 `outline-width` 是 1 DIP。
-constexpr float kOutlineWidth = 1.0f;
-
-// 水波纹（Material Web `ripple`）：按压 450 ms 涨满、淡入 105 ms、淡出 375 ms，
-// 起始半径取长边的 20%，实色到半径的 65%、再往外淡到透明。
-constexpr std::chrono::milliseconds kRippleGrow{450};
-constexpr std::chrono::milliseconds kRippleFadeIn{105};
-constexpr std::chrono::milliseconds kRippleFadeOut{375};
-// 松开时先把波纹补到满强度再淡出：点得快的时候淡入还没走完，直接把当前强度淡下去
-// 等于没画。Material 的 ripple 用 `MINIMUM_PRESS_MS` 保证同一件事。
-constexpr std::chrono::milliseconds kRippleCatchUp{80};
-constexpr float kRippleInitialScale = 0.2f;
-constexpr float kRipplePadding = 10.0f;
-// 实色与软边的分界：中心到 65% 是实色，往外淡到透明。
-constexpr float kRippleSolidStop = 0.65f;
-
-// MD3 焦点环（`md.comp.focus-ring`）：`secondary`、静止 3 DIP、脉冲到 8 DIP。外扩取
-// 3.5 DIP（规格是 2 DIP）：既让环与容器之间留出 2 DIP 空隙，又让带宽的两条边落在整
-// 设备像素上（1x/2x 下是 2..5 DIP），细线因此不会有一圈半像素的灰色台阶。
-constexpr float kFocusRingOffset = 3.5f;
-
-// 水波纹的渐变载体是容器本身，所以成长的曲线必须是线性的：标准减速曲线会在头 100 ms
-// 就把按钮涂满，看到的效果和整块蒙版没有区别。
-constexpr anim::Easing kRippleGrowthEasing = anim::Linear;
-
-// 两个高度层级之间按进度过渡：SDF 阴影只有颜色 alpha、过渡半径与偏移三项，
-// 逐项插值即可，不必为每一帧换一份样式。
-ShadowStyle blendShadow(const ShadowStyle& from, const ShadowStyle& to, float t) {
-    const float clamped = std::clamp(t, 0.0f, 1.0f);
-    ShadowStyle result;
-    result.color = Color{from.color.r + (to.color.r - from.color.r) * clamped,
-                         from.color.g + (to.color.g - from.color.g) * clamped,
-                         from.color.b + (to.color.b - from.color.b) * clamped,
-                         from.color.a + (to.color.a - from.color.a) * clamped};
-    result.blurRadius = from.blurRadius + (to.blurRadius - from.blurRadius) * clamped;
-    result.offset = Point{from.offset.x + (to.offset.x - from.offset.x) * clamped,
-                          from.offset.y + (to.offset.y - from.offset.y) * clamped};
-    return result;
-}
 
 const char* nameOf(Button::CommonState state) noexcept {
     switch (state) {
@@ -92,15 +27,6 @@ const char* nameOf(Button::FocusState state) noexcept {
     return state == Button::FocusState::Focused ? "Focused" : "Unfocused";
 }
 
-// 按钮内容盒：内边距盒再按控件自身内边距内缩。这些度量属于控件，因此不放进
-// `Widget::padding`（那是属性）。水平内边距随变体变化（Text 变体按 MD3 收窄）。
-Rect innerBox(const Rect& paddingBox, float horizontalPadding) {
-    return Rect{paddingBox.x + horizontalPadding,
-                paddingBox.y + kVerticalPadding,
-                (std::max)(paddingBox.width - 2.0f * horizontalPadding, 0.0f),
-                (std::max)(paddingBox.height - 2.0f * kVerticalPadding, 0.0f)};
-}
-
 } // namespace
 
 Button::Button(std::string text) : text_(std::move(text)) {}
@@ -112,79 +38,38 @@ Button::Button(Element content) {
 Button::Button(Dispatcher& dispatcher) : ContentControl(dispatcher) {}
 
 VisualStateManager Button::buildStates() {
-    // 每组一个枚举、一组进入动作：动作写的是"这个状态该是什么样"，不是"从上一个
-    // 状态怎么变过来"，因此切换幂等、可以任意打断。
+    // 每组一个枚举就够了：状态本身不是可绑定属性，长什么样、怎么动都归外观实现。
+    // 动作写的是"这个状态该是什么样"，因此切换幂等、可以任意打断。
     return VisualStateManager::builder("Button")
         .group(StateGroupDecl<CommonState>("CommonStates", CommonState::Normal)
-                   .names([](CommonState state) { return std::string(nameOf(state)); })
-                   .onEnter(CommonState::Normal, [this] { applyCommonState(CommonState::Normal); })
-                   .onEnter(CommonState::PointerOver,
-                            [this] { applyCommonState(CommonState::PointerOver); })
-                   .onEnter(CommonState::Pressed,
-                            [this] { applyCommonState(CommonState::Pressed); }))
+                   .names([](CommonState state) { return std::string(nameOf(state)); }))
         .group(StateGroupDecl<FocusState>("FocusStates", FocusState::Unfocused)
-                   .names([](FocusState state) { return std::string(nameOf(state)); })
-                   .onEnter(FocusState::Unfocused, [this] { applyFocusState(FocusState::Unfocused); })
-                   .onEnter(FocusState::Focused, [this] { applyFocusState(FocusState::Focused); }))
-        .onChange([this] { invalidatePaint(); })
+                   .names([](FocusState state) { return std::string(nameOf(state)); }))
         // 状态只在 UI 线程的输入回调里切换，因此就地处理即可；不绑定调度器，声明式构建
         // （先建控件、后挂调度器）也不会踩到空调度器。
+        .onChange([this] {
+            invalidatePaint();
+            // 状态变了才通知实现：它自己按快照差异决定起哪些过渡。
+            visual_->stateChanged(view());
+        })
         .build();
 }
 
-void Button::applyCommonState(CommonState state) {
-    // 淡入用标准减速、淡出用标准加速（设计 08 §5.5）；时长随主题的动效缩放。
-    const style::MotionToken token = state == CommonState::Normal
-                                         ? style::MotionToken::StandardAccelerate
-                                         : style::MotionToken::StandardDecelerate;
-    const detail::AnimMotion motion = detail::motionOf(theme(), token);
-    const float hover = state == CommonState::Normal ? 0.0f : 1.0f;
-    const float press = state == CommonState::Pressed ? 1.0f : 0.0f;
-    animate(anim::tween(hover_, hover, motion.duration, motion.easing));
-    animate(anim::tween(press_, press, motion.duration, motion.easing));
-    // 形状变形跟着按下走：M3 Expressive 的按钮按下时圆角收紧，松开恢复。
-    animate(anim::tween(morph_, press, motion.duration, motion.easing));
-}
-
-void Button::applyFocusState(FocusState state) {
-    const style::MotionToken token = state == FocusState::Focused
-                                         ? style::MotionToken::StandardDecelerate
-                                         : style::MotionToken::StandardAccelerate;
-    const detail::AnimMotion motion = detail::motionOf(theme(), token);
-    animate(anim::tween(focus_, state == FocusState::Focused ? 1.0f : 0.0f, motion.duration,
-                        motion.easing));
-    // 焦点环只做"出现"：涨到 8 DIP 再回落到 3 DIP 并停在那里。失焦直接消失，
-    // 与 `md-focus-ring` 一致（它也只有 grow/shrink 两条关键帧）。
-    if (state == FocusState::Focused) {
-        animate(detail::md3FocusRingPulse(theme(), focusRing_));
-    } else {
-        animate(detail::md3FocusRingHide(focusRing_));
-    }
-}
-
-void Button::startRipple(Point origin) {
-    rippleOrigin_ = origin;
-    rippleProgress_.set(0.0f);
-    rippleFade_.set(0.0f);
-    animate(anim::tween(rippleProgress_, 1.0f,
-                        std::chrono::duration_cast<anim::Duration>(kRippleGrow),
-                        kRippleGrowthEasing));
-    animate(anim::tween(rippleFade_, 1.0f,
-                        std::chrono::duration_cast<anim::Duration>(kRippleFadeIn),
-                        anim::Linear));
-}
-
-void Button::fadeRipple() {
-    // 点得快的时候淡入还没走完，甚至同一帧里就按下又松开了：先补到完全不透明再按
-    // 375 ms 淡出，否则"点一下"出来的只是几个百分点。
-    const float from = std::clamp(rippleFade_.get(), 0.0f, 1.0f);
-    const anim::Duration hold = std::chrono::duration_cast<anim::Duration>(kRippleCatchUp);
-    const anim::Duration end =
-        std::chrono::duration_cast<anim::Duration>(kRippleCatchUp + kRippleFadeOut);
-    animate(anim::keyframes(rippleFade_,
-                            {anim::Keyframe<float>{anim::Duration{}, from},
-                             anim::Keyframe<float>{hold, 1.0f}, anim::Keyframe<float>{end, 0.0f}},
-                            anim::Linear));
+style::ButtonView Button::view() const {
+    const CommonState state = states_.currentState<CommonState>();
+    return style::ButtonView{
+        .theme = theme(),
+        .text = text_,
+        .bounds = localBounds(),
+        .contentBounds = contentSlot(),
+        .dpiScale = dpiScale(),
+        // 包的实现不依赖 `jewel_ui`，因此强调级别以数值过桥，取值见 `Variant`。
+        .emphasis = static_cast<int>(variant_),
+        .enabled = isEnabled(),
+        .hovered = state != CommonState::Normal,
+        .pressed = state == CommonState::Pressed,
+        .focused = isFocused(),
+    };
 }
 
 Button& Button::text(std::string value) {
@@ -220,258 +105,16 @@ void Button::writeVariant(Variant value) {
     invalidateMeasure();
 }
 
-float Button::horizontalPadding() const noexcept {
-    return variant_ == Variant::Text ? kTextHorizontalPadding : kHorizontalPadding;
-}
-
-Shape Button::surface() const {
-    // A fully rounded (pill) surface: `Full` is a ratio of the shorter side.
-    const Rect bounds = localBounds();
-    const float full = theme().cornerRadius(style::ShapeScale::Full,
-                                            (std::min)(bounds.width, bounds.height));
-    // 按压时圆角收到 `medium`：M3 Expressive 的按钮按下会"变形"，不是只换蒙版。
-    const float pressed = theme().cornerRadius(style::ShapeScale::Medium);
-    const float radius = full + (pressed - full) * std::clamp(morph_.get(), 0.0f, 1.0f);
-    return rectShape(bounds,
-                     resolveCornerRadii(CornerRadii::uniform(radius)),
-                     resolveCornerSmoothing(CornerSmoothing{}));
-}
-
-style::ColorRole Button::stateLayerRole() const {
-    // 状态层与标签同色（`md.comp.*-button.*-state-layer-color`），因此由变体决定。
-    switch (variant_) {
-    case Variant::Filled:
-        return style::ColorRole::OnPrimary;
-    case Variant::Tonal:
-        return style::ColorRole::OnSecondaryContainer;
-    case Variant::Outlined:
-    case Variant::Text:
-    case Variant::Elevated:
-        return style::ColorRole::Primary;
-    }
-    return style::ColorRole::OnSurface;
-}
-
-Brush Button::resolvedBackground() const {
-    if (!isEnabled()) {
-        // 描边式与纯文字没有容器；其余变体是 `on-surface` 的 12%。
-        if (variant_ == Variant::Outlined || variant_ == Variant::Text) {
-            return Brush::none();
-        }
-        return SolidBrush{
-            theme().color(style::ColorRole::OnSurface).withAlpha(kDisabledContainerAlpha)};
-    }
-    // 变体给的令牌；显式 `background()` 仍然优先。
-    switch (variant_) {
-    case Variant::Filled:
-        return resolveBackground(theme().brush(style::ColorRole::Primary));
-    case Variant::Tonal:
-        return resolveBackground(theme().brush(style::ColorRole::SecondaryContainer));
-    case Variant::Outlined:
-    case Variant::Text:
-        // 两者都没有容器：背景透明，内容就是标签本身。
-        return resolveBackground(Brush::none());
-    case Variant::Elevated:
-        return resolveBackground(theme().brush(style::ColorRole::SurfaceContainerLow));
-    }
-    return resolveBackground(theme().brush(style::ColorRole::Primary));
-}
-
-Brush Button::resolvedForeground() const {
-    if (!isEnabled()) {
-        return SolidBrush{
-            theme().color(style::ColorRole::OnSurface).withAlpha(kDisabledContentAlpha)};
-    }
-    switch (variant_) {
-    case Variant::Filled:
-        return resolveForeground(theme().brush(style::ColorRole::OnPrimary));
-    case Variant::Tonal:
-        return resolveForeground(theme().brush(style::ColorRole::OnSecondaryContainer));
-    case Variant::Outlined:
-    case Variant::Text:
-    case Variant::Elevated:
-        return resolveForeground(theme().brush(style::ColorRole::Primary));
-    }
-    return resolveForeground(theme().brush(style::ColorRole::OnPrimary));
-}
-
-BorderStyle Button::tokenBorder() const {
-    if (variant_ != Variant::Outlined) {
-        return BorderStyle{};
-    }
-    // MD3：1 DIP `outline`，聚焦转 `primary`；悬停保持 `outline`。
-    const style::ColorRole role = !isEnabled()               ? style::ColorRole::OnSurface
-                                  : isFocused()              ? style::ColorRole::Primary
-                                                             : style::ColorRole::Outline;
-    const float alpha = !isEnabled() ? kDisabledContainerAlpha : 1.0f;
-    BorderStyle outline;
-    for (const BorderEdge edge :
-         {BorderEdge::Top, BorderEdge::Right, BorderEdge::Bottom, BorderEdge::Left}) {
-        outline.edge(edge).width = kOutlineWidth;
-        outline.edge(edge).brush = SolidBrush{theme().color(role).withAlpha(alpha)};
-    }
-    return outline;
-}
-
-ShadowStyle Button::tokenShadow() const {
-    // 只有 `Elevated` 有静止高度；`Filled`/`Tonal` 悬停时抬到 level1（MD3 的
-    // `hover-container-elevation`）。禁用时一律 level0。
-    if (!isEnabled()) {
-        return ShadowStyle{};
-    }
-    const float hover = hover_.get();
-    const float press = press_.get();
-    switch (variant_) {
-    case Variant::Elevated: {
-        const ShadowStyle base = theme().elevation(style::ElevationLevel::Level1).toShadow();
-        const ShadowStyle hovered = theme().elevation(style::ElevationLevel::Level2).toShadow();
-        // 按下回到 level1：按下的进度把悬停的高度抵消掉。
-        const float raised = hover * (1.0f - press);
-        return blendShadow(base, hovered, raised);
-    }
-    case Variant::Filled:
-    case Variant::Tonal: {
-        const ShadowStyle base = theme().elevation(style::ElevationLevel::Level0).toShadow();
-        const ShadowStyle hovered = theme().elevation(style::ElevationLevel::Level1).toShadow();
-        return blendShadow(base, hovered, hover * (1.0f - press));
-    }
-    case Variant::Outlined:
-    case Variant::Text:
-        return ShadowStyle{};
-    }
-    return ShadowStyle{};
-}
-
-TextLayout Button::labelLayout(float width) const {
-    const style::TypeStyle& label = theme().typography(style::TypeScale::LabelLarge);
-    TextStyle style;
-    style.font = resolveFont(label.font);
-    style.lineHeight = label.lineHeight;
-    style.letterSpacing = label.letterSpacing;
-    style.wrapping = TextWrapping::NoWrap;
-    style.foreground = resolvedForeground();
-    return TextLayout::create(text_, style, width, dpiScale());
-}
-
 Size Button::measure(Size availableSize) {
-    const Size inner = contentConstraint(availableSize);
-    Size desired;
+    std::optional<Size> measured;
     if (content().isValid()) {
         // A content child brings its own size; the button only guarantees its minimum.
-        desired = ContentControl::measure(availableSize);
-    } else {
-        // A label asks for its own width and only shrinks when the button is squeezed.
-        // `TextLayout` reports the width it was given as its box width, so the natural
-        // width comes from a layout built without a width limit.
-        const TextLayout natural = labelLayout(0.0f);
-        const float bounded = std::isfinite(inner.width) ? inner.width : 0.0f;
-        const float inset = 2.0f * horizontalPadding();
-        const float available =
-            bounded > 0.0f ? (std::max)(bounded - inset, 0.0f) : natural.width();
-        const float labelWidth = (std::min)(natural.width(), available);
-        desired = Size{labelWidth + inset,
-                       (std::max)(natural.height() + 2.0f * kVerticalPadding, kMinHeight)};
+        measured = ContentControl::measure(availableSize);
     }
-    return Size{(std::max)(desired.width, kMinWidth), (std::max)(desired.height, kMinHeight)};
+    return visual_->measure(view(), contentConstraint(availableSize), measured);
 }
 
-std::optional<Color> Button::overlayColor() const {
-    // 状态层与标签同色（`md.comp.*-button.*-state-layer-color`）：填充式用 `on-primary`，
-    // 色调式 `on-secondary-container`，描边/文字/抬升用 `primary`。
-    return theme().color(stateLayerRole());
-}
-
-void Button::paintRipple(PaintContext& context, const Shape& bounds) const {
-    const float fade = std::clamp(rippleFade_.get(), 0.0f, 1.0f);
-    if (!(fade > 0.0f)) {
-        return;
-    }
-    const Rect box = localBounds();
-    if (box.width <= 0.0f || box.height <= 0.0f) {
-        return;
-    }
-    const std::optional<Color> tint = overlayColor();
-    if (!tint.has_value()) {
-        return;
-    }
-    // 起始半径按长边的 20%，终点让实色边正好圈住整个按钮：整段动画里都能看到一条明确
-    // 的边界在扩散。终点取"中心到角"的一半对角线除以实色占比，软边因此恰好落在按钮外沿
-    // 之外一点点。
-    const float halfDiagonal = std::sqrt(box.width * box.width + box.height * box.height) * 0.5f;
-    const float initial = (std::max)(box.width, box.height) * kRippleInitialScale;
-    const float target = halfDiagonal / kRippleSolidStop + kRipplePadding;
-    const float progress = std::clamp(rippleProgress_.get(), 0.0f, 1.0f);
-    // 圆心同时向按钮中心收：起点是按压点，终点是正中，半径同步长大。
-    const float centreX = rippleOrigin_.x + (box.width * 0.5f - rippleOrigin_.x) * progress;
-    const float centreY = rippleOrigin_.y + (box.height * 0.5f - rippleOrigin_.y) * progress;
-    const float radius = initial + (target - initial) * progress;
-    if (radius <= 0.0f) {
-        return;
-    }
-    // 载体直接用容器本身：径向渐变的软边被药丸轮廓裁掉，不必再套一层裁剪，
-    // 也不会有半透明的水波纹漏到按钮外面。相对半径按两轴分别归一化，圆才是圆。
-    RadialGradientBrush brush;
-    brush.center = Point{centreX / box.width, centreY / box.height};
-    brush.radius = Size{radius / box.width, radius / box.height};
-    brush.stops = {GradientStop{0.0f, tint->withAlpha(kPressAlpha * fade)},
-                   GradientStop{kRippleSolidStop, tint->withAlpha(kPressAlpha * fade)},
-                   GradientStop{1.0f, tint->withAlpha(0.0f)}};
-    context.drawShape(bounds, brush);
-}
-
-void Button::paintFocusRingMd3(PaintContext& context) const {
-    detail::paintMd3FocusRing(context, theme(), surface(), kFocusRingOffset, focusRing_.get());
-}
-
-void Button::paint(PaintContext& context) {
-    const Shape bounds = surface();
-    // 高度层级先画：阴影必须压在容器**下面**，否则会把按钮自己涂暗。
-    // `Elevated` 常驻 level1、悬停 level2；填充/色调悬停抬到 level1，两者都按进度插值，
-    // 因此抬升是过渡而不是跳变。显式 `shadow()` 仍然优先。
-    const ShadowStyle shadow = resolveShadow(tokenShadow());
-    if (!shadow.isEmpty()) {
-        context.drawShadow(bounds, shadow);
-    }
-    const Brush container = resolvedBackground();
-    if (!container.isNone()) {
-        context.drawShape(bounds, container);
-    }
-    // 状态蒙版：悬停用整块 8% 蒙版（MD3 的 hover state layer）；按下交给水波纹，
-    // 不再有整块蒙版——那是 M2 的做法。焦点也用状态层（12%）。
-    if (const std::optional<Color> overlay = overlayColor(); overlay.has_value()) {
-        const auto mask = [&context, &bounds, &overlay](float progress, float alpha) {
-            if (progress > 0.0f) {
-                context.drawShape(bounds, SolidBrush{overlay->withAlpha(alpha * progress)});
-            }
-        };
-        mask(hover_.get(), kHoverAlpha);
-        mask(focus_.get(), kFocusAlpha);
-    }
-    // 水波纹画在容器之上、内容之下，并按药丸轮廓裁剪。
-    paintRipple(context, bounds);
-    // 变体给的轮廓（目前只有描边式有）；显式 `border` 覆盖它。
-    const BorderStyle border = resolveBorderStyle(tokenBorder());
-    if (!border.isEmpty()) {
-        context.drawBorder(bounds, border);
-    }
-    // MD3 焦点环：容器外 2 DIP 的 `secondary` 环，宽度按脉冲曲线回落。禁用时不画——
-    // 焦点可能还留在控件上（例如它刚被禁用），但禁用控件不应再显示键盘焦点指示。
-    if (isEnabled()) {
-        paintFocusRingMd3(context);
-    }
-    if (!text_.empty()) {
-        const Rect inner = innerBox(contentSlot(), horizontalPadding());
-        // Centring needs the ink width, not the box width: a layout built with a width
-        // limit reports that limit as its width, so the text's own width comes from an
-        // unconstrained layout. When the label does not fit, the constrained layout
-        // fills the box and starts at its left edge.
-        const TextLayout label = labelLayout(inner.width);
-        const float inkWidth = (std::min)(labelLayout(0.0f).width(), inner.width);
-        const Point origin{inner.x + (inner.width - inkWidth) * 0.5f,
-                           inner.y + (std::max)((inner.height - label.height()) * 0.5f, 0.0f)};
-        context.drawText(label, origin, resolvedForeground());
-    }
-}
+void Button::paint(PaintContext& context) { visual_->paint(context, view()); }
 
 void Button::performClick() {
     if (!isEnabled()) {
@@ -491,7 +134,7 @@ void Button::onPointerEvent(PointerEventArgs& args) {
         return;
     }
     // 悬停是"指针在不在"的问题，按下是"捕获在谁手里"的问题，两者属于同一组互斥状态，
-    // 因此在这里翻译成组内状态，绘制那边只认状态。
+    // 因此在这里翻译成组内状态；绘制那边只认状态。
     if (args.action == PointerAction::Enter) {
         states_.goToState(isPressed() ? CommonState::Pressed : CommonState::PointerOver);
         return;
@@ -507,8 +150,8 @@ void Button::onPointerEvent(PointerEventArgs& args) {
         // Consumed so an ancestor does not start a drag from a press on the button.
         args.handled = true;
         states_.goToState(CommonState::Pressed);
-        // 水波纹从按压点长出来，而不是整块蒙版淡入。
-        startRipple(args.position);
+        // 按压反馈从按点开始，因此把位置交给实现。
+        visual_->pressed(view(), args.position);
         return;
     }
     if (args.action == PointerAction::Up) {
@@ -516,7 +159,7 @@ void Button::onPointerEvent(PointerEventArgs& args) {
         // whether the press ended on the button.
         const bool inside = localBounds().contains(args.position);
         states_.goToState(inside ? CommonState::PointerOver : CommonState::Normal);
-        fadeRipple();
+        visual_->released(view());
         if (inside) {
             performClick();
         }

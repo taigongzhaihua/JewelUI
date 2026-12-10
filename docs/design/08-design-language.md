@@ -15,23 +15,27 @@
 
 ---
 
-## 2. 三层模型
+## 2. 四层模型
 
 | 层 | 决定时机 | 职责 | 示例 |
 | --- | --- | --- | --- |
 | 设计语言包 `DesignPack` | 编译前 | token 基表、标准控件模板、默认材质、图标风格、动效曲线 | `md3`、`fluent2`/`fd2`、自定义 |
+| 控件视觉实现 `*Visual` | 编译前 | 控件怎么画、怎么动：度量、绘制顺序、过渡与特效 | `md3` 的按钮水波纹与焦点环脉冲 |
 | 主题 `Theme` | 运行时 | 由设计语言解析出的 Light/Dark/HighContrast、强调色、对比度、密度、动效缩放 | 系统切换深色 |
 | 外观属性 | 局部 | 单个控件的显式外观覆盖 | 某个按钮改为危险色 |
 
 优先级（从高到低）：
 
 ```text
-显式控件属性 > 外观属性 > 控件模板 > Theme token > DesignPack 默认
+显式控件属性 > 控件视觉实现 > 控件模板 > Theme token > DesignPack 默认
 ```
 
-- 设计语言是**编译期类型**，不产生运行时虚调用。
+- 设计语言是**编译期类型**，不产生运行时虚调用；视觉实现的选择同样发生在编译期，因此
+  装进来的是"这个包画的按钮"，而不是"若干预设外观里的某一种"。
 - 主题是**运行时不可变快照**，切换时产生新版本并触发视觉失效。
 - 样式覆盖只影响视觉，不改变逻辑与布局语义。
+- 前两层都以 CMake 配置项 `-DJEWEL_DESIGN=<pack>` 一并选中（§3.1），换设计语言不需要
+  改动控件代码。
 
 ---
 
@@ -45,7 +49,13 @@ set_property(CACHE JEWEL_DESIGN PROPERTY STRINGS md3 fluent2 fd2 custom)
 
 set(JEWEL_DESIGN_MULTI OFF CACHE BOOL "Compile multiple packs for runtime selection")
 set(JEWEL_DESIGN_TARGET "" CACHE STRING "Custom design pack CMake target")
+set(JEWEL_DESIGN_VISUALS_TARGET "" CACHE STRING "Custom design pack's control-visuals target")
 ```
+
+`JEWEL_DESIGN` 一次选中**两样东西**：token 表（`jewel_style_<pack>`）与控件视觉实现
+（`jewel_style_<pack>_visuals`）。`JEWEL_DESIGN_VISUALS_TARGET` 只在 `custom` 时需要显式
+给出，缺省为 `${JEWEL_DESIGN_TARGET}_visuals`；解析不出结果时 configure 直接报错，绝不
+悄悄退回 MD3 的绘制代码。
 
 已实现的包：**`md3`**（S4.2）。`fluent2`/`fd2` 与 `custom` 会在 configure 阶段明确报错
 （"not implemented yet … arrives in S4.6"），而不是静默退回其它 token 表——选择了一个包就必须
@@ -70,10 +80,13 @@ cmake --preset windows-msvc-release -DJEWEL_DESIGN=custom -DJEWEL_DESIGN_TARGET=
 ### 3.2 目标与生成头
 
 ```text
-jewel_style_api        # 公开 token 类型、Theme、模板契约
-jewel_style_md3        # 默认 MD3 包
-jewel_style_fluent2    # Fluent 2 / fd2 包
-jewel_style_<custom>   # 第三方/应用自定义包
+jewel_style_api           # 公开 token 类型、Theme、模板契约、控件视觉契约
+jewel_paint               # 绘制记录器 PaintContext 与控件绘制辅助
+jewel_style_md3           # 默认 MD3 包（token 表）
+jewel_style_md3_visuals   # 默认 MD3 包的控件视觉实现
+jewel_style_fluent2       # Fluent 2 / fd2 包
+jewel_style_<custom>      # 第三方/应用自定义包
+jewel_style_<custom>_visuals
 ```
 
 构建时生成：
@@ -95,6 +108,10 @@ inline constexpr std::string_view kActiveDesignName = ActiveDesign::name();
 - 包是独立目标（S4.2：`jewel_style_md3`），只依赖公开头与 graphics/text 原语，**不**依赖
   `jewel_style_api`；`jewel_style_api` 反过来 PUBLIC 链接选中的包，用来解析 `ActiveDesign`
   的符号——单向依赖，静态库之间不出现环。
+- 控件视觉实现是**另一个**目标（`jewel_style_md3_visuals`），因为它要用 `Theme`
+  （`jewel_style_api`）与 `jewel_paint`，而 token 表那条链必须保持无环。它不依赖
+  `jewel_ui`：`jewel_ui` PUBLIC 不链接包，只 PRIVATE 链接选中的视觉实现，因此依赖方向
+  永远是 `ui → 包 → api/paint`。
 - 设计语言类型通过 `if constexpr` / 模板特化使用；未选中的包根本不参与编译。
 - `JEWEL_DESIGN_MULTI=ON` 时编译多个包，可通过 `ApplicationOptions::designName` 在启动时选择；默认关闭，以保持内联、体积与可预测性。
 - 设计包不得引入全局构造/析构顺序依赖；tokens 使用 `inline constexpr` 或惰性只读表
@@ -381,23 +398,54 @@ struct Theme {
   `isPressed()`、`isFocused()` 与自己的勾选状态，决定画什么；需要组合多个正交状态时用
   `VisualStateManager`（分册 05 §10.4）。
 - 叠加色通常为 `OnSurface`；主色控件使用 `Primary`/`OnPrimary`。
-- **界面实现方式（`Button`、`ToggleSwitch` 已落地，其余控件照此展开）**：反馈全部在绘制里由
-  锚定变量算出来，强度来自状态组进入动作起的那几条动画，绘制时只读值。
-  - `Button`：容器之上叠悬停/焦点状态层（同一轮廓上的第二次 `drawShape`，半透明填充，
-    不是图层、不改几何）；按下换成水波纹 + 圆角形变。
+- **界面实现方式（`Button` 已迁到视觉实现，`ToggleSwitch` 待迁）**：反馈全部在绘制里由
+  锚定变量算出来，强度来自状态变化时起的那几条动画，绘制时只读值。
+  - `Button`（`src/style/md3/visuals/button_visual.cpp`）：容器之上叠悬停/焦点状态层（同一
+    轮廓上的第二次 `drawShape`，半透明填充，不是图层、不改几何）；按下换成水波纹 + 圆角
+    形变。状态变化的通知来自控件的 `VisualStateManager`，动画与绘制都在包里。
   - `ToggleSwitch` 按 MD3 自己的规格：轨道不染色，状态层是压在滑块下面的 40 DIP 圆，
     另外滑块直径（16/24/28）与颜色（`Outline`↔`OnSurfaceVariant`、`OnPrimary`↔
-    `PrimaryContainer`）随交互与选中变化。
+    `PrimaryContainer`）随交互与选中变化。迁移方式与 `Button` 相同。
 - 切换状态应当连续：控件自己用锚定变量 + 动画调度器实现过渡（淡入
   `StandardDecelerate`、淡出 `StandardAccelerate`），而不是依赖框架层替它记一份过渡状态。
+  迁移到视觉实现后，这些锚定变量归实现所有，控件只负责转发状态（§5.9）。
 - 焦点环是框架提供的通用无障碍反馈，只有一份实现：`detail::paintMd3FocusRing()` 按
   `md.comp.focus-ring` 画 `secondary` 环（静止 3 DIP、出现时先涨到 8 DIP 再回落），环用
-  `StrokeStyle::offset` 落在容器轮廓外面，形状就是容器自己那一条。控件只说"沿哪条轮廓、
+  `StrokeStyle::offset` 落在容器轮廓外面，形状就是容器自己那一条。调用方只说"沿哪条轮廓、
   外扩多少"（`Button` 3.5 DIP、`ToggleSwitch` 3.5 DIP），出现用 `detail::md3FocusRingPulse()`、
   消失用 `detail::md3FocusRingHide()`——后者把零时长动画接管同一通道，只写变量值是停不掉
-  还在播的脉冲的。
+  还在播的脉冲的。两个函数都在 `jewel_paint` 里，因此包的实现与 `jewel_ui` 里的控件都能用。
 - 按下的反馈按 MD3 各自的规格：`Button` 用形状形变（圆角收到 `medium`）+ 从按压点长出的
   水波纹（径向渐变、软边由容器轮廓裁掉）；`ToggleSwitch` 用滑块尺寸与轨道色变化。
+
+### 5.9 控件视觉契约（`jewel/style/control_visual.hpp`）
+
+外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**：
+
+```cpp
+class ButtonVisual {
+public:
+    virtual Size measure(const ButtonView&, Size available, std::optional<Size> content) = 0;
+    virtual Shape surface(const ButtonView&) const = 0;      // 命中范围与画面一致
+    virtual void stateChanged(const ButtonView&) = 0;        // 状态变了：起自己的过渡
+    virtual void paint(PaintContext&, const ButtonView&) = 0; // 只读状态
+    virtual void pressed(const ButtonView&, Point position);  // 水波纹要从按点长出来
+    virtual void released(const ButtonView&);
+};
+std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);
+```
+
+- **控件负责语义**：用户做了什么、这算什么状态（`VisualStateManager` 的两组状态）、命中
+  范围、焦点与键盘、点击回调。
+- **实现负责外观**：画什么、什么顺序、用什么令牌、过渡多长、要不要水波纹/形变/描边——
+  全在包里，没有枚举、没有效果开关，也没有"只有框架预设的几种外观"这一说。第三方包直接
+  实现这个接口，想画什么都行。
+- `ButtonView` 只装"控件知道而实现不知道"的东西：主题、文本、几何、强调级别、交互状态。
+- `VisualHost` 回给实现三样能力，避免实现依赖 `jewel_ui`：`animate()`（句柄由控件保管）、
+  `animatedValue()`（值变即重绘的锚定变量）、`resolve*()`（按令牌合并 `background()` 等显式
+  外观属性）。合并规则只有一处实现，实现不会因为"读不到属性"而让覆盖失效。
+- 选择在编译期：`createButtonVisual()` 由选中的视觉实现目标提供，`jewel_ui` 只链接选中的
+  那一个。
 
 ### 5.6 动效
 
@@ -648,6 +696,8 @@ ctx.drawText(layout, origin, theme.brush(ColorRole::OnSurface));
 
 - 实现完整 token 表（Light/Dark/HighContrast）。
 - 覆盖全部标准控件模板，或从 MD3 模板派生并覆盖差异。
+- 实现全部标准控件的视觉契约（`createButtonVisual()` 等，§5.9）：这是"长什么样、怎么动"
+  唯一的落点，包不能只给 token 就指望控件还留着 MD3 的绘制代码。
 - 提供图标风格与默认材质；不得依赖未公开内部头。
 - 通过 token 覆盖、Golden、对比度、DPI 测试。
 
@@ -658,13 +708,21 @@ add_library(my_style STATIC src/design.cpp src/templates.cpp)
 target_link_libraries(my_style PUBLIC JewelUI::style_api)
 target_include_directories(my_style PUBLIC include)
 target_compile_features(my_style PUBLIC cxx_std_20)
+
+# 视觉实现是独立目标：它要用 Theme 与 PaintContext，但不能反向依赖 jewel_ui。
+add_library(my_style_visuals STATIC src/visuals/button_visual.cpp)
+target_link_libraries(my_style_visuals PUBLIC JewelUI::style_api JewelUI::paint)
 ```
 
 ```powershell
 cmake --preset windows-msvc-release -DJEWEL_DESIGN=custom -DJEWEL_DESIGN_TARGET=my_style
+# 视觉实现目标名不符合 `<target>_visuals` 时才需要显式指定：
+cmake --preset windows-msvc-release -DJEWEL_DESIGN=custom -DJEWEL_DESIGN_TARGET=my_style `
+  -DJEWEL_DESIGN_VISUALS_TARGET=my_style_visuals
 ```
 
-生成头将包含 `<mydesign/design.hpp>` 并设置 `ActiveDesign = mydesign::Design`。
+生成头将包含 `<mydesign/design.hpp>` 并设置 `ActiveDesign = mydesign::Design`。换设计语言
+（token + 视觉实现）因此是一条 configure 命令，不需要改任何控件代码。
 
 ### 10.3 版本与兼容
 

@@ -1,4 +1,4 @@
-#include "ui/controls/control_paint.hpp"
+#include <jewel/ui/control_paint.hpp>
 
 #include <jewel/animation/tween.hpp>
 #include <jewel/graphics/solid_brush.hpp>

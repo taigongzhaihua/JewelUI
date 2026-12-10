@@ -10,62 +10,101 @@
 /// 选包发生在 CMake 配置期：`-DJEWEL_DESIGN=<pack>` 同时选中 token 表与视觉实现目标，
 /// 因此换设计语言不需要改动控件代码。
 
-#include <jewel/animation/scheduler.hpp>
+#include <jewel/animation/animated_value.hpp>
+#include <jewel/animation/animation_handle.hpp>
+#include <jewel/animation/timeline.hpp>
 #include <jewel/core/export.hpp>
 #include <jewel/graphics/border_style.hpp>
 #include <jewel/graphics/brush.hpp>
-#include <jewel/graphics/geometry.hpp>
 #include <jewel/graphics/shadow_style.hpp>
+#include <jewel/graphics/shape.hpp>
 #include <jewel/style/theme.hpp>
 #include <jewel/text/text_layout.hpp>
 #include <jewel/ui/paint_context.hpp>
 
 #include <memory>
+#include <optional>
 #include <string_view>
 
 namespace jewel::style {
 
 /// @brief 控件提供给它外观实现的运行环境。
 ///
-/// 实现自己决定要不要用动画：用调度器启动自己的动画、值变化时叫控件重画即可。
+/// 外观表达式（`background()`、`foreground()`、`border()`、`shadow()`、`cornerRadii()`、
+/// `cornerSmoothing()`、`font()`）是控件 API，合并规则也只应存在一处，因此实现不直接读
+/// 它们，而是给出自己的令牌、由控件按令牌合并——否则会出现"设置了却没生效"的两套真相。
+/// 动画同理：实现用 `animate()` 与 `animatedValue()` 建自己的过渡，播放句柄由控件保管。
 /// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
 class VisualHost {
 public:
+    /// @brief 析构；实现在控件析构前就被销毁，因此不必处理宿主先走的情况。
     virtual ~VisualHost() = default;
 
-    /// @brief 动画调度器；没有窗口（未上屏）时为 `nullptr`。
-    /// @return 调度器指针，可为空。
-    virtual anim::AnimationScheduler* visualScheduler() const = 0;
-
-    /// @brief 让控件在下一次绘制时重画。
+    /// @brief 播放一段动画；播放句柄由控件保管，实现不必自己留。
     ///
-    /// 动画值变化后调用：控件据此加重绘标记，帧泵随即产出新的一帧。
-    virtual void visualInvalidate() = 0;
+    /// 同一通道上的新动画会替换旧的，因此实现可以在每次状态变化时放心重发。
+    /// @param[in] animation 动画。
+    /// @return 播放句柄；控件没有时钟时立刻落到终点。
+    virtual anim::AnimationHandle animate(anim::Animation animation) = 0;
+
+    /// @brief 新建一块"值一变就重绘"的锚定变量。
+    ///
+    /// 实现把返回值声明成成员，过渡进度就归实现自己所有：控件只负责在值变化后重画。
+    /// @param[in] initial 初始值。
+    /// @return 锚定变量。
+    virtual anim::AnimatedValue<float> animatedValue(float initial) = 0;
+
+    /// @brief 按令牌合并显式背景。
+    /// @param[in] tokenFill 实现自己的背景令牌。
+    /// @return 实际使用的背景。
+    virtual Brush resolveBackground(const Brush& tokenFill) const = 0;
+
+    /// @brief 按令牌合并显式前景。
+    /// @param[in] tokenForeground 实现自己的前景令牌。
+    /// @return 实际使用的前景。
+    virtual Brush resolveForeground(const Brush& tokenForeground) const = 0;
+
+    /// @brief 按令牌合并显式轮廓。
+    /// @param[in] tokenBorder 实现自己的轮廓令牌。
+    /// @return 实际使用的轮廓。
+    virtual BorderStyle resolveBorderStyle(const BorderStyle& tokenBorder) const = 0;
+
+    /// @brief 按令牌合并显式阴影。
+    /// @param[in] tokenShadow 实现自己的阴影令牌。
+    /// @return 实际使用的阴影。
+    virtual ShadowStyle resolveShadow(const ShadowStyle& tokenShadow) const = 0;
+
+    /// @brief 按令牌合并显式圆角。
+    /// @param[in] tokenCorners 实现自己的圆角令牌。
+    /// @return 实际使用的圆角。
+    virtual CornerRadii resolveCornerRadii(const CornerRadii& tokenCorners) const = 0;
+
+    /// @brief 按令牌合并显式圆角平滑度。
+    /// @param[in] tokenSmoothing 实现自己的平滑度令牌。
+    /// @return 实际使用的平滑度。
+    virtual CornerSmoothing resolveCornerSmoothing(const CornerSmoothing& tokenSmoothing) const = 0;
+
+    /// @brief 按令牌合并显式字体（含家族/字号/字重的逐项覆盖）。
+    /// @param[in] tokenFont 实现自己的字体令牌。
+    /// @return 实际使用的字体。
+    virtual Font resolveFont(const Font& tokenFont) const = 0;
 };
 
 /// @brief 按钮交给自己外观实现的输入快照。
 ///
-/// 只有"控件知道而实现不知道"的东西：几何、文本、语义强调级别、交互状态，以及控件
-/// 解析出来的**显式外观覆盖**（`background()`/`foreground()`/`border()`/`shadow()`/
-/// `cornerRadii()`/`font()`）。后者必须随快照传进来：那些属性属于控件 API，包不能自己
-/// 去读，否则会出现"设置了却没生效"的两套真相。
+/// 只有"控件知道而实现不知道"的东西：几何、文本、语义强调级别与交互状态。外观令牌与
+/// 显式覆盖的合并不在这里——那是 `VisualHost` 的职责。
 struct ButtonView {
-    const Theme& theme;                    ///< 当前主题（配色、字号、形状、动效）。
-    std::string_view text;                 ///< 标签文本。
-    Rect bounds;                           ///< 控件本地坐标下的容器矩形。
-    float dpiScale = 1.0f;                 ///< 设备像素比，用于排版与像素对齐。
-    int emphasis = 0;                      ///< 语义强调级别（`Button::Variant` 的数值）。
-    bool enabled = true;                   ///< 是否可用。
-    bool hovered = false;                  ///< 指针是否悬停。
-    bool pressed = false;                  ///< 是否被按下。
-    bool focused = false;                  ///< 是否持有键盘焦点。
-    Brush background;                      ///< 显式背景覆盖；空表示由包决定。
-    Brush foreground;                      ///< 显式前景覆盖；空表示由包决定。
-    BorderStyle border;                    ///< 显式轮廓；空表示由包决定。
-    ShadowStyle shadow;                    ///< 显式阴影；空表示由包决定。
-    CornerRadii cornerRadii;               ///< 显式圆角；`isEmpty()` 表示由包决定。
-    CornerSmoothing cornerSmoothing;       ///< 显式圆角平滑度。
-    Font font;                             ///< 显式字体；`isEmpty()` 表示由包决定。
+    const Theme& theme;      ///< 当前主题（配色、字号、形状、动效）。
+    std::string_view text;   ///< 标签文本。
+    Rect bounds;             ///< 控件本地坐标下的容器矩形。
+    Rect contentBounds;      ///< 控件本地坐标下的内边距盒，标签摆在它里面。
+    float dpiScale = 1.0f;   ///< 设备像素比，用于排版与像素对齐。
+    int emphasis = 0;        ///< 语义强调级别；取 `Button::Variant` 的数值。
+    bool enabled = true;     ///< 是否可用。
+    bool hovered = false;    ///< 指针是否悬停。
+    bool pressed = false;    ///< 是否被按下。
+    bool focused = false;    ///< 是否持有键盘焦点。
 };
 
 /// @brief 按钮的外观实现：一个实例对应一个按钮，绘制与动画状态都在实现里。
@@ -73,44 +112,55 @@ struct ButtonView {
 /// 每个设计包必须实现它（`createButtonVisual()`），选择在编译期完成。
 class ButtonVisual {
 public:
+    /// @brief 析构；实现可以在析构时释放自己的动画状态。
     virtual ~ButtonVisual() = default;
 
-    /// @brief 测量按钮期望的尺寸。
+    /// @brief 测量按钮期望的尺寸（含实现自己的内边距）。
     /// @param[in] view 输入快照。
-    /// @param[in] available 可用尺寸，宽高可能为无穷。
+    /// @param[in] available 内边距盒的可用尺寸，宽高可能为无穷。
+    /// @param[in] content 已测量的子元素尺寸；没有 `content()` 时为空。
     /// @return 期望尺寸。
-    virtual Size measure(const ButtonView& view, Size available) = 0;
+    virtual Size measure(const ButtonView& view,
+                         Size available,
+                         std::optional<Size> content) = 0;
 
-    /// @brief 绘制按钮。
+    /// @brief 容器轮廓：命中范围与祖先裁剪要用它。
     ///
-    /// 实现自己推进动画：需要下一帧时用 `host.visualScheduler()` 起动画、值变了调
-    /// `host.visualInvalidate()`。
+    /// 轮廓随实现自己的动画变化时（例如按压缩放或圆角变形），命中范围也跟着变。
+    /// @param[in] view 输入快照。
+    /// @return 容器形状；空形状表示整块矩形。
+    virtual Shape surface(const ButtonView& view) const = 0;
+
+    /// @brief 交互状态变化：实现在这里决定"该动到哪儿、用多长"。
+    ///
+    /// 控件只在状态真的变了以后调用它，因此实现可以按快照里的 `hovered`/`pressed`/
+    /// `focused` 与上一次的差异各自动画；重复调用必须幂等。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const ButtonView& view) = 0;
+
+    /// @brief 绘制按钮。实现只读状态，动画由 `stateChanged()` 推进。
     /// @param[in,out] context 绘制上下文。
     /// @param[in] view 输入快照。
-    /// @param[in] host 控件提供的运行环境（调度器与失效重绘）。
-    virtual void paint(PaintContext& context, const ButtonView& view, VisualHost& host) = 0;
+    virtual void paint(PaintContext& context, const ButtonView& view) = 0;
 
-    /// @brief 指针在按钮上按下（局部坐标）：需要从按点长出水波纹之类的实现自己记下。
+    /// @brief 指针在按钮上按下。
+    ///
+    /// 需要从按点长出水波纹之类的实现自己记下这个点。
     /// @param[in] view 输入快照。
     /// @param[in] position 按压点，控件本地坐标。
-    /// @param[in] host 控件提供的运行环境。
-    virtual void pressed(const ButtonView& view, Point position, VisualHost& host) {
+    virtual void pressed(const ButtonView& view, Point position) {
         (void)view;
         (void)position;
-        (void)host;
     }
 
     /// @brief 指针在按钮上抬起。
     /// @param[in] view 输入快照。
-    /// @param[in] host 控件提供的运行环境。
-    virtual void released(const ButtonView& view, VisualHost& host) {
-        (void)view;
-        (void)host;
-    }
+    virtual void released(const ButtonView& view) { (void)view; }
 };
 
 /// @brief 当前设计语言包提供的按钮外观实现。
+/// @param[in] host 控件提供的运行环境；实现可以保存引用，控件保证它活得更久。
 /// @return 新建的实现；包必须返回非空。
-std::unique_ptr<ButtonVisual> createButtonVisual();
+std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);
 
 } // namespace jewel::style

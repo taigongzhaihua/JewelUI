@@ -7,6 +7,7 @@
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/graphics/stroke_style.hpp>
 #include <jewel/style/color_role.hpp>
+#include <jewel/ui/control_paint.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -14,10 +15,6 @@
 #include <utility>
 
 #include "ui/clipboard.hpp"
-#include "ui/controls/control_paint.hpp"
-#include "ui/controls/control_paint.hpp"
-
-
 
 namespace jewel {
 

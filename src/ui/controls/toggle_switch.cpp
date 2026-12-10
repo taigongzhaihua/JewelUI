@@ -10,7 +10,7 @@
 #include <optional>
 #include <utility>
 
-#include "ui/controls/control_paint.hpp"
+#include <jewel/ui/control_paint.hpp>
 #include "ui/element_payloads.hpp"
 
 

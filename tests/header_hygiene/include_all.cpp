@@ -87,6 +87,7 @@
 #include <jewel/ui/component.hpp>
 #include <jewel/ui/content_control.hpp>
 #include <jewel/ui/control.hpp>
+#include <jewel/ui/control_paint.hpp>
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/canvas.hpp>
