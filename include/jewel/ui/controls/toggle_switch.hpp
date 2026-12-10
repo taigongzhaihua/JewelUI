@@ -29,25 +29,18 @@ namespace jewel {
 
 /// @brief 开关控件（设计 05 §7.1）。
 ///
-/// 由一条轨道与一个滑块组成：点击轨道切换状态，控件获得焦点时按空格同样切换。
+/// 两种状态（关 / 开）的一个输入控件：点击切换，控件获得焦点时按空格同样切换。长什么样
+/// 由当前设计语言包决定，控件只说"现在是悬停/按下/聚焦/选中"。
 ///
 /// @par 状态与过渡
 /// 外观有三组并行状态：`CommonState`（普通 / 悬停 / 按下）、`FocusState` 与
 /// `CheckState`（关 / 开）。控件在输入到达时主动 `goToState()`，状态一变就把快照交给
-/// 外观实现，怎么动、动多久都由实现决定（设计 08 §5.9）。MD3 的实现把三个交互进度与
-/// 一个选中进度作为自己的锚定变量，绘制时全部由这四个值算出来：
+/// 外观实现，怎么动、动多久都由实现决定（设计 08 §5.9）。三组状态各自独立，因此可以
+/// 同时成立，过渡互不打断。
 ///
-/// - 控件本体 60×48：轨道 52×32 居中，四周留出的余量正好放下 40 DIP 的状态层圆，命中区域
-///   因此也是 MD3 的 48 DIP 触摸目标；
-/// - 滑块直径：未选中 16 DIP、选中 24 DIP，按下两种状态都放大到 28 DIP（以静止圆心为锚）；
-/// - 滑块颜色：未选中 `Outline`、选中 `OnPrimary`，交互中换成 `OnSurfaceVariant` /
-///   `PrimaryContainer`（MD3 的 *-hover/focus/pressed-handle-color）；
-/// - 状态层：滑块下面 40 DIP 的圆，颜色按选中取 `OnSurface`/`Primary`，强度取悬停 8%、
-///   焦点 12%、按下 12% 中的最大者（三者不叠加）；
-/// - 轨道：只在选中进度上混色（`SurfaceContainerHighest` ↔ `Primary`），交互时不变；未选中
-///   的 2 DIP 描边随选中淡出。
-///
-/// 因此状态可以同时成立，两组过渡互不打断。
+/// 画什么——轨道与滑块多大、什么颜色、有没有状态层与焦点指示——全归设计包：控件不保存
+/// 任何度量或配色，`measure()` 与 `surfaceGeometry()` 也都转给实现，因此期望尺寸与命中
+/// 区域永远跟着实际绘制走。
 ///
 /// @par 生命周期
 /// 由 `Ref<T>` 持有；切换回调在控件存活期间有效。
@@ -70,8 +63,8 @@ public:
 
     /// @brief 勾选状态组：与其它两组并行。
     enum class CheckState : std::uint8_t {
-        Off, ///< 关：轨道在左侧、浅色表面 + 描边。
-        On,  ///< 开：滑块移到右侧、轨道用主色。
+        Off, ///< 关：未选中。
+        On,  ///< 开：已选中。
     };
 
     /// @brief 状态切换回调类型。
@@ -155,7 +148,7 @@ protected:
     void applyCommand(const Command& command) override;
     std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
     void applyElement(const detail::ElementPayload& payload) override;
-    /// @brief 命中区域是 48 DIP 的触摸目标（控件边界），不是只有 32 DIP 高的轨道。
+    /// @brief 命中区域：与外观实现给出的形状一致，整块控件边界都算。
     /// @return 外观实现给的命中形状。
     Shape surfaceGeometry() const override { return visual_->surface(view()); }
 

@@ -147,7 +147,7 @@ public:
 
     /// @brief 指针在按钮上按下。
     ///
-    /// 需要从按点长出水波纹之类的实现自己记下这个点。
+    /// 实现如果要做"从按点长出来"的反馈（例如水波纹），就在这里自己记下这个点。
     /// @param[in] view 输入快照。
     /// @param[in] position 按压点，控件本地坐标。
     virtual void pressed(const ButtonView& view, Point position) {
@@ -170,7 +170,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);
 /// 与 `ButtonView` 同一套思路：只有控件知道的东西，没有令牌、没有覆盖。
 struct ToggleSwitchView {
     const Theme& theme;    ///< 当前主题。
-    Rect bounds;           ///< 控件本地坐标下的边界（含状态层与触摸目标的余量）。
+    Rect bounds;             ///< 控件本地坐标下的边界；实现自己的余量都画在里面。
     float dpiScale = 1.0f; ///< 设备像素比。
     bool enabled = true;   ///< 是否可用。
     bool hovered = false;  ///< 指针是否悬停。
@@ -179,7 +179,7 @@ struct ToggleSwitchView {
     bool checked = false;  ///< 目标选中状态；实现自己负责过渡到它。
 };
 
-/// @brief 开关的外观实现：轨道、滑块、状态层与焦点环的画法与动画都在实现里。
+/// @brief 开关的外观实现：长什么样、怎么动全在实现里。
 ///
 /// 交互语义（点击/空格切换、勾选状态、回调）留在控件，外观全在包里。
 class ToggleSwitchVisual {

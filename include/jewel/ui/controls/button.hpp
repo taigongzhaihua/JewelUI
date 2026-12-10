@@ -32,9 +32,8 @@ namespace jewel {
 /// @brief 推式按钮（设计 05 §7.1）。
 ///
 /// 外观由当前设计语言包决定：控件只说"这是哪个样式名"，名字的含义（容器色、轮廓、高度、
-/// 内边距）全归包（设计 08 §5.9）。MD3 包认识 `"filled"`、`"tonal"`、`"outlined"`、
-/// `"text"`、`"elevated"`，别的包认识别的名字；空字符串表示"用包的默认样式"，因此框架
-/// 本身不认识任何具体名字。
+/// 内边距）全归包（设计 08 §5.9）。样式名的词表由包定义，见该包自己的设计文档；空字符串
+/// 表示"用包的默认样式"，因此框架本身不认识任何具体名字。
 ///
 /// 按钮不持有绘制属性：填充、文字色、轮廓、字体与圆角都是 `Control` 的外观属性
 /// （设计 05 §8.3）。显式属性会覆盖样式名给出的令牌，因此仍然可以逐项微调：
@@ -114,8 +113,8 @@ public:
     /// @brief 设置外观样式名。
     ///
     /// 名字由当前设计语言包解释，框架不认识任何具体名字，因此换包就换一套可用的名字。
-    /// 写入只触发重绘与重测——样式名可能改内边距（MD3 的 `"text"` 就收窄到 12 DIP），
-    /// 也可能不改，多跑一次测量的代价可以忽略。
+    /// 写入同时置重绘与重测失效——样式名可能改内边距，也可能不改，多跑一次测量的代价
+    /// 可以忽略。
     /// @param value 样式名；空字符串表示用设计包的默认样式。
     /// @return 自身引用，便于链式调用。
     Button& variant(std::string value);
@@ -179,7 +178,7 @@ protected:
     void onFocusChanged(FocusEventArgs& args) override;
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
     void applyCommand(const Command& command) override;
-    /// @brief 药丸表面：命中范围与画面一致，圆角以外不吃指针事件。
+    /// @brief 命中区域：由外观实现给出的容器轮廓，轮廓以外不吃指针事件。
     /// @return 外观实现给的容器形状。
     Shape surfaceGeometry() const override { return visual_->surface(view()); }
     std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;

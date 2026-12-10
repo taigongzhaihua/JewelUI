@@ -74,8 +74,7 @@ struct DesignTokens {
     std::array<MotionSpec, kMotionTokenCount> motion{};     ///< 动效 token。
     /// @brief 每个角色绘制表面时使用的材质。
     ///
-    /// 所有条目默认为实心，设计包只填写需要半透明的角色（Fluent 2 在此为
-    /// `Surface*` 角色填入 Mica/亚克力）。
+    /// 所有条目默认为实心；需要半透明材质（亚克力、Mica 之类）的包只填它用到的角色。
     SurfaceMaterials surfaceMaterials;
     /// @brief 间距缩放；1.0 为标准，紧凑设计包使用小于 1 的值。
     float densityScale = 1.0f;

@@ -112,7 +112,7 @@ public:
     /// @brief 设置指针按下时是否取得焦点。
     ///
     /// 默认 `false`：焦点只由键盘（Tab）与程序化 `focus()` 给出，因此用鼠标点按钮不会
-    /// 点亮焦点环。输入型控件（例如 `TextBox`）把它设为 `true`，否则点击后无法输入。
+    /// 点亮焦点指示。输入型控件（例如 `TextBox`）把它设为 `true`，否则点击后无法输入。
     /// @param[in] value 为 `true` 时指针按下把焦点交给本控件。
     /// @return 自身引用。
     Control& focusOnPress(bool value);
@@ -448,7 +448,7 @@ protected:
 
     /// @brief 声明一个锚定变量：动画直接写它，写完让本控件失效重绘。
     ///
-    /// 过渡值（状态蒙版强度、焦点环透明度……）不是属性，也不该占属性表一格；有了它，
+    /// 过渡值（蒙版强度、进度、透明度……）不是属性，也不该占属性表一格；有了它，
     /// 控件只要把返回值存成成员，`anim::tween(成员, ...)` 就能用，`paint()` 直接读值。
     /// @tparam T 值的类型。
     /// @param[in] initial 初始值。
@@ -499,7 +499,7 @@ protected:
     /// @brief 命中测试使用的形状。
     ///
     /// 显式的 `hitTestShape()` 优先；没有显式形状时用 `surfaceGeometry()`，因此圆角
-    /// 药丸、卡片的命中范围与画面一致。
+    /// 容器的命中范围与画面一致。
     /// @return 用于命中的形状；两者都为空时沿用矩形边界。
     Shape hitGeometry() const override;
 
