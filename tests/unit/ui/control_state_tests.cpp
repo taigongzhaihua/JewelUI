@@ -203,17 +203,19 @@ TEST_CASE("Focus is the fallback state when no pointer state applies", "[control
     router.pointerMove(Point{190.0f, 190.0f});
     CHECK(page.bottom->controlState() == ControlState::Focused);
 
-    // 按下压过悬停；鼠标点击既不夺走也不给按钮键盘焦点，焦点因此留在这里。
+    // 按下压过悬停；指针按下把焦点交回窗口（它只交给 `focusOnPress` 的控件），
+    // 因此按下之后这个按钮既没有键盘焦点、也不该再画焦点环。
     router.pointerDown(centerOf(*page.bottom));
     CHECK(page.bottom->controlState() == ControlState::Pressed);
-    CHECK(page.bottom->isFocused());
+    CHECK_FALSE(page.bottom->isFocused());
+    CHECK(router.focus().focused() == nullptr);
     router.pointerUp(centerOf(*page.bottom));
     CHECK(page.bottom->controlState() == ControlState::PointerOver);
 
-    // 移开指针后露出底下的焦点态：点击没有把它弄丢。
+    // 移开指针后落到普通态：焦点已经被按下交回窗口，不会自己长回来。
     router.pointerMove(Point{190.0f, 190.0f});
-    CHECK(page.bottom->isFocused());
-    CHECK(page.bottom->controlState() == ControlState::Focused);
+    CHECK_FALSE(page.bottom->isFocused());
+    CHECK(page.bottom->controlState() == ControlState::Normal);
 }
 
 TEST_CASE("Only input controls take focus from a pointer press", "[controlstate]") {
@@ -238,13 +240,27 @@ TEST_CASE("Only input controls take focus from a pointer press", "[controlstate]
     CHECK(box->isFocused());
     router.pointerUp(centerOf(*box));
 
-    // 按钮不接管鼠标焦点，但点击别处会结束正在进行的编辑。
+    // 按钮不接管鼠标焦点，但按下它等于把焦点交回窗口：正在进行的编辑结束，焦点环也
+    // 跟着消失。
     CHECK_FALSE(button->isFocusOnPress());
     router.pointerDown(centerOf(*button));
     CHECK_FALSE(button->isFocused());
     CHECK_FALSE(box->isFocused());
     CHECK(router.focus().focused() == nullptr);
     router.pointerUp(centerOf(*button));
+
+    // 键盘焦点在按钮上（Tab / 程序化）时同理：按下空白处也交回窗口。
+    REQUIRE(router.focus().focus(*button));
+    REQUIRE(button->isFocused());
+    router.pointerDown(Point{190.0f, 190.0f});
+    CHECK_FALSE(button->isFocused());
+    CHECK(router.focus().focused() == nullptr);
+    router.pointerUp(Point{190.0f, 190.0f});
+
+    // 点回输入控件又会把焦点拿回来。
+    router.pointerDown(centerOf(*box));
+    CHECK(box->isFocused());
+    router.pointerUp(centerOf(*box));
 }
 
 TEST_CASE("A disabled control ignores every pointer state", "[controlstate]") {

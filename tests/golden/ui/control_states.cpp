@@ -5,9 +5,9 @@
 // 分成两帧：同一棵树上，指针先停在按钮上，再按下去。
 //
 // 断言覆盖框架保证的三处差别，以及按钮自己的绘制：禁用改用中性的容器色（色度显著下降），
-// 焦点在容器**外面** 2 DIP 画一圈 `secondary` 环，悬停叠 8% 蒙版，按下则长出一层水波纹
-// （按压点为中心、径向渐变的软边）。测试树里没有窗口，控件拿不到动画时钟，过渡值因此
-// 直接落到终点，同一帧就能量到最终画面。
+// 焦点在容器**外面** 3.5 DIP 处画一圈 `secondary` 环，悬停叠 8% 蒙版，按下则长出一层水波纹
+// （按压点为中心、径向渐变的软边）。按下还会把键盘焦点交回窗口，因此第二帧里焦点环消失。
+// 测试树里没有窗口，控件拿不到动画时钟，过渡值因此直接落到终点，同一帧就能量到最终画面。
 
 #include <catch_amalgamated.hpp>
 
@@ -174,12 +174,12 @@ TEST_CASE("Control states paint their MD3 container and focus ring", "[golden][u
         CHECK(fillRed(pressed, *states.normal) == normalRed);
     }
 
-    SECTION("focus draws a ring outside the container that a press does not move") {
+    SECTION("a press returns keyboard focus to the window, so the ring goes away") {
         // 表面是浅色（红通道接近 255），`secondary` 的焦点环明显更暗。
         const int surface = ringRed(hovered, *states.normal);
         CHECK(ringRed(hovered, *states.focused) < surface - 40);
-        // 指针按下不抢焦点：第二帧里焦点环还在原来的按钮上。
-        CHECK(ringRed(pressed, *states.focused) < surface - 40);
+        // 指针按下不等于给被按下的控件焦点：焦点交回窗口，两个按钮都没有环。
+        CHECK(ringRed(pressed, *states.focused) == surface);
         CHECK(ringRed(pressed, *states.target) == surface);
     }
 }

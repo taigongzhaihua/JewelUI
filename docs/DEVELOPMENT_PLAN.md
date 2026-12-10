@@ -1075,7 +1075,7 @@ JewelUI/
 
 - 控件状态：`tests/unit/ui/control_state_tests.cpp`（`ctest` 组 `ui.controlstate`）+ Golden
   `tests/golden/ui/control_states.cpp`。悬停与按处分两帧渲染，因为捕获期间悬停被冻结在
-  捕获目标上；按下还会把焦点交给被按下的控件，第二帧因此能同时验证"焦点环消失"。
+  捕获目标上；按下会把焦点交回窗口，第二帧因此能同时验证"焦点环消失"。
 - 自定义模板：`tests/golden/ui/custom_template.cpp` 把同一按钮渲染两份（套模板 / 内置外观），
   用像素证明 `paintsOwnVisual()` 切换与 `PART_Label` 绑定。
 - 硬编码样式扫描：`scripts/check_hardcoded_style.ps1` + `ctest hardcoded_style`；顺带把
@@ -2021,13 +2021,15 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 变换，边缘仍按距离场抗锯齿。`detail::paintMd3FocusRing()` 与 `detail::md3FocusRingPulse()` /
 `detail::md3FocusRingHide()` 因此成为唯一一份 MD3 焦点环实现，`Button` 与 `ToggleSwitch`
 共用（都外扩 3.5 DIP，前者沿容器轮廓、后者沿轨道轮廓），旧的 `detail::paintFocusRing()`
-删除。两个坑：① 细线的观感取决于带宽是否落在整设备像素上，半像素对齐会得到"灰边 + 台阶"，
+删除。三个坑：① 细线的观感取决于带宽是否落在整设备像素上，半像素对齐会得到"灰边 + 台阶"，
 所以外扩量取成让带宽落在整像素上（2..5 DIP）；② 消失**不能只把锚定变量写成 0**——出现是
 一段几百毫秒的脉冲，动画还在队列里，下一帧会把值推回去，表现就是"焦点环有时候不会消失"
 （快速 tab 掠过、点击途中失焦时最容易撞到）。`md3FocusRingHide()` 用一个零时长动画接管
-同一通道，调度器按通道替换旧播放，同时把值落回 0。用例：切换开关的环（几何、偏移、颜色、
-失焦消失）+ "脉冲中途失焦不留环"（真调度器，覆盖按钮与开关、以及禁用中不画环）+ 黄金帧
-`ui_states_switch_focus`。
+同一通道，调度器按通道替换旧播放，同时把值落回 0；③ 只用 `Tab` 点亮的环在鼠标按下后应当
+消失——按下没有落在 `focusOnPress` 的控件上时，焦点**交回窗口**（`InputRouter` 的
+`settleFocus`），与 WPF / Chromium 一致；禁用中的控件则不画环。用例：切换开关的环（几何、
+偏移、颜色、失焦消失）+ "脉冲中途失焦不留环"（真调度器，覆盖按钮与开关、禁用后不画环、
+按下把焦点交回窗口）+ 黄金帧 `ui_states_switch_focus`、`ui_states_pressed`。
 
 | 控件 | 缺什么 | 为什么要改 |
 | --- | --- | --- |

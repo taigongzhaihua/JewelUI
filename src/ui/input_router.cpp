@@ -130,18 +130,16 @@ public:
         lastPointer_ = windowPosition;
         const std::vector<detail::HitPathEntry> path =
             updateHover(windowPosition, modifiers, device, pointerId, false);
-        // 指针按下只把焦点交给输入型控件（`focusOnPress`）：普通控件的焦点只来自键盘与
-        // 程序化请求，点按钮既不会点亮它的焦点环，也不会抢走别的按钮的焦点。
+        // 指针按下只把焦点交给输入型控件（`focusOnPress`）。按下其他任何位置——另一个
+        // 普通控件、或者干脆是空白——等于"把焦点交回窗口"（与 WPF、Chromium 一致）：
+        // 键盘焦点随之消失，Tab 点亮的焦点环不会一直留在原地，正在编辑的输入控件也就此
+        // 结束编辑。注意这仍然不给被按下的控件焦点：点按钮也不会点亮它自己的焦点环。
         const auto settleFocus = [this](Widget* target) {
             if (target != nullptr) {
                 focus_.focus(*target);
                 return;
             }
-            // 正在编辑的输入控件在点击别处时结束编辑；普通控件的键盘焦点保持不动。
-            Widget* current = focus_.focused();
-            if (current != nullptr && detail::InputAccess::takesFocusOnPress(*current)) {
-                focus_.clear();
-            }
+            focus_.clear();
         };
         if (path.empty()) {
             settleFocus(nullptr);
