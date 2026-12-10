@@ -31,16 +31,16 @@ namespace jewel {
 
 /// @brief 推式按钮（设计 05 §7.1）。
 ///
-/// 外观有五种 MD3 变体（`Variant`），默认是填充按钮：`Primary` 表面、`OnPrimary`
-/// 文字、全圆角（40 DIP 高、24 DIP 水平内边距、`LabelLarge` 字号），外加悬停/按下
-/// 状态蒙版与键盘焦点指示。这些外观全部由当前设计语言包的视觉实现给出，控件不保存
-/// 任何字面量，也不保存绘制代码。
+/// 外观由当前设计语言包决定：控件只说"这是哪个样式名"，名字的含义（容器色、轮廓、高度、
+/// 内边距）全归包（设计 08 §5.9）。MD3 包认识 `"filled"`、`"tonal"`、`"outlined"`、
+/// `"text"`、`"elevated"`，别的包认识别的名字；空字符串表示"用包的默认样式"，因此框架
+/// 本身不认识任何具体名字。
 ///
 /// 按钮不持有绘制属性：填充、文字色、轮廓、字体与圆角都是 `Control` 的外观属性
-/// （设计 05 §8.3）。显式属性会覆盖变体的令牌，因此仍然可以逐项微调：
+/// （设计 05 §8.3）。显式属性会覆盖样式名给出的令牌，因此仍然可以逐项微调：
 ///
 /// @code{.cpp}
-/// Button("Save").variant(Button::Variant::Outlined);
+/// Button("Save").variant("outlined");
 /// Button("Save").border(StrokeStyle{.width = 2.0f, .brush = outline});
 /// @endcode
 ///
@@ -60,18 +60,6 @@ namespace jewel {
 /// 仅限 UI 线程。
 class JEWEL_API Button : public ContentControl {
 public:
-    /// @brief MD3 的常用按钮类型（`md.comp.*-button` 的五个种类）。
-    ///
-    /// 变体只决定令牌：容器色、标签色、状态层色、轮廓与高度层级都按它取主题，
-    /// 交互与点击行为完全一致。
-    enum class Variant : std::uint8_t {
-        Filled,   ///< `primary` 容器、`on-primary` 标签，无轮廓。
-        Tonal,    ///< `secondary-container` 容器、`on-secondary-container` 标签。
-        Outlined, ///< 透明容器、`primary` 标签、1 DIP `outline` 轮廓（聚焦转 `primary`）。
-        Text,     ///< 透明容器、`primary` 标签、无轮廓，水平内边距收窄到 12 DIP。
-        Elevated, ///< `surface-container-low` 容器、`primary` 标签、高度 1（悬停 2）。
-    };
-
     /// @brief 主状态组：同一时刻只有一个是当前状态。
     enum class CommonState : std::uint8_t {
         Normal,      ///< 指针不在按钮上，也没有按下。
@@ -123,16 +111,18 @@ public:
     /// @return 自身引用，便于链式调用。
     Button& onClick(ClickHandler handler);
 
-    /// @brief 设置按钮变体。
+    /// @brief 设置外观样式名。
     ///
-    /// 只换令牌，不改行为与尺寸（`Text` 变体的水平内边距按 MD3 收窄到 12 DIP）。
-    /// @param value 变体。
+    /// 名字由当前设计语言包解释，框架不认识任何具体名字，因此换包就换一套可用的名字。
+    /// 写入只触发重绘与重测——样式名可能改内边距（MD3 的 `"text"` 就收窄到 12 DIP），
+    /// 也可能不改，多跑一次测量的代价可以忽略。
+    /// @param value 样式名；空字符串表示用设计包的默认样式。
     /// @return 自身引用，便于链式调用。
-    Button& variant(Variant value);
+    Button& variant(std::string value);
 
-    /// @brief 当前变体。
-    /// @return 变体；默认 `Variant::Filled`。
-    Variant variant() const noexcept { return variant_; }
+    /// @brief 当前外观样式名。
+    /// @return 样式名；未设置时为空，表示由设计包决定。
+    const std::string& variant() const noexcept { return variant_; }
 
     /// @brief 当前标签文本。
     /// @return 标签文本的引用；未设置时为空。
@@ -148,9 +138,9 @@ public:
 
 private:
     std::string textValue() const { return text_; }
-    Variant variantValue() const noexcept { return variant_; }
+    std::string variantValue() const { return variant_; }
     void writeText(std::string value);
-    void writeVariant(Variant value);
+    void writeVariant(std::string value);
 
 public:
     // 属性标识（设计 05 §3.4）。点击处理器留在载荷中：键无法比较
@@ -165,14 +155,15 @@ public:
         detail::makeProperty<std::string, Button, &Button::writeText, &Button::textValue>(
             "Button.Text", Invalidation::Measure);
 
-    /// @brief 属性标识：按钮变体。
+    /// @brief 属性标识：外观样式名。
     ///
-    /// 写入该键只触发重绘；`Text` 变体的内边距不同，因此同时置测量失效。
+    /// 样式名归设计包解释，因此键只比较字符串；写入一键同时置重绘与重测失效，
+    /// 因为样式名可能改变内边距。
     /// @param Variant 名称实参 `"Button.Variant"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Button.Variant"` 为名的属性标识。
-    static inline const PropertyKey<Variant> VariantKey =
-        detail::makeProperty<Variant, Button, &Button::writeVariant, &Button::variantValue>(
+    static inline const PropertyKey<std::string> VariantKey =
+        detail::makeProperty<std::string, Button, &Button::writeVariant, &Button::variantValue>(
             "Button.Variant", Invalidation::Measure);
 
     /// @brief 触发一次点击，效果与完成一次按压相同。
@@ -201,7 +192,8 @@ private:
     VisualStateManager buildStates();
 
     std::string text_;
-    Variant variant_ = Variant::Filled;
+    // 外观样式名：空表示由设计包决定，框架不认识任何具体名字。
+    std::string variant_;
     ClickHandler click_;
     // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
     std::unique_ptr<style::ButtonVisual> visual_ = style::createButtonVisual(visualHost());

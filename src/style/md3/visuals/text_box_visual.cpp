@@ -26,14 +26,14 @@ constexpr float kHoverAlpha = 0.08f;
 constexpr float kIndicatorRest = 1.0f;
 constexpr float kIndicatorFocused = 2.0f;
 
-// MD3 的两个文本框变体，取值与 `TextFieldVariant` 一致。
+// MD3 的两个文本框样式名，由本包解释；框架不认识它们。
 enum class Variant : int {
     Filled = 0,
     Outlined = 1,
 };
 
 Variant variantOf(const TextBoxView& view) noexcept {
-    return view.emphasis == 1 ? Variant::Outlined : Variant::Filled;
+    return view.variant == "outlined" ? Variant::Outlined : Variant::Filled;
 }
 
 // MD3 的填充/描边文本框外观：容器、悬停层、指示条或轮廓，以及正文、选区、组合串、

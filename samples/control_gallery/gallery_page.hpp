@@ -99,16 +99,16 @@ inline jewel::Element buildPage(State& state) {
                     })),
                 jewel::Element(jewel::Button("色调"))
                     .withProperty(jewel::Button::VariantKey,
-                                  jewel::Button::Variant::Tonal),
+                                  std::string("tonal")),
                 jewel::Element(jewel::Button("轮廓"))
                     .withProperty(jewel::Button::VariantKey,
-                                  jewel::Button::Variant::Outlined),
+                                  std::string("outlined")),
                 jewel::Element(jewel::Button("文字"))
                     .withProperty(jewel::Button::VariantKey,
-                                  jewel::Button::Variant::Text),
+                                  std::string("text")),
                 jewel::Element(jewel::Button("抬升"))
                     .withProperty(jewel::Button::VariantKey,
-                                  jewel::Button::Variant::Elevated),
+                                  std::string("elevated")),
                 jewel::Element(jewel::Button("不可用"))
                     .withProperty(jewel::Control::EnabledKey, false),
             }),
@@ -125,7 +125,7 @@ inline jewel::Element buildPage(State& state) {
             // 变体只改绘制：同一个控件，描边式（MD3 outlined）与填充式行为完全一致。
             jewel::Element(jewel::TextBox())
                 .withProperty(jewel::TextBox::VariantKey,
-                              jewel::TextBox::TextFieldVariant::Outlined)
+                              std::string("outlined"))
                 .withProperty(jewel::TextBox::PlaceholderKey, std::string("描边变体 Outlined"))
                 .withProperty(jewel::Widget::HorizontalAlignmentKey,
                               jewel::HorizontalAlignment::Left),

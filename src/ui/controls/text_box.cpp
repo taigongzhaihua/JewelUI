@@ -132,8 +132,8 @@ style::TextBoxView TextBox::view() const {
         .theme = theme(),
         .bounds = localBounds(),
         .dpiScale = dpiScale(),
-        // 包的实现不依赖 `jewel_ui`，因此变体以数值过桥，取值见 `TextFieldVariant`。
-        .emphasis = static_cast<int>(variant_),
+        // 样式名原样交给包：框架不认识 "filled" 这些名字，也就不该替包解释。
+        .variant = variant_,
         .enabled = isEnabled(),
         .hovered = common == CommonState::PointerOver,
         .focused = isFocused(),
@@ -195,17 +195,17 @@ TextBox& TextBox::wrapping(TextWrapping value) {
     return *this;
 }
 
-TextBox& TextBox::variant(TextFieldVariant value) {
-    setProperty(VariantKey, value);
+TextBox& TextBox::variant(std::string value) {
+    setProperty(VariantKey, std::move(value));
     return *this;
 }
 
-void TextBox::writeVariant(TextFieldVariant value) {
+void TextBox::writeVariant(std::string value) {
     if (variant_ == value) {
         return;
     }
-    variant_ = value;
-    // 变体只改绘制：容器、轮廓、指示条都在 `paint()` 里按 token 现算。
+    variant_ = std::move(value);
+    // 样式名只改绘制：容器、轮廓、指示条都在外观实现里按 token 现算。
     invalidatePaint();
 }
 

@@ -63,8 +63,8 @@ style::ButtonView Button::view() const {
         .bounds = localBounds(),
         .contentBounds = contentSlot(),
         .dpiScale = dpiScale(),
-        // 包的实现不依赖 `jewel_ui`，因此强调级别以数值过桥，取值见 `Variant`。
-        .emphasis = static_cast<int>(variant_),
+        // 样式名原样交给包：框架不认识 "filled" 这些名字，也就不该替包解释。
+        .variant = variant_,
         .enabled = isEnabled(),
         .hovered = state != CommonState::Normal,
         .pressed = state == CommonState::Pressed,
@@ -90,18 +90,17 @@ Button& Button::onClick(ClickHandler handler) {
     return *this;
 }
 
-Button& Button::variant(Variant value) {
-    setProperty(VariantKey, value);
+Button& Button::variant(std::string value) {
+    setProperty(VariantKey, std::move(value));
     return *this;
 }
 
-void Button::writeVariant(Variant value) {
+void Button::writeVariant(std::string value) {
     if (variant_ == value) {
         return;
     }
-    variant_ = value;
-    // Text 变体的水平内边距不同，因此变体切换要重新测量；其余变体尺寸一致，
-    // 多跑一次测量只是缓存未命中，代价可以忽略。
+    variant_ = std::move(value);
+    // 样式名可能改变内边距（MD3 的 "text" 就会），因此一律重新测量。
     invalidateMeasure();
 }
 

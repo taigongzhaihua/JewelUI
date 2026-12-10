@@ -409,7 +409,7 @@ TEST_CASE("Each button variant paints the container, label and elevation its tok
     Reconciler reconciler;
 
     // 一个变体一棵树：只放一只按钮，场景里的条目就全是它的。
-    const auto build = [&](Button::Variant variant, bool enabled) {
+    const auto build = [&](std::string variant, bool enabled) {
         Ref<Widget> root = reconciler.mount(
             Column().children({Element(Button("保存"))
                                    .withProperty(Button::VariantKey, variant)
@@ -448,30 +448,30 @@ TEST_CASE("Each button variant paints the container, label and elevation its tok
     };
 
     // 填充式：primary 容器，无轮廓、无阴影。
-    const auto filled = fills(build(Button::Variant::Filled, true));
+    const auto filled = fills(build(std::string("filled"), true));
     REQUIRE(filled.size() == 1);
     CHECK(sameColor(filled.front().brush, theme.color(ColorRole::Primary)));
-    CHECK_FALSE(has(build(Button::Variant::Filled, true), ShapePaint::Border));
-    CHECK_FALSE(has(build(Button::Variant::Filled, true), ShapePaint::Shadow));
+    CHECK_FALSE(has(build(std::string("filled"), true), ShapePaint::Border));
+    CHECK_FALSE(has(build(std::string("filled"), true), ShapePaint::Shadow));
 
     // 色调式：secondary-container 容器。
-    const auto tonal = fills(build(Button::Variant::Tonal, true));
+    const auto tonal = fills(build(std::string("tonal"), true));
     REQUIRE(tonal.size() == 1);
     CHECK(sameColor(tonal.front().brush, theme.color(ColorRole::SecondaryContainer)));
 
     // 描边式：没有容器，只有 1 DIP 轮廓。
-    const auto outlinedScene = build(Button::Variant::Outlined, true);
+    const auto outlinedScene = build(std::string("outlined"), true);
     CHECK(fills(outlinedScene).empty());
     CHECK(has(outlinedScene, ShapePaint::Border));
 
     // 纯文字：既没有容器也没有轮廓。
-    const auto textScene = build(Button::Variant::Text, true);
+    const auto textScene = build(std::string("text"), true);
     CHECK(fills(textScene).empty());
     CHECK_FALSE(has(textScene, ShapePaint::Border));
     CHECK_FALSE(has(textScene, ShapePaint::Shadow));
 
     // 抬升式：surface-container-low 容器 + level1 阴影。
-    const auto elevatedScene = build(Button::Variant::Elevated, true);
+    const auto elevatedScene = build(std::string("elevated"), true);
     const auto elevated = fills(elevatedScene);
     REQUIRE(elevated.size() == 1);
     CHECK(sameColor(elevated.front().brush, theme.color(ColorRole::SurfaceContainerLow)));
@@ -485,12 +485,20 @@ TEST_CASE("Each button variant paints the container, label and elevation its tok
     }
 
     // 禁用：容器变成 on-surface 的 12%，且没有阴影。
-    const auto disabled = fills(build(Button::Variant::Elevated, false));
+    const auto disabled = fills(build(std::string("elevated"), false));
     REQUIRE(disabled.size() == 1);
     const std::optional<jewel::Color> disabledColor = disabled.front().brush.flatColor();
     REQUIRE(disabledColor.has_value());
     CHECK(std::abs(disabledColor->a - 0.12f) < 0.01f);
-    CHECK_FALSE(has(build(Button::Variant::Elevated, false), ShapePaint::Shadow));
+    CHECK_FALSE(has(build(std::string("elevated"), false), ShapePaint::Shadow));
+
+    // 样式名归包解释：空字符串与不认识的名字都落到包的默认样式，而不是画不出东西。
+    const auto fallback = fills(build(std::string{}, true));
+    REQUIRE(fallback.size() == 1);
+    CHECK(sameColor(fallback.front().brush, theme.color(ColorRole::Primary)));
+    const auto unknown = fills(build(std::string("no-such-style"), true));
+    REQUIRE(unknown.size() == 1);
+    CHECK(sameColor(unknown.front().brush, theme.color(ColorRole::Primary)));
 }
 
 TEST_CASE("Pressing a button morphs its shape and grows a ripple from the press point",
@@ -805,7 +813,7 @@ TEST_CASE("A text button keeps the narrower MD3 horizontal padding", "[controls]
     // 同一个标签因此更窄，差值正好是两侧各 12 DIP。
     Dispatcher dispatcher;
     Reconciler reconciler;
-    const auto width = [&](Button::Variant variant) {
+    const auto width = [&](std::string variant) {
         // 标签要足够长，否则两种变体都被 `kMinWidth` 夹到同一个下限，差值就看不出来。
         Ref<Widget> root = reconciler.mount(
             Column().children({Element(Button("A label wide enough to measure"))
@@ -815,8 +823,8 @@ TEST_CASE("A text button keeps the narrower MD3 horizontal padding", "[controls]
         jewel::detail::measureWidget(*root, jewel::Size{400.0f, 80.0f});
         return root->desiredSize().width;
     };
-    const float filled = width(Button::Variant::Filled);
-    const float text = width(Button::Variant::Text);
+    const float filled = width(std::string("filled"));
+    const float text = width(std::string("text"));
     CHECK(std::abs((filled - text) - 24.0f) < 0.5f);
 }
 

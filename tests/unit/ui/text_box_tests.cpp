@@ -684,7 +684,7 @@ TEST_CASE("The outlined variant paints an outline instead of the active indicato
     CHECK(borders(filled) == 0);
 
     // 描边式：没有底部指示条，改画四周轮廓。
-    page.box->variant(jewel::TextBox::TextFieldVariant::Outlined);
+    page.box->variant("outlined");
     const auto outlined = composer.build(*page.root, options);
     CHECK(bottomRule(outlined) == 0);
     CHECK(borders(outlined) > 0);

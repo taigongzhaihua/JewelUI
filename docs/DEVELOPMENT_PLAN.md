@@ -2079,6 +2079,9 @@ cmake --preset windows-msvc-release -DJEWEL_DESIGN=md3
 - `src/ui/controls/{button,toggle_switch,text_box}.cpp`：只剩语义。`button.cpp` 469 → 203 行，
   `toggle_switch.cpp` 376 → 172 行，`text_box.cpp` 1202 → 1019 行（布局缓存、编辑与撤销
   留在控件，绘制搬走）。
+- 变体**不再是框架枚举**：`Button::Variant` 与 `TextFieldVariant` 删除，改为设置样式名
+  `variant("outlined")`。框架不认识任何名字，包自己解释；空字符串与不认识的名字落到包的
+  默认样式。`ButtonView`/`TextBoxView` 里的 `int emphasis` 随之换成 `std::string_view variant`。
 - `include/jewel/ui/control.hpp`：`Control` 自己实现 `style::VisualHost`，九个转发只写一遍。
 - `src/style/md3/visuals/focus_ring.{hpp,cpp}`：MD3 焦点环的画法只在包里，`include/` 下
   不再出现任何 `md3` 前缀的绘制函数。

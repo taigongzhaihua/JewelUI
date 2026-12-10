@@ -102,7 +102,7 @@ struct ButtonView {
     Rect bounds;             ///< 控件本地坐标下的容器矩形。
     Rect contentBounds;      ///< 控件本地坐标下的内边距盒，标签摆在它里面。
     float dpiScale = 1.0f;   ///< 设备像素比，用于排版与像素对齐。
-    int emphasis = 0;        ///< 语义强调级别；取 `Button::Variant` 的数值。
+    std::string_view variant; ///< 外观样式名；空表示用包的默认样式。
     bool enabled = true;     ///< 是否可用。
     bool hovered = false;    ///< 指针是否悬停。
     bool pressed = false;    ///< 是否被按下。
@@ -229,7 +229,7 @@ struct TextBoxView {
     const Theme& theme;      ///< 当前主题。
     Rect bounds;             ///< 控件本地坐标下的边界。
     float dpiScale = 1.0f;   ///< 设备像素比。
-    int emphasis = 0;        ///< 语义强调级别；取 `TextFieldVariant` 的数值。
+    std::string_view variant; ///< 外观样式名；空表示用包的默认样式。
     bool enabled = true;     ///< 是否可用。
     bool hovered = false;    ///< 指针是否悬停。
     bool focused = false;    ///< 是否持有键盘焦点。

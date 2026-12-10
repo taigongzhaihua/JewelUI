@@ -55,12 +55,6 @@ namespace jewel {
 /// 仅限 UI 线程。
 class JEWEL_API TextBox : public Control {
 public:
-    /// @brief 文本框的 MD3 变体。
-    enum class TextFieldVariant : std::uint8_t {
-        Filled,   ///< 填充式：`SurfaceContainerHighest` 容器、上圆角、底部激活指示条。
-        Outlined, ///< 描边式：透明底、四周 1 DIP `Outline` 轮廓，聚焦时变 2 DIP `Primary`。
-    };
-
     /// @brief 主状态组：同一时刻只有一个是当前状态。
     enum class CommonState : std::uint8_t {
         Normal,      ///< 指针不在文本框上。
@@ -113,16 +107,16 @@ public:
     /// @return 自身引用，便于链式调用。
     TextBox& wrapping(TextWrapping value);
 
-    /// @brief 设置外观变体。
+    /// @brief 设置外观样式名。
     ///
-    /// 变体只改绘制：容器、轮廓与激活指示条各自取主题 token，交互与编辑行为完全一致。
-    /// @param value 变体。
+    /// 名字由当前设计语言包解释，框架不认识任何具体名字。写入该键只触发重绘。
+    /// @param value 样式名；空字符串表示用设计包的默认样式。
     /// @return 自身引用，便于链式调用。
-    TextBox& variant(TextFieldVariant value);
+    TextBox& variant(std::string value);
 
-    /// @brief 当前外观变体。
-    /// @return 变体；默认 `Filled`。
-    TextFieldVariant variant() const noexcept { return variant_; }
+    /// @brief 当前外观样式名。
+    /// @return 样式名；未设置时为空，表示由设计包决定。
+    const std::string& variant() const noexcept { return variant_; }
 
     /// @brief 当前主状态。
     /// @return 状态组里的当前状态。
@@ -206,12 +200,12 @@ public:
 private:
     std::string textValue() const { return text_; }
     std::string placeholderValue() const { return placeholder_; }
-    TextFieldVariant variantValue() const noexcept { return variant_; }
+    std::string variantValue() const { return variant_; }
     void writeText(std::string value);
     void writePlaceholder(std::string value);
     void writeWrapping(TextWrapping value);
     void writeAcceptsReturn(bool value);
-    void writeVariant(TextFieldVariant value);
+    void writeVariant(std::string value);
 
 public:
     // 属性标识（设计 05 §3.4）。
@@ -263,14 +257,14 @@ public:
                              &TextBox::acceptsReturn>("TextBox.AcceptsReturn",
                                                       Invalidation::Measure);
 
-    /// @brief 属性标识：外观变体。
+    /// @brief 属性标识：外观样式名。
     ///
-    /// 写入该键只触发重绘（变体不改尺寸）。
+    /// 样式名归设计包解释，因此键只比较字符串；写入该键只触发重绘（样式名不改尺寸）。
     /// @param Variant 名称实参 `"TextBox.Variant"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"TextBox.Variant"` 为名的属性标识。
-    static inline const PropertyKey<TextFieldVariant> VariantKey =
-        detail::makeProperty<TextFieldVariant,
+    static inline const PropertyKey<std::string> VariantKey =
+        detail::makeProperty<std::string,
                              TextBox,
                              &TextBox::writeVariant,
                              &TextBox::variantValue>("TextBox.Variant", Invalidation::Paint);
@@ -358,7 +352,8 @@ private:
 
     std::string text_;
     std::string placeholder_;
-    TextFieldVariant variant_ = TextFieldVariant::Filled;
+    // 外观样式名：空表示由设计包决定，框架不认识任何具体名字。
+    std::string variant_;
     // 状态组：悬停与焦点各一组，状态一变就交给外观实现去起过渡。
     VisualStateManager states_ = buildStates();
     // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。

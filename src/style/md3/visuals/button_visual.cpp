@@ -61,7 +61,7 @@ constexpr float kFocusRingOffset = 3.5f;
 // 就把按钮涂满，看到的效果和整块蒙版没有区别。
 constexpr anim::Easing kRippleGrowthEasing = anim::Linear;
 
-// MD3 的五个按钮种类，取值与 `Button::Variant` 一致。
+// MD3 的五个按钮样式名，由本包解释；框架不认识它们。
 enum class Variant : int {
     Filled = 0,
     Tonal = 1,
@@ -71,18 +71,20 @@ enum class Variant : int {
 };
 
 Variant variantOf(const ButtonView& view) noexcept {
-    switch (view.emphasis) {
-    case 1:
+    if (view.variant == "tonal") {
         return Variant::Tonal;
-    case 2:
-        return Variant::Outlined;
-    case 3:
-        return Variant::Text;
-    case 4:
-        return Variant::Elevated;
-    default:
-        return Variant::Filled;
     }
+    if (view.variant == "outlined") {
+        return Variant::Outlined;
+    }
+    if (view.variant == "text") {
+        return Variant::Text;
+    }
+    if (view.variant == "elevated") {
+        return Variant::Elevated;
+    }
+    // "filled"、空字符串与不认识的名字都落到默认样式。
+    return Variant::Filled;
 }
 
 // 两个高度层级之间按进度过渡：SDF 阴影只有颜色 alpha、过渡半径与偏移三项，
