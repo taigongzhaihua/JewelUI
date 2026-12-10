@@ -9,6 +9,8 @@
 namespace jewel::style::md3 {
 namespace {
 
+// 滚动条厚度：MD3 的滚动条是一条 8 DIP 的细条。
+constexpr float kBarThickness = 8.0f;
 // 滚动条滑块的最小尺寸，使极大的内容范围仍显示可抓取的部分。
 constexpr float kMinThumb = 24.0f;
 // 滑块使用主题轮廓色并稍微收一档不透明度，避免抢走内容的注意力。
@@ -19,6 +21,7 @@ class Md3ScrollViewerVisual final : public ScrollViewerVisual {
 public:
     explicit Md3ScrollViewerVisual(VisualHost& host) : host_(host) {}
 
+    float barThickness(const Theme& theme) const override;
     void paint(PaintContext& context, const ScrollViewerView& view) override;
 
 private:
@@ -31,6 +34,11 @@ private:
 
     VisualHost& host_;
 };
+
+float Md3ScrollViewerVisual::barThickness(const Theme& theme) const {
+    (void)theme;
+    return kBarThickness;
+}
 
 Brush Md3ScrollViewerVisual::barBrush(const ScrollViewerView& view) const {
     if (!view.barBrush.isNone()) {

@@ -19,6 +19,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/property_key.hpp>
 
 #include <cstdint>
+#include <optional>
 
 namespace jewel {
 
@@ -102,7 +103,7 @@ public:
 
     /// @brief 滚动条厚度。
     /// @return 厚度，单位 DIP；默认 8。
-    float scrollBarThickness() const noexcept { return scrollBarThickness_; }
+    float scrollBarThickness() const noexcept { return barThickness(); }
 
     /// @brief 滚动条滑块画刷。
     /// @return 画刷的引用；默认是半透明灰色实色画刷。
@@ -170,6 +171,8 @@ private:
     bool applyOffset(Point value);
     // 交给外观实现的输入快照。
     style::ScrollViewerView view() const;
+    // 实际生效的滚动条厚度：显式设置优先，否则问设计包。
+    float barThickness() const noexcept;
 
     // 属性键下方的原始写入函数与按值读取函数：公开 getter 返回引用，
     // 而键的读取函数只能按值返回。
@@ -240,7 +243,8 @@ public:
 private:
     ScrollBarVisibility verticalVisibility_ = ScrollBarVisibility::Auto;
     ScrollBarVisibility horizontalVisibility_ = ScrollBarVisibility::Auto;
-    float scrollBarThickness_ = 8.0f;
+    // ???????????????????
+    std::optional<float> scrollBarThickness_;
     Brush scrollBarBrush_;
     // 外观实现（滚动条的形状与颜色）由当前设计语言包提供，编译期选定。
     std::unique_ptr<style::ScrollViewerVisual> visual_ =

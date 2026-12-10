@@ -18,10 +18,6 @@ constexpr float kUnbounded = std::numeric_limits<float>::infinity();
 constexpr float kNotchStep = 48.0f;
 // 方向键滚动一行。
 constexpr float kLineStep = 16.0f;
-// 滚动条滑块的最小尺寸，使极大的内容范围仍显示可抓取的部分。
-constexpr float kMinThumb = 24.0f;
-// 滑块使用主题轮廓色并稍微收一档不透明度，避免抢走内容的注意力。
-constexpr float kThumbOpacity = 0.6f;
 
 } // namespace
 
@@ -39,7 +35,7 @@ void ScrollViewer::collectProperties(std::vector<PropertyEntry>& properties) con
     ContentControl::collectProperties(properties);
     addProperty(properties, VerticalScrollBarVisibilityKey, verticalVisibility_);
     addProperty(properties, HorizontalScrollBarVisibilityKey, horizontalVisibility_);
-    addProperty(properties, ScrollBarThicknessKey, scrollBarThickness_);
+    addProperty(properties, ScrollBarThicknessKey, scrollBarThickness());
     addProperty(properties, ScrollBarBrushKey, scrollBarBrush_);
 }
 
@@ -77,11 +73,15 @@ ScrollViewer& ScrollViewer::scrollBarThickness(float value) {
 }
 
 void ScrollViewer::writeScrollBarThickness(float value) {
-    if (scrollBarThickness_ == value) {
+    if (scrollBarThickness_.has_value() && *scrollBarThickness_ == value) {
         return;
     }
     scrollBarThickness_ = value;
     invalidateMeasure();
+}
+
+float ScrollViewer::barThickness() const noexcept {
+    return scrollBarThickness_.value_or(visual_->barThickness(theme()));
 }
 
 ScrollViewer& ScrollViewer::scrollBarBrush(Brush value) {
@@ -160,7 +160,7 @@ ScrollViewer::BarLayout ScrollViewer::resolveBars(Size inner) const {
         canScrollHorizontally() &&
         (horizontalVisibility_ == ScrollBarVisibility::Visible ||
          (horizontalVisibility_ == ScrollBarVisibility::Auto && extent_.width > inner.width));
-    const float thickness = scrollBarThickness_;
+    const float thickness = barThickness();
     bars.viewport = Size{(std::max)(inner.width - (bars.vertical ? thickness : 0.0f), 0.0f),
                          (std::max)(inner.height - (bars.horizontal ? thickness : 0.0f), 0.0f)};
     return bars;
@@ -180,8 +180,8 @@ Size ScrollViewer::measure(Size availableSize) {
     extent_ = contentExtent;
 
     bars_ = resolveBars(inner);
-    const float barWidth = bars_.vertical ? scrollBarThickness_ : 0.0f;
-    const float barHeight = bars_.horizontal ? scrollBarThickness_ : 0.0f;
+    const float barWidth = bars_.vertical ? barThickness() : 0.0f;
+    const float barHeight = bars_.horizontal ? barThickness() : 0.0f;
     // The viewer never asks for more than the space it was offered on an axis it can
     // scroll; a non-scrollable axis has to be as large as the content.
     const float contentWidth = canScrollHorizontally()
@@ -226,7 +226,7 @@ style::ScrollViewerView ScrollViewer::view() const {
         .contentBounds = contentSlot(),
         .dpiScale = dpiScale(),
         .barBrush = scrollBarBrush_,
-        .barThickness = scrollBarThickness_,
+        .barThickness = barThickness(),
         .verticalBar = bars_.vertical,
         .horizontalBar = bars_.horizontal,
         .extent = extent_,

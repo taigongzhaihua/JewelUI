@@ -215,8 +215,7 @@ TEST_CASE("Reconciling a rebuilt declaration patches instead of remounting", "[e
     CHECK(row->spacing() == 12.0f);
 }
 
-TEST_CASE("ScrollViewer and Wrap expose their properties declaratively", "[elementbuild]") {
-    jewel::Dispatcher dispatcher;
+TEST_CASE("ScrollViewer and Wrap expose their properties declaratively", "[elementbuild]") {    jewel::Dispatcher dispatcher;
 
     const Element viewerTree = ScrollViewer()
                                    .verticalScrollBarVisibility(ScrollBarVisibility::Hidden)
@@ -236,6 +235,16 @@ TEST_CASE("ScrollViewer and Wrap expose their properties declaratively", "[eleme
     REQUIRE(panel != nullptr);
     CHECK(panel->spacing() == 5.0f);
     CHECK(panel->lineSpacing() == 2.0f);
+}
+
+TEST_CASE("ScrollViewer thickness comes from the design pack until it is set", "[elementbuild]") {
+    jewel::Dispatcher dispatcher;
+    ScrollViewer viewer(dispatcher);
+    // 没设置时厚度由设计包决定，控件里不写死；显式设置后以设置为准。
+    const float fromPack = viewer.scrollBarThickness();
+    CHECK(fromPack > 0.0f);
+    viewer.scrollBarThickness(6.0f);
+    CHECK(viewer.scrollBarThickness() == 6.0f);
 }
 
 TEST_CASE("Built-in containers are mountable without registering them", "[elementbuild]") {

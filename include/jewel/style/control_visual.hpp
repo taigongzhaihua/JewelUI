@@ -358,6 +358,14 @@ public:
     /// @brief 析构；实现没有动画状态时也没什么可做。
     virtual ~ScrollViewerVisual() = default;
 
+    /// @brief 滚动条厚度。
+    ///
+    /// 控件没有显式设置 `scrollBarThickness()` 时用这个值。厚度参与布局（它挤占视口），
+    /// 所以不能等到绘制再问——这也是它单独成一个查询、而不是放进视图的原因。
+    /// @param[in] theme 当前主题，单位与颜色都可从中取。
+    /// @return 默认厚度，单位 DIP。
+    virtual float barThickness(const Theme& theme) const = 0;
+
     /// @brief 画滚动条。
     /// @param[in,out] context 绘制上下文。
     /// @param[in] view 输入快照。
