@@ -74,6 +74,8 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/controls/dock.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/grid.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/image.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/controls/scroll_bar.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/controls/scroll_content_presenter.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/scroll_viewer.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/stack.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/text_block.cpp"
@@ -127,7 +129,7 @@ add_library(jewel_style_md3 STATIC
 add_library(jewel_style_md3_visuals STATIC
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/button_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/focus_ring.cpp"
-    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/scroll_viewer_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/scroll_bar_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/text_block_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/text_box_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/toggle_switch_visual.cpp")

@@ -334,24 +334,6 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<TextBlockVisual> createTextBlockVisual(VisualHost& host);
 
-/// @brief 滚动容器交给自己外观实现的输入快照。
-///
-/// 只有滚动条比例与几何：内容怎么摆、偏移怎么夹、什么时候显示滚动条都是控件的布局逻辑。
-struct ScrollViewerView {
-    const Theme& theme;        ///< 当前主题。
-    Rect contentBounds;        ///< 内边距以内的区域，控件本地坐标。
-    float dpiScale = 1.0f;     ///< 设备像素比。
-    Brush barBrush;            ///< 显式滑块画刷；空表示由包决定。
-    float barThickness = 0.0f; ///< 滚动条厚度，单位 DIP。
-    bool verticalBar = false;  ///< 是否画垂直滚动条。
-    bool horizontalBar = false;///< 是否画水平滚动条。
-    Size extent;               ///< 内容尺寸。
-    Size viewport;             ///< 视口尺寸（已扣掉滚动条占用的空间）。
-    Point offset;              ///< 当前滚动偏移。
-    bool hovered = false;      ///< 指针是否在滚动器（含内容）之上。
-    bool pressed = false;      ///< 指针主键是否在滚动器上按下。
-};
-
 /// @brief 一根滚动条的两块几何。
 ///
 /// 滑块的长度与位置由外观实现决定（它知道最短长度与圆角），控件按 `track` 做命中、
@@ -361,49 +343,59 @@ struct ScrollBarGeometry {
     Rect thumb; ///< 滑块；空表示没有可拖的部分。
 };
 
-/// @brief 滚动容器的外观实现：滚动条长什么样。
+/// @brief 滚动条交给自己外观实现的输入快照。
 ///
-/// 滚动与布局留在控件；实现只回答"滑块画成什么形状、什么颜色、多短算最短"。
-class ScrollViewerVisual {
+/// 条只知道自己的值域与整块矩形；内容怎么摆、位移怎么夹是视口容器的逻辑。
+struct ScrollBarView {
+    const Theme& theme;        ///< 当前主题。
+    Rect bounds;               ///< 控件本地坐标下的整条矩形。
+    float dpiScale = 1.0f;     ///< 设备像素比。
+    Brush thumbBrush;          ///< 显式滑块画刷；空表示由包决定。
+    bool vertical = true;      ///< 是否为竖直条。
+    float minimum = 0.0f;      ///< 值域下界。
+    float maximum = 0.0f;      ///< 值域上界。
+    float viewportSize = 0.0f; ///< 视口在滚动方向上的长度，决定滑块占比。
+    float value = 0.0f;        ///< 当前值。
+    bool enabled = true;       ///< 是否可用。
+    bool hovered = false;      ///< 指针是否悬停在这根条上。
+    bool pressed = false;      ///< 是否正按住滑块。
+};
+
+/// @brief 滚动条的外观实现：一根条长什么样。
+///
+/// 实现只回答"厚度、轨道与滑块在哪、画成什么样"；换算、拖拽与翻页留在控件。
+class ScrollBarVisual {
 public:
     /// @brief 析构；实现没有动画状态时也没什么可做。
-    virtual ~ScrollViewerVisual() = default;
+    virtual ~ScrollBarVisual() = default;
 
-    /// @brief 滚动条厚度。
+    /// @brief 交叉轴上的厚度。
     ///
-    /// 控件没有显式设置 `scrollBarThickness()` 时用这个值。厚度参与布局（它挤占视口），
-    /// 所以不能等到绘制再问——这也是它单独成一个查询、而不是放进视图的原因。
+    /// 厚度参与布局（它挤占视口或内容），所以它单独是一个查询，而不是放进几何里。
     /// @param[in] theme 当前主题，单位与颜色都可从中取。
-    /// @return 默认厚度，单位 DIP。
-    virtual float barThickness(const Theme& theme) const = 0;
+    /// @return 厚度，单位 DIP。
+    virtual float thickness(const Theme& theme) const = 0;
 
-    /// @brief 垂直滚动条的轨道与滑块。
+    /// @brief 轨道与滑块。
     /// @param[in] view 输入快照。
-    /// @return 两块矩形；不显示垂直条时都为空。
-    virtual ScrollBarGeometry verticalBar(const ScrollViewerView& view) const = 0;
-
-    /// @brief 水平滚动条的轨道与滑块。
-    /// @param[in] view 输入快照。
-    /// @return 两块矩形；不显示水平条时都为空。
-    virtual ScrollBarGeometry horizontalBar(const ScrollViewerView& view) const = 0;
+    /// @return 两块矩形；滑块为空表示没有可拖的部分。
+    virtual ScrollBarGeometry geometry(const ScrollBarView& view) const = 0;
 
     /// @brief 交互状态变化：实现在这里起自己的外观过渡（例如悬停淡入）。
     ///
-    /// 控件的悬停状态是从路由器派生的（指针停在内容上也算悬停），因此它拿不到一个
-    /// "指针进入"的事件——控件在绘制前用当前快照调用本方法，实现按快照差异各自动画，
-    /// 因此重复调用必须幂等。
+    /// 控件在绘制前用当前快照调用本方法，实现按快照差异各自动画，因此重复调用必须幂等。
     /// @param[in] view 输入快照。
-    virtual void stateChanged(const ScrollViewerView& view) { (void)view; }
+    virtual void stateChanged(const ScrollBarView& view) { (void)view; }
 
-    /// @brief 画滚动条。
+    /// @brief 画这根条。
     /// @param[in,out] context 绘制上下文。
     /// @param[in] view 输入快照。
-    virtual void paint(PaintContext& context, const ScrollViewerView& view) = 0;
+    virtual void paint(PaintContext& context, const ScrollBarView& view) = 0;
 };
 
-/// @brief 当前设计语言包提供的滚动容器外观实现。
+/// @brief 当前设计语言包提供的滚动条外观实现。
 /// @param[in] host 控件提供的运行环境。
 /// @return 新建的实现；包必须返回非空。
-std::unique_ptr<ScrollViewerVisual> createScrollViewerVisual(VisualHost& host);
+std::unique_ptr<ScrollBarVisual> createScrollBarVisual(VisualHost& host);
 
 } // namespace jewel::style

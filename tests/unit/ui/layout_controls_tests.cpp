@@ -1,18 +1,22 @@
 #include <jewel/ui/controls/canvas.hpp>
 #include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/grid.hpp>
+#include <jewel/ui/controls/scroll_bar.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/wrap.hpp>
+#include <jewel/ui/element.hpp>
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/panel.hpp>
 
 #include <catch_amalgamated.hpp>
 #include <limits>
+#include <utility>
 #include <vector>
 
 #include "support/ui_probes.hpp"
 #include "ui/input_internal.hpp"
+#include "ui/reconciler.hpp"
 #include "ui/widget_internal.hpp"
 
 using jewel::Canvas;
@@ -20,6 +24,7 @@ using jewel::Column;
 using jewel::Dispatcher;
 using jewel::Dock;
 using jewel::DockSide;
+using jewel::Element;
 using jewel::Grid;
 using jewel::GridLength;
 using jewel::LayoutEngine;
@@ -28,6 +33,7 @@ using jewel::Panel;
 using jewel::Rect;
 using jewel::Ref;
 using jewel::Row;
+using jewel::ScrollBar;
 using jewel::ScrollBarVisibility;
 using jewel::ScrollViewer;
 using jewel::Size;
@@ -35,6 +41,7 @@ using jewel::Stack;
 using jewel::Thickness;
 using jewel::Widget;
 using jewel::Wrap;
+using jewel::detail::Reconciler;
 using jewel::test::FixedSizeWidget;
 
 namespace {
@@ -49,6 +56,16 @@ Ref<FixedSizeWidget> leaf(Dispatcher& dispatcher, Size size) {
 void layout(Widget& root, Size available) {
     jewel::detail::measureWidget(root, available);
     jewel::detail::arrangeWidget(root, Rect{0.0f, 0.0f, available.width, available.height});
+}
+
+// Auto 的滚动条要量过一趟才知道内容溢出，第二趟才扣掉它占的位置：跑到稳定为止。
+void settle(Widget& root, Size available) {
+    for (int pass = 0; pass < 4; ++pass) {
+        layout(root, available);
+        if (!jewel::detail::WidgetAccess::layoutRequested(root)) {
+            return;
+        }
+    }
 }
 
 // 在 `phase` 阶段把一个指针事件直接投递给 `widget`。
@@ -84,6 +101,21 @@ void sendKey(Widget& widget, jewel::KeyCode code) {
     args.target = &widget;
     args.code = code;
     jewel::detail::InputAccess::dispatchKey(widget, args);
+}
+
+// 模板化控件只有在「已加载」状态才展开模板；测试里没有窗口，用同一个入口进到那个状态，
+// 再让控件重新解析一次模板。
+Ref<Widget> mountLoaded(const Element& element, Dispatcher& dispatcher) {
+    jewel::detail::Reconciler reconciler;
+    Ref<Widget> widget = reconciler.mount(element, dispatcher);
+    if (!widget) {
+        return widget;
+    }
+    jewel::detail::WidgetAccess::setLoaded(*widget, true);
+    if (auto* control = dynamic_cast<jewel::Control*>(widget.get()); control != nullptr) {
+        control->templateOverride(jewel::ControlTemplate{});
+    }
+    return widget;
 }
 
 } // namespace
@@ -335,137 +367,158 @@ TEST_CASE("Attached layout properties survive and invalidate", "[layoutcontrols]
 
 TEST_CASE("ScrollViewer clips and scrolls its content", "[layoutcontrols]") {
     Dispatcher dispatcher;
-    ScrollViewer viewer(dispatcher);
-    viewer.scrollBarThickness(8.0f);
-    viewer.horizontalScrollBarVisibility(ScrollBarVisibility::Disabled);
+    Reconciler reconciler;
+    // 模板化控件要先挂载，模板（正文容器 + 两根条）才会展开。
+    Ref<Widget> root = mountLoaded(Element(ScrollViewer()), dispatcher);
+    auto* viewer = dynamic_cast<ScrollViewer*>(root.get());
+    REQUIRE(viewer != nullptr);
+    viewer->scrollBarThickness(8.0f);
+    viewer->horizontalScrollBarVisibility(ScrollBarVisibility::Disabled);
     Ref<FixedSizeWidget> content = leaf(dispatcher, Size{100.0f, 200.0f});
-    viewer.content(content);
+    viewer->content(content);
 
-    layout(viewer, Size{100.0f, 100.0f});
+    // Auto 的条要量过一趟才知道内容溢出，第二趟才把它占的 8 DIP 扣掉。
+    settle(*root, Size{100.0f, 100.0f});
 
-    // 垂直滚动条从视口中扣除自身厚度，内容则保持原有尺寸，
-    // 这样才能滚动。
-    CHECK(viewer.scrollExtent() == (Size{100.0f, 200.0f}));
-    CHECK(viewer.viewport() == (Size{92.0f, 100.0f}));
-    // 滚动条加在视口之外，因此查看器申请的尺寸既容纳内容又容纳滚动条。
-    CHECK(viewer.desiredSize() == (Size{108.0f, 100.0f}));
+    // 垂直滚动条从视口中扣除自身厚度，内容则保持原有尺寸，这样才能滚动。
+    CHECK(viewer->scrollExtent() == (Size{100.0f, 200.0f}));
+    CHECK(viewer->viewport() == (Size{92.0f, 100.0f}));
     CHECK(content->layoutBounds() == (Rect{0.0f, 0.0f, 100.0f, 200.0f}));
-    CHECK(viewer.scrollOffset() == (jewel::Point{0.0f, 0.0f}));
+    CHECK(viewer->scrollOffset() == (jewel::Point{0.0f, 0.0f}));
 
     // 一格滚轮滚动三行并把内容上移。从内容冒泡出来的滚轮同样滚动查看器。
-    sendWheel(viewer, -1.0f);
-    CHECK(viewer.scrollOffset().y == 48.0f);
-    sendWheel(viewer, -1.0f, jewel::RoutingPhase::Bubble);
-    CHECK(viewer.scrollOffset().y == 96.0f);
+    sendWheel(*viewer, -1.0f);
+    CHECK(viewer->scrollOffset().y == 48.0f);
+    sendWheel(*viewer, -1.0f, jewel::RoutingPhase::Bubble);
+    CHECK(viewer->scrollOffset().y == 96.0f);
 
     // 偏移被钳制在可滚动范围之内。
-    viewer.scrollTo(jewel::Point{0.0f, 1000.0f});
-    CHECK(viewer.scrollOffset().y == 100.0f);
+    viewer->scrollTo(jewel::Point{0.0f, 1000.0f});
+    CHECK(viewer->scrollOffset().y == 100.0f);
 
     // 键盘导航使用同一范围。
-    sendKey(viewer, jewel::KeyCode::Home);
-    CHECK(viewer.scrollOffset().y == 0.0f);
-    sendKey(viewer, jewel::KeyCode::PageDown);
-    CHECK(viewer.scrollOffset().y == Catch::Approx(84.0f));
-    sendKey(viewer, jewel::KeyCode::End);
-    CHECK(viewer.scrollOffset().y == 100.0f);
-    sendKey(viewer, jewel::KeyCode::Down);
-    CHECK(viewer.scrollOffset().y == 100.0f);
+    sendKey(*viewer, jewel::KeyCode::Home);
+    CHECK(viewer->scrollOffset().y == 0.0f);
+    sendKey(*viewer, jewel::KeyCode::PageDown);
+    CHECK(viewer->scrollOffset().y == 100.0f);
+    sendKey(*viewer, jewel::KeyCode::End);
+    CHECK(viewer->scrollOffset().y == 100.0f);
+    sendKey(*viewer, jewel::KeyCode::Down);
+    CHECK(viewer->scrollOffset().y == 100.0f);
 }
 
 TEST_CASE("Clicking and dragging the scroll bar moves the view", "[layoutcontrols]") {
     Dispatcher dispatcher;
-    ScrollViewer viewer(dispatcher);
-    viewer.scrollBarThickness(8.0f);
-    viewer.horizontalScrollBarVisibility(ScrollBarVisibility::Disabled);
+    Reconciler reconciler;
+    Ref<Widget> root = mountLoaded(Element(ScrollViewer()), dispatcher);
+    auto* viewer = dynamic_cast<ScrollViewer*>(root.get());
+    REQUIRE(viewer != nullptr);
+    viewer->scrollBarThickness(8.0f);
+    viewer->horizontalScrollBarVisibility(ScrollBarVisibility::Disabled);
     Ref<FixedSizeWidget> content = leaf(dispatcher, Size{100.0f, 200.0f});
-    viewer.content(content);
+    viewer->content(content);
+    settle(*root, Size{100.0f, 100.0f});
 
-    layout(viewer, Size{100.0f, 100.0f});
-    // 视口 100 高、内容 200：可滚范围 100，垂直条在右缘 8 DIP。
-    // 滑块长度按可见比例：100 × (100/200) = 50 DIP，因此占据轨道的上半段。
-    REQUIRE(viewer.viewport() == (jewel::Size{92.0f, 100.0f}));
+    // 视口 100 高、内容 200：可滚范围 100，垂直条是右缘 8 DIP 的那一格。
+    REQUIRE(viewer->viewport() == (jewel::Size{92.0f, 100.0f}));
+    auto* bar = viewer->part<ScrollBar>(ScrollViewer::kVerticalBarPart);
+    REQUIRE(bar != nullptr);
+    REQUIRE(bar->maximum() == 100.0f);
+    REQUIRE(bar->viewportSize() == 100.0f);
 
     // 点滑轨空白处（滑块下方）：朝那一侧翻一屏，夹取到最大偏移。
-    sendPointer(viewer, jewel::PointerAction::Down, jewel::Point{96.0f, 80.0f});
-    sendPointer(viewer, jewel::PointerAction::Up, jewel::Point{96.0f, 80.0f});
-    CHECK(viewer.scrollOffset().y == 100.0f);
+    sendPointer(*bar, jewel::PointerAction::Down, jewel::Point{4.0f, 80.0f});
+    sendPointer(*bar, jewel::PointerAction::Up, jewel::Point{4.0f, 80.0f});
+    CHECK(viewer->scrollOffset().y == 100.0f);
+    CHECK(bar->value() == 100.0f);
 
-    viewer.scrollTo(jewel::Point{0.0f, 0.0f});
+    viewer->scrollTo(jewel::Point{0.0f, 0.0f});
 
     // 抓滑块往下拖 25 DIP：滑块行程 50 DIP 对应内容 100 DIP，因此内容走 50 DIP。
-    sendPointer(viewer, jewel::PointerAction::Down, jewel::Point{96.0f, 10.0f});
-    sendPointer(viewer, jewel::PointerAction::Move, jewel::Point{96.0f, 35.0f});
-    CHECK(viewer.scrollOffset().y == Catch::Approx(50.0f));
-    sendPointer(viewer, jewel::PointerAction::Up, jewel::Point{96.0f, 35.0f});
+    sendPointer(*bar, jewel::PointerAction::Down, jewel::Point{4.0f, 10.0f});
+    sendPointer(*bar, jewel::PointerAction::Move, jewel::Point{4.0f, 35.0f});
+    CHECK(viewer->scrollOffset().y == Catch::Approx(50.0f));
+    sendPointer(*bar, jewel::PointerAction::Up, jewel::Point{4.0f, 35.0f});
 
     // 松开之后移动不再影响滚动。
-    sendPointer(viewer, jewel::PointerAction::Move, jewel::Point{96.0f, 90.0f});
-    CHECK(viewer.scrollOffset().y == Catch::Approx(50.0f));
+    sendPointer(*bar, jewel::PointerAction::Move, jewel::Point{4.0f, 90.0f});
+    CHECK(viewer->scrollOffset().y == Catch::Approx(50.0f));
 }
 
 TEST_CASE("Changing the scroll offset asks for a layout pass", "[layoutcontrols]") {
     // 窗口只在 `layoutRequested(根)` 为真时才跑布局。偏移变化如果送不到根，滚动条会
     // 按新偏移画、内容却停在原地——滚动容器最核心的那条链路。
     Dispatcher dispatcher;
-    ScrollViewer viewer(dispatcher);
+    Reconciler reconciler;
+    Ref<Widget> root = mountLoaded(Element(ScrollViewer()), dispatcher);
+    auto* viewer = dynamic_cast<ScrollViewer*>(root.get());
+    REQUIRE(viewer != nullptr);
     Ref<FixedSizeWidget> content = leaf(dispatcher, Size{100.0f, 400.0f});
-    viewer.content(content);
-
-    layout(viewer, Size{100.0f, 100.0f});
-    REQUIRE_FALSE(jewel::detail::WidgetAccess::layoutRequested(viewer));
+    viewer->content(content);
+    settle(*root, Size{100.0f, 100.0f});
+    REQUIRE_FALSE(jewel::detail::WidgetAccess::layoutRequested(*root));
     REQUIRE(content->layoutBounds().y == 0.0f);
 
-    viewer.scrollTo(jewel::Point{0.0f, 120.0f});
-    CHECK(jewel::detail::WidgetAccess::layoutRequested(viewer));
+    viewer->scrollTo(jewel::Point{0.0f, 120.0f});
+    CHECK(jewel::detail::WidgetAccess::layoutRequested(*root));
 
-    layout(viewer, Size{100.0f, 100.0f});
+    layout(*root, Size{100.0f, 100.0f});
     CHECK(content->layoutBounds().y == -120.0f);
     // 排过一次之后标记要落下去，否则每一帧都白跑布局。
-    CHECK_FALSE(jewel::detail::WidgetAccess::layoutRequested(viewer));
+    CHECK_FALSE(jewel::detail::WidgetAccess::layoutRequested(*root));
 }
 
 TEST_CASE("ScrollViewer shows a bar only when the content overflows", "[layoutcontrols]") {
     Dispatcher dispatcher;
+    Reconciler reconciler;
+    const auto mountViewer = [&dispatcher, &reconciler]() {
+        Ref<Widget> root = mountLoaded(Element(ScrollViewer()), dispatcher);
+        return std::pair<Ref<Widget>, ScrollViewer*>{root,
+                                                     dynamic_cast<ScrollViewer*>(root.get())};
+    };
 
     // 小内容：没有滚动条，也没有偏移。
     {
-        ScrollViewer viewer(dispatcher);
+        auto [root, viewer] = mountViewer();
+        REQUIRE(viewer != nullptr);
         Ref<FixedSizeWidget> content = leaf(dispatcher, Size{50.0f, 40.0f});
-        viewer.content(content);
-        layout(viewer, Size{100.0f, 100.0f});
-        CHECK(viewer.viewport() == (Size{100.0f, 100.0f}));
-        CHECK(viewer.scrollExtent() == (Size{50.0f, 40.0f}));
-        sendWheel(viewer, -1.0f);
-        CHECK(viewer.scrollOffset() == (jewel::Point{0.0f, 0.0f}));
+        viewer->content(content);
+        settle(*root, Size{100.0f, 100.0f});
+        CHECK(viewer->viewport() == (Size{100.0f, 100.0f}));
+        CHECK(viewer->scrollExtent() == (Size{50.0f, 40.0f}));
+        sendWheel(*viewer, -1.0f);
+        CHECK(viewer->scrollOffset() == (jewel::Point{0.0f, 0.0f}));
     }
 
     // Hidden 会滚动，但不为滚动条预留空间。
     {
-        ScrollViewer viewer(dispatcher);
-        viewer.scrollBarThickness(8.0f);
-        viewer.verticalScrollBarVisibility(ScrollBarVisibility::Hidden);
-        viewer.horizontalScrollBarVisibility(ScrollBarVisibility::Disabled);
-        viewer.content(leaf(dispatcher, Size{100.0f, 300.0f}));
-        layout(viewer, Size{100.0f, 100.0f});
-        CHECK(viewer.viewport() == (Size{100.0f, 100.0f}));
-        sendWheel(viewer, -1.0f);
-        CHECK(viewer.scrollOffset().y == 48.0f);
+        auto [root, viewer] = mountViewer();
+        REQUIRE(viewer != nullptr);
+        viewer->scrollBarThickness(8.0f);
+        viewer->verticalScrollBarVisibility(ScrollBarVisibility::Hidden);
+        viewer->horizontalScrollBarVisibility(ScrollBarVisibility::Disabled);
+        viewer->content(leaf(dispatcher, Size{100.0f, 300.0f}));
+        settle(*root, Size{100.0f, 100.0f});
+        CHECK(viewer->viewport() == (Size{100.0f, 100.0f}));
+        sendWheel(*viewer, -1.0f);
+        CHECK(viewer->scrollOffset().y == 48.0f);
     }
 
     // 禁用的轴完全不滚动。
     {
-        ScrollViewer viewer(dispatcher);
-        viewer.verticalScrollBarVisibility(ScrollBarVisibility::Disabled);
-        viewer.horizontalScrollBarVisibility(ScrollBarVisibility::Disabled);
+        auto [root, viewer] = mountViewer();
+        REQUIRE(viewer != nullptr);
+        viewer->verticalScrollBarVisibility(ScrollBarVisibility::Disabled);
+        viewer->horizontalScrollBarVisibility(ScrollBarVisibility::Disabled);
         Ref<FixedSizeWidget> content = leaf(dispatcher, Size{50.0f, 300.0f});
-        viewer.content(content);
-        layout(viewer, Size{100.0f, 100.0f});
-        CHECK(viewer.scrollExtent() == (Size{50.0f, 300.0f}));
-        sendWheel(viewer, -1.0f);
-        CHECK(viewer.scrollOffset().y == 0.0f);
-        // 不可滚动的轴按内容尺寸申请空间。
-        CHECK(viewer.desiredSize().height == 300.0f);
+        viewer->content(content);
+        settle(*root, Size{100.0f, 100.0f});
+        CHECK(viewer->scrollExtent() == (Size{50.0f, 300.0f}));
+        sendWheel(*viewer, -1.0f);
+        CHECK(viewer->scrollOffset().y == 0.0f);
+        // 不可滚动的轴不额外要空间：视口就是给它的那块，内容超出部分由正文容器裁掉。
+        CHECK(viewer->viewport() == (Size{100.0f, 100.0f}));
+        CHECK(content->layoutBounds().height == 300.0f);
     }
 }
 

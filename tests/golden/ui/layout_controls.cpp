@@ -5,19 +5,24 @@
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
+#include <jewel/ui/element.hpp>
 #include <jewel/ui/layout.hpp>
+#include <jewel/ui/templates/control_template.hpp>
 #include <jewel/ui/widget.hpp>
 
 #include <catch_amalgamated.hpp>
 
 #include "support/golden_fixture.hpp"
 #include "support/ui_probes.hpp"
+#include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
+#include "ui/widget_internal.hpp"
 
 using jewel::Brush;
 using jewel::Color;
 using jewel::Column;
 using jewel::Dispatcher;
+using jewel::Element;
 using jewel::Grid;
 using jewel::GridLength;
 using jewel::Ref;
@@ -115,10 +120,18 @@ TEST_CASE("A scrolled ScrollViewer shows the content it was scrolled to", "[gold
     }
 
     Dispatcher dispatcher;
-    ScrollViewer viewer(dispatcher);
-    viewer.horizontalScrollBarVisibility(ScrollBarVisibility::Disabled);
+    // 模板化控件要先挂载（并进入「已加载」状态），正文容器与滚动条才会展开。
+    jewel::detail::Reconciler reconciler;
+    Ref<Widget> mounted = reconciler.mount(Element(ScrollViewer()), dispatcher);
+    REQUIRE(mounted);
+    jewel::detail::WidgetAccess::setLoaded(*mounted, true);
+    auto* viewer = dynamic_cast<ScrollViewer*>(mounted.get());
+    REQUIRE(viewer != nullptr);
+    viewer->templateOverride(jewel::ControlTemplate{});
+
+    viewer->horizontalScrollBarVisibility(ScrollBarVisibility::Disabled);
     // 设为隐藏：内容照常滚动，但不占用视口空间显示滚动条。
-    viewer.verticalScrollBarVisibility(ScrollBarVisibility::Hidden);
+    viewer->verticalScrollBarVisibility(ScrollBarVisibility::Hidden);
 
     Ref<Column> content(new Column(dispatcher));
     Ref<PaintProbe> top(
@@ -128,28 +141,28 @@ TEST_CASE("A scrolled ScrollViewer shows the content it was scrolled to", "[gold
     Ref<PaintProbe> bottom(
         new PaintProbe(dispatcher, Size{128.0f, 64.0f}, opaque(Color::fromArgb(0xFF0000FF))));
     content->add(top).add(middle).add(bottom);
-    viewer.content(content);
+    viewer->content(content);
     jewel::LayoutEngine engine;
-    REQUIRE(engine.layout(viewer, Size{128.0f, 128.0f}).isValid());
+    REQUIRE(engine.layout(*mounted, Size{128.0f, 128.0f}).isValid());
 
     // 未滚动时视口显示的是最上面的子控件。
-    const jewel::golden::Image before = fixture.render(build(viewer));
+    const jewel::golden::Image before = fixture.render(build(*mounted));
     jewel::golden::dump(before, "layout_scroll_before");
     CHECK(pixel(before, 32, 8, 0) > 200);
     CHECK(pixel(before, 32, 8, 1) < 60);
 
     // 滚动一个子控件的高度即可让第二个进入视野。
-    viewer.scrollTo(jewel::Point{0.0f, 64.0f});
-    REQUIRE(engine.layout(viewer, Size{128.0f, 128.0f}).isValid());
-    const jewel::golden::Image middleImage = fixture.render(build(viewer));
+    viewer->scrollTo(jewel::Point{0.0f, 64.0f});
+    REQUIRE(engine.layout(*mounted, Size{128.0f, 128.0f}).isValid());
+    const jewel::golden::Image middleImage = fixture.render(build(*mounted));
     jewel::golden::dump(middleImage, "layout_scroll_middle");
     CHECK(pixel(middleImage, 32, 8, 1) > 200);
     CHECK(pixel(middleImage, 32, 8, 0) < 60);
 
     // 偏移量被夹到 extent - viewport，画面最终停在最后一个子控件上。
-    viewer.scrollTo(jewel::Point{0.0f, 1000.0f});
-    REQUIRE(engine.layout(viewer, Size{128.0f, 128.0f}).isValid());
-    const jewel::golden::Image after = fixture.render(build(viewer));
+    viewer->scrollTo(jewel::Point{0.0f, 1000.0f});
+    REQUIRE(engine.layout(*mounted, Size{128.0f, 128.0f}).isValid());
+    const jewel::golden::Image after = fixture.render(build(*mounted));
     jewel::golden::dump(after, "layout_scroll_after");
     CHECK(pixel(after, 32, 120, 2) > 200);
     CHECK(pixel(after, 32, 120, 0) < 60);

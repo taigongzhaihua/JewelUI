@@ -464,12 +464,15 @@ public:
     virtual void paint(PaintContext&, const TextBlockView&, const TextLayout&) = 0;
 };
 
-class ScrollViewerVisual {
+class ScrollBarVisual {
 public:
-    virtual void paint(PaintContext&, const ScrollViewerView&) = 0;  // 滚动条长什么样
+    virtual float thickness(const Theme&) const = 0;                     // 参与布局
+    virtual ScrollBarGeometry geometry(const ScrollBarView&) const = 0;   // 轨道与滑块，控件按它命中
+    virtual void stateChanged(const ScrollBarView&) = 0;
+    virtual void paint(PaintContext&, const ScrollBarView&) = 0;          // 滚动条长什么样
 };
 
-std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及其余四个
+std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及其余五个
 ```
 
 - **控件负责语义**：用户做了什么、这算什么状态（`VisualStateManager` 的状态组）、命中

@@ -6,6 +6,8 @@
 #include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/image.hpp>
+#include <jewel/ui/controls/scroll_bar.hpp>
+#include <jewel/ui/controls/scroll_content_presenter.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
@@ -28,7 +30,7 @@ struct BuiltinEntry {
 
 // 每个内置控件一行。在此登记后控件才能从 `Element` 挂载：布局容器先行（S3.7），
 // 基础控件随后由控件库加入（S4.3）。
-const std::array<BuiltinEntry, 14> kBuiltins{{
+const std::array<BuiltinEntry, 16> kBuiltins{{
     {Column::typeTag(),
      "Column",
      [](Dispatcher& dispatcher) -> Ref<Widget> { return Ref<Widget>(new Column(dispatcher)); }},
@@ -55,6 +57,14 @@ const std::array<BuiltinEntry, 14> kBuiltins{{
      [](Dispatcher& dispatcher) -> Ref<Widget> {
          return Ref<Widget>(new ScrollViewer(dispatcher));
      }},
+    {ScrollContentPresenter::typeTag(),
+     "ScrollContentPresenter",
+     [](Dispatcher& dispatcher) -> Ref<Widget> {
+         return Ref<Widget>(new ScrollContentPresenter(dispatcher));
+     }},
+    {ScrollBar::typeTag(),
+     "ScrollBar",
+     [](Dispatcher& dispatcher) -> Ref<Widget> { return Ref<Widget>(new ScrollBar(dispatcher)); }},
     {TextBlock::typeTag(),
      "TextBlock",
      [](Dispatcher& dispatcher) -> Ref<Widget> {

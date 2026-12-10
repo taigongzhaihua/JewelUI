@@ -12,6 +12,7 @@
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/image.hpp>
+#include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/text_box.hpp>
@@ -79,6 +80,18 @@ inline jewel::Element buildPage(State& state) {
     tiled.stretch = jewel::Stretch::None;
     tiled.tile = jewel::TileMode::Tile;
 
+    // 滚动的演示行：定宽，比视口大，两个方向都能滚。
+    const auto scrollRow = [&accent, &tint](int index) -> jewel::Element {
+        jewel::Border row;
+        row.cornerRadius(8.0f);
+        row.background(index % 2 == 0 ? tint : accent);
+        row.minWidth(560.0f);
+        row.padding(jewel::Thickness::all(8.0f));
+        row.children({text("第 " + std::to_string(index) + " 行：拖滑块 / 点滑轨 / 滚滚轮",
+                           jewel::style::TypeScale::BodyMedium)});
+        return jewel::Element(std::move(row));
+    };
+
     return jewel::Column()
         .spacing(16.0f)
         .padding(jewel::Thickness::all(24.0f))
@@ -86,6 +99,26 @@ inline jewel::Element buildPage(State& state) {
             text("JewelUI 控件", jewel::style::TypeScale::HeadlineMedium),
             text("整页是一棵 Element 树：布局、状态与文案都在声明里",
                  jewel::style::TypeScale::BodyMedium),
+
+            // 滚动视口：正文容器夹在两根滚动条中间。滑块可拖动、滑轨空白处可翻页，
+            // 滚轮与键盘直接改偏移；两条条同时出现是因为内容两个方向都溢出。
+            jewel::ScrollViewer()
+                .content(jewel::Column().spacing(8.0f).children({
+                    scrollRow(1),
+                    scrollRow(2),
+                    scrollRow(3),
+                    scrollRow(4),
+                    scrollRow(5),
+                    scrollRow(6),
+                    scrollRow(7),
+                    scrollRow(8),
+                }))
+                .minWidth(380.0f)
+                .maxWidth(380.0f)
+                .minHeight(200.0f)
+                .maxHeight(200.0f)
+                .horizontalAlignment(jewel::HorizontalAlignment::Left)
+                .verticalAlignment(jewel::VerticalAlignment::Top),
 
             // A command is the declarative form of "when the user acts on this".
             // MD3 的五个常用按钮变体在这里各出现一次：容器、标签、轮廓与高度层级

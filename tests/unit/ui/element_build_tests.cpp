@@ -5,6 +5,7 @@
 #include <jewel/ui/controls/canvas.hpp>
 #include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/grid.hpp>
+#include <jewel/ui/controls/scroll_bar.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/wrap.hpp>
@@ -27,6 +28,7 @@ using jewel::LayoutEngine;
 using jewel::Rect;
 using jewel::Ref;
 using jewel::Row;
+using jewel::ScrollBar;
 using jewel::ScrollBarVisibility;
 using jewel::ScrollViewer;
 using jewel::Size;
@@ -237,14 +239,14 @@ TEST_CASE("ScrollViewer and Wrap expose their properties declaratively", "[eleme
     CHECK(panel->lineSpacing() == 2.0f);
 }
 
-TEST_CASE("ScrollViewer thickness comes from the design pack until it is set", "[elementbuild]") {
+TEST_CASE("ScrollBar thickness comes from the design pack until it is set", "[elementbuild]") {
     jewel::Dispatcher dispatcher;
-    ScrollViewer viewer(dispatcher);
-    // 没设置时厚度由设计包决定，控件里不写死；显式设置后以设置为准。
-    const float fromPack = viewer.scrollBarThickness();
+    // 厚度是滚动条自己的属性：包给默认值，显式设置后以设置为准。
+    ScrollBar bar(dispatcher);
+    const float fromPack = bar.thickness();
     CHECK(fromPack > 0.0f);
-    viewer.scrollBarThickness(6.0f);
-    CHECK(viewer.scrollBarThickness() == 6.0f);
+    bar.thickness(6.0f);
+    CHECK(bar.thickness() == 6.0f);
 }
 
 TEST_CASE("Built-in containers are mountable without registering them", "[elementbuild]") {

@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file
-/// @brief 滚动视口 `ScrollViewer`、滚动条可见性 `ScrollBarVisibility` 与滚动接入点。
+/// @brief 滚动视口 `ScrollViewer`：正文容器 + 两根 `ScrollBar` 的组合控件。
 
 // MSVC 未启用 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
@@ -13,15 +13,20 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/graphics/brush.hpp>
 #include <jewel/graphics/geometry.hpp>
-#include <jewel/style/control_visual.hpp>
 #include <jewel/ui/content_control.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/property_key.hpp>
 
 #include <cstdint>
 #include <optional>
+#include <string_view>
 
 namespace jewel {
+
+/// @brief 某根滚动条；由 `ScrollViewer` 的默认模板创建，不直接对用户暴露。
+class ScrollBar;
+/// @brief 正文容器；偏移与裁剪的持有者，作为内容的 `PART_Content`。
+class ScrollContentPresenter;
 
 /// @brief 某一轴是否滚动以及滚动条如何显示（设计 05 §5.2）。
 enum class ScrollBarVisibility : std::uint8_t {
@@ -31,27 +36,30 @@ enum class ScrollBarVisibility : std::uint8_t {
     Visible   ///< 滚动条始终显示。
 };
 
-/// @brief 围绕单块内容的滚动视口。
+/// @brief 滚动视口：正文容器加两根滚动条的组合控件。
 ///
-/// 内容沿可滚动轴以无界约束测量，因此可以大于视口；视口裁剪内容并按
-/// `scrollOffset()` 平移。滚轮、方向键、翻页键与 Home/End 键都会滚动，偏移量始终
-/// 被限制在可滚动范围内，调用方无法滚过内容边界。
+/// 自己不算偏移、不画滚动条，只负责三件事：
+/// - 展开默认模板：`ScrollContentPresenter`（正文，同时是内容的 `PART_Content`）
+///   与两根 `ScrollBar` 摆进一个网格；
+/// - 按可见性策略决定两根条的存在与可滚轴，并把视口/内容尺寸接到条的值域上；
+/// - 滚轮、方向键、翻页键与 Home/End 的语义，逐次换算成偏移。
 ///
-/// 虚拟化通过 `viewport()`/`scrollExtent()`/`scrollOffset()` 与
-/// `onScrollChanged()` 接入：视口内的数据驱动容器查询可见范围，而不是实例化每个
-/// 条目（M5）。
-///
-/// 滚动条外观是临时实现：每轴一个滑块，用 `scrollBarBrush()` 绘制。设计语言在
-/// M4 用模板部件与主题令牌替换它们。
+/// 偏移是唯一真源，它住在正文容器里（`ScrollContentPresenter::scrollOffset()`）：
+/// 拖动滚动条只是把条的值换算成一次 `scrollTo`，条自己不知道内容在哪。
 ///
 /// @par 生命周期
-/// 由 `Ref<T>` 持有；通过 `content(Ref<Widget>)` 附上的内容控件由滚动器管理，
-/// 元素内容留给协调器挂载。
+/// 由 `Ref<T>` 持有；内容通过 `content(Element)`/`content(Ref<Widget>)` 附上，模板展开后
+/// 落在正文容器里。
 /// @par 线程安全
 /// 仅限 UI 线程。
 class JEWEL_API ScrollViewer : public ContentControl {
 public:
-    /// @brief 构造滚动视口，两轴可见性均为 `Auto`，可获焦并裁剪子元素。
+    /// @brief 模板部件：垂直滚动条。
+    static constexpr std::string_view kVerticalBarPart = "PART_VerticalScrollBar";
+    /// @brief 模板部件：水平滚动条。
+    static constexpr std::string_view kHorizontalBarPart = "PART_HorizontalScrollBar";
+
+    /// @brief 构造滚动视口，两轴可见性均为 `Auto`，可获焦。
     ScrollViewer();
 
     /// @brief 在指定调度器上构造滚动视口。
@@ -81,13 +89,13 @@ public:
 
     /// @brief 设置滚动条厚度。
     ///
-    /// 厚度为 0 时隐藏滚动条，但滚动仍然可用。
+    /// 厚度为 0 时隐藏滑块，但滚动仍然可用。
     /// @param value 厚度，单位 DIP；负值与非有限值按 0 处理。
     /// @return 自身引用，便于链式调用。
     ScrollViewer& scrollBarThickness(float value);
 
     /// @brief 设置滚动条滑块的画刷。
-    /// @param value 画刷；默认是半透明灰色实色画刷。
+    /// @param value 画刷；默认由设计语言包决定。
     /// @return 自身引用，便于链式调用。
     ScrollViewer& scrollBarBrush(Brush value);
 
@@ -102,11 +110,11 @@ public:
     }
 
     /// @brief 滚动条厚度。
-    /// @return 厚度，单位 DIP；默认 8。
-    float scrollBarThickness() const noexcept { return barThickness(); }
+    /// @return 厚度，单位 DIP；未显式设置时取自设计包。
+    float scrollBarThickness() const noexcept;
 
     /// @brief 滚动条滑块画刷。
-    /// @return 画刷的引用；默认是半透明灰色实色画刷。
+    /// @return 画刷的引用。
     const Brush& scrollBarBrush() const noexcept { return scrollBarBrush_; }
 
     /// @brief 把视图移动到指定偏移。
@@ -123,28 +131,27 @@ public:
 
     /// @brief 当前滚动偏移。
     /// @return 偏移量，单位 DIP，原点在内容左上角。
-    Point scrollOffset() const noexcept { return offset_; }
+    Point scrollOffset() const noexcept;
 
     /// @brief 内容期望的尺寸。
     /// @return 尺寸，单位 DIP，不含滚动条。
-    Size scrollExtent() const noexcept { return extent_; }
+    Size scrollExtent() const noexcept;
 
     /// @brief 内容的可见部分。
     /// @return 尺寸，单位 DIP，不含滚动条。
-    Size viewport() const noexcept { return viewport_; }
+    Size viewport() const noexcept;
 
 protected:
     Size measure(Size availableSize) override;
     void arrange(Rect finalRect) override;
-    void paint(PaintContext& context) override;
     void onPointerEvent(PointerEventArgs& args) override;
     void onKeyEvent(KeyEventArgs& args) override;
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
-    /// @brief 内容变化后的回调。
-    ///
-    /// 滚动器自己挂载内容：通过 `content(Ref<Widget>)` 附上的控件在这里成为子
-    /// 元素，元素内容留给协调器。
-    void onContentChanged() override;
+    /// @brief 默认视觉树：正文容器加两根滚动条。
+    /// @return 模板；正文容器带 `PART_Content`，因此内容会被协调器投进它。
+    ControlTemplate buildDefaultTemplate() const override;
+    /// @brief 模板展开后接线：解析部件、定方向、挂值回调。
+    void onApplyTemplate() override;
 
     /// @brief 滚动使偏移变化时调用。
     ///
@@ -154,29 +161,16 @@ protected:
     virtual void onScrollChanged(Point previous, Point current);
 
 private:
-    struct BarLayout {
-        bool vertical = false;
-        bool horizontal = false;
-        Size viewport; ///< 可见内容区域，已扣除滚动条。
-    };
-
-    // 为 `inner`（内边距盒）与内容尺寸解析哪些滚动条显示；滚动条会占用另一轴的
-    // 空间，所以需要迭代。
-    BarLayout resolveBars(Size inner) const;
-    // 按当前内容尺寸与视口限制偏移量。
-    Point clamped(Point offset) const;
-    bool canScrollVertically() const noexcept;
-    bool canScrollHorizontally() const noexcept;
-    // 应用限制后的偏移；变化时返回 `true`。
-    bool applyOffset(Point value);
-    // 平滑滚动：把偏移从当前值动到 `target`；已经在那儿或正在去同一个终点时返回 `false`。
-    bool scrollSmoothly(Point target);
-    // 停下正在播的平滑滚动（抓住滑块时要先接管，否则两者会互相拉扯）。
-    void stopSmoothScroll();
-    // 平滑滚动的锚定变量：值变化时把偏移插值到目标，并重排。
-    anim::AnimatedValue<float> makeScrollAnimation();
-    // 交给外观实现的输入快照。
-    style::ScrollViewerView view() const;
+    // 需要正文容器时确保模板已展开。
+    void ensureParts();
+    // 把可见性策略、厚度与画刷推给部件。
+    void updateParts();
+    // 把正文容器的尺寸与偏移写回两根滚动条。
+    void syncBars();
+    // 滚动条给出的新值：换算成偏移并写回。
+    void applyBarValue(bool vertical, float value);
+    // 把目标偏移交给正文容器（它负责夹取）；真的动了才返回 `true`。
+    bool applyScroll(Point target);
     // 实际生效的滚动条厚度：显式设置优先，否则问设计包。
     float barThickness() const noexcept;
 
@@ -251,27 +245,11 @@ private:
     ScrollBarVisibility horizontalVisibility_ = ScrollBarVisibility::Auto;
     // 空表示由设计包决定；显式设置才存下来。
     std::optional<float> scrollBarThickness_;
-    // 正在拖的滚动条：无、垂直或水平。
-    enum class BarAxis : std::uint8_t { None, Vertical, Horizontal };
-    BarAxis dragAxis_ = BarAxis::None;
-    // 拖动起点：指针位置、当时的偏移，以及"指针 1 DIP 对应内容多少 DIP"。
-    Point dragPointer_{};
-    Point dragOffset_{};
-    float dragScale_ = 0.0f;
-    // 平滑滚动：偏移从 `smoothFrom_` 插值到 `smoothTo_`，进度在 `smooth_` 里。
-    Point smoothFrom_{};
-    Point smoothTo_{};
-    anim::AnimatedValue<float> smooth_ = makeScrollAnimation();
     Brush scrollBarBrush_;
-    // 外观实现（滚动条的形状与颜色）由当前设计语言包提供，编译期选定。
-    std::unique_ptr<style::ScrollViewerVisual> visual_ =
-        style::createScrollViewerVisual(visualHost());
-
-    // 最近一次布局的状态，供访问器与输入处理器读取。
-    Point offset_;
-    Size extent_;
-    Size viewport_;
-    BarLayout bars_;
+    // 模板展开后的部件；不在模板里时为空。
+    ScrollContentPresenter* presenter_ = nullptr;
+    ScrollBar* verticalBar_ = nullptr;
+    ScrollBar* horizontalBar_ = nullptr;
 };
 
 } // namespace jewel
