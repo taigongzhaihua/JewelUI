@@ -22,6 +22,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/graphics/transform.hpp>
 #include <jewel/style/theme.hpp>
 #include <jewel/ui/command.hpp>
+#include <jewel/ui/cursor.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/paint_context.hpp>
@@ -245,6 +246,13 @@ public:
     /// @param value `false` 表示对指针完全透明。
     /// @return 控件自身，便于链式调用。
     Widget& hitTestVisible(bool value);
+    /// @brief 设置指针停在本控件上时的形状。
+    ///
+    /// 形状沿控件树继承：子控件不表态时用最近一个表态的祖先的形状。只换形状，颜色与
+    /// 大小由系统的指针方案决定。
+    /// @param value 指针形状；`CursorShape::Default` 表示不表态。
+    /// @return 控件自身，便于链式调用。
+    Widget& cursor(CursorShape value);
 
     // 布局输入。
     /// @brief 设置外边距。
@@ -526,6 +534,16 @@ public:
     /// @brief 本控件与子树是否参与命中测试。
     /// @return 参与命中测试时为 `true`。
     bool hitTestVisible() const noexcept { return hitTestVisible_; }
+
+    /// @brief 本控件自己声明的指针形状。
+    /// @return 设置过的形状；未设置时是 `CursorShape::Default`（不表态）。
+    CursorShape cursor() const noexcept { return cursor_; }
+
+    /// @brief 指针停在本控件上时实际生效的形状。
+    ///
+    /// 从本控件向上找第一个表态的祖先，都没有就是箭头。
+    /// @return 生效的形状，不会是 `CursorShape::Default`。
+    CursorShape effectiveCursor() const noexcept;
 
     /// @brief 外边距。
     /// @return 控件四周保留的空间，单位 DIP。
@@ -944,6 +962,7 @@ private:
     Visibility visibility_ = Visibility::Visible;
     bool clipToBounds_ = false;
     bool hitTestVisible_ = true;
+    CursorShape cursor_ = CursorShape::Default;
     int zIndex_ = 0;
 
     Size desiredSize_;
@@ -1005,6 +1024,7 @@ private:
     void writeClip(Shape value);
     void writeHitTestShape(Shape value);
     void writeHitTestVisible(bool value);
+    void writeCursor(CursorShape value);
     void writeMargin(Thickness value);
     void writePadding(Thickness value);
     void writeHorizontalAlignment(HorizontalAlignment value);
@@ -1084,6 +1104,15 @@ public:
     static inline const PropertyKey<bool> HitTestVisibleKey =
         detail::makeProperty<bool, Widget, &Widget::writeHitTestVisible, &Widget::hitTestVisible>(
             "Widget.HitTestVisible", Invalidation::None);
+    /// @brief `Widget.Cursor` 属性键。
+    ///
+    /// 指针形状既不进布局也不进绘制，因此该键不标记失效通道。
+    /// @param Cursor 键名中的属性名，用于属性表与绑定查找。
+    /// @param None 不标记任何失效通道。
+    /// @return 属性键对象本身。
+    static inline const PropertyKey<CursorShape> CursorKey =
+        detail::makeProperty<CursorShape, Widget, &Widget::writeCursor, &Widget::cursor>(
+            "Widget.Cursor", Invalidation::None);
     /// @brief `Widget.Margin` 属性键。
     ///
     /// 外边距参与布局，因此写入后使测量失效。

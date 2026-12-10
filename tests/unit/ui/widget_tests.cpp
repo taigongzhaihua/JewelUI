@@ -20,6 +20,7 @@ using jewel::Component;
 using jewel::ContentControl;
 using jewel::Control;
 using jewel::ControlTemplate;
+using jewel::CursorShape;
 using jewel::Dispatcher;
 using jewel::Element;
 using jewel::HitTestOptions;
@@ -606,4 +607,29 @@ TEST_CASE("A widget outliving its parent loses the parent link", "[widget]") {
         CHECK(leaf->parent() == panel.get());
     }
     CHECK(child->parent() == nullptr);
+}
+
+TEST_CASE("Pointer shape inherits down the widget tree", "[widget]") {
+    Dispatcher dispatcher;
+    // 没有任何控件表态时是箭头。
+    Ref<StackWidget> standalone(new StackWidget(dispatcher));
+    CHECK(standalone->cursor() == CursorShape::Default);
+    CHECK(standalone->effectiveCursor() == CursorShape::Arrow);
+
+    // 祖先表态、子控件不表态：子控件沿用祖先的形状。
+    Ref<StackWidget> outer(new StackWidget(dispatcher));
+    outer->cursor(CursorShape::IBeam);
+    Ref<StackWidget> middle(new StackWidget(dispatcher));
+    Ref<FixedSizeWidget> leaf(new FixedSizeWidget(dispatcher, Size{10.0f, 10.0f}));
+    middle->add(leaf);
+    outer->add(middle);
+    CHECK(middle->cursor() == CursorShape::Default);
+    CHECK(leaf->cursor() == CursorShape::Default);
+    CHECK(leaf->effectiveCursor() == CursorShape::IBeam);
+
+    // 子控件表态就压过祖先，包括"显式要求箭头"这种表态。
+    middle->cursor(CursorShape::Hand);
+    CHECK(leaf->effectiveCursor() == CursorShape::Hand);
+    leaf->cursor(CursorShape::Arrow);
+    CHECK(leaf->effectiveCursor() == CursorShape::Arrow);
 }

@@ -8,6 +8,8 @@
 #include <jewel/graphics/stroke_style.hpp>
 #include <jewel/style/color_role.hpp>
 #include <jewel/ui/control_paint.hpp>
+#include <platform/api/display.hpp>
+#include <platform/api/system.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -98,14 +100,18 @@ std::string filterInsertion(std::string_view text, bool multiline, InsertionSour
 // 焦点留给键盘与程序化请求（设计 05 §9.2）。
 TextBox::TextBox() noexcept {
     focusOnPress(true);
+    // ?????/???????????????I ????????????
+    cursor(CursorShape::IBeam);
 }
 
 TextBox::TextBox(std::string text) : text_(std::move(text)), caret_(text_.size()), anchor_(caret_) {
     focusOnPress(true);
+    cursor(CursorShape::IBeam);
 }
 
 TextBox::TextBox(Dispatcher& dispatcher) : Control(dispatcher) {
     focusOnPress(true);
+    cursor(CursorShape::IBeam);
 }
 
 VisualStateManager TextBox::buildStates() {
@@ -147,6 +153,9 @@ style::TextBoxView TextBox::view() const {
         .selectionLength = selection,
         .compositionLength = composition_.size(),
         .scrollOffset = scrollOffset_,
+        // 光标宽度跟随系统（SM_CXBORDER 折算成 DIP）——它是用户的可访问性偏好，
+        // 不是包的装饰选择。
+        .caretWidth = platform::pixelsToDip(platform::caretPreferences().widthPixels, dpiScale()),
         .layout = [this](float width, bool placeholder) -> const TextLayout& {
             return layoutFor(width, placeholder);
         },
@@ -554,8 +563,14 @@ void TextBox::restartCaretBlink() {
     if (!isFocused() || theme().motionScale() <= 0.0f) {
         return;
     }
+    // 闪烁节奏跟随系统设置（控制面板 → 键盘 → 光标闪烁频率）；用户把速率调成"无"时
+    // 系统给 0，光标常亮。
+    const platform::CaretPreferences caret = platform::caretPreferences();
+    if (caret.blinkInterval.count() <= 0) {
+        return;
+    }
     // Step 插值让光标硬切换：前半周期显示、后半周期隐藏，循环播放。
-    const anim::Duration half = std::chrono::duration_cast<anim::Duration>(caretBlinkHalf);
+    const anim::Duration half = std::chrono::duration_cast<anim::Duration>(caret.blinkInterval);
     std::vector<anim::Keyframe<float>> frames{{anim::Duration{}, 1.0f}, {half, 0.0f},
                                               {half * 2, 1.0f}};
     caretBlink_ = animate(anim::forever(anim::bind(

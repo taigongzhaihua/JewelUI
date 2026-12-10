@@ -23,6 +23,28 @@ Size rectToDip(const RECT& rect, float dpiScale) noexcept {
     };
 }
 
+// 形状到系统指针资源的映射。`LoadCursorW` 返回的句柄带着用户在辅助功能里设定的
+// 大小与配色，因此这里只选形状。
+LPCWSTR cursorIdentifier(CursorShape shape) noexcept {
+    switch (shape) {
+    case CursorShape::IBeam:
+        return IDC_IBEAM;
+    case CursorShape::Hand:
+        return IDC_HAND;
+    case CursorShape::Crosshair:
+        return IDC_CROSS;
+    case CursorShape::ResizeHorizontal:
+        return IDC_SIZEWE;
+    case CursorShape::ResizeVertical:
+        return IDC_SIZENS;
+    case CursorShape::NotAllowed:
+        return IDC_NO;
+    case CursorShape::Arrow:
+        break;
+    }
+    return IDC_ARROW;
+}
+
 // 读取输入法组合上下文里的一段字符串（组合串或提交结果），转成 UTF-8。
 std::string compositionString(HIMC context, DWORD kind) {
     const LONG bytes = ::ImmGetCompositionStringW(context, kind, nullptr, 0);
@@ -221,6 +243,16 @@ std::optional<LRESULT> Win32Window::handleMessage(UINT message, WPARAM wParam, L
             sink_->onPointerEvent(event);
         }
         return 0;
+    }
+
+    case WM_SETCURSOR: {
+        // 只有客户区归我们管；边框与标题栏交给 DefWindowProc，缩放窗口时的指针
+        // 因此不会被这里的形状覆盖。
+        if (LOWORD(lParam) != HTCLIENT) {
+            return std::nullopt;
+        }
+        ::SetCursor(::LoadCursorW(nullptr, cursorIdentifier(cursor_)));
+        return TRUE;
     }
 
     case kFrameRequestMessage: {
@@ -523,6 +555,24 @@ void Win32Window::setImeCaretRect(Rect rect) {
     imeCaret_ = rect;
     hasImeCaret_ = true;
     applyImeCaret();
+}
+
+void Win32Window::setCursor(CursorShape shape) {
+    if (cursor_ == shape) {
+        return;
+    }
+    cursor_ = shape;
+    if (handle_ == nullptr) {
+        return;
+    }
+    // 形状变了要立刻生效：指针可能正停在窗口上，等下一次 WM_SETCURSOR 会看到一次闪变。
+    // 指针不在客户区时不动它，免得影响别的窗口。
+    POINT point{};
+    RECT client{};
+    if (::GetCursorPos(&point) != FALSE && ::ScreenToClient(handle_, &point) != FALSE &&
+        ::GetClientRect(handle_, &client) != FALSE && ::PtInRect(&client, point) != FALSE) {
+        ::SetCursor(::LoadCursorW(nullptr, cursorIdentifier(cursor_)));
+    }
 }
 
 void Win32Window::applyImeCaret() {

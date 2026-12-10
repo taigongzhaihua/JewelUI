@@ -95,6 +95,28 @@ WindowCapabilities fromPlatform(const platform::WindowCapabilities& capabilities
     return result;
 }
 
+// 指针形状与平台枚举一一对应；颜色、大小与动画由系统指针方案决定，因此只换形状。
+platform::CursorShape toPlatform(CursorShape shape) {
+    switch (shape) {
+    case CursorShape::IBeam:
+        return platform::CursorShape::IBeam;
+    case CursorShape::Hand:
+        return platform::CursorShape::Hand;
+    case CursorShape::Crosshair:
+        return platform::CursorShape::Crosshair;
+    case CursorShape::ResizeHorizontal:
+        return platform::CursorShape::ResizeHorizontal;
+    case CursorShape::ResizeVertical:
+        return platform::CursorShape::ResizeVertical;
+    case CursorShape::NotAllowed:
+        return platform::CursorShape::NotAllowed;
+    case CursorShape::Arrow:
+    case CursorShape::Default:
+        break;
+    }
+    return platform::CursorShape::Arrow;
+}
+
 // DWM 需要 sRGB 的 8 位颜色，而 `Color` 的通道是线性空间。
 std::uint32_t argbOf(const Color& color) {
     const auto channel = [](float value) {
@@ -139,6 +161,8 @@ public:
             case PointerAction::Enter:
                 return;
             }
+            // 悬停控件可能换了，因此指针形状跟着走（平台只认形状，颜色与大小归系统）。
+            owner_.updateCursor();
             owner_.present();
         }
 
@@ -204,6 +228,8 @@ public:
     void applyContent();
     // 按当前客户区尺寸执行一次同步布局。
     void applyLayout();
+    // 把悬停控件的指针形状交给平台；形状没变时不做任何事。
+    void updateCursor();
 
     Window* owner_ = nullptr;
     WindowOptions options_;
@@ -219,6 +245,8 @@ public:
     InputRouter router_;
     std::unique_ptr<platform::IWindow> native_;
     std::unique_ptr<Events> events_;
+    // 最近一次交给平台的指针形状；相同就不必再打扰平台。
+    platform::CursorShape cursorShape_ = platform::CursorShape::Arrow;
     detail::HostServices* services_ = nullptr;
     std::uint64_t surface_ = 0;
     // 最后推送给渲染服务的清除色；服务每次调用都会排队一条命令，因此仅在主题
@@ -417,6 +445,21 @@ void Window::Impl::setResizeSession(bool active) {
     // 拖动结束：把期间累积的尺寸变化一次性重排并呈现。
     layoutPending_ = true;
     produceFrame();
+}
+
+void Window::Impl::updateCursor() {
+    if (native_ == nullptr) {
+        return;
+    }
+    // 悬停控件可能只是叶子，形状却由最近的表态祖先决定；没有悬停控件时回到箭头。
+    const Widget* hovered = router_.hoveredWidget();
+    const platform::CursorShape shape =
+        toPlatform(hovered != nullptr ? hovered->effectiveCursor() : CursorShape::Arrow);
+    if (shape == cursorShape_) {
+        return;
+    }
+    cursorShape_ = shape;
+    native_->setCursor(shape);
 }
 
 void Window::Impl::applyLayout() {

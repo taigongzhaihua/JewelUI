@@ -43,6 +43,20 @@ enum class WindowBackdrop {
     Tabbed  ///< 标签页式材质（Win11 22H2 的 Tabbed/Mica Alt）。
 };
 
+/// @brief 指针形状
+///
+/// 只选形状：颜色、大小与动画由系统指针方案决定，`LoadCursor` 取到的就是用户在
+/// 辅助功能里设定的那一套，因此应用不需要也不应该自绘指针。
+enum class CursorShape {
+    Arrow,            ///< 箭头。
+    IBeam,            ///< I 型：文本可选择或可编辑。
+    Hand,             ///< 手型：可点击的链接。
+    Crosshair,        ///< 十字：绘图、取色。
+    ResizeHorizontal, ///< 左右缩放。
+    ResizeVertical,   ///< 上下缩放。
+    NotAllowed        ///< 禁止操作。
+};
+
 /// @brief 窗口能用到的一项平台外观能力
 enum class WindowFeature {
     CornerPreference, ///< 圆角偏好。
@@ -170,6 +184,13 @@ public:
     /// 只能在窗口所属线程、指针按下之后调用；`Normal` 模式下点击客户区不会触发
     /// 系统的非客户区行为，因此同样有效。
     virtual void beginDrag() {}
+
+    /// @brief 设置指针停在客户区时的形状
+    ///
+    /// 只影响形状：颜色、大小与动画跟随系统指针方案。非客户区（边框拖动、标题栏）
+    /// 仍由系统决定，因此缩放窗口时的指针不会被覆盖。
+    /// @param[in] shape 指针形状。
+    virtual void setCursor(CursorShape shape) { (void)shape; }
 
     /// @brief 系统支持哪些较新的窗口外观能力
     ///

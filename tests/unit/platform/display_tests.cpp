@@ -1,10 +1,23 @@
 #include <catch_amalgamated.hpp>
 
 #include <platform/api/display.hpp>
+#include <platform/api/system.hpp>
 #include <platform/win32/win32_internal.hpp>
 
 using jewel::platform::dipToPixels;
 using jewel::platform::pixelsToDip;
+
+TEST_CASE("Caret preferences come from the system", "[display]") {
+    const jewel::platform::CaretPreferences caret = jewel::platform::caretPreferences();
+    // 插入符宽度必须是正数，否则光标会完全看不见；系统给的就是经典编辑控件的宽度。
+    CHECK(caret.widthPixels > 0.0f);
+    // 闪烁间隔要么是 0（用户关掉了闪烁），要么是个像样的正数（默认约 500 ms）。
+    CHECK(caret.blinkInterval.count() >= 0);
+    if (caret.blinkInterval.count() > 0) {
+        CHECK(caret.blinkInterval >= std::chrono::milliseconds{1});
+        CHECK(caret.blinkInterval <= std::chrono::milliseconds{5000});
+    }
+}
 
 TEST_CASE("Pixels convert to DIP at the monitor scale", "[display]") {
     CHECK(pixelsToDip(96, 1.0f) == Catch::Approx(96.0f));

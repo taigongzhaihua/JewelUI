@@ -202,6 +202,12 @@ public:
     /// @brief 清除悬停与捕获；窗口失去激活状态时调用。
     void reset();
 
+    /// @brief 当前指针悬停的控件。
+    ///
+    /// 指针形状跟着它走：窗口取它的 `effectiveCursor()` 交给平台。
+    /// @return 指针下的最深层控件；指针不在树内或树已变更时为 `nullptr`。
+    Widget* hoveredWidget() const;
+
     /// @brief 设置指针捕获。
     ///
     /// `pointerDown` 会自动设置、`pointerUp` 会自动释放；捕获期间移动与释放都发给
@@ -271,7 +277,6 @@ public:
     /// @brief 当前拥有键盘焦点的控件。
     /// @return 焦点控件；没有焦点时为 `nullptr`。
     Widget* focused() const;
-
     /// @brief 按 Tab 顺序排列的可聚焦控件。
     ///
     /// 诊断、测试与 `Tab` 导航共用这份列表。

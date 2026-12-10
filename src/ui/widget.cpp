@@ -161,6 +161,25 @@ void Widget::writeHitTestVisible(bool value) {
     bumpPropertyVersion();
 }
 
+Widget& Widget::cursor(CursorShape value) { return setProperty(CursorKey, value); }
+
+void Widget::writeCursor(CursorShape value) {
+    if (cursor_ == value) {
+        return;
+    }
+    cursor_ = value;
+    bumpPropertyVersion();
+}
+
+CursorShape Widget::effectiveCursor() const noexcept {
+    for (const Widget* node = this; node != nullptr; node = node->parent_) {
+        if (node->cursor_ != CursorShape::Default) {
+            return node->cursor_;
+        }
+    }
+    return CursorShape::Arrow;
+}
+
 Widget& Widget::margin(Thickness value) {
     return setProperty(MarginKey, value);
 }
@@ -811,6 +830,7 @@ void Widget::collectProperties(std::vector<PropertyEntry>& properties) const {
     addProperty(properties, ClipKey, clip_);
     addProperty(properties, HitTestShapeKey, hitTestShape_);
     addProperty(properties, HitTestVisibleKey, hitTestVisible_);
+    addProperty(properties, CursorKey, cursor_);
     addProperty(properties, MarginKey, margin_);
     addProperty(properties, PaddingKey, padding_);
     addProperty(properties, HorizontalAlignmentKey, horizontalAlignment_);

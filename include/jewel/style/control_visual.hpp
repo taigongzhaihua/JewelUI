@@ -243,6 +243,7 @@ struct TextBoxView {
     std::size_t selectionLength = 0; ///< 选区字节长度。
     std::size_t compositionLength = 0; ///< 组合串字节长度（从光标处开始）。
     float scrollOffset = 0.0f;       ///< 内容向上滚过的距离，单位 DIP。
+    float caretWidth = 1.0f;         ///< 光标宽度，单位 DIP；取自系统的插入符宽度。
     LayoutSource layout;             ///< 按宽度取排版。
 };
 

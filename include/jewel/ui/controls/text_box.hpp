@@ -142,12 +142,6 @@ public:
     /// @return 接受回车时为 `true`。
     bool acceptsReturn() const noexcept { return acceptsReturn_; }
 
-    /// @brief 光标闪烁的半周期。
-    ///
-    /// 这是系统级的光标节奏（与 Windows 默认光标闪烁一致），不是设计语言里的动效 token：
-    /// 它不随设计包变化，也不参与 `motionScale`——减弱动效时光标改为常亮。
-    static constexpr std::chrono::milliseconds caretBlinkHalf{500};
-
     /// @brief 当前纵向滚动偏移。
     /// @return 内容向上滚过的距离，单位 DIP；单行时为 0。
     float scrollOffset() const noexcept { return scrollOffset_; }

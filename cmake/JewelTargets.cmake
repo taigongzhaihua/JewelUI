@@ -183,6 +183,7 @@ add_library(jewel_platform_win32 STATIC
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_input.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_platform.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_surface.cpp"
+    "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_system.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/win32/win32_window.cpp")
 
 add_library(jewel_render_vulkan STATIC

@@ -404,6 +404,10 @@ void InputRouter::reset() {
     impl_->reset();
 }
 
+Widget* InputRouter::hoveredWidget() const {
+    return impl_->hovered();
+}
+
 void InputRouter::capture(Widget& widget) {
     impl_->capture(widget);
 }

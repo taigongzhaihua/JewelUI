@@ -275,6 +275,10 @@ public:
     /// @param[in] rect 客户区坐标系中的光标矩形，单位 DIP；空表示没有光标。
     void setImeCaretRect(Rect rect) override;
 
+    /// @brief 设置指针停在客户区时的形状
+    /// @param[in] shape 指针形状。
+    void setCursor(CursorShape shape) override;
+
 private:
     /// @brief 处理窗口线程消息
     /// @param[in] message Win32 消息号。
@@ -338,6 +342,8 @@ private:
     bool hasImeCaret_ = false;
     /// @brief 首次移动之后到 `WM_MOUSELEAVE` 之前为 `true`，用于驱动悬停跟踪
     bool trackingMouse_ = false;
+    /// @brief 指针停在客户区时使用的形状，由上层按悬停控件设置
+    CursorShape cursor_ = CursorShape::Arrow;
     /// @brief 最近一次指针位置，单位 DIP，由合成的离开事件回报
     Point lastPointer_{};
     /// @brief 当前表面创建时使用的实例，平台层不解释其内容

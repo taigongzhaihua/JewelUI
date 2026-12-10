@@ -19,7 +19,6 @@ constexpr float kHorizontalPadding = 12.0f;
 constexpr float kVerticalPadding = 10.0f;
 constexpr float kMinHeight = 40.0f;
 constexpr float kMinWidth = 120.0f;
-constexpr float kCaretWidth = 2.0f;
 // 悬停状态层强度（md-sys-state 的 hover 8%）。
 constexpr float kHoverAlpha = 0.08f;
 // 填充式的底部激活指示条：静止 1 DIP、聚焦 2 DIP（MD3 的两个档位）。
@@ -263,7 +262,7 @@ void Md3TextBoxVisual::paint(PaintContext& context, const TextBoxView& view) {
         const Rect caretRect = layout.caretRect(view.caret);
         context.drawShape(rectShape(Rect{origin.x + caretRect.x,
                                          origin.y + caretRect.y,
-                                         kCaretWidth,
+                                         view.caretWidth,
                                          caretRect.height}),
                           theme.brush(style::ColorRole::Primary));
     }
