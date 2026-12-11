@@ -27,6 +27,10 @@ public:
             // 单选组的值刚被命令写入；重建会刷新读取它的标签。
             setState([] {});
         };
+        state_.onVolume = [this] {
+            // 滑杆的值已由双向绑定写入；重建会刷新读取它的标签。
+            setState([] {});
+        };
     }
 
     jewel::TypeId typeId() const noexcept override { return typeIdOf<GalleryPage>(); }

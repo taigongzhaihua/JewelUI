@@ -13,6 +13,7 @@
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
 #include <jewel/ui/controls/progress_bar.hpp>
+#include <jewel/ui/controls/slider.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/image.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
@@ -48,9 +49,12 @@ struct State {
         jewel::CheckBox::CheckState::Indeterminate};
     /// 单选组当前选中的那一项（组名留空，因此组就是那个 Row）。
     std::string density{std::string("标准")};
+    /// 滑杆的值：双向绑定写回来，命令只负责刷新右侧标签。
+    jewel::Property<float> volume{42.0f};
     std::function<void()> onClick;
     std::function<void()> onToggle;
     std::function<void()> onDensity;
+    std::function<void()> onVolume;
 };
 
 /// Text at one type scale, left aligned so a Column does not stretch it.
@@ -245,6 +249,21 @@ inline jewel::Element buildPage(State& state) {
                     .withProperty(jewel::ProgressBar::ValueKey, 35.0f),
                 jewel::Element(jewel::ProgressBar())
                     .withProperty(jewel::ProgressBar::IsIndeterminateKey, true),
+            }),
+
+            // 滑杆：拖拇指、点轨道、方向键都能改值；值走双向绑定，右侧标签靠命令重建刷新。
+            jewel::Row().spacing(16.0f).children({
+                jewel::Element(jewel::Slider())
+                    .withProperty(jewel::Widget::MinWidthKey, 240.0f)
+                    .withProperty(jewel::Widget::MaxWidthKey, 240.0f)
+                    .withBinding(jewel::Slider::ValueKey, jewel::bindTwoWay(state.volume))
+                    .withCommand(jewel::Command([&state] {
+                        if (state.onVolume) {
+                            state.onVolume();
+                        }
+                    })),
+                text("音量：" + std::to_string(static_cast<int>(state.volume.get())),
+                     jewel::style::TypeScale::BodyMedium),
             }),
 
             text("TitleLarge", jewel::style::TypeScale::TitleLarge),

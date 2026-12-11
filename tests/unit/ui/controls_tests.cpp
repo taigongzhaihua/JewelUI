@@ -22,6 +22,7 @@
 #include <jewel/ui/controls/wrap.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/image.hpp>
+#include <jewel/ui/controls/slider.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/text_box.hpp>
@@ -55,6 +56,7 @@ using jewel::ProgressBar;
 using jewel::RadioButton;
 using jewel::Ref;
 using jewel::Row;
+using jewel::Slider;
 using jewel::TextBlock;
 using jewel::TextBox;
 using jewel::Thickness;
@@ -220,6 +222,7 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         {"CheckBox", Element(CheckBox())},
         {"RadioButton", Element(jewel::RadioButton())},
         {"ProgressBar", Element(jewel::ProgressBar())},
+        {"Slider", Element(jewel::Slider())},
         {"ScrollViewer", Element(jewel::ScrollViewer())},
         {"ScrollContentPresenter", Element(jewel::ScrollContentPresenter())},
         {"ScrollBar", Element(jewel::ScrollBar())},
@@ -619,6 +622,112 @@ TEST_CASE("Radio groups follow the parent unless a name is given", "[controls]")
     first->checked(true);
     CHECK(first->isChecked());
     CHECK_FALSE(second->isChecked());
+}
+
+TEST_CASE("A slider follows the pointer and steps with the keyboard", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> mounted = reconciler.mount(
+        Column().children({Element(Slider()).withProperty(Slider::ValueKey, 25.0f)}), dispatcher);
+    REQUIRE(mounted);
+    jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 120.0f});
+    jewel::detail::arrangeWidget(*mounted, jewel::Rect{0.0f, 0.0f, 300.0f, 120.0f});
+    REQUIRE(mounted->children().size() == 1);
+    auto* slider = dynamic_cast<Slider*>(mounted->children()[0].get());
+    REQUIRE(slider != nullptr);
+
+    CHECK(slider->minimum() == 0.0f);
+    CHECK(slider->maximum() == 100.0f);
+    CHECK(slider->value() == 25.0f);
+    CHECK(slider->step() == 1.0f);
+    CHECK(slider->largeStep() == 10.0f);
+    CHECK(slider->progress() == Catch::Approx(0.25f));
+    // 一行触摸目标：44 DIP 高，横向铺满。
+    CHECK(slider->layoutBounds().height == 44.0f);
+    CHECK(slider->layoutBounds().width == 300.0f);
+
+    // 画出来的几何：轨道两端各让出半个拇指，已走过的一段停在拇指中心。
+    const auto fills = [&mounted] {
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {300.0f, 120.0f};
+        jewel::detail::SceneComposer composer;
+        std::vector<jewel::Rect> rects;
+        for (const jewel::render::ShapeItem& item : composer.build(*mounted, options).items) {
+            if (item.paint == jewel::render::ShapePaint::Fill) {
+                rects.push_back(item.shape.bounds());
+            }
+        }
+        return rects;
+    }();
+    REQUIRE(fills.size() == 3);
+    CHECK(fills[0] == jewel::Rect{10.0f, 20.0f, 280.0f, 4.0f});
+    CHECK(fills[1] == jewel::Rect{10.0f, 20.0f, 70.0f, 4.0f});
+    CHECK(fills[2] == jewel::Rect{70.0f, 12.0f, 20.0f, 20.0f});
+
+    // 用户改值才回调；程序化写入不回调。
+    std::vector<float> reported;
+    slider->onValueChanged([&reported](float value) { reported.push_back(value); });
+
+    InputRouter router(*mounted);
+    // 按在轨道中点：值直接落到 50（拇指中心走完 280 DIP 的轨道）。
+    router.pointerDown(jewel::Point{150.0f, 22.0f});
+    CHECK(slider->value() == Catch::Approx(50.0f));
+    // 拖着走到 75% 的位置，再松手。
+    router.pointerMove(jewel::Point{220.0f, 22.0f});
+    CHECK(slider->value() == Catch::Approx(75.0f));
+    router.pointerUp(jewel::Point{220.0f, 22.0f});
+    REQUIRE(reported.size() == 2);
+    CHECK(reported.back() == Catch::Approx(75.0f));
+
+    // 键盘：方向键走 `step`，PageUp/PageDown 走 `largeStep`，Home/End 到两端。
+    const auto sendKey = [slider](jewel::KeyCode code) {
+        jewel::KeyEventArgs args;
+        args.action = jewel::KeyAction::Down;
+        args.phase = jewel::RoutingPhase::Target;
+        args.target = slider;
+        args.code = code;
+        jewel::detail::InputAccess::dispatchKey(*slider, args);
+    };
+    sendKey(jewel::KeyCode::Right);
+    CHECK(slider->value() == 76.0f);
+    sendKey(jewel::KeyCode::Down);
+    CHECK(slider->value() == 75.0f);
+    sendKey(jewel::KeyCode::PageUp);
+    CHECK(slider->value() == 85.0f);
+    sendKey(jewel::KeyCode::PageDown);
+    CHECK(slider->value() == 75.0f);
+    sendKey(jewel::KeyCode::Home);
+    CHECK(slider->value() == 0.0f);
+    sendKey(jewel::KeyCode::End);
+    CHECK(slider->value() == 100.0f);
+    // 到头了再按不会越界，也不回调。
+    const std::size_t atEnd = reported.size();
+    sendKey(jewel::KeyCode::Right);
+    CHECK(slider->value() == 100.0f);
+    CHECK(reported.size() == atEnd);
+
+    // 程序化写入夹进范围且静默。
+    slider->value(150.0f);
+    CHECK(slider->value() == 100.0f);
+    slider->value(-5.0f);
+    CHECK(slider->value() == 0.0f);
+    CHECK(reported.size() == atEnd);
+
+    // 步长写负数按 0 处理：方向键不再改变取值。
+    slider->step(-3.0f);
+    CHECK(slider->step() == 0.0f);
+    sendKey(jewel::KeyCode::Right);
+    CHECK(slider->value() == 0.0f);
+
+    // 禁用后指针与键盘都不再响应。
+    slider->step(1.0f).value(40.0f);
+    slider->enabled(false);
+    router.pointerDown(jewel::Point{150.0f, 22.0f});
+    CHECK(slider->value() == 40.0f);
+    router.pointerUp(jewel::Point{150.0f, 22.0f});
+    sendKey(jewel::KeyCode::Right);
+    CHECK(slider->value() == 40.0f);
+    CHECK(reported.size() == atEnd);
 }
 
 TEST_CASE("A component lays out the subtree it built", "[controls]") {

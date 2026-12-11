@@ -395,6 +395,66 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<ProgressBarVisual> createProgressBarVisual(VisualHost& host);
 
+/// @brief 一根滑杆的两块几何。
+///
+/// 拇指能走多远、轨道到哪儿结束由外观实现决定（它知道拇指多大、两端留多少空），控件按
+/// `track` 把指针位置换算成值，因此"拖到哪儿就是哪个值"与画面永远不会脱节。
+struct SliderGeometry {
+    Rect track; ///< 轨道；拇指中心沿它的水平中线移动，空表示还没量出来。
+    Rect thumb; ///< 拇指；空表示没有可拖的部分。
+};
+
+/// @brief 滑杆交给自己外观实现的输入快照。
+///
+/// 取值范围与步长留在控件；轨道多厚、拇指多大、怎么起状态层都在包里，因此这里只有一个
+/// 已经归一化好的完成比例。
+struct SliderView {
+    const Theme& theme;        ///< 当前主题。
+    Rect bounds;               ///< 控件本地坐标下的边界；轨道与拇指都画在里面。
+    float dpiScale = 1.0f;     ///< 设备像素比。
+    bool enabled = true;       ///< 是否可用。
+    bool hovered = false;      ///< 指针是否悬停。
+    bool pressed = false;      ///< 是否正按着（拖拽也算按下）。
+    bool focused = false;      ///< 是否持有键盘焦点。
+    float progress = 0.0f;     ///< 已完成比例 0..1。
+};
+
+/// @brief 滑杆的外观实现：轨道、已走过的一段、拇指与状态层。
+///
+/// 值随指针 1:1 跟随，因此没有"值过渡"这一说；实现只需要按快照给几何与画法。
+class SliderVisual {
+public:
+    /// @brief 析构；实现可以在这里释放自己的动画状态。
+    virtual ~SliderVisual() = default;
+
+    /// @brief 测量滑杆期望的尺寸。
+    /// @param[in] view 输入快照。
+    /// @param[in] available 可用尺寸，宽高可能为无穷。
+    /// @return 期望尺寸。
+    virtual Size measure(const SliderView& view, Size available) = 0;
+
+    /// @brief 当前几何：轨道与拇指。
+    ///
+    /// 控件用它在指针位置与取值之间换算，因此必须与 `paint()` 画出来的完全一致。
+    /// @param[in] view 输入快照。
+    /// @return 轨道与拇指。
+    virtual SliderGeometry geometry(const SliderView& view) const = 0;
+
+    /// @brief 交互状态变化：实现在这里起自己的过渡。重复调用必须幂等。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const SliderView& view) = 0;
+
+    /// @brief 绘制轨道、拇指与焦点环。实现只读状态，动画由 `stateChanged()` 推进。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const SliderView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的滑杆外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<SliderVisual> createSliderVisual(VisualHost& host);
+
 /// @brief 文本框交给自己外观实现的输入快照。
 ///
 /// 编辑状态（文本、光标、选区、滚动、输入法组合串）都在控件里，因此快照比按钮多一项：

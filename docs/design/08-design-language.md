@@ -427,7 +427,7 @@ struct Theme {
 
 ### 5.9 控件视觉契约（`jewel/style/control_visual.hpp`）
 
-外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。框架里每个会画东西的标准控件都有一个这样的契约（目前八个，全部已由 MD3 包实现）：  
+外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。框架里每个会画东西的标准控件都有一个这样的契约（目前九个，全部已由 MD3 包实现）：  
 
 ```cpp
 class ButtonVisual {
@@ -502,7 +502,16 @@ public:
     virtual void paint(PaintContext&, const ProgressBarView&) = 0;
 };
 
-std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及其余七个
+// 滑杆：控件用 geometry() 把指针位置换算成取值，因此"拖到哪儿就是哪个值"与画面一致。
+class SliderVisual {
+public:
+    virtual Size measure(const SliderView&, Size available) = 0;
+    virtual SliderGeometry geometry(const SliderView&) const = 0;          // 轨道 + 拇指
+    virtual void stateChanged(const SliderView&) = 0;
+    virtual void paint(PaintContext&, const SliderView&) = 0;
+};
+
+std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及其余八个
 ```
 
 - **控件负责语义**：用户做了什么、这算什么状态（`VisualStateManager` 的状态组）、命中

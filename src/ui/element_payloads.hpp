@@ -11,6 +11,7 @@
 
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
+#include <jewel/ui/controls/slider.hpp>
 #include <jewel/ui/input.hpp>
 
 #include <functional>
@@ -35,6 +36,12 @@ struct CheckBoxPayload : ElementPayload {
 struct RadioButtonPayload : ElementPayload {
     /// @brief 变为选中后调用的回调，由元素持有。
     std::function<void()> onChecked;
+};
+
+/// @brief 滑杆控件的声明式载荷，承载值变化回调
+struct SliderPayload : ElementPayload {
+    /// @brief 用户改变取值后调用的回调，由元素持有。
+    std::function<void(float)> onValueChanged;
 };
 
 /// @brief 按钮控件的声明式载荷，承载点击回调
