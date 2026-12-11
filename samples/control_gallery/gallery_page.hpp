@@ -131,9 +131,8 @@ inline jewel::Element buildPage(State& state) {
         // 只放一行标签时它就只有标签那么大，看起来不像卡片。
         card.content(jewel::Column().spacing(4.0f).children({
             text(std::move(label), jewel::style::TypeScale::TitleMedium),
-            text("容器：内容自己定高度", jewel::style::TypeScale::BodyMedium),
+            text("内容自己定尺寸：内边距 + 文字", jewel::style::TypeScale::BodyMedium),
         }));
-        card.minWidth(200.0f).maxWidth(200.0f);
         return jewel::Element(std::move(card));
     };
 

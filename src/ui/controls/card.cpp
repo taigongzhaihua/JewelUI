@@ -56,7 +56,10 @@ Size Card::measure(Size availableSize) {
     std::optional<Size> measured;
     if (content().isValid()) {
         // 内容自带尺寸；卡片只负责内边距与外观实现自己的最小尺寸。
-        measured = ContentControl::measure(availableSize);
+        const Size content = ContentControl::measure(availableSize);
+        const Thickness pad = padding();
+        measured = Size{content.width + pad.left + pad.right,
+                        content.height + pad.top + pad.bottom};
     }
     return visual_->measure(view(), contentConstraint(availableSize), measured);
 }
