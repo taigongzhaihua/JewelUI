@@ -489,8 +489,8 @@ TEST_CASE("An indeterminate progress bar lets the pack loop itself", "[controls]
     CHECK(bar->value() == 40.0f);
     CHECK(bar->progress() == Catch::Approx(0.4f));
 
-    // 画出来的是一根轨道加一段循环指示条，不再有停止点（不动的点会被读成故障）。
-    // 宿主没有时钟时循环不会被采样，相位停在半程，因此那一段大约占七成宽。
+    // 画出来的是一根轨道加两段循环指示条，不再有停止点（不动的点会被读成故障）。
+    // 宿主没有时钟时循环不会被采样，相位停在四分之一程：两条一头一尾，各占 27%。
     jewel::detail::SceneBuildOptions options;
     options.viewport = {300.0f, 200.0f};
     jewel::detail::SceneComposer composer;
@@ -500,9 +500,70 @@ TEST_CASE("An indeterminate progress bar lets the pack loop itself", "[controls]
             rects.push_back(item.shape.bounds());
         }
     }
-    REQUIRE(rects.size() == 2);
+    REQUIRE(rects.size() == 3);
     CHECK(rects[0] == jewel::Rect{0.0f, 0.0f, 300.0f, 4.0f});
-    CHECK(rects[1].width == Catch::Approx(210.0f).margin(0.5f));
+    CHECK(rects[1].width == Catch::Approx(82.0f).margin(1.0f));
+    CHECK(rects[2].width == Catch::Approx(82.0f).margin(1.0f));
+}
+
+TEST_CASE("An indeterminate progress bar keeps moving once it is on screen", "[controls]") {
+    using jewel::render::ShapePaint;
+
+    jewel::anim::AnimationScheduler scheduler;
+    gScheduler = &scheduler;
+    struct ClockGuard {
+        ~ClockGuard() { gScheduler = nullptr; }
+    } guard;
+
+    Dispatcher dispatcher;
+    jewel::detail::WidgetFactoryRegistry registry;
+    registry.add<ClockedColumn>(ClockedColumn::typeTag(), "ClockedColumn");
+    Reconciler reconciler(registry);
+    ClockedColumn host(dispatcher);
+    host.children({Element(ProgressBar()).withProperty(ProgressBar::IsIndeterminateKey, true)});
+    Ref<Widget> root = reconciler.mount(host, dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{300.0f, 60.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 300.0f, 60.0f});
+    REQUIRE(root->children().size() == 1);
+    auto* bar = dynamic_cast<ProgressBar*>(root->children()[0].get());
+    REQUIRE(bar != nullptr);
+
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {300.0f, 60.0f};
+    jewel::detail::SceneComposer composer;
+    // 填充条目里第一条永远是整条轨道，第二条才是循环的那一段；只有一条就等于"宽度 0"。
+    const auto barWidths = [&root, &composer, &options] {
+        std::vector<float> widths;
+        for (const jewel::render::ShapeItem& item : composer.build(*root, options).items) {
+            if (item.paint == ShapePaint::Fill) {
+                widths.push_back(item.shape.bounds().width);
+            }
+        }
+        return widths;
+    };
+
+    // 挂载时属性先于父节点写入，那时还没有时钟；循环是在第一帧真正绘制时补起来的。
+    // 两条错开半周期的指示条意味着一开始就至少有一段在轨道上。
+    const std::vector<float> first = barWidths();
+    REQUIRE(first.size() >= 2);
+    CHECK(first[0] == 300.0f);
+
+    // 时钟往前走：指示条在动，而且是连续的（每次采样都与上一帧不同）。
+    scheduler.advance(std::chrono::milliseconds(400));
+    const std::vector<float> growing = barWidths();
+    CHECK(growing != first);
+
+    scheduler.advance(std::chrono::milliseconds(700));
+    const std::vector<float> sliding = barWidths();
+    CHECK(sliding != growing);
+
+    // 关掉不定态：循环被替换下来，不再写相位；条回到确定态的 0%，只剩轨道和末尾停止点。
+    bar->isIndeterminate(false);
+    scheduler.advance(std::chrono::milliseconds(400));
+    const std::vector<float> stopped = barWidths();
+    REQUIRE(stopped.size() == 2);
+    CHECK(stopped[1] == 4.0f);
 }
 
 TEST_CASE("Radio groups follow the parent unless a name is given", "[controls]") {

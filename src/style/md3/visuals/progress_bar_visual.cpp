@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <numbers>
 #include <optional>
 
 namespace jewel::style::md3 {
@@ -28,40 +29,24 @@ constexpr float kDisabledTrackAlpha = 0.12f;
 // 不定态一段循环 1.8 s。再短会显得急，再长又像卡住了。
 constexpr auto kLoopDuration = std::chrono::milliseconds(1800);
 
-// 一段循环拆成"长出来 → 整段右移 → 缩没"三截，比例加起来是 1；长出来时宽度到 70%，
-// 右移时再走 30%，缩没时左边缘追到右边缘。
-constexpr float kGrowPhase = 0.45f;
-constexpr float kSlidePhase = 0.25f;
-constexpr float kGrowWidth = 0.7f;
-constexpr float kSlideWidth = 0.3f;
+// 不定态的一段指示条在归一化轨道上的左右边缘。
+//
+// 两个边缘都从"匀速移动的中心线"加"正弦起伏的半宽"推出来，因此速度处处连续。反过来，把
+// 一段循环拆成"长出来 / 右移 / 缩没"三段各自缓动，每个接缝都会把速度降回 0——眼睛看到
+// 的就是一顿一顿（1.8 s 里卡三下）。宽度在首尾归零，循环接缝因此看不见。
+constexpr float kCenterFrom = -0.35f;  // 起点在轨道左侧外面，此时半宽是 0
+constexpr float kCenterTo = 1.35f;     // 终点在右侧外面，同样看不见
+constexpr float kMaxHalfWidth = 0.28f; // 最宽时占轨道的 56%
 
-// 平滑两端的一阶曲线：不定态不需要 MD3 的 emphasis 曲线，只要拐点不生硬。
-float smoothStep(float value) {
-    const float t = (std::clamp)(value, 0.0f, 1.0f);
-    return t * t * (3.0f - 2.0f * t);
-}
-
-// 不定态指示条在归一化轨道上的左右边缘。
 struct Span {
     float left = 0.0f;  // 左边缘，0..1。
     float right = 0.0f; // 右边缘，0..1。
 };
 
 Span indeterminateSpan(float phase) {
-    if (phase < kGrowPhase) {
-        // 从左端长出来：左边缘不动，右边缘推出去。
-        return Span{0.0f, kGrowWidth * smoothStep(phase / kGrowPhase)};
-    }
-    if (phase < kGrowPhase + kSlidePhase) {
-        // 整段右移，宽度不变。
-        const float t = kSlideWidth * smoothStep((phase - kGrowPhase) / kSlidePhase);
-        return Span{t, kGrowWidth + t};
-    }
-    // 右边缘停在末尾，左边缘追上去：缩到零宽。缩完之后位置跳回左端看不见（宽度是 0），
-    // 因此循环接缝是隐形的。
-    const float shrink = smoothStep((phase - kGrowPhase - kSlidePhase) /
-                                    (1.0f - kGrowPhase - kSlidePhase));
-    return Span{kSlideWidth + kGrowWidth * shrink, 1.0f};
+    const float center = kCenterFrom + (kCenterTo - kCenterFrom) * phase;
+    const float half = kMaxHalfWidth * std::sin(std::numbers::pi_v<float> * phase);
+    return Span{center - half, center + half};
 }
 
 // 画刷退化成纯色；渐变等无法比较的颜色改用中性兜底，避免绘制出错误的单色。
@@ -75,15 +60,16 @@ Color flatOf(const Brush& brush, const Color& fallback) {
 // MD3 的进度条外观：一根圆头轨道 + 主色指示条 + 末尾停止点。
 //
 // 确定态的宽度跟着 `progress` 平滑走（值变了才起过渡）；不定态由这里自己起一段循环动画，
-// 循环的写法是 MD3 的"长出来、滑过去、缩没"，控件对此一无所知。
+// 循环怎么走、多快都在这里，控件对此一无所知。
 class Md3ProgressBarVisual final : public ProgressBarVisual {
 public:
     explicit Md3ProgressBarVisual(VisualHost& host)
         : host_(host),
           fill_(host.createAnimatedValue(0.0f)),
           // 相位不从 0 起：宿主还没有时钟时循环动画根本不会被采样（`Control::animate()`
-          // 跳过没有终点的动画），停在 0 就是一根空轨道。从半程起，静态那一帧也能看到一段条。
-          phase_(host.createAnimatedValue(0.5f)) {}
+          // 跳过没有终点的动画），停在 0 就只剩一根空轨道。从四分之一程起，两条指示条
+          // 正好一头一尾，静态那一帧看起来就是"在跑"。真跑起来时第一次采样就会接管。
+          phase_(host.createAnimatedValue(0.25f)) {}
 
     float thickness(const Theme& theme) const override;
     Size measure(const ProgressBarView& view, Size available) override;
@@ -95,11 +81,16 @@ private:
     Color trackColor(const ProgressBarView& view) const;
     // 轨道矩形：竖直居中，高度永远是轨道厚度。
     Rect trackRect(const ProgressBarView& view) const;
+    // 起一段循环（幂等）。`stateChanged()` 与 `paint()` 都会叫它，原因见实现。
+    void ensureLoop(const ProgressBarView& view);
+    void stopLoop();
 
     VisualHost& host_;
     // 过渡进度：不是属性，只在绘制时被读。
     anim::AnimatedValue<float> fill_;
     anim::AnimatedValue<float> phase_;
+    // 循环的播放句柄：只用来判断"还在不在跑"，句柄的所有权仍在控件手里。
+    anim::AnimationHandle loop_;
     // 上一次见到的目标：只有它真的变了才重起过渡，`stateChanged()` 因此是幂等的。
     float target_ = 0.0f;
     bool indeterminate_ = false;
@@ -147,16 +138,9 @@ void Md3ProgressBarVisual::stateChanged(const ProgressBarView& view) {
     if (view.indeterminate != indeterminate_) {
         indeterminate_ = view.indeterminate;
         if (view.indeterminate) {
-            // 循环动画的通道就是 `phase_` 自己：再开一次会替换上一段，不会两段一起跑。
-            host_.animateVisual(
-                anim::bind(anim::Tween<float>{anim::Timeline{.duration = kLoopDuration}, 0.0f,
-                                              1.0f},
-                           phase_.target())
-                    .forever());
+            ensureLoop(view);
         } else {
-            // 只写值不够：循环仍在队列里，下一帧会把刚清零的进度推回去。零时长动画替换
-            // 同一通道上的旧播放，替换过程中旧动画不再写值（与焦点环同一个做法）。
-            host_.animateVisual(anim::tween(phase_, 0.0f, anim::Duration::zero()));
+            stopLoop();
         }
     }
     if (view.progress != target_) {
@@ -168,10 +152,35 @@ void Md3ProgressBarVisual::stateChanged(const ProgressBarView& view) {
     }
 }
 
+void Md3ProgressBarVisual::ensureLoop(const ProgressBarView& view) {
+    (void)view;
+    if (loop_.isRunning()) {
+        return;
+    }
+    // 循环动画的通道就是 `phase_` 自己：再开一次会替换上一段，不会两段一起跑。
+    loop_ = host_.animateVisual(
+        anim::bind(anim::Tween<float>{anim::Timeline{.duration = kLoopDuration}, 0.0f, 1.0f},
+                   phase_.target())
+            .forever());
+}
+
+void Md3ProgressBarVisual::stopLoop() {
+    // 只写值不够：循环仍在队列里，下一帧会把刚清零的进度推回去。零时长动画替换同一通道
+    // 上的旧播放，替换过程中旧动画不再写值（与焦点环同一个做法）。
+    loop_ = host_.animateVisual(anim::tween(phase_, 0.0f, anim::Duration::zero()));
+}
+
 void Md3ProgressBarVisual::paint(PaintContext& context, const ProgressBarView& view) {
     const Rect track = trackRect(view);
     if (track.width <= 0.0f) {
         return;
+    }
+    // 常数动画只能在这里补：控件挂载时属性先于父节点写入，那一刻树还没接上窗口，
+    // `animateVisual()` 没有时钟可用——循环动画没有终点，于是被直接丢掉，而且之后没有
+    // 任何状态变化会再叫一次 `stateChanged()`。画到屏幕上的第一帧一定已经有父节点，
+    // 因此在这里检查一次"循环还在不在跑"，不在就补上。
+    if (view.indeterminate) {
+        ensureLoop(view);
     }
     const float radius = kTrackHeight * 0.5f;
     const CornerRadii round = CornerRadii::uniform(radius);
@@ -181,19 +190,29 @@ void Md3ProgressBarVisual::paint(PaintContext& context, const ProgressBarView& v
     context.drawShape(rectShape(track, round, smoothing), SolidBrush{trackColor(view)});
 
     const Color active = activeColor(view);
-    Span span;
+    // 一段指示条：夹进轨道，零宽直接跳过（不定态的首尾就是这样隐形的）。
+    const auto paintSpan = [&](Span span, const Color& color) {
+        span.left = (std::clamp)(span.left, 0.0f, 1.0f);
+        span.right = (std::clamp)(span.right, 0.0f, 1.0f);
+        const float width = track.width * (span.right - span.left);
+        if (width <= 0.0f) {
+            return;
+        }
+        context.drawShape(
+            rectShape(Rect{track.x + track.width * span.left, track.y, width, kTrackHeight}, round,
+                      smoothing),
+            SolidBrush{color});
+    };
     if (view.indeterminate) {
-        // 相位可能正好落在 1（循环走完一轮、下一帧才折回）：折一下再算，宽度不会突然
-        // 变成 0 又跳回来。
-        span = indeterminateSpan(std::fmod(phase_.get(), 1.0f));
+        // 相位可能正好落在 1（循环走完一轮、下一帧才折回）：折一下再算。
+        const float phase = std::fmod(phase_.get(), 1.0f);
+        // 两条错开半个周期、同色：单条在循环首尾会整段消失小半秒，中间留白看起来像"又卡了
+        // 一下"；错开后任何时刻都至少有一段在动。两条的中心始终相差半个周期的行程，
+        // 因此永远不会叠在一起。
+        paintSpan(indeterminateSpan(std::fmod(phase + 0.5f, 1.0f)), active);
+        paintSpan(indeterminateSpan(phase), active);
     } else {
-        span = Span{0.0f, fill_.get()};
-    }
-    const float left = track.x + track.width * span.left;
-    const float width = track.width * (span.right - span.left);
-    if (width > 0.0f) {
-        context.drawShape(rectShape(Rect{left, track.y, width, kTrackHeight}, round, smoothing),
-                          SolidBrush{active});
+        paintSpan(Span{0.0f, fill_.get()}, active);
     }
 
     // 停止点：轨道末尾那颗 4 DIP 的圆点，标出"整条走到这里"。不定态不画——条一直在动，
