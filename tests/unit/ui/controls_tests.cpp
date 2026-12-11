@@ -262,6 +262,8 @@ TEST_CASE("A check box toggles by pointer, keyboard and API", "[controls]") {
     router.pointerDown(labelPoint);
     router.pointerUp(labelPoint);
     CHECK(box->checkState() == CheckBox::CheckState::Checked);
+    // 点一下不给焦点（`focusOnPress` 只留给输入型控件），所以也不会点亮焦点环。
+    CHECK_FALSE(box->isFocused());
     REQUIRE(reported.size() == 1);
     CHECK(reported.back() == CheckBox::CheckState::Checked);
 
@@ -349,6 +351,8 @@ TEST_CASE("Radio buttons keep exactly one selection per group", "[controls]") {
 
     clickOn(*medium);
     CHECK(medium->isChecked());
+    // 点一下不给焦点（`focusOnPress` 只留给输入型控件），所以也不会点亮焦点环。
+    CHECK_FALSE(medium->isFocused());
     CHECK(checks == 1);
 
     // 换一项：新的一项选中，旧的那项被清掉——清掉不回调。

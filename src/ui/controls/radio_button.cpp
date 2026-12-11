@@ -46,13 +46,9 @@ void collectRadios(Widget& root, std::string_view groupName, std::vector<RadioBu
 
 } // namespace
 
-RadioButton::RadioButton(std::string text) : text_(std::move(text)) {
-    focusOnPress(true);
-}
+RadioButton::RadioButton(std::string text) : text_(std::move(text)) {}
 
-RadioButton::RadioButton(Dispatcher& dispatcher) : Control(dispatcher) {
-    focusOnPress(true);
-}
+RadioButton::RadioButton(Dispatcher& dispatcher) : Control(dispatcher) {}
 
 RadioButton::~RadioButton() = default;
 

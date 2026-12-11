@@ -38,13 +38,9 @@ const char* nameOf(CheckBox::CheckState state) noexcept {
 
 } // namespace
 
-CheckBox::CheckBox(std::string text) : text_(std::move(text)) {
-    focusOnPress(true);
-}
+CheckBox::CheckBox(std::string text) : text_(std::move(text)) {}
 
-CheckBox::CheckBox(Dispatcher& dispatcher) : Control(dispatcher) {
-    focusOnPress(true);
-}
+CheckBox::CheckBox(Dispatcher& dispatcher) : Control(dispatcher) {}
 
 CheckBox::~CheckBox() = default;
 
