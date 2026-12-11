@@ -3,8 +3,11 @@
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/ellipse_shape.hpp>
 #include <jewel/graphics/group_shape.hpp>
+#include <jewel/graphics/path.hpp>
+#include <jewel/graphics/path_shape.hpp>
 #include <jewel/graphics/polygon_shape.hpp>
 #include <jewel/graphics/shape.hpp>
+#include <jewel/graphics/stroke_style.hpp>
 
 #include <cmath>
 #include <limits>
@@ -13,6 +16,7 @@
 
 namespace {
 
+using jewel::ArcSegment;
 using jewel::BoxShape;
 using jewel::BooleanOp;
 using jewel::CornerRadii;
@@ -20,11 +24,14 @@ using jewel::CornerSmoothing;
 using jewel::EllipseShape;
 using jewel::FillRule;
 using jewel::GroupShape;
+using jewel::PathFigure;
+using jewel::PathShape;
 using jewel::Point;
 using jewel::PolygonShape;
 using jewel::Rect;
 using jewel::Shape;
 using jewel::Size;
+using jewel::SweepDirection;
 using jewel::Thickness;
 using jewel::Transform2D;
 
@@ -91,6 +98,48 @@ TEST_CASE("A rectangle keeps its bounds when it starts at a negative offset", "[
     CHECK(offset.contains(Point{10.0f, 22.0f}));
     // 半径等于半个边长时是一个整圆：圆心处距离就是负半径。
     CHECK(offset.distance(Point{10.0f, 22.0f}) == Catch::Approx(-20.0f).margin(0.01f));
+}
+
+TEST_CASE("A half-turn arc stays a semicircle", "[shape]") {
+    // 端点正好相隔一个直径时，椭圆参数的解落在边界上（分母趋 0）。圆环进度正是靠
+    // "半圈一段"拼出整圈与长弧，所以这条边界必须仍然画出右半圆，而不是退化成那条弦
+    // 或整圈。
+    const PathShape half{.figures = {PathFigure{
+        .startPoint = Point{50.0f, 0.0f},
+        .segments = {ArcSegment{.point = Point{50.0f, 100.0f},
+                                .size = Size{50.0f, 50.0f},
+                                .sweepDirection = SweepDirection::Clockwise}},
+    }}};
+    const Shape shape = half;
+    REQUIRE_FALSE(shape.isEmpty());
+    const Rect bounds = shape.bounds();
+    CHECK(bounds.x == Catch::Approx(50.0f).margin(0.01f));
+    CHECK(bounds.y == Catch::Approx(0.0f).margin(0.01f));
+    CHECK(bounds.width == Catch::Approx(50.0f).margin(0.01f));
+    CHECK(bounds.height == Catch::Approx(100.0f).margin(0.01f));
+    // 顺时针从 12 点走到 6 点，弧在右半边：右半圆心在内部，左半不在。
+    CHECK(shape.contains(Point{75.0f, 50.0f}));
+    CHECK_FALSE(shape.contains(Point{25.0f, 50.0f}));
+}
+
+TEST_CASE("Stroking a closed circle stays on the ring", "[shape]") {
+    // 椭圆路径的终点与起点只差几个浮点尾数。那个多余的点曾让接缝处的内侧偏移线
+    // 按斜接求交，甩出一根几十倍长的尖刺——圆环控件的轨道描边因此在右边缘画出一根
+    // 竖直细线。描边带必须是正好的 48 见方，并且中间是空的。
+    jewel::StrokeStyle style;
+    style.width = 4.0f;
+    style.cap = jewel::LineCap::Round;
+    style.join = jewel::LineJoin::Round;
+    const Shape ellipse = EllipseShape{Rect{2.0f, 2.0f, 44.0f, 44.0f}};
+    const jewel::Path outline = ellipse.toPath().stroked(style);
+    REQUIRE_FALSE(outline.isEmpty());
+    const Rect bounds = outline.bounds();
+    CHECK(bounds.x == Catch::Approx(0.0f).margin(0.01f));
+    CHECK(bounds.y == Catch::Approx(0.0f).margin(0.01f));
+    CHECK(bounds.width == Catch::Approx(48.0f).margin(0.01f));
+    CHECK(bounds.height == Catch::Approx(48.0f).margin(0.01f));
+    CHECK_FALSE(outline.contains(Point{24.0f, 24.0f}));
+    CHECK(outline.contains(Point{46.0f, 24.0f}));
 }
 
 TEST_CASE("A rounded box agrees with its circle geometry", "[shape]") {

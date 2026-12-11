@@ -27,13 +27,16 @@ constexpr float kStroke = 4.0f;
 constexpr float kDisabledAlpha = 0.38f;
 constexpr float kDisabledTrackAlpha = 0.12f;
 
-// 不定态一段循环 1.6 s。
-constexpr auto kLoopDuration = std::chrono::milliseconds(1600);
+// 不定态一段循环 5.28 s：转 3 整圈、弧长呼吸 2 次。两个比例都取整，接缝处位置与弧长
+// 都连续；转速（1.76 s 一圈）与呼吸率（2.64 s 一涨一落）都不是整数比，看起来才不像
+// 节拍器。这两个数是 MD3 网页实现（1.568 s 转一圈 + 5.332 s 弧长周期）的近似值。
+constexpr auto kLoopDuration = std::chrono::milliseconds(5280);
 
 // 不定态＝"匀速转 + 弧长呼吸"：旋转每循环正好整数圈，弧长走正弦，两者都连续，接缝看不见。
-constexpr float kMinSweep = 30.0f;     // 最短弧，单位度
-constexpr float kMaxSweep = 290.0f;    // 最长弧
-constexpr float kTurnsPerCycle = 2.0f; // 一个循环转两整圈
+constexpr float kMinSweep = 30.0f;       // 最短弧，单位度
+constexpr float kMaxSweep = 290.0f;      // 最长弧
+constexpr float kTurnsPerCycle = 3.0f;   // 一个循环转三整圈
+constexpr float kBreathsPerCycle = 2.0f; // 弧长呼吸两次
 constexpr float kPi = std::numbers::pi_v<float>;
 
 // 12 点方向是 0 度，顺时针为正。
@@ -47,13 +50,14 @@ Shape arcShape(Point center, float radius, float startDegrees, float sweepDegree
     if (!(sweepDegrees > 0.0f) || !(radius > 0.0f)) {
         return Shape{};
     }
+    // 每段最多半圈：`isLargeArc` 只能在"大于 180"与"小于 180"之间选，超过半圈的一段
+    // 表达不出来，必须拆开。
+    constexpr float kMaxStep = 180.0f;
     PathFigure figure{.startPoint = pointOnCircle(center, radius, startDegrees)};
-    // 每段最多 180 度：`isLargeArc` 只能在"大于 180"与"小于 180"之间选，而且整圈时起点
-    // 与终点重合、弧长无从确定，所以超过半圈就分段。
     float remaining = (std::min)(sweepDegrees, 360.0f);
     float angle = startDegrees;
     while (remaining > 0.0f) {
-        const float step = (std::min)(remaining, 180.0f);
+        const float step = (std::min)(remaining, kMaxStep);
         angle += step;
         figure.segments.push_back(ArcSegment{
             .point = pointOnCircle(center, radius, angle),
@@ -84,7 +88,7 @@ public:
         : host_(host),
           fill_(host.createAnimatedValue(0.0f)),
           // 相位不从 0 起：宿主还没有时钟时循环不会被采样，停在 0 就只有一圈轨道。
-          // 从四分之一程起，静态那一帧也有可见的指示弧。
+          // 四分之一程正好是弧长最长的那一刻，静态那一帧也是一段接近整圈的指示弧。
           phase_(host.createAnimatedValue(0.25f)) {}
 
     Size measure(const ProgressRingView& view, Size available) override;
@@ -219,9 +223,9 @@ void Md3ProgressRingVisual::paint(PaintContext& context, const ProgressRingView&
     if (view.indeterminate) {
         const float phase = std::fmod(phase_.get(), 1.0f);
         start = phase * 360.0f * kTurnsPerCycle;
-        // 一个循环呼吸两次：弧长在最短与最长之间平滑往返，两端都停在正弦的极值上，
-        // 速度为零但位置连续，不会出现折线拐点。
-        const float breathe = 0.5f - 0.5f * std::cos(2.0f * 2.0f * kPi * phase);
+        // 弧长在最短与最长之间平滑往返，两端都停在正弦的极值上：速度为零但位置连续，
+        // 不会出现折线拐点。
+        const float breathe = 0.5f - 0.5f * std::cos(kBreathsPerCycle * 2.0f * kPi * phase);
         sweep = kMinSweep + (kMaxSweep - kMinSweep) * breathe;
     } else if (fill_.get() > 0.0f) {
         sweep = fill_.get() * 360.0f;

@@ -133,6 +133,16 @@ void appendCap(detail::PathBuilder& builder,
     }
 }
 
+// 展平后的曲线不会精确回到起点（椭圆圆弧的终点就差几个浮点尾数）。这样一个"几乎
+// 重合"的点会让接缝处的两侧方向接近反向，偏移线按斜接求交时甩出几十倍长的尖刺——
+// 圆环的轨道描边因此在右边缘画出一根竖直细线。判据按坐标量级放宽，1e-6 的相对误差
+// 已经远大于三角函数累积误差。
+bool samePoint(Point a, Point b) noexcept {
+    const float scale = (std::max)(1.0f, (std::max)((std::max)(std::abs(a.x), std::abs(a.y)),
+                                                   (std::max)(std::abs(b.x), std::abs(b.y))));
+    return vectorLength(Point{a.x - b.x, a.y - b.y}) <= scale * 1e-6f;
+}
+
 } // namespace
 
 Path Path::stroked(const StrokeStyle& style) const {
@@ -157,12 +167,17 @@ Path Path::stroked(const StrokeStyle& style) const {
     detail::PathBuilder builder;
     bool any = false;
     for (std::size_t contourIndex = 0; contourIndex < subpathCount(); ++contourIndex) {
-        const std::span<const Point> points = subpath(contourIndex);
+        std::span<const Point> points = subpath(contourIndex);
+        const bool closed = isSubpathClosed(contourIndex);
+        // 闭合轮廓常常把终点又写成起点（`close()`、椭圆都是这样）。接缝本来就靠闭合隐含，
+        // 这个多余的点只会制造一个反向的顶点，因此先丢掉。
+        if (closed && points.size() > 1 && samePoint(points.back(), points.front())) {
+            points = points.first(points.size() - 1);
+        }
         const std::size_t count = points.size();
         if (count < 2) {
             continue;
         }
-        const bool closed = isSubpathClosed(contourIndex);
         const bool offsetSides = closed && closedOffset;
         std::vector<Point> left;
         std::vector<Point> right;
