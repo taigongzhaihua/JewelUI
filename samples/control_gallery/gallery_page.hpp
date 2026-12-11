@@ -10,6 +10,7 @@
 #include <jewel/graphics/image_brush.hpp>
 #include <jewel/ui/command.hpp>
 #include <jewel/ui/controls/border.hpp>
+#include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/image.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
@@ -39,6 +40,10 @@ struct State {
     int clicks = 0;
     jewel::Property<std::string> typed{std::string("可编辑文本")};
     jewel::Property<bool> on{true};
+    jewel::Property<jewel::CheckBox::CheckState> notify{
+        jewel::CheckBox::CheckState::Unchecked};
+    jewel::Property<jewel::CheckBox::CheckState> triState{
+        jewel::CheckBox::CheckState::Indeterminate};
     std::function<void()> onClick;
     std::function<void()> onToggle;
 };
@@ -188,6 +193,19 @@ inline jewel::Element buildPage(State& state) {
                         }
                     })),
                 text(state.on.get() ? "开关：开" : "开关：关", jewel::style::TypeScale::BodyMedium),
+            }),
+
+            // 复选框：两态与三态并排各一个，标签跟着状态变（命令重建整页）。
+            jewel::Row().spacing(16.0f).children({
+                jewel::Element(jewel::CheckBox("接收通知"))
+                    .withBinding(jewel::CheckBox::CheckStateKey,
+                                 jewel::bindTwoWay(state.notify)),
+                jewel::Element(jewel::CheckBox("三态（不确定）"))
+                    .withBinding(jewel::CheckBox::CheckStateKey,
+                                 jewel::bindTwoWay(state.triState))
+                    .withProperty(jewel::CheckBox::IsThreeStateKey, true),
+                text(state.notify.get() == jewel::CheckBox::CheckState::Checked ? "已订阅" : "未订阅",
+                     jewel::style::TypeScale::BodyMedium),
             }),
 
             text("TitleLarge", jewel::style::TypeScale::TitleLarge),

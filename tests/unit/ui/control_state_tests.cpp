@@ -5,6 +5,7 @@
 // 不新增测试专用后门。
 
 #include <jewel/ui/controls/button.hpp>
+#include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
@@ -26,6 +27,7 @@
 #include <vector>
 
 using jewel::Button;
+using jewel::CheckBox;
 using jewel::Column;
 using jewel::ControlState;
 using jewel::Dispatcher;
@@ -382,6 +384,77 @@ TEST_CASE("A switch layers masks and moves its knob from three state groups", "[
     std::tie(rects, alphas) = fills();
     CHECK(rects.back() == jewel::Rect{6.0f, 10.0f, 28.0f, 28.0f});
     router.pointerUp(centerOf(*toggle));
+}
+
+TEST_CASE("A check box fills its box under three state groups", "[controlstate]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> root =
+        reconciler.mount(Column().children({Element(CheckBox("同意")),}), dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{300.0f, 200.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 300.0f, 200.0f});
+    REQUIRE(root->children().size() == 1);
+    auto* check = dynamic_cast<CheckBox*>(root->children()[0].get());
+    REQUIRE(check != nullptr);
+    InputRouter router(*root);
+    const jewel::Rect bounds = check->layoutBounds();
+
+    // 按绘制顺序读填充条目：状态层、方框实心、对勾/横杠。
+    const auto fills = [&root] {
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {300.0f, 200.0f};
+        jewel::detail::SceneComposer composer;
+        std::vector<jewel::Rect> rects;
+        std::vector<float> alphas;
+        for (const jewel::render::ShapeItem& item : composer.build(*root, options).items) {
+            if (item.paint != jewel::render::ShapePaint::Fill) {
+                continue;
+            }
+            rects.push_back(item.shape.bounds());
+            alphas.push_back(item.brush.asSolid() != nullptr ? item.brush.asSolid()->color.a : 1.0f);
+        }
+        return std::pair{rects, alphas};
+    };
+
+    // 未选中且未交互：方框只有 2 DIP 轮廓，没有实心也没有状态层。
+    REQUIRE(check->checkState() == CheckBox::CheckState::Unchecked);
+    auto [rects, alphas] = fills();
+    CHECK(rects.empty());
+
+    // 勾上：方框换成主色实心。方框 18×18，左边贴着 40 DIP 状态层圆的内侧，竖直居中。
+    check->checkState(CheckBox::CheckState::Checked);
+    std::tie(rects, alphas) = fills();
+    REQUIRE(rects.size() >= 1);
+    CHECK(rects[0] == jewel::Rect{11.0f, (bounds.height - 18.0f) * 0.5f, 18.0f, 18.0f});
+
+    // 悬停：状态层是 40 DIP 的圆，画面顺序在方框之下，强度 8%。
+    router.pointerMove(centerOf(*check));
+    CHECK(check->commonState() == CheckBox::CommonState::PointerOver);
+    CHECK(check->checkState() == CheckBox::CheckState::Checked);
+    std::tie(rects, alphas) = fills();
+    REQUIRE(rects.size() >= 2);
+    CHECK(rects[0] == jewel::Rect{0.0f, (bounds.height - 40.0f) * 0.5f, 40.0f, 40.0f});
+    CHECK(alphas[0] == Catch::Approx(0.08f));
+    CHECK(rects[1] == jewel::Rect{11.0f, (bounds.height - 18.0f) * 0.5f, 18.0f, 18.0f});
+
+    // 按下：圆不动、强度升到 12%；焦点与它并行，强度取最大值而不是相加。
+    router.pointerDown(centerOf(*check));
+    CHECK(check->commonState() == CheckBox::CommonState::Pressed);
+    REQUIRE(router.focus().focus(*check));
+    CHECK(check->focusState() == CheckBox::FocusState::Focused);
+    std::tie(rects, alphas) = fills();
+    REQUIRE(rects.size() >= 2);
+    CHECK(alphas[0] == Catch::Approx(0.12f));
+
+    // 不确定态也是"填满"，只是把对勾换成横杠：方框还是那块实心。
+    router.pointerUp(centerOf(*check));
+    check->checkState(CheckBox::CheckState::Indeterminate);
+    CHECK_FALSE(check->isChecked());
+    CHECK(check->stateGroup() == CheckBox::CheckState::Indeterminate);
+    std::tie(rects, alphas) = fills();
+    REQUIRE(rects.size() >= 2);
+    CHECK(rects[1] == jewel::Rect{11.0f, (bounds.height - 18.0f) * 0.5f, 18.0f, 18.0f});
 }
 
 TEST_CASE("A focused switch draws the MD3 focus ring around its track", "[controlstate]") {

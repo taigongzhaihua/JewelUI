@@ -427,7 +427,7 @@ struct Theme {
 
 ### 5.9 控件视觉契约（`jewel/style/control_visual.hpp`）
 
-外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。框架里每个会画东西的标准控件都有一个这样的契约（目前五个，全部已由 MD3 包实现）：
+外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。框架里每个会画东西的标准控件都有一个这样的契约（目前六个，全部已由 MD3 包实现）：
 
 ```cpp
 class ButtonVisual {
@@ -470,6 +470,16 @@ public:
     virtual ScrollBarGeometry geometry(const ScrollBarView&) const = 0;   // 轨道与滑块，控件按它命中
     virtual void stateChanged(const ScrollBarView&) = 0;
     virtual void paint(PaintContext&, const ScrollBarView&) = 0;          // 滚动条长什么样
+};
+
+class CheckBoxVisual {
+public:
+    virtual TextStyle labelStyle(const CheckBoxView&) const = 0;          // 标签用什么字、什么颜色
+    virtual float leadingWidth(const CheckBoxView&) const = 0;            // 方框一侧占掉的横向空间
+    virtual Size measure(const CheckBoxView&, Size available, Size labelSize) = 0;
+    virtual Shape surface(const CheckBoxView&) const = 0;                 // 整行可点
+    virtual void stateChanged(const CheckBoxView&) = 0;
+    virtual void paint(PaintContext&, const CheckBoxView&, const TextLayout& label) = 0;
 };
 
 std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及其余五个

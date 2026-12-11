@@ -9,6 +9,7 @@
 #include <jewel/graphics/gradient_brush.hpp>
 #include <jewel/ui/component.hpp>
 #include <jewel/ui/controls/border.hpp>
+#include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/image.hpp>
 #include <jewel/ui/controls/stack.hpp>
@@ -27,6 +28,7 @@
 #include <vector>
 
 #include "graphics/shape_desc.hpp"
+#include "ui/input_internal.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
 #include "ui/widget_factory.hpp"
@@ -34,6 +36,7 @@
 using jewel::Border;
 using jewel::Button;
 using jewel::Column;
+using jewel::CheckBox;
 using jewel::CornerRadii;
 using jewel::Dispatcher;
 using jewel::Element;
@@ -150,21 +153,93 @@ TEST_CASE("A declared command runs when the control is activated", "[controls]")
     int clicks = 0;
     Element button = Element(Button("Go")).withCommand([&clicks] { ++clicks; });
     Element toggle = Element(ToggleSwitch()).withCommand([&clicks] { ++clicks; });
+    Element check = Element(CheckBox("选中")).withCommand([&clicks] { ++clicks; });
 
     Dispatcher dispatcher;
     Reconciler reconciler;
-    Ref<Widget> mounted = reconciler.mount(Column().children({button, toggle}), dispatcher);
+    Ref<Widget> mounted = reconciler.mount(Column().children({button, toggle, check}), dispatcher);
     REQUIRE(mounted);
-    REQUIRE(mounted->children().size() == 2);
+    REQUIRE(mounted->children().size() == 3);
     auto* primary = dynamic_cast<Button*>(mounted->children()[0].get());
     auto* switchControl = dynamic_cast<ToggleSwitch*>(mounted->children()[1].get());
+    auto* checkBox = dynamic_cast<CheckBox*>(mounted->children()[2].get());
     REQUIRE(primary != nullptr);
     REQUIRE(switchControl != nullptr);
+    REQUIRE(checkBox != nullptr);
 
     primary->performClick();
     CHECK(clicks == 1);
     switchControl->toggle();
     CHECK(clicks == 2);
+    checkBox->toggle();
+    CHECK(clicks == 3);
+}
+
+TEST_CASE("A check box toggles by pointer, keyboard and API", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> mounted =
+        reconciler.mount(Column().children({Element(CheckBox("接收通知"))}), dispatcher);
+    REQUIRE(mounted);
+    jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 200.0f});
+    jewel::detail::arrangeWidget(*mounted, jewel::Rect{0.0f, 0.0f, 300.0f, 200.0f});
+    REQUIRE(mounted->children().size() == 1);
+    auto* box = dynamic_cast<CheckBox*>(mounted->children()[0].get());
+    REQUIRE(box != nullptr);
+
+    // 标签也参与尺寸：整行比方框宽得多，且高度按 48 DIP 的触摸目标撑开。
+    CHECK(box->layoutBounds().width > 48.0f);
+    CHECK(box->layoutBounds().height >= 48.0f);
+
+    std::vector<CheckBox::CheckState> reported;
+    box->onToggled([&reported](CheckBox::CheckState state) { reported.push_back(state); });
+
+    // 点一下整行任意位置（这里取标签那一侧）就切换，回调报的是新状态。
+    InputRouter router(*mounted);
+    const jewel::Point labelPoint{box->layoutBounds().x + box->layoutBounds().width * 0.75f,
+                                  box->layoutBounds().y + box->layoutBounds().height * 0.5f};
+    router.pointerDown(labelPoint);
+    router.pointerUp(labelPoint);
+    CHECK(box->checkState() == CheckBox::CheckState::Checked);
+    REQUIRE(reported.size() == 1);
+    CHECK(reported.back() == CheckBox::CheckState::Checked);
+
+    // 空格与回车同样切换（WPF 的惯例），两态时来回走 未选 ↔ 已选。
+    router.pointerMove(labelPoint);
+    const auto sendKey = [box](jewel::KeyCode code) {
+        jewel::KeyEventArgs args;
+        args.action = jewel::KeyAction::Down;
+        args.phase = jewel::RoutingPhase::Target;
+        args.target = box;
+        args.code = code;
+        jewel::detail::InputAccess::dispatchKey(*box, args);
+    };
+    sendKey(jewel::KeyCode::Space);
+    CHECK(box->checkState() == CheckBox::CheckState::Unchecked);
+    sendKey(jewel::KeyCode::Enter);
+    CHECK(box->checkState() == CheckBox::CheckState::Checked);
+
+    // 三态：点击循环 已选 → 不确定 → 未选，与 WPF 一致；不确定态只是"底下值不一致"，
+    // 用户点一下必须落成确定值，所以它之后回到未选。
+    box->isThreeState(true);
+    box->toggle();
+    CHECK(box->checkState() == CheckBox::CheckState::Indeterminate);
+    CHECK_FALSE(box->isChecked());
+    box->toggle();
+    CHECK(box->checkState() == CheckBox::CheckState::Unchecked);
+
+    // 程序化写入不回调，也不受三态影响。
+    const std::size_t before = reported.size();
+    box->checkState(CheckBox::CheckState::Indeterminate);
+    CHECK(reported.size() == before);
+
+    // 禁用后连指针带键盘都不再响应。
+    box->enabled(false);
+    box->checkState(CheckBox::CheckState::Unchecked);
+    router.pointerDown(labelPoint);
+    router.pointerUp(labelPoint);
+    CHECK(box->checkState() == CheckBox::CheckState::Unchecked);
+    CHECK(reported.size() == before);
 }
 
 TEST_CASE("A component lays out the subtree it built", "[controls]") {

@@ -95,6 +95,7 @@
 #include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/image.hpp>
+#include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/scroll_bar.hpp>
 #include <jewel/ui/controls/scroll_content_presenter.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>

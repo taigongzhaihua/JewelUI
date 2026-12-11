@@ -9,6 +9,7 @@
 ///
 /// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
 
+#include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/input.hpp>
 
 #include <functional>
@@ -21,6 +22,12 @@ namespace jewel::detail {
 /// @brief 开关控件的声明式载荷，承载切换回调
 struct ToggleSwitchPayload : ElementPayload {
     std::function<void(bool)> onToggled; ///< 状态切换后的回调，由元素持有。
+};
+
+/// @brief 复选框控件的声明式载荷，承载切换回调
+struct CheckBoxPayload : ElementPayload {
+    /// @brief 勾选状态改变后的回调，由元素持有。
+    std::function<void(CheckBox::CheckState)> onToggled;
 };
 
 /// @brief 按钮控件的声明式载荷，承载点击回调

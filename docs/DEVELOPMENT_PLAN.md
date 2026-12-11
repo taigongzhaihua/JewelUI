@@ -2058,8 +2058,15 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 
 ### S6.6.1 控件视觉实现迁入设计包
 
-**状态：已完成——五个会画东西的标准控件全部迁移（`Button`、`ToggleSwitch`、`TextBox`、
-`TextBlock`、`ScrollBar`），`src/ui` 里不再有任何主题专属的绘制或令牌。**
+**状态：已完成——六个会画东西的标准控件全部迁移（`Button`、`ToggleSwitch`、`CheckBox`、
+`TextBox`、`TextBlock`、`ScrollBar`），`src/ui` 里不再有任何主题专属的绘制或令牌。**
+
+**新增控件（S6.6 之后）**：`CheckBox` 是第一个按这套架构**从零新增**的控件，可以当模板看：
+控件只放语义（三态循环、点击/空格/回车、命令、标签排版缓存），方框、对勾、状态层与焦点环
+全在 `src/style/md3/visuals/check_box_visual.cpp`；`CheckBoxVisual::leadingWidth()` 让控件
+知道该给标签留多少宽度，`labelStyle()` 让包决定字体与颜色——排版仍在控件里，因为它是命中与
+缓存的依据。用例覆盖点击/键盘/禁用/三态循环/程序化写入不回调，以及状态组驱动的方框填充、
+状态层强度与不确定态。
 
 **目标**：把"怎么画、怎么动"从 `jewel_ui` 的控件里搬到设计包里，并且做到**一条 configure
 命令**换掉整套外观与外观行为：
