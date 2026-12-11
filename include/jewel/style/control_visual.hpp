@@ -683,4 +683,47 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<ScrollBarVisual> createScrollBarVisual(VisualHost& host);
 
+/// @brief 卡片交给自己外观实现的输入快照。
+///
+/// 卡片没有交互状态：快照里只有几何与样式名。容器色、轮廓与高度层级都由包按样式名
+/// 决定，控件不保留任何度量或配色。
+struct CardView {
+    const Theme& theme;       ///< 当前主题。
+    Rect bounds;              ///< 控件本地坐标下的容器矩形。
+    std::string_view variant; ///< 外观样式名；空表示用包的默认样式。
+};
+
+/// @brief 卡片的外观实现：容器色、轮廓与高度层级。
+///
+/// 卡片是纯容器、没有状态组，因此 `stateChanged()` 目前是给未来留的钩子（例如悬停
+/// 抬升）；契约保留它，是为了以后加过渡时不必改接口。
+class CardVisual {
+public:
+    /// @brief 析构；实现没有动画状态时也没什么可做。
+    virtual ~CardVisual() = default;
+
+    /// @brief 测量卡片的期望尺寸。
+    /// @param[in] view 输入快照。
+    /// @param[in] available 内容盒的可用尺寸，宽高可能为无穷。
+    /// @param[in] content 已测量的内容尺寸；没有内容时为空。
+    /// @return 期望尺寸。
+    virtual Size measure(const CardView& view,
+                         Size available,
+                         std::optional<Size> content) = 0;
+
+    /// @brief 状态变化：纯容器目前没有状态，钩子留给将来的过渡。重复调用必须幂等。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const CardView& view) = 0;
+
+    /// @brief 绘制卡片。实现只读快照，动画由 `stateChanged()` 推进。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const CardView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的卡片外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<CardVisual> createCardVisual(VisualHost& host);
+
 } // namespace jewel::style

@@ -2038,7 +2038,7 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 | ~~`Button`~~ | ~~五变体、高度过渡、按压形变/水波纹、MD3 焦点环~~ | 本轮完成；余 leading/trailing icon |
 | `ScrollViewer` | 触摸/惯性、按内容重测以避免条厚度的横向裁剪 | 已拆成组合控件（正文容器 + 两根 `ScrollBar`），拖动、轨道翻页、滚轮与键盘的平滑滚动（`smoothScrolling` 开关，框架能力）已落地 |
 | ~~`VectorImage`~~ | ~~声明式注册~~ | 元素改为自带挂载工厂后，`Element(VectorImage())` 直接可挂载；"每个公开控件都能从元素挂载"的用例守着这条不变量 |
-| `Border` | 悬停抬升动画、Card 语义 | elevation 是静态值；MD3 Card 的 hover 需要抬升过渡 |
+| `Border` | 悬停抬升动画 | elevation 是静态值；MD3 Card 的 hover 需要抬升过渡（卡片语义已由独立的 `Card` 控件承担） |
 | `TextBlock` | 富文本 run、超链接、可选中文本 | 单一样式整段；分色/加粗混排与链接都做不了 |
 | `Image` | 占位与失败态、`Stretch` 之外的 `Tile` 校验 | 现在解码失败就是空白，没有占位骨架 |
 | 布局容器（`Stack`/`Grid`/`Dock`/`Canvas`/`Wrap`） | 布局动画（`Spacing` 变化的过渡） | 功能完整，优先级最低 |
@@ -2063,7 +2063,8 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 `TextBox`、`TextBlock`、`ScrollBar`），`src/ui` 里不再有任何主题专属的绘制或令牌。**
 
 **新增控件（S6.6 之后）**：`CheckBox` 是第一个按这套架构**从零新增**的控件，`RadioButton`
-第二个，`ProgressBar` 第三个，`Slider` 第四个，`ProgressRing` 第五个，可以当模板看：控件只放
+第二个，`ProgressBar` 第三个，`Slider` 第四个，`ProgressRing` 第五个，`Card` 第六个（第一个
+纯容器），可以当模板看：控件只放
 语义（三态循环/组内互斥、点击/空格/回车、范围与取值、命令、标签排版缓存），方框、对勾、
 圆圈、圆点、状态层、轨道、指示条、拇指、焦点环全在 `src/style/md3/visuals/*_visual.cpp`；
 `*Visual::leadingWidth()` 让控件知道该给标签留多少宽度，`labelStyle()` 让包决定字体与颜色
@@ -2125,6 +2126,15 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
 空形状"求交"——白算一遍布尔与展平，还把解析描边换成了烘出来的贴图：弧因此又慢又毛，旋转时
 边缘还在抖。现在只有"真的在裁剪"（或有非空的裁剪形状）或路径形状才展开，矩形裁剪交给条目
 自带的 `clip` 剪刀矩形。
+
+`Card` 是第一个**纯容器**的新控件，也是这套架构里最简单的形状：`ContentControl` 提供内容
+与内边距，卡片只多一个样式名。它刻意**不做**可聚焦、不建状态组、不碰指针与键盘——容器不是
+按钮，点它不该有反馈，Tab 也不该停在它上面（构造时 `focusable(false)`）。外观实现只有
+`measure`/`stateChanged`/`paint` 三件事，`stateChanged` 是空钩子：契约保留它，是为了将来加
+悬停抬升时不必改接口。三种样式（`filled`/`elevated`/`outlined`）的容器色、1 DIP 的
+`outline-variant` 轮廓与 level1 阴影全部来自主题令牌，控件里没有颜色字面量。16 DIP 的内容
+内边距走 `Widget::padding()`，因此可写、可绑定，布局不需要另外记住一份。用例覆盖内边距并入
+期望尺寸、不可聚焦，以及三种样式各自的填充色、轮廓与阴影条目。
 
 **内置控件不再有中央注册表（裁剪）**：原来的 `kBuiltins` 把 18 个控件全部引用一遍，等于让
 它们永远是链接期可达的——只用 `TextBlock` 的 app 也会链上整套控件与它们的视觉实现，

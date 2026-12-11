@@ -16,6 +16,7 @@
 #include <jewel/ui/controls/progress_ring.hpp>
 #include <jewel/ui/controls/slider.hpp>
 #include <jewel/ui/controls/button.hpp>
+#include <jewel/ui/controls/card.hpp>
 #include <jewel/ui/controls/image.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
@@ -119,6 +120,15 @@ inline jewel::Element buildPage(State& state) {
         row.children({text("第 " + std::to_string(index) + " 行：拖滑块 / 点滑轨 / 滚滚轮",
                            jewel::style::TypeScale::BodyMedium)});
         return jewel::Element(std::move(row));
+    };
+
+    // 卡片是纯容器：三种样式只改容器色、轮廓与高度层级，内边距与内容仍由控件和
+    // 子元素自己决定（这里是默认的 16 DIP）。
+    const auto cardOf = [](const char* style, std::string label) {
+        jewel::Card card;
+        card.variant(style);
+        card.content(text(std::move(label), jewel::style::TypeScale::BodyMedium));
+        return jewel::Element(std::move(card));
     };
 
     // 整页装进滚动视口：内容比窗口高时用滚轮、滚动条继续往下看，而不是被裁掉。
@@ -257,6 +267,13 @@ inline jewel::Element buildPage(State& state) {
                 jewel::Element(jewel::ProgressRing())
                     .withProperty(jewel::ProgressRing::IsIndeterminateKey, true),
                 text("圆环：确定态 / 不定态", jewel::style::TypeScale::BodyMedium),
+            }),
+
+            // 三种卡片样式并排：容器色、轮廓与高度层级都由样式名决定。
+            jewel::Row().spacing(12.0f).children({
+                cardOf("filled", "填充卡片"),
+                cardOf("elevated", "抬升卡片"),
+                cardOf("outlined", "描边卡片"),
             }),
 
             // 滑杆：拖拇指、点轨道、方向键都能改值；值走双向绑定，右侧标签靠命令重建刷新。

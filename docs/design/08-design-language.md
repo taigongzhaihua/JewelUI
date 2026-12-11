@@ -427,7 +427,7 @@ struct Theme {
 
 ### 5.9 控件视觉契约（`jewel/style/control_visual.hpp`）
 
-外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。框架里每个会画东西的标准控件都有一个这样的契约（目前十个，全部已由 MD3 包实现）：  
+外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。框架里每个会画东西的标准控件都有一个这样的契约（目前十一个，全部已由 MD3 包实现）：
 
 ```cpp
 class ButtonVisual {
@@ -519,7 +519,15 @@ public:
     virtual void paint(PaintContext&, const ProgressRingView&) = 0;
 };
 
-std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及其余九个
+// 卡片：纯容器，没有状态组；stateChanged 是留给将来过渡的空钩子。
+class CardVisual {
+public:
+    virtual Size measure(const CardView&, Size available, std::optional<Size> content) = 0;
+    virtual void stateChanged(const CardView&) = 0;
+    virtual void paint(PaintContext&, const CardView&) = 0;
+};
+
+std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及其余十个
 ```
 
 - **控件负责语义**：用户做了什么、这算什么状态（`VisualStateManager` 的状态组）、命中
@@ -531,7 +539,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
   时钟与"开始时唤醒帧驱动"，不知道"转圈"是什么意思。
 - **样式名也归包**：控件的 `variant("outlined")` 只是一个字符串，框架不认识任何具体名字，
   包自己解释（MD3 包认识 `"filled"`/`"tonal"`/`"outlined"`/`"text"`/`"elevated"`，文本框
-  认识 `"filled"`/`"outlined"`）。空字符串与不认识的名字落到包的默认样式，因此名字写错
+  认识 `"filled"`/`"outlined"`，卡片认识 `"filled"`/`"elevated"`/`"outlined"`）。空字符串与不认识的名字落到包的默认样式，因此名字写错
   最多是"长得不像想要的"，不会画不出东西。这条是刻意的：一旦框架用枚举列出"可以有哪些
   外观"，就等于替所有主题做了决定。
 - `*View` 只装"控件知道而实现不知道"的东西：主题、文本与编辑状态、几何、样式名、交互

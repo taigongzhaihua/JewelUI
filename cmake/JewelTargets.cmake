@@ -69,6 +69,7 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/control.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/border.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/button.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/controls/card.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/canvas.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/dock.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/grid.cpp"
@@ -132,6 +133,7 @@ add_library(jewel_style_md3 STATIC
 # 记录器（`jewel_paint`），因此不能并入 token 目标——那条链必须保持无环。
 add_library(jewel_style_md3_visuals STATIC
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/button_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/card_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/focus_ring.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/scroll_bar_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/text_block_visual.cpp"

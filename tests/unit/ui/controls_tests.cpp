@@ -13,6 +13,7 @@
 #include <jewel/ui/controls/radio_button.hpp>
 #include <jewel/ui/controls/progress_bar.hpp>
 #include <jewel/ui/controls/canvas.hpp>
+#include <jewel/ui/controls/card.hpp>
 #include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/scroll_bar.hpp>
@@ -48,6 +49,7 @@
 
 using jewel::Border;
 using jewel::Button;
+using jewel::Card;
 using jewel::Column;
 using jewel::CheckBox;
 using jewel::CornerRadii;
@@ -216,6 +218,7 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         {"Wrap", Element(jewel::Wrap())},
         {"Canvas", Element(jewel::Canvas())},
         {"Border", Element(Border())},
+        {"Card", Element(jewel::Card())},
         {"Image", Element(jewel::Image())},
         {"VectorImage", Element(jewel::VectorImage())},
         {"TextBlock", Element(jewel::TextBlock())},
@@ -1231,6 +1234,153 @@ TEST_CASE("Corner smoothing drives the shape's continuous corners", "[controls]"
     const jewel::detail::ShapeDescription reset = jewel::detail::describeShape(paintedShape());
     CHECK(reset.radii.topLeft == 4.0f);
     CHECK(reset.smoothing.topLeft == 0.7f);
+}
+
+TEST_CASE("A card pads its content and sizes itself to the child", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> mounted = reconciler.mount(
+        Column().children({Element(Card(Element(TextBlock("卡片内容"))))
+                               .withProperty(Widget::HorizontalAlignmentKey,
+                                             jewel::HorizontalAlignment::Left)}),
+        dispatcher);
+    REQUIRE(mounted);
+    jewel::detail::measureWidget(*mounted, jewel::Size{400.0f, 300.0f});
+    REQUIRE(mounted->children().size() == 1);
+    auto* card = dynamic_cast<Card*>(mounted->children()[0].get());
+    REQUIRE(card != nullptr);
+    REQUIRE(card->children().size() == 1);
+    const Widget& label = *card->children().front();
+
+    // 默认内边距是 16 DIP，并且就是 `Widget::padding()`：没有第二份副本。
+    CHECK(card->padding() == Thickness::all(16.0f));
+    // 期望尺寸 = 内容尺寸 + 两倍内边距。
+    CHECK(card->desiredSize().width == Catch::Approx(label.desiredSize().width + 32.0f));
+    CHECK(card->desiredSize().height == Catch::Approx(label.desiredSize().height + 32.0f));
+
+    // 内容摆在内边距盒里：左上角离卡片边界正好一个内边距。
+    jewel::detail::arrangeWidget(*mounted, jewel::Rect{0.0f, 0.0f, 400.0f, 300.0f});
+    CHECK(label.layoutBounds().x == Catch::Approx(card->layoutBounds().x + 16.0f));
+    CHECK(label.layoutBounds().y == Catch::Approx(card->layoutBounds().y + 16.0f));
+
+    // 写小内边距，期望尺寸跟着缩：卡片没有在别处记住一份。
+    const float width = card->desiredSize().width;
+    const float height = card->desiredSize().height;
+    card->padding(Thickness::all(8.0f));
+    jewel::detail::measureWidget(*mounted, jewel::Size{400.0f, 300.0f});
+    CHECK(card->desiredSize().width == Catch::Approx(width - 16.0f));
+    CHECK(card->desiredSize().height == Catch::Approx(height - 16.0f));
+}
+
+TEST_CASE("A card is a pure container, not a focus stop", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> mounted =
+        reconciler.mount(Column().children({Element(Card(Element(TextBlock("卡片"))))}), dispatcher);
+    REQUIRE(mounted);
+    REQUIRE(mounted->children().size() == 1);
+    auto* card = dynamic_cast<Card*>(mounted->children()[0].get());
+    REQUIRE(card != nullptr);
+
+    // 容器不是按钮：Tab 不该停在它上面，卡片自己也不接受输入。
+    CHECK_FALSE(card->isFocusable());
+    CHECK(card->isEnabled());
+}
+
+TEST_CASE("Each card variant paints the container, outline and elevation its tokens name",
+          "[controls]") {
+    using jewel::render::ShapePaint;
+    using jewel::style::ColorRole;
+    using jewel::style::ElevationLevel;
+
+    const jewel::Theme theme = jewel::Theme::light();
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+
+    // 一个变体一棵树：只放一张卡片，场景里的填充条目就全是它的。
+    const auto build = [&](std::string variant) {
+        Ref<Widget> root = reconciler.mount(
+            Column().children({Element(Card(Element(TextBlock("卡片"))))
+                                   .withProperty(Card::VariantKey, std::move(variant))}),
+            dispatcher);
+        REQUIRE(root);
+        jewel::detail::measureWidget(*root, jewel::Size{240.0f, 120.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 240.0f, 120.0f});
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {240.0f, 120.0f};
+        jewel::detail::SceneComposer composer;
+        return composer.build(*root, options);
+    };
+    const auto fills = [](const jewel::render::SceneSnapshot& scene) {
+        std::vector<jewel::render::ShapeItem> items;
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint == ShapePaint::Fill) {
+                items.push_back(item);
+            }
+        }
+        return items;
+    };
+    const auto has = [](const jewel::render::SceneSnapshot& scene, ShapePaint paint) {
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint == paint) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const auto sameColor = [](const jewel::Brush& brush, const jewel::Color& expected) {
+        const std::optional<jewel::Color> flat = brush.flatColor();
+        return flat.has_value() && std::abs(flat->r - expected.r) < 0.001f &&
+               std::abs(flat->g - expected.g) < 0.001f &&
+               std::abs(flat->b - expected.b) < 0.001f;
+    };
+
+    // 填充式：最高的容器表面，没有轮廓、没有阴影。
+    const auto filledScene = build(std::string("filled"));
+    const auto filled = fills(filledScene);
+    REQUIRE(filled.size() == 1);
+    CHECK(sameColor(filled.front().brush, theme.color(ColorRole::SurfaceContainerHighest)));
+    CHECK_FALSE(has(filledScene, ShapePaint::Border));
+    CHECK_FALSE(has(filledScene, ShapePaint::Shadow));
+    // 三种样式共用 `corner-medium`（12 DIP）。
+    CHECK(jewel::detail::describeShape(filled.front().shape).radii.topLeft == 12.0f);
+
+    // 抬升式：低层容器 + level1 阴影。
+    const auto elevatedScene = build(std::string("elevated"));
+    const auto elevated = fills(elevatedScene);
+    REQUIRE(elevated.size() == 1);
+    CHECK(sameColor(elevated.front().brush, theme.color(ColorRole::SurfaceContainerLow)));
+    REQUIRE(has(elevatedScene, ShapePaint::Shadow));
+    CHECK_FALSE(has(elevatedScene, ShapePaint::Border));
+    // 阴影强度就是主题 level1 的。
+    const jewel::ShadowStyle level1 = theme.elevation(ElevationLevel::Level1).toShadow();
+    for (const jewel::render::ShapeItem& item : elevatedScene.items) {
+        if (item.paint == ShapePaint::Shadow) {
+            REQUIRE(item.brush.flatColor().has_value());
+            CHECK(std::abs(item.brush.flatColor()->a - level1.color.a) < 0.02f);
+        }
+    }
+
+    // 描边式：基础表面 + 1 DIP 的 outline-variant 轮廓，没有阴影。
+    const auto outlinedScene = build(std::string("outlined"));
+    const auto outlined = fills(outlinedScene);
+    REQUIRE(outlined.size() == 1);
+    CHECK(sameColor(outlined.front().brush, theme.color(ColorRole::Surface)));
+    REQUIRE(has(outlinedScene, ShapePaint::Border));
+    CHECK_FALSE(has(outlinedScene, ShapePaint::Shadow));
+    for (const jewel::render::ShapeItem& item : outlinedScene.items) {
+        if (item.paint == ShapePaint::Border) {
+            CHECK(sameColor(item.border.top.brush, theme.color(ColorRole::OutlineVariant)));
+        }
+    }
+
+    // 样式名归包解释：空字符串与不认识的名字都落到 `"filled"`，不是画不出东西。
+    const auto fallback = fills(build(std::string{}));
+    REQUIRE(fallback.size() == 1);
+    CHECK(sameColor(fallback.front().brush, theme.color(ColorRole::SurfaceContainerHighest)));
+    const auto unknown = fills(build(std::string("no-such-style")));
+    REQUIRE(unknown.size() == 1);
+    CHECK(sameColor(unknown.front().brush, theme.color(ColorRole::SurfaceContainerHighest)));
 }
 
 TEST_CASE("Each button variant paints the container, label and elevation its tokens name",
