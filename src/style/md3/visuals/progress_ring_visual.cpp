@@ -27,19 +27,19 @@ constexpr float kStroke = 4.0f;
 constexpr float kDisabledAlpha = 0.38f;
 constexpr float kDisabledTrackAlpha = 0.12f;
 
-// MD3 的不定态是三条动画叠出来的（material-web 的 circular-progress 注释写明数值沿用
-// M2、GM3 一致）：
-//   弧长：10° ↔ 270°，1333 ms 一个来回，缓动 cubic-bezier(0.4, 0, 0.2, 1)；
-//   弧起点：每 1333 ms 再漂 216°（rotate-arc：5332 ms 转 1080°）；
-//   整体：每 1568 ms（1333 × 360 / 306）再匀速转一整圈。
-// 三条都能在 26660 ms 里收尾：20 个弧长来回、5 次 rotate-arc（5400°）、17 圈整体旋转
-// （6120°），因此相位只需要一条 0→1 的线性循环，接缝处三样都回到同一个样子。
+// MD3 的不定态：弧长 10° ↔ 270°、1333 ms 一个来回；同时整圈匀速转（360° / 1568 ms，
+// 见 material-web 的 circular-progress：ARCSIZE 270、ARCTIME 1333、线性旋转 1333 × 360/306）。
+//
+// 关键是**先伸长、再收短**这两个半程各自只有一端在动：伸长时尾端按住在 A、头端走向 B；
+// 收短时头端在 B 附近、尾端追上去。这样两个端头在任何时刻都只向前走，不会往回缩——这也是
+// 官方那套"两个半圆 + 遮罩"分解出来的效果。每圈弧本身前进一个最长弧（270°），加上线性
+// 旋转的 306°，一圈共 576°；20 圈正好 11520°，是 360 的整数倍，接缝回到同一个样子。
 constexpr auto kLoopDuration = std::chrono::milliseconds(26660);
 
-constexpr float kMinSweep = 10.0f;              // 最短弧，单位度
-constexpr float kMaxSweep = 270.0f;             // 最长弧
-constexpr float kArcCycles = 20.0f;             // 一个循环里弧长涨落 20 次
-constexpr float kRotationDegrees = 11520.0f;    // 5400（漂移）+ 6120（整体旋转）
+constexpr float kMinSweep = 10.0f;           // 最短弧（收短到这一小段），单位度
+constexpr float kMaxSweep = 270.0f;          // 最长弧
+constexpr float kArcCycles = 20.0f;          // 一个循环里伸长/收短 20 次
+constexpr float kLinearDegrees = 6120.0f;    // 线性旋转：17 圈
 constexpr float kPi = std::numbers::pi_v<float>;
 
 // MD3 的标准缓动。
@@ -255,12 +255,24 @@ void Md3ProgressRingVisual::paint(PaintContext& context, const ProgressRingView&
     float sweep = 0.0f;
     if (view.indeterminate) {
         const float phase = std::fmod(phase_.get(), 1.0f);
-        start = phase * kRotationDegrees;
-        // 弧长：把相位折进 1333 ms 的窗口，前半涨、后半落，两段都走 MD3 的标准缓动。
-        const float arcPhase = std::fmod(phase * kArcCycles, 1.0f);
-        const float eased = arcPhase < 0.5f ? kStandardEasing(arcPhase * 2.0f)
-                                            : kStandardEasing((1.0f - arcPhase) * 2.0f);
-        sweep = kMinSweep + (kMaxSweep - kMinSweep) * eased;
+        // 一圈 1333 ms：前半段头端向前伸长，后半段尾端向前追上，两个端头都只往前走。
+        const float cycles = phase * kArcCycles;
+        const float index = std::floor(cycles);
+        const float sub = cycles - index;
+        const float base = index * kMaxSweep + phase * kLinearDegrees;
+        float head = base;
+        float tail = base;
+        if (sub < 0.5f) {
+            const float eased = kStandardEasing(sub * 2.0f);
+            head = base + kMinSweep + (kMaxSweep - kMinSweep) * eased;
+        } else {
+            const float eased = kStandardEasing((sub - 0.5f) * 2.0f);
+            // 头端自己也在慢慢补上最短弧那 10°，尾端把剩下的长度追完：两者都不回缩。
+            head = base + kMaxSweep + kMinSweep * eased;
+            tail = head - (kMaxSweep - (kMaxSweep - kMinSweep) * eased);
+        }
+        start = tail;
+        sweep = head - tail;
     } else if (fill_.get() > 0.0f) {
         sweep = fill_.get() * 360.0f;
     }

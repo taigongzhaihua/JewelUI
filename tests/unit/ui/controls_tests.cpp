@@ -914,6 +914,64 @@ TEST_CASE("An indeterminate progress ring keeps spinning once it is on screen", 
     CHECK_FALSE(turning[0].pattern[0] == later[0].pattern[0]);
 }
 
+TEST_CASE("An indeterminate ring only ever moves its arc forwards", "[controls]") {
+    using jewel::render::ShapePaint;
+
+    jewel::anim::AnimationScheduler scheduler;
+    gScheduler = &scheduler;
+    struct ClockGuard {
+        ~ClockGuard() { gScheduler = nullptr; }
+    } guard;
+
+    Dispatcher dispatcher;
+    jewel::detail::WidgetFactoryRegistry registry;
+    registry.add<ClockedColumn>(ClockedColumn::typeTag(), "ClockedColumn");
+    Reconciler reconciler(registry);
+    ClockedColumn host(dispatcher);
+    host.children({Element(ProgressRing()).withProperty(ProgressRing::IsIndeterminateKey, true)});
+    Ref<Widget> root = reconciler.mount(host, dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{100.0f, 100.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 100.0f, 100.0f});
+
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {100.0f, 100.0f};
+    jewel::detail::SceneComposer composer;
+    // 弧的两端（度）来自虚线的相位与实线长度：0 度是 12 点，顺时针为正。
+    const auto arcEnds = [&root, &composer, &options](float& tail, float& head) {
+        for (const jewel::render::ShapeItem& item : composer.build(*root, options).items) {
+            if (item.paint != ShapePaint::Stroke || item.stroke.dash.pattern.empty()) {
+                continue;
+            }
+            const float perimeter = item.stroke.dash.pattern[0] + item.stroke.dash.pattern[1];
+            tail = item.stroke.dash.offset / perimeter * 360.0f;
+            head = tail + item.stroke.dash.pattern[0] / perimeter * 360.0f;
+            return true;
+        }
+        return false;
+    };
+    // 端头只会向前：把差值折进 (-180, 180] 后必须为正。
+    const auto forward = [](float previous, float current) {
+        float delta = std::fmod(current - previous + 540.0f, 360.0f) - 180.0f;
+        return delta;
+    };
+
+    float tail = 0.0f;
+    float head = 0.0f;
+    REQUIRE(arcEnds(tail, head));
+    float previousTail = tail;
+    float previousHead = head;
+    // 采样两个完整周期（2 × 1333 ms），伸长与收短各会被踩到好几次。
+    for (int step = 0; step < 60; ++step) {
+        scheduler.advance(std::chrono::milliseconds(45));
+        REQUIRE(arcEnds(tail, head));
+        CHECK(forward(previousTail, tail) > 0.0f);
+        CHECK(forward(previousHead, head) > 0.0f);
+        previousTail = tail;
+        previousHead = head;
+    }
+}
+
 TEST_CASE("A scissor-only clip keeps strokes analytic", "[controls]") {
     using jewel::render::ShapePaint;
 
