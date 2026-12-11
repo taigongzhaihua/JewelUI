@@ -184,53 +184,47 @@ TEST_CASE("A declared command runs when the control is activated", "[controls]")
 }
 
 TEST_CASE("Every public control can be mounted from an element", "[controls]") {
-    // 声明式挂载只有一个入口：工厂注册表（内置表兜底）。漏注册的控件在树上挂载时会得到
-    // 空指针，`Element(VectorImage())` 就这样静默失效过。新增公开控件时把 typeTag 加进
-    // 这张表，漏掉就会在这里红。
+    // 声明式挂载现在靠控件**自己**声明工厂（`JEWEL_INSTANCE_FACTORY`）：元素带着"怎么再
+    // 建一个"，所以不需要一张登记所有控件的表——那样每个控件都会变成链接期可达，链接器
+    // 就裁不掉没用到的那些。漏声明工厂的控件挂载时会被协调器判成"没有工厂"，用例在此守
+    // 住：新增公开控件时把类型加进这张表。
     struct PublicControl {
         std::string_view name;
-        jewel::TypeId type;
+        Element element;
     };
     const PublicControl controls[] = {
-        {"Column", Column::typeTag()},
-        {"Row", jewel::Row::typeTag()},
-        {"Stack", jewel::Stack::typeTag()},
-        {"Grid", jewel::Grid::typeTag()},
-        {"Dock", jewel::Dock::typeTag()},
-        {"Wrap", jewel::Wrap::typeTag()},
-        {"Canvas", jewel::Canvas::typeTag()},
-        {"Border", Border::typeTag()},
-        {"Image", jewel::Image::typeTag()},
-        {"VectorImage", jewel::VectorImage::typeTag()},
-        {"TextBlock", jewel::TextBlock::typeTag()},
-        {"TextBox", jewel::TextBox::typeTag()},
-        {"Button", Button::typeTag()},
-        {"ToggleSwitch", ToggleSwitch::typeTag()},
-        {"CheckBox", CheckBox::typeTag()},
-        {"ScrollViewer", jewel::ScrollViewer::typeTag()},
-        {"ScrollContentPresenter", jewel::ScrollContentPresenter::typeTag()},
-        {"ScrollBar", jewel::ScrollBar::typeTag()},
+        {"Column", Element(Column())},
+        {"Row", Element(jewel::Row())},
+        {"Stack", Element(jewel::Stack())},
+        {"Grid", Element(jewel::Grid())},
+        {"Dock", Element(jewel::Dock())},
+        {"Wrap", Element(jewel::Wrap())},
+        {"Canvas", Element(jewel::Canvas())},
+        {"Border", Element(Border())},
+        {"Image", Element(jewel::Image())},
+        {"VectorImage", Element(jewel::VectorImage())},
+        {"TextBlock", Element(jewel::TextBlock())},
+        {"TextBox", Element(jewel::TextBox())},
+        {"Button", Element(Button())},
+        {"ToggleSwitch", Element(ToggleSwitch())},
+        {"CheckBox", Element(CheckBox())},
+        {"ScrollViewer", Element(jewel::ScrollViewer())},
+        {"ScrollContentPresenter", Element(jewel::ScrollContentPresenter())},
+        {"ScrollBar", Element(jewel::ScrollBar())},
     };
 
     Dispatcher dispatcher;
-    const jewel::detail::WidgetFactoryRegistry& registry = jewel::detail::defaultWidgetRegistry();
+    // 空注册表：内建控件必须靠元素自带的工厂挂上去。
+    jewel::detail::WidgetFactoryRegistry registry;
+    Reconciler reconciler(registry);
     for (const PublicControl& control : controls) {
         INFO("control: " << control.name);
-        CHECK(registry.contains(control.type));
-        Ref<Widget> created = registry.create(control.type, dispatcher);
-        REQUIRE(created);
-        // 工厂造出来的必须是同一个类型：注册表按 TypeId 索引，串了就在这里暴露。
-        CHECK(created->typeId() == control.type);
+        Ref<Widget> mounted = reconciler.mount(control.element, dispatcher);
+        REQUIRE(mounted);
+        // 挂出来的必须是元素声明的类型：工厂与类型对不上（例如子类继承了基类的工厂）
+        // 会在快照时丢弃工厂并退回注册表，这里就会红。
+        CHECK(mounted->typeId() == control.element.type());
     }
-
-    // 端到端再走一次：从一棵 Element 树真的挂上去。工厂能造就说明协调器能挂，
-    // 但这条断言直接把"`Element(VectorImage())` 静默失效"那类缺陷钉在树上。
-    Reconciler reconciler;
-    Ref<Widget> mounted =
-        reconciler.mount(Column().children({Element(jewel::VectorImage())}), dispatcher);
-    REQUIRE(mounted);
-    REQUIRE(mounted->children().size() == 1);
-    CHECK(mounted->children()[0]->typeId() == jewel::VectorImage::typeTag());
 }
 
 TEST_CASE("A check box toggles by pointer, keyboard and API", "[controls]") {

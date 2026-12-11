@@ -77,6 +77,7 @@ public:
     /// @brief 实例的运行时类型标识。
     /// @return 恒为 `typeTag()`。
     TypeId typeId() const noexcept override { return typeTag(); }
+    JEWEL_INSTANCE_FACTORY(ScrollViewer)
 
     /// @brief 设置垂直轴的滚动条可见性。
     /// @param value 可见性；默认 `ScrollBarVisibility::Auto`。

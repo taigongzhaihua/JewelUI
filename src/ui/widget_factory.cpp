@@ -2,7 +2,6 @@
 
 #include <utility>
 
-#include "ui/controls/builtin_factories.hpp"
 
 namespace jewel::detail {
 
@@ -17,7 +16,7 @@ bool WidgetFactoryRegistry::contains(TypeId type) const {
     if (!type.isValid()) {
         return false;
     }
-    return entries_.find(type.tag()) != entries_.end() || builtinFactory(type) != nullptr;
+    return entries_.find(type.tag()) != entries_.end();
 }
 
 Ref<Widget> WidgetFactoryRegistry::create(TypeId type, Dispatcher& dispatcher) const {
@@ -27,10 +26,8 @@ Ref<Widget> WidgetFactoryRegistry::create(TypeId type, Dispatcher& dispatcher) c
     if (const auto found = entries_.find(type.tag()); found != entries_.end()) {
         return found->second.factory(dispatcher);
     }
-    // Built-in controls are always mountable; a registration for the same type wins.
-    if (Factory builtin = builtinFactory(type)) {
-        return builtin(dispatcher);
-    }
+    // ??????????????????????`JEWEL_INSTANCE_FACTORY`??
+    // ????"????"???????????????????
     return {};
 }
 
@@ -41,7 +38,7 @@ std::string_view WidgetFactoryRegistry::nameOf(TypeId type) const {
     if (const auto found = entries_.find(type.tag()); found != entries_.end()) {
         return found->second.name;
     }
-    return builtinName(type);
+    return {};
 }
 
 void WidgetFactoryRegistry::clear() {

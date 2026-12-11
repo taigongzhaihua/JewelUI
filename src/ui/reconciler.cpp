@@ -201,9 +201,19 @@ void Reconciler::rebuildComponent(Component& component) {
 }
 
 Ref<Widget> Reconciler::mountElement(const Element& element, Dispatcher& dispatcher, bool loaded) {
-    Ref<Widget> widget = registry_.create(element.type(), dispatcher);
+    // 元素自带工厂（控件自己声明怎么再建一个）：这样没被代码命名的控件类型不会被链接进来，
+    // 链接器才裁得掉它们。注册表只处理没有自带工厂的类型。
+    Ref<Widget> widget;
+    const detail::ElementData::Factory factory = detail::ElementAccess::factory(element);
+    if (factory.create != nullptr) {
+        widget = factory.create(dispatcher);
+    } else {
+        widget = registry_.create(element.type(), dispatcher);
+    }
     if (!widget) {
-        log(LogLevel::Warning, "no widget factory is registered for this element type");
+        log(LogLevel::Warning,
+            "no widget factory for this element type; the control does not provide "
+            "JEWEL_INSTANCE_FACTORY and is not registered");
         return {};
     }
     ++stats_.mounted;

@@ -43,6 +43,7 @@ public:
     /// @brief 实例的运行时类型标识。
     /// @return 恒为 `typeTag()`。
     TypeId typeId() const noexcept override { return typeTag(); }
+    JEWEL_INSTANCE_FACTORY(Wrap)
 
     /// @brief 设置同一行内相邻子元素之间的间距。
     /// @param value 间距，单位 DIP；负值按 0 处理。

@@ -69,7 +69,6 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/control.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/border.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/button.cpp"
-    "${PROJECT_SOURCE_DIR}/src/ui/controls/builtin_factories.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/canvas.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/dock.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/grid.cpp"

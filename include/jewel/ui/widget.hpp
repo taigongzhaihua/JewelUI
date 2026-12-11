@@ -701,6 +701,29 @@ public:
     /// @return 本控件类型独有的标签。
     virtual TypeId typeId() const noexcept;
 
+    /// @brief 元素的挂载工厂：由调度器造一个同类型的空控件。
+    ///
+    /// 带 `type` 是必需的：虚拟函数会被子类继承，而子类不一定能自己造出来（需要构造参数、
+    /// 或者只是测试替身），继承来的工厂造的就是**基类**。快照时比对 `type` 与元素自己的
+    /// 类型，不一致就不用这个工厂，退回注册表——否则会静默挂上错误类型的控件。
+    struct InstanceFactory {
+        /// @brief 创建控件；空表示没有工厂。
+        Ref<Widget> (*create)(Dispatcher& dispatcher) = nullptr;
+        /// @brief 该工厂造出来的类型。
+        TypeId type;
+    };
+
+    /// @brief 本类的挂载工厂。
+    ///
+    /// 元素在快照时把它带上，协调器因此**不必查全局注册表**：只有被写进代码的控件类型才
+    /// 会被链接进来，没被命名的控件连同它的视觉实现一起可以被链接器裁掉（`/OPT:REF` 与
+    /// LTO 只删不可达的东西，一张"所有控件"的注册表会让它们全部可达）。
+    ///
+    /// 能由 `Dispatcher&` 构造的控件在类体里写一行 `JEWEL_INSTANCE_FACTORY(自己)` 即可；
+    /// 需要构造参数的控件留空，改用 `WidgetFactoryRegistry` 手工注册。
+    /// @return 工厂；本类不能由调度器构造时为空。
+    virtual InstanceFactory instanceFactory() const noexcept { return InstanceFactory{}; }
+
 protected:
     /// @brief 为声明式构建提供的分离构造。
     ///
@@ -1280,3 +1303,24 @@ void bindPropertyThrough(Widget& widget, const PropertyKey<T>& key, const Bindin
 } // namespace detail
 
 } // namespace jewel
+
+/// @brief 声明"本控件可以由调度器重新构造"。
+///
+/// 元素快照时把它带上，协调器据此挂载同类型的空控件；这样既不需要一张"所有内建控件"的
+/// 注册表（那会让每个控件都变成链接期可达，裁不掉），也不必让应用手工注册。
+/// 只适用于能由 `Dispatcher&` 构造的控件，写在类体里：
+/// @code
+/// class Widgets::Badge : public Control {
+///     JEWEL_INSTANCE_FACTORY(Badge)
+/// };
+/// @endcode
+/// 名字限定过的类型（例如 `jewel::CheckBox`）也能直接用，宏会把实参原样拼进 `new`。
+/// @param Self 类名，必须是 `jewel::Widget` 的派生类。
+#define JEWEL_INSTANCE_FACTORY(Self)                                                           \
+    ::jewel::Widget::InstanceFactory instanceFactory() const noexcept override {               \
+        return ::jewel::Widget::InstanceFactory{                                               \
+            +[](::jewel::Dispatcher& dispatcher) -> ::jewel::Ref<::jewel::Widget> {             \
+                return ::jewel::Ref<::jewel::Widget>(new Self(dispatcher));                    \
+            },                                                                                 \
+            typeIdOf<Self>()};                                                                 \
+    }

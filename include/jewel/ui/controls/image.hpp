@@ -60,6 +60,7 @@ public:
     /// @brief 实例的运行时类型标识。
     /// @return 恒为 `typeTag()`。
     TypeId typeId() const noexcept override { return typeTag(); }
+    JEWEL_INSTANCE_FACTORY(Image)
 
     /// @brief 设置图像源。
     ///

@@ -62,6 +62,7 @@ public:
     /// @brief 实例的运行时类型标识。
     /// @return 恒为 `typeTag()`。
     TypeId typeId() const noexcept override { return typeTag(); }
+    JEWEL_INSTANCE_FACTORY(TextBlock)
 
     /// @brief 设置文本内容。
     /// @param value 文本，按 UTF-8 保存；空字符串表示不绘制。

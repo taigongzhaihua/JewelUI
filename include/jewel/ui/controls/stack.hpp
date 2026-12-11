@@ -111,6 +111,7 @@ public:
     /// @brief 实例的运行时类型标识。
     /// @return 恒为 `typeTag()`。
     TypeId typeId() const noexcept override { return typeTag(); }
+    JEWEL_INSTANCE_FACTORY(Column)
 };
 
 /// @brief 横向堆叠：子元素保持自身宽度并共享内容高度。
@@ -133,6 +134,7 @@ public:
     /// @brief 实例的运行时类型标识。
     /// @return 恒为 `typeTag()`。
     TypeId typeId() const noexcept override { return typeTag(); }
+    JEWEL_INSTANCE_FACTORY(Row)
 };
 
 /// @brief 把子元素堆叠在同一槽位（设计 05 §5.2）。
@@ -160,6 +162,7 @@ public:
     /// @brief 实例的运行时类型标识。
     /// @return 恒为 `typeTag()`。
     TypeId typeId() const noexcept override { return typeTag(); }
+    JEWEL_INSTANCE_FACTORY(Stack)
 
 protected:
     Size measure(Size availableSize) override;

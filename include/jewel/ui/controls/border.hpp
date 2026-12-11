@@ -58,6 +58,7 @@ public:
     /// @brief 当前控件的类型标识。
     /// @return `Border` 的类型标识。
     TypeId typeId() const noexcept override { return typeTag(); }
+    JEWEL_INSTANCE_FACTORY(Border)
 
     /// @brief 设置表面填充。
     /// @param[in] value 填充画刷；`Brush::none()` 表示透明。

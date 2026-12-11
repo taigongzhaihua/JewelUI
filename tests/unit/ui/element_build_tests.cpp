@@ -14,6 +14,7 @@
 
 #include <catch_amalgamated.hpp>
 
+#include "ui/element_internal.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/widget_factory.hpp"
 
@@ -249,18 +250,48 @@ TEST_CASE("ScrollBar thickness comes from the design pack until it is set", "[el
     CHECK(bar.thickness() == 6.0f);
 }
 
-TEST_CASE("Built-in containers are mountable without registering them", "[elementbuild]") {
+TEST_CASE("Built-in controls describe their own factory", "[elementbuild]") {
     jewel::Dispatcher dispatcher;
     WidgetFactoryRegistry registry;
 
-    // 空的注册表仍然认识内置控件。
-    CHECK(registry.contains(Grid::typeTag()));
-    CHECK(registry.nameOf(Stack::typeTag()) == "Stack");
-    CHECK(registry.nameOf(Canvas::typeTag()) == "Canvas");
+    // 内建控件不再进"所有控件"的中央注册表：它们各自声明怎么再建一个，元素快照时带上。
+    // 这样只有被代码写到的类型才会被链接进来，没被命名的控件可以被链接器裁掉。
+    CHECK(registry.size() == 0);
+    CHECK_FALSE(registry.contains(Grid::typeTag()));
 
-    Ref<Widget> created = registry.create(Grid::typeTag(), dispatcher);
+    const Element element = Element(Grid());
+    const jewel::detail::ElementData::Factory factory =
+        jewel::detail::ElementAccess::factory(element);
+    REQUIRE(factory.create != nullptr);
+    CHECK(factory.type == Grid::typeTag());
+
+    Ref<Widget> created = factory.create(dispatcher);
     REQUIRE(created);
     CHECK(created->typeId() == Grid::typeTag());
     CHECK(created->isAttached());
     CHECK(created->checkAccess());
+}
+
+TEST_CASE("An inherited factory is dropped when it builds the wrong type", "[elementbuild]") {
+    // 子类会继承基类的 `instanceFactory()` 覆盖，可它造出来的是基类（测试替身、需要
+    // 构造参数的子类都会踩到）。快照时比对类型并丢掉这种工厂，否则会静默挂上错误类型。
+    struct FakeColumn final : public Column {
+        explicit FakeColumn(int value) : value_(value) {}
+        static jewel::TypeId typeTag() noexcept { return typeIdOf<FakeColumn>(); }
+        jewel::TypeId typeId() const noexcept override { return typeTag(); }
+
+    private:
+        int value_ = 0;
+    };
+
+    const Element inherited = Element(FakeColumn(7));
+    CHECK(jewel::detail::ElementAccess::factory(inherited).create == nullptr);
+    CHECK(inherited.type() == FakeColumn::typeTag());
+
+    // 自己声明了工厂的类型，元素带的就是它自己的工厂，而且类型必须对得上。
+    const Element check = Element(Grid());
+    const jewel::detail::ElementData::Factory factory =
+        jewel::detail::ElementAccess::factory(check);
+    REQUIRE(factory.create != nullptr);
+    CHECK(factory.type == Grid::typeTag());
 }

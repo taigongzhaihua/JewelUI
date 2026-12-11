@@ -92,6 +92,7 @@ public:
     /// @brief 实例的运行时类型标识。
     /// @return 恒为 `typeTag()`。
     TypeId typeId() const noexcept override { return typeTag(); }
+    JEWEL_INSTANCE_FACTORY(Grid)
 
     /// @brief 设置列定义。
     /// @param value 列定义列表，顺序即从左到右。

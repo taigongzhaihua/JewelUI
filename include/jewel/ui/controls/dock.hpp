@@ -53,6 +53,7 @@ public:
     /// @brief 实例的运行时类型标识。
     /// @return 恒为 `typeTag()`。
     TypeId typeId() const noexcept override { return typeTag(); }
+    JEWEL_INSTANCE_FACTORY(Dock)
 
     /// @brief 声明式吸附：把 `child` 吸附到 `side`。
     ///

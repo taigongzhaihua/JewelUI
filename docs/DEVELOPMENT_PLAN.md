@@ -856,7 +856,8 @@ JewelUI/
 - `include/jewel/ui/element.hpp`：`AttachedValue`、`Element::withAttached/attached`。
 - `include/jewel/ui/widget.hpp`：`children({...})`、`declaredChildren_`、通用附件存储。
 - `src/ui/element_payloads.hpp`：容器与行为的 `ElementPayload`。
-- `src/ui/controls/builtin_factories.{hpp,cpp}` + `src/ui/widget_factory.cpp`：内置工厂表。
+- `src/ui/controls/builtin_factories.{hpp,cpp}` + `src/ui/widget_factory.cpp`：内置工厂表（后于
+  S6.6 之后的裁剪改造中删除，改由元素自带工厂，见该节）。
 - `src/ui/reconciler.cpp`：附件回放、宿主自身属性 patch。
 - `tests/unit/ui/element_build_tests.cpp`
 
@@ -864,7 +865,7 @@ JewelUI/
 
 - 免 Dispatcher 构造的构建器；`Widget::children(std::initializer_list<Element>)`。
 - `Grid::cell`/`Dock::dock`/`Canvas::place` 生成带附加属性的子元素。
-- `WidgetFactoryRegistry` 的内置回退。
+- `WidgetFactoryRegistry` 的内置回退（已删除，改由元素自带工厂）。
 
 **验收**
 
@@ -2036,7 +2037,7 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 | ~~`TextBox`~~ | ~~状态组、MD3 变体、禁用视觉、双击选词~~ | 本轮完成；余浮动标签、supporting/error text、右键菜单 |
 | ~~`Button`~~ | ~~五变体、高度过渡、按压形变/水波纹、MD3 焦点环~~ | 本轮完成；余 leading/trailing icon |
 | `ScrollViewer` | 触摸/惯性、按内容重测以避免条厚度的横向裁剪 | 已拆成组合控件（正文容器 + 两根 `ScrollBar`），拖动、轨道翻页、滚轮与键盘的平滑滚动（`smoothScrolling` 开关，框架能力）已落地 |
-| ~~`VectorImage`~~ | ~~声明式注册~~ | 已补进内置工厂（`CheckBox`、`VectorImage` 一起登记），`Element(VectorImage())` 可挂载；新增"每个公开控件都能从元素挂载"的用例，漏注册就会红 |
+| ~~`VectorImage`~~ | ~~声明式注册~~ | 元素改为自带挂载工厂后，`Element(VectorImage())` 直接可挂载；"每个公开控件都能从元素挂载"的用例守着这条不变量 |
 | `Border` | 悬停抬升动画、Card 语义 | elevation 是静态值；MD3 Card 的 hover 需要抬升过渡 |
 | `TextBlock` | 富文本 run、超链接、可选中文本 | 单一样式整段；分色/加粗混排与链接都做不了 |
 | `Image` | 占位与失败态、`Stretch` 之外的 `Tile` 校验 | 现在解码失败就是空白，没有占位骨架 |
@@ -2067,6 +2068,14 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 知道该给标签留多少宽度，`labelStyle()` 让包决定字体与颜色——排版仍在控件里，因为它是命中与
 缓存的依据。用例覆盖点击/键盘/禁用/三态循环/程序化写入不回调，以及状态组驱动的方框填充、
 状态层强度与不确定态。
+
+**内置控件不再有中央注册表（裁剪）**：原来的 `kBuiltins` 把 18 个控件全部引用一遍，等于让
+它们永远是链接期可达的——只用 `TextBlock` 的 app 也会链上整套控件与它们的视觉实现，
+`/OPT:REF` 与 LTO 无从下手。现在控件在自己类体里写一行 `JEWEL_INSTANCE_FACTORY(自己)`
+（`include/jewel/ui/widget.hpp` 的宏），元素快照时把这个工厂带上，协调器优先用它、没有才查
+`WidgetFactoryRegistry`（留给需要构造参数或测试替身）。工厂带着它造的类型，快照时与元素类型
+比对——子类会继承基类的 override，造出来的是基类，这种工厂必须丢弃，否则会静默挂上错误类型。
+`src/ui/controls/builtin_factories.cpp` 因此删除。
 
 **目标**：把"怎么画、怎么动"从 `jewel_ui` 的控件里搬到设计包里，并且做到**一条 configure
 命令**换掉整套外观与外观行为：

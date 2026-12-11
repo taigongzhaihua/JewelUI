@@ -42,6 +42,7 @@ public:
     /// @brief 实例的运行时类型标识。
     /// @return 恒为 `typeTag()`。
     TypeId typeId() const noexcept override { return typeTag(); }
+    JEWEL_INSTANCE_FACTORY(Canvas)
 
     /// @brief 声明式定位：把 `child` 放在画布内的 `left`/`top` 处。
     ///

@@ -611,8 +611,15 @@ Widget::operator Element() const {
     const std::uint64_t version = isAttached() ? propertyVersion_ : 0u;
     std::vector<PropertyEntry> properties;
     collectProperties(properties);
-    Element element = detail::ElementAccess::make(
-        typeId(), key_, version, std::move(elements), snapshotPayload(), std::move(properties));
+    // 工厂只在它造的类型与元素自己一致时才带上：子类会继承基类的 override，
+    // 那样造出来的是基类（测试替身、需要构造参数的子类都会踩到），退回注册表更安全。
+    Widget::InstanceFactory factory = instanceFactory();
+    if (factory.create == nullptr || factory.type != typeId()) {
+        factory = Widget::InstanceFactory{};
+    }
+    Element element = detail::ElementAccess::make(typeId(), key_, version, std::move(elements),
+                                                  snapshotPayload(), std::move(properties),
+                                                  factory);
     for (const auto& entry : attached_) {
         element = element.withAttached(entry.first, entry.second);
     }

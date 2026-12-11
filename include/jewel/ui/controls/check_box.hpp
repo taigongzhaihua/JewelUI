@@ -99,6 +99,7 @@ public:
     /// @brief 实例的运行时类型标识。
     /// @return 恒为 `typeTag()`。
     TypeId typeId() const noexcept override { return typeTag(); }
+    JEWEL_INSTANCE_FACTORY(CheckBox)
 
     /// @brief 设置标签文本。
     /// @param value 文本；空字符串表示只有方框。

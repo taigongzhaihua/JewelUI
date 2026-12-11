@@ -18,6 +18,7 @@
 
 #include <jewel/ui/property_key.hpp>
 #include <jewel/ui/type_id.hpp>
+#include <jewel/ui/widget.hpp>
 
 /// @brief 元素数据、载荷与访问入口的内部实现细节
 namespace jewel::detail {
@@ -37,7 +38,14 @@ struct ElementPayload {
 ///
 /// 由 `ElementAccess` 创建后不再修改，多个 `Element` 句柄可以共享同一份数据。
 struct ElementData {
+    /// @brief 挂载工厂：由调度器造一个同类型的空控件。
+    ///
+    /// 元素自己带着"怎么再建一个"，协调器因此不必查全局注册表——一张"所有控件"的表会
+    /// 让每个控件都变成链接期可达，链接器就裁不掉没用到的那些。
+    using Factory = Widget::InstanceFactory;
+
     TypeId type; ///< 元素类型标识。
+    Factory factory{}; ///< 挂载工厂；`create` 为空表示只能靠注册表。
     std::string key; ///< 协调键，空表示无键。
     /// @brief 该元素在控件模板中对应的部件名，空表示不命名
     std::string part;
@@ -74,6 +82,13 @@ public:
     /// @return 载荷；未携带或元素为空时返回 `nullptr`。
     static std::shared_ptr<const ElementPayload> payload(const Element& element) noexcept {
         return element.data_ != nullptr ? element.data_->payload : nullptr;
+    }
+
+    /// @brief 元素的挂载工厂
+    /// @param[in] element 目标元素。
+    /// @return 工厂；`create` 为空时只能靠注册表。
+    static ElementData::Factory factory(const Element& element) noexcept {
+        return element.data_ != nullptr ? element.data_->factory : ElementData::Factory{};
     }
 
     /// @brief 元素的附加布局属性
@@ -149,15 +164,18 @@ public:
     /// @param[in] children 子元素。
     /// @param[in] payload 声明式载荷；空表示无载荷。
     /// @param[in] properties 初始属性表。
+    /// @param[in] factory 挂载工厂；空表示只能靠注册表。
     /// @return 新建的元素。
     static Element make(TypeId type,
                         std::string key,
                         std::uint64_t version,
                         std::vector<Element> children,
                         std::shared_ptr<const ElementPayload> payload,
-                        std::vector<PropertyEntry> properties = {}) {
+                        std::vector<PropertyEntry> properties = {},
+                        ElementData::Factory factory = {}) {
         auto data = std::make_shared<ElementData>();
         data->type = type;
+        data->factory = factory;
         data->key = std::move(key);
         data->version = version;
         data->children = std::move(children);

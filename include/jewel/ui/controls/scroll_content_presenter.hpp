@@ -51,6 +51,7 @@ public:
     /// @brief 实例的运行时类型标识。
     /// @return 恒为 `typeTag()`。
     TypeId typeId() const noexcept override { return typeTag(); }
+    JEWEL_INSTANCE_FACTORY(ScrollContentPresenter)
 
     /// @brief 把视图移动到指定偏移。
     ///
