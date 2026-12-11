@@ -801,4 +801,77 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<CardVisual> createCardVisual(VisualHost& host);
 
+/// @brief 芯片交给自己外观实现的输入快照。
+///
+/// 字段与 `ButtonView` 是同一套，只多一个"现在是否选中"。样式名里"筛选"那一支在
+/// MD3 里会多画一个对勾、换一套容器令牌，因此实现还需要 `checked`；`variant` 原样
+/// 交给包，包据此决定要不要画出选中态。
+struct ChipView {
+    const Theme& theme;       ///< 当前主题（配色、字号、形状、动效）。
+    std::string_view text;    ///< 标签文本。
+    Rect bounds;              ///< 控件本地坐标下的容器矩形。
+    Rect contentBounds;       ///< 控件本地坐标下的内边距盒，标签摆在它里面。
+    float dpiScale = 1.0f;    ///< 设备像素比，用于排版与像素对齐。
+    std::string_view variant; ///< 外观样式名；空表示用包的默认样式。
+    bool enabled = true;      ///< 是否可用。
+    bool hovered = false;     ///< 指针是否悬停。
+    bool pressed = false;     ///< 是否被按下。
+    bool focused = false;     ///< 是否持有键盘焦点。
+    bool checked = false;     ///< 是否选中：筛选芯片换容器令牌并画出对勾。
+};
+
+/// @brief 芯片的外观实现：分工与 `ButtonVisual` 完全一样，只是多读一个勾选状态。
+///
+/// 每个设计包必须实现它（`createChipVisual()`），选择在编译期完成。
+class ChipVisual {
+public:
+    /// @brief 析构；实现可以在析构时释放自己的动画状态。
+    virtual ~ChipVisual() = default;
+
+    /// @brief 测量芯片期望的尺寸（含实现自己的内边距与选中时对勾占的宽度）。
+    /// @param[in] view 输入快照。
+    /// @param[in] available 内边距盒的可用尺寸，宽高可能为无穷。
+    /// @param[in] content 已测量的子元素尺寸；没有内容子元素时为空。
+    /// @return 期望尺寸。
+    virtual Size measure(const ChipView& view,
+                         Size available,
+                         std::optional<Size> content) = 0;
+
+    /// @brief 容器轮廓：命中范围与祖先裁剪要用它。
+    /// @param[in] view 输入快照。
+    /// @return 容器形状；空形状表示整块矩形。
+    virtual Shape surface(const ChipView& view) const = 0;
+
+    /// @brief 交互或勾选状态变化：实现在这里决定"该动到哪儿、用多长"。
+    ///
+    /// 控件只在状态真的变了以后调用它，因此实现可以按快照与上一次的差异各自动画；
+    /// 重复调用必须幂等。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const ChipView& view) = 0;
+
+    /// @brief 绘制芯片。实现只读快照，动画由 `stateChanged()` 推进。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const ChipView& view) = 0;
+
+    /// @brief 指针在芯片上按下。
+    ///
+    /// 实现如果要做"从按点长出来"的反馈（例如水波纹），就在这里自己记下这个点。
+    /// @param[in] view 输入快照。
+    /// @param[in] position 按压点，控件本地坐标。
+    virtual void pressed(const ChipView& view, Point position) {
+        (void)view;
+        (void)position;
+    }
+
+    /// @brief 指针在芯片上抬起。
+    /// @param[in] view 输入快照。
+    virtual void released(const ChipView& view) { (void)view; }
+};
+
+/// @brief 当前设计语言包提供的芯片外观实现。
+/// @param[in] host 控件提供的运行环境；实现可以保存引用，控件保证它活得更久。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<ChipVisual> createChipVisual(VisualHost& host);
+
 } // namespace jewel::style

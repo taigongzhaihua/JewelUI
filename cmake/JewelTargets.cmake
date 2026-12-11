@@ -71,6 +71,7 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/controls/button.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/card.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/canvas.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/controls/chip.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/dock.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/grid.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/image.cpp"
@@ -135,7 +136,9 @@ add_library(jewel_style_md3 STATIC
 add_library(jewel_style_md3_visuals STATIC
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/button_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/card_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/chip_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/focus_ring.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/interaction_feedback.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/scroll_bar_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/text_block_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/text_box_visual.cpp"

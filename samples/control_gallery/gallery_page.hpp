@@ -17,6 +17,7 @@
 #include <jewel/ui/controls/slider.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/card.hpp>
+#include <jewel/ui/controls/chip.hpp>
 #include <jewel/ui/controls/image.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
@@ -205,6 +206,18 @@ inline jewel::Element buildPage(State& state) {
                                  jewel::bindTwoWay(state.favorite)),
                 jewel::Element(jewel::ToggleButton("已选"))
                     .withProperty(jewel::ToggleButton::IsCheckedKey, true),
+            }),
+
+            // 芯片：默认的 assist 只触发动作，filter 带选中态。选中只换容器与标签色，
+            // 并在标签前画一个包自己画的 16 DIP 对勾——没有图标系统，也没有资源。
+            jewel::Row().spacing(12.0f).children({
+                jewel::Element(jewel::Chip("辅助芯片")),
+                jewel::Element(jewel::Chip("筛选"))
+                    .withProperty(jewel::Chip::VariantKey, std::string("filter"))
+                    .withProperty(jewel::Chip::IsCheckedKey, false),
+                jewel::Element(jewel::Chip("已筛选"))
+                    .withProperty(jewel::Chip::VariantKey, std::string("filter"))
+                    .withProperty(jewel::Chip::IsCheckedKey, true),
             }),
 
             // Two-way binding: typing writes typed, the label below reads it.

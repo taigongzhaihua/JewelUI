@@ -2064,7 +2064,8 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 
 **新增控件（S6.6 之后）**：`CheckBox` 是第一个按这套架构**从零新增**的控件，`RadioButton`
 第二个，`ProgressBar` 第三个，`Slider` 第四个，`ProgressRing` 第五个，`Card` 第六个（第一个
-纯容器），`ToggleButton` 第七个（第一个派生自另一个控件），可以当模板看：控件只放
+纯容器），`ToggleButton` 第七个（第一个派生自另一个控件），`Chip` 第八个（第一个"自己的
+外观 + 与别的控件共用交互反馈"），可以当模板看：控件只放
 语义（三态循环/组内互斥、点击/空格/回车、范围与取值、命令、标签排版缓存），方框、对勾、
 圆圈、圆点、状态层、轨道、指示条、拇指、焦点环全在 `src/style/md3/visuals/*_visual.cpp`；
 `*Visual::leadingWidth()` 让控件知道该给标签留多少宽度，`labelStyle()` 让包决定字体与颜色
@@ -2159,6 +2160,19 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
 是硬切），以及调用方显式写的 `variant()` 不参与（MD3 只有一套切换按钮外观，沿用会让两个状态
 画成同一个容器）。
 
+`Chip` 是第二个派生自 `Button` 的新控件，也是第一个**外观必须自己写、交互反馈却能共用**的：
+芯片的几何（32 DIP 高、8 DIP 圆角、16 DIP 横向内边距）、令牌（未选中 `surface` + 1 DIP
+`outline-variant`、选中 `secondary-container` + `on-secondary-container`）和标签前的 16 DIP
+对勾都和按钮不同，整份转发会画出药丸形按钮；但悬停 0.08 / 焦点 0.12 的状态层、按下 12% 的
+水波纹、焦点环脉冲与动效 token 又必须与按钮**逐值相同**。复制一遍令牌数学就是切换按钮段落里
+批评过的那种漂移（改一处、漏一处），因此把这些锚定变量与三段绘制从 `button_visual.cpp`
+抽成 `src/style/md3/visuals/interaction_feedback.{hpp,cpp}`，按钮与芯片都持有同一个
+`InteractionFeedback`；"蒙版 8%、波纹 12% 与按钮相等"的用例守着这条。两个样式名的**行为**
+也不同——`"filter"` 可切换、默认的 `"assist"` 只触发点击——而"能不能切换"包表达不了，因此
+这是框架唯一认识的芯片样式名，其余名字仍原样交给包；assist 芯片即便被程序化写入勾选也不画
+选中态（模型里多余的值不该改外观）。对勾是包里的 `PathShape` 常量而不是资源或图标系统：
+芯片不该因为缺一张图而画不出来。
+
 **内置控件不再有中央注册表（裁剪）**：原来的 `kBuiltins` 把 18 个控件全部引用一遍，等于让
 它们永远是链接期可达的——只用 `TextBlock` 的 app 也会链上整套控件与它们的视觉实现，
 `/OPT:REF` 与 LTO 无从下手。现在控件在自己类体里写一行 `JEWEL_INSTANCE_FACTORY(自己)`
@@ -2217,7 +2231,7 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
 **验收**：ui 232 用例 / 1847 断言、golden 83 / 1041、style 20 / 576、perf 23 / 841 全绿，
 且黄金帧与迁移前逐像素一致（迁移只搬代码，不改外观）。
 
-**下一步**：`Card`、`ToggleButton` 已按这条形状落地，后续新控件同样直接写视觉实现，不再往
+**下一步**：`Card`、`ToggleButton`、`Chip` 已按这条形状落地，后续新控件同样直接写视觉实现，不再往
 `jewel_ui` 里写绘制代码；`Border`、`Image`、`VectorImage` 也按同一形状迁移它们的画法。
 `Window` 仍取 `ColorRole::Surface` 作为客户端底色——那是 token schema 的语义角色，任何包
 都必须提供，因此不算主题专属知识。

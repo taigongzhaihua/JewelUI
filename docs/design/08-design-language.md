@@ -398,11 +398,12 @@ struct Theme {
   `isPressed()`、`isFocused()` 与自己的勾选状态，决定画什么；需要组合多个正交状态时用
   `VisualStateManager`（分册 05 §10.4）。
 - 叠加色通常为 `OnSurface`；主色控件使用 `Primary`/`OnPrimary`。
-- **界面实现方式（`Button`、`ToggleButton`、`ToggleSwitch`、`TextBox` 已迁到视觉实现）**：反馈全部在绘制里
+- **界面实现方式（`Button`、`ToggleButton`、`Chip`、`ToggleSwitch`、`TextBox` 已迁到视觉实现）**：反馈全部在绘制里
   由锚定变量算出来，强度来自状态变化时起的那几条动画，绘制时只读值。
   - `Button`（`src/style/md3/visuals/button_visual.cpp`）：容器之上叠悬停/焦点状态层（同一
     轮廓上的第二次 `drawShape`，半透明填充，不是图层、不改几何）；按下换成水波纹 + 圆角
     形变。状态变化的通知来自控件的 `VisualStateManager`，动画与绘制都在包里。
+    状态层、水波纹与焦点环本身抽在 `interaction_feedback.{hpp,cpp}`，与 `Chip` 是同一份实现。
   - `ToggleSwitch`（`toggle_switch_visual.cpp`）按 MD3 自己的规格：轨道不染色，状态层是
     压在滑块下面的 40 DIP 圆，另外滑块直径（16/24/28）与颜色（`Outline`↔
     `OnSurfaceVariant`、`OnPrimary`↔`PrimaryContainer`）随交互与选中变化。
@@ -413,15 +414,19 @@ struct Theme {
     → `"tonal"`，未选中 → `"outlined"`）后整份转发给 `Button` 的视觉实现，反馈因此天然与
     按钮一致。契约仍是独立的 `ToggleButtonVisual`（快照 = `ButtonView` + `checked`），
     别的包想自己画也可以。
+  - `Chip`（`chip_visual.cpp`）**自己画**容器、1 DIP `outline-variant` 轮廓、对勾与标签
+    （几何与令牌和按钮不同，无法整份转发），但状态层、水波纹与焦点环直接复用
+    `interaction_feedback.{hpp,cpp}`——那个文件就是从按钮实现里抽出来的，强度与时长因此
+    与按钮逐值相同，不会各写一套而漂移。
 - 切换状态应当连续：控件用锚定变量 + 动画调度器实现过渡（淡入
   `StandardDecelerate`、淡出 `StandardAccelerate`），而不是依赖框架层替它记一份过渡状态。
   迁移到视觉实现后，这些锚定变量归实现所有，控件只负责转发状态（§5.9）。
 - 焦点环是**设计包自己的绘制**，框架不提供"焦点环"这个外观概念：框架只跟踪"谁有焦点"
-  （`isFocused()`），画不画、画成什么形状、要不要脉冲全归视觉实现。MD3 的三份实现共用
+  （`isFocused()`），画不画、画成什么形状、要不要脉冲全归视觉实现。MD3 的几个实现共用
   `src/style/md3/visuals/focus_ring.hpp` 里的一组辅助（`paintFocusRing()` /
   `focusRingPulse()` / `focusRingHide()`，按 `md.comp.focus-ring` 画 `secondary` 环、静止
   3 DIP、出现时先涨到 8 DIP 再回落），但那是 MD3 包内部的复用——换一个包就换一套。
-  调用方只说"沿哪条轮廓、外扩多少"（`Button` 3.5 DIP、`ToggleSwitch` 3.5 DIP）。
+  调用方只说"沿哪条轮廓、外扩多少"（`Button`、`Chip` 与 `ToggleSwitch` 都是 3.5 DIP）。
 - 两个细节与主题无关，因此写在实现里也要照做：① 环用 `StrokeStyle::offset` 外扩，既不改
   几何也不做放大变换，距离场始终是解析的；② 消失必须用零时长动画接管同一通道
   （`focusRingHide()` 的做法），只把变量写成 0 停不掉还在队列里的脉冲，下一帧会被推回去，
@@ -431,7 +436,7 @@ struct Theme {
 
 ### 5.9 控件视觉契约（`jewel/style/control_visual.hpp`）
 
-外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。框架里每个会画东西的标准控件都有一个这样的契约（目前十二个，全部已由 MD3 包实现）：
+外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。框架里每个会画东西的标准控件都有一个这样的契约（目前十三个，全部已由 MD3 包实现）：
 
 ```cpp
 class ButtonVisual {
@@ -543,7 +548,20 @@ public:
     virtual void paint(PaintContext&, const CardView&) = 0;
 };
 
-std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及其余十一个
+// 芯片：与 ButtonVisual 同一套分工，快照多一个 checked（筛选芯片的选中态）。
+// MD3 包自己画容器、轮廓与对勾，但状态层/水波纹/焦点环与按钮共用
+// `interaction_feedback.{hpp,cpp}`，不重复一遍令牌数学。
+class ChipVisual {
+public:
+    virtual Size measure(const ChipView&, Size available, std::optional<Size> content) = 0;
+    virtual Shape surface(const ChipView&) const = 0;
+    virtual void stateChanged(const ChipView&) = 0;
+    virtual void paint(PaintContext&, const ChipView&) = 0;
+    virtual void pressed(const ChipView&, Point position);
+    virtual void released(const ChipView&);
+};
+
+std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及其余十二个
 ```
 
 - **控件负责语义**：用户做了什么、这算什么状态（`VisualStateManager` 的状态组）、命中
@@ -600,7 +618,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | NavigationBar / Rail / Drawer | 标准 | SurfaceContainer、SecondaryContainer |
 | TopAppBar | Small / Medium / Large | Surface、OnSurface、TitleLarge |
 | Menu / Tooltip | 标准 | ExtraSmall/Small、SurfaceContainer、Elevation 2 |
-| Chip | Assist / Filter / Input / Suggestion | Small/Full、Outline、SecondaryContainer |
+| Chip | Assist / Filter | Small 形状、OutlineVariant、Surface、SecondaryContainer |
 
 ### 5.8 窗口与材质
 

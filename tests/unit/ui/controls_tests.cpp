@@ -14,6 +14,7 @@
 #include <jewel/ui/controls/progress_bar.hpp>
 #include <jewel/ui/controls/canvas.hpp>
 #include <jewel/ui/controls/card.hpp>
+#include <jewel/ui/controls/chip.hpp>
 #include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/scroll_bar.hpp>
@@ -51,6 +52,7 @@
 using jewel::Border;
 using jewel::Button;
 using jewel::Card;
+using jewel::Chip;
 using jewel::Column;
 using jewel::CheckBox;
 using jewel::CornerRadii;
@@ -221,6 +223,7 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         {"Canvas", Element(jewel::Canvas())},
         {"Border", Element(Border())},
         {"Card", Element(jewel::Card())},
+        {"Chip", Element(jewel::Chip())},
         {"Image", Element(jewel::Image())},
         {"VectorImage", Element(jewel::VectorImage())},
         {"TextBlock", Element(jewel::TextBlock())},
@@ -432,6 +435,284 @@ TEST_CASE("A toggle button toggles by pointer, keyboard and API", "[controls]") 
     CHECK_FALSE(toggle->checked());
     CHECK(reported.size() == before);
     CHECK_FALSE(jewel::detail::InputAccess::isFocusable(*toggle));
+}
+
+TEST_CASE("A chip toggles only when it is a filter", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    int assistCommands = 0;
+    int filterCommands = 0;
+    Ref<Widget> mounted = reconciler.mount(
+        Column().children({
+            Element(jewel::Chip("辅助")).withCommand([&assistCommands] { ++assistCommands; }),
+            Element(jewel::Chip("筛选"))
+                .withProperty(jewel::Chip::VariantKey, std::string("filter"))
+                .withCommand([&filterCommands] { ++filterCommands; }),
+        }),
+        dispatcher);
+    REQUIRE(mounted);
+    jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 200.0f});
+    jewel::detail::arrangeWidget(*mounted, jewel::Rect{0.0f, 0.0f, 300.0f, 200.0f});
+    REQUIRE(mounted->children().size() == 2);
+    // 挂出来的必须还是芯片：派生类继承了按钮的工厂，快照会把它丢掉，这里守着
+    // "自己声明工厂"这一行不能少。
+    auto* assist = dynamic_cast<jewel::Chip*>(mounted->children()[0].get());
+    auto* filter = dynamic_cast<jewel::Chip*>(mounted->children()[1].get());
+    REQUIRE(assist != nullptr);
+    REQUIRE(filter != nullptr);
+
+    // MD3 芯片几何：32 DIP 高、水平内边距 16 DIP。单元测试里标签的宽度来自字体服务，
+    // 因此只比较"选中让出的 24 DIP（16 的对勾 + 8 的间距）"，不写死文字宽度。
+    CHECK(assist->desiredSize().height == Catch::Approx(32.0f));
+    CHECK(filter->desiredSize().height == Catch::Approx(32.0f));
+    const float unselectedWidth = filter->desiredSize().width;
+    CHECK(unselectedWidth > 32.0f);
+    CHECK_FALSE(assist->toggleable());
+    CHECK(filter->toggleable());
+
+    const auto centerOf = [](const Widget& widget) {
+        const jewel::Rect bounds = widget.layoutBounds();
+        return jewel::Point{bounds.x + bounds.width * 0.5f, bounds.y + bounds.height * 0.5f};
+    };
+    InputRouter router(*mounted);
+    const auto click = [&router](jewel::Point point) {
+        router.pointerDown(point);
+        router.pointerUp(point);
+    };
+
+    // assist 芯片只是一个按钮：点一下跑命令，不保存任何状态。
+    click(centerOf(*assist));
+    CHECK(assistCommands == 1);
+    CHECK_FALSE(assist->checked());
+    CHECK(assist->stateGroup() == jewel::Chip::CheckState::Unchecked);
+
+    // filter 芯片点一下切换；命令挂在切换上，因此只来一次。
+    click(centerOf(*filter));
+    CHECK(filter->checked());
+    CHECK(filter->stateGroup() == jewel::Chip::CheckState::Checked);
+    CHECK(filterCommands == 1);
+    // 选中多画的对勾占掉 24 DIP：重新测量后宽度跟着变。
+    jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 200.0f});
+    CHECK(filter->desiredSize().width == Catch::Approx(unselectedWidth + 24.0f));
+
+    // 与按钮一致，点一下不给焦点（`focusOnPress` 只留给输入型控件）。
+    CHECK_FALSE(filter->isFocused());
+
+    // 回调只在用户操作之后来，参数是新状态。装回调会换掉上面那条命令——两者都住在
+    // 同一个 `std::function` 里，这正是命令与回调不能并存的原因。
+    std::vector<bool> reported;
+    filter->onToggled([&reported](bool state) { reported.push_back(state); });
+    click(centerOf(*filter));
+    CHECK_FALSE(filter->checked());
+    REQUIRE(reported.size() == 1);
+    CHECK_FALSE(reported.back());
+    CHECK(filterCommands == 1);
+
+    // 空格与回车都能切换（WPF 的惯例），键盘切换时焦点留在原处。
+    const auto sendKey = [filter](jewel::KeyCode code) {
+        jewel::KeyEventArgs args;
+        args.action = jewel::KeyAction::Down;
+        args.phase = jewel::RoutingPhase::Target;
+        args.target = filter;
+        args.code = code;
+        jewel::detail::InputAccess::dispatchKey(*filter, args);
+    };
+    REQUIRE(router.focus().focus(*filter));
+    sendKey(jewel::KeyCode::Space);
+    CHECK(filter->checked());
+    CHECK(filter->isFocused());
+    sendKey(jewel::KeyCode::Enter);
+    CHECK_FALSE(filter->checked());
+    CHECK(filter->isFocused());
+    CHECK(reported.size() == 3);
+
+    // 程序化写入与属性键都不回调：它们走的是"同步模型"这条路，不是用户操作。
+    const std::size_t before = reported.size();
+    filter->checked(false);
+    CHECK_FALSE(filter->checked());
+    CHECK(reported.size() == before);
+    filter->setProperty(jewel::Chip::IsCheckedKey, true);
+    CHECK(filter->checked());
+    CHECK(filter->getProperty(jewel::Chip::IsCheckedKey));
+    CHECK(reported.size() == before);
+
+    // 禁用后连指针带键盘都不再响应。
+    filter->enabled(false);
+    filter->checked(false);
+    click(centerOf(*filter));
+    sendKey(jewel::KeyCode::Space);
+    CHECK_FALSE(filter->checked());
+    CHECK(reported.size() == before);
+}
+
+TEST_CASE("A chip paints the assist and filter palettes and only marks selection", "[controls]") {
+    using jewel::render::ShapePaint;
+    using jewel::style::ColorRole;
+
+    const jewel::Theme theme = jewel::Theme::light();
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+
+    // 一个状态一棵树：场景里的条目就全是这只芯片的。
+    const auto build = [&](std::string variant, bool checked, bool enabled) {
+        Ref<Widget> root = reconciler.mount(
+            Column().children({Element(jewel::Chip("筛选"))
+                                   .withProperty(jewel::Chip::VariantKey, std::move(variant))
+                                   .withProperty(jewel::Chip::IsCheckedKey, checked)
+                                   .withProperty(jewel::Control::EnabledKey, enabled)}),
+            dispatcher);
+        REQUIRE(root);
+        jewel::detail::measureWidget(*root, jewel::Size{240.0f, 80.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 240.0f, 80.0f});
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {240.0f, 80.0f};
+        jewel::detail::SceneComposer composer;
+        return composer.build(*root, options);
+    };
+    const auto fills = [](const jewel::render::SceneSnapshot& scene) {
+        std::vector<jewel::render::ShapeItem> items;
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint == ShapePaint::Fill) {
+                items.push_back(item);
+            }
+        }
+        return items;
+    };
+    const auto has = [](const jewel::render::SceneSnapshot& scene, ShapePaint paint) {
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint == paint) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const auto sameColor = [](const jewel::Brush& brush, const jewel::Color& expected) {
+        const std::optional<jewel::Color> flat = brush.flatColor();
+        return flat.has_value() && std::abs(flat->r - expected.r) < 0.001f &&
+               std::abs(flat->g - expected.g) < 0.001f &&
+               std::abs(flat->b - expected.b) < 0.001f;
+    };
+
+    // 未选中的 filter 与 assist 是同一套令牌：`surface` 容器 + 1 DIP `outline-variant`
+    // 轮廓，没有对勾。`corner-small` 的 8 DIP 圆角也在容器形状上。
+    for (const std::string& variant : {std::string("filter"), std::string("assist")}) {
+        INFO("variant: " << variant);
+        const auto scene = build(variant, false, true);
+        const auto fillItems = fills(scene);
+        REQUIRE(fillItems.size() == 1);
+        CHECK(sameColor(fillItems.front().brush, theme.color(ColorRole::Surface)));
+        CHECK(jewel::detail::describeShape(fillItems.front().shape).radii.topLeft == 8.0f);
+        REQUIRE(has(scene, ShapePaint::Border));
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint == ShapePaint::Border) {
+                CHECK(sameColor(item.border.top.brush, theme.color(ColorRole::OutlineVariant)));
+            }
+        }
+    }
+
+    // 选中的 filter：`secondary-container` 容器、没有轮廓，标签前多一个 16 DIP 的对勾
+    // （路径描边被展平成填充，因此是第二条 Fill 条目）。
+    const auto selected = build(std::string("filter"), true, true);
+    const auto selectedFills = fills(selected);
+    REQUIRE(selectedFills.size() == 2);
+    CHECK(sameColor(selectedFills.front().brush, theme.color(ColorRole::SecondaryContainer)));
+    CHECK_FALSE(has(selected, ShapePaint::Border));
+    CHECK(jewel::detail::describeShape(selectedFills.back().shape).kind ==
+          jewel::detail::RenderableShapeKind::Path);
+    CHECK(sameColor(selectedFills.back().brush,
+                    theme.color(ColorRole::OnSecondaryContainer)));
+
+    // assist 芯片没有选中态：程序化写进去的勾选不画对勾、也不换容器（取舍写在
+    // `chip_visual.cpp`）。
+    const auto assistChecked = build(std::string("assist"), true, true);
+    CHECK(fills(assistChecked).size() == 1);
+    CHECK(has(assistChecked, ShapePaint::Border));
+
+    // 禁用：容器与轮廓压到 `on-surface` 的 12%（标签与对勾是 38%，对勾在这里能量到）。
+    const auto disabled = build(std::string("filter"), true, false);
+    const auto disabledFills = fills(disabled);
+    REQUIRE(disabledFills.size() == 2);
+    const std::optional<jewel::Color> container = disabledFills.front().brush.flatColor();
+    REQUIRE(container.has_value());
+    CHECK(std::abs(container->a - 0.12f) < 0.01f);
+    const std::optional<jewel::Color> mark = disabledFills.back().brush.flatColor();
+    REQUIRE(mark.has_value());
+    CHECK(std::abs(mark->a - 0.38f) < 0.01f);
+    for (const jewel::render::ShapeItem& item : disabled.items) {
+        if (item.paint == ShapePaint::Border) {
+            const std::optional<jewel::Color> edge = item.border.top.brush.flatColor();
+            REQUIRE(edge.has_value());
+            CHECK(std::abs(edge->a - 0.12f) < 0.01f);
+        }
+    }
+}
+
+TEST_CASE("A chip shares the button's state layer and ripple tokens", "[controls]") {
+    using jewel::render::ShapePaint;
+
+    // 芯片的悬停蒙版与按下的水波纹来自按钮同一份实现（`interaction_feedback.cpp`）：
+    // 容器色与轮廓不同，强度不该不同——蒙版 8%、水波纹 12% 逐值相等才算共享。
+    const auto buildScene = [](Element control, bool pressed) {
+        Dispatcher dispatcher;
+        Reconciler reconciler;
+        Ref<Widget> root = reconciler.mount(Column().children({control}), dispatcher);
+        REQUIRE(root);
+        jewel::detail::measureWidget(*root, jewel::Size{240.0f, 80.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 240.0f, 80.0f});
+        REQUIRE(root->children().size() == 1);
+        const jewel::Rect box = root->children().front()->layoutBounds();
+        InputRouter router(*root);
+        const jewel::Point centre{box.x + box.width * 0.5f, box.y + box.height * 0.5f};
+        router.pointerMove(centre);
+        if (pressed) {
+            router.pointerDown(centre);
+        }
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {240.0f, 80.0f};
+        jewel::detail::SceneComposer composer;
+        return composer.build(*root, options);
+    };
+    const auto maskAlpha = [](const jewel::render::SceneSnapshot& scene) {
+        float alpha = 0.0f;
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint != ShapePaint::Fill) {
+                continue;
+            }
+            const std::optional<jewel::Color> color = item.brush.flatColor();
+            if (color.has_value()) {
+                alpha = (std::max)(alpha, color->a < 1.0f ? color->a : 0.0f);
+            }
+        }
+        return alpha;
+    };
+    const auto rippleAlpha = [](const jewel::render::SceneSnapshot& scene) {
+        float alpha = 0.0f;
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint != ShapePaint::Fill) {
+                continue;
+            }
+            if (const jewel::RadialGradientBrush* gradient = item.brush.asRadialGradient()) {
+                for (const jewel::GradientStop& stop : gradient->stops) {
+                    alpha = (std::max)(alpha, stop.color.a);
+                }
+            }
+        }
+        return alpha;
+    };
+
+    const jewel::render::SceneSnapshot buttonHover =
+        buildScene(Element(Button("操作")), false);
+    const jewel::render::SceneSnapshot chipHover =
+        buildScene(Element(jewel::Chip("辅助")), false);
+    CHECK(maskAlpha(buttonHover) == Catch::Approx(0.08f).margin(0.001f));
+    CHECK(maskAlpha(chipHover) == Catch::Approx(maskAlpha(buttonHover)).margin(0.001f));
+
+    const jewel::render::SceneSnapshot buttonPress =
+        buildScene(Element(Button("操作")), true);
+    const jewel::render::SceneSnapshot chipPress =
+        buildScene(Element(jewel::Chip("辅助")), true);
+    CHECK(rippleAlpha(buttonPress) == Catch::Approx(0.12f).margin(0.001f));
+    CHECK(rippleAlpha(chipPress) == Catch::Approx(rippleAlpha(buttonPress)).margin(0.001f));
 }
 
 TEST_CASE("Radio buttons keep exactly one selection per group", "[controls]") {

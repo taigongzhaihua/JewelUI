@@ -93,6 +93,7 @@
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/card.hpp>
 #include <jewel/ui/controls/canvas.hpp>
+#include <jewel/ui/controls/chip.hpp>
 #include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/image.hpp>
