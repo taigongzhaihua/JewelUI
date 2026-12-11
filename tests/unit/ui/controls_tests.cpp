@@ -1638,8 +1638,7 @@ TEST_CASE("Each button variant paints the container, label and elevation its tok
     CHECK(sameColor(unknown.front().brush, theme.color(ColorRole::Primary)));
 }
 
-TEST_CASE("A toggle button paints its selection and drops the outline when selected",
-          "[controls]") {
+TEST_CASE("A toggle button paints the button's outlined and tonal palettes", "[controls]") {
     using jewel::render::ShapePaint;
     using jewel::style::ColorRole;
 
@@ -1685,27 +1684,146 @@ TEST_CASE("A toggle button paints its selection and drops the outline when selec
                std::abs(flat->b - expected.b) < 0.001f;
     };
 
-    // 未选中：与描边式按钮同一套——基础表面容器 + 1 DIP 的 outline-variant 轮廓。
+    // 未选中 = 按钮的描边式：没有容器（透明），只有 1 DIP `outline` 轮廓。
+    // 这几条期望值跟着按钮走，不是切换按钮自己的一套——它已经不再自绘了。
     const auto unselected = build(false);
-    const auto unselectedFills = fills(unselected);
-    REQUIRE(unselectedFills.size() == 1);
-    const jewel::Color unselectedColor = theme.color(ColorRole::Surface);
-    CHECK(sameColor(unselectedFills.front().brush, unselectedColor));
+    CHECK(fills(unselected).empty());
     REQUIRE(has(unselected, ShapePaint::Border));
     for (const jewel::render::ShapeItem& item : unselected.items) {
         if (item.paint == ShapePaint::Border) {
-            CHECK(sameColor(item.border.top.brush, theme.color(ColorRole::OutlineVariant)));
+            CHECK(sameColor(item.border.top.brush, theme.color(ColorRole::Outline)));
         }
     }
 
-    // 选中：容器换成 secondary-container，轮廓整条消失。
+    // 选中 = 按钮的色调式：`secondary-container` 容器，没有轮廓。
     const auto selected = build(true);
     const auto selectedFills = fills(selected);
     REQUIRE(selectedFills.size() == 1);
     CHECK(sameColor(selectedFills.front().brush, theme.color(ColorRole::SecondaryContainer)));
     CHECK_FALSE(has(selected, ShapePaint::Border));
-    // 两个状态的容器色必须真的不同，否则"选中"只是换了个名字。
-    CHECK_FALSE(sameColor(selectedFills.front().brush, unselectedColor));
+
+    // 样式名由勾选状态挑选：调用方显式写的 `"filled"` 不参与，否则未选中与选中会画成
+    // 同一个容器，点一下什么都看不见（取舍写在 `toggle_button_visual.cpp` 里）。
+    Ref<Widget> named = reconciler.mount(
+        Column().children({Element(ToggleButton("收藏"))
+                               .withProperty(ToggleButton::VariantKey, std::string("filled"))
+                               .withProperty(ToggleButton::IsCheckedKey, true)}),
+        dispatcher);
+    REQUIRE(named);
+    jewel::detail::measureWidget(*named, jewel::Size{240.0f, 80.0f});
+    jewel::detail::arrangeWidget(*named, jewel::Rect{0.0f, 0.0f, 240.0f, 80.0f});
+    jewel::detail::SceneBuildOptions namedOptions;
+    namedOptions.viewport = {240.0f, 80.0f};
+    jewel::detail::SceneComposer namedComposer;
+    const auto namedFills = fills(namedComposer.build(*named, namedOptions));
+    REQUIRE(namedFills.size() == 1);
+    CHECK(sameColor(namedFills.front().brush, theme.color(ColorRole::SecondaryContainer)));
+}
+
+// 切换按钮的外观是从按钮实现转发的，因此同一状态、同一变体下两边的条目必须逐条相同：
+// 悬停蒙版、按下的水波纹与形变、轮廓与标签色都只有一份实现。
+TEST_CASE("A toggle button shares the button's hover and press feedback", "[controls]") {
+    using jewel::render::ShapePaint;
+
+    // 把形状条目压成"种类 + 颜色"：纯色填充给一个颜色，水波纹这种渐变给全部 stop，
+    // 轮廓给四条边，阴影给自己的颜色。逐条相等就说明是同一份实现画的。
+    enum class Kind { Fill, Ripple, Border, Shadow };
+    struct Entry {
+        Kind kind = Kind::Fill;
+        std::vector<jewel::Color> colors;
+        bool operator==(const Entry&) const = default;
+    };
+    const auto entries = [](const jewel::render::SceneSnapshot& scene) {
+        std::vector<Entry> result;
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            Entry entry;
+            switch (item.paint) {
+            case ShapePaint::Border:
+                entry.kind = Kind::Border;
+                for (const jewel::BorderEdge edge : {jewel::BorderEdge::Top,
+                                                    jewel::BorderEdge::Right,
+                                                    jewel::BorderEdge::Bottom,
+                                                    jewel::BorderEdge::Left}) {
+                    entry.colors.push_back(
+                        item.border.edge(edge).brush.flatColor().value_or(jewel::Color{}));
+                }
+                break;
+            case ShapePaint::Shadow:
+                entry.kind = Kind::Shadow;
+                entry.colors.push_back(item.shadow.color);
+                break;
+            default: {
+                if (const jewel::RadialGradientBrush* gradient = item.brush.asRadialGradient()) {
+                    entry.kind = Kind::Ripple;
+                    for (const jewel::GradientStop& stop : gradient->stops) {
+                        entry.colors.push_back(stop.color);
+                    }
+                } else {
+                    entry.colors.push_back(item.brush.flatColor().value_or(jewel::Color{}));
+                }
+                break;
+            }
+            }
+            result.push_back(std::move(entry));
+        }
+        return result;
+    };
+    const auto glyphColors = [](const jewel::render::SceneSnapshot& scene) {
+        std::vector<jewel::Color> colors;
+        for (const jewel::render::GlyphItem& run : scene.glyphs) {
+            for (const jewel::render::GlyphQuad& quad : run.glyphs) {
+                colors.push_back(quad.color);
+            }
+        }
+        return colors;
+    };
+
+    // 同一套布局、同一套指针输入，只把控件换成"按钮 + 样式名"或"切换按钮 + 勾选"。
+    const auto build = [](Element control, bool pressed) {
+        Dispatcher dispatcher;
+        Reconciler reconciler;
+        Ref<Widget> root = reconciler.mount(Column().children({control}), dispatcher);
+        REQUIRE(root);
+        jewel::detail::measureWidget(*root, jewel::Size{240.0f, 80.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 240.0f, 80.0f});
+        REQUIRE(root->children().size() == 1);
+        const jewel::Rect box = root->children().front()->layoutBounds();
+        InputRouter router(*root);
+        const jewel::Point centre{box.x + box.width * 0.5f, box.y + box.height * 0.5f};
+        router.pointerMove(centre);
+        if (pressed) {
+            router.pointerDown(centre);
+        }
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {240.0f, 80.0f};
+        jewel::detail::SceneComposer composer;
+        return composer.build(*root, options);
+    };
+    const auto sameAsButton = [&](const char* what, const Element& button,
+                                  const Element& toggle, bool pressed) {
+        const jewel::render::SceneSnapshot buttonScene = build(button, pressed);
+        const jewel::render::SceneSnapshot toggleScene = build(toggle, pressed);
+        INFO(what);
+        CHECK(entries(toggleScene) == entries(buttonScene));
+        // 标签色同样由按钮实现决定：描边式 `primary`、色调式 `on-secondary-container`。
+        REQUIRE_FALSE(glyphColors(buttonScene).empty());
+        CHECK(glyphColors(toggleScene) == glyphColors(buttonScene));
+    };
+
+    const std::string outlined = "outlined";
+    const std::string tonal = "tonal";
+    for (const bool pressed : {false, true}) {
+        sameAsButton(pressed ? "unchecked pressed" : "unchecked hovered",
+                     Element(Button("收藏")).withProperty(Button::VariantKey, outlined),
+                     Element(ToggleButton("收藏"))
+                         .withProperty(ToggleButton::IsCheckedKey, false),
+                     pressed);
+        sameAsButton(pressed ? "checked pressed" : "checked hovered",
+                     Element(Button("收藏")).withProperty(Button::VariantKey, tonal),
+                     Element(ToggleButton("收藏"))
+                         .withProperty(ToggleButton::IsCheckedKey, true),
+                     pressed);
+    }
 }
 
 TEST_CASE("Pressing a button morphs its shape and grows a ripple from the press point",

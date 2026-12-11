@@ -398,7 +398,7 @@ struct Theme {
   `isPressed()`、`isFocused()` 与自己的勾选状态，决定画什么；需要组合多个正交状态时用
   `VisualStateManager`（分册 05 §10.4）。
 - 叠加色通常为 `OnSurface`；主色控件使用 `Primary`/`OnPrimary`。
-- **界面实现方式（`Button`、`ToggleSwitch`、`TextBox` 已迁到视觉实现）**：反馈全部在绘制里
+- **界面实现方式（`Button`、`ToggleButton`、`ToggleSwitch`、`TextBox` 已迁到视觉实现）**：反馈全部在绘制里
   由锚定变量算出来，强度来自状态变化时起的那几条动画，绘制时只读值。
   - `Button`（`src/style/md3/visuals/button_visual.cpp`）：容器之上叠悬停/焦点状态层（同一
     轮廓上的第二次 `drawShape`，半透明填充，不是图层、不改几何）；按下换成水波纹 + 圆角
@@ -409,6 +409,10 @@ struct Theme {
   - `TextBox`（`text_box_visual.cpp`）：容器、悬停层、底部激活指示条（填充式）或四周轮廓
     （描边式）都按聚焦进度过渡；正文、选区、输入法组合串下划线、光标与多行滚动条也在包里。
     编辑状态与排版缓存留在控件，视图把它们带给实现。
+  - `ToggleButton`（`toggle_button_visual.cpp`）**不画**：它把快照翻成 `ButtonView`（选中
+    → `"tonal"`，未选中 → `"outlined"`）后整份转发给 `Button` 的视觉实现，反馈因此天然与
+    按钮一致。契约仍是独立的 `ToggleButtonVisual`（快照 = `ButtonView` + `checked`），
+    别的包想自己画也可以。
 - 切换状态应当连续：控件用锚定变量 + 动画调度器实现过渡（淡入
   `StandardDecelerate`、淡出 `StandardAccelerate`），而不是依赖框架层替它记一份过渡状态。
   迁移到视觉实现后，这些锚定变量归实现所有，控件只负责转发状态（§5.9）。
@@ -440,7 +444,8 @@ public:
     virtual void released(const ButtonView&);
 };
 
-// 与 ButtonVisual 同一套分工，快照多一个 Bool：选中才是切换按钮的样子。
+// 与 ButtonVisual 同一套分工，快照多一个 Bool。MD3 包不重复画一遍：它把快照翻成
+// ButtonView（勾选 → "tonal"，未选中 → "outlined"）后整份转发给 ButtonVisual。
 class ToggleButtonVisual {
 public:
     virtual Size measure(const ToggleButtonView&, Size available, std::optional<Size> content) = 0;
@@ -582,7 +587,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | 组件 | MD3 形态 | 关键 token |
 | --- | --- | --- |
 | Button | Filled / Tonal / Outlined / Text / Elevated | Full 形状、LabelLarge、Primary 角色、状态层 |
-| ToggleButton | 未选中同 Outlined / 选中换次色容器 | Full 形状、LabelLarge、SecondaryContainer、OutlineVariant |
+| ToggleButton | 转发给按钮的 Outlined / Tonal 两个样式名 | Full 形状、LabelLarge、SecondaryContainer、Outline |
 | FAB | Small / Regular / Large / Extended | Large 形状、Elevation 3、PrimaryContainer |
 | Card | Elevated / Filled / Outlined | Medium 形状、SurfaceContainer、Elevation 1 |
 | TextField | Filled / Outlined | Small 形状、BodyLarge、Outline |

@@ -17,6 +17,7 @@
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/stack.hpp>
+#include <jewel/ui/controls/toggle_button.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
@@ -287,4 +288,94 @@ TEST_CASE("A focused switch draws the MD3 ring outside its track", "[golden][ui]
     const Image focused = render(*root);
     dump(focused, "ui_states_switch_focus");
     CHECK(ringRed(focused) < 160);
+}
+
+TEST_CASE("A toggle button paints exactly like the button variant it forwards to",
+          "[golden][ui]") {
+    jewel::golden::Fixture& target = fixture();
+    if (!target.ready()) {
+        return;
+    }
+
+    const jewel::Theme theme = jewel::Theme::light();
+
+    // 切换按钮的外观整份转发给按钮实现，因此"同一状态、同一变体"下两边应当逐像素相同：
+    // 容器、悬停蒙版、按下的水波纹与圆角形变、标签都只有一份实现。像素相同比分条目更狠
+    // ——形状、颜色、alpha 任何一处漂移都会露出来。
+    const auto renderControl = [&theme](const Element& control, bool pressed) {
+        Dispatcher dispatcher;
+        Reconciler reconciler;
+        Ref<Widget> root = reconciler.mount(
+            Border()
+                .background(theme.brush(jewel::style::ColorRole::Surface))
+                .children({Column().padding(jewel::Thickness::all(16.0f)).children({control})}),
+            dispatcher);
+        REQUIRE(root);
+        jewel::detail::measureWidget(*root, jewel::Size{static_cast<float>(kSize),
+                                                       static_cast<float>(kSize)});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f,
+                                                       static_cast<float>(kSize),
+                                                       static_cast<float>(kSize)});
+        const std::span<const Ref<Widget>> columns = root->children();
+        REQUIRE(columns.size() == 1);
+        REQUIRE(columns[0]->children().size() == 1);
+        Widget* widget = columns[0]->children()[0].get();
+
+        InputRouter router(*root);
+        const jewel::Rect box = widget->layoutBounds();
+        const Point centre{box.x + box.width * 0.5f, box.y + box.height * 0.5f};
+        router.pointerMove(centre);
+        if (pressed) {
+            router.pointerDown(centre);
+        }
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {static_cast<float>(kSize), static_cast<float>(kSize)};
+        jewel::detail::SceneComposer composer;
+        return std::make_pair(fixture().render(composer.build(*root, options), kSize, 1.0f), box);
+    };
+
+    const Image buttonIdle =
+        renderControl(Element(Button("Toggle"))
+                          .withProperty(Button::VariantKey, std::string("tonal")),
+                      false)
+            .first;
+    const Image toggleIdle =
+        renderControl(Element(jewel::ToggleButton("Toggle"))
+                          .withProperty(jewel::ToggleButton::IsCheckedKey, true),
+                      false)
+            .first;
+    const auto [buttonPressed, box] =
+        renderControl(Element(Button("Toggle"))
+                          .withProperty(Button::VariantKey, std::string("tonal")),
+                      true);
+    const Image togglePressed =
+        renderControl(Element(jewel::ToggleButton("Toggle"))
+                          .withProperty(jewel::ToggleButton::IsCheckedKey, true),
+                      true)
+            .first;
+
+    dump(toggleIdle, "ui_states_toggle_idle");
+    dump(togglePressed, "ui_states_toggle_pressed");
+    dump(buttonIdle, "ui_states_button_tonal_idle");
+    dump(buttonPressed, "ui_states_button_tonal_pressed");
+
+    const auto sameImage = [](const Image& left, const Image& right) {
+        return left.width == right.width && left.height == right.height &&
+               left.pixels == right.pixels;
+    };
+    CHECK(sameImage(toggleIdle, buttonIdle));
+    CHECK(sameImage(togglePressed, buttonPressed));
+
+    // 容器内部靠左的一点：避开花芯文字，也避开无时钟时水波纹的圆心。
+    const auto sample = [&box](const Image& image) {
+        const int x = static_cast<int>(box.x + 10.0f);
+        const int y = static_cast<int>(box.y + box.height * 0.5f);
+        return std::make_tuple(static_cast<int>(image.channel(x, y, 0)),
+                               static_cast<int>(image.channel(x, y, 1)),
+                               static_cast<int>(image.channel(x, y, 2)));
+    };
+    // 悬停压一层 8% 蒙版、按下再由水波纹盖一层 12%：同一个采样点逐层变深，两边一模一样。
+    CHECK(sample(toggleIdle) == sample(buttonIdle));
+    CHECK(sample(togglePressed) == sample(buttonPressed));
+    CHECK(sample(toggleIdle) != sample(togglePressed));
 }

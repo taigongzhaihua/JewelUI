@@ -2148,6 +2148,17 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
 只改状态不回调，回调只在用户操作（点击、空格、回车）之后来——这条与 `CheckBox` 一致，模型同步
 因此不会绕回来再触发一次。
 
+外观同理，**不重复画一遍**：MD3 包的 `ToggleButtonVisual` 在构造时建一份 `createButtonVisual()`，
+把 `ToggleButtonView` 逐字段翻成 `ButtonView`（两份快照只差 `checked`），`measure` /
+`surface` / `stateChanged` / `paint` / `pressed` / `released` 全部转发。勾选映射到按钮已经实现
+的两个样式名——未选中 `"outlined"`（透明容器 + 1 DIP `outline` + `primary` 标签）、选中
+`"tonal"`（`secondary-container` + `on-secondary-container`，无轮廓）——因此悬停/焦点状态层、
+按下的水波纹与圆角形变、焦点环、禁用 alpha 全部由按钮实现给出，切换按钮不可能再与按钮漂移。
+早先那版自己按令牌画容器与 12% 按下蒙版，结果是悬停、按下、焦点环与禁用 alpha 逐个跟不上
+按钮；现在由"同一状态下两边的绘制条目逐条相同"的用例守着。代价是勾选不再按进度插值（换样式名
+是硬切），以及调用方显式写的 `variant()` 不参与（MD3 只有一套切换按钮外观，沿用会让两个状态
+画成同一个容器）。
+
 **内置控件不再有中央注册表（裁剪）**：原来的 `kBuiltins` 把 18 个控件全部引用一遍，等于让
 它们永远是链接期可达的——只用 `TextBlock` 的 app 也会链上整套控件与它们的视觉实现，
 `/OPT:REF` 与 LTO 无从下手。现在控件在自己类体里写一行 `JEWEL_INSTANCE_FACTORY(自己)`
