@@ -345,6 +345,56 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<RadioButtonVisual> createRadioButtonVisual(VisualHost& host);
 
+/// @brief 进度条交给自己外观实现的输入快照。
+///
+/// 范围与取值（`minimum`/`maximum`/`value` 怎么归一化）留在控件；轨道多厚、指示条怎么走、
+/// 不定态怎么循环都在包里，因此这里只有一个已经算好的完成比例。
+struct ProgressBarView {
+    const Theme& theme;        ///< 当前主题。
+    Rect bounds;               ///< 控件本地坐标下的边界；轨道就铺满它。
+    float dpiScale = 1.0f;     ///< 设备像素比。
+    bool enabled = true;       ///< 是否可用。
+    float progress = 0.0f;     ///< 已完成比例 0..1；不定态时不参与绘制。
+    bool indeterminate = false; ///< 不定态：没有具体进度，由实现自己循环。
+};
+
+/// @brief 进度条的外观实现：轨道、指示条与不定态循环的样式和画法。
+///
+/// 不定态不是"静态的第二种样子"：实现得自己起一段循环动画（`VisualHost::animateVisual`），
+/// 循环怎么走、多快，全归包。
+class ProgressBarVisual {
+public:
+    /// @brief 析构；实现可以在这里释放自己的动画状态。
+    virtual ~ProgressBarVisual() = default;
+
+    /// @brief 轨道厚度：进度条不画内容，纵向占用就只有这一条。
+    ///
+    /// 控件按它测量高度，因此这个值必须与 `paint()` 里实际画的轨道一致。
+    /// @param[in] theme 当前主题。
+    /// @return 厚度，单位 DIP。
+    virtual float thickness(const Theme& theme) const = 0;
+
+    /// @brief 测量进度条期望的尺寸。
+    /// @param[in] view 输入快照。
+    /// @param[in] available 可用尺寸，宽高可能为无穷。
+    /// @return 期望尺寸。
+    virtual Size measure(const ProgressBarView& view, Size available) = 0;
+
+    /// @brief 进度或不定态变化：实现在这里起自己的过渡与循环。重复调用必须幂等。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const ProgressBarView& view) = 0;
+
+    /// @brief 绘制轨道与指示条。实现只读状态，动画由 `stateChanged()` 推进。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const ProgressBarView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的进度条外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<ProgressBarVisual> createProgressBarVisual(VisualHost& host);
+
 /// @brief 文本框交给自己外观实现的输入快照。
 ///
 /// 编辑状态（文本、光标、选区、滚动、输入法组合串）都在控件里，因此快照比按钮多一项：

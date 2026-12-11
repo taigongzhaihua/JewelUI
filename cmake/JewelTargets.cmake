@@ -75,6 +75,7 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/controls/image.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/check_box.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/radio_button.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/controls/progress_bar.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/scroll_bar.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/scroll_content_presenter.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/scroll_viewer.cpp"
@@ -135,7 +136,8 @@ add_library(jewel_style_md3_visuals STATIC
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/text_box_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/toggle_switch_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/check_box_visual.cpp"
-    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/radio_button_visual.cpp")
+    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/radio_button_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/progress_bar_visual.cpp")
 
 set(JEWEL_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 set(JEWEL_DESIGN_PACK_TARGET "")

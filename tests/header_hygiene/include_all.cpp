@@ -97,6 +97,7 @@
 #include <jewel/ui/controls/image.hpp>
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
+#include <jewel/ui/controls/progress_bar.hpp>
 #include <jewel/ui/controls/scroll_bar.hpp>
 #include <jewel/ui/controls/scroll_content_presenter.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>

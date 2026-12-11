@@ -12,6 +12,7 @@
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
+#include <jewel/ui/controls/progress_bar.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/image.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
@@ -115,8 +116,10 @@ inline jewel::Element buildPage(State& state) {
         return jewel::Element(std::move(row));
     };
 
-    return jewel::Column()
-        .spacing(16.0f)
+    // 整页装进滚动视口：内容比窗口高时用滚轮、滚动条继续往下看，而不是被裁掉。
+    // 视口自己不带内边距，24 DIP 的留白还留在内容那一层，滚动时贴着边缘的只有它。
+    jewel::Column page;
+    page.spacing(16.0f)
         .padding(jewel::Thickness::all(24.0f))
         .children({
             text("JewelUI 控件", jewel::style::TypeScale::HeadlineMedium),
@@ -235,6 +238,15 @@ inline jewel::Element buildPage(State& state) {
                 text("密度：" + state.density, jewel::style::TypeScale::BodyMedium),
             }),
 
+            // 进度条：确定态跟着取值走（这里 35%），不定态由设计包自己循环，控件只说明
+            // "没有具体进度"。
+            jewel::Column().spacing(12.0f).children({
+                jewel::Element(jewel::ProgressBar())
+                    .withProperty(jewel::ProgressBar::ValueKey, 35.0f),
+                jewel::Element(jewel::ProgressBar())
+                    .withProperty(jewel::ProgressBar::IsIndeterminateKey, true),
+            }),
+
             text("TitleLarge", jewel::style::TypeScale::TitleLarge),
             text("BodyMedium — 行高与字距来自主题", jewel::style::TypeScale::BodyMedium),
             text("LabelSmall 说明文字", jewel::style::TypeScale::LabelSmall),
@@ -268,6 +280,11 @@ inline jewel::Element buildPage(State& state) {
                 .children({text("四角不同圆角 4 / 12 / 24 / 12，左边框 6 DIP，连续圆角 0.6",
                                 jewel::style::TypeScale::BodyMedium)}),
         });
+    // 只纵向滚动：横向设成 `Disabled` 让内容按视口宽度测量，否则正文会用"内容想要多宽"
+    // 去换滚动条（`Auto` 的标准语义），整页就被自己最宽的那一行撑窄。
+    jewel::ScrollViewer viewport;
+    viewport.horizontalScrollBarVisibility(jewel::ScrollBarVisibility::Disabled).content(page);
+    return jewel::Element(std::move(viewport));
 }
 
 } // namespace gallery

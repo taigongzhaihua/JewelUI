@@ -427,7 +427,7 @@ struct Theme {
 
 ### 5.9 控件视觉契约（`jewel/style/control_visual.hpp`）
 
-外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。框架里每个会画东西的标准控件都有一个这样的契约（目前七个，全部已由 MD3 包实现）：  
+外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。框架里每个会画东西的标准控件都有一个这样的契约（目前八个，全部已由 MD3 包实现）：  
 
 ```cpp
 class ButtonVisual {
@@ -493,14 +493,25 @@ public:
     virtual void paint(PaintContext&, const RadioButtonView&, const TextLayout& label) = 0;
 };
 
-std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及其余六个
+// 进度条没有交互状态：范围与取值归控件，轨道多厚、指示条怎么走、不定态怎么循环归包。
+class ProgressBarVisual {
+public:
+    virtual float thickness(const Theme&) const = 0;                      // 参与布局
+    virtual Size measure(const ProgressBarView&, Size available) = 0;
+    virtual void stateChanged(const ProgressBarView&) = 0;
+    virtual void paint(PaintContext&, const ProgressBarView&) = 0;
+};
+
+std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及其余七个
 ```
 
 - **控件负责语义**：用户做了什么、这算什么状态（`VisualStateManager` 的状态组）、命中
   范围、焦点与键盘、点击/切换/回调、编辑与撤销。
 - **实现负责外观**：画什么、什么顺序、用什么令牌、过渡多长、要不要水波纹/形变/描边——
   全在包里，没有枚举、没有效果开关，也没有"只有框架预设的几种外观"这一说。第三方包直接
-  实现这些接口，想画什么都行。
+  实现这些接口，想画什么都行。**循环动画也是包的事**：进度条的不定态就是包里自己起的一段
+  `.forever()` 动画（`host_.animateVisual(...)`，通道绑在它自己的锚定变量上），框架只提供
+  时钟与"开始时唤醒帧驱动"，不知道"转圈"是什么意思。
 - **样式名也归包**：控件的 `variant("outlined")` 只是一个字符串，框架不认识任何具体名字，
   包自己解释（MD3 包认识 `"filled"`/`"tonal"`/`"outlined"`/`"text"`/`"elevated"`，文本框
   认识 `"filled"`/`"outlined"`）。空字符串与不认识的名字落到包的默认样式，因此名字写错

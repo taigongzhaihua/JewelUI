@@ -11,6 +11,7 @@
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
+#include <jewel/ui/controls/progress_bar.hpp>
 #include <jewel/ui/controls/canvas.hpp>
 #include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/grid.hpp>
@@ -50,6 +51,7 @@ using jewel::CornerRadii;
 using jewel::Dispatcher;
 using jewel::Element;
 using jewel::InputRouter;
+using jewel::ProgressBar;
 using jewel::RadioButton;
 using jewel::Ref;
 using jewel::Row;
@@ -217,6 +219,7 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         {"ToggleSwitch", Element(ToggleSwitch())},
         {"CheckBox", Element(CheckBox())},
         {"RadioButton", Element(jewel::RadioButton())},
+        {"ProgressBar", Element(jewel::ProgressBar())},
         {"ScrollViewer", Element(jewel::ScrollViewer())},
         {"ScrollContentPresenter", Element(jewel::ScrollContentPresenter())},
         {"ScrollBar", Element(jewel::ScrollBar())},
@@ -400,6 +403,106 @@ TEST_CASE("Radio buttons keep exactly one selection per group", "[controls]") {
     sendKey(*small, jewel::KeyCode::Space);
     CHECK_FALSE(small->isChecked());
     CHECK(checks == 4);
+}
+
+TEST_CASE("A progress bar clamps its range and paints the fraction", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> mounted = reconciler.mount(
+        Column().children({Element(ProgressBar()).withProperty(ProgressBar::ValueKey, 25.0f)}),
+        dispatcher);
+    REQUIRE(mounted);
+    jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 200.0f});
+    jewel::detail::arrangeWidget(*mounted, jewel::Rect{0.0f, 0.0f, 300.0f, 200.0f});
+    REQUIRE(mounted->children().size() == 1);
+    auto* bar = dynamic_cast<ProgressBar*>(mounted->children()[0].get());
+    REQUIRE(bar != nullptr);
+
+    CHECK(bar->minimum() == 0.0f);
+    CHECK(bar->maximum() == 100.0f);
+    CHECK(bar->value() == 25.0f);
+    CHECK(bar->progress() == Catch::Approx(0.25f));
+    // 只读控件：Tab 不该停在它身上。
+    CHECK_FALSE(bar->isFocusable());
+    // 纵向占用只有一根轨道；横向铺满可用宽度（Column 里默认拉伸）。
+    CHECK(bar->layoutBounds().height == 4.0f);
+    CHECK(bar->layoutBounds().width == 300.0f);
+
+    // 绘制顺序是轨道、指示条、末尾停止点；25% 就是 75 DIP。
+    const auto rects = [&mounted] {
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {300.0f, 200.0f};
+        jewel::detail::SceneComposer composer;
+        std::vector<jewel::Rect> result;
+        for (const jewel::render::ShapeItem& item : composer.build(*mounted, options).items) {
+            if (item.paint == jewel::render::ShapePaint::Fill) {
+                result.push_back(item.shape.bounds());
+            }
+        }
+        return result;
+    }();
+    REQUIRE(rects.size() == 3);
+    CHECK(rects[0] == jewel::Rect{0.0f, 0.0f, 300.0f, 4.0f});
+    CHECK(rects[1] == jewel::Rect{0.0f, 0.0f, 75.0f, 4.0f});
+    CHECK(rects[2] == jewel::Rect{296.0f, 0.0f, 4.0f, 4.0f});
+
+    // 取值夹进范围：写下界之下、上界之上都不会越界。
+    bar->value(150.0f);
+    CHECK(bar->value() == 100.0f);
+    CHECK(bar->progress() == 1.0f);
+    bar->value(-20.0f);
+    CHECK(bar->value() == 0.0f);
+    CHECK(bar->progress() == 0.0f);
+
+    // 把下界抬过上界：上界跟着抬起来，范围因此永远不倒挂；取值随之夹回范围。
+    bar->minimum(50.0f).maximum(200.0f).value(125.0f);
+    CHECK(bar->progress() == Catch::Approx(0.5f));
+    bar->minimum(300.0f);
+    CHECK(bar->maximum() == 300.0f);
+    CHECK(bar->value() == 300.0f);
+    // 范围长度是 0：没有"完成百分之几"可言。
+    CHECK(bar->progress() == 0.0f);
+
+    // 上界写到下界之下：下界不动，范围收成空，而不是把下界一起拉下来。
+    bar->minimum(50.0f).maximum(10.0f);
+    CHECK(bar->minimum() == 50.0f);
+    CHECK(bar->maximum() == 50.0f);
+}
+
+TEST_CASE("An indeterminate progress bar lets the pack loop itself", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> mounted = reconciler.mount(
+        Column().children({Element(ProgressBar())
+                               .withProperty(ProgressBar::ValueKey, 40.0f)
+                               .withProperty(ProgressBar::IsIndeterminateKey, true)}),
+        dispatcher);
+    REQUIRE(mounted);
+    jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 200.0f});
+    jewel::detail::arrangeWidget(*mounted, jewel::Rect{0.0f, 0.0f, 300.0f, 200.0f});
+    REQUIRE(mounted->children().size() == 1);
+    auto* bar = dynamic_cast<ProgressBar*>(mounted->children()[0].get());
+    REQUIRE(bar != nullptr);
+
+    // 不定态只是"不再看取值"：取值仍可读可写，进度条的其它语义不变。
+    CHECK(bar->isIndeterminate());
+    CHECK(bar->value() == 40.0f);
+    CHECK(bar->progress() == Catch::Approx(0.4f));
+
+    // 画出来的是一根轨道加一段循环指示条，不再有停止点（不动的点会被读成故障）。
+    // 宿主没有时钟时循环不会被采样，相位停在半程，因此那一段大约占七成宽。
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {300.0f, 200.0f};
+    jewel::detail::SceneComposer composer;
+    std::vector<jewel::Rect> rects;
+    for (const jewel::render::ShapeItem& item : composer.build(*mounted, options).items) {
+        if (item.paint == jewel::render::ShapePaint::Fill) {
+            rects.push_back(item.shape.bounds());
+        }
+    }
+    REQUIRE(rects.size() == 2);
+    CHECK(rects[0] == jewel::Rect{0.0f, 0.0f, 300.0f, 4.0f});
+    CHECK(rects[1].width == Catch::Approx(210.0f).margin(0.5f));
 }
 
 TEST_CASE("Radio groups follow the parent unless a name is given", "[controls]") {
