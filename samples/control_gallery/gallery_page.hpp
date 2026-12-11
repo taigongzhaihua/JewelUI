@@ -127,7 +127,13 @@ inline jewel::Element buildPage(State& state) {
     const auto cardOf = [](const char* style, std::string label) {
         jewel::Card card;
         card.variant(style);
-        card.content(text(std::move(label), jewel::style::TypeScale::BodyMedium));
+        // 卡片按内容定尺寸——宽度由布局给，所以这里两个文字行之外再钉一个 200 DIP。
+        // 只放一行标签时它就只有标签那么大，看起来不像卡片。
+        card.content(jewel::Column().spacing(4.0f).children({
+            text(std::move(label), jewel::style::TypeScale::TitleMedium),
+            text("容器：内容自己定高度", jewel::style::TypeScale::BodyMedium),
+        }));
+        card.minWidth(200.0f).maxWidth(200.0f);
         return jewel::Element(std::move(card));
     };
 
