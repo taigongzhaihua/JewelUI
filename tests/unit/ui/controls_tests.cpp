@@ -1263,13 +1263,48 @@ TEST_CASE("A card pads its content and sizes itself to the child", "[controls]")
     CHECK(label.layoutBounds().x == Catch::Approx(card->layoutBounds().x + 16.0f));
     CHECK(label.layoutBounds().y == Catch::Approx(card->layoutBounds().y + 16.0f));
 
-    // 写小内边距，期望尺寸跟着缩：卡片没有在别处记住一份。
+    // 写小内边距，期望尺寸跟着缩：卡片没有在别处记住一份。文字把约束宽度当成自己
+    // 的宽度，卡片因此总占满可用宽度；先把标签钉成 100 DIP 宽，差值才只看内边距。
+    card->children().front()->maxWidth(100.0f);
+    jewel::detail::measureWidget(*mounted, jewel::Size{400.0f, 300.0f});
     const float width = card->desiredSize().width;
     const float height = card->desiredSize().height;
+    CHECK(width == Catch::Approx(100.0f + 32.0f));
     card->padding(Thickness::all(8.0f));
     jewel::detail::measureWidget(*mounted, jewel::Size{400.0f, 300.0f});
     CHECK(card->desiredSize().width == Catch::Approx(width - 16.0f));
     CHECK(card->desiredSize().height == Catch::Approx(height - 16.0f));
+}
+
+TEST_CASE("A card sizes to a mounted fixed-size content child plus its padding", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    // 内容不靠文字：单元测试没有字体服务，文字量出来的宽高是 0。内边距也故意不用
+    // 默认的 16 DIP，证明加回去的是当前值。
+    Ref<Widget> card = reconciler.mount(
+        Element(Card(Element(Column())
+                         .withProperty(Widget::MinWidthKey, 200.0f)
+                         .withProperty(Widget::MinHeightKey, 80.0f)))
+            .withProperty(Widget::PaddingKey, Thickness::all(8.0f)),
+        dispatcher);
+    REQUIRE(card);
+    jewel::detail::measureWidget(*card, jewel::Size{600.0f, 400.0f});
+    REQUIRE(card->children().size() == 1);
+    const Widget& content = *card->children().front();
+
+    // 卡片挂载后内容住在 `children()` 里：期望尺寸 = 内容尺寸 + 两倍内边距。
+    CHECK(content.desiredSize().width == Catch::Approx(200.0f));
+    CHECK(content.desiredSize().height == Catch::Approx(80.0f));
+    CHECK(card->desiredSize().width == Catch::Approx(200.0f + 16.0f));
+    CHECK(card->desiredSize().height == Catch::Approx(80.0f + 16.0f));
+
+    // 内容摆在内边距盒里：卡片矩形四边各缩 8 DIP，内容不会越过卡片边界。
+    jewel::detail::arrangeWidget(*card, jewel::Rect{0.0f, 0.0f, 300.0f, 200.0f});
+    const jewel::Rect contentRect = content.layoutBounds();
+    CHECK(contentRect.x == Catch::Approx(card->layoutBounds().x + 8.0f));
+    CHECK(contentRect.y == Catch::Approx(card->layoutBounds().y + 8.0f));
+    CHECK(contentRect.width == Catch::Approx(card->layoutBounds().width - 16.0f));
+    CHECK(contentRect.height == Catch::Approx(card->layoutBounds().height - 16.0f));
 }
 
 TEST_CASE("A card is a pure container, not a focus stop", "[controls]") {

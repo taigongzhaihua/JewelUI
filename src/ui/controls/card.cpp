@@ -53,13 +53,12 @@ style::CardView Card::view() const {
 }
 
 Size Card::measure(Size availableSize) {
+    // 挂载后的内容住在 `children()` 里：元素通道的 `content()` 只在声明式构建期非空，
+    // 协调器挂载写的是子列表。因此按子控件测量（与 `Border` 同一条路），内边距留给
+    // `measureWidget` 统一加回，这里加一次就重复了。
     std::optional<Size> measured;
-    if (content().isValid()) {
-        // 内容自带尺寸；卡片只负责内边距与外观实现自己的最小尺寸。
-        const Size content = ContentControl::measure(availableSize);
-        const Thickness pad = padding();
-        measured = Size{content.width + pad.left + pad.right,
-                        content.height + pad.top + pad.bottom};
+    if (!children().empty()) {
+        measured = ContentControl::measure(availableSize);
     }
     return visual_->measure(view(), contentConstraint(availableSize), measured);
 }

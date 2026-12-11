@@ -84,9 +84,11 @@ public:
             "Card.Variant", Invalidation::Measure);
 
 protected:
-    /// @brief 测量内容，再让外观实现补上自己的最小尺寸。
+    /// @brief 测量内容子控件，再让外观实现给出自己的期望尺寸。
+    ///
+    /// 内边距由框架在 `measure()` 之外统一加回，因此这里只回答内容尺寸。
     /// @param[in] availableSize 可用尺寸，单位 DIP。
-    /// @return 期望尺寸，单位 DIP。
+    /// @return 内容期望尺寸，单位 DIP。
     Size measure(Size availableSize) override;
 
     /// @brief 绘制卡片容器；内容子控件由框架按绘制顺序接在后面。
