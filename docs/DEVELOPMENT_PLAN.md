@@ -2036,7 +2036,7 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 | ~~`TextBox`~~ | ~~状态组、MD3 变体、禁用视觉、双击选词~~ | 本轮完成；余浮动标签、supporting/error text、右键菜单 |
 | ~~`Button`~~ | ~~五变体、高度过渡、按压形变/水波纹、MD3 焦点环~~ | 本轮完成；余 leading/trailing icon |
 | `ScrollViewer` | 触摸/惯性、按内容重测以避免条厚度的横向裁剪 | 已拆成组合控件（正文容器 + 两根 `ScrollBar`），拖动、轨道翻页、滚轮与键盘的平滑滚动（`smoothScrolling` 开关，框架能力）已落地 |
-| `VectorImage` | 声明式注册 | **`builtin_factories.cpp` 里没有它**，`Element(VectorImage())` 在树上无法挂载，只能命令式创建——这是缺陷，不是优化 |
+| ~~`VectorImage`~~ | ~~声明式注册~~ | 已补进内置工厂（`CheckBox`、`VectorImage` 一起登记），`Element(VectorImage())` 可挂载；新增"每个公开控件都能从元素挂载"的用例，漏注册就会红 |
 | `Border` | 悬停抬升动画、Card 语义 | elevation 是静态值；MD3 Card 的 hover 需要抬升过渡 |
 | `TextBlock` | 富文本 run、超链接、可选中文本 | 单一样式整段；分色/加粗混排与链接都做不了 |
 | `Image` | 占位与失败态、`Stretch` 之外的 `Tile` 校验 | 现在解码失败就是空白，没有占位骨架 |

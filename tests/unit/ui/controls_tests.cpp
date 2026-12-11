@@ -10,6 +10,14 @@
 #include <jewel/ui/component.hpp>
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/check_box.hpp>
+#include <jewel/ui/controls/canvas.hpp>
+#include <jewel/ui/controls/dock.hpp>
+#include <jewel/ui/controls/grid.hpp>
+#include <jewel/ui/controls/scroll_bar.hpp>
+#include <jewel/ui/controls/scroll_content_presenter.hpp>
+#include <jewel/ui/controls/scroll_viewer.hpp>
+#include <jewel/ui/controls/vector_image.hpp>
+#include <jewel/ui/controls/wrap.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/image.hpp>
 #include <jewel/ui/controls/stack.hpp>
@@ -173,6 +181,56 @@ TEST_CASE("A declared command runs when the control is activated", "[controls]")
     CHECK(clicks == 2);
     checkBox->toggle();
     CHECK(clicks == 3);
+}
+
+TEST_CASE("Every public control can be mounted from an element", "[controls]") {
+    // 声明式挂载只有一个入口：工厂注册表（内置表兜底）。漏注册的控件在树上挂载时会得到
+    // 空指针，`Element(VectorImage())` 就这样静默失效过。新增公开控件时把 typeTag 加进
+    // 这张表，漏掉就会在这里红。
+    struct PublicControl {
+        std::string_view name;
+        jewel::TypeId type;
+    };
+    const PublicControl controls[] = {
+        {"Column", Column::typeTag()},
+        {"Row", jewel::Row::typeTag()},
+        {"Stack", jewel::Stack::typeTag()},
+        {"Grid", jewel::Grid::typeTag()},
+        {"Dock", jewel::Dock::typeTag()},
+        {"Wrap", jewel::Wrap::typeTag()},
+        {"Canvas", jewel::Canvas::typeTag()},
+        {"Border", Border::typeTag()},
+        {"Image", jewel::Image::typeTag()},
+        {"VectorImage", jewel::VectorImage::typeTag()},
+        {"TextBlock", jewel::TextBlock::typeTag()},
+        {"TextBox", jewel::TextBox::typeTag()},
+        {"Button", Button::typeTag()},
+        {"ToggleSwitch", ToggleSwitch::typeTag()},
+        {"CheckBox", CheckBox::typeTag()},
+        {"ScrollViewer", jewel::ScrollViewer::typeTag()},
+        {"ScrollContentPresenter", jewel::ScrollContentPresenter::typeTag()},
+        {"ScrollBar", jewel::ScrollBar::typeTag()},
+    };
+
+    Dispatcher dispatcher;
+    const jewel::detail::WidgetFactoryRegistry& registry = jewel::detail::defaultWidgetRegistry();
+    for (const PublicControl& control : controls) {
+        INFO("control: " << control.name);
+        CHECK(registry.contains(control.type));
+        Ref<Widget> created = registry.create(control.type, dispatcher);
+        REQUIRE(created);
+        // 工厂造出来的必须是同一个类型：注册表按 TypeId 索引，串了就在这里暴露。
+        CHECK(created->typeId() == control.type);
+    }
+
+    // 端到端再走一次：从一棵 Element 树真的挂上去。工厂能造就说明协调器能挂，
+    // 但这条断言直接把"`Element(VectorImage())` 静默失效"那类缺陷钉在树上。
+    Reconciler reconciler;
+    Ref<Widget> mounted =
+        reconciler.mount(Column().children({Element(jewel::VectorImage())}), dispatcher);
+    REQUIRE(mounted);
+    REQUIRE(mounted->children().size() == 1);
+    CHECK(mounted->children()[0]->typeId() == jewel::VectorImage::typeTag());
 }
 
 TEST_CASE("A check box toggles by pointer, keyboard and API", "[controls]") {

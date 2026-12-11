@@ -14,6 +14,7 @@
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
+#include <jewel/ui/controls/vector_image.hpp>
 #include <jewel/ui/controls/wrap.hpp>
 
 #include <array>
@@ -31,7 +32,7 @@ struct BuiltinEntry {
 
 // 每个内置控件一行。在此登记后控件才能从 `Element` 挂载：布局容器先行（S3.7），
 // 基础控件随后由控件库加入（S4.3）。
-const std::array<BuiltinEntry, 17> kBuiltins{{
+const std::array<BuiltinEntry, 18> kBuiltins{{
     {Column::typeTag(),
      "Column",
      [](Dispatcher& dispatcher) -> Ref<Widget> { return Ref<Widget>(new Column(dispatcher)); }},
@@ -91,6 +92,9 @@ const std::array<BuiltinEntry, 17> kBuiltins{{
     {CheckBox::typeTag(),
      "CheckBox",
      [](Dispatcher& dispatcher) -> Ref<Widget> { return Ref<Widget>(new CheckBox(dispatcher)); }},
+    {VectorImage::typeTag(),
+     "VectorImage",
+     [](Dispatcher& dispatcher) -> Ref<Widget> { return Ref<Widget>(new VectorImage(dispatcher)); }},
 }};
 
 const BuiltinEntry* find(TypeId type) noexcept {
