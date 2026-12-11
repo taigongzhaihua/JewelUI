@@ -1,0 +1,119 @@
+#include <jewel/ui/controls/progress_ring.hpp>
+
+#include <algorithm>
+
+#include "ui/controls/range_util.hpp"
+
+namespace jewel {
+
+ProgressRing::ProgressRing() {
+    // 只读控件：Tab 不该停在它上面，它也没有悬停/按下可言。
+    focusable(false);
+}
+
+ProgressRing::ProgressRing(Dispatcher& dispatcher) : Control(dispatcher) {
+    focusable(false);
+}
+
+ProgressRing::~ProgressRing() = default;
+
+float ProgressRing::progress() const noexcept {
+    return detail::normalizedProgress(value_, minimum_, maximum_);
+}
+
+ProgressRing& ProgressRing::minimum(float value) {
+    setProperty(MinimumKey, value);
+    return *this;
+}
+
+void ProgressRing::writeMinimum(float value) {
+    if (minimum_ == value) {
+        return;
+    }
+    detail::writeRangeMinimum(minimum_, maximum_, value);
+    clampValue();
+    invalidatePaint();
+    notifyVisual();
+}
+
+ProgressRing& ProgressRing::maximum(float value) {
+    setProperty(MaximumKey, value);
+    return *this;
+}
+
+void ProgressRing::writeMaximum(float value) {
+    if (maximum_ == (std::max)(value, minimum_)) {
+        return;
+    }
+    detail::writeRangeMaximum(minimum_, maximum_, value);
+    clampValue();
+    invalidatePaint();
+    notifyVisual();
+}
+
+ProgressRing& ProgressRing::value(float value) {
+    setProperty(ValueKey, value);
+    return *this;
+}
+
+void ProgressRing::writeValue(float value) {
+    const float clamped = detail::clampToRange(value, minimum_, maximum_);
+    if (value_ == clamped) {
+        return;
+    }
+    value_ = clamped;
+    invalidatePaint();
+    notifyVisual();
+}
+
+ProgressRing& ProgressRing::isIndeterminate(bool value) {
+    setProperty(IsIndeterminateKey, value);
+    return *this;
+}
+
+void ProgressRing::writeIndeterminate(bool value) {
+    if (indeterminate_ == value) {
+        return;
+    }
+    indeterminate_ = value;
+    invalidatePaint();
+    notifyVisual();
+}
+
+void ProgressRing::clampValue() {
+    value_ = detail::clampToRange(value_, minimum_, maximum_);
+}
+
+void ProgressRing::notifyVisual() {
+    // 外观实现自己按快照差异决定要不要起过渡或循环，重复调用是幂等的。
+    visual_->stateChanged(view());
+}
+
+style::ProgressRingView ProgressRing::view() const {
+    return style::ProgressRingView{
+        .theme = theme(),
+        .bounds = localBounds(),
+        .dpiScale = dpiScale(),
+        .enabled = isEnabled(),
+        .progress = progress(),
+        .indeterminate = indeterminate_,
+    };
+}
+
+Size ProgressRing::measure(Size availableSize) {
+    return visual_->measure(view(), contentConstraint(availableSize));
+}
+
+void ProgressRing::paint(PaintContext& context) {
+    visual_->paint(context, view());
+}
+
+void ProgressRing::collectProperties(std::vector<PropertyEntry>& properties) const {
+    Control::collectProperties(properties);
+    addProperty(properties, MinimumKey, minimum_);
+    addProperty(properties, MaximumKey, maximum_);
+    addProperty(properties, ValueKey, value_);
+    addProperty(properties, IsIndeterminateKey, indeterminate_);
+}
+
+} // namespace jewel

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <utility>
 
+#include "ui/controls/range_util.hpp"
 #include "ui/element_payloads.hpp"
 
 namespace jewel {
@@ -71,12 +72,7 @@ style::SliderView Slider::view() const {
 }
 
 float Slider::progress() const noexcept {
-    const float span = maximum_ - minimum_;
-    // 范围长度为 0 时没有"完成百分之几"可言；写入口已经保证 `maximum_ >= minimum_`。
-    if (!(span > 0.0f)) {
-        return 0.0f;
-    }
-    return (std::clamp)((value_ - minimum_) / span, 0.0f, 1.0f);
+    return detail::normalizedProgress(value_, minimum_, maximum_);
 }
 
 Slider& Slider::minimum(float value) {
@@ -88,10 +84,7 @@ void Slider::writeMinimum(float value) {
     if (minimum_ == value) {
         return;
     }
-    minimum_ = value;
-    if (maximum_ < minimum_) {
-        maximum_ = minimum_;
-    }
+    detail::writeRangeMinimum(minimum_, maximum_, value);
     clampValue();
     invalidatePaint();
 }
@@ -102,12 +95,10 @@ Slider& Slider::maximum(float value) {
 }
 
 void Slider::writeMaximum(float value) {
-    // 上界写到下界之下时按"范围为空"处理，而不是把下界一起拉下来。
-    const float clamped = (std::max)(value, minimum_);
-    if (maximum_ == clamped) {
+    if (maximum_ == (std::max)(value, minimum_)) {
         return;
     }
-    maximum_ = clamped;
+    detail::writeRangeMaximum(minimum_, maximum_, value);
     clampValue();
     invalidatePaint();
 }
@@ -118,7 +109,7 @@ Slider& Slider::value(float value) {
 }
 
 void Slider::writeValue(float value) {
-    const float clamped = (std::clamp)(value, minimum_, maximum_);
+    const float clamped = detail::clampToRange(value, minimum_, maximum_);
     if (value_ == clamped) {
         return;
     }
@@ -145,7 +136,7 @@ void Slider::writeLargeStep(float value) {
 }
 
 void Slider::clampValue() {
-    value_ = (std::clamp)(value_, minimum_, maximum_);
+    value_ = detail::clampToRange(value_, minimum_, maximum_);
 }
 
 Slider& Slider::onValueChanged(ValueHandler handler) {

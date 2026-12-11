@@ -455,6 +455,49 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<SliderVisual> createSliderVisual(VisualHost& host);
 
+/// @brief 圆环进度交给自己外观实现的输入快照。
+///
+/// 与进度条同一套：范围与取值归控件，圆环多粗、弧怎么走、不定态怎么转都在包里。
+struct ProgressRingView {
+    const Theme& theme;        ///< 当前主题。
+    Rect bounds;               ///< 控件本地坐标下的边界；圆环按较短边居中。
+    float dpiScale = 1.0f;     ///< 设备像素比。
+    bool enabled = true;       ///< 是否可用。
+    float progress = 0.0f;     ///< 已完成比例 0..1；不定态时不参与绘制。
+    bool indeterminate = false; ///< 不定态：没有具体进度，由实现自己转。
+};
+
+/// @brief 圆环进度的外观实现：轨道环、指示弧与不定态的旋转。
+///
+/// 不确定性与进度条一样由包负责：实现自己起循环动画，框架只提供时钟。
+class ProgressRingVisual {
+public:
+    /// @brief 析构；实现可以在这里释放自己的动画状态。
+    virtual ~ProgressRingVisual() = default;
+
+    /// @brief 测量圆环期望的尺寸。
+    ///
+    /// 圆环是圆，因此通常是"直径 × 直径"；`available` 更小时按它收缩。
+    /// @param[in] view 输入快照。
+    /// @param[in] available 可用尺寸，宽高可能为无穷。
+    /// @return 期望尺寸。
+    virtual Size measure(const ProgressRingView& view, Size available) = 0;
+
+    /// @brief 进度或不定态变化：实现在这里起自己的过渡与循环。重复调用必须幂等。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const ProgressRingView& view) = 0;
+
+    /// @brief 绘制轨道环与指示弧。实现只读状态，动画由 `stateChanged()` 推进。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const ProgressRingView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的圆环进度外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<ProgressRingVisual> createProgressRingVisual(VisualHost& host);
+
 /// @brief 文本框交给自己外观实现的输入快照。
 ///
 /// 编辑状态（文本、光标、选区、滚动、输入法组合串）都在控件里，因此快照比按钮多一项：

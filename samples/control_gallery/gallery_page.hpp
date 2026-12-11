@@ -13,6 +13,7 @@
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
 #include <jewel/ui/controls/progress_bar.hpp>
+#include <jewel/ui/controls/progress_ring.hpp>
 #include <jewel/ui/controls/slider.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/image.hpp>
@@ -242,13 +243,20 @@ inline jewel::Element buildPage(State& state) {
                 text("密度：" + state.density, jewel::style::TypeScale::BodyMedium),
             }),
 
-            // 进度条：确定态跟着取值走（这里 35%），不定态由设计包自己循环，控件只说明
-            // "没有具体进度"。
+            // 进度条与圆环：确定态跟着取值走，不定态由设计包自己循环，控件只说明
+            // "没有具体进度"。圆环按正方形占位，因此和进度条分两行摆。
             jewel::Column().spacing(12.0f).children({
                 jewel::Element(jewel::ProgressBar())
                     .withProperty(jewel::ProgressBar::ValueKey, 35.0f),
                 jewel::Element(jewel::ProgressBar())
                     .withProperty(jewel::ProgressBar::IsIndeterminateKey, true),
+            }),
+            jewel::Row().spacing(16.0f).children({
+                jewel::Element(jewel::ProgressRing())
+                    .withProperty(jewel::ProgressRing::ValueKey, 70.0f),
+                jewel::Element(jewel::ProgressRing())
+                    .withProperty(jewel::ProgressRing::IsIndeterminateKey, true),
+                text("圆环：确定态 / 不定态", jewel::style::TypeScale::BodyMedium),
             }),
 
             // 滑杆：拖拇指、点轨道、方向键都能改值；值走双向绑定，右侧标签靠命令重建刷新。

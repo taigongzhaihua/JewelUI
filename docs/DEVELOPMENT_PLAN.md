@@ -2063,12 +2063,17 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 `TextBox`、`TextBlock`、`ScrollBar`），`src/ui` 里不再有任何主题专属的绘制或令牌。**
 
 **新增控件（S6.6 之后）**：`CheckBox` 是第一个按这套架构**从零新增**的控件，`RadioButton`
-第二个，`ProgressBar` 第三个，`Slider` 第四个，可以当模板看：控件只放语义（三态循环/组内
-互斥、点击/空格/回车、范围与取值、命令、标签排版缓存），方框、对勾、圆圈、圆点、状态层、轨道
-与指示条、拇指、焦点环全在 `src/style/md3/visuals/*_visual.cpp`；`*Visual::leadingWidth()` 让
-控件知道该给标签留多少宽度，`labelStyle()` 让包决定字体与颜色——排版仍在控件里，因为它是
-命中与缓存的依据。用例覆盖点击/键盘/禁用/三态循环/组内互斥/程序化写入不回调，以及状态组
-驱动的方框填充、圆点生长、状态层强度与不确定态。
+第二个，`ProgressBar` 第三个，`Slider` 第四个，`ProgressRing` 第五个，可以当模板看：控件只放
+语义（三态循环/组内互斥、点击/空格/回车、范围与取值、命令、标签排版缓存），方框、对勾、
+圆圈、圆点、状态层、轨道、指示条、拇指、焦点环全在 `src/style/md3/visuals/*_visual.cpp`；
+`*Visual::leadingWidth()` 让控件知道该给标签留多少宽度，`labelStyle()` 让包决定字体与颜色
+——排版仍在控件里，因为它是命中与缓存的依据。用例覆盖点击/键盘/禁用/三态循环/组内互斥/
+程序化写入不回调，以及状态组驱动的方框填充、圆点生长、状态层强度与不确定态。
+
+三个范围型控件（`ProgressBar`、`ProgressRing`、`Slider`）的取值语义只有一份实现：
+`src/ui/controls/range_util.hpp` 里的 `clampToRange`/`normalizedProgress`/`writeRangeMinimum`/
+`writeRangeMaximum`。控件只留自己的属性键与失效路径——公开 API 不因此改变，所以没有把
+`RangeBase` 提成基类（那会把 `MinimumKey` 这类键搬到基类上，是另一件事）。
 
 `RadioButton` 的组由控件自己算，不需要额外的组对象：`groupName()` 为空时同一父控件下的所有
 无名单选按钮成一组（嵌套容器各自成组），非空时从树根扫出同名的那几个，可以跨容器；改名或
@@ -2095,6 +2100,11 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 `ScrollBarVisual::geometry()` 同一个取舍）。值不做过渡——拇指必须严格跟手，可动画的只有悬停、
 按下与焦点三层。指针移动事件不带按键，因此移动分支必须排在"只认左键"的判断**之前**（这点
 踩过一次：拖动完全没反应，值只在按下那一刻对）。
+
+`ProgressRing` 是第一个**用形状画弧**的新控件：轨道是一圈描边椭圆，指示弧是 `PathShape` +
+`ArcSegment`，超过 180 度就拆段（`isLargeArc` 只能选"大于 180 的那一段"，整圈时起点终点还
+重合）。不定态沿用进度条学到的两条教训：循环在**绘制**时补起（挂载时没有时钟），运动用
+"匀速转 + 弧长正弦呼吸"，不用分段缓动。
 
 **内置控件不再有中央注册表（裁剪）**：原来的 `kBuiltins` 把 18 个控件全部引用一遍，等于让
 它们永远是链接期可达的——只用 `TextBlock` 的 app 也会链上整套控件与它们的视觉实现，
@@ -2154,7 +2164,7 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
 **验收**：ui 232 用例 / 1847 断言、golden 83 / 1041、style 20 / 576、perf 23 / 841 全绿，
 且黄金帧与迁移前逐像素一致（迁移只搬代码，不改外观）。
 
-**下一步**：`Card`、`ComboBox` 等新控件直接以视觉实现落地，不再往
+**下一步**：`Card`、`ToggleButton` 等新控件直接以视觉实现落地，不再往
 `jewel_ui` 里写绘制代码；`Border`、`Image`、`VectorImage` 也按同一形状迁移它们的画法。
 `Window` 仍取 `ColorRole::Surface` 作为客户端底色——那是 token schema 的语义角色，任何包
 都必须提供，因此不算主题专属知识。

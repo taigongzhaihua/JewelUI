@@ -22,6 +22,7 @@
 #include <jewel/ui/controls/wrap.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/image.hpp>
+#include <jewel/ui/controls/progress_ring.hpp>
 #include <jewel/ui/controls/slider.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
@@ -54,6 +55,7 @@ using jewel::Dispatcher;
 using jewel::Element;
 using jewel::InputRouter;
 using jewel::ProgressBar;
+using jewel::ProgressRing;
 using jewel::RadioButton;
 using jewel::Ref;
 using jewel::Row;
@@ -224,6 +226,7 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         {"RadioButton", Element(jewel::RadioButton())},
         {"ProgressBar", Element(jewel::ProgressBar())},
         {"Slider", Element(jewel::Slider())},
+        {"ProgressRing", Element(jewel::ProgressRing())},
         {"ScrollViewer", Element(jewel::ScrollViewer())},
         {"ScrollContentPresenter", Element(jewel::ScrollContentPresenter())},
         {"ScrollBar", Element(jewel::ScrollBar())},
@@ -770,6 +773,122 @@ TEST_CASE("A slider keeps its state layer a full circle at either end", "[contro
     const std::vector<jewel::Rect> atEnd = fills();
     REQUIRE(atEnd.size() == 4);
     CHECK(atEnd[0] == jewel::Rect{260.0f, 2.0f, 40.0f, 40.0f});
+}
+
+TEST_CASE("A progress ring draws an arc for its fraction", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> mounted = reconciler.mount(
+        Column().children({Element(ProgressRing()).withProperty(ProgressRing::ValueKey, 25.0f)}),
+        dispatcher);
+    REQUIRE(mounted);
+    jewel::detail::measureWidget(*mounted, jewel::Size{100.0f, 100.0f});
+    jewel::detail::arrangeWidget(*mounted, jewel::Rect{0.0f, 0.0f, 100.0f, 100.0f});
+    REQUIRE(mounted->children().size() == 1);
+    auto* ring = dynamic_cast<ProgressRing*>(mounted->children()[0].get());
+    REQUIRE(ring != nullptr);
+
+    CHECK(ring->minimum() == 0.0f);
+    CHECK(ring->maximum() == 100.0f);
+    CHECK(ring->value() == 25.0f);
+    CHECK(ring->progress() == Catch::Approx(0.25f));
+    // 只读控件：Tab 不该停在它身上；按正方形测量（默认直径 48）。
+    CHECK_FALSE(ring->isFocusable());
+    CHECK(ring->layoutBounds().height == 48.0f);
+
+    // 只有描边条目：先整圈轨道，再一段指示弧。
+    const auto strokes = [&mounted] {
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {100.0f, 100.0f};
+        jewel::detail::SceneComposer composer;
+        std::vector<jewel::Rect> rects;
+        for (const jewel::render::ShapeItem& item : composer.build(*mounted, options).items) {
+            if (item.paint == jewel::render::ShapePaint::Stroke) {
+                rects.push_back(item.shape.bounds());
+            }
+        }
+        return rects;
+    };
+
+    const jewel::Rect bounds = ring->layoutBounds();
+    const float cx = bounds.x + bounds.width * 0.5f;
+    const float cy = bounds.y + bounds.height * 0.5f;
+    const float radius = std::min(bounds.width, bounds.height) * 0.5f - 2.0f;
+    const std::vector<jewel::Rect> quadrant = strokes();
+    REQUIRE(quadrant.size() == 2);
+    // 轨道是整圈：外接矩形就是"半径 × 2"。
+    CHECK(quadrant[0].width == Catch::Approx(radius * 2.0f).margin(0.01f));
+    CHECK(quadrant[0].x == Catch::Approx(cx - radius).margin(0.01f));
+    // 25% 就是从 12 点顺时针画到 3 点：外接矩形落在右上那一个象限。
+    CHECK(quadrant[1].x == Catch::Approx(cx).margin(0.1f));
+    CHECK(quadrant[1].y == Catch::Approx(cy - radius).margin(0.1f));
+    CHECK(quadrant[1].width == Catch::Approx(radius).margin(0.1f));
+    CHECK(quadrant[1].height == Catch::Approx(radius).margin(0.1f));
+
+    // 0% 时不画指示弧（圆头描边会留下一个点，读起来像卡住了）。
+    ring->value(0.0f);
+    CHECK(strokes().size() == 1);
+    // 100% 是整圈：两段 180 度的弧拼起来。
+    ring->value(100.0f);
+    const std::vector<jewel::Rect> full = strokes();
+    REQUIRE(full.size() == 2);
+    CHECK(full[1].width == Catch::Approx(radius * 2.0f).margin(0.1f));
+
+    // 取值范围与进度条同一套。
+    ring->minimum(200.0f);
+    CHECK(ring->maximum() == 200.0f);
+    CHECK(ring->value() == 200.0f);
+    CHECK(ring->progress() == 0.0f);
+    ring->minimum(0.0f).maximum(100.0f).value(-5.0f);
+    CHECK(ring->value() == 0.0f);
+}
+
+TEST_CASE("An indeterminate progress ring keeps spinning once it is on screen", "[controls]") {
+    using jewel::render::ShapePaint;
+
+    jewel::anim::AnimationScheduler scheduler;
+    gScheduler = &scheduler;
+    struct ClockGuard {
+        ~ClockGuard() { gScheduler = nullptr; }
+    } guard;
+
+    Dispatcher dispatcher;
+    jewel::detail::WidgetFactoryRegistry registry;
+    registry.add<ClockedColumn>(ClockedColumn::typeTag(), "ClockedColumn");
+    Reconciler reconciler(registry);
+    ClockedColumn host(dispatcher);
+    host.children({Element(ProgressRing()).withProperty(ProgressRing::IsIndeterminateKey, true)});
+    Ref<Widget> root = reconciler.mount(host, dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{100.0f, 100.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 100.0f, 100.0f});
+    REQUIRE(root->children().size() == 1);
+
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {100.0f, 100.0f};
+    jewel::detail::SceneComposer composer;
+    const auto arcBounds = [&root, &composer, &options] {
+        std::vector<jewel::Rect> rects;
+        for (const jewel::render::ShapeItem& item : composer.build(*root, options).items) {
+            if (item.paint == ShapePaint::Stroke) {
+                rects.push_back(item.shape.bounds());
+            }
+        }
+        return rects;
+    };
+
+    // 挂载时没有时钟，循环是在第一帧绘制时补起来的；之后弧一直在转。
+    const std::vector<jewel::Rect> first = arcBounds();
+    REQUIRE(first.size() == 2);
+    scheduler.advance(std::chrono::milliseconds(300));
+    const std::vector<jewel::Rect> turning = arcBounds();
+    REQUIRE(turning.size() == 2);
+    CHECK_FALSE(first[1] == turning[1]);
+
+    scheduler.advance(std::chrono::milliseconds(400));
+    const std::vector<jewel::Rect> later = arcBounds();
+    REQUIRE(later.size() == 2);
+    CHECK_FALSE(turning[1] == later[1]);
 }
 
 TEST_CASE("A component lays out the subtree it built", "[controls]") {

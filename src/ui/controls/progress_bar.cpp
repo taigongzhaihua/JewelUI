@@ -1,6 +1,6 @@
 #include <jewel/ui/controls/progress_bar.hpp>
 
-#include <algorithm>
+#include "ui/controls/range_util.hpp"
 
 namespace jewel {
 
@@ -16,12 +16,7 @@ ProgressBar::ProgressBar(Dispatcher& dispatcher) : Control(dispatcher) {
 ProgressBar::~ProgressBar() = default;
 
 float ProgressBar::progress() const noexcept {
-    const float span = maximum_ - minimum_;
-    // 范围长度为 0 时没有"完成百分之几"可言；写入口已经保证 `maximum_ >= minimum_`。
-    if (!(span > 0.0f)) {
-        return 0.0f;
-    }
-    return (std::clamp)((value_ - minimum_) / span, 0.0f, 1.0f);
+    return detail::normalizedProgress(value_, minimum_, maximum_);
 }
 
 ProgressBar& ProgressBar::minimum(float value) {
@@ -33,11 +28,7 @@ void ProgressBar::writeMinimum(float value) {
     if (minimum_ == value) {
         return;
     }
-    minimum_ = value;
-    // 范围倒挂时把上界一并抬起：`progress()` 与夹取因此永远有定义，不用每一步都判一次。
-    if (maximum_ < minimum_) {
-        maximum_ = minimum_;
-    }
+    detail::writeRangeMinimum(minimum_, maximum_, value);
     clampValue();
     invalidatePaint();
     notifyVisual();
@@ -49,13 +40,11 @@ ProgressBar& ProgressBar::maximum(float value) {
 }
 
 void ProgressBar::writeMaximum(float value) {
-    // 上界写到下界之下时按"范围为空"处理，而不是把下界拉下来：那样写错一个数会连带
-    // 改动另一个属性，声明式写法的结果更难预料。
     const float clamped = (std::max)(value, minimum_);
     if (maximum_ == clamped) {
         return;
     }
-    maximum_ = clamped;
+    detail::writeRangeMaximum(minimum_, maximum_, value);
     clampValue();
     invalidatePaint();
     notifyVisual();
@@ -67,7 +56,7 @@ ProgressBar& ProgressBar::value(float value) {
 }
 
 void ProgressBar::writeValue(float value) {
-    const float clamped = (std::clamp)(value, minimum_, maximum_);
+    const float clamped = detail::clampToRange(value, minimum_, maximum_);
     if (value_ == clamped) {
         return;
     }
@@ -91,7 +80,7 @@ void ProgressBar::writeIndeterminate(bool value) {
 }
 
 void ProgressBar::clampValue() {
-    value_ = (std::clamp)(value_, minimum_, maximum_);
+    value_ = detail::clampToRange(value_, minimum_, maximum_);
 }
 
 void ProgressBar::notifyVisual() {

@@ -12,6 +12,7 @@
 #include <jewel/ui/controls/radio_button.hpp>
 #include <jewel/ui/controls/progress_bar.hpp>
 #include <jewel/ui/controls/slider.hpp>
+#include <jewel/ui/controls/progress_ring.hpp>
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/text_block.hpp>
@@ -214,13 +215,14 @@ TEST_CASE("Control data properties are keys, so elements carry them", "[property
         jewel::RadioButton("单选").groupName("size"),
         jewel::ProgressBar().value(30.0f).isIndeterminate(true),
         jewel::Slider().value(35.0f).step(5.0f),
+        jewel::ProgressRing().value(60.0f),
     });
 
     Dispatcher dispatcher;
     Ref<Widget> mounted = mount(tree, dispatcher);
     auto* column = dynamic_cast<Column*>(mounted.get());
     REQUIRE(column != nullptr);
-    REQUIRE(column->children().size() == 7);
+    REQUIRE(column->children().size() == 8);
 
     auto* button = dynamic_cast<jewel::Button*>(column->children()[0].get());
     auto* box = dynamic_cast<jewel::TextBox*>(column->children()[1].get());
@@ -229,6 +231,7 @@ TEST_CASE("Control data properties are keys, so elements carry them", "[property
     auto* radio = dynamic_cast<jewel::RadioButton*>(column->children()[4].get());
     auto* progress = dynamic_cast<jewel::ProgressBar*>(column->children()[5].get());
     auto* slider = dynamic_cast<jewel::Slider*>(column->children()[6].get());
+    auto* ring = dynamic_cast<jewel::ProgressRing*>(column->children()[7].get());
     REQUIRE(button != nullptr);
     REQUIRE(box != nullptr);
     REQUIRE(toggle != nullptr);
@@ -236,6 +239,7 @@ TEST_CASE("Control data properties are keys, so elements carry them", "[property
     REQUIRE(radio != nullptr);
     REQUIRE(progress != nullptr);
     REQUIRE(slider != nullptr);
+    REQUIRE(ring != nullptr);
     CHECK(button->text() == "Save");
     CHECK(box->text() == "typed");
     CHECK(toggle->isChecked());
@@ -249,6 +253,8 @@ TEST_CASE("Control data properties are keys, so elements carry them", "[property
     CHECK(progress->isIndeterminate());
     CHECK(slider->value() == 35.0f);
     CHECK(slider->step() == 5.0f);
+    CHECK(ring->value() == 60.0f);
+    CHECK_FALSE(ring->isIndeterminate());
     // 通过各键读取得到相同的值。
     CHECK(column->children()[0]->getProperty(jewel::Button::TextKey) == "Save");
     CHECK(column->children()[1]->getProperty(jewel::TextBox::TextKey) == "typed");
@@ -268,6 +274,10 @@ TEST_CASE("Control data properties are keys, so elements carry them", "[property
     CHECK(column->children()[6]->getProperty(jewel::Slider::LargeStepKey) == 10.0f);
     CHECK(column->children()[6]->getProperty(jewel::Slider::MinimumKey) == 0.0f);
     CHECK(column->children()[6]->getProperty(jewel::Slider::MaximumKey) == 100.0f);
+    CHECK(column->children()[7]->getProperty(jewel::ProgressRing::ValueKey) == 60.0f);
+    CHECK(column->children()[7]->getProperty(jewel::ProgressRing::MinimumKey) == 0.0f);
+    CHECK(column->children()[7]->getProperty(jewel::ProgressRing::MaximumKey) == 100.0f);
+    CHECK_FALSE(column->children()[7]->getProperty(jewel::ProgressRing::IsIndeterminateKey));
 }
 
 TEST_CASE("Every widget visual property is a key an element can carry", "[property]") {
