@@ -94,6 +94,18 @@ public:
     virtual Font resolveVisualFont(const Font& tokenFont) const = 0;
 };
 
+/// @brief 覆盖按钮变体自带配色的令牌表。
+///
+/// 只有"容器、内容、轮廓该用哪几个令牌"能被覆盖；状态层、水波纹、焦点环、按压变形仍然
+/// 由 `ButtonVisual` 自己按这套配色算。图标按钮用它带上 MD3 图标按钮的令牌表（未选中/
+/// 选中两套），却不必再写一份绘制——按钮的反馈怎么变，图标按钮就怎么变。空的可选项表示
+/// "这一项不画"（例如没有容器、没有轮廓），而不是"按变体取"。
+struct ButtonPalette {
+    std::optional<ColorRole> container; ///< 容器令牌；空表示没有容器（透明）。
+    ColorRole content = ColorRole::Primary; ///< 内容（标签/图标）令牌；状态层也用它。
+    std::optional<ColorRole> border;    ///< 轮廓令牌；空表示不画轮廓。
+};
+
 /// @brief 按钮交给自己外观实现的输入快照。
 ///
 /// 只有"控件知道而实现不知道"的东西：几何、文本、语义强调级别与交互状态。外观令牌与
@@ -109,6 +121,10 @@ struct ButtonView {
     bool hovered = false;    ///< 指针是否悬停。
     bool pressed = false;    ///< 是否被按下。
     bool focused = false;    ///< 是否持有键盘焦点。
+    /// @brief 配色覆盖；为空表示完全按 `variant` 取（普通按钮如此）。
+    ///
+    /// 派生控件（图标按钮）用它带上自己的令牌表，共用绘制却不必共用配色。
+    std::optional<ButtonPalette> palette;
 };
 
 /// @brief 按钮的外观实现：一个实例对应一个按钮，绘制与动画状态都在实现里。
@@ -160,6 +176,16 @@ public:
     /// @brief 指针在按钮上抬起。
     /// @param[in] view 输入快照。
     virtual void released(const ButtonView& view) { (void)view; }
+
+    /// @brief 标签使用的单色。
+    ///
+    /// 控件要给非文本内容上色时（图标按钮把图标染成"当前标签色"）读这里，因此派生控件
+    /// 不必再抄一份配色表：包换配色，图标跟着换。默认取 `OnSurface`。
+    /// @param[in] view 输入快照。
+    /// @return 当前样式、当前状态下的标签颜色。
+    virtual Color contentColor(const ButtonView& view) const {
+        return view.theme.color(style::ColorRole::OnSurface);
+    }
 };
 
 /// @brief 当前设计语言包提供的按钮外观实现。
@@ -252,7 +278,6 @@ struct IconButtonView {
     Rect contentBounds;       ///< 控件本地坐标下的内边距盒，图标摆在它里面。
     float dpiScale = 1.0f;    ///< 设备像素比，用于像素对齐。
     std::string_view variant; ///< 外观样式名；空表示用包的默认样式。
-    std::string_view shape;   ///< 形状名；空表示用包的默认形状。
     bool enabled = true;      ///< 是否可用。
     bool hovered = false;     ///< 指针是否悬停。
     bool pressed = false;     ///< 是否被按下。
@@ -262,7 +287,9 @@ struct IconButtonView {
 
 /// @brief 图标按钮的外观实现：容器、状态层、水波纹与焦点环归实现，图标由子元素自绘。
 ///
-/// 每个设计包必须实现它（`createIconButtonVisual()`），选择在编译期完成。
+/// 每个设计包必须实现它（`createIconButtonVisual()`），选择在编译期完成。MD3 的实现
+/// **整体转发给按钮视觉**——图标按钮就是"没有标签、内容是图标的按钮"，因此反馈与按钮
+/// 逐值相同，不会出现"图标按钮按下去没反应、按钮有"这类分叉。
 class IconButtonVisual {
 public:
     /// @brief 析构；实现可以在析构时释放自己的动画状态。

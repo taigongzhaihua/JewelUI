@@ -703,13 +703,16 @@ private:
                 owner_.segments_.erase(&widget);
                 return;
             }
-            // 这一段完全落在尾部块里时直接冻结（零拷贝），否则把跨块的区间复制成一块。
-            // 尾部为空说明这一帧没往尾部追加任何条目，绝不能把上一个兄弟的块当成自己的。
+            // 这一段正好从可变尾部的起点开始时才能直接冻结（零拷贝）：`sealTail()` 冻结的是
+            // **整条尾部**，而尾部里可能还躺着祖先（或上一个兄弟）先画进去的条目。以前用的是
+            // `>=`，于是子树一旦从尾部中间开始，祖先的条目也被冻进它的片段——下一帧拼接这块
+            // 片段时，祖先的容器会**再画一遍**，压在子树上：图标按钮的悬停蒙版就是这样被自己的
+            // 容器盖住的（有子控件的控件才踩到，所以纯按钮看起来正常）。其余情况按区间复制。
             const std::size_t glyphCount = scene_.glyphs.size() - frame.firstGlyph;
-            segment.items = itemCount > 0 && frame.firstItem >= scene_.items.tailBegin()
+            segment.items = itemCount > 0 && frame.firstItem == scene_.items.tailBegin()
                                 ? scene_.items.sealTail()
                                 : scene_.items.copyRange(frame.firstItem, itemCount);
-            segment.glyphs = glyphCount > 0 && frame.firstGlyph >= scene_.glyphs.tailBegin()
+            segment.glyphs = glyphCount > 0 && frame.firstGlyph == scene_.glyphs.tailBegin()
                                  ? scene_.glyphs.sealTail()
                                  : scene_.glyphs.copyRange(frame.firstGlyph, glyphCount);
             segment.stamp = WidgetAccess::subtreeStamp(widget);

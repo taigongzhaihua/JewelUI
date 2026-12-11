@@ -44,27 +44,12 @@ style::IconButtonView IconButton::view() const {
         .dpiScale = dpiScale(),
         // 样式名原样交给包：框架不认识 "filled" 这些名字，也就不该替包解释。
         .variant = variant(),
-        .shape = shape_,
         .enabled = isEnabled(),
         .hovered = state != CommonState::Normal,
         .pressed = state == CommonState::Pressed,
         .focused = isFocused(),
         .checked = checked_,
     };
-}
-
-IconButton& IconButton::shape(std::string value) {
-    setProperty(ShapeKey, std::move(value));
-    return *this;
-}
-
-void IconButton::writeShape(std::string value) {
-    if (shape_ == value) {
-        return;
-    }
-    shape_ = std::move(value);
-    // 形状只换圆角令牌：容器仍然是 40 DIP 见方，尺寸不变，重绘即可。
-    invalidatePaint();
 }
 
 IconButton& IconButton::checked(bool value) {
@@ -176,7 +161,6 @@ void IconButton::applyCommand(const Command& command) {
 void IconButton::collectProperties(std::vector<PropertyEntry>& properties) const {
     Button::collectProperties(properties);
     addProperty(properties, IsCheckedKey, checked_);
-    addProperty(properties, ShapeKey, shape_);
 }
 
 std::shared_ptr<const detail::ElementPayload> IconButton::snapshotPayload() const {

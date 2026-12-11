@@ -12,13 +12,16 @@
 #include <catch_amalgamated.hpp>
 
 #include <jewel/animation/scheduler.hpp>
+#include <jewel/graphics/svg_document.hpp>
 #include <jewel/style/color_role.hpp>
 #include <jewel/style/theme.hpp>
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/button.hpp>
+#include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/toggle_button.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
+#include <jewel/ui/controls/vector_image.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/widget.hpp>
@@ -378,4 +381,162 @@ TEST_CASE("A toggle button paints exactly like the button variant it forwards to
     CHECK(sample(toggleIdle) == sample(buttonIdle));
     CHECK(sample(togglePressed) == sample(buttonPressed));
     CHECK(sample(toggleIdle) != sample(togglePressed));
+}
+
+TEST_CASE("A reused composer still repaints the hovered icon button", "[golden][ui]") {
+    jewel::golden::Fixture& target = fixture();
+    if (!target.ready()) {
+        return;
+    }
+
+    // 同一帧里的两次构建共用一个合成器（窗口就是这样用的），第二帧必须画出悬停蒙版。
+    // 曾经这里坏过：子控件的场景片段把祖先先画进尾部的条目一起冻了进去，拼接时祖先的
+    // 容器被再画一遍、压在蒙版上——只有带子控件的控件（图标按钮）才踩到，纯按钮正常，
+    // 于是"图标按钮点了没反应"查了很久。这条用例守着"片段只包含自己那一段"。
+
+    const jewel::Theme theme = jewel::Theme::light();
+    const jewel::Result<jewel::SvgDocument> parsed = jewel::SvgDocument::parse(
+        R"svg(<svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" fill="currentColor"/></svg>)svg");
+    REQUIRE(parsed.hasValue());
+    const jewel::SvgDocument icon = parsed.value();
+
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    jewel::IconButton button;
+    button.variant("filled");
+    button.content(Element(jewel::VectorImage(icon)));
+    Ref<Widget> root = reconciler.mount(
+        Border()
+            .background(theme.brush(jewel::style::ColorRole::Surface))
+            .children({Column()
+                           .padding(jewel::Thickness::all(16.0f))
+                           .children({Element(std::move(button)).withProperty(
+                               Widget::HorizontalAlignmentKey,
+                               jewel::HorizontalAlignment::Left)})}),
+        dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{static_cast<float>(kSize),
+                                                   static_cast<float>(kSize)});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, static_cast<float>(kSize),
+                                                   static_cast<float>(kSize)});
+    const std::span<const Ref<Widget>> columns = root->children();
+    REQUIRE(columns.size() == 1);
+    REQUIRE(columns[0]->children().size() == 1);
+    const jewel::Rect box = columns[0]->children()[0]->layoutBounds();
+
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {static_cast<float>(kSize), static_cast<float>(kSize)};
+    jewel::detail::SceneComposer composer;
+    const Image idle = fixture().render(composer.build(*root, options), kSize, 1.0f);
+
+    InputRouter router(*root);
+    router.pointerMove(Point{box.x + box.width * 0.5f, box.y + box.height * 0.5f});
+    const Image hovered = fixture().render(composer.build(*root, options), kSize, 1.0f);
+    dump(hovered, "ui_states_icon_reused_hover");
+
+    // 容器内部靠边、避开图标的采样点：复用的合成器也必须重画这一块。
+    const int x = static_cast<int>(box.x + 5.0f);
+    const int y = static_cast<int>(box.y + box.height * 0.5f);
+    const auto pixel = [x, y](const Image& image) {
+        return std::make_tuple(static_cast<int>(image.channel(x, y, 0)),
+                               static_cast<int>(image.channel(x, y, 1)),
+                               static_cast<int>(image.channel(x, y, 2)));
+    };
+    CHECK(pixel(hovered) != pixel(idle));
+}
+
+TEST_CASE("An icon button paints its state layers across the whole container", "[golden][ui]") {
+    jewel::golden::Fixture& target = fixture();
+    if (!target.ready()) {
+        return;
+    }
+
+    const jewel::Theme theme = jewel::Theme::light();
+    const jewel::Result<jewel::SvgDocument> parsed = jewel::SvgDocument::parse(
+        R"svg(<svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" fill="currentColor"/></svg>)svg");
+    REQUIRE(parsed.hasValue());
+    const jewel::SvgDocument icon = parsed.value();
+
+    // 图标按钮的外观整份转发给按钮实现，所以四种样式在实机渲染里都必须看得到悬停的 8%
+    // 蒙版与按下的水波纹。以前 filled/tonal（不透明容器）只剩圆角边缘一两个单位的抖动，
+    // 看上去就是"按了没反应"。采样点在容器内部靠边、避开居中的图标墨迹。
+    const int stageIdle = 0;
+    const int stageHovered = 1;
+    const int stagePressed = 2;
+    const auto renderStage = [&](const std::string& variant, int stage) {
+        Dispatcher dispatcher;
+        Reconciler reconciler;
+        jewel::IconButton button;
+        button.variant(variant);
+        button.content(Element(jewel::VectorImage(icon)));
+        Ref<Widget> root = reconciler.mount(
+            Border()
+                .background(theme.brush(jewel::style::ColorRole::Surface))
+                .children({Column()
+                               .padding(jewel::Thickness::all(16.0f))
+                               .children({Element(std::move(button)).withProperty(
+                                   Widget::HorizontalAlignmentKey,
+                                   jewel::HorizontalAlignment::Left)})}),
+            dispatcher);
+        REQUIRE(root);
+        jewel::detail::measureWidget(*root, jewel::Size{static_cast<float>(kSize),
+                                                       static_cast<float>(kSize)});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f,
+                                                       static_cast<float>(kSize),
+                                                       static_cast<float>(kSize)});
+        const std::span<const Ref<Widget>> columns = root->children();
+        REQUIRE(columns.size() == 1);
+        REQUIRE(columns[0]->children().size() == 1);
+        const jewel::Rect box = columns[0]->children()[0]->layoutBounds();
+
+        InputRouter router(*root);
+        const Point centre{box.x + box.width * 0.5f, box.y + box.height * 0.5f};
+        if (stage >= stageHovered) {
+            router.pointerMove(centre);
+        }
+        if (stage >= stagePressed) {
+            router.pointerDown(centre);
+        }
+
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {static_cast<float>(kSize), static_cast<float>(kSize)};
+        jewel::detail::SceneComposer composer;
+        return std::make_pair(fixture().render(composer.build(*root, options), kSize, 1.0f), box);
+    };
+
+    const auto pixelAt = [](const Image& image, int x, int y) {
+        return std::make_tuple(static_cast<int>(image.channel(x, y, 0)),
+                               static_cast<int>(image.channel(x, y, 1)),
+                               static_cast<int>(image.channel(x, y, 2)));
+    };
+    const auto difference = [](const auto& left, const auto& right) {
+        const auto distance = [](int a, int b) { return a > b ? a - b : b - a; };
+        return distance(std::get<0>(left), std::get<0>(right)) +
+               distance(std::get<1>(left), std::get<1>(right)) +
+               distance(std::get<2>(left), std::get<2>(right));
+    };
+
+    for (const std::string& variant :
+         {std::string("standard"), std::string("filled"), std::string("tonal"),
+          std::string("outlined")}) {
+        INFO("variant: " << variant);
+        const auto [idle, box] = renderStage(variant, stageIdle);
+        const auto [hovered, hoveredBox] = renderStage(variant, stageHovered);
+        const auto [pressed, pressedBox] = renderStage(variant, stagePressed);
+        dump(hovered, "ui_states_icon_" + variant + "_hover");
+        dump(pressed, "ui_states_icon_" + variant + "_pressed");
+
+        const int y = static_cast<int>(box.y + box.height * 0.5f);
+        const int leftX = static_cast<int>(box.x + 5.0f);
+        const int rightX = static_cast<int>(box.x + box.width - 5.0f);
+        const auto idleLeft = pixelAt(idle, leftX, y);
+        const auto hoverLeft = pixelAt(hovered, leftX, y);
+        const auto pressLeft = pixelAt(pressed, leftX, y);
+        // 悬停是平铺的一层蒙版：容器两侧对称点上应当一模一样，否则说明只画到了边缘。
+        CHECK(difference(hoverLeft, pixelAt(hovered, rightX, y)) <= 2);
+        CHECK(difference(hoverLeft, idleLeft) > 6);
+        CHECK(difference(pressLeft, hoverLeft) > 6);
+        CHECK(hoveredBox.width == box.width);
+        CHECK(pressedBox.width == box.width);
+    }
 }

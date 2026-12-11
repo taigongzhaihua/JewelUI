@@ -43,30 +43,33 @@ namespace jewel {
 /// 里居中摆放（`arrange()` 用子元素自己的期望尺寸，而不是撑满内边距盒）。
 ///
 /// @par 样式名
-/// 样式名归设计包解释（设计 08 §5.9），MD3 包认识四个名字：
+/// 样式名归设计包解释（设计 08 §5.9），MD3 包认识四个名字，每个都有未选中与选中两套
+/// 令牌（见分册 05 §7.1.6）：
 ///
-/// - `"standard"`（默认，以及空字符串与不认识的名字）：透明容器、`on-surface-variant` 图标。
-/// - `"filled"`：`primary` 容器、`on-primary` 图标。
-/// - `"tonal"`：`secondary-container` 容器、`on-secondary-container` 图标。
-/// - `"outlined"`：透明容器、1 DIP `outline` 轮廓、`on-surface-variant` 图标。
+/// - `"standard"`（默认，以及空字符串与不认识的名字）：没有容器，图标色 `on-surface-variant`，
+///   选中时升到 `primary`。
+/// - `"filled"`：未选中 `surface-container-highest` 容器 + `primary` 图标，选中
+///   `primary` + `on-primary`。
+/// - `"tonal"`：未选中 `secondary-container` + `on-secondary-container`，选中 `secondary` +
+///   `on-secondary`。
+/// - `"outlined"`：未选中透明容器 + 1 DIP `outline` 轮廓，选中 `inverse-surface` +
+///   `inverse-on-surface` 并去掉轮廓。
 ///
-/// @par 形状
-/// `shape("round")`（默认，空字符串同值）是 `corner-full` 的 20 DIP 圆；`shape("square")`
-/// 是 `corner-medium` 的 12 DIP。形状只影响绘制与命中轮廓，不改变 40 DIP 的方形容器。
+/// 容器、状态层、水波纹、按压缩放的形状变形与焦点环**全部来自按钮的外观实现**：图标按钮
+/// 就是"没有标签、内容是图标的按钮"，因此这些反馈与普通按钮逐值相同，不会出现"按钮按下
+/// 有波纹、图标按钮没有"这类分叉。上面那张令牌表通过 `ButtonView::palette` 交给按钮
+/// 视觉，所以共用的只是绘制，配色仍是图标按钮自己的。
 ///
 /// @par 勾选
 /// 与 `ToggleButton` 一样，控件自己保存一个勾选状态：`IsCheckedKey`、`checked()`、
 /// `toggle()` 与 `onToggled()`。`checked(bool)` 是程序化写入（只改状态、不回调）；
 /// `onToggled()` 只在**用户操作**（点击、空格、回车、`performClick()`）之后调用；声明式
 /// `command` 接线到切换上，与 `ToggleButton` 同一条路径。
-/// MD3 的选中映射：`"standard"`/`"outlined"` 换成 `secondary-container` +
-/// `on-secondary-container`（outlined 同时去掉轮廓）；`"filled"` 与 `"tonal"` 的选中
-/// 与未选中同色——MD3 的填充/色调图标按钮只有一套容器令牌，切换状态由回调表达。
 ///
 /// @par 图标颜色
 /// 挂着的子控件若是 `VectorImage`，控件会把它的调色板 `currentColor` 写成当前样式的图标色
-/// （含禁用时的 38%）。图标用 `fill="currentColor"` 就会跟着样式名换色，无需在页面里再抄
-/// 一份令牌；写死的颜色仍然按写死的来。控件不改 `tint()`。
+/// （含禁用时的 38%）。图标用 `fill="currentColor"` 就会跟着样式名与勾选状态换色，无需在
+/// 页面里再抄一份令牌；写死的颜色仍然按写死的来。控件不改 `tint()`。
 ///
 /// @par 自带工厂
 /// 派生控件必须自己写一行 `JEWEL_INSTANCE_FACTORY(IconButton)`：继承来的工厂造出来的是
@@ -110,18 +113,6 @@ public:
     TypeId typeId() const noexcept override { return typeTag(); }
     JEWEL_INSTANCE_FACTORY(IconButton)
 
-    /// @brief 设置形状名。
-    ///
-    /// 名字由设计包解释；MD3 认识 `"round"`（默认）与 `"square"`，其余名字落到
-    /// `"round"`。形状不影响测量，只影响绘制与命中轮廓。
-    /// @param value 形状名；空字符串表示用设计包的默认形状。
-    /// @return 自身引用，便于链式调用。
-    IconButton& shape(std::string value);
-
-    /// @brief 当前形状名。
-    /// @return 形状名；未设置时为空，表示由设计包决定。
-    const std::string& shape() const noexcept { return shape_; }
-
     /// @brief 设置选中状态但不调用切换回调。
     ///
     /// 与绑定属性的写入语义一致，用于程序化同步。
@@ -153,8 +144,6 @@ public:
     CheckState stateGroup() const { return checkStates_.currentState<CheckState>(); }
 
 private:
-    std::string shapeValue() const { return shape_; }
-    void writeShape(std::string value);
     void writeChecked(bool value);
     // 属性键的读取函数只能按值返回；`checked` 有两个重载，取地址前得有一个单义的版本。
     bool checkedValue() const noexcept { return checked_; }
@@ -172,17 +161,6 @@ public:
         detail::makeProperty<bool, IconButton, &IconButton::writeChecked,
                              &IconButton::checkedValue>("IconButton.IsChecked",
                                                         Invalidation::Paint);
-
-    /// @brief 属性标识：形状名。
-    ///
-    /// 写入该键只换圆角令牌，不改变 40 DIP 的方形容器，因此只重绘。
-    /// @param Shape 名称实参 `"IconButton.Shape"` 的末段，仅参与标识比较。
-    /// @param Paint 失效实参，写入后触发重绘。
-    /// @return 以 `"IconButton.Shape"` 为名的属性标识。
-    static inline const PropertyKey<std::string> ShapeKey =
-        detail::makeProperty<std::string, IconButton, &IconButton::writeShape,
-                             &IconButton::shapeValue>("IconButton.Shape",
-                                                      Invalidation::Paint);
 
 protected:
     Size measure(Size availableSize) override;
@@ -213,8 +191,6 @@ private:
 
     ToggleHandler toggled_;
     bool checked_ = false;
-    // 形状名：空表示由设计包决定，框架不认识任何具体名字。
-    std::string shape_;
     // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
     std::unique_ptr<style::IconButtonVisual> visual_ =
         style::createIconButtonVisual(visualHost());

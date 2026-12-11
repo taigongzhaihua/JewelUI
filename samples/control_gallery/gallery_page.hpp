@@ -153,7 +153,8 @@ inline jewel::Element buildPage(State& state) {
     };
 
     // 图标按钮：图标是页面自己的 SVG，控件只负责容器、状态层、焦点环，并把
-    // `currentColor` 换成当前样式的图标色。四种 MD3 样式各一个，再加一个选中的 tonal。
+    // `currentColor` 换成当前样式的图标色。四种 MD3 样式各一对（未选中 + 选中），
+    // 未选中与选中是不同的令牌，因此并排摆出来就能看出两态的区别。
     const jewel::SvgDocument icon = iconDocument();
     const auto iconButtonOf = [&icon](const char* style, bool selected) {
         jewel::IconButton button;
@@ -243,14 +244,17 @@ inline jewel::Element buildPage(State& state) {
                     .withProperty(jewel::Chip::IsCheckedKey, true),
             }),
 
-            // 图标按钮：standard / filled / tonal / outlined 与一个选中的 tonal 并排。
-            // 容器、轮廓、图标色全部来自样式名，尺寸恒为 40 DIP 见方。
+            // 图标按钮：四种样式各摆一个，standard / filled / tonal 再各加一个选中的——
+            // 选中与未选中是两套容器色，点一下就看得到变化。容器、轮廓、图标色全来自
+            // 样式名，尺寸恒为 40 DIP 见方。
             jewel::Row().spacing(12.0f).children({
                 iconButtonOf("standard", false),
+                iconButtonOf("standard", true),
                 iconButtonOf("filled", false),
+                iconButtonOf("filled", true),
                 iconButtonOf("tonal", false),
-                iconButtonOf("outlined", false),
                 iconButtonOf("tonal", true),
+                iconButtonOf("outlined", false),
             }),
 
             // 分段按钮：一个控件拥有三段、恰好一段选中。段宽随标签走，两端是圆的、内部

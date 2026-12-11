@@ -2197,12 +2197,35 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
 `hitTestVisible(false)`，指针语义仍然只有按钮这一份。图标颜色走一条新加的最小契约：
 `IconButtonVisual::iconColor()` 给出当前样式该用的颜色，控件在绘制前写进子图标的
 `currentColor`，页面因此不必按样式名再抄一份令牌，图标也不会与容器各写一套色。
-`shape()` 是第二条独立于 `variant()` 的样式名（`"round"` 20 DIP / `"square"` 12 DIP），
-只换圆角、不改尺寸。悬停/焦点状态层、按下的水波纹、焦点环与禁用 alpha 继续复用
-`interaction_feedback.{hpp,cpp}`，"蒙版 8%、波纹 12% 与按钮相等"的用例把图标按钮也纳入
-了参照。勾选沿用切换按钮的语义；选中映射里 `"standard"`/`"outlined"` 换成
-`secondary-container` + `on-secondary-container`，`"filled"`/`"tonal"` 在 MD3 里只有
-一套容器令牌，选中与未选中同色，切换由回调表达。
+
+选中映射返工过两次，第二次挖出的其实是一个**场景缓存的老 bug**。第一次是 `"filled"`/
+`"tonal"` 判成"MD3 只有一套容器令牌、切换由回调表达"，按下去毫无变化，等于控件坏了；
+按 Compose 的 `*IconToggleButton` 令牌表（与 m3.material.io 的 icon button 规格同源）
+补上未选中/选中两套颜色之后，仍然报"两个形态切换，总有一个状态没有波纹没有变色"——
+实机渲染里 `"filled"`/`"tonal"`（不透明容器）悬停与按下只剩圆角边缘一两个单位的抖动，
+而 `"standard"`/`"outlined"`（透明容器）整圈都在变，widget 层的显示列表里却明明白白有
+那条 8% 蒙版。用"复用同一个 `SceneComposer` 连画两帧"的黄金用例复现后真相是：
+`TreeVisitor::endSubtree()` 只要片段的起点落在可变尾部**之内**就调用 `sealTail()`，而
+`sealTail()` 冻结的是**整条尾部**——子控件（图标）的片段因此把祖先先画进去的容器也冻了
+进去；下一帧拼接这块片段时，祖先的容器被**再画一次**，正好压在悬停蒙版上。有子控件的
+控件才踩到，所以纯按钮看着一直正常，图标按钮的 `"filled"`/`"tonal"` 永远没反馈。修法是
+只在片段起点**正好等于**尾部起点时才冻结，其余情况按区间复制（`copyRange`），并留下那条
+复用合成器的回归用例。
+
+顺带把绘制收拢成"整份转发、配色只给令牌"：MD3 的 `IconButtonVisual` 现在持有一个
+`createButtonVisual(host)`，`surface()`/`stateChanged()`/`paint()`/`pressed()`/
+`released()` 全部转发，8% 蒙版、12% 波纹（从按点长出来）、焦点环脉冲、按压圆角变形与
+禁用 alpha 于是只有 `button_visual.cpp` 一份实现。配色不能跟着按钮变体走（`filled` 的
+未选中档、`tonal` 的选中档在按钮变体里根本没有），因此 `ButtonView` 多了一个 `palette`：
+容器、内容、轮廓各一个可空令牌，一旦有值就替换变体自带的这三样（状态层跟着内容色走，
+"蒙版与图标同色"自动成立）。图标按钮据此给出完整令牌表——`filled` 未选中
+`surface-container-highest`/`primary`、选中 `primary`/`on-primary`；`tonal` 未选中
+`secondary-container`/`on-secondary-container`、选中 `secondary`/`on-secondary`；
+`standard` 没有容器，选中只把图标换成 `primary`；`outlined` 未选中透明 + `outline`，
+选中 `inverse-surface`/`inverse-on-surface`。回归用例逐个样式断言未选中与选中的容器、
+图标、轮廓，并在实机渲染里对四种样式各量"悬停与按下必须改变容器内部，且蒙版在容器两侧
+对称"——只画到边缘就会失败。
+
 
 **内置控件不再有中央注册表（裁剪）**：原来的 `kBuiltins` 把 18 个控件全部引用一遍，等于让
 它们永远是链接期可达的——只用 `TextBlock` 的 app 也会链上整套控件与它们的视觉实现，

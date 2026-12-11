@@ -134,15 +134,11 @@ jewel::SvgDocument iconDocument() {
     return parsed.value();
 }
 
-Element iconButtonElement(std::string variant, bool checked, bool enabled = true,
-                          std::string shape = {}) {
+Element iconButtonElement(std::string variant, bool checked, bool enabled = true) {
     jewel::IconButton button;
     button.variant(std::move(variant));
     button.checked(checked);
     button.enabled(enabled);
-    if (!shape.empty()) {
-        button.shape(std::move(shape));
-    }
     button.content(Element(jewel::VectorImage(iconDocument())));
     return Element(std::move(button));
 }
@@ -884,11 +880,9 @@ TEST_CASE("An icon button paints the MD3 variants, borders and selection", "[con
 
     // 一个状态一棵树：场景里的条目就全是这只图标按钮的。
     jewel::Rect buttonBox;
-    const auto build = [&](std::string variant, bool checked, bool enabled,
-                           std::string shape = {}) {
+    const auto build = [&](std::string variant, bool checked, bool enabled) {
         Ref<Widget> root = reconciler.mount(
-            Column().children({iconButtonElement(std::move(variant), checked, enabled,
-                                                 std::move(shape))}),
+            Column().children({iconButtonElement(std::move(variant), checked, enabled)}),
             dispatcher);
         REQUIRE(root);
         jewel::detail::measureWidget(*root, jewel::Size{240.0f, 80.0f});
@@ -942,28 +936,42 @@ TEST_CASE("An icon button paints the MD3 variants, borders and selection", "[con
                std::abs(actual.b - expected.b) < 0.001f;
     };
 
-    // standard：透明容器 + `on-surface-variant` 图标，没有轮廓。
+    // 每种样式都按 MD3 图标按钮的两态令牌表配色：未选中一档、选中一档，切换因此一定
+    // 看得见。状态层、水波纹与轮廓由 `button_visual.cpp` 提供，这里只看令牌结果。
+    const auto checkIcons = [&](const jewel::render::SceneSnapshot& scene,
+                                const ColorRole role) {
+        const auto icons = fillsOfKind(scene, RenderableShapeKind::Path);
+        REQUIRE(icons.size() == 1);
+        CHECK(sameColor(icons.front().brush, theme.color(role)));
+    };
+
+    // standard：没有容器、没有轮廓，图标在选中时升到 `primary`。
     {
         const auto scene = build("standard", false, true);
         CHECK(fillsOfKind(scene, RenderableShapeKind::Box).empty());
-        const auto icons = fillsOfKind(scene, RenderableShapeKind::Path);
-        REQUIRE(icons.size() == 1);
-        CHECK(sameColor(icons.front().brush, theme.color(ColorRole::OnSurfaceVariant)));
+        checkIcons(scene, ColorRole::OnSurfaceVariant);
+        CHECK(borderCount(scene) == 0);
+    }
+    {
+        const auto scene = build("standard", true, true);
+        CHECK(fillsOfKind(scene, RenderableShapeKind::Box).empty());
+        checkIcons(scene, ColorRole::Primary);
         CHECK(borderCount(scene) == 0);
     }
 
-    // filled：`primary` 容器 + `on-primary` 图标；圆角 20 DIP（40 DIP 见方 → corner-full）。
+    // filled：未选中 `surface-container-highest` + `primary`，选中 `primary` +
+    // `on-primary`；圆角 20 DIP（40 DIP 见方 → corner-full）。
     {
         const auto scene = build("filled", false, true);
         const auto containers = fillsOfKind(scene, RenderableShapeKind::Box);
         REQUIRE(containers.size() == 1);
-        CHECK(sameColor(containers.front().brush, theme.color(ColorRole::Primary)));
+        CHECK(sameColor(containers.front().brush,
+                        theme.color(ColorRole::SurfaceContainerHighest)));
         CHECK(jewel::detail::describeShape(containers.front().shape).radii.topLeft == 20.0f);
-        const auto icons = fillsOfKind(scene, RenderableShapeKind::Path);
-        REQUIRE(icons.size() == 1);
-        CHECK(sameColor(icons.front().brush, theme.color(ColorRole::OnPrimary)));
+        checkIcons(scene, ColorRole::Primary);
 
         // 图标墨迹的中心就是按钮中心：SVG 的 24×24 画布居中放进 40×40 的容器。
+        const auto icons = fillsOfKind(scene, RenderableShapeKind::Path);
         const jewel::detail::ShapeDescription description =
             jewel::detail::describeShape(icons.front().shape);
         const jewel::Point inkCentre = icons.front().transform.transformPoint(
@@ -974,81 +982,56 @@ TEST_CASE("An icon button paints the MD3 variants, borders and selection", "[con
         CHECK(inkCentre.y ==
               Catch::Approx(buttonBox.y + buttonBox.height * 0.5f).margin(0.5f));
     }
+    {
+        const auto scene = build("filled", true, true);
+        const auto containers = fillsOfKind(scene, RenderableShapeKind::Box);
+        REQUIRE(containers.size() == 1);
+        CHECK(sameColor(containers.front().brush, theme.color(ColorRole::Primary)));
+        checkIcons(scene, ColorRole::OnPrimary);
+    }
 
-    // tonal：`secondary-container` 容器 + `on-secondary-container` 图标。
+    // tonal：未选中 `secondary-container` / `on-secondary-container`，选中 `secondary` /
+    // `on-secondary`。
     {
         const auto scene = build("tonal", false, true);
         const auto containers = fillsOfKind(scene, RenderableShapeKind::Box);
         REQUIRE(containers.size() == 1);
         CHECK(sameColor(containers.front().brush, theme.color(ColorRole::SecondaryContainer)));
-        const auto icons = fillsOfKind(scene, RenderableShapeKind::Path);
-        REQUIRE(icons.size() == 1);
-        CHECK(sameColor(icons.front().brush, theme.color(ColorRole::OnSecondaryContainer)));
+        checkIcons(scene, ColorRole::OnSecondaryContainer);
+    }
+    {
+        const auto scene = build("tonal", true, true);
+        const auto containers = fillsOfKind(scene, RenderableShapeKind::Box);
+        REQUIRE(containers.size() == 1);
+        CHECK(sameColor(containers.front().brush, theme.color(ColorRole::Secondary)));
+        checkIcons(scene, ColorRole::OnSecondary);
     }
 
-    // outlined：透明容器 + 1 DIP `outline` 轮廓 + `on-surface-variant` 图标。
+    // outlined：未选中透明 + 1 DIP `outline` 轮廓；选中换 `inverse-surface` 并去掉轮廓。
     {
         const auto scene = build("outlined", false, true);
         CHECK(fillsOfKind(scene, RenderableShapeKind::Box).empty());
-        const auto icons = fillsOfKind(scene, RenderableShapeKind::Path);
-        REQUIRE(icons.size() == 1);
-        CHECK(sameColor(icons.front().brush, theme.color(ColorRole::OnSurfaceVariant)));
+        checkIcons(scene, ColorRole::OnSurfaceVariant);
         REQUIRE(borderCount(scene) == 1);
         const std::optional<jewel::Color> edge = borderColour(scene);
         REQUIRE(edge.has_value());
         CHECK(sameFlat(*edge, theme.color(ColorRole::Outline)));
     }
-
-    // 不认识的样式名落到 standard：透明容器、`on-surface-variant` 图标、没有轮廓。
-    {
-        const auto scene = build("bogus", false, true);
-        CHECK(fillsOfKind(scene, RenderableShapeKind::Box).empty());
-        const auto icons = fillsOfKind(scene, RenderableShapeKind::Path);
-        REQUIRE(icons.size() == 1);
-        CHECK(sameColor(icons.front().brush, theme.color(ColorRole::OnSurfaceVariant)));
-        CHECK(borderCount(scene) == 0);
-    }
-
-    // 选中：standard 与 outlined 换成 `secondary-container` + `on-secondary-container`，
-    // outlined 同时去掉轮廓。
-    {
-        const auto scene = build("standard", true, true);
-        const auto containers = fillsOfKind(scene, RenderableShapeKind::Box);
-        REQUIRE(containers.size() == 1);
-        CHECK(sameColor(containers.front().brush, theme.color(ColorRole::SecondaryContainer)));
-        const auto icons = fillsOfKind(scene, RenderableShapeKind::Path);
-        REQUIRE(icons.size() == 1);
-        CHECK(sameColor(icons.front().brush, theme.color(ColorRole::OnSecondaryContainer)));
-        CHECK(borderCount(scene) == 0);
-    }
     {
         const auto scene = build("outlined", true, true);
         const auto containers = fillsOfKind(scene, RenderableShapeKind::Box);
         REQUIRE(containers.size() == 1);
-        CHECK(sameColor(containers.front().brush, theme.color(ColorRole::SecondaryContainer)));
-        const auto icons = fillsOfKind(scene, RenderableShapeKind::Path);
-        REQUIRE(icons.size() == 1);
-        CHECK(sameColor(icons.front().brush, theme.color(ColorRole::OnSecondaryContainer)));
+        CHECK(sameColor(containers.front().brush, theme.color(ColorRole::InverseSurface)));
+        checkIcons(scene, ColorRole::InverseOnSurface);
         CHECK(borderCount(scene) == 0);
     }
 
-    // filled 与 tonal 在 MD3 里只有一套容器令牌：选中与未选中同色，切换由回调表达。
-    for (const std::string& variant : {std::string("filled"), std::string("tonal")}) {
-        INFO("variant: " << variant);
-        const auto scene = build(variant, true, true);
-        const auto containers = fillsOfKind(scene, RenderableShapeKind::Box);
-        REQUIRE(containers.size() == 1);
-        const ColorRole containerRole = variant == "filled" ? ColorRole::Primary
-                                                            : ColorRole::SecondaryContainer;
-        CHECK(sameColor(containers.front().brush, theme.color(containerRole)));
-    }
-
-    // 形状名只换圆角：`"square"` 是 corner-medium 的 12 DIP。
+    // 不认识的样式名落到 standard。
     {
-        const auto scene = build("filled", false, true, "square");
-        const auto containers = fillsOfKind(scene, RenderableShapeKind::Box);
-        REQUIRE(containers.size() == 1);
-        CHECK(jewel::detail::describeShape(containers.front().shape).radii.topLeft == 12.0f);
+        const auto scene = build("bogus", false, true);
+        CHECK(fillsOfKind(scene, RenderableShapeKind::Box).empty());
+        checkIcons(scene, ColorRole::OnSurfaceVariant);
+        CHECK(borderCount(scene) == 0);
     }
 
     // 禁用：容器与轮廓压到 `on-surface` 的 12%，图标 38%。

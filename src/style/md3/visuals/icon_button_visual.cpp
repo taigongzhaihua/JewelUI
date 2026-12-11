@@ -1,69 +1,75 @@
 #include <jewel/style/control_visual.hpp>
 
-#include <jewel/graphics/box_shape.hpp>
-#include <jewel/graphics/solid_brush.hpp>
-#include <jewel/graphics/stroke_style.hpp>
-#include <jewel/style/color_role.hpp>
-#include <jewel/ui/control_paint.hpp>
-
 #include <algorithm>
+#include <memory>
 #include <optional>
 #include <string_view>
-
-#include "focus_ring.hpp"
-#include "interaction_feedback.hpp"
 
 namespace jewel::style::md3 {
 namespace {
 
-// MD3 图标按钮几何（`md.comp.icon-button`）：容器 40 DIP 见方、图标 24 DIP、四周 8 DIP
-// 内边距。内边距是**最小**留白：图标更大时容器跟着长大，不把图标裁掉。
-constexpr float kMinContainerSize = 40.0f;
+// MD3 图标按钮几何：40 DIP 见方，图标 24 DIP，四周 8 DIP。
+constexpr float kMinSide = 40.0f;
 constexpr float kInset = 8.0f;
 
-// 轮廓宽度：MD3 `outline-width` 是 1 DIP。
-constexpr float kOutlineWidth = 1.0f;
-
-// 焦点环外扩与按钮、芯片同值（规格 2 DIP，取 3.5 让带宽的两条边落在整设备像素上）。
-constexpr float kFocusRingOffset = 3.5f;
-
-// MD3 禁用态：容器与轮廓 `on-surface` 12%、图标 38%，与按钮同一组 alpha。
-constexpr float kDisabledContainerAlpha = 0.12f;
-constexpr float kDisabledContentAlpha = 0.38f;
-
-// MD3 的四个图标按钮样式名，由本包解释；框架不认识它们。
-enum class Variant : int {
-    Standard = 0,
-    Filled = 1,
-    Tonal = 2,
-    Outlined = 3,
-};
-
-Variant variantOf(const IconButtonView& view) noexcept {
-    if (view.variant == "filled") {
-        return Variant::Filled;
+// 图标按钮就是"没有标签、内容是图标的按钮"：容器、状态层、水波纹、按压缩放的形状变形
+// 与焦点环全部交给 `button_visual.cpp`，这里只提供 MD3 图标按钮自己的令牌表。以前这里
+// 另画了一套，结果是 opaque 容器的样式（filled/tonal）按下去既没有状态层也没有水波纹
+// ——与普通按钮不一致，而且修不胜修。
+//
+// 配色按 `m3.material.io/components/icon-buttons` 的两态令牌表走，因此每种样式在选中与
+// 未选中之间一定看得出区别；容器为空表示没有容器（透明），轮廓为空表示不画。
+ButtonPalette paletteOf(const IconButtonView& view) {
+    const std::string_view variant = view.variant == "filled" || view.variant == "tonal" ||
+                                             view.variant == "outlined"
+                                         ? view.variant
+                                         : std::string_view{"standard"};
+    if (variant == "filled") {
+        return view.checked
+                   ? ButtonPalette{ColorRole::Primary, ColorRole::OnPrimary, std::nullopt}
+                   : ButtonPalette{ColorRole::SurfaceContainerHighest, ColorRole::Primary,
+                                   std::nullopt};
     }
-    if (view.variant == "tonal") {
-        return Variant::Tonal;
+    if (variant == "tonal") {
+        return view.checked
+                   ? ButtonPalette{ColorRole::Secondary, ColorRole::OnSecondary, std::nullopt}
+                   : ButtonPalette{ColorRole::SecondaryContainer,
+                                   ColorRole::OnSecondaryContainer, std::nullopt};
     }
-    if (view.variant == "outlined") {
-        return Variant::Outlined;
+    if (variant == "outlined") {
+        // 选中时换反色容器、去掉轮廓：容器色本身就把它和表面分开了（与芯片同一条取舍）。
+        return view.checked
+                   ? ButtonPalette{ColorRole::InverseSurface, ColorRole::InverseOnSurface,
+                                   std::nullopt}
+                   : ButtonPalette{std::nullopt, ColorRole::OnSurfaceVariant, ColorRole::Outline};
     }
-    // "standard"、空字符串与不认识的名字都落到默认样式。
-    return Variant::Standard;
+    // standard：没有容器、没有轮廓，只有图标颜色在选中时升到 `primary`。
+    return ButtonPalette{std::nullopt,
+                         view.checked ? ColorRole::Primary : ColorRole::OnSurfaceVariant,
+                         std::nullopt};
 }
 
-// 形状名与样式名是两条独立的轴：`shape("square")` 只把圆角从 20 DIP 收到 12 DIP。
-bool squareShape(const IconButtonView& view) noexcept { return view.shape == "square"; }
+// 图标按钮的字段与按钮同构，只差"没有标签"（文本留空）与配色表。样式名固定成 `text`：
+// 变体自带的容器、轮廓与高度层级都由上面的令牌表接管，避免叠两层令牌。
+ButtonView buttonViewOf(const IconButtonView& view) {
+    return ButtonView{
+        .theme = view.theme,
+        .text = {},
+        .bounds = view.bounds,
+        .contentBounds = view.contentBounds,
+        .dpiScale = view.dpiScale,
+        .variant = "text",
+        .enabled = view.enabled,
+        .hovered = view.hovered,
+        .pressed = view.pressed,
+        .focused = view.focused,
+        .palette = paletteOf(view),
+    };
+}
 
-// MD3 的图标按钮外观：一个 40 DIP 的圆形容器 + 可选轮廓，图标是挂载的子元素。
-//
-// 交互反馈不在这里重写：状态层、水波纹与焦点环由 `InteractionFeedback` 提供，与按钮、
-// 芯片用的是同一份令牌数学（悬停 0.08 / 焦点 0.12 / 按下水波纹 0.12、450/105/375 ms、
-// 焦点环脉冲曲线），因此同一状态下三者的蒙版强度、动画时长与曲线完全一致。
 class Md3IconButtonVisual final : public IconButtonVisual {
 public:
-    explicit Md3IconButtonVisual(VisualHost& host) : host_(host), feedback_(host) {}
+    explicit Md3IconButtonVisual(VisualHost& host) : button_(createButtonVisual(host)) {}
 
     Size measure(const IconButtonView& view,
                  Size available,
@@ -76,164 +82,49 @@ public:
     Color iconColor(const IconButtonView& view) const override;
 
 private:
-    // 容器令牌：standard/outlined 未选中透明；filled/tonal 与选中态各一套角色。
-    Brush resolvedBackground(const IconButtonView& view) const;
-    // 图标令牌：禁用压到 38%，其余按样式名与勾选取角色。
-    Color resolvedIconColor(const IconButtonView& view) const;
-    // 1 DIP `outline` 轮廓：只有 outlined 有；选中时去掉，禁用压到 12%。
-    BorderStyle tokenBorder(const IconButtonView& view) const;
-
-    VisualHost& host_;
-    InteractionFeedback feedback_;
+    // 外观实现：悬停/按下/焦点的状态层、水波纹与按压缩放都在它身上。
+    std::unique_ptr<ButtonVisual> button_;
 };
-
-Brush Md3IconButtonVisual::resolvedBackground(const IconButtonView& view) const {
-    const Theme& theme = view.theme;
-    if (!view.enabled) {
-        // standard/outlined 本来就没有容器；filled/tonal 是 `on-surface` 的 12%。
-        if (variantOf(view) == Variant::Standard || variantOf(view) == Variant::Outlined) {
-            return Brush::none();
-        }
-        return SolidBrush{
-            theme.color(ColorRole::OnSurface).withAlpha(kDisabledContainerAlpha)};
-    }
-    switch (variantOf(view)) {
-    case Variant::Standard:
-        // 选中态换成 MD3 的 `secondary-container`，未选中容器透明。
-        return view.checked
-                   ? host_.resolveVisualBackground(
-                         theme.brush(ColorRole::SecondaryContainer))
-                   : Brush::none();
-    case Variant::Filled:
-        return host_.resolveVisualBackground(theme.brush(ColorRole::Primary));
-    case Variant::Tonal:
-        return host_.resolveVisualBackground(theme.brush(ColorRole::SecondaryContainer));
-    case Variant::Outlined:
-        // 选中同样换成 `secondary-container`：MD3 的选中图标按钮不再保留轮廓。
-        return view.checked
-                   ? host_.resolveVisualBackground(
-                         theme.brush(ColorRole::SecondaryContainer))
-                   : Brush::none();
-    }
-    return Brush::none();
-}
-
-Color Md3IconButtonVisual::resolvedIconColor(const IconButtonView& view) const {
-    const Theme& theme = view.theme;
-    if (!view.enabled) {
-        return theme.color(ColorRole::OnSurface).withAlpha(kDisabledContentAlpha);
-    }
-    switch (variantOf(view)) {
-    case Variant::Standard:
-    case Variant::Outlined:
-        // 未选中是 `on-surface-variant`；选中换成选中按钮的 `on-secondary-container`。
-        return theme.color(view.checked ? ColorRole::OnSecondaryContainer
-                                        : ColorRole::OnSurfaceVariant);
-    case Variant::Filled:
-        // filled 只有一套容器：选中与未选中都是 `on-primary`。
-        return theme.color(ColorRole::OnPrimary);
-    case Variant::Tonal:
-        // tonal 同理：`secondary-container` 之上的 `on-secondary-container`。
-        return theme.color(ColorRole::OnSecondaryContainer);
-    }
-    return theme.color(ColorRole::OnSurfaceVariant);
-}
-
-Color Md3IconButtonVisual::iconColor(const IconButtonView& view) const {
-    const Color token = resolvedIconColor(view);
-    // 显式 `foreground()` 仍然优先；渐变之类给不出单色的覆盖退回令牌色。
-    if (const std::optional<Color> flat =
-            host_.resolveVisualForeground(SolidBrush{token}).flatColor()) {
-        return *flat;
-    }
-    return token;
-}
-
-BorderStyle Md3IconButtonVisual::tokenBorder(const IconButtonView& view) const {
-    if (variantOf(view) != Variant::Outlined) {
-        return BorderStyle{};
-    }
-    // 选中时没有轮廓：容器色本身就把它和表面分开了（与芯片、分段按钮同一条取舍）。
-    // 禁用时保留 1 DIP 轮廓，颜色压到 `on-surface` 12%——禁用控件仍然要看出边界。
-    if (view.enabled && view.checked) {
-        return BorderStyle{};
-    }
-    const Color color =
-        view.enabled ? view.theme.color(ColorRole::Outline)
-                     : view.theme.color(ColorRole::OnSurface).withAlpha(kDisabledContainerAlpha);
-    BorderStyle outline;
-    for (const BorderEdge edge :
-         {BorderEdge::Top, BorderEdge::Right, BorderEdge::Bottom, BorderEdge::Left}) {
-        outline.edge(edge).width = kOutlineWidth;
-        outline.edge(edge).brush = SolidBrush{color};
-    }
-    return outline;
-}
-
-Shape Md3IconButtonVisual::surface(const IconButtonView& view) const {
-    // `corner-full`：40 DIP 的方形容器解析为 20 DIP 圆角。形状名 `"square"` 换成
-    // `corner-medium`（12 DIP），容器尺寸不变。
-    const Rect bounds = view.bounds;
-    const float radius =
-        squareShape(view)
-            ? view.theme.cornerRadius(ShapeScale::Medium)
-            : view.theme.cornerRadius(ShapeScale::Full,
-                                      (std::min)(bounds.width, bounds.height));
-    return rectShape(bounds, host_.resolveVisualCorners(CornerRadii::uniform(radius)),
-                     host_.resolveVisualSmoothing(CornerSmoothing{}));
-}
 
 Size Md3IconButtonVisual::measure(const IconButtonView& view,
                                   Size available,
                                   std::optional<Size> content) {
+    // 尺寸仍按图标算：按钮的测量是"标签排版 + 内边距"，空标签会得到一条很窄的胶囊。
+    // 40 DIP 见方、图标四周 8 DIP 是 MD3 图标按钮的规格。
     (void)view;
     (void)available;
-    // 图标自带尺寸；控件只保证 40 DIP 见方并加回四周 8 DIP 内边距。图标更大时容器长大。
     const Size icon = content.value_or(Size{});
-    return Size{(std::max)(icon.width + 2.0f * kInset, kMinContainerSize),
-                (std::max)(icon.height + 2.0f * kInset, kMinContainerSize)};
+    return Size{(std::max)(icon.width + kInset * 2.0f, kMinSide),
+                (std::max)(icon.height + kInset * 2.0f, kMinSide)};
+}
+
+Shape Md3IconButtonVisual::surface(const IconButtonView& view) const {
+    return button_->surface(buttonViewOf(view));
 }
 
 void Md3IconButtonVisual::stateChanged(const IconButtonView& view) {
-    // 勾选变化也会走到这里：对反馈来说悬停/按下/焦点没变，是一次幂等的空调用。
-    feedback_.stateChanged(view.theme, view.hovered, view.pressed, view.focused);
-}
-
-void Md3IconButtonVisual::pressed(const IconButtonView& view, Point position) {
-    (void)view;
-    feedback_.pressed(position);
-}
-
-void Md3IconButtonVisual::released(const IconButtonView& view) {
-    (void)view;
-    feedback_.released();
+    button_->stateChanged(buttonViewOf(view));
 }
 
 void Md3IconButtonVisual::paint(PaintContext& context, const IconButtonView& view) {
-    const Shape bounds = surface(view);
-    const Brush container = resolvedBackground(view);
-    if (!container.isNone()) {
-        context.drawShape(bounds, container);
-    }
-    // 状态层与水波纹：与按钮、芯片共用同一份实现，画在容器之上、图标之下，并按容器轮廓
-    // 裁剪。状态层用图标色（MD3 如此），显式 `foreground()` 也会跟着走。
-    const Color overlay = iconColor(view);
-    feedback_.paintStateLayers(context, bounds, overlay);
-    feedback_.paintRipple(context, bounds, view.bounds, overlay);
-    // outlined 的 1 DIP `outline` 轮廓；显式 `border()` 覆盖它。
-    const BorderStyle border = host_.resolveVisualBorder(tokenBorder(view));
-    if (!border.isEmpty()) {
-        context.drawBorder(bounds, border);
-    }
-    // MD3 焦点环：禁用时不画——焦点可能还留在控件上（例如它刚被禁用），但禁用控件
-    // 不应再显示键盘焦点指示。
-    if (view.enabled) {
-        feedback_.paintFocus(context, view.theme, bounds, kFocusRingOffset);
-    }
+    // 标签为空，因此这里只画容器、状态层、水波纹与焦点环，不画文字。
+    button_->paint(context, buttonViewOf(view));
+}
+
+void Md3IconButtonVisual::pressed(const IconButtonView& view, Point position) {
+    button_->pressed(buttonViewOf(view), position);
+}
+
+void Md3IconButtonVisual::released(const IconButtonView& view) {
+    button_->released(buttonViewOf(view));
+}
+
+Color Md3IconButtonVisual::iconColor(const IconButtonView& view) const {
+    // 图标就是"标签"：按钮的标签色在这里当作图标色，包换配色时图标跟着换。
+    return button_->contentColor(buttonViewOf(view));
 }
 
 } // namespace
-
 } // namespace jewel::style::md3
 
 namespace jewel::style {

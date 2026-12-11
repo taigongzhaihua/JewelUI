@@ -103,7 +103,10 @@ public:
     void stateChanged(const ButtonView& view) override;
     void paint(PaintContext& context, const ButtonView& view) override;
     void pressed(const ButtonView& view, Point position) override;
+    // 指针在按钮上抬起。
     void released(const ButtonView& view) override;
+    // 标签色：图标按钮拿它给图标上色。
+    Color contentColor(const ButtonView& view) const override;
 
 private:
     float horizontalPadding(const ButtonView& view) const noexcept;
@@ -111,6 +114,9 @@ private:
     BorderStyle tokenBorder(const ButtonView& view) const;
     // 变体与状态决定的高度层级，按悬停/按下进度在两级之间过渡。
     ShadowStyle tokenShadow(const ButtonView& view) const;
+    // 配色覆盖优先，否则按变体取；空表示没有容器。
+    std::optional<style::ColorRole> containerRole(const ButtonView& view) const;
+    style::ColorRole contentRole(const ButtonView& view) const;
     Brush resolvedBackground(const ButtonView& view) const;
     Brush resolvedForeground(const ButtonView& view) const;
     // 状态层（悬停蒙版）的颜色角色：与标签同色，MD3 如此。
@@ -144,6 +150,9 @@ Shape Md3ButtonVisual::surface(const ButtonView& view) const {
 
 style::ColorRole Md3ButtonVisual::stateLayerRole(const ButtonView& view) const {
     // 状态层与标签同色（`md.comp.*-button.*-state-layer-color`），因此由变体决定。
+    if (view.palette.has_value()) {
+        return view.palette->content;
+    }
     switch (variantOf(view)) {
     case Variant::Filled:
         return style::ColorRole::OnPrimary;
@@ -159,28 +168,21 @@ style::ColorRole Md3ButtonVisual::stateLayerRole(const ButtonView& view) const {
 
 Brush Md3ButtonVisual::resolvedBackground(const ButtonView& view) const {
     const Theme& theme = view.theme;
+    const std::optional<style::ColorRole> container = containerRole(view);
     if (!view.enabled) {
-        // 描边式与纯文字没有容器；其余变体是 `on-surface` 的 12%。
-        if (variantOf(view) == Variant::Outlined || variantOf(view) == Variant::Text) {
+        // 没有容器的样式（纯文字、描边式，以及未选中的图标按钮）就是透明的；其余变体是
+        // `on-surface` 的 12%。
+        if (!container.has_value()) {
             return Brush::none();
         }
         return SolidBrush{
             theme.color(style::ColorRole::OnSurface).withAlpha(kDisabledContainerAlpha)};
     }
-    // 变体给的令牌；显式 `background()` 仍然优先。
-    switch (variantOf(view)) {
-    case Variant::Filled:
-        return host_.resolveVisualBackground(theme.brush(style::ColorRole::Primary));
-    case Variant::Tonal:
-        return host_.resolveVisualBackground(theme.brush(style::ColorRole::SecondaryContainer));
-    case Variant::Outlined:
-    case Variant::Text:
-        // 两者都没有容器：背景透明，内容就是标签本身。
+    // 令牌；显式 `background()` 仍然优先。
+    if (!container.has_value()) {
         return host_.resolveVisualBackground(Brush::none());
-    case Variant::Elevated:
-        return host_.resolveVisualBackground(theme.brush(style::ColorRole::SurfaceContainerLow));
     }
-    return host_.resolveVisualBackground(theme.brush(style::ColorRole::Primary));
+    return host_.resolveVisualBackground(theme.brush(*container));
 }
 
 Brush Md3ButtonVisual::resolvedForeground(const ButtonView& view) const {
@@ -189,20 +191,62 @@ Brush Md3ButtonVisual::resolvedForeground(const ButtonView& view) const {
         return SolidBrush{
             theme.color(style::ColorRole::OnSurface).withAlpha(kDisabledContentAlpha)};
     }
+    return host_.resolveVisualForeground(theme.brush(contentRole(view)));
+}
+
+std::optional<style::ColorRole> Md3ButtonVisual::containerRole(const ButtonView& view) const {
+    if (view.palette.has_value()) {
+        return view.palette->container;
+    }
     switch (variantOf(view)) {
     case Variant::Filled:
-        return host_.resolveVisualForeground(theme.brush(style::ColorRole::OnPrimary));
+        return style::ColorRole::Primary;
     case Variant::Tonal:
-        return host_.resolveVisualForeground(theme.brush(style::ColorRole::OnSecondaryContainer));
+        return style::ColorRole::SecondaryContainer;
+    case Variant::Outlined:
+    case Variant::Text:
+        // 两者都没有容器：背景透明，内容就是标签本身。
+        return std::nullopt;
+    case Variant::Elevated:
+        return style::ColorRole::SurfaceContainerLow;
+    }
+    return style::ColorRole::Primary;
+}
+
+style::ColorRole Md3ButtonVisual::contentRole(const ButtonView& view) const {
+    if (view.palette.has_value()) {
+        return view.palette->content;
+    }
+    switch (variantOf(view)) {
+    case Variant::Filled:
+        return style::ColorRole::OnPrimary;
+    case Variant::Tonal:
+        return style::ColorRole::OnSecondaryContainer;
     case Variant::Outlined:
     case Variant::Text:
     case Variant::Elevated:
-        return host_.resolveVisualForeground(theme.brush(style::ColorRole::Primary));
+        return style::ColorRole::Primary;
     }
-    return host_.resolveVisualForeground(theme.brush(style::ColorRole::OnPrimary));
+    return style::ColorRole::OnPrimary;
 }
 
 BorderStyle Md3ButtonVisual::tokenBorder(const ButtonView& view) const {
+    // 配色被覆盖时轮廓也由覆盖方决定：空表示不画，有值就画成 1 DIP。
+    if (view.palette.has_value()) {
+        if (!view.palette->border.has_value()) {
+            return BorderStyle{};
+        }
+        BorderStyle outline;
+        for (const BorderEdge edge :
+             {BorderEdge::Top, BorderEdge::Right, BorderEdge::Bottom, BorderEdge::Left}) {
+            outline.edge(edge).width = kOutlineWidth;
+            outline.edge(edge).brush = SolidBrush{
+                view.theme.color(*view.palette->border).withAlpha(view.enabled
+                                                                      ? 1.0f
+                                                                      : kDisabledContainerAlpha)};
+        }
+        return outline;
+    }
     if (variantOf(view) != Variant::Outlined) {
         return BorderStyle{};
     }
@@ -312,6 +356,15 @@ void Md3ButtonVisual::pressed(const ButtonView& view, Point position) {
 void Md3ButtonVisual::released(const ButtonView& view) {
     (void)view;
     feedback_.released();
+}
+
+Color Md3ButtonVisual::contentColor(const ButtonView& view) const {
+    // 与标签同源：前景是纯色时直接用它，渐变之类给不出单色时退回令牌色。
+    if (const std::optional<Color> flat =
+            host_.resolveVisualForeground(resolvedForeground(view)).flatColor()) {
+        return *flat;
+    }
+    return view.theme.color(style::ColorRole::OnSurface);
 }
 
 void Md3ButtonVisual::paint(PaintContext& context, const ButtonView& view) {
