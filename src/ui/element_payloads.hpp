@@ -10,6 +10,7 @@
 /// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
 
 #include <jewel/ui/controls/check_box.hpp>
+#include <jewel/ui/controls/radio_button.hpp>
 #include <jewel/ui/input.hpp>
 
 #include <functional>
@@ -28,6 +29,12 @@ struct ToggleSwitchPayload : ElementPayload {
 struct CheckBoxPayload : ElementPayload {
     /// @brief 勾选状态改变后的回调，由元素持有。
     std::function<void(CheckBox::CheckState)> onToggled;
+};
+
+/// @brief 单选按钮控件的声明式载荷，承载选中回调
+struct RadioButtonPayload : ElementPayload {
+    /// @brief 变为选中后调用的回调，由元素持有。
+    std::function<void()> onChecked;
 };
 
 /// @brief 按钮控件的声明式载荷，承载点击回调

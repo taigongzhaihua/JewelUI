@@ -23,6 +23,10 @@ public:
             // `on` 已由双向绑定写入；重建会刷新读取它的标签。
             setState([] {});
         };
+        state_.onDensity = [this] {
+            // 单选组的值刚被命令写入；重建会刷新读取它的标签。
+            setState([] {});
+        };
     }
 
     jewel::TypeId typeId() const noexcept override { return typeIdOf<GalleryPage>(); }

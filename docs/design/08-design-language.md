@@ -427,7 +427,7 @@ struct Theme {
 
 ### 5.9 控件视觉契约（`jewel/style/control_visual.hpp`）
 
-外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。框架里每个会画东西的标准控件都有一个这样的契约（目前六个，全部已由 MD3 包实现）：
+外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。框架里每个会画东西的标准控件都有一个这样的契约（目前七个，全部已由 MD3 包实现）：  
 
 ```cpp
 class ButtonVisual {
@@ -482,7 +482,18 @@ public:
     virtual void paint(PaintContext&, const CheckBoxView&, const TextLayout& label) = 0;
 };
 
-std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及其余五个
+// 与 CheckBoxVisual 同一套分工：圆圈、圆点、状态层归包，分组互斥与键盘留给控件。
+class RadioButtonVisual {
+public:
+    virtual TextStyle labelStyle(const RadioButtonView&) const = 0;
+    virtual float leadingWidth(const RadioButtonView&) const = 0;
+    virtual Size measure(const RadioButtonView&, Size available, Size labelSize) = 0;
+    virtual Shape surface(const RadioButtonView&) const = 0;
+    virtual void stateChanged(const RadioButtonView&) = 0;
+    virtual void paint(PaintContext&, const RadioButtonView&, const TextLayout& label) = 0;
+};
+
+std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及其余六个
 ```
 
 - **控件负责语义**：用户做了什么、这算什么状态（`VisualStateManager` 的状态组）、命中

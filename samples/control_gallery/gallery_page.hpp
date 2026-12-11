@@ -11,6 +11,7 @@
 #include <jewel/ui/command.hpp>
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/check_box.hpp>
+#include <jewel/ui/controls/radio_button.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/image.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
@@ -44,8 +45,11 @@ struct State {
         jewel::CheckBox::CheckState::Unchecked};
     jewel::Property<jewel::CheckBox::CheckState> triState{
         jewel::CheckBox::CheckState::Indeterminate};
+    /// 单选组当前选中的那一项（组名留空，因此组就是那个 Row）。
+    std::string density{std::string("标准")};
     std::function<void()> onClick;
     std::function<void()> onToggle;
+    std::function<void()> onDensity;
 };
 
 /// Text at one type scale, left aligned so a Column does not stretch it.
@@ -53,6 +57,20 @@ inline jewel::Element text(std::string value, jewel::style::TypeScale scale) {
     return jewel::Element(jewel::TextBlock(std::move(value)))
         .withProperty(jewel::TextBlock::TypeScaleKey, scale)
         .withProperty(jewel::Widget::HorizontalAlignmentKey, jewel::HorizontalAlignment::Left);
+}
+
+/// One option of the density group: the value that matches `label` is the checked one, and
+/// picking an option writes the value and asks the host to rebuild so the label follows.
+inline jewel::Element radioOption(State& state, std::string label) {
+    const bool selected = state.density == label;
+    return jewel::Element(jewel::RadioButton(label))
+        .withProperty(jewel::RadioButton::IsCheckedKey, selected)
+        .withCommand(jewel::Command([&state, label] {
+            state.density = label;
+            if (state.onDensity) {
+                state.onDensity();
+            }
+        }));
 }
 
 /// 64x64 双色棋盘位图：演示图像画刷的采样、拉伸、平铺与九宫格。
@@ -206,6 +224,15 @@ inline jewel::Element buildPage(State& state) {
                     .withProperty(jewel::CheckBox::IsThreeStateKey, true),
                 text(state.notify.get() == jewel::CheckBox::CheckState::Checked ? "已订阅" : "未订阅",
                      jewel::style::TypeScale::BodyMedium),
+            }),
+
+            // 单选按钮：组名留空，因此这一行就是一组——点一个，其它自动让位；右侧标签说明
+            // 选中值，命令重建整页来刷新它。
+            jewel::Row().spacing(16.0f).children({
+                radioOption(state, std::string("紧凑")),
+                radioOption(state, std::string("标准")),
+                radioOption(state, std::string("宽松")),
+                text("密度：" + state.density, jewel::style::TypeScale::BodyMedium),
             }),
 
             text("TitleLarge", jewel::style::TypeScale::TitleLarge),

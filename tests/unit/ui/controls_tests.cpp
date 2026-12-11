@@ -10,6 +10,7 @@
 #include <jewel/ui/component.hpp>
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/check_box.hpp>
+#include <jewel/ui/controls/radio_button.hpp>
 #include <jewel/ui/controls/canvas.hpp>
 #include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/grid.hpp>
@@ -49,6 +50,7 @@ using jewel::CornerRadii;
 using jewel::Dispatcher;
 using jewel::Element;
 using jewel::InputRouter;
+using jewel::RadioButton;
 using jewel::Ref;
 using jewel::Row;
 using jewel::TextBlock;
@@ -162,18 +164,22 @@ TEST_CASE("A declared command runs when the control is activated", "[controls]")
     Element button = Element(Button("Go")).withCommand([&clicks] { ++clicks; });
     Element toggle = Element(ToggleSwitch()).withCommand([&clicks] { ++clicks; });
     Element check = Element(CheckBox("选中")).withCommand([&clicks] { ++clicks; });
+    Element radio = Element(RadioButton("单选")).withCommand([&clicks] { ++clicks; });
 
     Dispatcher dispatcher;
     Reconciler reconciler;
-    Ref<Widget> mounted = reconciler.mount(Column().children({button, toggle, check}), dispatcher);
+    Ref<Widget> mounted =
+        reconciler.mount(Column().children({button, toggle, check, radio}), dispatcher);
     REQUIRE(mounted);
-    REQUIRE(mounted->children().size() == 3);
+    REQUIRE(mounted->children().size() == 4);
     auto* primary = dynamic_cast<Button*>(mounted->children()[0].get());
     auto* switchControl = dynamic_cast<ToggleSwitch*>(mounted->children()[1].get());
     auto* checkBox = dynamic_cast<CheckBox*>(mounted->children()[2].get());
+    auto* radioButton = dynamic_cast<RadioButton*>(mounted->children()[3].get());
     REQUIRE(primary != nullptr);
     REQUIRE(switchControl != nullptr);
     REQUIRE(checkBox != nullptr);
+    REQUIRE(radioButton != nullptr);
 
     primary->performClick();
     CHECK(clicks == 1);
@@ -181,6 +187,8 @@ TEST_CASE("A declared command runs when the control is activated", "[controls]")
     CHECK(clicks == 2);
     checkBox->toggle();
     CHECK(clicks == 3);
+    radioButton->select();
+    CHECK(clicks == 4);
 }
 
 TEST_CASE("Every public control can be mounted from an element", "[controls]") {
@@ -208,6 +216,7 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         {"Button", Element(Button())},
         {"ToggleSwitch", Element(ToggleSwitch())},
         {"CheckBox", Element(CheckBox())},
+        {"RadioButton", Element(jewel::RadioButton())},
         {"ScrollViewer", Element(jewel::ScrollViewer())},
         {"ScrollContentPresenter", Element(jewel::ScrollContentPresenter())},
         {"ScrollBar", Element(jewel::ScrollBar())},
@@ -292,6 +301,156 @@ TEST_CASE("A check box toggles by pointer, keyboard and API", "[controls]") {
     router.pointerUp(labelPoint);
     CHECK(box->checkState() == CheckBox::CheckState::Unchecked);
     CHECK(reported.size() == before);
+}
+
+TEST_CASE("Radio buttons keep exactly one selection per group", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> mounted = reconciler.mount(
+        Column().children({Element(RadioButton("小")), Element(RadioButton("中")),
+                           Element(RadioButton("大"))}),
+        dispatcher);
+    REQUIRE(mounted);
+    jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 200.0f});
+    jewel::detail::arrangeWidget(*mounted, jewel::Rect{0.0f, 0.0f, 300.0f, 200.0f});
+    REQUIRE(mounted->children().size() == 3);
+    auto* small = dynamic_cast<RadioButton*>(mounted->children()[0].get());
+    auto* medium = dynamic_cast<RadioButton*>(mounted->children()[1].get());
+    auto* large = dynamic_cast<RadioButton*>(mounted->children()[2].get());
+    REQUIRE(small != nullptr);
+    REQUIRE(medium != nullptr);
+    REQUIRE(large != nullptr);
+
+    // 一开始组里什么都没有选中：单选按钮允许"初始空选"，只是用户点不回去。
+    CHECK_FALSE(small->isChecked());
+    CHECK_FALSE(medium->isChecked());
+    CHECK_FALSE(large->isChecked());
+
+    // 标签也参与尺寸：整行比 40 DIP 的状态层圆宽得多，高度按 48 DIP 的触摸目标撑开。
+    CHECK(large->layoutBounds().width > 48.0f);
+    CHECK(large->layoutBounds().height >= 48.0f);
+
+    // 回调只在"变成选中"时来：被清掉不算。
+    int checks = 0;
+    for (RadioButton* radio : {small, medium, large}) {
+        radio->onChecked([&checks] { ++checks; });
+    }
+
+    InputRouter router(*mounted);
+    const auto centerOf = [](const RadioButton& radio) {
+        const jewel::Rect bounds = radio.layoutBounds();
+        return jewel::Point{bounds.x + bounds.width * 0.5f, bounds.y + bounds.height * 0.5f};
+    };
+    const auto clickOn = [&router, &centerOf](const RadioButton& radio) {
+        const jewel::Point point = centerOf(radio);
+        router.pointerDown(point);
+        router.pointerUp(point);
+    };
+
+    clickOn(*medium);
+    CHECK(medium->isChecked());
+    CHECK(checks == 1);
+
+    // 换一项：新的一项选中，旧的那项被清掉——清掉不回调。
+    clickOn(*large);
+    CHECK(large->isChecked());
+    CHECK_FALSE(medium->isChecked());
+    CHECK(checks == 2);
+
+    // 点已经选中的那一项：什么都不发生，单选按钮点不掉。
+    clickOn(*large);
+    CHECK(large->isChecked());
+    CHECK(checks == 2);
+
+    // 方向键：选中往后挪一格并把焦点带走，到末尾回绕。
+    REQUIRE(router.focus().focus(*large));
+    const auto sendKey = [](RadioButton& radio, jewel::KeyCode code) {
+        jewel::KeyEventArgs args;
+        args.action = jewel::KeyAction::Down;
+        args.phase = jewel::RoutingPhase::Target;
+        args.target = &radio;
+        args.code = code;
+        jewel::detail::InputAccess::dispatchKey(radio, args);
+    };
+    sendKey(*large, jewel::KeyCode::Down);
+    CHECK(small->isChecked());
+    CHECK_FALSE(large->isChecked());
+    CHECK(checks == 3);
+    CHECK(router.focus().focused() == small);
+    // 往前一格同样回绕（从头绕到尾）。
+    sendKey(*small, jewel::KeyCode::Up);
+    CHECK(large->isChecked());
+    CHECK(checks == 4);
+
+    // 程序化写入 `true` 与点击等价（清组内其它项，但不回调）；写 `false` 只清自己。
+    small->checked(true);
+    CHECK(small->isChecked());
+    CHECK_FALSE(large->isChecked());
+    CHECK(checks == 4);
+
+    // 禁用后连指针带键盘都不再响应。
+    small->enabled(false);
+    small->checked(false);
+    clickOn(*small);
+    CHECK_FALSE(small->isChecked());
+    sendKey(*small, jewel::KeyCode::Space);
+    CHECK_FALSE(small->isChecked());
+    CHECK(checks == 4);
+}
+
+TEST_CASE("Radio groups follow the parent unless a name is given", "[controls]") {
+    // 无名组只看直接父控件：两个 Column 各自成组，互不影响。
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> mounted = reconciler.mount(
+        Column().children({
+            Column().children({Element(RadioButton("A1")), Element(RadioButton("A2"))}),
+            Column().children({Element(RadioButton("B1")), Element(RadioButton("B2"))}),
+        }),
+        dispatcher);
+    REQUIRE(mounted);
+    jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 200.0f});
+    jewel::detail::arrangeWidget(*mounted, jewel::Rect{0.0f, 0.0f, 300.0f, 200.0f});
+    REQUIRE(mounted->children().size() == 2);
+    auto* first = dynamic_cast<RadioButton*>(mounted->children()[0]->children()[0].get());
+    auto* second = dynamic_cast<RadioButton*>(mounted->children()[0]->children()[1].get());
+    auto* third = dynamic_cast<RadioButton*>(mounted->children()[1]->children()[0].get());
+    auto* fourth = dynamic_cast<RadioButton*>(mounted->children()[1]->children()[1].get());
+    REQUIRE(first != nullptr);
+    REQUIRE(second != nullptr);
+    REQUIRE(third != nullptr);
+    REQUIRE(fourth != nullptr);
+
+    first->select();
+    CHECK(first->isChecked());
+    third->select();
+    CHECK(third->isChecked());
+    // 另一组的选择不关本组的事。
+    CHECK(first->isChecked());
+    second->select();
+    CHECK(second->isChecked());
+    CHECK_FALSE(first->isChecked());
+    CHECK(third->isChecked());
+    CHECK_FALSE(fourth->isChecked());
+
+    // 有名组跨容器：两个不同 Column 里的同名组照样互斥。
+    third->groupName("size");
+    fourth->groupName("size");
+    first->groupName("size");
+    third->checked(true);
+    CHECK(third->isChecked());
+    fourth->checked(true);
+    CHECK(fourth->isChecked());
+    CHECK_FALSE(third->isChecked());
+    // 同名组把另一个容器里的也算了进来。
+    first->checked(true);
+    CHECK(first->isChecked());
+    CHECK_FALSE(fourth->isChecked());
+    // 改回无名：它重新回到"父容器"那一组，不再影响别的容器。
+    first->groupName(std::string{});
+    first->checked(true);
+    CHECK(first->isChecked());
+    CHECK_FALSE(second->isChecked());
 }
 
 TEST_CASE("A component lays out the subtree it built", "[controls]") {

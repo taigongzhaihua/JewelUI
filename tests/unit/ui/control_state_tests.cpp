@@ -6,6 +6,7 @@
 
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/check_box.hpp>
+#include <jewel/ui/controls/radio_button.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
@@ -34,6 +35,7 @@ using jewel::Dispatcher;
 using jewel::Element;
 using jewel::InputRouter;
 using jewel::Point;
+using jewel::RadioButton;
 using jewel::Ref;
 using jewel::TextBox;
 using jewel::ToggleSwitch;
@@ -455,6 +457,76 @@ TEST_CASE("A check box fills its box under three state groups", "[controlstate]"
     std::tie(rects, alphas) = fills();
     REQUIRE(rects.size() >= 2);
     CHECK(rects[1] == jewel::Rect{11.0f, (bounds.height - 18.0f) * 0.5f, 18.0f, 18.0f});
+}
+
+TEST_CASE("A radio button grows its dot under three state groups", "[controlstate]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> root =
+        reconciler.mount(Column().children({Element(RadioButton("标准")),}), dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{300.0f, 200.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 300.0f, 200.0f});
+    REQUIRE(root->children().size() == 1);
+    auto* radio = dynamic_cast<RadioButton*>(root->children()[0].get());
+    REQUIRE(radio != nullptr);
+    InputRouter router(*root);
+    const jewel::Rect bounds = radio->layoutBounds();
+
+    // 按绘制顺序读填充条目：状态层、选中圆点（轮廓是描边，不在其中）。
+    const auto fills = [&root] {
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {300.0f, 200.0f};
+        jewel::detail::SceneComposer composer;
+        std::vector<jewel::Rect> rects;
+        std::vector<float> alphas;
+        for (const jewel::render::ShapeItem& item : composer.build(*root, options).items) {
+            if (item.paint != jewel::render::ShapePaint::Fill) {
+                continue;
+            }
+            rects.push_back(item.shape.bounds());
+            alphas.push_back(item.brush.asSolid() != nullptr ? item.brush.asSolid()->color.a : 1.0f);
+        }
+        return std::pair{rects, alphas};
+    };
+
+    // 未选中且未交互：只有 2 DIP 轮廓，没有状态层也没有圆点。
+    REQUIRE_FALSE(radio->isChecked());
+    auto [rects, alphas] = fills();
+    CHECK(rects.empty());
+
+    // 选中：圆点从圆心长到 10 DIP。圆圈 20×20 贴着 40 DIP 状态层圆的内侧，竖直居中。
+    radio->checked(true);
+    CHECK(radio->stateGroup() == RadioButton::CheckState::Checked);
+    std::tie(rects, alphas) = fills();
+    REQUIRE(rects.size() == 1);
+    CHECK(rects[0] == jewel::Rect{15.0f, (bounds.height - 10.0f) * 0.5f, 10.0f, 10.0f});
+
+    // 悬停：状态层是 40 DIP 的圆，画面顺序在圆点之下，强度 8%。
+    router.pointerMove(centerOf(*radio));
+    CHECK(radio->commonState() == RadioButton::CommonState::PointerOver);
+    std::tie(rects, alphas) = fills();
+    REQUIRE(rects.size() == 2);
+    CHECK(rects[0] == jewel::Rect{0.0f, (bounds.height - 40.0f) * 0.5f, 40.0f, 40.0f});
+    CHECK(alphas[0] == Catch::Approx(0.08f));
+    CHECK(rects[1] == jewel::Rect{15.0f, (bounds.height - 10.0f) * 0.5f, 10.0f, 10.0f});
+
+    // 按下：圆不动、强度升到 12%；焦点与它并行，强度取最大值而不是相加。
+    router.pointerDown(centerOf(*radio));
+    CHECK(radio->commonState() == RadioButton::CommonState::Pressed);
+    REQUIRE(router.focus().focus(*radio));
+    CHECK(radio->focusState() == RadioButton::FocusState::Focused);
+    std::tie(rects, alphas) = fills();
+    REQUIRE(rects.size() == 2);
+    CHECK(alphas[0] == Catch::Approx(0.12f));
+
+    // 取消选中：状态层还在（仍在悬停/按下），圆点收回去。
+    router.pointerUp(centerOf(*radio));
+    radio->checked(false);
+    CHECK(radio->stateGroup() == RadioButton::CheckState::Unchecked);
+    std::tie(rects, alphas) = fills();
+    CHECK(rects.size() == 1);
+    CHECK(rects[0] == jewel::Rect{0.0f, (bounds.height - 40.0f) * 0.5f, 40.0f, 40.0f});
 }
 
 TEST_CASE("A focused switch draws the MD3 focus ring around its track", "[controlstate]") {
