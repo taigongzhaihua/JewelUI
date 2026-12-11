@@ -89,9 +89,11 @@ Size Md3SliderVisual::measure(const SliderView& view, Size available) {
 
 SliderGeometry Md3SliderVisual::geometry(const SliderView& view) const {
     const float centerY = view.bounds.y + view.bounds.height * 0.5f;
-    // 轨道两端各让出半个拇指，拇指走到头也不会探出控件。
-    const float left = view.bounds.x + kHandleSize * 0.5f;
-    const float width = (std::max)(view.bounds.width - kHandleSize, 0.0f);
+    // 两端各让出状态层的一半：拇指走到头时，40 DIP 的蒙层仍然整个落在控件里，不会被
+    // 控件（或父级视口）的边界压成半个圆。拇指本身也因此在界内。
+    const float inset = kStateLayerSize * 0.5f;
+    const float left = view.bounds.x + inset;
+    const float width = (std::max)(view.bounds.width - inset * 2.0f, 0.0f);
     const Rect track{left, centerY - kTrackHeight * 0.5f, width, kTrackHeight};
     const float thumbCenterX = left + width * (std::clamp)(view.progress, 0.0f, 1.0f);
     const Rect thumb{thumbCenterX - kHandleSize * 0.5f, centerY - kHandleSize * 0.5f,

@@ -78,6 +78,21 @@ TEST_CASE("A box reports its bounds and distances", "[shape]") {
     CHECK(box.distance(Point{100.0f, 20.0f}) == Catch::Approx(0.0f).margin(0.001f));
 }
 
+TEST_CASE("A rectangle keeps its bounds when it starts at a negative offset", "[shape]") {
+    // 圆角矩形的位置是"左/上内缩"表达的，而负内缩按 0 处理——负原点因此必须在
+    // `rectShape()` 里换成平移，否则左/上那段会被悄悄截掉（控件把状态层画到边界外时会
+    // 变成半个圆）。
+    const Shape offset =
+        rectShape(Rect{-10.0f, 2.0f, 40.0f, 40.0f}, CornerRadii::uniform(20.0f));
+    REQUIRE_FALSE(offset.isEmpty());
+    CHECK(offset.bounds() == Rect{-10.0f, 2.0f, 40.0f, 40.0f});
+    CHECK(offset.contains(Point{-9.0f, 22.0f}));
+    CHECK_FALSE(offset.contains(Point{-11.0f, 22.0f}));
+    CHECK(offset.contains(Point{10.0f, 22.0f}));
+    // 半径等于半个边长时是一个整圆：圆心处距离就是负半径。
+    CHECK(offset.distance(Point{10.0f, 22.0f}) == Catch::Approx(-20.0f).margin(0.01f));
+}
+
 TEST_CASE("A rounded box agrees with its circle geometry", "[shape]") {
     const Shape rounded =
         BoxShape{.size = Size{40.0f, 40.0f}, .corners = CornerRadii::uniform(10.0f)};

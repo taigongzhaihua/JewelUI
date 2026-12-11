@@ -353,12 +353,22 @@ Shape rectShape(Rect bounds, CornerRadii corners, CornerSmoothing smoothing) {
     if (bounds.isEmpty()) {
         return Shape{};
     }
+    // `BoxShape` 只有"左/上内缩"一个位置入口，而负内缩按 0 处理（文档行为：负值表示
+    // "不内缩"）。原点为负时因此会悄悄丢掉左/上那一段——`Rect{-10, 2, 40, 40}` 会画成
+    // 从 0 开始的 30 宽。这里把负原点改写成一次平移：仍然是同一个解析圆角矩形，只是带上
+    // 非恒等变换，`bounds()`、命中与距离都与传入的矩形一致。
+    const float shiftX = std::min(bounds.x, 0.0f);
+    const float shiftY = std::min(bounds.y, 0.0f);
     BoxShape box;
-    box.size = {bounds.right(), bounds.bottom()};
-    box.edgeInsets = {bounds.x, bounds.y, 0.0f, 0.0f};
+    box.size = {bounds.right() - shiftX, bounds.bottom() - shiftY};
+    box.edgeInsets = {bounds.x - shiftX, bounds.y - shiftY, 0.0f, 0.0f};
     box.corners = corners;
     box.smoothing = smoothing;
-    return static_cast<Shape>(box);
+    const Shape shape = static_cast<Shape>(box);
+    if (shiftX != 0.0f || shiftY != 0.0f) {
+        return shape.transformed(Transform2D::translation(Point{shiftX, shiftY}));
+    }
+    return shape;
 }
 
 EllipseShape::operator Shape() const {

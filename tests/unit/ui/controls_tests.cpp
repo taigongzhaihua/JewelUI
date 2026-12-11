@@ -39,6 +39,7 @@
 #include <vector>
 
 #include "graphics/shape_desc.hpp"
+#include <jewel/graphics/box_shape.hpp>
 #include "ui/input_internal.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
@@ -646,7 +647,7 @@ TEST_CASE("A slider follows the pointer and steps with the keyboard", "[controls
     CHECK(slider->layoutBounds().height == 44.0f);
     CHECK(slider->layoutBounds().width == 300.0f);
 
-    // 画出来的几何：轨道两端各让出半个拇指，已走过的一段停在拇指中心。
+    // 画出来的几何：轨道两端各让出半个状态层，已走过的一段停在拇指中心。
     const auto fills = [&mounted] {
         jewel::detail::SceneBuildOptions options;
         options.viewport = {300.0f, 120.0f};
@@ -660,22 +661,22 @@ TEST_CASE("A slider follows the pointer and steps with the keyboard", "[controls
         return rects;
     }();
     REQUIRE(fills.size() == 3);
-    CHECK(fills[0] == jewel::Rect{10.0f, 20.0f, 280.0f, 4.0f});
-    CHECK(fills[1] == jewel::Rect{10.0f, 20.0f, 70.0f, 4.0f});
-    CHECK(fills[2] == jewel::Rect{70.0f, 12.0f, 20.0f, 20.0f});
+    CHECK(fills[0] == jewel::Rect{20.0f, 20.0f, 260.0f, 4.0f});
+    CHECK(fills[1] == jewel::Rect{20.0f, 20.0f, 65.0f, 4.0f});
+    CHECK(fills[2] == jewel::Rect{75.0f, 12.0f, 20.0f, 20.0f});
 
     // 用户改值才回调；程序化写入不回调。
     std::vector<float> reported;
     slider->onValueChanged([&reported](float value) { reported.push_back(value); });
 
     InputRouter router(*mounted);
-    // 按在轨道中点：值直接落到 50（拇指中心走完 280 DIP 的轨道）。
+    // 按在轨道中点：值直接落到 50（拇指中心走完 260 DIP 的轨道）。
     router.pointerDown(jewel::Point{150.0f, 22.0f});
     CHECK(slider->value() == Catch::Approx(50.0f));
     // 拖着走到 75% 的位置，再松手。
-    router.pointerMove(jewel::Point{220.0f, 22.0f});
+    router.pointerMove(jewel::Point{215.0f, 22.0f});
     CHECK(slider->value() == Catch::Approx(75.0f));
-    router.pointerUp(jewel::Point{220.0f, 22.0f});
+    router.pointerUp(jewel::Point{215.0f, 22.0f});
     REQUIRE(reported.size() == 2);
     CHECK(reported.back() == Catch::Approx(75.0f));
 
@@ -728,6 +729,47 @@ TEST_CASE("A slider follows the pointer and steps with the keyboard", "[controls
     sendKey(jewel::KeyCode::Right);
     CHECK(slider->value() == 40.0f);
     CHECK(reported.size() == atEnd);
+}
+
+TEST_CASE("A slider keeps its state layer a full circle at either end", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> mounted = reconciler.mount(
+        Column().children({Element(Slider()).withProperty(Slider::ValueKey, 0.0f)}), dispatcher);
+    REQUIRE(mounted);
+    jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 120.0f});
+    jewel::detail::arrangeWidget(*mounted, jewel::Rect{0.0f, 0.0f, 300.0f, 120.0f});
+    REQUIRE(mounted->children().size() == 1);
+    auto* slider = dynamic_cast<Slider*>(mounted->children()[0].get());
+    REQUIRE(slider != nullptr);
+
+    InputRouter router(*mounted);
+    const auto fills = [&mounted] {
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {300.0f, 120.0f};
+        jewel::detail::SceneComposer composer;
+        std::vector<jewel::Rect> rects;
+        for (const jewel::render::ShapeItem& item : composer.build(*mounted, options).items) {
+            if (item.paint == jewel::render::ShapePaint::Fill) {
+                rects.push_back(item.shape.bounds());
+            }
+        }
+        return rects;
+    };
+
+    // 拇指在最左端：状态层是 40 DIP 的整圆，整个落在控件里，不会被边界压成半圆。
+    router.pointerMove(jewel::Point{20.0f, 22.0f});
+    REQUIRE(slider->commonState() == Slider::CommonState::PointerOver);
+    const std::vector<jewel::Rect> atStart = fills();
+    REQUIRE(atStart.size() == 3);
+    CHECK(atStart[0] == jewel::Rect{0.0f, 2.0f, 40.0f, 40.0f});
+
+    // 最右端同理。
+    slider->value(100.0f);
+    router.pointerMove(jewel::Point{280.0f, 22.0f});
+    const std::vector<jewel::Rect> atEnd = fills();
+    REQUIRE(atEnd.size() == 4);
+    CHECK(atEnd[0] == jewel::Rect{260.0f, 2.0f, 40.0f, 40.0f});
 }
 
 TEST_CASE("A component lays out the subtree it built", "[controls]") {
