@@ -26,7 +26,9 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace jewel::style {
 
@@ -873,5 +875,80 @@ public:
 /// @param[in] host 控件提供的运行环境；实现可以保存引用，控件保证它活得更久。
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<ChipVisual> createChipVisual(VisualHost& host);
+
+/// @brief 分段按钮交给自己外观实现的输入快照。
+///
+/// 段是包按标签画出来的，不是挂载的子控件，因此快照直接携带标签列表。每段的状态用
+/// **下标**表达而不是枚举：同一个控件里"第 2 段悬停、第 1 段按着"是一个带下标的状态，
+/// 单个"当前状态"的枚举列不出来，外观实现按这几个下标自己起过渡。
+struct SegmentedButtonView {
+    const Theme& theme;                    ///< 当前主题（配色、字号、形状、动效）。
+    const std::vector<std::string>& items; ///< 各段标签，按从左到右排列。
+    Rect bounds;                           ///< 控件本地坐标下的容器矩形。
+    float dpiScale = 1.0f;                 ///< 设备像素比，用于排版与像素对齐。
+    bool enabled = true;                   ///< 是否可用。
+    bool focused = false;                  ///< 是否持有键盘焦点：整条控件只有一个焦点停靠点。
+    int selectedIndex = -1;                ///< 选中段下标；没有段时为 `-1`。
+    int hoveredIndex = -1;                 ///< 指针所在的段下标；不在任何段上时为 `-1`。
+    int pressedIndex = -1;                 ///< 正在按下的段下标；没有按下时为 `-1`。
+};
+
+/// @brief 分段按钮的外观实现：逐段的容器、共享的边框、对勾与标签。
+///
+/// 分工与 `ChipVisual` 完全一样：控件决定"选了第几段、指针在哪一段、按着哪一段"，
+/// 包决定段有多宽、容器与标签用什么令牌、边框怎么接、对勾画在哪儿。交互反馈不在这里
+/// 重写：状态层、水波纹与焦点环由包内的 `InteractionFeedback` 提供（与按钮、芯片同一份）。
+///
+/// 每个设计包必须实现它（`createSegmentedButtonVisual()`），选择在编译期完成。
+class SegmentedButtonVisual {
+public:
+    /// @brief 析构；实现可以在析构时释放自己的动画状态。
+    virtual ~SegmentedButtonVisual() = default;
+
+    /// @brief 测量整条控件的期望尺寸：各段标签宽度加内边距与对勾，高度至少 40 DIP。
+    /// @param[in] view 输入快照；测量阶段 `bounds` 还是上一次排列的结果，不得依赖。
+    /// @param[in] available 可用尺寸，宽高可能为无穷。
+    /// @return 期望尺寸。
+    virtual Size measure(const SegmentedButtonView& view, Size available) = 0;
+
+    /// @brief 整体轮廓：命中范围与焦点环跟随它，内部的共享边不影响它。
+    /// @param[in] view 输入快照。
+    /// @return 容器形状；两端的圆角是 `corner-full`，内部边是直角。
+    virtual Shape surface(const SegmentedButtonView& view) const = 0;
+
+    /// @brief 交互状态变化：实现在这里决定"该动到哪儿、用多长"。
+    ///
+    /// 控件只在悬停段、按下段或焦点真的变了以后调用它；重复调用必须幂等。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const SegmentedButtonView& view) = 0;
+
+    /// @brief 绘制整条控件。实现只读快照，动画由 `stateChanged()` 推进。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const SegmentedButtonView& view) = 0;
+
+    /// @brief 指针在某一段上按下：水波纹从按压点长出来。
+    /// @param[in] view 输入快照。
+    /// @param[in] position 按压点，控件本地坐标。
+    virtual void pressed(const SegmentedButtonView& view, Point position) = 0;
+
+    /// @brief 指针抬起：把水波纹补到满强度再淡出。
+    /// @param[in] view 输入快照。
+    virtual void released(const SegmentedButtonView& view) = 0;
+
+    /// @brief 本地坐标落在第几段。
+    ///
+    /// 命中与悬停都靠它，因此这里给出的分段必须与 `paint()` 画出来的完全一致：控件
+    /// 不认识标签宽度，也不该再算一遍。落在控件之外时返回 `-1`。
+    /// @param[in] view 输入快照。
+    /// @param[in] position 查询点，控件本地坐标。
+    /// @return 段下标；落在控件之外或没有段时为 `-1`。
+    virtual int segmentAt(const SegmentedButtonView& view, Point position) const = 0;
+};
+
+/// @brief 当前设计语言包提供的分段按钮外观实现。
+/// @param[in] host 控件提供的运行环境；实现可以保存引用，控件保证它活得更久。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<SegmentedButtonVisual> createSegmentedButtonVisual(VisualHost& host);
 
 } // namespace jewel::style

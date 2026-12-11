@@ -418,6 +418,11 @@ struct Theme {
     （几何与令牌和按钮不同，无法整份转发），但状态层、水波纹与焦点环直接复用
     `interaction_feedback.{hpp,cpp}`——那个文件就是从按钮实现里抽出来的，强度与时长因此
     与按钮逐值相同，不会各写一套而漂移。
+  - `SegmentedButton`（`segmented_button_visual.cpp`）同样**自己画**逐段容器、共享边框与
+    选中段的对勾，状态层、水波纹与焦点环照样复用 `interaction_feedback.{hpp,cpp}`。它多
+    一层"哪一段"：悬停蒙版与按下水波纹都只落在对应的那一段上（水波纹按该段的轮廓裁剪），
+    焦点环仍沿整条控件的轮廓——整条控件只有一个焦点停靠点。对勾几何与芯片共用
+    `check_mark.{hpp,cpp}`。
 - 切换状态应当连续：控件用锚定变量 + 动画调度器实现过渡（淡入
   `StandardDecelerate`、淡出 `StandardAccelerate`），而不是依赖框架层替它记一份过渡状态。
   迁移到视觉实现后，这些锚定变量归实现所有，控件只负责转发状态（§5.9）。
@@ -436,7 +441,7 @@ struct Theme {
 
 ### 5.9 控件视觉契约（`jewel/style/control_visual.hpp`）
 
-外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。框架里每个会画东西的标准控件都有一个这样的契约（目前十三个，全部已由 MD3 包实现）：
+外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。框架里每个会画东西的标准控件都有一个这样的契约（目前十四个，全部已由 MD3 包实现）：
 
 ```cpp
 class ButtonVisual {
@@ -561,7 +566,20 @@ public:
     virtual void released(const ChipView&);
 };
 
-std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及其余十二个
+// 分段按钮：快照带标签列表与"选中 / 悬停 / 按下"三个下标（带下标的组合不是枚举能
+// 列出的状态）。segmentAt() 把指针位置换成分段，命中与画面因此只有一份几何。
+class SegmentedButtonVisual {
+public:
+    virtual Size measure(const SegmentedButtonView&, Size available) = 0;
+    virtual Shape surface(const SegmentedButtonView&) const = 0;
+    virtual void stateChanged(const SegmentedButtonView&) = 0;
+    virtual void paint(PaintContext&, const SegmentedButtonView&) = 0;
+    virtual void pressed(const SegmentedButtonView&, Point position);
+    virtual void released(const SegmentedButtonView&);
+    virtual int segmentAt(const SegmentedButtonView&, Point position) const = 0;
+};
+
+std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及其余十三个
 ```
 
 - **控件负责语义**：用户做了什么、这算什么状态（`VisualStateManager` 的状态组）、命中
@@ -619,6 +637,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | TopAppBar | Small / Medium / Large | Surface、OnSurface、TitleLarge |
 | Menu / Tooltip | 标准 | ExtraSmall/Small、SurfaceContainer、Elevation 2 |
 | Chip | Assist / Filter | Small 形状、OutlineVariant、Surface、SecondaryContainer |
+| SegmentedButton | Single-select | Full 形状（仅外沿）、Outline、Surface、SecondaryContainer |
 
 ### 5.8 窗口与材质
 

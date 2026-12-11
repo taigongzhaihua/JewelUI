@@ -99,6 +99,7 @@
 #include <jewel/ui/controls/image.hpp>
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
+#include <jewel/ui/controls/segmented_button.hpp>
 #include <jewel/ui/controls/progress_bar.hpp>
 #include <jewel/ui/controls/slider.hpp>
 #include <jewel/ui/controls/progress_ring.hpp>

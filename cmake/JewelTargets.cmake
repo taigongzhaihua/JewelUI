@@ -77,6 +77,7 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/controls/image.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/check_box.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/radio_button.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/controls/segmented_button.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/progress_bar.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/slider.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/progress_ring.cpp"
@@ -136,6 +137,7 @@ add_library(jewel_style_md3 STATIC
 add_library(jewel_style_md3_visuals STATIC
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/button_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/card_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/check_mark.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/chip_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/focus_ring.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/interaction_feedback.cpp"
@@ -146,6 +148,7 @@ add_library(jewel_style_md3_visuals STATIC
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/toggle_button_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/check_box_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/radio_button_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/segmented_button_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/progress_bar_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/slider_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/progress_ring_visual.cpp")

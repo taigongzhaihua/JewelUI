@@ -14,6 +14,7 @@
 #include <jewel/ui/controls/radio_button.hpp>
 #include <jewel/ui/controls/progress_bar.hpp>
 #include <jewel/ui/controls/progress_ring.hpp>
+#include <jewel/ui/controls/segmented_button.hpp>
 #include <jewel/ui/controls/slider.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/card.hpp>
@@ -218,6 +219,16 @@ inline jewel::Element buildPage(State& state) {
                 jewel::Element(jewel::Chip("已筛选"))
                     .withProperty(jewel::Chip::VariantKey, std::string("filter"))
                     .withProperty(jewel::Chip::IsCheckedKey, true),
+            }),
+
+            // 分段按钮：一个控件拥有三段、恰好一段选中。段宽随标签走，两端是圆的、内部
+            // 共享边是直角的 1 DIP `outline`；选中段换容器色并在标签前多画一个对勾。
+            jewel::Row().spacing(12.0f).children({
+                jewel::Element(jewel::SegmentedButton())
+                    .withProperty(jewel::SegmentedButton::ItemsKey,
+                                  std::vector<std::string>{"日", "周", "月"})
+                    .withProperty(jewel::SegmentedButton::IsSelectedIndexKey, 1),
+                text("分段按钮：一个控件一个选中", jewel::style::TypeScale::BodyMedium),
             }),
 
             // Two-way binding: typing writes typed, the label below reads it.

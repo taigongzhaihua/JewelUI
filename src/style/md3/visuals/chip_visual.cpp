@@ -1,7 +1,6 @@
 #include <jewel/style/control_visual.hpp>
 
 #include <jewel/graphics/box_shape.hpp>
-#include <jewel/graphics/path_shape.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/graphics/stroke_style.hpp>
 #include <jewel/style/color_role.hpp>
@@ -12,6 +11,7 @@
 #include <optional>
 #include <string_view>
 
+#include "check_mark.hpp"
 #include "focus_ring.hpp"
 #include "interaction_feedback.hpp"
 
@@ -84,8 +84,6 @@ private:
     BorderStyle tokenBorder(const ChipView& view) const;
     // 主题 `LabelLarge` 字号下的标签布局。
     TextLayout labelLayout(const ChipView& view, float width) const;
-    // 对勾：16 DIP 见方盒子里的两段直线，`origin` 是盒子左上角。
-    PathShape checkShape(Point origin) const;
 
     VisualHost& host_;
     InteractionFeedback feedback_;
@@ -144,16 +142,6 @@ TextLayout Md3ChipVisual::labelLayout(const ChipView& view, float width) const {
     style.wrapping = TextWrapping::NoWrap;
     style.foreground = resolvedForeground(view);
     return TextLayout::create(view.text, style, width, view.dpiScale);
-}
-
-PathShape Md3ChipVisual::checkShape(Point origin) const {
-    // 与复选框的对勾同一套画法（两段直线、圆头圆角），只是盒子更大、线更粗。
-    return PathShape{.figures = {PathFigure{
-                         .startPoint = Point{origin.x + 3.0f, origin.y + 8.5f},
-                         .segments = {LineSegment{Point{origin.x + 6.5f, origin.y + 12.0f}},
-                                      LineSegment{Point{origin.x + 13.0f, origin.y + 4.5f}}},
-                         .isClosed = false,
-                     }}};
 }
 
 Shape Md3ChipVisual::surface(const ChipView& view) const {
@@ -243,7 +231,8 @@ void Md3ChipVisual::paint(PaintContext& context, const ChipView& view) {
         stroke.join = LineJoin::Round;
         stroke.brush = foreground;
         const float checkY = view.bounds.y + (view.bounds.height - kCheckSize) * 0.5f;
-        context.drawShape(checkShape(Point{start, checkY}), Brush::none(), stroke);
+        context.drawShape(checkMarkPath(Point{start, checkY}, kCheckSize), Brush::none(),
+                          stroke);
     }
     if (!view.text.empty()) {
         const Point origin{start + markWidth,

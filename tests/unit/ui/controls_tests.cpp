@@ -11,6 +11,7 @@
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
+#include <jewel/ui/controls/segmented_button.hpp>
 #include <jewel/ui/controls/progress_bar.hpp>
 #include <jewel/ui/controls/canvas.hpp>
 #include <jewel/ui/controls/card.hpp>
@@ -62,6 +63,7 @@ using jewel::InputRouter;
 using jewel::ProgressBar;
 using jewel::ProgressRing;
 using jewel::RadioButton;
+using jewel::SegmentedButton;
 using jewel::Ref;
 using jewel::Row;
 using jewel::Slider;
@@ -233,6 +235,7 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         {"ToggleSwitch", Element(ToggleSwitch())},
         {"CheckBox", Element(CheckBox())},
         {"RadioButton", Element(jewel::RadioButton())},
+        {"SegmentedButton", Element(jewel::SegmentedButton())},
         {"ProgressBar", Element(jewel::ProgressBar())},
         {"Slider", Element(jewel::Slider())},
         {"ProgressRing", Element(jewel::ProgressRing())},
@@ -713,6 +716,293 @@ TEST_CASE("A chip shares the button's state layer and ripple tokens", "[controls
         buildScene(Element(jewel::Chip("辅助")), true);
     CHECK(rippleAlpha(buttonPress) == Catch::Approx(0.12f).margin(0.001f));
     CHECK(rippleAlpha(chipPress) == Catch::Approx(rippleAlpha(buttonPress)).margin(0.001f));
+}
+
+namespace {
+
+// 分段按钮各段在控件本地坐标下的矩形：绘制出来的容器填充就是分段几何，测试按同一份
+// 几何取点，因此不需要在用例里重算标签宽度。
+std::vector<jewel::Rect> segmentBoxes(jewel::SegmentedButton& control) {
+    std::vector<jewel::Rect> boxes;
+    jewel::PaintContext context{jewel::Size{control.localBounds().width,
+                                            control.localBounds().height}};
+    jewel::detail::paintWidget(control, context);
+    const jewel::DisplayList list = context.finish();
+    for (std::size_t index = 0; index < list.size(); ++index) {
+        const jewel::PaintCommand& command = list[index];
+        // 容器是"填充、不描边、不透明"的那几条；状态层是半透明，对勾是描边。
+        if (command.kind != jewel::PaintCommandKind::Shape || command.stroked ||
+            command.brush.isNone()) {
+            continue;
+        }
+        const std::optional<jewel::Color> flat = command.brush.flatColor();
+        if (!flat.has_value() || flat->a < 0.999f) {
+            continue;
+        }
+        boxes.push_back(jewel::detail::describeShape(command.shape).localBounds);
+    }
+    return boxes;
+}
+
+} // namespace
+
+TEST_CASE("A segmented button keeps exactly one segment selected", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> mounted = reconciler.mount(
+        Column().children({Element(SegmentedButton())
+                               .withProperty(SegmentedButton::ItemsKey,
+                                             std::vector<std::string>{"日", "周", "月"})}),
+        dispatcher);
+    REQUIRE(mounted);
+    jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 200.0f});
+    jewel::detail::arrangeWidget(*mounted, jewel::Rect{0.0f, 0.0f, 300.0f, 200.0f});
+    REQUIRE(mounted->children().size() == 1);
+    // 挂出来的必须还是分段按钮：派生控件漏了 `JEWEL_INSTANCE_FACTORY` 会静默变成基类。
+    auto* segmented = dynamic_cast<SegmentedButton*>(mounted->children()[0].get());
+    REQUIRE(segmented != nullptr);
+
+    // MD3 几何：容器 40 DIP 高；有段就有且只有一段选中，默认第一段。
+    CHECK(segmented->desiredSize().height == Catch::Approx(40.0f));
+    CHECK(segmented->selectedIndex() == 0);
+    REQUIRE(segmented->items().size() == 3);
+    CHECK(segmented->items()[1] == "周");
+
+    const std::vector<jewel::Rect> boxes = segmentBoxes(*segmented);
+    REQUIRE(boxes.size() == 3);
+    // 三段首尾相接、共享边不留缝。
+    for (std::size_t index = 1; index < boxes.size(); ++index) {
+        CHECK(boxes[index].x ==
+              Catch::Approx(boxes[index - 1].x + boxes[index - 1].width));
+    }
+    const auto centerOf = [segmented](const jewel::Rect& box) {
+        const jewel::Rect bounds = segmented->layoutBounds();
+        return jewel::Point{bounds.x + box.x + box.width * 0.5f,
+                            bounds.y + box.y + box.height * 0.5f};
+    };
+
+    std::vector<int> reported;
+    segmented->onSelectionChanged([&reported](int index) { reported.push_back(index); });
+
+    InputRouter router(*mounted);
+    const auto click = [&router](jewel::Point point) {
+        router.pointerDown(point);
+        router.pointerUp(point);
+    };
+
+    // 指针：点中间一段就选中间一段；点已经选中的一段什么也不发生（单选没有"取消"）。
+    click(centerOf(boxes[1]));
+    CHECK(segmented->selectedIndex() == 1);
+    REQUIRE(reported.size() == 1);
+    CHECK(reported.back() == 1);
+    // 与按钮一致，点一下不给焦点（`focusOnPress` 只留给输入型控件）。
+    CHECK_FALSE(segmented->isFocused());
+    click(centerOf(boxes[1]));
+    CHECK(segmented->selectedIndex() == 1);
+    CHECK(reported.size() == 1);
+
+    // 键盘：整条控件一个焦点停靠点，左右方向键把选中挪一格，到头回绕。
+    const auto sendKey = [segmented](jewel::KeyCode code) {
+        jewel::KeyEventArgs args;
+        args.action = jewel::KeyAction::Down;
+        args.phase = jewel::RoutingPhase::Target;
+        args.target = segmented;
+        args.code = code;
+        jewel::detail::InputAccess::dispatchKey(*segmented, args);
+    };
+    REQUIRE(router.focus().focus(*segmented));
+    sendKey(jewel::KeyCode::Right);
+    CHECK(segmented->selectedIndex() == 2);
+    CHECK(reported.size() == 2);
+    // 末尾再往右绕回第一段。
+    sendKey(jewel::KeyCode::Right);
+    CHECK(segmented->selectedIndex() == 0);
+    CHECK(reported.size() == 3);
+    // 开头再往左绕回最后一段。
+    sendKey(jewel::KeyCode::Left);
+    CHECK(segmented->selectedIndex() == 2);
+    sendKey(jewel::KeyCode::Home);
+    CHECK(segmented->selectedIndex() == 0);
+    sendKey(jewel::KeyCode::End);
+    CHECK(segmented->selectedIndex() == 2);
+    CHECK(reported.size() == 6);
+    // 空格与回车确认当前段：已经选中，因此不回调。
+    sendKey(jewel::KeyCode::Space);
+    sendKey(jewel::KeyCode::Enter);
+    CHECK(segmented->selectedIndex() == 2);
+    CHECK(reported.size() == 6);
+    // 键盘换段时焦点留在控件上。
+    CHECK(segmented->isFocused());
+
+    // 程序化写入与属性键都不回调：它们走的是"同步模型"这条路，不是用户操作。
+    const std::size_t before = reported.size();
+    segmented->selectedIndex(1);
+    CHECK(segmented->selectedIndex() == 1);
+    CHECK(reported.size() == before);
+    segmented->setProperty(SegmentedButton::IsSelectedIndexKey, 2);
+    CHECK(segmented->selectedIndex() == 2);
+    CHECK(segmented->getProperty(SegmentedButton::IsSelectedIndexKey));
+    CHECK(reported.size() == before);
+
+    // 标签列表变化会重新测量；段数变少时选中下标被夹回合法范围。
+    jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 200.0f});
+    const float narrow = segmented->desiredSize().width;
+    segmented->items({"短", "更长的一段", "中等"});
+    jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 200.0f});
+    CHECK(segmented->desiredSize().width > narrow);
+    segmented->items({"一"});
+    CHECK(segmented->items().size() == 1);
+    CHECK(segmented->selectedIndex() == 0);
+
+    // 禁用后连指针带键盘都不再响应。
+    jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 200.0f});
+    jewel::detail::arrangeWidget(*mounted, jewel::Rect{0.0f, 0.0f, 300.0f, 200.0f});
+    const std::vector<jewel::Rect> disabledBoxes = segmentBoxes(*segmented);
+    REQUIRE(disabledBoxes.size() == 1);
+    segmented->enabled(false);
+    click(centerOf(disabledBoxes[0]));
+    sendKey(jewel::KeyCode::Right);
+    CHECK(segmented->selectedIndex() == 0);
+    CHECK(reported.size() == before);
+}
+
+TEST_CASE("A segmented button paints shared edges, round outer ends and one check mark",
+          "[controls]") {
+    using jewel::style::ColorRole;
+
+    struct PaintedBox {
+        jewel::detail::ShapeDescription shape;
+        jewel::Brush brush;
+    };
+    const auto sameColor = [](const jewel::Brush& brush, const jewel::Color& expected) {
+        const std::optional<jewel::Color> flat = brush.flatColor();
+        return flat.has_value() && std::abs(flat->r - expected.r) < 0.001f &&
+               std::abs(flat->g - expected.g) < 0.001f &&
+               std::abs(flat->b - expected.b) < 0.001f;
+    };
+    const auto alphaOf = [](const jewel::Brush& brush) {
+        const std::optional<jewel::Color> flat = brush.flatColor();
+        return flat.has_value() ? flat->a : 1.0f;
+    };
+
+    const jewel::Theme theme = jewel::Theme::light();
+    Dispatcher dispatcher;
+    Ref<SegmentedButton> control(new SegmentedButton(dispatcher));
+    control->items({"一", "二", "三"});
+    control->selectedIndex(1);
+    jewel::detail::measureWidget(*control, jewel::Size{300.0f, 80.0f});
+    jewel::detail::arrangeWidget(*control, jewel::Rect{0.0f, 0.0f, 300.0f, 40.0f});
+    CHECK(control->desiredSize().height == Catch::Approx(40.0f));
+
+    // 一个状态一棵绘制列表：列表里只剩这条控件的指令。
+    const auto record = [&control](bool enabled) {
+        control->enabled(enabled);
+        jewel::PaintContext context{jewel::Size{300.0f, 40.0f}};
+        jewel::detail::paintWidget(*control, context);
+        return context.finish();
+    };
+
+    std::vector<PaintedBox> containers;
+    std::vector<jewel::BorderStyle> borders;
+    std::vector<jewel::detail::ShapeDescription> checks;
+    std::vector<jewel::Brush> labels;
+    const jewel::DisplayList list = record(true);
+    for (std::size_t index = 0; index < list.size(); ++index) {
+        const jewel::PaintCommand& command = list[index];
+        if (command.kind == jewel::PaintCommandKind::Shape && !command.stroked &&
+            !command.brush.isNone()) {
+            containers.push_back(
+                PaintedBox{jewel::detail::describeShape(command.shape), command.brush});
+        } else if (command.kind == jewel::PaintCommandKind::Border) {
+            borders.push_back(command.border);
+        } else if (command.kind == jewel::PaintCommandKind::Shape && command.stroked) {
+            checks.push_back(jewel::detail::describeShape(command.shape));
+        } else if (command.kind == jewel::PaintCommandKind::Text) {
+            labels.push_back(command.brush);
+        }
+    }
+
+    // 三段、三条边框、恰好一个对勾、三个标签。
+    REQUIRE(containers.size() == 3);
+    REQUIRE(borders.size() == 3);
+    REQUIRE(checks.size() == 1);
+    REQUIRE(labels.size() == 3);
+
+    // 段首尾相接：后一段从前一段的右边缘开始，段与段之间没有缝。
+    for (std::size_t index = 1; index < containers.size(); ++index) {
+        CHECK(containers[index].shape.localBounds.x ==
+              Catch::Approx(containers[index - 1].shape.localBounds.x +
+                            containers[index - 1].shape.localBounds.width));
+        CHECK(containers[index].shape.localBounds.height == Catch::Approx(40.0f));
+    }
+
+    // 只有最外两段的外侧两角是 `corner-full`（40 DIP 高 → 20 DIP），内部共享边是直角。
+    CHECK(containers[0].shape.radii.topLeft == Catch::Approx(20.0f));
+    CHECK(containers[0].shape.radii.bottomLeft == Catch::Approx(20.0f));
+    CHECK(containers[0].shape.radii.topRight == 0.0f);
+    CHECK(containers[0].shape.radii.bottomRight == 0.0f);
+    CHECK(containers[1].shape.radii.topLeft == 0.0f);
+    CHECK(containers[1].shape.radii.topRight == 0.0f);
+    CHECK(containers[1].shape.radii.bottomLeft == 0.0f);
+    CHECK(containers[1].shape.radii.bottomRight == 0.0f);
+    CHECK(containers[2].shape.radii.topRight == Catch::Approx(20.0f));
+    CHECK(containers[2].shape.radii.bottomRight == Catch::Approx(20.0f));
+    CHECK(containers[2].shape.radii.topLeft == 0.0f);
+    CHECK(containers[2].shape.radii.bottomLeft == 0.0f);
+
+    // 选中段是 `secondary-container`，其余是 `surface`。
+    CHECK(sameColor(containers[0].brush, theme.color(ColorRole::Surface)));
+    CHECK(sameColor(containers[1].brush, theme.color(ColorRole::SecondaryContainer)));
+    CHECK(sameColor(containers[2].brush, theme.color(ColorRole::Surface)));
+
+    // 共享边只画一次：每段上下都画，左边只有第一段、右边每段都画（最后一段是外沿）。
+    CHECK(borders[0].top.width == Catch::Approx(1.0f));
+    CHECK(borders[0].bottom.width == Catch::Approx(1.0f));
+    CHECK(borders[0].left.width == Catch::Approx(1.0f));
+    CHECK(borders[0].right.width == Catch::Approx(1.0f));
+    CHECK(borders[1].left.width == 0.0f);
+    CHECK(borders[1].right.width == Catch::Approx(1.0f));
+    CHECK(borders[2].left.width == 0.0f);
+    CHECK(borders[2].right.width == Catch::Approx(1.0f));
+    for (const jewel::BorderStyle& border : borders) {
+        CHECK(sameColor(border.top.brush, theme.color(ColorRole::Outline)));
+        CHECK(sameColor(border.right.brush, theme.color(ColorRole::Outline)));
+    }
+
+    // 标签：选中的那段用 `on-secondary-container`，其余用 `on-surface`。
+    CHECK(sameColor(labels[0], theme.color(ColorRole::OnSurface)));
+    CHECK(sameColor(labels[1], theme.color(ColorRole::OnSecondaryContainer)));
+    CHECK(sameColor(labels[2], theme.color(ColorRole::OnSurface)));
+
+    // 对勾只画在选中段里：是包自己画的路径，横向不出该段的矩形。
+    CHECK(checks.front().kind == jewel::detail::RenderableShapeKind::Path);
+    const jewel::Rect mark = checks.front().localBounds;
+    const jewel::Rect selectedBox = containers[1].shape.localBounds;
+    CHECK(mark.x >= selectedBox.x);
+    CHECK(mark.x + mark.width <= selectedBox.x + selectedBox.width);
+
+    // 禁用：容器与轮廓压到 `on-surface` 12%，标签与对勾 38%（对勾仍然画）。
+    std::size_t disabledContainers = 0;
+    std::size_t disabledChecks = 0;
+    const jewel::DisplayList disabled = record(false);
+    for (std::size_t index = 0; index < disabled.size(); ++index) {
+        const jewel::PaintCommand& command = disabled[index];
+        if (command.kind == jewel::PaintCommandKind::Shape && !command.stroked &&
+            !command.brush.isNone()) {
+            ++disabledContainers;
+            CHECK(std::abs(alphaOf(command.brush) - 0.12f) < 0.01f);
+        } else if (command.kind == jewel::PaintCommandKind::Shape && command.stroked) {
+            ++disabledChecks;
+            // 对勾是描边：颜色在描边样式里，填充是 `none`。
+            CHECK(std::abs(alphaOf(command.stroke.brush) - 0.38f) < 0.01f);
+        } else if (command.kind == jewel::PaintCommandKind::Border) {
+            CHECK(std::abs(alphaOf(command.border.top.brush) - 0.12f) < 0.01f);
+        } else if (command.kind == jewel::PaintCommandKind::Text) {
+            CHECK(std::abs(alphaOf(command.brush) - 0.38f) < 0.01f);
+        }
+    }
+    CHECK(disabledContainers == 3);
+    CHECK(disabledChecks == 1);
 }
 
 TEST_CASE("Radio buttons keep exactly one selection per group", "[controls]") {

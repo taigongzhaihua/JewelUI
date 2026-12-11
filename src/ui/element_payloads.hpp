@@ -12,6 +12,7 @@
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/chip.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
+#include <jewel/ui/controls/segmented_button.hpp>
 #include <jewel/ui/controls/slider.hpp>
 #include <jewel/ui/input.hpp>
 
@@ -64,6 +65,12 @@ struct ToggleButtonPayload : ButtonPayload {
 /// 否则重建会把其中一个清掉。
 struct ChipPayload : ButtonPayload {
     std::function<void(bool)> onToggled; ///< 切换后的回调，由元素持有。
+};
+
+/// @brief 分段按钮控件的声明式载荷，承载选中变化回调
+struct SegmentedButtonPayload : ElementPayload {
+    /// @brief 用户换段后调用的回调，由元素持有。
+    std::function<void(int)> onSelectionChanged;
 };
 
 } // namespace jewel::detail
