@@ -143,8 +143,11 @@ void InteractionFeedback::paintRipple(PaintContext& context,
     const float target = halfDiagonal / kRippleSolidStop + kRipplePadding;
     const float progress = std::clamp(rippleProgress_.get(), 0.0f, 1.0f);
     // 圆心同时向容器中心收：起点是按压点，终点是正中，半径同步长大。
-    const float centreX = rippleOrigin_.x + (box.width * 0.5f - rippleOrigin_.x) * progress;
-    const float centreY = rippleOrigin_.y + (box.height * 0.5f - rippleOrigin_.y) * progress;
+    // `rippleOrigin_` 是控件本地坐标（指针事件给的），而 `box` 可以是控件里的一块子区域
+    // （分段按钮的某一段）：先换到 `box` 自己的坐标系，圆心才真的落在按点上。
+    const Point origin{rippleOrigin_.x - box.x, rippleOrigin_.y - box.y};
+    const float centreX = origin.x + (box.width * 0.5f - origin.x) * progress;
+    const float centreY = origin.y + (box.height * 0.5f - origin.y) * progress;
     const float radius = initial + (target - initial) * progress;
     if (radius <= 0.0f) {
         return;

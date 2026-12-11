@@ -72,7 +72,9 @@ public:
     /// @brief 画水波纹：径向渐变，软边由容器轮廓自己裁掉。
     /// @param[in,out] context 绘制上下文。
     /// @param[in] bounds 容器轮廓。
-    /// @param[in] box 容器矩形，用来算圆心与半径。
+    /// @param[in] box 容器矩形，与 `pressed()` 收到的按压点同一个坐标系（控件本地），
+    /// 用来算圆心与半径；控件里的子区域（例如分段按钮的一段）可以直接传它自己的矩形，
+    /// 圆心会跟着搬进那一段。
     /// @param[in] tint 状态层颜色。
     void paintRipple(PaintContext& context,
                      const Shape& bounds,

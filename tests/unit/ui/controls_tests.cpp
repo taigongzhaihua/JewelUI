@@ -2571,6 +2571,269 @@ TEST_CASE("A tap that ends in the same frame still shows a ripple", "[controls]"
     CHECK(alpha() == 0.0f);
 }
 
+namespace {
+
+// 一帧里画出的水波纹：径向渐变所在的形状、控件本地坐标下的圆心与圆心处的 alpha。
+// 状态蒙版与容器都是纯色，只有水波纹用径向渐变，因此它在一张绘制列表里是唯一的。
+struct RippleSample {
+    bool found = false;  ///< 这一帧有没有画出水波纹。
+    jewel::Rect box;     ///< 径向渐变所在形状的本地矩形：按钮是整个容器，分段按钮是某一段。
+    jewel::Point centre; ///< 换算到控件本地坐标的圆心。
+    float alpha = 0.0f;  ///< 圆心处的 alpha（`kPressAlpha` × 淡入进度）。
+};
+
+RippleSample sampleRipple(jewel::Widget& control) {
+    RippleSample sample;
+    jewel::PaintContext context{
+        jewel::Size{control.localBounds().width, control.localBounds().height}};
+    jewel::detail::paintWidget(control, context);
+    const jewel::DisplayList list = context.finish();
+    for (std::size_t index = 0; index < list.size(); ++index) {
+        const jewel::PaintCommand& command = list[index];
+        if (command.kind != jewel::PaintCommandKind::Shape || command.stroked ||
+            command.brush.isNone()) {
+            continue;
+        }
+        const jewel::RadialGradientBrush* gradient = command.brush.asRadialGradient();
+        if (gradient == nullptr) {
+            continue;
+        }
+        sample.found = true;
+        sample.box = jewel::detail::describeShape(command.shape).localBounds;
+        // 渐变画刷的圆心是形状本地坐标下的比例，乘回矩形的尺寸就是 DIP。
+        sample.centre = jewel::Point{sample.box.x + gradient->center.x * sample.box.width,
+                                     sample.box.y + gradient->center.y * sample.box.height};
+        sample.alpha = gradient->stops.empty() ? 0.0f : gradient->stops.front().color.a;
+        break;
+    }
+    return sample;
+}
+
+// 按钮、芯片与分段按钮挂在同一棵带时钟的树上：三者共用同一份交互反馈实现，测试也就用
+// 同一棵树、同一个路由器按下去，逐项对齐。
+Ref<Widget> mountFeedbackScene(Dispatcher& dispatcher, Reconciler& reconciler,
+                               ClockedColumn& host) {
+    host.children({
+        Element(Button("Save")).withProperty(Widget::HorizontalAlignmentKey,
+                                             jewel::HorizontalAlignment::Left),
+        Element(Chip("Assist")).withProperty(Widget::HorizontalAlignmentKey,
+                                             jewel::HorizontalAlignment::Left),
+        Element(SegmentedButton())
+            .withProperty(SegmentedButton::ItemsKey,
+                          std::vector<std::string>{"Day", "Week", "Month"}),
+    });
+    return reconciler.mount(host, dispatcher);
+}
+
+// 布局会被选中段的对勾重新分配宽度（段宽变了），每次按下/松开之后都要重排一次。
+void layoutFeedbackScene(Widget& root) {
+    jewel::detail::measureWidget(root, jewel::Size{360.0f, 240.0f});
+    jewel::detail::arrangeWidget(root, jewel::Rect{0.0f, 0.0f, 360.0f, 240.0f});
+}
+
+} // namespace
+
+TEST_CASE("A ripple starts at the press point on a button, a chip and every segment",
+          "[controls]") {
+    jewel::anim::AnimationScheduler scheduler;
+    gScheduler = &scheduler;
+    struct ClockGuard {
+        ~ClockGuard() { gScheduler = nullptr; }
+    } guard;
+
+    Dispatcher dispatcher;
+    jewel::detail::WidgetFactoryRegistry registry;
+    registry.add<Button>(Button::typeTag(), "Button");
+    registry.add<Chip>(Chip::typeTag(), "Chip");
+    registry.add<SegmentedButton>(SegmentedButton::typeTag(), "SegmentedButton");
+    registry.add<ClockedColumn>(ClockedColumn::typeTag(), "ClockedColumn");
+    Reconciler reconciler(registry);
+    ClockedColumn host(dispatcher);
+    Ref<Widget> root = mountFeedbackScene(dispatcher, reconciler, host);
+    REQUIRE(root);
+    layoutFeedbackScene(*root);
+    REQUIRE(root->children().size() == 3);
+    Widget* button = root->children()[0].get();
+    Widget* chip = root->children()[1].get();
+    auto* segmented = dynamic_cast<SegmentedButton*>(root->children()[2].get());
+    REQUIRE(segmented != nullptr);
+
+    InputRouter router(*root);
+    // 按在左边缘往内 6 DIP 处：圆心若被算到容器中心，这里会差出半个容器宽（几十 DIP）。
+    // 1 ms 之后取样：圆心朝容器中心挪了不到 1% 的距离，量到的就是按点本身。
+    const auto pressAndSample = [&](Widget& control, jewel::Point point) {
+        router.pointerMove(point);
+        router.pointerDown(point);
+        scheduler.advance(std::chrono::milliseconds(1));
+        const RippleSample sample = sampleRipple(control);
+        router.pointerUp(point);
+        // 让这一下彻底淡完，下一次取样才不会被上一段的波纹抢先。
+        scheduler.advance(std::chrono::milliseconds(600));
+        layoutFeedbackScene(*root);
+        return sample;
+    };
+    const auto checkCentre = [](const RippleSample& sample, jewel::Point expected) {
+        REQUIRE(sample.found);
+        CHECK(sample.centre.x == Catch::Approx(expected.x).margin(0.6f));
+        CHECK(sample.centre.y == Catch::Approx(expected.y).margin(0.6f));
+    };
+
+    // 按钮与芯片是参照：按点就是圆心。
+    const jewel::Rect buttonBox = button->layoutBounds();
+    INFO("button");
+    checkCentre(pressAndSample(*button, jewel::Point{buttonBox.x + 6.0f,
+                                                     buttonBox.y + buttonBox.height * 0.5f}),
+                jewel::Point{6.0f, buttonBox.height * 0.5f});
+    const jewel::Rect chipBox = chip->layoutBounds();
+    INFO("chip");
+    checkCentre(pressAndSample(*chip, jewel::Point{chipBox.x + 6.0f,
+                                                   chipBox.y + chipBox.height * 0.5f}),
+                jewel::Point{6.0f, chipBox.height * 0.5f});
+
+    // 分段按钮逐段来一遍：波纹必须落在被按下的那一段里，圆心是这一段本地坐标下的按点。
+    for (int index = 0; index < 3; ++index) {
+        const std::vector<jewel::Rect> boxes = segmentBoxes(*segmented);
+        REQUIRE(boxes.size() == 3);
+        const jewel::Rect& segment = boxes[static_cast<std::size_t>(index)];
+        const jewel::Rect segBox = segmented->layoutBounds();
+        const jewel::Point press{segBox.x + segment.x + 6.0f,
+                                 segBox.y + segment.height * 0.5f};
+        const RippleSample sample = pressAndSample(*segmented, press);
+        INFO("segment " << index);
+        REQUIRE(sample.found);
+        // 画在按下的那一段里：形状矩形就是这一段的矩形。
+        CHECK(sample.box.x == Catch::Approx(segment.x).margin(0.5f));
+        CHECK(sample.centre.x == Catch::Approx(segment.x + 6.0f).margin(0.6f));
+        CHECK(sample.centre.y == Catch::Approx(segment.height * 0.5f).margin(0.6f));
+    }
+}
+
+TEST_CASE("A press starts the ripple on the press frame for a button, a chip and a segmented button",
+          "[controls]") {
+    jewel::anim::AnimationScheduler scheduler;
+    gScheduler = &scheduler;
+    struct ClockGuard {
+        ~ClockGuard() { gScheduler = nullptr; }
+    } guard;
+
+    Dispatcher dispatcher;
+    jewel::detail::WidgetFactoryRegistry registry;
+    registry.add<Button>(Button::typeTag(), "Button");
+    registry.add<Chip>(Chip::typeTag(), "Chip");
+    registry.add<SegmentedButton>(SegmentedButton::typeTag(), "SegmentedButton");
+    registry.add<ClockedColumn>(ClockedColumn::typeTag(), "ClockedColumn");
+    Reconciler reconciler(registry);
+    ClockedColumn host(dispatcher);
+    Ref<Widget> root = mountFeedbackScene(dispatcher, reconciler, host);
+    REQUIRE(root);
+    layoutFeedbackScene(*root);
+    REQUIRE(root->children().size() == 3);
+    Widget* button = root->children()[0].get();
+    Widget* chip = root->children()[1].get();
+    auto* segmented = dynamic_cast<SegmentedButton*>(root->children()[2].get());
+    REQUIRE(segmented != nullptr);
+
+    InputRouter router(*root);
+    // 按下这一帧 `InteractionFeedback::pressed()` 就把两条水波纹动画交给了时钟（涨满与
+    // 淡入）——它不需要等下一次状态变化或绘制。共享的 Material 曲线在 0 处是透明的，
+    // 所以按下那一帧的像素还是空的；再过 1 ms，淡入量必须正好是 1/105——如果动画被推迟
+    // 到下一帧才启动，这里读到的仍然是 0。16 ms（一帧）后同理是 16/105。
+    const auto checkPressFrame = [&](Widget& control, jewel::Point point) {
+        router.pointerMove(point);
+        router.pointerDown(point);
+        CHECK_FALSE(sampleRipple(control).found);
+        scheduler.advance(std::chrono::milliseconds(1));
+        const RippleSample oneMillisecond = sampleRipple(control);
+        router.pointerUp(point);
+        scheduler.advance(std::chrono::milliseconds(600));
+        layoutFeedbackScene(*root);
+        return oneMillisecond;
+    };
+    const float fadeAtOneMillisecond = 0.12f * 1.0f / 105.0f;
+    const auto checkTimeline = [fadeAtOneMillisecond](const RippleSample& sample,
+                                                      jewel::Point press) {
+        REQUIRE(sample.found);
+        CHECK(sample.alpha == Catch::Approx(fadeAtOneMillisecond).margin(0.0002f));
+        // 圆心就在按点上（1 ms 里朝容器中心挪了不到 1%）。
+        CHECK(sample.centre.x == Catch::Approx(press.x).margin(0.6f));
+    };
+
+    const jewel::Rect buttonBox = button->layoutBounds();
+    INFO("button");
+    checkTimeline(checkPressFrame(*button, jewel::Point{buttonBox.x + 6.0f,
+                                                        buttonBox.y + buttonBox.height * 0.5f}),
+                  jewel::Point{6.0f, buttonBox.height * 0.5f});
+    const jewel::Rect chipBox = chip->layoutBounds();
+    INFO("chip");
+    checkTimeline(checkPressFrame(*chip, jewel::Point{chipBox.x + 6.0f,
+                                                      chipBox.y + chipBox.height * 0.5f}),
+                  jewel::Point{6.0f, chipBox.height * 0.5f});
+    const std::vector<jewel::Rect> boxes = segmentBoxes(*segmented);
+    REQUIRE(boxes.size() == 3);
+    const jewel::Rect segBox = segmented->layoutBounds();
+    INFO("segment 0");
+    checkTimeline(checkPressFrame(*segmented, jewel::Point{segBox.x + boxes[0].x + 6.0f,
+                                                           segBox.y + boxes[0].height * 0.5f}),
+                  jewel::Point{boxes[0].x + 6.0f, boxes[0].height * 0.5f});
+}
+
+TEST_CASE("A tap on a segmented button still shows its ripple in the pressed segment",
+          "[controls]") {
+    jewel::anim::AnimationScheduler scheduler;
+    gScheduler = &scheduler;
+    struct ClockGuard {
+        ~ClockGuard() { gScheduler = nullptr; }
+    } guard;
+
+    Dispatcher dispatcher;
+    jewel::detail::WidgetFactoryRegistry registry;
+    registry.add<SegmentedButton>(SegmentedButton::typeTag(), "SegmentedButton");
+    registry.add<ClockedColumn>(ClockedColumn::typeTag(), "ClockedColumn");
+    Reconciler reconciler(registry);
+    ClockedColumn host(dispatcher);
+    host.children({Element(SegmentedButton())
+                       .withProperty(SegmentedButton::ItemsKey,
+                                     std::vector<std::string>{"Day", "Week", "Month"})});
+    Ref<Widget> root = reconciler.mount(host, dispatcher);
+    REQUIRE(root);
+    layoutFeedbackScene(*root);
+    REQUIRE(root->children().size() == 1);
+    auto* segmented = dynamic_cast<SegmentedButton*>(root->children()[0].get());
+    REQUIRE(segmented != nullptr);
+    const std::vector<jewel::Rect> boxes = segmentBoxes(*segmented);
+    REQUIRE(boxes.size() == 3);
+
+    // 按下与松开落在同一帧里（消息合并、脚本化点击都会这样）：波纹不属于"按着的那一段"
+    // 这一刻的 `pressedIndex`，松开后它还要在原处补到满强度再淡出，否则快速点击什么都看不到。
+    InputRouter router(*root);
+    const jewel::Rect segBox = segmented->layoutBounds();
+    const jewel::Point press{segBox.x + boxes[1].x + 10.0f,
+                             segBox.y + boxes[1].height * 0.5f};
+    router.pointerDown(press);
+    router.pointerUp(press);
+
+    float peak = 0.0f;
+    jewel::Rect rippleBox;
+    for (int frame = 0; frame < 40; ++frame) {
+        const RippleSample sample = sampleRipple(*segmented);
+        if (sample.found && sample.alpha > peak) {
+            peak = sample.alpha;
+            rippleBox = sample.box;
+        }
+        scheduler.advance(std::chrono::milliseconds(10));
+    }
+    // 12% 的按下状态层：松手后仍应看到满强度的波纹再淡出。
+    CHECK(peak > 0.11f);
+    // 波纹留在按下时那一段里：松手换了选中段、段宽重新分配（对勾挪到第 2 段），但波纹
+    // 只跟着"第 2 段"这块几何走，不会跳到第一段或整条控件上。
+    const std::vector<jewel::Rect> afterTap = segmentBoxes(*segmented);
+    REQUIRE(afterTap.size() == 3);
+    CHECK(rippleBox.x == Catch::Approx(afterTap[1].x).margin(0.5f));
+    // 淡出之后必须彻底消失，不能留在画面上。
+    scheduler.advance(std::chrono::milliseconds(600));
+    CHECK_FALSE(sampleRipple(*segmented).found);
+}
+
 TEST_CASE("Losing focus mid-pulse removes the ring instead of leaving it behind",
           "[controls]") {
     using jewel::render::ShapePaint;

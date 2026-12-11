@@ -86,6 +86,9 @@ private:
     InteractionFeedback feedback_;
     // 最后悬停过的那一段：指针离开后蒙版要在原处淡出，而不是瞬间消失或跳到别的段。
     int lastHovered_ = -1;
+    // 水波纹落在哪一段：与 `pressedIndex` 分开记，松开后（甚至同一帧里按下又松开）波纹
+    // 还要在原处走完淡出，不能让 `pressedIndex` 回到 -1 时把它一起带走。
+    int rippleIndex_ = -1;
 };
 
 bool Md3SegmentedButtonVisual::selected(const SegmentedButtonView& view,
@@ -278,7 +281,8 @@ void Md3SegmentedButtonVisual::stateChanged(const SegmentedButtonView& view) {
 }
 
 void Md3SegmentedButtonVisual::pressed(const SegmentedButtonView& view, Point position) {
-    (void)view;
+    // 水波纹只属于被按下的那一段：记下它，之后 `pressedIndex` 变了也照样画在原来的段上。
+    rippleIndex_ = view.pressedIndex >= 0 ? view.pressedIndex : segmentAt(view, position);
     feedback_.pressed(position);
 }
 
@@ -348,8 +352,9 @@ void Md3SegmentedButtonVisual::paint(PaintContext& context, const SegmentedButto
         if (static_cast<int>(index) == layer && feedback_.hoverProgress() > 0.0f) {
             feedback_.paintStateLayers(context, shape, stateLayerColor(view, index));
         }
-        // 水波纹同样只属于被按下的那一段，按段自己的轮廓裁剪。
-        if (static_cast<int>(index) == view.pressedIndex) {
+        // 水波纹同样只属于被按下的那一段，按段自己的轮廓裁剪；按下点由 `pressed()` 记下，
+        // 松开后仍在这一段走完淡出（与按钮、芯片的时序完全一致）。
+        if (static_cast<int>(index) == rippleIndex_) {
             feedback_.paintRipple(context, shape, rect, stateLayerColor(view, index));
         }
         const BorderStyle border = host_.resolveVisualBorder(tokenBorder(view, index));
