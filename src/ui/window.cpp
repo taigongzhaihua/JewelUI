@@ -132,7 +132,15 @@ std::uint32_t argbOf(const Color& color) {
 class Window::Impl {
 public:
     explicit Impl(Window* owner, WindowOptions options)
-        : owner_(owner), options_(std::move(options)), router_(*owner) {}
+        : owner_(owner), options_(std::move(options)), router_(*owner) {
+        // 动画靠帧循环推进，而帧只在有人请求时才产出：新动画一开始就把下一拍排上，
+        // 否则控件已经把偏移写好了，却要等别的输入（悬停变化之类）带来一帧才看得见。
+        animations_.onAnimationStarted([this] {
+            if (native_ != nullptr) {
+                native_->requestFrameAfter(kAnimationTickMs);
+            }
+        });
+    }
 
     // 把平台事件转换为 Window/注册表/渲染器动作。与所属窗口一起位于 UI 线程。
     class Events final : public platform::IInputSink {

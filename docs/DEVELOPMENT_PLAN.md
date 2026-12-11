@@ -2035,7 +2035,7 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 | --- | --- | --- |
 | ~~`TextBox`~~ | ~~状态组、MD3 变体、禁用视觉、双击选词~~ | 本轮完成；余浮动标签、supporting/error text、右键菜单 |
 | ~~`Button`~~ | ~~五变体、高度过渡、按压形变/水波纹、MD3 焦点环~~ | 本轮完成；余 leading/trailing icon |
-| `ScrollViewer` | 触摸/惯性、按内容重测以避免条厚度的横向裁剪 | 已拆成组合控件（正文容器 + 两根 `ScrollBar`），拖动、轨道翻页、滚轮与键盘即时滚动已落地 |
+| `ScrollViewer` | 触摸/惯性、按内容重测以避免条厚度的横向裁剪 | 已拆成组合控件（正文容器 + 两根 `ScrollBar`），拖动、轨道翻页、滚轮与键盘的平滑滚动（`smoothScrolling` 开关，框架能力）已落地 |
 | `VectorImage` | 声明式注册 | **`builtin_factories.cpp` 里没有它**，`Element(VectorImage())` 在树上无法挂载，只能命令式创建——这是缺陷，不是优化 |
 | `Border` | 悬停抬升动画、Card 语义 | elevation 是静态值；MD3 Card 的 hover 需要抬升过渡 |
 | `TextBlock` | 富文本 run、超链接、可选中文本 | 单一样式整段；分色/加粗混排与链接都做不了 |
@@ -2051,10 +2051,10 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
   （`src/style/md3/visuals/focus_ring.hpp`）。框架侧不再有任何"焦点环"概念——
   `include/jewel/ui/control_paint.hpp` 现在只剩主题无关的前景解析与动效换算，其它包
   想怎么画焦点环就怎么画。
-- `ScrollViewer` 的平滑滚动需要一个驱动源：优先用现有的 `anim::AnimatedValue` 锚点（与
-  光标闪烁同一个调度器），不引入第二套节拍。注意：拆成组合控件后，滚轮/键盘改成即时改
-  偏移——试过在视口上对 `anim::tween` 播放，但由模板建出来的子树里那条动画没有推进
-  （偏移一直停在 0，表现为滚轮没反应），所以先按即时滚动落地，等定位到调度器那一环再补。
+- ~~`ScrollViewer` 的平滑滚动~~：已落地，而且是框架能力、不是设计包的——正文容器用一条
+  常驻的跟随动画把偏移按指数逼近累加的目标（`smoothScrolling()` 开关一关就退化成即时滚动），
+  设计包只管画条。附带修掉一个框架缺口：调度器原来不会在动画开始时唤醒帧驱动，动画只在
+  别的输入带来一帧时才推进。
 
 ### S6.6.1 控件视觉实现迁入设计包
 

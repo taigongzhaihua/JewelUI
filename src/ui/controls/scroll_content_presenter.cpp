@@ -1,6 +1,12 @@
 #include <jewel/ui/controls/scroll_content_presenter.hpp>
 
+#include <jewel/animation/group.hpp>
+#include <jewel/animation/timeline.hpp>
+#include <jewel/ui/control_paint.hpp>
+
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <limits>
 #include <utility>
 
@@ -16,13 +22,20 @@ constexpr float kUnbounded = std::numeric_limits<float>::infinity();
 
 ScrollContentPresenter::ScrollContentPresenter() {
     clipToBounds(true);
+    bindOffsetStorage();
 }
 
 ScrollContentPresenter::ScrollContentPresenter(Dispatcher& dispatcher) : ContentControl(dispatcher) {
     clipToBounds(true);
+    bindOffsetStorage();
 }
 
 ScrollContentPresenter::~ScrollContentPresenter() = default;
+
+void ScrollContentPresenter::bindOffsetStorage() {
+    // 偏移只挪内容的位置，不动任何尺寸：这是一次排列变化，不是重绘。
+    animatedOffset_.onChanged([this] { invalidateArrange(); });
+}
 
 void ScrollContentPresenter::onContentChanged() {
     const Ref<Widget>& view = contentView();
@@ -63,21 +76,95 @@ Point ScrollContentPresenter::clampOffset(Point offset) const {
 
 bool ScrollContentPresenter::applyOffset(Point value) {
     const Point next = clamped(value);
-    if (next == offset_) {
+    if (next == animatedOffset_.get()) {
         return false;
     }
-    offset_ = next;
-    // 偏移只挪内容的位置，不动任何尺寸：这是一次排列变化。
-    invalidateArrange();
+    // 写入即请求重新排列（见 `bindOffsetStorage()`）：内容要挪位置。
+    animatedOffset_.set(next);
     return true;
 }
 
 void ScrollContentPresenter::scrollTo(Point offset) {
+    // 拖滑块这类 1:1 跟手的写入口：先打断在播的动画，否则两者会抢同一个偏移。
+    stopOffsetAnimation();
     applyOffset(offset);
 }
 
+void ScrollContentPresenter::animateOffsetTo(Point offset) {
+    target_ = clamped(offset);
+    if (target_ == animatedOffset_.get()) {
+        // 已经到目标：没有要追的东西，别留着跟随时钟白跑帧。
+        stopOffsetAnimation();
+        return;
+    }
+    if (offsetAnimation_.isRunning()) {
+        // 正在追：只换目标，速度不断。连续滚动因此是匀速的，不会每来一格就重新起步。
+        return;
+    }
+    const detail::AnimMotion motion =
+        detail::motionOf(theme(), style::MotionToken::StandardDecelerate);
+    if (motion.duration <= anim::Duration::zero() || animationScheduler() == nullptr) {
+        // 主题关掉了动效，或者控件还没挂进窗口：直接落位，与即时滚动一致。
+        applyOffset(target_);
+        stopOffsetAnimation();
+        return;
+    }
+    // 时间常数取动效 token 的三分之一：三个常数之后只剩不到 5%，观感与减速曲线一致。
+    followTauSeconds_ = std::chrono::duration<double>(motion.duration).count() / 3.0;
+    // 先把旧句柄放掉再起新的：`animate()` 会在内部立刻采样一次，那时若还挂着旧句柄，
+    // `stepFollow()` 读到的就是旧的播放位置，一次采样就能把偏移甩到目标上（跳变）。
+    offsetAnimation_ = anim::AnimationHandle{};
+    followElapsed_ = 0.0;
+    // 跟随动画只借用帧节拍：真正的位移在 `stepFollow()` 里按经过的时间算，与进度本身无关。
+    // 它必须一直播下去（直到吸附目标），所以用播放选项的无限重复，而不是时间线自己的循环。
+    const anim::Timeline tick{.duration = std::chrono::seconds(1)};
+    anim::AnimationOptions follow;
+    follow.repeat = anim::Repeat::forever();
+    offsetAnimation_ =
+        animate(anim::animate(tick, anim::Linear, [this](float) { stepFollow(); }), follow);
+}
+
+void ScrollContentPresenter::animateScrollBy(Point delta) {
+    const Point base = offsetAnimation_.isRunning() ? target_ : animatedOffset_.get();
+    animateOffsetTo(Point{base.x + delta.x, base.y + delta.y});
+}
+
+void ScrollContentPresenter::stepFollow() {
+    // 经过的时间取自跟随动画自己的位置：`currentTime()` 是周期内的位置，
+    // `currentIteration()` 补上已经走过的周期，两者相加就是从起点算起的单调时间。它随动画
+    // 时钟走，所以测试只推进调度器就能看到位移，也不必担心帧间隔抖动。
+    constexpr double kTickPeriodSeconds = 1.0;
+    const double within = std::chrono::duration<double>(offsetAnimation_.currentTime()).count();
+    const double elapsed =
+        static_cast<double>(offsetAnimation_.currentIteration()) * kTickPeriodSeconds + within;
+    const double seconds = (std::max)(elapsed - followElapsed_, 0.0);
+    followElapsed_ = elapsed;
+    const Point current = animatedOffset_.get();
+    // 指数跟随：位移只取决于经过的时间，所以帧间隔抖动不会改变速度，重定目标也不会把
+    // 速度打回零——这正是连续滚动不"一顿一顿"的原因。
+    const double alpha = seconds > 0.0 ? 1.0 - std::exp(-seconds / followTauSeconds_) : 0.0;
+    const float step = static_cast<float>(alpha);
+    const Point next{current.x + (target_.x - current.x) * step,
+                     current.y + (target_.y - current.y) * step};
+    // 收尾：剩下不到半个像素就吸附到目标，然后停掉跟随时钟（否则它会一直请求帧）。
+    if (std::abs(target_.x - next.x) < 0.5f && std::abs(target_.y - next.y) < 0.5f) {
+        applyOffset(target_);
+        stopOffsetAnimation();
+        return;
+    }
+    applyOffset(next);
+}
+
+void ScrollContentPresenter::stopOffsetAnimation() {
+    // 打断但不回弹：停在当前取值。
+    target_ = animatedOffset_.get();
+    offsetAnimation_.cancel();
+    followElapsed_ = 0.0;
+}
+
 void ScrollContentPresenter::scrollBy(Point delta) {
-    applyOffset(Point{offset_.x + delta.x, offset_.y + delta.y});
+    const Point current = animatedOffset_.get();
+    applyOffset(Point{current.x + delta.x, current.y + delta.y});
 }
 
 Size ScrollContentPresenter::measure(Size availableSize) {
@@ -102,16 +189,17 @@ void ScrollContentPresenter::arrange(Rect finalRect) {
     // 自己的边界就是视口，`clipToBounds()` 用它挡绘制与命中。
     const Rect content = contentSlot();
     viewport_ = Size{content.width, content.height};
-    // 内容或视口变了，旧偏移可能已经越界（例如内容被删掉）。
-    applyOffset(offset_);
+    // 内容或视口变了，旧偏移可能已经越界（例如内容被删掉；动画中途也会落到这里）。
+    applyOffset(animatedOffset_.get());
 
+    const Point offset = animatedOffset_.get();
     for (const Ref<Widget>& child : children()) {
         const Size outer = detail::outerSize(*child);
         const Size slot{(std::max)(outer.width, viewport_.width),
                         (std::max)(outer.height, viewport_.height)};
         detail::arrangeWidget(*child,
-                              Rect{content.x - offset_.x,
-                                   content.y - offset_.y,
+                              Rect{content.x - offset.x,
+                                   content.y - offset.y,
                                    slot.width,
                                    slot.height});
     }

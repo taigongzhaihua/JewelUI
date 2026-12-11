@@ -42,7 +42,8 @@ enum class ScrollBarVisibility : std::uint8_t {
 /// - 展开默认模板：`ScrollContentPresenter`（正文，同时是内容的 `PART_Content`）
 ///   与两根 `ScrollBar` 摆进一个网格；
 /// - 按可见性策略决定两根条的存在与可滚轴，并把视口/内容尺寸接到条的值域上；
-/// - 滚轮、方向键、翻页键与 Home/End 的语义，逐次换算成偏移。
+/// - 滚轮、方向键、翻页键与 Home/End 的语义，逐次换算成偏移；`smoothScrolling()` 打开时
+///   这些入口把偏移缓动到目标（框架能力，主题只提供时长与曲线）。
 ///
 /// 偏移是唯一真源，它住在正文容器里（`ScrollContentPresenter::scrollOffset()`）：
 /// 拖动滚动条只是把条的值换算成一次 `scrollTo`，条自己不知道内容在哪。
@@ -99,6 +100,15 @@ public:
     /// @return 自身引用，便于链式调用。
     ScrollViewer& scrollBarBrush(Brush value);
 
+    /// @brief 开关平滑滚动。
+    ///
+    /// 平滑滚动是框架能力，不属于设计包：滚轮、键盘与轨道翻页把偏移缓动到目标，
+    /// 拖动滑块与 `scrollTo()` 这类需要 1:1 跟手的入口始终直接落位。时长与曲线取自主题的
+    /// `StandardDecelerate` 动效 token，因此主题关掉动效时自然退化成即时滚动。
+    /// @param value `true` 表示缓动；默认 `true`。
+    /// @return 自身引用，便于链式调用。
+    ScrollViewer& smoothScrolling(bool value);
+
     /// @brief 垂直轴的滚动条可见性。
     /// @return 可见性；默认 `ScrollBarVisibility::Auto`。
     ScrollBarVisibility verticalScrollBarVisibility() const noexcept { return verticalVisibility_; }
@@ -116,6 +126,10 @@ public:
     /// @brief 滚动条滑块画刷。
     /// @return 画刷的引用。
     const Brush& scrollBarBrush() const noexcept { return scrollBarBrush_; }
+
+    /// @brief 是否启用平滑滚动。
+    /// @return 启用时为 `true`；默认 `true`。
+    bool smoothScrolling() const noexcept { return smoothScrolling_; }
 
     /// @brief 把视图移动到指定偏移。
     ///
@@ -170,7 +184,9 @@ private:
     // 滚动条给出的新值：换算成偏移并写回。
     void applyBarValue(bool vertical, float value);
     // 把目标偏移交给正文容器（它负责夹取）；真的动了才返回 `true`。
-    bool applyScroll(Point target);
+    bool applyScroll(Point target, bool animate);
+    // 同上，但以"正在去的目标"为基准累加（滚轮与方向键用）。
+    bool applyScrollBy(Point delta, bool animate);
     // 实际生效的滚动条厚度：显式设置优先，否则问设计包。
     float barThickness() const noexcept;
 
@@ -180,6 +196,7 @@ private:
     void writeHorizontalVisibility(ScrollBarVisibility value);
     void writeScrollBarThickness(float value);
     void writeScrollBarBrush(Brush value);
+    void writeSmoothScrolling(bool value);
     Brush scrollBarBrushValue() const { return scrollBarBrush_; }
 
 public:
@@ -240,12 +257,29 @@ public:
                              &ScrollViewer::scrollBarBrushValue>("ScrollViewer.ScrollBarBrush",
                                                                  Invalidation::Paint);
 
+    /// @brief 属性标识：平滑滚动开关。
+    ///
+    /// 写入该键只影响之后的输入换算，不触发测量或重绘。
+    /// @param SmoothScrolling 名称实参 `"ScrollViewer.SmoothScrolling"` 的末段，仅参与
+    ///        标识比较。
+    /// @param Paint 失效实参：开关本身不改布局，但它会让在播的动画停下。
+    /// @return 以 `"ScrollViewer.SmoothScrolling"` 为名的属性标识。
+    static inline const PropertyKey<bool> SmoothScrollingKey =
+        detail::makeProperty<bool,
+                             ScrollViewer,
+                             &ScrollViewer::writeSmoothScrolling,
+                             &ScrollViewer::smoothScrolling>("ScrollViewer.SmoothScrolling",
+                                                             Invalidation::Paint);
+
 private:
     ScrollBarVisibility verticalVisibility_ = ScrollBarVisibility::Auto;
     ScrollBarVisibility horizontalVisibility_ = ScrollBarVisibility::Auto;
     // 空表示由设计包决定；显式设置才存下来。
     std::optional<float> scrollBarThickness_;
     Brush scrollBarBrush_;
+    bool smoothScrolling_ = true;
+    // 上一次报告给虚拟化挂点的偏移：动画与即时滚动都从这里统一发通知。
+    Point reportedOffset_;
     // 模板展开后的部件；不在模板里时为空。
     ScrollContentPresenter* presenter_ = nullptr;
     ScrollBar* verticalBar_ = nullptr;

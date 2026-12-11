@@ -130,6 +130,12 @@ public:
     /// @return 画刷的引用。
     const Brush& thumbBrush() const noexcept { return thumbBrush_; }
 
+    /// @brief 是否正握着滑块拖动。
+    ///
+    /// 拖动期间值随指针 1:1 变化，宿主据此把滚动直接落位而不是再做平滑滚动。
+    /// @return 正在拖动滑块时为 `true`。
+    bool dragging() const noexcept { return dragging_; }
+
     /// @brief 注册用户操作产生的值变化。
     ///
     /// 只有拖动滑块与点击轨道会调用它：宿主用它驱动内容，再把自己的夹取结果写回

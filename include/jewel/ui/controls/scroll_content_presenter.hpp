@@ -10,6 +10,8 @@ static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #endif
 
+#include <jewel/animation/animated_value.hpp>
+#include <jewel/animation/animation_handle.hpp>
 #include <jewel/core/export.hpp>
 #include <jewel/core/geometry.hpp>
 #include <jewel/ui/content_control.hpp>
@@ -56,13 +58,38 @@ public:
     /// @param offset 目标偏移，单位 DIP，原点在内容左上角。
     void scrollTo(Point offset);
 
+    /// @brief 把视图平滑地移到指定偏移。
+    ///
+    /// 动画是框架能力，不归设计包：偏移按指数跟随逼近目标，时间常数取自主题的
+    /// `StandardDecelerate` 动效 token（关掉动效时直接落位）。跟随只更新目标，不会让正在
+    /// 走的滚动重新起步，因此连续输入是匀速的，不会一顿一顿。
+    /// @param offset 目标偏移，单位 DIP，原点在内容左上角。
+    void animateOffsetTo(Point offset);
+
+    /// @brief 在当前平滑滚动目标上累加增量。
+    ///
+    /// 以"正在去的目标"为基准累加，而不是以画面上的偏移：连续滚动时前一次的余量不会丢。
+    /// @param delta 增量，单位 DIP。
+    void animateScrollBy(Point delta);
+
+    /// @brief 平滑滚动正在去的目标偏移。
+    /// @return 目标偏移，单位 DIP；没有在滚动时等于当前偏移。
+    Point scrollTarget() const noexcept { return target_; }
+
+    /// @brief 停下正在播的偏移动画，停在当前位置（不回弹）。
+    void stopOffsetAnimation();
+
+    /// @brief 是否正在平滑滚动。
+    /// @return 偏移动画正在播放时为 `true`。
+    bool isOffsetAnimating() const noexcept { return offsetAnimation_.isRunning(); }
+
     /// @brief 在当前偏移上累加增量。
     /// @param delta 增量，单位 DIP。
     void scrollBy(Point delta);
 
     /// @brief 当前滚动偏移。
     /// @return 偏移量，单位 DIP。
-    Point scrollOffset() const noexcept { return offset_; }
+    Point scrollOffset() const noexcept { return animatedOffset_.get(); }
 
     /// @brief 内容期望的尺寸。
     /// @return 尺寸，单位 DIP。
@@ -108,12 +135,23 @@ protected:
     void onContentChanged() override;
 
 private:
+    // 偏移的存储接上"变了就重排"；构造路径共用。
+    void bindOffsetStorage();
+    // 每帧把偏移拉向平滑滚动目标（指数跟随）。
+    void stepFollow();
     // 按当前内容与视口夹取偏移。
     Point clamped(Point offset) const;
     // 应用夹取后的偏移；变化时返回 `true`。
     bool applyOffset(Point value);
 
-    Point offset_;
+    // 偏移既是状态也是动画目标：动画直接写这块存储，写入即失效排列。
+    anim::AnimatedValue<Point> animatedOffset_{Point{}};
+    // 平滑滚动：一个只负责"每帧拉一把"的跟随动画，目标由输入累加。
+    anim::AnimationHandle offsetAnimation_;
+    Point target_{};
+    double followTauSeconds_ = 0.0;
+    // 跟随动画上一帧的位置（秒），用来算真实经过的时间。
+    double followElapsed_ = 0.0;
     // 最近一次测量/排列的产出，供宿主读取。
     Size extent_;
     Size viewport_;

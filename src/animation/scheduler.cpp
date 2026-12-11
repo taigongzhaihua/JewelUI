@@ -33,6 +33,8 @@ class AnimationScheduler::Impl {
 public:
     // 只保留弱引用：句柄是播放状态的唯一所有者，用户丢弃句柄后播放随之停止。
     std::vector<std::weak_ptr<detail::Playback>> entries;
+    // 有动画开始播放时通知宿主，由它把下一帧排上。
+    std::function<void()> onAnimationStarted;
 };
 
 AnimationScheduler::AnimationScheduler() : impl_(std::make_unique<Impl>()) {}
@@ -67,8 +69,16 @@ AnimationHandle AnimationScheduler::start(Animation animation, AnimationOptions 
     handle.playback_ = playback;
     if (options.autoStart) {
         handle.play();
+        // 帧由宿主驱动：先把它叫醒，它才会来 `advance()`。
+        if (impl_->onAnimationStarted) {
+            impl_->onAnimationStarted();
+        }
     }
     return handle;
+}
+
+void AnimationScheduler::onAnimationStarted(std::function<void()> handler) {
+    impl_->onAnimationStarted = std::move(handler);
 }
 
 void AnimationScheduler::advance(Duration delta) {

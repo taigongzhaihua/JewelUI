@@ -97,6 +97,7 @@ void ScrollViewer::collectProperties(std::vector<PropertyEntry>& properties) con
         addProperty(properties, ScrollBarThicknessKey, *scrollBarThickness_);
     }
     addProperty(properties, ScrollBarBrushKey, scrollBarBrush_);
+    addProperty(properties, SmoothScrollingKey, smoothScrolling_);
 }
 
 ScrollViewer& ScrollViewer::verticalScrollBarVisibility(ScrollBarVisibility value) {
@@ -139,6 +140,21 @@ void ScrollViewer::writeScrollBarThickness(float value) {
 
 ScrollViewer& ScrollViewer::scrollBarBrush(Brush value) {
     return static_cast<ScrollViewer&>(setProperty(ScrollBarBrushKey, std::move(value)));
+}
+
+ScrollViewer& ScrollViewer::smoothScrolling(bool value) {
+    return static_cast<ScrollViewer&>(setProperty(SmoothScrollingKey, value));
+}
+
+void ScrollViewer::writeSmoothScrolling(bool value) {
+    if (smoothScrolling_ == value) {
+        return;
+    }
+    smoothScrolling_ = value;
+    // 关掉开关不该让在半路的滚动继续爬：停在当下，后续输入直接落位。
+    if (!smoothScrolling_ && presenter_ != nullptr) {
+        presenter_->stopOffsetAnimation();
+    }
 }
 
 void ScrollViewer::writeScrollBarBrush(Brush value) {
@@ -247,7 +263,9 @@ void ScrollViewer::applyBarValue(bool vertical, float value) {
     }
     const Point current = presenter_->scrollOffset();
     const Point target = vertical ? Point{current.x, value} : Point{value, current.y};
-    applyScroll(target);
+    // 握着滑块拖动是 1:1 跟手，不能缓动；点轨道翻页才走平滑滚动。
+    const ScrollBar* bar = vertical ? verticalBar_ : horizontalBar_;
+    applyScroll(target, bar == nullptr || !bar->dragging());
     // 正文容器会再夹一次（例如内容同时被删短），把真实值写回条上。
     syncBars();
 }
@@ -265,32 +283,77 @@ void ScrollViewer::arrange(Rect finalRect) {
     // 内容与视口这一趟才有准值：Auto 的判定和条的值域都靠它。
     updateParts();
     syncBars();
+    if (presenter_ == nullptr) {
+        return;
+    }
+    // 平滑滚动逐帧改偏移，通知只有一个出口：这一趟的偏移与上次报告的不同就补一次。
+    const Point offset = presenter_->scrollOffset();
+    if (offset != reportedOffset_) {
+        const Point previous = reportedOffset_;
+        reportedOffset_ = offset;
+        onScrollChanged(previous, offset);
+    }
 }
 
 void ScrollViewer::scrollTo(Point offset) {
-    applyScroll(offset);
+    applyScroll(offset, /*animate=*/false);
 }
 
 void ScrollViewer::scrollBy(Point delta) {
     const Point current = scrollOffset();
-    applyScroll(Point{current.x + delta.x, current.y + delta.y});
+    applyScroll(Point{current.x + delta.x, current.y + delta.y}, /*animate=*/false);
 }
 
-bool ScrollViewer::applyScroll(Point target) {
+bool ScrollViewer::applyScroll(Point target, bool animate) {
     if (presenter_ == nullptr) {
         ensureParts();
     }
     if (presenter_ == nullptr) {
         return false;
     }
+    if (animate && smoothScrolling_) {
+        const Point previous = presenter_->scrollTarget();
+        presenter_->animateOffsetTo(target);
+        const bool accepted =
+            presenter_->scrollTarget() != previous || presenter_->isOffsetAnimating();
+        if (accepted) {
+            syncBars();
+        }
+        return accepted;
+    }
     const Point previous = presenter_->scrollOffset();
     presenter_->scrollTo(target);
-    const Point current = presenter_->scrollOffset();
-    if (current == previous) {
+    if (presenter_->scrollOffset() == previous) {
         return false;
     }
     syncBars();
-    onScrollChanged(previous, current);
+    return true;
+}
+
+bool ScrollViewer::applyScrollBy(Point delta, bool animate) {
+    if (presenter_ == nullptr) {
+        ensureParts();
+    }
+    if (presenter_ == nullptr) {
+        return false;
+    }
+    if (animate && smoothScrolling_) {
+        // 以"正在去的目标"为基准累加：连续滚轮不会因为动画还没走完而丢掉余量。
+        const Point previous = presenter_->scrollTarget();
+        presenter_->animateScrollBy(delta);
+        const bool accepted =
+            presenter_->scrollTarget() != previous || presenter_->isOffsetAnimating();
+        if (accepted) {
+            syncBars();
+        }
+        return accepted;
+    }
+    const Point current = presenter_->scrollOffset();
+    presenter_->scrollTo(Point{current.x + delta.x, current.y + delta.y});
+    if (presenter_->scrollOffset() == current) {
+        return false;
+    }
+    syncBars();
     return true;
 }
 
@@ -318,18 +381,16 @@ void ScrollViewer::onPointerEvent(PointerEventArgs& args) {
             return;
         }
         const bool horizontal = hasModifier(args.modifiers, Modifier::Shift);
-        const Point current = scrollOffset();
         const Point delta = horizontal ? Point{args.wheelDelta * kNotchStep, 0.0f}
                                        : Point{0.0f, -args.wheelDelta * kNotchStep};
-        // 夹取后偏移没变就说明已经到头，事件继续往上冒。
-        args.handled = applyScroll(Point{current.x + delta.x, current.y + delta.y});
+        // 夹取后目标没变就说明已经到头，事件继续往上冒。
+        args.handled = applyScrollBy(delta, /*animate=*/true);
         return;
     }
     // 抓滑块是滚动条自己的事，这里不再处理别的指针动作。
 }
 
 void ScrollViewer::onKeyEvent(KeyEventArgs& args) {
-    const Point current = scrollOffset();
     const Size viewportSize = viewport();
     const float pageStep = viewportSize.height > 0.0f ? viewportSize.height : kLineStep * 8.0f;
     Point delta;
@@ -353,15 +414,16 @@ void ScrollViewer::onKeyEvent(KeyEventArgs& args) {
         delta = Point{0.0f, pageStep};
         break;
     case KeyCode::Home:
-        args.handled = applyScroll(Point{current.x, 0.0f});
+        args.handled = applyScroll(Point{scrollOffset().x, 0.0f}, /*animate=*/true);
         return;
     case KeyCode::End:
-        args.handled = applyScroll(Point{current.x, scrollExtent().height});
+        args.handled = applyScroll(Point{scrollOffset().x, scrollExtent().height},
+                                   /*animate=*/true);
         return;
     default:
         return;
     }
-    args.handled = applyScroll(Point{current.x + delta.x, current.y + delta.y});
+    args.handled = applyScrollBy(delta, /*animate=*/true);
 }
 
 } // namespace jewel

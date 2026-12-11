@@ -99,6 +99,26 @@ TEST_CASE("A handle starts idle until played", "[handle]") {
     CHECK(handle.currentTime() == 50ms);
 }
 
+TEST_CASE("Starting an animation wakes the frame driver", "[handle]") {
+    // 调度器不产帧：宿主只在收到节拍时推进它。所以动画一开始就得有人被叫醒去排下一帧，
+    // 否则控件已经把偏移写好了，画面要等下一次输入才动（"滚轮没反应，鼠标一动又动了"）。
+    Dispatcher dispatcher;
+    Ref<Probe> probe(new Probe(dispatcher));
+    AnimationScheduler scheduler;
+
+    int wakes = 0;
+    scheduler.onAnimationStarted([&wakes] { ++wakes; });
+
+    scheduler.start(jewel::anim::tween((*probe)[Probe::AmountKey], 10.0f, 100ms));
+    CHECK(wakes == 1);
+
+    // 不自动播放的那次不算"开始播放"：它还在等 `play()`。
+    AnimationOptions manual;
+    manual.autoStart = false;
+    scheduler.start(jewel::anim::tween((*probe)[Probe::AmountKey], 20.0f, 100ms), manual);
+    CHECK(wakes == 1);
+}
+
 TEST_CASE("Pause and resume keep the position", "[handle]") {
     Dispatcher dispatcher;
     Ref<Probe> probe(new Probe(dispatcher));

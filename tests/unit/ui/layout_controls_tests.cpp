@@ -1,3 +1,4 @@
+#include <jewel/animation/scheduler.hpp>
 #include <jewel/ui/controls/canvas.hpp>
 #include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/grid.hpp>
@@ -10,6 +11,7 @@
 #include <jewel/ui/panel.hpp>
 
 #include <catch_amalgamated.hpp>
+#include <chrono>
 #include <limits>
 #include <utility>
 #include <vector>
@@ -17,6 +19,7 @@
 #include "support/ui_probes.hpp"
 #include "ui/input_internal.hpp"
 #include "ui/reconciler.hpp"
+#include "ui/widget_factory.hpp"
 #include "ui/widget_internal.hpp"
 
 using jewel::Canvas;
@@ -116,6 +119,32 @@ Ref<Widget> mountLoaded(const Element& element, Dispatcher& dispatcher) {
         control->templateOverride(jewel::ControlTemplate{});
     }
     return widget;
+}
+
+// 让滚动视口在窗口之外也能找到动画时钟：与文本框用例同一个替身。
+jewel::anim::AnimationScheduler* gScheduler = nullptr;
+
+class ClockedScrollViewer final : public ScrollViewer {
+public:
+    ClockedScrollViewer() = default;
+
+    explicit ClockedScrollViewer(Dispatcher& dispatcher) : ScrollViewer(dispatcher) {}
+
+    static jewel::TypeId typeTag() noexcept { return typeIdOf<ClockedScrollViewer>(); }
+
+    jewel::TypeId typeId() const noexcept override { return typeTag(); }
+
+    jewel::anim::AnimationScheduler* animationScheduler() override { return gScheduler; }
+};
+
+// 替身要经 `Element` 挂载就必须有工厂：注册进进程级注册表，与内建控件走同一条路。
+void registerClockedScrollViewer() {
+    static const bool registered = [] {
+        jewel::detail::defaultWidgetRegistry().add<ClockedScrollViewer>(
+            ClockedScrollViewer::typeTag(), "ClockedScrollViewer");
+        return true;
+    }();
+    (void)registered;
 }
 
 } // namespace
@@ -443,6 +472,171 @@ TEST_CASE("Clicking and dragging the scroll bar moves the view", "[layoutcontrol
     // 松开之后移动不再影响滚动。
     sendPointer(*bar, jewel::PointerAction::Move, jewel::Point{4.0f, 90.0f});
     CHECK(viewer->scrollOffset().y == Catch::Approx(50.0f));
+}
+
+TEST_CASE("Smooth scrolling eases the wheel towards its target", "[layoutcontrols]") {
+    Dispatcher dispatcher;
+    jewel::anim::AnimationScheduler scheduler;
+    gScheduler = &scheduler;
+    registerClockedScrollViewer();
+    Ref<Widget> root = mountLoaded(Element(ClockedScrollViewer()), dispatcher);
+    auto* viewer = dynamic_cast<ScrollViewer*>(root.get());
+    REQUIRE(viewer != nullptr);
+    // 平滑滚动默认开着，而且是框架能力：控件自己没挂时钟时才会退化成即时滚动。
+    CHECK(viewer->smoothScrolling());
+    viewer->scrollBarThickness(8.0f);
+    viewer->horizontalScrollBarVisibility(ScrollBarVisibility::Disabled);
+    Ref<FixedSizeWidget> content = leaf(dispatcher, Size{100.0f, 300.0f});
+    viewer->content(content);
+    settle(*root, Size{100.0f, 100.0f});
+
+    // 一格滚轮的目标是 48 DIP，但按下瞬间还不该到位。
+    sendWheel(*viewer, -1.0f);
+    CHECK(viewer->scrollOffset().y == 0.0f);
+    scheduler.advance(std::chrono::milliseconds(16));
+    const float eased = viewer->scrollOffset().y;
+    CHECK(eased > 0.0f);
+    CHECK(eased < 48.0f);
+
+    // 滑块靠一次布局跟上：动画每帧失效排列，窗口随后排版并把新偏移写回条上。
+    auto* bar = viewer->part<ScrollBar>(ScrollViewer::kVerticalBarPart);
+    REQUIRE(bar != nullptr);
+    layout(*root, Size{100.0f, 100.0f});
+    CHECK(bar->value() == Catch::Approx(eased));
+
+    // 给足时间就停到目标上：缓动只插值，不过冲。
+    scheduler.advance(std::chrono::seconds(1));
+    CHECK(viewer->scrollOffset().y == Catch::Approx(48.0f));
+    scheduler.advance(std::chrono::seconds(1));
+    CHECK(viewer->scrollOffset().y == Catch::Approx(48.0f));
+    layout(*root, Size{100.0f, 100.0f});
+    CHECK(bar->value() == Catch::Approx(48.0f));
+    gScheduler = nullptr;
+}
+
+TEST_CASE("Continuous wheel input keeps the scroll moving", "[layoutcontrols]") {
+    // 连续滚动的目标要累加，而且不能每来一格就把速度打回零：第二段的位移应该比第一段大，
+    // 因为剩余距离变长了；若每次重起步，第二段只会更慢。
+    Dispatcher dispatcher;
+    jewel::anim::AnimationScheduler scheduler;
+    gScheduler = &scheduler;
+    registerClockedScrollViewer();
+    Ref<Widget> root = mountLoaded(Element(ClockedScrollViewer()), dispatcher);
+    auto* viewer = dynamic_cast<ScrollViewer*>(root.get());
+    REQUIRE(viewer != nullptr);
+    viewer->scrollBarThickness(8.0f);
+    viewer->horizontalScrollBarVisibility(ScrollBarVisibility::Disabled);
+    Ref<FixedSizeWidget> content = leaf(dispatcher, Size{100.0f, 300.0f});
+    viewer->content(content);
+    settle(*root, Size{100.0f, 100.0f});
+
+    sendWheel(*viewer, -1.0f);
+    scheduler.advance(std::chrono::milliseconds(16));
+    const float first = viewer->scrollOffset().y;
+    REQUIRE(first > 0.0f);
+
+    sendWheel(*viewer, -1.0f);
+    scheduler.advance(std::chrono::milliseconds(16));
+    const float second = viewer->scrollOffset().y;
+    CHECK(second - first > first);
+
+    // 两格滚轮的目标是 96 DIP：动画停下来时正好在这里。
+    scheduler.advance(std::chrono::seconds(1));
+    CHECK(viewer->scrollOffset().y == Catch::Approx(96.0f));
+    gScheduler = nullptr;
+}
+
+TEST_CASE("Paging with the scroll bar animates in both directions", "[layoutcontrols]") {
+    // 点滑轨空白处翻一屏：向下与向上都要走平滑滚动，不能有一个方向是跳变。
+    Dispatcher dispatcher;
+    jewel::anim::AnimationScheduler scheduler;
+    gScheduler = &scheduler;
+    registerClockedScrollViewer();
+    Ref<Widget> root = mountLoaded(Element(ClockedScrollViewer()), dispatcher);
+    auto* viewer = dynamic_cast<ScrollViewer*>(root.get());
+    REQUIRE(viewer != nullptr);
+    viewer->scrollBarThickness(8.0f);
+    viewer->horizontalScrollBarVisibility(ScrollBarVisibility::Disabled);
+    Ref<FixedSizeWidget> content = leaf(dispatcher, Size{100.0f, 300.0f});
+    viewer->content(content);
+    settle(*root, Size{100.0f, 100.0f});
+    auto* bar = viewer->part<ScrollBar>(ScrollViewer::kVerticalBarPart);
+    REQUIRE(bar != nullptr);
+    REQUIRE(bar->maximum() == 200.0f);
+    REQUIRE(bar->viewportSize() == 100.0f);
+
+    // 向下一页：滑块在顶部，点它下方。
+    sendPointer(*bar, jewel::PointerAction::Down, jewel::Point{4.0f, 80.0f});
+    sendPointer(*bar, jewel::PointerAction::Up, jewel::Point{4.0f, 80.0f});
+    CHECK(viewer->scrollOffset().y == 0.0f);
+    scheduler.advance(std::chrono::milliseconds(16));
+    CHECK(viewer->scrollOffset().y > 0.0f);
+    scheduler.advance(std::chrono::seconds(1));
+    CHECK(viewer->scrollOffset().y == Catch::Approx(100.0f));
+    layout(*root, Size{100.0f, 100.0f});
+
+    // 向上一页：滑块已经下移，点它上方。
+    sendPointer(*bar, jewel::PointerAction::Down, jewel::Point{4.0f, 10.0f});
+    sendPointer(*bar, jewel::PointerAction::Up, jewel::Point{4.0f, 10.0f});
+    CHECK(viewer->scrollOffset().y == Catch::Approx(100.0f));
+    scheduler.advance(std::chrono::milliseconds(16));
+    const float back = viewer->scrollOffset().y;
+    CHECK(back < 100.0f);
+    CHECK(back > 0.0f);
+    scheduler.advance(std::chrono::seconds(1));
+    CHECK(viewer->scrollOffset().y == Catch::Approx(0.0f));
+    gScheduler = nullptr;
+}
+
+TEST_CASE("Turning smooth scrolling off applies the wheel immediately", "[layoutcontrols]") {
+    Dispatcher dispatcher;
+    jewel::anim::AnimationScheduler scheduler;
+    gScheduler = &scheduler;
+    registerClockedScrollViewer();
+    Ref<Widget> root = mountLoaded(Element(ClockedScrollViewer()), dispatcher);
+    auto* viewer = dynamic_cast<ScrollViewer*>(root.get());
+    REQUIRE(viewer != nullptr);
+    viewer->smoothScrolling(false);
+    CHECK_FALSE(viewer->smoothScrolling());
+    viewer->scrollBarThickness(8.0f);
+    viewer->horizontalScrollBarVisibility(ScrollBarVisibility::Disabled);
+    Ref<FixedSizeWidget> content = leaf(dispatcher, Size{100.0f, 300.0f});
+    viewer->content(content);
+    settle(*root, Size{100.0f, 100.0f});
+
+    // 关了开关就不该有动画：指针一滚，偏移立刻到位，之后时钟再走也不动。
+    sendWheel(*viewer, -1.0f);
+    CHECK(viewer->scrollOffset().y == 48.0f);
+    scheduler.advance(std::chrono::milliseconds(16));
+    CHECK(viewer->scrollOffset().y == 48.0f);
+    gScheduler = nullptr;
+}
+
+TEST_CASE("Turning smooth scrolling off stops a running scroll in place", "[layoutcontrols]") {
+    Dispatcher dispatcher;
+    jewel::anim::AnimationScheduler scheduler;
+    gScheduler = &scheduler;
+    registerClockedScrollViewer();
+    Ref<Widget> root = mountLoaded(Element(ClockedScrollViewer()), dispatcher);
+    auto* viewer = dynamic_cast<ScrollViewer*>(root.get());
+    REQUIRE(viewer != nullptr);
+    viewer->scrollBarThickness(8.0f);
+    viewer->horizontalScrollBarVisibility(ScrollBarVisibility::Disabled);
+    Ref<FixedSizeWidget> content = leaf(dispatcher, Size{100.0f, 300.0f});
+    viewer->content(content);
+    settle(*root, Size{100.0f, 100.0f});
+
+    sendWheel(*viewer, -1.0f);
+    scheduler.advance(std::chrono::milliseconds(16));
+    const float mid = viewer->scrollOffset().y;
+    REQUIRE(mid > 0.0f);
+    REQUIRE(mid < 48.0f);
+
+    // 中途关掉开关：停在当下，不回弹也不补完。
+    viewer->smoothScrolling(false);
+    scheduler.advance(std::chrono::seconds(1));
+    CHECK(viewer->scrollOffset().y == mid);
+    gScheduler = nullptr;
 }
 
 TEST_CASE("Changing the scroll offset asks for a layout pass", "[layoutcontrols]") {

@@ -16,6 +16,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #endif
 
 #include <cstddef>
+#include <functional>
 #include <memory>
 
 #include <jewel/animation/animation_handle.hpp>
@@ -57,6 +58,14 @@ public:
     /// @param options 播放选项；`autoStart` 为假时返回 `Idle` 句柄。
     /// @return 播放句柄。
     AnimationHandle start(Animation animation, AnimationOptions options = {});
+
+    /// @brief 注册"有动画开始播放"的唤醒回调。
+    ///
+    /// 调度器自己不会产生帧：帧循环由宿主（`Window`）驱动，它只在收到节拍时才
+    /// `advance()`。因此只要有动画开始播放，就必须有人先把下一帧排上，否则动画会停在第一
+    /// 帧上等别的输入来敲门——表现就是"滚轮没反应，鼠标一移又动了"。
+    /// @param handler 回调；空表示不通知。
+    void onAnimationStarted(std::function<void()> handler);
 
     /// @brief 推进所有正在播放的动画。
     ///
