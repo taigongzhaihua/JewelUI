@@ -2188,6 +2188,22 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
 断开。对勾从 `chip_visual.cpp` 里抽成了 `check_mark.{hpp,cpp}`，两个控件共用同一份路径，
 没有复制。
 
+`IconButton` 是第三个派生自 `Button` 的新控件，也是第一个**内容是挂载子元素而不是文本**
+的：图标（通常是 `VectorImage`）通过 `content(Element)` 挂进来，控件按**挂载的子控件**
+测量再加 8 DIP 内边距（芯片那条教训的延续：元素通道的 `content()` 在挂载后是空的），
+24 DIP 的图标因此得到 40 DIP 见方的容器；`arrange()` 再按子元素自己的期望尺寸居中，
+而不是撑满内边距盒。这里踩到一个真问题：子控件默认也是命中目标，按在图标上时事件
+到不了按钮的 `Target` 阶段，点击完全没反应——所以 `arrange()` 里把挂载的图标设成
+`hitTestVisible(false)`，指针语义仍然只有按钮这一份。图标颜色走一条新加的最小契约：
+`IconButtonVisual::iconColor()` 给出当前样式该用的颜色，控件在绘制前写进子图标的
+`currentColor`，页面因此不必按样式名再抄一份令牌，图标也不会与容器各写一套色。
+`shape()` 是第二条独立于 `variant()` 的样式名（`"round"` 20 DIP / `"square"` 12 DIP），
+只换圆角、不改尺寸。悬停/焦点状态层、按下的水波纹、焦点环与禁用 alpha 继续复用
+`interaction_feedback.{hpp,cpp}`，"蒙版 8%、波纹 12% 与按钮相等"的用例把图标按钮也纳入
+了参照。勾选沿用切换按钮的语义；选中映射里 `"standard"`/`"outlined"` 换成
+`secondary-container` + `on-secondary-container`，`"filled"`/`"tonal"` 在 MD3 里只有
+一套容器令牌，选中与未选中同色，切换由回调表达。
+
 **内置控件不再有中央注册表（裁剪）**：原来的 `kBuiltins` 把 18 个控件全部引用一遍，等于让
 它们永远是链接期可达的——只用 `TextBlock` 的 app 也会链上整套控件与它们的视觉实现，
 `/OPT:REF` 与 LTO 无从下手。现在控件在自己类体里写一行 `JEWEL_INSTANCE_FACTORY(自己)`

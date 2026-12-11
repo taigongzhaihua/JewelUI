@@ -96,6 +96,7 @@
 #include <jewel/ui/controls/chip.hpp>
 #include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/grid.hpp>
+#include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/image.hpp>
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/radio_button.hpp>

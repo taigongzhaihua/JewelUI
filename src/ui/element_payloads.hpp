@@ -11,6 +11,7 @@
 
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/chip.hpp>
+#include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
 #include <jewel/ui/controls/segmented_button.hpp>
 #include <jewel/ui/controls/slider.hpp>
@@ -64,6 +65,14 @@ struct ToggleButtonPayload : ButtonPayload {
 /// 与切换按钮同理派生自按钮载荷：点击处理器与切换处理器必须一起随元素往返，
 /// 否则重建会把其中一个清掉。
 struct ChipPayload : ButtonPayload {
+    std::function<void(bool)> onToggled; ///< 切换后的回调，由元素持有。
+};
+
+/// @brief 图标按钮控件的声明式载荷，承载切换回调
+///
+/// 与切换按钮同理派生自按钮载荷：点击处理器与切换处理器必须一起随元素往返，
+/// 否则重建会把其中一个清掉。
+struct IconButtonPayload : ButtonPayload {
     std::function<void(bool)> onToggled; ///< 切换后的回调，由元素持有。
 };
 

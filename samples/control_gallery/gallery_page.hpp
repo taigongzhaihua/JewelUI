@@ -8,9 +8,11 @@
 #include <jewel/core/binding.hpp>
 #include <jewel/core/property.hpp>
 #include <jewel/graphics/image_brush.hpp>
+#include <jewel/graphics/svg_document.hpp>
 #include <jewel/ui/command.hpp>
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/check_box.hpp>
+#include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
 #include <jewel/ui/controls/progress_bar.hpp>
 #include <jewel/ui/controls/progress_ring.hpp>
@@ -26,6 +28,7 @@
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/toggle_button.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
+#include <jewel/ui/controls/vector_image.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/widget.hpp>
 
@@ -106,6 +109,14 @@ inline jewel::Bitmap checkerBitmap() {
         jewel::Size{static_cast<float>(kSide), static_cast<float>(kSide)}, pixels);
 }
 
+/// 图标按钮用的 24×24 加号：`currentColor` 让控件按样式名改写图标颜色。对称路径也让
+/// 黄金帧里"图标墨迹居中"可以直接按包围盒中心来量。
+inline jewel::SvgDocument iconDocument() {
+    const jewel::Result<jewel::SvgDocument> parsed = jewel::SvgDocument::parse(
+        R"svg(<svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" fill="currentColor"/></svg>)svg");
+    return parsed.hasValue() ? parsed.value() : jewel::SvgDocument{};
+}
+
 inline jewel::Element buildPage(State& state) {
     const jewel::Brush accent = jewel::SolidBrush{color(0xFF6750A4)};
     const jewel::Brush tint = jewel::SolidBrush{color(0x336750A4)};
@@ -139,6 +150,17 @@ inline jewel::Element buildPage(State& state) {
             text("内容自己定尺寸：内边距 + 文字", jewel::style::TypeScale::BodyMedium),
         }));
         return jewel::Element(std::move(card));
+    };
+
+    // 图标按钮：图标是页面自己的 SVG，控件只负责容器、状态层、焦点环，并把
+    // `currentColor` 换成当前样式的图标色。四种 MD3 样式各一个，再加一个选中的 tonal。
+    const jewel::SvgDocument icon = iconDocument();
+    const auto iconButtonOf = [&icon](const char* style, bool selected) {
+        jewel::IconButton button;
+        button.variant(style);
+        button.checked(selected);
+        button.content(jewel::Element(jewel::VectorImage(icon)));
+        return jewel::Element(std::move(button));
     };
 
     // 整页装进滚动视口：内容比窗口高时用滚轮、滚动条继续往下看，而不是被裁掉。
@@ -219,6 +241,16 @@ inline jewel::Element buildPage(State& state) {
                 jewel::Element(jewel::Chip("已筛选"))
                     .withProperty(jewel::Chip::VariantKey, std::string("filter"))
                     .withProperty(jewel::Chip::IsCheckedKey, true),
+            }),
+
+            // 图标按钮：standard / filled / tonal / outlined 与一个选中的 tonal 并排。
+            // 容器、轮廓、图标色全部来自样式名，尺寸恒为 40 DIP 见方。
+            jewel::Row().spacing(12.0f).children({
+                iconButtonOf("standard", false),
+                iconButtonOf("filled", false),
+                iconButtonOf("tonal", false),
+                iconButtonOf("outlined", false),
+                iconButtonOf("tonal", true),
             }),
 
             // 分段按钮：一个控件拥有三段、恰好一段选中。段宽随标签走，两端是圆的、内部

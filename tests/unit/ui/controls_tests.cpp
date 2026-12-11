@@ -18,6 +18,7 @@
 #include <jewel/ui/controls/chip.hpp>
 #include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/grid.hpp>
+#include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/scroll_bar.hpp>
 #include <jewel/ui/controls/scroll_content_presenter.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
@@ -59,6 +60,7 @@ using jewel::CheckBox;
 using jewel::CornerRadii;
 using jewel::Dispatcher;
 using jewel::Element;
+using jewel::IconButton;
 using jewel::InputRouter;
 using jewel::ProgressBar;
 using jewel::ProgressRing;
@@ -121,6 +123,28 @@ Element gallery() {
                 .cornerRadius(CornerRadii{4.0f, 12.0f, 24.0f, 12.0f})
                 .children({text("rounded")}),
         });
+}
+
+// 图标按钮的测试图标：24×24 的加号，`currentColor` 让控件按样式名着色。对称路径
+// 还让"图标墨迹居中"可以直接用包围盒中心来量。
+jewel::SvgDocument iconDocument() {
+    const jewel::Result<jewel::SvgDocument> parsed = jewel::SvgDocument::parse(
+        R"svg(<svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" fill="currentColor"/></svg>)svg");
+    REQUIRE(parsed.hasValue());
+    return parsed.value();
+}
+
+Element iconButtonElement(std::string variant, bool checked, bool enabled = true,
+                          std::string shape = {}) {
+    jewel::IconButton button;
+    button.variant(std::move(variant));
+    button.checked(checked);
+    button.enabled(enabled);
+    if (!shape.empty()) {
+        button.shape(std::move(shape));
+    }
+    button.content(Element(jewel::VectorImage(iconDocument())));
+    return Element(std::move(button));
 }
 
 } // namespace
@@ -226,6 +250,7 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         {"Border", Element(Border())},
         {"Card", Element(jewel::Card())},
         {"Chip", Element(jewel::Chip())},
+        {"IconButton", Element(jewel::IconButton())},
         {"Image", Element(jewel::Image())},
         {"VectorImage", Element(jewel::VectorImage())},
         {"TextBlock", Element(jewel::TextBlock())},
@@ -650,11 +675,13 @@ TEST_CASE("A chip paints the assist and filter palettes and only marks selection
     }
 }
 
-TEST_CASE("A chip shares the button's state layer and ripple tokens", "[controls]") {
+TEST_CASE("A chip and an icon button share the button's state layer and ripple tokens",
+          "[controls]") {
     using jewel::render::ShapePaint;
 
-    // 芯片的悬停蒙版与按下的水波纹来自按钮同一份实现（`interaction_feedback.cpp`）：
-    // 容器色与轮廓不同，强度不该不同——蒙版 8%、水波纹 12% 逐值相等才算共享。
+    // 芯片与图标按钮的悬停蒙版与按下的水波纹来自按钮同一份实现
+    // （`interaction_feedback.cpp`）：容器色与轮廓不同，强度不该不同——蒙版 8%、水波纹
+    // 12% 逐值相等才算共享。
     const auto buildScene = [](Element control, bool pressed) {
         Dispatcher dispatcher;
         Reconciler reconciler;
@@ -707,15 +734,350 @@ TEST_CASE("A chip shares the button's state layer and ripple tokens", "[controls
         buildScene(Element(Button("操作")), false);
     const jewel::render::SceneSnapshot chipHover =
         buildScene(Element(jewel::Chip("辅助")), false);
+    const jewel::render::SceneSnapshot iconHover =
+        buildScene(iconButtonElement("standard", false), false);
     CHECK(maskAlpha(buttonHover) == Catch::Approx(0.08f).margin(0.001f));
     CHECK(maskAlpha(chipHover) == Catch::Approx(maskAlpha(buttonHover)).margin(0.001f));
+    CHECK(maskAlpha(iconHover) == Catch::Approx(maskAlpha(buttonHover)).margin(0.001f));
 
     const jewel::render::SceneSnapshot buttonPress =
         buildScene(Element(Button("操作")), true);
     const jewel::render::SceneSnapshot chipPress =
         buildScene(Element(jewel::Chip("辅助")), true);
+    const jewel::render::SceneSnapshot iconPress =
+        buildScene(iconButtonElement("standard", false), true);
     CHECK(rippleAlpha(buttonPress) == Catch::Approx(0.12f).margin(0.001f));
     CHECK(rippleAlpha(chipPress) == Catch::Approx(rippleAlpha(buttonPress)).margin(0.001f));
+    CHECK(rippleAlpha(iconPress) == Catch::Approx(rippleAlpha(buttonPress)).margin(0.001f));
+}
+
+TEST_CASE("An icon button toggles by pointer, keyboard and API", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> mounted =
+        reconciler.mount(Column().children({iconButtonElement("standard", false)}), dispatcher);
+    REQUIRE(mounted);
+    jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 200.0f});
+    jewel::detail::arrangeWidget(*mounted, jewel::Rect{0.0f, 0.0f, 300.0f, 200.0f});
+    REQUIRE(mounted->children().size() == 1);
+    // 挂出来的必须还是图标按钮：派生类继承了基类的工厂，快照会把它丢掉，这里守着
+    // "自己声明工厂"这一行不能少。
+    auto* button = dynamic_cast<IconButton*>(mounted->children()[0].get());
+    REQUIRE(button != nullptr);
+
+    // MD3 几何：24 DIP 图标 + 四周 8 DIP 内边距 = 40 DIP 见方；图标按自己的尺寸居中，
+    // 不撑满 40 DIP。
+    CHECK(button->desiredSize().width == Catch::Approx(40.0f));
+    CHECK(button->desiredSize().height == Catch::Approx(40.0f));
+    REQUIRE(button->children().size() == 1);
+    const jewel::Rect iconBox = button->children()[0]->layoutBounds();
+    CHECK(iconBox.width == Catch::Approx(24.0f));
+    CHECK(iconBox.height == Catch::Approx(24.0f));
+    CHECK(iconBox.x == Catch::Approx((button->localBounds().width - 24.0f) * 0.5f));
+    CHECK(iconBox.y == Catch::Approx((button->localBounds().height - 24.0f) * 0.5f));
+    // 整只控件只有一个焦点停靠点：图标既不吃指针，也不进 Tab 序列。
+    CHECK_FALSE(button->children()[0]->hitTestVisible());
+    CHECK_FALSE(jewel::detail::InputAccess::isFocusable(*button->children()[0]));
+    CHECK_FALSE(button->checked());
+
+    // 回调只在用户操作之后来，参数是新状态。
+    std::vector<bool> reported;
+    button->onToggled([&reported](bool state) { reported.push_back(state); });
+
+    InputRouter router(*mounted);
+    const jewel::Point center{button->layoutBounds().x + button->layoutBounds().width * 0.5f,
+                              button->layoutBounds().y + button->layoutBounds().height * 0.5f};
+    const auto click = [&router](jewel::Point point) {
+        router.pointerDown(point);
+        router.pointerUp(point);
+    };
+    const auto sendKey = [button](jewel::KeyCode code) {
+        jewel::KeyEventArgs args;
+        args.action = jewel::KeyAction::Down;
+        args.phase = jewel::RoutingPhase::Target;
+        args.target = button;
+        args.code = code;
+        jewel::detail::InputAccess::dispatchKey(*button, args);
+    };
+
+    // 点一下切换一次；与按钮一致，点一下不给焦点（`focusOnPress` 只留给输入型控件）。
+    click(center);
+    CHECK(button->checked());
+    CHECK(button->stateGroup() == IconButton::CheckState::Checked);
+    CHECK_FALSE(button->isFocused());
+    REQUIRE(reported.size() == 1);
+    CHECK(reported.back());
+
+    click(center);
+    CHECK_FALSE(button->checked());
+    CHECK(button->stateGroup() == IconButton::CheckState::Unchecked);
+    REQUIRE(reported.size() == 2);
+    CHECK_FALSE(reported.back());
+
+    // 空格与回车都能切换（WPF 的惯例），键盘切换时焦点留在原处，可以连着按。
+    REQUIRE(router.focus().focus(*button));
+    sendKey(jewel::KeyCode::Space);
+    CHECK(button->checked());
+    CHECK(button->isFocused());
+    sendKey(jewel::KeyCode::Enter);
+    CHECK_FALSE(button->checked());
+    CHECK(button->isFocused());
+    CHECK(reported.size() == 4);
+
+    // 程序化写入与属性键都不回调：它们走的是"同步模型"这条路，不是用户操作。
+    const std::size_t before = reported.size();
+    button->checked(true);
+    CHECK(button->checked());
+    CHECK(reported.size() == before);
+    CHECK(button->getProperty(IconButton::IsCheckedKey));
+    button->setProperty(IconButton::IsCheckedKey, false);
+    CHECK_FALSE(button->checked());
+    CHECK_FALSE(button->getProperty(IconButton::IsCheckedKey));
+    CHECK(reported.size() == before);
+
+    // 声明式那条路同样只写状态：属性先到，命令最后到，点击处理器因此不会被清掉。
+    int commands = 0;
+    Ref<Widget> declared = reconciler.mount(
+        Column().children({iconButtonElement("standard", false)
+                               .withProperty(IconButton::IsCheckedKey, true)
+                               .withCommand([&commands] { ++commands; })}),
+        dispatcher);
+    REQUIRE(declared);
+    jewel::detail::measureWidget(*declared, jewel::Size{300.0f, 200.0f});
+    jewel::detail::arrangeWidget(*declared, jewel::Rect{0.0f, 0.0f, 300.0f, 200.0f});
+    REQUIRE(declared->children().size() == 1);
+    auto* preselected = dynamic_cast<IconButton*>(declared->children()[0].get());
+    REQUIRE(preselected != nullptr);
+    CHECK(preselected->checked());
+
+    // 命令与切换一起生效：点一下既改状态，也跑声明的命令，二者缺一都是接错了线。
+    InputRouter declaredRouter(*declared);
+    const jewel::Point declaredCenter{
+        preselected->layoutBounds().x + preselected->layoutBounds().width * 0.5f,
+        preselected->layoutBounds().y + preselected->layoutBounds().height * 0.5f};
+    declaredRouter.pointerDown(declaredCenter);
+    declaredRouter.pointerUp(declaredCenter);
+    CHECK_FALSE(preselected->checked());
+    CHECK(commands == 1);
+
+    // 禁用后连指针带键盘都不再响应，也不该被 Tab 当成焦点停靠点。
+    button->enabled(false);
+    button->checked(false);
+    router.pointerMove(center);
+    click(center);
+    CHECK_FALSE(button->checked());
+    sendKey(jewel::KeyCode::Space);
+    sendKey(jewel::KeyCode::Enter);
+    CHECK_FALSE(button->checked());
+    CHECK(reported.size() == before);
+    CHECK_FALSE(jewel::detail::InputAccess::isFocusable(*button));
+}
+
+TEST_CASE("An icon button paints the MD3 variants, borders and selection", "[controls]") {
+    using jewel::detail::RenderableShapeKind;
+    using jewel::render::ShapePaint;
+    using jewel::style::ColorRole;
+
+    const jewel::Theme theme = jewel::Theme::light();
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+
+    // 一个状态一棵树：场景里的条目就全是这只图标按钮的。
+    jewel::Rect buttonBox;
+    const auto build = [&](std::string variant, bool checked, bool enabled,
+                           std::string shape = {}) {
+        Ref<Widget> root = reconciler.mount(
+            Column().children({iconButtonElement(std::move(variant), checked, enabled,
+                                                 std::move(shape))}),
+            dispatcher);
+        REQUIRE(root);
+        jewel::detail::measureWidget(*root, jewel::Size{240.0f, 80.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 240.0f, 80.0f});
+        REQUIRE(root->children().size() == 1);
+        auto* button = dynamic_cast<IconButton*>(root->children()[0].get());
+        REQUIRE(button != nullptr);
+        buttonBox = button->layoutBounds();
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {240.0f, 80.0f};
+        jewel::detail::SceneComposer composer;
+        return composer.build(*root, options);
+    };
+    const auto fillsOfKind = [](const jewel::render::SceneSnapshot& scene,
+                                RenderableShapeKind kind) {
+        std::vector<jewel::render::ShapeItem> items;
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint == ShapePaint::Fill &&
+                jewel::detail::describeShape(item.shape).kind == kind) {
+                items.push_back(item);
+            }
+        }
+        return items;
+    };
+    const auto borderCount = [](const jewel::render::SceneSnapshot& scene) {
+        std::size_t count = 0;
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint == ShapePaint::Border) {
+                ++count;
+            }
+        }
+        return count;
+    };
+    const auto borderColour = [](const jewel::render::SceneSnapshot& scene) {
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint == ShapePaint::Border) {
+                return item.border.top.brush.flatColor();
+            }
+        }
+        return std::optional<jewel::Color>{};
+    };
+    const auto sameColor = [](const jewel::Brush& brush, const jewel::Color& expected) {
+        const std::optional<jewel::Color> flat = brush.flatColor();
+        return flat.has_value() && std::abs(flat->r - expected.r) < 0.001f &&
+               std::abs(flat->g - expected.g) < 0.001f &&
+               std::abs(flat->b - expected.b) < 0.001f;
+    };
+    const auto sameFlat = [](const jewel::Color& actual, const jewel::Color& expected) {
+        return std::abs(actual.r - expected.r) < 0.001f &&
+               std::abs(actual.g - expected.g) < 0.001f &&
+               std::abs(actual.b - expected.b) < 0.001f;
+    };
+
+    // standard：透明容器 + `on-surface-variant` 图标，没有轮廓。
+    {
+        const auto scene = build("standard", false, true);
+        CHECK(fillsOfKind(scene, RenderableShapeKind::Box).empty());
+        const auto icons = fillsOfKind(scene, RenderableShapeKind::Path);
+        REQUIRE(icons.size() == 1);
+        CHECK(sameColor(icons.front().brush, theme.color(ColorRole::OnSurfaceVariant)));
+        CHECK(borderCount(scene) == 0);
+    }
+
+    // filled：`primary` 容器 + `on-primary` 图标；圆角 20 DIP（40 DIP 见方 → corner-full）。
+    {
+        const auto scene = build("filled", false, true);
+        const auto containers = fillsOfKind(scene, RenderableShapeKind::Box);
+        REQUIRE(containers.size() == 1);
+        CHECK(sameColor(containers.front().brush, theme.color(ColorRole::Primary)));
+        CHECK(jewel::detail::describeShape(containers.front().shape).radii.topLeft == 20.0f);
+        const auto icons = fillsOfKind(scene, RenderableShapeKind::Path);
+        REQUIRE(icons.size() == 1);
+        CHECK(sameColor(icons.front().brush, theme.color(ColorRole::OnPrimary)));
+
+        // 图标墨迹的中心就是按钮中心：SVG 的 24×24 画布居中放进 40×40 的容器。
+        const jewel::detail::ShapeDescription description =
+            jewel::detail::describeShape(icons.front().shape);
+        const jewel::Point inkCentre = icons.front().transform.transformPoint(
+            jewel::Point{description.localBounds.x + description.localBounds.width * 0.5f,
+                         description.localBounds.y + description.localBounds.height * 0.5f});
+        CHECK(inkCentre.x ==
+              Catch::Approx(buttonBox.x + buttonBox.width * 0.5f).margin(0.5f));
+        CHECK(inkCentre.y ==
+              Catch::Approx(buttonBox.y + buttonBox.height * 0.5f).margin(0.5f));
+    }
+
+    // tonal：`secondary-container` 容器 + `on-secondary-container` 图标。
+    {
+        const auto scene = build("tonal", false, true);
+        const auto containers = fillsOfKind(scene, RenderableShapeKind::Box);
+        REQUIRE(containers.size() == 1);
+        CHECK(sameColor(containers.front().brush, theme.color(ColorRole::SecondaryContainer)));
+        const auto icons = fillsOfKind(scene, RenderableShapeKind::Path);
+        REQUIRE(icons.size() == 1);
+        CHECK(sameColor(icons.front().brush, theme.color(ColorRole::OnSecondaryContainer)));
+    }
+
+    // outlined：透明容器 + 1 DIP `outline` 轮廓 + `on-surface-variant` 图标。
+    {
+        const auto scene = build("outlined", false, true);
+        CHECK(fillsOfKind(scene, RenderableShapeKind::Box).empty());
+        const auto icons = fillsOfKind(scene, RenderableShapeKind::Path);
+        REQUIRE(icons.size() == 1);
+        CHECK(sameColor(icons.front().brush, theme.color(ColorRole::OnSurfaceVariant)));
+        REQUIRE(borderCount(scene) == 1);
+        const std::optional<jewel::Color> edge = borderColour(scene);
+        REQUIRE(edge.has_value());
+        CHECK(sameFlat(*edge, theme.color(ColorRole::Outline)));
+    }
+
+    // 不认识的样式名落到 standard：透明容器、`on-surface-variant` 图标、没有轮廓。
+    {
+        const auto scene = build("bogus", false, true);
+        CHECK(fillsOfKind(scene, RenderableShapeKind::Box).empty());
+        const auto icons = fillsOfKind(scene, RenderableShapeKind::Path);
+        REQUIRE(icons.size() == 1);
+        CHECK(sameColor(icons.front().brush, theme.color(ColorRole::OnSurfaceVariant)));
+        CHECK(borderCount(scene) == 0);
+    }
+
+    // 选中：standard 与 outlined 换成 `secondary-container` + `on-secondary-container`，
+    // outlined 同时去掉轮廓。
+    {
+        const auto scene = build("standard", true, true);
+        const auto containers = fillsOfKind(scene, RenderableShapeKind::Box);
+        REQUIRE(containers.size() == 1);
+        CHECK(sameColor(containers.front().brush, theme.color(ColorRole::SecondaryContainer)));
+        const auto icons = fillsOfKind(scene, RenderableShapeKind::Path);
+        REQUIRE(icons.size() == 1);
+        CHECK(sameColor(icons.front().brush, theme.color(ColorRole::OnSecondaryContainer)));
+        CHECK(borderCount(scene) == 0);
+    }
+    {
+        const auto scene = build("outlined", true, true);
+        const auto containers = fillsOfKind(scene, RenderableShapeKind::Box);
+        REQUIRE(containers.size() == 1);
+        CHECK(sameColor(containers.front().brush, theme.color(ColorRole::SecondaryContainer)));
+        const auto icons = fillsOfKind(scene, RenderableShapeKind::Path);
+        REQUIRE(icons.size() == 1);
+        CHECK(sameColor(icons.front().brush, theme.color(ColorRole::OnSecondaryContainer)));
+        CHECK(borderCount(scene) == 0);
+    }
+
+    // filled 与 tonal 在 MD3 里只有一套容器令牌：选中与未选中同色，切换由回调表达。
+    for (const std::string& variant : {std::string("filled"), std::string("tonal")}) {
+        INFO("variant: " << variant);
+        const auto scene = build(variant, true, true);
+        const auto containers = fillsOfKind(scene, RenderableShapeKind::Box);
+        REQUIRE(containers.size() == 1);
+        const ColorRole containerRole = variant == "filled" ? ColorRole::Primary
+                                                            : ColorRole::SecondaryContainer;
+        CHECK(sameColor(containers.front().brush, theme.color(containerRole)));
+    }
+
+    // 形状名只换圆角：`"square"` 是 corner-medium 的 12 DIP。
+    {
+        const auto scene = build("filled", false, true, "square");
+        const auto containers = fillsOfKind(scene, RenderableShapeKind::Box);
+        REQUIRE(containers.size() == 1);
+        CHECK(jewel::detail::describeShape(containers.front().shape).radii.topLeft == 12.0f);
+    }
+
+    // 禁用：容器与轮廓压到 `on-surface` 的 12%，图标 38%。
+    {
+        const auto scene = build("filled", false, false);
+        const auto containers = fillsOfKind(scene, RenderableShapeKind::Box);
+        REQUIRE(containers.size() == 1);
+        const std::optional<jewel::Color> container = containers.front().brush.flatColor();
+        REQUIRE(container.has_value());
+        CHECK(std::abs(container->a - 0.12f) < 0.01f);
+        const auto icons = fillsOfKind(scene, RenderableShapeKind::Path);
+        REQUIRE(icons.size() == 1);
+        const std::optional<jewel::Color> ink = icons.front().brush.flatColor();
+        REQUIRE(ink.has_value());
+        CHECK(std::abs(ink->a - 0.38f) < 0.01f);
+    }
+    {
+        const auto scene = build("outlined", false, false);
+        CHECK(fillsOfKind(scene, RenderableShapeKind::Box).empty());
+        REQUIRE(borderCount(scene) == 1);
+        const std::optional<jewel::Color> edge = borderColour(scene);
+        REQUIRE(edge.has_value());
+        CHECK(std::abs(edge->a - 0.12f) < 0.01f);
+        const auto icons = fillsOfKind(scene, RenderableShapeKind::Path);
+        REQUIRE(icons.size() == 1);
+        const std::optional<jewel::Color> ink = icons.front().brush.flatColor();
+        REQUIRE(ink.has_value());
+        CHECK(std::abs(ink->a - 0.38f) < 0.01f);
+    }
 }
 
 namespace {
@@ -2609,8 +2971,8 @@ RippleSample sampleRipple(jewel::Widget& control) {
     return sample;
 }
 
-// 按钮、芯片与分段按钮挂在同一棵带时钟的树上：三者共用同一份交互反馈实现，测试也就用
-// 同一棵树、同一个路由器按下去，逐项对齐。
+// 按钮、芯片、图标按钮与分段按钮挂在同一棵带时钟的树上：四者共用同一份交互反馈实现，
+// 测试也就用同一棵树、同一个路由器按下去，逐项对齐。
 Ref<Widget> mountFeedbackScene(Dispatcher& dispatcher, Reconciler& reconciler,
                                ClockedColumn& host) {
     host.children({
@@ -2621,6 +2983,8 @@ Ref<Widget> mountFeedbackScene(Dispatcher& dispatcher, Reconciler& reconciler,
         Element(SegmentedButton())
             .withProperty(SegmentedButton::ItemsKey,
                           std::vector<std::string>{"Day", "Week", "Month"}),
+        Element(IconButton()).withProperty(Widget::HorizontalAlignmentKey,
+                                           jewel::HorizontalAlignment::Left),
     });
     return reconciler.mount(host, dispatcher);
 }
@@ -2633,7 +2997,8 @@ void layoutFeedbackScene(Widget& root) {
 
 } // namespace
 
-TEST_CASE("A ripple starts at the press point on a button, a chip and every segment",
+TEST_CASE("A ripple starts at the press point on a button, a chip, an icon button and every "
+          "segment",
           "[controls]") {
     jewel::anim::AnimationScheduler scheduler;
     gScheduler = &scheduler;
@@ -2652,11 +3017,12 @@ TEST_CASE("A ripple starts at the press point on a button, a chip and every segm
     Ref<Widget> root = mountFeedbackScene(dispatcher, reconciler, host);
     REQUIRE(root);
     layoutFeedbackScene(*root);
-    REQUIRE(root->children().size() == 3);
+    REQUIRE(root->children().size() == 4);
     Widget* button = root->children()[0].get();
     Widget* chip = root->children()[1].get();
     auto* segmented = dynamic_cast<SegmentedButton*>(root->children()[2].get());
     REQUIRE(segmented != nullptr);
+    Widget* iconButton = root->children()[3].get();
 
     InputRouter router(*root);
     // 按在左边缘往内 6 DIP 处：圆心若被算到容器中心，这里会差出半个容器宽（几十 DIP）。
@@ -2689,6 +3055,12 @@ TEST_CASE("A ripple starts at the press point on a button, a chip and every segm
     checkCentre(pressAndSample(*chip, jewel::Point{chipBox.x + 6.0f,
                                                    chipBox.y + chipBox.height * 0.5f}),
                 jewel::Point{6.0f, chipBox.height * 0.5f});
+    // 图标按钮同样是整块容器一个按点，边缘按下时圆心也在边缘。
+    const jewel::Rect iconBox = iconButton->layoutBounds();
+    INFO("icon button");
+    checkCentre(pressAndSample(*iconButton, jewel::Point{iconBox.x + 6.0f,
+                                                         iconBox.y + iconBox.height * 0.5f}),
+                jewel::Point{6.0f, iconBox.height * 0.5f});
 
     // 分段按钮逐段来一遍：波纹必须落在被按下的那一段里，圆心是这一段本地坐标下的按点。
     for (int index = 0; index < 3; ++index) {
@@ -2708,7 +3080,8 @@ TEST_CASE("A ripple starts at the press point on a button, a chip and every segm
     }
 }
 
-TEST_CASE("A press starts the ripple on the press frame for a button, a chip and a segmented button",
+TEST_CASE("A press starts the ripple on the press frame for a button, a chip, an icon button "
+          "and a segmented button",
           "[controls]") {
     jewel::anim::AnimationScheduler scheduler;
     gScheduler = &scheduler;
@@ -2727,11 +3100,12 @@ TEST_CASE("A press starts the ripple on the press frame for a button, a chip and
     Ref<Widget> root = mountFeedbackScene(dispatcher, reconciler, host);
     REQUIRE(root);
     layoutFeedbackScene(*root);
-    REQUIRE(root->children().size() == 3);
+    REQUIRE(root->children().size() == 4);
     Widget* button = root->children()[0].get();
     Widget* chip = root->children()[1].get();
     auto* segmented = dynamic_cast<SegmentedButton*>(root->children()[2].get());
     REQUIRE(segmented != nullptr);
+    Widget* iconButton = root->children()[3].get();
 
     InputRouter router(*root);
     // 按下这一帧 `InteractionFeedback::pressed()` 就把两条水波纹动画交给了时钟（涨满与
@@ -2768,6 +3142,12 @@ TEST_CASE("A press starts the ripple on the press frame for a button, a chip and
     checkTimeline(checkPressFrame(*chip, jewel::Point{chipBox.x + 6.0f,
                                                       chipBox.y + chipBox.height * 0.5f}),
                   jewel::Point{6.0f, chipBox.height * 0.5f});
+    const jewel::Rect iconFrameBox = iconButton->layoutBounds();
+    INFO("icon button");
+    checkTimeline(checkPressFrame(*iconButton,
+                                  jewel::Point{iconFrameBox.x + 6.0f,
+                                               iconFrameBox.y + iconFrameBox.height * 0.5f}),
+                  jewel::Point{6.0f, iconFrameBox.height * 0.5f});
     const std::vector<jewel::Rect> boxes = segmentBoxes(*segmented);
     REQUIRE(boxes.size() == 3);
     const jewel::Rect segBox = segmented->layoutBounds();

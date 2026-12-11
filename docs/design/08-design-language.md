@@ -398,7 +398,7 @@ struct Theme {
   `isPressed()`、`isFocused()` 与自己的勾选状态，决定画什么；需要组合多个正交状态时用
   `VisualStateManager`（分册 05 §10.4）。
 - 叠加色通常为 `OnSurface`；主色控件使用 `Primary`/`OnPrimary`。
-- **界面实现方式（`Button`、`ToggleButton`、`Chip`、`ToggleSwitch`、`TextBox` 已迁到视觉实现）**：反馈全部在绘制里
+- **界面实现方式（`Button`、`ToggleButton`、`IconButton`、`Chip`、`ToggleSwitch`、`TextBox` 已迁到视觉实现）**：反馈全部在绘制里
   由锚定变量算出来，强度来自状态变化时起的那几条动画，绘制时只读值。
   - `Button`（`src/style/md3/visuals/button_visual.cpp`）：容器之上叠悬停/焦点状态层（同一
     轮廓上的第二次 `drawShape`，半透明填充，不是图层、不改几何）；按下换成水波纹 + 圆角
@@ -423,6 +423,11 @@ struct Theme {
     一层"哪一段"：悬停蒙版与按下水波纹都只落在对应的那一段上（水波纹按该段的轮廓裁剪），
     焦点环仍沿整条控件的轮廓——整条控件只有一个焦点停靠点。对勾几何与芯片共用
     `check_mark.{hpp,cpp}`。
+  - `IconButton`（`icon_button_visual.cpp`）**自己画**容器、轮廓、状态层、水波纹与焦点环，
+    图标是挂载的子元素、由子元素自己画。它因此多一条契约：`iconColor()` 给出图标实际该
+    用的颜色，控件在绘制前把它写进 `VectorImage` 的 `currentColor`——图标不必自带颜色，
+    也不会和容器令牌各写一套。几何（40 DIP 见方、`corner-full`）与四种样式名的令牌都在
+    包里；状态层、水波纹与焦点环同样复用 `interaction_feedback.{hpp,cpp}`。
 - 切换状态应当连续：控件用锚定变量 + 动画调度器实现过渡（淡入
   `StandardDecelerate`、淡出 `StandardAccelerate`），而不是依赖框架层替它记一份过渡状态。
   迁移到视觉实现后，这些锚定变量归实现所有，控件只负责转发状态（§5.9）。
@@ -431,7 +436,7 @@ struct Theme {
   `src/style/md3/visuals/focus_ring.hpp` 里的一组辅助（`paintFocusRing()` /
   `focusRingPulse()` / `focusRingHide()`，按 `md.comp.focus-ring` 画 `secondary` 环、静止
   3 DIP、出现时先涨到 8 DIP 再回落），但那是 MD3 包内部的复用——换一个包就换一套。
-  调用方只说"沿哪条轮廓、外扩多少"（`Button`、`Chip` 与 `ToggleSwitch` 都是 3.5 DIP）。
+  调用方只说"沿哪条轮廓、外扩多少"（`Button`、`IconButton`、`Chip` 与 `ToggleSwitch` 都是 3.5 DIP）。
 - 两个细节与主题无关，因此写在实现里也要照做：① 环用 `StrokeStyle::offset` 外扩，既不改
   几何也不做放大变换，距离场始终是解析的；② 消失必须用零时长动画接管同一通道
   （`focusRingHide()` 的做法），只把变量写成 0 停不掉还在队列里的脉冲，下一帧会被推回去，
@@ -441,7 +446,7 @@ struct Theme {
 
 ### 5.9 控件视觉契约（`jewel/style/control_visual.hpp`）
 
-外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。框架里每个会画东西的标准控件都有一个这样的契约（目前十四个，全部已由 MD3 包实现）：
+外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。框架里每个会画东西的标准控件都有一个这样的契约（目前十五个，全部已由 MD3 包实现）：
 
 ```cpp
 class ButtonVisual {
@@ -464,6 +469,20 @@ public:
     virtual void paint(PaintContext&, const ToggleButtonView&) = 0;
     virtual void pressed(const ToggleButtonView&, Point position);
     virtual void released(const ToggleButtonView&);
+};
+
+// 图标按钮：容器、状态层、轮廓与焦点环归包，图标是挂载的子元素、由它自己画。
+// iconColor() 是给控件用的：它把当前样式的图标色写进 VectorImage 的 currentColor，
+// 图标因此在包外面也能跟着样式名换色。
+class IconButtonVisual {
+public:
+    virtual Size measure(const IconButtonView&, Size available, std::optional<Size> content) = 0;
+    virtual Shape surface(const IconButtonView&) const = 0;
+    virtual void stateChanged(const IconButtonView&) = 0;
+    virtual void paint(PaintContext&, const IconButtonView&) = 0;
+    virtual void pressed(const IconButtonView&, Point position);
+    virtual void released(const IconButtonView&);
+    virtual Color iconColor(const IconButtonView&) const = 0;
 };
 
 class ToggleSwitchVisual {
@@ -579,7 +598,7 @@ public:
     virtual int segmentAt(const SegmentedButtonView&, Point position) const = 0;
 };
 
-std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及其余十三个
+std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及其余十四个
 ```
 
 - **控件负责语义**：用户做了什么、这算什么状态（`VisualStateManager` 的状态组）、命中
@@ -624,6 +643,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | --- | --- | --- |
 | Button | Filled / Tonal / Outlined / Text / Elevated | Full 形状、LabelLarge、Primary 角色、状态层 |
 | ToggleButton | 转发给按钮的 Outlined / Tonal 两个样式名 | Full 形状、LabelLarge、SecondaryContainer、Outline |
+| IconButton | Standard / Filled / Tonal / Outlined（可选中） | Full / Medium 形状、24 DIP 图标、Primary、SecondaryContainer、Outline |
 | FAB | Small / Regular / Large / Extended | Large 形状、Elevation 3、PrimaryContainer |
 | Card | Elevated / Filled / Outlined | Medium 形状、SurfaceContainer、Elevation 1 |
 | TextField | Filled / Outlined | Small 形状、BodyLarge、Outline |
