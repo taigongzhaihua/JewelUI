@@ -796,43 +796,62 @@ TEST_CASE("A progress ring draws an arc for its fraction", "[controls]") {
     CHECK_FALSE(ring->isFocusable());
     CHECK(ring->layoutBounds().height == 48.0f);
 
-    // 只有描边条目：先整圈轨道，再一段指示弧。
-    const auto strokes = [&mounted] {
+    // 弧是"整圈椭圆 + 虚线遮罩"：轨道与指示弧的几何都是同一条整圈椭圆，弧的信息在
+    // 虚线的两段长度与相位里，两端另补两个圆点当圆头端点。
+    struct Painted {
+        jewel::render::ShapePaint paint;
+        jewel::Rect bounds;
+        std::vector<float> dash;
+        float dashOffset = 0.0f;
+    };
+    const auto painted = [&mounted] {
         jewel::detail::SceneBuildOptions options;
         options.viewport = {100.0f, 100.0f};
         jewel::detail::SceneComposer composer;
-        std::vector<jewel::Rect> rects;
+        std::vector<Painted> items;
         for (const jewel::render::ShapeItem& item : composer.build(*mounted, options).items) {
-            if (item.paint == jewel::render::ShapePaint::Stroke) {
-                rects.push_back(item.shape.bounds());
-            }
+            items.push_back(Painted{item.paint, item.shape.bounds(), item.stroke.dash.pattern,
+                                    item.stroke.dash.offset});
         }
-        return rects;
+        return items;
     };
 
     const jewel::Rect bounds = ring->layoutBounds();
     const float cx = bounds.x + bounds.width * 0.5f;
     const float cy = bounds.y + bounds.height * 0.5f;
     const float radius = std::min(bounds.width, bounds.height) * 0.5f - 2.0f;
-    const std::vector<jewel::Rect> quadrant = strokes();
-    REQUIRE(quadrant.size() == 2);
-    // 轨道是整圈：外接矩形就是"半径 × 2"。
-    CHECK(quadrant[0].width == Catch::Approx(radius * 2.0f).margin(0.01f));
-    CHECK(quadrant[0].x == Catch::Approx(cx - radius).margin(0.01f));
-    // 25% 就是从 12 点顺时针画到 3 点：外接矩形落在右上那一个象限。
-    CHECK(quadrant[1].x == Catch::Approx(cx).margin(0.1f));
-    CHECK(quadrant[1].y == Catch::Approx(cy - radius).margin(0.1f));
-    CHECK(quadrant[1].width == Catch::Approx(radius).margin(0.1f));
-    CHECK(quadrant[1].height == Catch::Approx(radius).margin(0.1f));
+    const jewel::Rect ringBox{cx - radius, cy - radius, radius * 2.0f, radius * 2.0f};
+    const float perimeter = 2.0f * 3.14159265358979f * radius;
 
-    // 0% 时不画指示弧（圆头描边会留下一个点，读起来像卡住了）。
+    const std::vector<Painted> quarter = painted();
+    REQUIRE(quarter.size() == 4);
+    // 轨道：整圈实线。
+    CHECK(quarter[0].paint == jewel::render::ShapePaint::Stroke);
+    CHECK(quarter[0].bounds == ringBox);
+    CHECK(quarter[0].dash.empty());
+    // 25% 从 12 点顺时针到 3 点：两端的圆点落在 12 点与 3 点。
+    CHECK(quarter[1].paint == jewel::render::ShapePaint::Fill);
+    CHECK(quarter[1].bounds.x == Catch::Approx(cx - 2.0f).margin(0.01f));
+    CHECK(quarter[1].bounds.y == Catch::Approx(cy - radius - 2.0f).margin(0.01f));
+    CHECK(quarter[2].bounds.x == Catch::Approx(cx + radius - 2.0f).margin(0.01f));
+    CHECK(quarter[2].bounds.y == Catch::Approx(cy - 2.0f).margin(0.01f));
+    // 指示弧：实线四分之一周长，相位从不偏移（0 度是 12 点）。
+    REQUIRE(quarter[3].dash.size() == 2);
+    CHECK(quarter[3].paint == jewel::render::ShapePaint::Stroke);
+    CHECK(quarter[3].bounds == ringBox);
+    CHECK(quarter[3].dash[0] == Catch::Approx(perimeter * 0.25f).margin(0.1f));
+    CHECK(quarter[3].dash[1] == Catch::Approx(perimeter * 0.75f).margin(0.1f));
+    CHECK(quarter[3].dashOffset == Catch::Approx(0.0f).margin(0.01f));
+
+    // 0% 时不画指示弧，也不留端点（圆头会留下一个点，读起来像卡住了）。
     ring->value(0.0f);
-    CHECK(strokes().size() == 1);
-    // 100% 是整圈：两段 180 度的弧拼起来。
+    CHECK(painted().size() == 1);
+    // 100% 是整圈：不加虚线，避免遮罩在接缝处留下淡痕。
     ring->value(100.0f);
-    const std::vector<jewel::Rect> full = strokes();
+    const std::vector<Painted> full = painted();
     REQUIRE(full.size() == 2);
-    CHECK(full[1].width == Catch::Approx(radius * 2.0f).margin(0.1f));
+    CHECK(full[1].bounds == ringBox);
+    CHECK(full[1].dash.empty());
 
     // 取值范围与进度条同一套。
     ring->minimum(200.0f);
@@ -867,29 +886,64 @@ TEST_CASE("An indeterminate progress ring keeps spinning once it is on screen", 
     jewel::detail::SceneBuildOptions options;
     options.viewport = {100.0f, 100.0f};
     jewel::detail::SceneComposer composer;
-    const auto arcBounds = [&root, &composer, &options] {
-        std::vector<jewel::Rect> rects;
+    // 弧本身是固定的整圈椭圆，转动体现在虚线的相位、呼吸体现在实线长度上——几何每帧
+    // 都不变，因此这里比较的是遮罩参数而不是包围盒。
+    const auto arcDash = [&root, &composer, &options] {
+        std::vector<jewel::DashStyle> dashes;
         for (const jewel::render::ShapeItem& item : composer.build(*root, options).items) {
-            if (item.paint == ShapePaint::Stroke) {
-                rects.push_back(item.shape.bounds());
+            if (item.paint == ShapePaint::Stroke && !item.stroke.dash.pattern.empty()) {
+                dashes.push_back(item.stroke.dash);
             }
         }
-        return rects;
+        return dashes;
     };
 
     // 挂载时没有时钟，循环是在第一帧绘制时补起来的；之后弧一直在转。
-    const std::vector<jewel::Rect> first = arcBounds();
-    REQUIRE(first.size() == 2);
+    const std::vector<jewel::DashStyle> first = arcDash();
+    REQUIRE(first.size() == 1);
     scheduler.advance(std::chrono::milliseconds(300));
-    const std::vector<jewel::Rect> turning = arcBounds();
-    REQUIRE(turning.size() == 2);
-    CHECK_FALSE(first[1] == turning[1]);
+    const std::vector<jewel::DashStyle> turning = arcDash();
+    REQUIRE(turning.size() == 1);
+    CHECK_FALSE(first[0].offset == turning[0].offset);
 
     scheduler.advance(std::chrono::milliseconds(400));
-    const std::vector<jewel::Rect> later = arcBounds();
-    REQUIRE(later.size() == 2);
-    CHECK_FALSE(turning[1] == later[1]);
+    const std::vector<jewel::DashStyle> later = arcDash();
+    REQUIRE(later.size() == 1);
+    CHECK_FALSE(turning[0].offset == later[0].offset);
+    // 两个相位差 400 ms：转动之外弧长也在呼吸，实线段长度不可能一直相同。
+    CHECK_FALSE(turning[0].pattern[0] == later[0].pattern[0]);
 }
+
+TEST_CASE("A scissor-only clip keeps strokes analytic", "[controls]") {
+    using jewel::render::ShapePaint;
+
+    // `clipToBounds()` 之类的矩形裁剪只收紧剪刀矩形，不该逼着场景构建器把描边展开成
+    // 填充再求交：展开会把解析距离场的一次抗锯齿换成烘出来的贴图，而且每帧重做一遍。
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> mounted = reconciler.mount(
+        Column().clipToBounds(true).children(
+            {Element(ProgressRing()).withProperty(ProgressRing::ValueKey, 25.0f)}),
+        dispatcher);
+    REQUIRE(mounted);
+    jewel::detail::measureWidget(*mounted, jewel::Size{100.0f, 100.0f});
+    jewel::detail::arrangeWidget(*mounted, jewel::Rect{0.0f, 0.0f, 100.0f, 100.0f});
+
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {100.0f, 100.0f};
+    jewel::detail::SceneComposer composer;
+    const jewel::render::SceneSnapshot scene = composer.build(*mounted, options);
+    const auto& items = scene.items;
+    REQUIRE(items.size() == 4);
+    // 轨道与指示弧都还是描边，且都带着剪刀矩形。
+    CHECK(items[0].paint == ShapePaint::Stroke);
+    CHECK(items[3].paint == ShapePaint::Stroke);
+    REQUIRE_FALSE(items[3].stroke.dash.pattern.empty());
+    for (const jewel::render::ShapeItem& item : items) {
+        CHECK(item.clip.has_value());
+    }
+}
+
 
 TEST_CASE("A component lays out the subtree it built", "[controls]") {
     Dispatcher dispatcher;

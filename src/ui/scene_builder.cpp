@@ -19,6 +19,7 @@
 
 #include "text/glyph_cache.hpp"
 #include "text/text_scene.hpp"
+#include "graphics/shape_desc.hpp"
 #include "ui/paint_internal.hpp"
 #include "ui/widget_internal.hpp"
 
@@ -305,12 +306,25 @@ public:
                     stroke.brush = Brush::none();
                     stroke.paint = render::ShapePaint::Stroke;
                     stroke.stroke = command.stroke;
-                    if (!clipShapes.empty()) {
+                    // 只有"真的在裁剪"才需要几何求交，也只有解析形状才留得住解析描边：
+                    // `clipShapes` 里为空的条目是"只收紧剪刀矩形"的裁剪（`clipToBounds()`
+                    // 与滚动视口都是这一种），矩形裁剪由条目自带的 `clip` 完成。以前这里
+                    // 只看容器非空，于是所有带裁剪的描边都被展开成填充再和空形状"求交"——
+                    // 白算一遍，还把解析距离场的一次抗锯齿换成了烘出来的贴图：圆环的弧因此
+                    // 又慢又毛（每帧重做展平与布尔，边缘还在抖）。
+                    const bool shapeClipping =
+                        std::any_of(clipShapes.begin(), clipShapes.end(),
+                                    [](const Shape& clip) { return !clip.isEmpty(); });
+                    const RenderableShapeKind kind = describeShape(base.shape).kind;
+                    if (shapeClipping || kind == RenderableShapeKind::Path ||
+                        kind == RenderableShapeKind::Unsupported) {
                         // 描边轮廓与裁剪求交：中心线求交会把线宽拦腰切断，因此先把
-                        // 描边展开成填充，再当填充绘制。
+                        // 描边展开成填充，再当填充绘制；路径没有闭式距离，只能这么画。
                         const Path outline = base.shape.toPath().stroked(command.stroke);
-                        stroke.shape =
-                            clippedShape(static_cast<Shape>(outline), base.transform, clipShapes);
+                        stroke.shape = shapeClipping
+                                           ? clippedShape(static_cast<Shape>(outline),
+                                                          base.transform, clipShapes)
+                                           : static_cast<Shape>(outline);
                         stroke.paint = render::ShapePaint::Fill;
                         stroke.brush = command.stroke.brush;
                         if (stroke.shape.isEmpty()) {

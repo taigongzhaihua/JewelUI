@@ -1,10 +1,10 @@
 #include <jewel/style/control_visual.hpp>
 
 #include <jewel/animation/animated_value.hpp>
+#include <jewel/animation/easing.hpp>
 #include <jewel/animation/property_target.hpp>
 #include <jewel/animation/tween.hpp>
 #include <jewel/graphics/ellipse_shape.hpp>
-#include <jewel/graphics/path_shape.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/graphics/stroke_style.hpp>
 #include <jewel/style/color_role.hpp>
@@ -27,17 +27,23 @@ constexpr float kStroke = 4.0f;
 constexpr float kDisabledAlpha = 0.38f;
 constexpr float kDisabledTrackAlpha = 0.12f;
 
-// 不定态一段循环 5.28 s：转 3 整圈、弧长呼吸 2 次。两个比例都取整，接缝处位置与弧长
-// 都连续；转速（1.76 s 一圈）与呼吸率（2.64 s 一涨一落）都不是整数比，看起来才不像
-// 节拍器。这两个数是 MD3 网页实现（1.568 s 转一圈 + 5.332 s 弧长周期）的近似值。
-constexpr auto kLoopDuration = std::chrono::milliseconds(5280);
+// MD3 的不定态是三条动画叠出来的（material-web 的 circular-progress 注释写明数值沿用
+// M2、GM3 一致）：
+//   弧长：10° ↔ 270°，1333 ms 一个来回，缓动 cubic-bezier(0.4, 0, 0.2, 1)；
+//   弧起点：每 1333 ms 再漂 216°（rotate-arc：5332 ms 转 1080°）；
+//   整体：每 1568 ms（1333 × 360 / 306）再匀速转一整圈。
+// 三条都能在 26660 ms 里收尾：20 个弧长来回、5 次 rotate-arc（5400°）、17 圈整体旋转
+// （6120°），因此相位只需要一条 0→1 的线性循环，接缝处三样都回到同一个样子。
+constexpr auto kLoopDuration = std::chrono::milliseconds(26660);
 
-// 不定态＝"匀速转 + 弧长呼吸"：旋转每循环正好整数圈，弧长走正弦，两者都连续，接缝看不见。
-constexpr float kMinSweep = 30.0f;       // 最短弧，单位度
-constexpr float kMaxSweep = 290.0f;      // 最长弧
-constexpr float kTurnsPerCycle = 3.0f;   // 一个循环转三整圈
-constexpr float kBreathsPerCycle = 2.0f; // 弧长呼吸两次
+constexpr float kMinSweep = 10.0f;              // 最短弧，单位度
+constexpr float kMaxSweep = 270.0f;             // 最长弧
+constexpr float kArcCycles = 20.0f;             // 一个循环里弧长涨落 20 次
+constexpr float kRotationDegrees = 11520.0f;    // 5400（漂移）+ 6120（整体旋转）
 constexpr float kPi = std::numbers::pi_v<float>;
+
+// MD3 的标准缓动。
+constexpr anim::Easing kStandardEasing{0.4f, 0.0f, 0.2f, 1.0f};
 
 // 12 点方向是 0 度，顺时针为正。
 Point pointOnCircle(Point center, float radius, float degrees) {
@@ -45,29 +51,55 @@ Point pointOnCircle(Point center, float radius, float degrees) {
     return Point{center.x + radius * std::sin(radians), center.y - radius * std::cos(radians)};
 }
 
-// 从 `startDegrees` 顺时针画 `sweepDegrees` 的弧。
-Shape arcShape(Point center, float radius, float startDegrees, float sweepDegrees) {
-    if (!(sweepDegrees > 0.0f) || !(radius > 0.0f)) {
-        return Shape{};
+// 从 `startDegrees` 顺时针扫 `sweepDegrees` 的一段弧。
+//
+// 弧不画成路径，而是"整圈椭圆描边 + 虚线遮罩"：虚线沿轮廓的弧长从 12 点起顺时针计，
+// 一段实线接一大段空隙就是一段弧。这样几何每帧都不变（永远是一条整圈椭圆），只有相位与
+// 长度这两个实例参数在动——没有路径展平、没有逐帧重烘焙的距离场贴图，着色器按解析距离场
+// 一次抗锯齿，边缘因此在旋转时也是稳定的。
+void drawArc(PaintContext& context,
+             Point center,
+             float radius,
+             float startDegrees,
+             float sweepDegrees,
+             const Color& color) {
+    if (!(radius > 0.0f) || !(sweepDegrees > 0.0f)) {
+        return;
     }
-    // 每段最多半圈：`isLargeArc` 只能在"大于 180"与"小于 180"之间选，超过半圈的一段
-    // 表达不出来，必须拆开。
-    constexpr float kMaxStep = 180.0f;
-    PathFigure figure{.startPoint = pointOnCircle(center, radius, startDegrees)};
-    float remaining = (std::min)(sweepDegrees, 360.0f);
-    float angle = startDegrees;
-    while (remaining > 0.0f) {
-        const float step = (std::min)(remaining, kMaxStep);
-        angle += step;
-        figure.segments.push_back(ArcSegment{
-            .point = pointOnCircle(center, radius, angle),
-            .size = Size{radius, radius},
-            .sweepDirection = SweepDirection::Clockwise,
-        });
-        remaining -= step;
+    const Shape ring = EllipseShape{
+        Rect{center.x - radius, center.y - radius, radius * 2.0f, radius * 2.0f}};
+    StrokeStyle stroke;
+    stroke.width = kStroke;
+    stroke.cap = LineCap::Round;
+    stroke.join = LineJoin::Round;
+    stroke.brush = SolidBrush{color};
+
+    float start = std::fmod(startDegrees, 360.0f);
+    if (start < 0.0f) {
+        start += 360.0f;
     }
-    figure.isClosed = false;
-    return PathShape{.figures = {figure}};
+    const float sweep = (std::min)(sweepDegrees, 360.0f);
+    // 整圈时不加虚线：模式正好在起点收尾，遮罩的抗锯齿会在接缝处留下一条淡痕。
+    if (sweep >= 359.99f) {
+        context.drawShape(ring, Brush::none(), stroke);
+        return;
+    }
+
+    // 虚线遮罩只按弧长切开，端点因此是平头；两端各补一个圆点当圆头端点。
+    // `StrokeStyle` 默认是 1 DIP 的描边，这里显式给 0，画出来只有填充。
+    const StrokeStyle noStroke{.width = 0.0f};
+    for (const float angle : {start, start + sweep}) {
+        const Point cap = pointOnCircle(center, radius, angle);
+        context.drawShape(Shape{EllipseShape{Rect{cap.x - kStroke * 0.5f, cap.y - kStroke * 0.5f,
+                                                 kStroke, kStroke}}},
+                          SolidBrush{color}, noStroke);
+    }
+
+    const float perimeter = 2.0f * kPi * radius;
+    stroke.dash.pattern = {perimeter * sweep / 360.0f, perimeter * (1.0f - sweep / 360.0f)};
+    // 相位是"实线从这里开始"，与 `pointOnCircle` 的 0 度（12 点）同一口径。
+    stroke.dash.offset = perimeter * start / 360.0f;
+    context.drawShape(ring, Brush::none(), stroke);
 }
 
 // 画刷退化成纯色；渐变等无法比较的颜色改用中性兜底，避免绘制出错误的单色。
@@ -88,8 +120,9 @@ public:
         : host_(host),
           fill_(host.createAnimatedValue(0.0f)),
           // 相位不从 0 起：宿主还没有时钟时循环不会被采样，停在 0 就只有一圈轨道。
-          // 四分之一程正好是弧长最长的那一刻，静态那一帧也是一段接近整圈的指示弧。
-          phase_(host.createAnimatedValue(0.25f)) {}
+          // 这个位置弧长正好在中间（约 140 度）而且已经转过 144 度，静态那一帧就有
+          // 一段看得清方向的指示弧。
+          phase_(host.createAnimatedValue(0.0125f)) {}
 
     Size measure(const ProgressRingView& view, Size available) override;
     void stateChanged(const ProgressRingView& view) override;
@@ -211,7 +244,7 @@ void Md3ProgressRingVisual::paint(PaintContext& context, const ProgressRingView&
     stroke.cap = LineCap::Round;
     stroke.join = LineJoin::Round;
 
-    // 轨道：整圈，用描边画环。
+    // 轨道：整圈，用描述性描边画环。
     stroke.brush = SolidBrush{trackColor(view)};
     context.drawShape(Shape{EllipseShape{Rect{ringCenter.x - ringRadius, ringCenter.y - ringRadius,
                                             ringRadius * 2.0f, ringRadius * 2.0f}}},
@@ -222,19 +255,16 @@ void Md3ProgressRingVisual::paint(PaintContext& context, const ProgressRingView&
     float sweep = 0.0f;
     if (view.indeterminate) {
         const float phase = std::fmod(phase_.get(), 1.0f);
-        start = phase * 360.0f * kTurnsPerCycle;
-        // 弧长在最短与最长之间平滑往返，两端都停在正弦的极值上：速度为零但位置连续，
-        // 不会出现折线拐点。
-        const float breathe = 0.5f - 0.5f * std::cos(kBreathsPerCycle * 2.0f * kPi * phase);
-        sweep = kMinSweep + (kMaxSweep - kMinSweep) * breathe;
+        start = phase * kRotationDegrees;
+        // 弧长：把相位折进 1333 ms 的窗口，前半涨、后半落，两段都走 MD3 的标准缓动。
+        const float arcPhase = std::fmod(phase * kArcCycles, 1.0f);
+        const float eased = arcPhase < 0.5f ? kStandardEasing(arcPhase * 2.0f)
+                                            : kStandardEasing((1.0f - arcPhase) * 2.0f);
+        sweep = kMinSweep + (kMaxSweep - kMinSweep) * eased;
     } else if (fill_.get() > 0.0f) {
         sweep = fill_.get() * 360.0f;
     }
-    const Shape arc = arcShape(ringCenter, ringRadius, start, sweep);
-    if (!arc.isEmpty()) {
-        stroke.brush = SolidBrush{activeColor(view)};
-        context.drawShape(arc, Brush::none(), stroke);
-    }
+    drawArc(context, ringCenter, ringRadius, start, sweep, activeColor(view));
 }
 
 } // namespace
