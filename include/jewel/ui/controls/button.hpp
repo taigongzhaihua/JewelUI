@@ -168,8 +168,10 @@ public:
 
     /// @brief 触发一次点击，效果与完成一次按压相同。
     ///
-    /// 指针与键盘输入最终都汇聚到这里，处理器因此只有一条调用路径。
-    void performClick();
+    /// 指针与键盘输入最终都汇聚到这里，处理器因此只有一条调用路径。派生控件可以覆盖它
+    /// 来给"点击"加上自己的语义（`ToggleButton` 就是这样先切换状态、再跑点击处理器），
+    /// 指针与键盘的分支不必各写一份。
+    virtual void performClick();
 
 protected:
     Size measure(Size availableSize) override;
@@ -184,6 +186,18 @@ protected:
     Shape surfaceGeometry() const override { return visual_->surface(view()); }
     std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
     void applyElement(const detail::ElementPayload& payload) override;
+
+    // 外观转发点（设计 08 §5.9）。派生控件换一整套外观时只要覆盖这三个点：悬停、按下、
+    // 焦点什么时候变、什么时候该重画都由这里决定，指针与键盘的语义仍然只有基类这一份。
+    /// @brief 状态变化后通知外观实现。
+    ///
+    /// 覆盖它就把通知转给自己的实现；调用必须幂等，重复通知不能起第二条过渡。
+    virtual void visualStateChanged() { visual_->stateChanged(view()); }
+    /// @brief 指针按下交给外观实现（水波纹从按点长出来）。
+    /// @param[in] position 按压点，控件本地坐标。
+    virtual void visualPressed(Point position) { visual_->pressed(view(), position); }
+    /// @brief 指针抬起交给外观实现。
+    virtual void visualReleased() { visual_->released(view()); }
 
 private:
     // 交给外观实现的输入快照；每次需要时按当前状态现做。

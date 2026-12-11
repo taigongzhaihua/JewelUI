@@ -107,6 +107,7 @@
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/text_box.hpp>
+#include <jewel/ui/controls/toggle_button.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
 #include <jewel/ui/controls/vector_image.hpp>
 #include <jewel/ui/controls/wrap.hpp>

@@ -427,7 +427,7 @@ struct Theme {
 
 ### 5.9 控件视觉契约（`jewel/style/control_visual.hpp`）
 
-外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。框架里每个会画东西的标准控件都有一个这样的契约（目前十一个，全部已由 MD3 包实现）：
+外观不是"从框架预设的几种效果里挑一个"，而是**包提供实现类**。框架里每个会画东西的标准控件都有一个这样的契约（目前十二个，全部已由 MD3 包实现）：
 
 ```cpp
 class ButtonVisual {
@@ -438,6 +438,17 @@ public:
     virtual void paint(PaintContext&, const ButtonView&) = 0; // 只读状态
     virtual void pressed(const ButtonView&, Point position);  // 水波纹要从按点长出来
     virtual void released(const ButtonView&);
+};
+
+// 与 ButtonVisual 同一套分工，快照多一个 Bool：选中才是切换按钮的样子。
+class ToggleButtonVisual {
+public:
+    virtual Size measure(const ToggleButtonView&, Size available, std::optional<Size> content) = 0;
+    virtual Shape surface(const ToggleButtonView&) const = 0;
+    virtual void stateChanged(const ToggleButtonView&) = 0;
+    virtual void paint(PaintContext&, const ToggleButtonView&) = 0;
+    virtual void pressed(const ToggleButtonView&, Point position);
+    virtual void released(const ToggleButtonView&);
 };
 
 class ToggleSwitchVisual {
@@ -527,7 +538,7 @@ public:
     virtual void paint(PaintContext&, const CardView&) = 0;
 };
 
-std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及其余十个
+std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及其余十一个
 ```
 
 - **控件负责语义**：用户做了什么、这算什么状态（`VisualStateManager` 的状态组）、命中
@@ -549,7 +560,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
   保管）、`createAnimatedValue()`（值变即重绘的锚定变量）、`resolveVisual*()`（按令牌合并
   `background()` 等显式外观属性）。合并规则只有一处实现（`Control` 自己实现这个接口，因此
   每个控件都自动具备），实现不会因为"读不到属性"而让覆盖失效。
-- 选择在编译期：三个工厂函数都由选中的视觉实现目标提供，`jewel_ui` 只链接选中的那一个。
+- 选择在编译期：这些工厂函数都由选中的视觉实现目标提供，`jewel_ui` 只链接选中的那一个。
 
 ### 5.6 动效
 
@@ -571,6 +582,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | 组件 | MD3 形态 | 关键 token |
 | --- | --- | --- |
 | Button | Filled / Tonal / Outlined / Text / Elevated | Full 形状、LabelLarge、Primary 角色、状态层 |
+| ToggleButton | 未选中同 Outlined / 选中换次色容器 | Full 形状、LabelLarge、SecondaryContainer、OutlineVariant |
 | FAB | Small / Regular / Large / Extended | Large 形状、Elevation 3、PrimaryContainer |
 | Card | Elevated / Filled / Outlined | Medium 形状、SurfaceContainer、Elevation 1 |
 | TextField | Filled / Outlined | Small 形状、BodyLarge、Outline |

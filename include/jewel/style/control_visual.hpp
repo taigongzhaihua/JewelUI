@@ -165,6 +165,81 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);
 
+/// @brief 切换按钮交给自己外观实现的输入快照。
+///
+/// 与 `ButtonView` 是同一套字段，只多一个"现在是否选中"。单独一个结构体（而不是给
+/// `ButtonView` 加字段）是刻意的：普通按钮没有勾选状态，加了字段等于让每个包的每个按钮
+/// 实现都去处理一个对它不可能成立的状态，也会让"按钮的外观契约"随派生控件一起变。
+struct ToggleButtonView {
+    const Theme& theme;       ///< 当前主题（配色、字号、形状、动效）。
+    std::string_view text;    ///< 标签文本。
+    Rect bounds;              ///< 控件本地坐标下的容器矩形。
+    Rect contentBounds;       ///< 控件本地坐标下的内边距盒，标签摆在它里面。
+    float dpiScale = 1.0f;    ///< 设备像素比，用于排版与像素对齐。
+    std::string_view variant; ///< 外观样式名；空表示用包的默认样式。
+    bool enabled = true;      ///< 是否可用。
+    bool hovered = false;     ///< 指针是否悬停。
+    bool pressed = false;     ///< 是否被按下。
+    bool focused = false;     ///< 是否持有键盘焦点。
+    bool checked = false;     ///< 是否选中：容器、轮廓与标签换成另一套令牌。
+};
+
+/// @brief 切换按钮的外观实现：分工与 `ButtonVisual` 完全一样，只是多读一个勾选状态。
+///
+/// 每个设计包必须实现它（`createToggleButtonVisual()`），选择在编译期完成。
+class ToggleButtonVisual {
+public:
+    /// @brief 析构；实现可以在析构时释放自己的动画状态。
+    virtual ~ToggleButtonVisual() = default;
+
+    /// @brief 测量切换按钮期望的尺寸（含实现自己的内边距）。
+    /// @param[in] view 输入快照。
+    /// @param[in] available 内边距盒的可用尺寸，宽高可能为无穷。
+    /// @param[in] content 已测量的子元素尺寸；没有 `content()` 时为空。
+    /// @return 期望尺寸。
+    virtual Size measure(const ToggleButtonView& view,
+                         Size available,
+                         std::optional<Size> content) = 0;
+
+    /// @brief 容器轮廓：命中范围与祖先裁剪要用它。
+    ///
+    /// 轮廓随实现自己的动画变化时（例如按压缩放或圆角变形），命中范围也跟着变。
+    /// @param[in] view 输入快照。
+    /// @return 容器形状；空形状表示整块矩形。
+    virtual Shape surface(const ToggleButtonView& view) const = 0;
+
+    /// @brief 交互或勾选状态变化：实现在这里决定"该动到哪儿、用多长"。
+    ///
+    /// 控件只在状态真的变了以后调用它，因此实现可以按快照与上一次的差异各自动画；重复
+    /// 调用必须幂等。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const ToggleButtonView& view) = 0;
+
+    /// @brief 绘制切换按钮。实现只读状态，动画由 `stateChanged()` 推进。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const ToggleButtonView& view) = 0;
+
+    /// @brief 指针在控件上按下。
+    ///
+    /// 实现如果要做"从按点长出来"的反馈（例如水波纹），就在这里自己记下这个点。
+    /// @param[in] view 输入快照。
+    /// @param[in] position 按压点，控件本地坐标。
+    virtual void pressed(const ToggleButtonView& view, Point position) {
+        (void)view;
+        (void)position;
+    }
+
+    /// @brief 指针在控件上抬起。
+    /// @param[in] view 输入快照。
+    virtual void released(const ToggleButtonView& view) { (void)view; }
+};
+
+/// @brief 当前设计语言包提供的切换按钮外观实现。
+/// @param[in] host 控件提供的运行环境；实现可以保存引用，控件保证它活得更久。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<ToggleButtonVisual> createToggleButtonVisual(VisualHost& host);
+
 /// @brief 开关交给自己外观实现的输入快照。
 ///
 /// 与 `ButtonView` 同一套思路：只有控件知道的东西，没有令牌、没有覆盖。

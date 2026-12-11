@@ -2064,7 +2064,7 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 
 **新增控件（S6.6 之后）**：`CheckBox` 是第一个按这套架构**从零新增**的控件，`RadioButton`
 第二个，`ProgressBar` 第三个，`Slider` 第四个，`ProgressRing` 第五个，`Card` 第六个（第一个
-纯容器），可以当模板看：控件只放
+纯容器），`ToggleButton` 第七个（第一个派生自另一个控件），可以当模板看：控件只放
 语义（三态循环/组内互斥、点击/空格/回车、范围与取值、命令、标签排版缓存），方框、对勾、
 圆圈、圆点、状态层、轨道、指示条、拇指、焦点环全在 `src/style/md3/visuals/*_visual.cpp`；
 `*Visual::leadingWidth()` 让控件知道该给标签留多少宽度，`labelStyle()` 让包决定字体与颜色
@@ -2136,6 +2136,18 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
 内边距走 `Widget::padding()`，因此可写、可绑定，布局不需要另外记住一份。用例覆盖内边距并入
 期望尺寸、不可聚焦，以及三种样式各自的填充色、轮廓与阴影条目。
 
+`ToggleButton` 是第一个**派生自另一个控件**的新控件：它继承 `Button` 的标签、样式名与内边距，
+只加一个勾选状态。派生带来的两个坑都值得记下来。一是**工厂**：`JEWEL_INSTANCE_FACTORY` 造的是
+**声明它的那个类型**，子类继承来的工厂造出来的是基类，元素快照按"工厂类型与元素类型不符"把它
+丢掉，于是挂载出来会静默变成普通按钮——所以派生控件必须自己写一行 `JEWEL_INSTANCE_FACTORY`
+（`include/jewel/ui/controls/toggle_button.hpp`），"每个公开控件都能从元素挂载"的用例守着这条。
+二是**输入语义只有一份**：`Button` 把三处外观通知收成受保护的 `visualStateChanged()`/
+`visualPressed()`/`visualReleased()`，`performClick()` 也变成虚函数，`ToggleButton` 只覆盖
+这几处与 `measure`/`paint`/`surfaceGeometry`，悬停、按下、焦点、点击判定、空格与回车全部复用
+基类，不必像 `CheckBox` 那样复制一遍指针分支。程序化写入 `checked(bool)` 与 `IsCheckedKey`
+只改状态不回调，回调只在用户操作（点击、空格、回车）之后来——这条与 `CheckBox` 一致，模型同步
+因此不会绕回来再触发一次。
+
 **内置控件不再有中央注册表（裁剪）**：原来的 `kBuiltins` 把 18 个控件全部引用一遍，等于让
 它们永远是链接期可达的——只用 `TextBlock` 的 app 也会链上整套控件与它们的视觉实现，
 `/OPT:REF` 与 LTO 无从下手。现在控件在自己类体里写一行 `JEWEL_INSTANCE_FACTORY(自己)`
@@ -2194,7 +2206,7 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
 **验收**：ui 232 用例 / 1847 断言、golden 83 / 1041、style 20 / 576、perf 23 / 841 全绿，
 且黄金帧与迁移前逐像素一致（迁移只搬代码，不改外观）。
 
-**下一步**：`Card`、`ToggleButton` 等新控件直接以视觉实现落地，不再往
+**下一步**：`Card`、`ToggleButton` 已按这条形状落地，后续新控件同样直接写视觉实现，不再往
 `jewel_ui` 里写绘制代码；`Border`、`Image`、`VectorImage` 也按同一形状迁移它们的画法。
 `Window` 仍取 `ColorRole::Surface` 作为客户端底色——那是 token schema 的语义角色，任何包
 都必须提供，因此不算主题专属知识。

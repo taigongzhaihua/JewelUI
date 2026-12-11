@@ -28,6 +28,7 @@
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/text_box.hpp>
+#include <jewel/ui/controls/toggle_button.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
@@ -65,6 +66,7 @@ using jewel::Slider;
 using jewel::TextBlock;
 using jewel::TextBox;
 using jewel::Thickness;
+using jewel::ToggleButton;
 using jewel::ToggleSwitch;
 using jewel::Widget;
 using jewel::detail::Reconciler;
@@ -224,6 +226,7 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         {"TextBlock", Element(jewel::TextBlock())},
         {"TextBox", Element(jewel::TextBox())},
         {"Button", Element(Button())},
+        {"ToggleButton", Element(ToggleButton())},
         {"ToggleSwitch", Element(ToggleSwitch())},
         {"CheckBox", Element(CheckBox())},
         {"RadioButton", Element(jewel::RadioButton())},
@@ -316,6 +319,119 @@ TEST_CASE("A check box toggles by pointer, keyboard and API", "[controls]") {
     router.pointerUp(labelPoint);
     CHECK(box->checkState() == CheckBox::CheckState::Unchecked);
     CHECK(reported.size() == before);
+}
+
+TEST_CASE("A toggle button toggles by pointer, keyboard and API", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> mounted =
+        reconciler.mount(Column().children({Element(ToggleButton("收藏"))}), dispatcher);
+    REQUIRE(mounted);
+    jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 200.0f});
+    jewel::detail::arrangeWidget(*mounted, jewel::Rect{0.0f, 0.0f, 300.0f, 200.0f});
+    REQUIRE(mounted->children().size() == 1);
+    // 挂出来的必须还是切换按钮：派生类继承了基类的工厂，快照会把它丢掉，这里守着
+    // "自己声明工厂"这一行不能少。
+    auto* toggle = dynamic_cast<ToggleButton*>(mounted->children()[0].get());
+    REQUIRE(toggle != nullptr);
+
+    // 度量沿用按钮：标签参与宽度，40 DIP 是最小高度。
+    CHECK(toggle->layoutBounds().width > 64.0f);
+    CHECK(toggle->layoutBounds().height >= 40.0f);
+    CHECK_FALSE(toggle->checked());
+
+    // 回调只在用户操作之后来，参数是新状态。
+    std::vector<bool> reported;
+    toggle->onToggled([&reported](bool state) { reported.push_back(state); });
+
+    InputRouter router(*mounted);
+    const jewel::Point center{toggle->layoutBounds().x + toggle->layoutBounds().width * 0.5f,
+                              toggle->layoutBounds().y + toggle->layoutBounds().height * 0.5f};
+    const auto click = [&router](jewel::Point point) {
+        router.pointerDown(point);
+        router.pointerUp(point);
+    };
+    const auto sendKey = [toggle](jewel::KeyCode code) {
+        jewel::KeyEventArgs args;
+        args.action = jewel::KeyAction::Down;
+        args.phase = jewel::RoutingPhase::Target;
+        args.target = toggle;
+        args.code = code;
+        jewel::detail::InputAccess::dispatchKey(*toggle, args);
+    };
+
+    // 点一下切换一次；与按钮一致，点一下不给焦点（`focusOnPress` 只留给输入型控件）。
+    click(center);
+    CHECK(toggle->checked());
+    CHECK(toggle->stateGroup() == ToggleButton::CheckState::Checked);
+    CHECK_FALSE(toggle->isFocused());
+    REQUIRE(reported.size() == 1);
+    CHECK(reported.back());
+
+    // 再点一下回未选中，回调同样只来一次。
+    click(center);
+    CHECK_FALSE(toggle->checked());
+    CHECK(toggle->stateGroup() == ToggleButton::CheckState::Unchecked);
+    REQUIRE(reported.size() == 2);
+    CHECK_FALSE(reported.back());
+
+    // 空格与回车都能切换（WPF 的惯例），键盘切换时焦点留在原处，可以连着按。
+    REQUIRE(router.focus().focus(*toggle));
+    sendKey(jewel::KeyCode::Space);
+    CHECK(toggle->checked());
+    CHECK(toggle->isFocused());
+    sendKey(jewel::KeyCode::Enter);
+    CHECK_FALSE(toggle->checked());
+    CHECK(toggle->isFocused());
+    CHECK(reported.size() == 4);
+
+    // 程序化写入与属性键都不回调：它们走的是"同步模型"这条路，不是用户操作。
+    const std::size_t before = reported.size();
+    toggle->checked(true);
+    CHECK(toggle->checked());
+    CHECK(reported.size() == before);
+    CHECK(toggle->getProperty(ToggleButton::IsCheckedKey));
+    toggle->setProperty(ToggleButton::IsCheckedKey, false);
+    CHECK_FALSE(toggle->checked());
+    CHECK_FALSE(toggle->getProperty(ToggleButton::IsCheckedKey));
+    CHECK(reported.size() == before);
+
+    // 声明式那条路同样只写状态：属性先到，命令最后到，点击处理器因此不会被清掉。
+    int commands = 0;
+    Ref<Widget> declared = reconciler.mount(
+        Column().children({Element(ToggleButton("已选"))
+                               .withProperty(ToggleButton::IsCheckedKey, true)
+                               .withCommand([&commands] { ++commands; })}),
+        dispatcher);
+    REQUIRE(declared);
+    jewel::detail::measureWidget(*declared, jewel::Size{300.0f, 200.0f});
+    jewel::detail::arrangeWidget(*declared, jewel::Rect{0.0f, 0.0f, 300.0f, 200.0f});
+    REQUIRE(declared->children().size() == 1);
+    auto* preselected = dynamic_cast<ToggleButton*>(declared->children()[0].get());
+    REQUIRE(preselected != nullptr);
+    CHECK(preselected->checked());
+
+    // 命令与切换一起生效：点一下既改状态，也跑声明的命令，二者缺一都是接错了线。
+    InputRouter declaredRouter(*declared);
+    const jewel::Point declaredCenter{
+        preselected->layoutBounds().x + preselected->layoutBounds().width * 0.5f,
+        preselected->layoutBounds().y + preselected->layoutBounds().height * 0.5f};
+    declaredRouter.pointerDown(declaredCenter);
+    declaredRouter.pointerUp(declaredCenter);
+    CHECK_FALSE(preselected->checked());
+    CHECK(commands == 1);
+
+    // 禁用后连指针带键盘都不再响应，也不该被 Tab 当成焦点停靠点。
+    toggle->enabled(false);
+    toggle->checked(false);
+    router.pointerMove(center);
+    click(center);
+    CHECK_FALSE(toggle->checked());
+    sendKey(jewel::KeyCode::Space);
+    sendKey(jewel::KeyCode::Enter);
+    CHECK_FALSE(toggle->checked());
+    CHECK(reported.size() == before);
+    CHECK_FALSE(jewel::detail::InputAccess::isFocusable(*toggle));
 }
 
 TEST_CASE("Radio buttons keep exactly one selection per group", "[controls]") {
@@ -1520,6 +1636,76 @@ TEST_CASE("Each button variant paints the container, label and elevation its tok
     const auto unknown = fills(build(std::string("no-such-style"), true));
     REQUIRE(unknown.size() == 1);
     CHECK(sameColor(unknown.front().brush, theme.color(ColorRole::Primary)));
+}
+
+TEST_CASE("A toggle button paints its selection and drops the outline when selected",
+          "[controls]") {
+    using jewel::render::ShapePaint;
+    using jewel::style::ColorRole;
+
+    const jewel::Theme theme = jewel::Theme::light();
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+
+    // 两个状态各建一棵树：场景里的填充条目就全是这只切换按钮的。
+    const auto build = [&](bool checked) {
+        Ref<Widget> root = reconciler.mount(
+            Column().children({Element(ToggleButton("收藏"))
+                                   .withProperty(ToggleButton::IsCheckedKey, checked)}),
+            dispatcher);
+        REQUIRE(root);
+        jewel::detail::measureWidget(*root, jewel::Size{240.0f, 80.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 240.0f, 80.0f});
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {240.0f, 80.0f};
+        jewel::detail::SceneComposer composer;
+        return composer.build(*root, options);
+    };
+    const auto fills = [](const jewel::render::SceneSnapshot& scene) {
+        std::vector<jewel::render::ShapeItem> items;
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint == ShapePaint::Fill) {
+                items.push_back(item);
+            }
+        }
+        return items;
+    };
+    const auto has = [](const jewel::render::SceneSnapshot& scene, ShapePaint paint) {
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint == paint) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const auto sameColor = [](const jewel::Brush& brush, const jewel::Color& expected) {
+        const std::optional<jewel::Color> flat = brush.flatColor();
+        return flat.has_value() && std::abs(flat->r - expected.r) < 0.001f &&
+               std::abs(flat->g - expected.g) < 0.001f &&
+               std::abs(flat->b - expected.b) < 0.001f;
+    };
+
+    // 未选中：与描边式按钮同一套——基础表面容器 + 1 DIP 的 outline-variant 轮廓。
+    const auto unselected = build(false);
+    const auto unselectedFills = fills(unselected);
+    REQUIRE(unselectedFills.size() == 1);
+    const jewel::Color unselectedColor = theme.color(ColorRole::Surface);
+    CHECK(sameColor(unselectedFills.front().brush, unselectedColor));
+    REQUIRE(has(unselected, ShapePaint::Border));
+    for (const jewel::render::ShapeItem& item : unselected.items) {
+        if (item.paint == ShapePaint::Border) {
+            CHECK(sameColor(item.border.top.brush, theme.color(ColorRole::OutlineVariant)));
+        }
+    }
+
+    // 选中：容器换成 secondary-container，轮廓整条消失。
+    const auto selected = build(true);
+    const auto selectedFills = fills(selected);
+    REQUIRE(selectedFills.size() == 1);
+    CHECK(sameColor(selectedFills.front().brush, theme.color(ColorRole::SecondaryContainer)));
+    CHECK_FALSE(has(selected, ShapePaint::Border));
+    // 两个状态的容器色必须真的不同，否则"选中"只是换了个名字。
+    CHECK_FALSE(sameColor(selectedFills.front().brush, unselectedColor));
 }
 
 TEST_CASE("Pressing a button morphs its shape and grows a ripple from the press point",

@@ -22,6 +22,7 @@
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/text_box.hpp>
+#include <jewel/ui/controls/toggle_button.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/widget.hpp>
@@ -53,6 +54,8 @@ struct State {
     std::string density{std::string("标准")};
     /// 滑杆的值：双向绑定写回来，命令只负责刷新右侧标签。
     jewel::Property<float> volume{42.0f};
+    /// 切换按钮的勾选状态：双向绑定，点一下就写回模型。
+    jewel::Property<bool> favorite{false};
     std::function<void()> onClick;
     std::function<void()> onToggle;
     std::function<void()> onDensity;
@@ -193,6 +196,16 @@ inline jewel::Element buildPage(State& state) {
             }),
             text("已点击 " + std::to_string(state.clicks) + " 次",
                  jewel::style::TypeScale::BodySmall),
+
+            // 切换按钮：未选与已选并排，两种状态一眼可比。选中只换容器、轮廓与标签色，
+            // 尺寸、内边距与按钮完全一致；勾选走属性键，点一下就把值写回模型。
+            jewel::Row().spacing(12.0f).children({
+                jewel::Element(jewel::ToggleButton("收藏"))
+                    .withBinding(jewel::ToggleButton::IsCheckedKey,
+                                 jewel::bindTwoWay(state.favorite)),
+                jewel::Element(jewel::ToggleButton("已选"))
+                    .withProperty(jewel::ToggleButton::IsCheckedKey, true),
+            }),
 
             // Two-way binding: typing writes typed, the label below reads it.
             jewel::Element(jewel::TextBox())

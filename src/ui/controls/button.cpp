@@ -50,7 +50,7 @@ VisualStateManager Button::buildStates() {
         .onChange([this] {
             invalidatePaint();
             // 状态变了才通知实现：它自己按快照差异决定起哪些过渡。
-            visual_->stateChanged(view());
+            visualStateChanged();
         })
         .build();
 }
@@ -150,7 +150,7 @@ void Button::onPointerEvent(PointerEventArgs& args) {
         args.handled = true;
         states_.goToState(CommonState::Pressed);
         // 按压反馈从按点开始，因此把位置交给实现。
-        visual_->pressed(view(), args.position);
+        visualPressed(args.position);
         return;
     }
     if (args.action == PointerAction::Up) {
@@ -158,7 +158,7 @@ void Button::onPointerEvent(PointerEventArgs& args) {
         // whether the press ended on the button.
         const bool inside = localBounds().contains(args.position);
         states_.goToState(inside ? CommonState::PointerOver : CommonState::Normal);
-        visual_->released(view());
+        visualReleased();
         if (inside) {
             performClick();
         }

@@ -49,4 +49,12 @@ struct ButtonPayload : ElementPayload {
     std::function<void(const RoutedEventArgs&)> onClick; ///< 点击后的回调，由元素持有。
 };
 
+/// @brief 切换按钮控件的声明式载荷，承载切换回调
+///
+/// 派生自按钮载荷：切换按钮也是按钮，点击处理器与切换处理器必须一起随元素往返，
+/// 否则重建会把其中一个清掉。
+struct ToggleButtonPayload : ButtonPayload {
+    std::function<void(bool)> onToggled; ///< 切换后的回调，由元素持有。
+};
+
 } // namespace jewel::detail
