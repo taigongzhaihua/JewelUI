@@ -3274,6 +3274,98 @@ TEST_CASE("A virtual list with no data source draws nothing", "[controls]") {
     CHECK(root->desiredSize().height == Catch::Approx(0.0f));
 }
 
+TEST_CASE("Rows of List, Repeat and VirtualList fill the width they are given", "[controls]") {
+    const auto mountInColumn = [](Element inner) {
+        Dispatcher dispatcher;
+        Reconciler reconciler;
+        Ref<Widget> root = reconciler.mount(Column().children({std::move(inner)}), dispatcher);
+        REQUIRE(root);
+        jewel::detail::measureWidget(*root, jewel::Size{400.0f, 600.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 400.0f, 600.0f});
+        return root;
+    };
+
+    // List：行是 ListItem，槽位是列宽，行自己必须撑满。
+    {
+        jewel::List list;
+        list.add(Ref<Widget>(new jewel::ListItem("收件箱")));
+        Ref<Widget> root = mountInColumn(Element(std::move(list)));
+        Ref<Widget> listWidget = root->children()[0];
+        REQUIRE(listWidget->children().size() == 1);
+        CHECK(listWidget->layoutBounds().width == Catch::Approx(400.0f));
+        CHECK(listWidget->children()[0]->layoutBounds().width == Catch::Approx(400.0f));
+    }
+    // Repeat：行由数据源摊出来，默认对齐同样是"撑满"。
+    {
+        jewel::ObservableCollection<std::string> rows;
+        rows.add("甲");
+        rows.add("乙");
+        jewel::Repeat repeat;
+        repeat.source(jewel::itemsSource(rows, [](const std::string& text, std::size_t) {
+            return Element(jewel::ListItem(text));
+        }));
+        Ref<Widget> root = mountInColumn(Element(std::move(repeat)));
+        Ref<Widget> strip = root->children()[0]->children()[0];
+        REQUIRE(strip->children().size() == 2);
+        CHECK(strip->children()[0]->layoutBounds().width == Catch::Approx(400.0f));
+        CHECK(strip->children()[1]->layoutBounds().width == Catch::Approx(400.0f));
+    }
+    // VirtualList：行放在画布上（绝对定位），但宽度仍然要跟着视口走。
+    {
+        jewel::ObservableCollection<int> items;
+        for (int index = 0; index < 100; ++index) {
+            items.add(index);
+        }
+        Dispatcher dispatcher;
+        Reconciler reconciler;
+        Ref<Widget> root = reconciler.mount(
+            Element(jewel::ScrollViewer().content(Element(
+                jewel::VirtualList()
+                    .source(jewel::virtualItems(items, [](int value, std::size_t) {
+                        return Element(jewel::ListItem("记录 " + std::to_string(value)))
+                            .withKey(std::to_string(value));
+                    }))
+                    .itemExtent(56.0f)))),
+            dispatcher);
+        REQUIRE(root);
+        const auto relayout = [&root, &reconciler] {
+            // 滚动条出现会改变视口宽度（可见性在测量之后才定），因此要跑到稳定：
+            // 每趟都 measure → arrange → 泵重建，直到不再有新窗口。
+            for (int pass = 0; pass < 3; ++pass) {
+                jewel::detail::measureWidget(*root, jewel::Size{400.0f, 400.0f});
+                jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 400.0f, 400.0f});
+                reconciler.pumpRebuilds(*root);
+            }
+            jewel::detail::measureWidget(*root, jewel::Size{400.0f, 400.0f});
+            jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 400.0f, 400.0f});
+        };
+        relayout();
+        auto* viewer = dynamic_cast<jewel::ScrollViewer*>(root.get());
+        REQUIRE(viewer != nullptr);
+        const float viewportWidth = viewer->viewport().width;
+        REQUIRE(viewportWidth > 0.0f);
+        // 画布 → 行：行必须和视口一样宽（滚动条那点厚度除外）。
+        const std::function<Widget*(Widget&)> findCanvas = [&findCanvas](Widget& widget) -> Widget* {
+            if (dynamic_cast<jewel::Canvas*>(&widget) != nullptr) {
+                return &widget;
+            }
+            for (const Ref<Widget>& child : widget.children()) {
+                if (Widget* found = findCanvas(*child); found != nullptr) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+        Widget* canvas = findCanvas(*root);
+        REQUIRE(canvas != nullptr);
+        REQUIRE_FALSE(canvas->children().empty());
+        for (const Ref<Widget>& row : canvas->children()) {
+            INFO("row " << row->key());
+            CHECK(row->layoutBounds().width == Catch::Approx(viewportWidth));
+        }
+    }
+}
+
 TEST_CASE("Each button variant paints the container, label and elevation its tokens name",
           "[controls]") {
     using jewel::render::ShapePaint;

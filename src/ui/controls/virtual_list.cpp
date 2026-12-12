@@ -93,7 +93,7 @@ VirtualList::ViewportInfo VirtualList::viewportInfo() const {
             presenter != nullptr) {
             const Point offset = presenter->scrollOffset();
             const Size viewport = presenter->viewport();
-            return ViewportInfo{true, offset.y, viewport.height};
+            return ViewportInfo{true, offset.y, viewport.height, viewport.width};
         }
     }
     return {};
@@ -107,7 +107,7 @@ VirtualList::Window VirtualList::computeWindow() const {
     const ViewportInfo view = viewportInfo();
     if (!view.known || !(view.height > 0.0f)) {
         // 还没挂进（或刚挂进）可滚动视口：先按常数行数建，第一趟排列会把视口尺寸报上来。
-        return Window{0u, (std::min)(total, kUnmeasuredRows)};
+        return Window{0u, (std::min)(total, kUnmeasuredRows), view.known ? view.width : 0.0f};
     }
     const float offset = (std::max)(view.offset, 0.0f);
     const auto firstVisible = static_cast<std::size_t>(offset / itemExtent_);
@@ -116,7 +116,7 @@ VirtualList::Window VirtualList::computeWindow() const {
         static_cast<std::size_t>(std::ceil(view.height / itemExtent_)) + 1u;
     const std::size_t first = firstVisible > overscan_ ? firstVisible - overscan_ : 0u;
     const std::size_t last = (std::min)(total, firstVisible + visibleRows + overscan_);
-    return Window{first, (std::max)(last, first)};
+    return Window{first, (std::max)(last, first), view.width};
 }
 
 Element VirtualList::build() {
@@ -133,7 +133,14 @@ Element VirtualList::build() {
         placed.reserve(rows.size());
         for (std::size_t index = 0; index < rows.size(); ++index) {
             const float top = static_cast<float>(window_.first + index) * itemExtent_;
-            placed.push_back(Canvas::place(std::move(rows[index]), 0.0f, top));
+            // 画布按子元素**自身**的尺寸摆放（它从不拉伸），因此行要撑满宽度就得先把
+            // 宽度要求写进测量：`minWidth` 是约束下限，行自己的排版也随之按这个宽度
+            // 走，而不是先按内容排好再被裁。
+            Element row = std::move(rows[index]);
+            if (window_.crossExtent > 0.0f) {
+                row = row.withProperty(Widget::MinWidthKey, window_.crossExtent);
+            }
+            placed.push_back(Canvas::place(std::move(row), 0.0f, top));
         }
         canvas.children(std::move(placed));
     }
@@ -147,7 +154,8 @@ void VirtualList::onViewportChanged() {
     // 只有窗口真的变了才重建：一帧里滚了几个像素、还在同一批行里，不必重来一趟。
     const Window next = computeWindow();
     const std::size_t total = source_.count();
-    if (next.first == window_.first && next.last == window_.last && total == total_) {
+    if (next.first == window_.first && next.last == window_.last &&
+        next.crossExtent == window_.crossExtent && total == total_) {
         return;
     }
     invalidate();

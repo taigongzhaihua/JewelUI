@@ -352,7 +352,7 @@ TEST_CASE("A virtual list paints only the window and shifts it with the scroll o
             jewel::VirtualList()
                 .source(jewel::virtualItems(items, [&palette](int value, std::size_t) {
                     jewel::Border row;
-                    row.minWidth(128.0f);
+                    // 只给高度：宽度由列表给（行必须撑满视口），这也正是这里要验的那件事。
                     row.minHeight(32.0f);
                     row.background(SolidBrush{palette[static_cast<std::size_t>(value) % 3u]});
                     return Element(std::move(row)).withKey(std::to_string(value));

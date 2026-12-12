@@ -258,16 +258,19 @@ protected:
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
 
 private:
-    // 实例化窗口 `[first, last)`。
+    // 实例化窗口 `[first, last)` 与行的宽度。
     struct Window {
         std::size_t first = 0;
         std::size_t last = 0;
+        // 行要撑满的宽度（视口宽度）；0 表示还不知道，此时行按自己的内容宽度排。
+        float crossExtent = 0.0f;
     };
     // 宿主视口的可见窗口；`known == false` 表示还没挂进可滚动视口。
     struct ViewportInfo {
         bool known = false;
         float offset = 0.0f;
         float height = 0.0f;
+        float width = 0.0f;
     };
     // 按当前宿主视口算出的实例化窗口。
     Window computeWindow() const;
