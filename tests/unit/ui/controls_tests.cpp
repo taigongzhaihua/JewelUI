@@ -3398,6 +3398,59 @@ TEST_CASE("A repeater in an unbounded viewport keeps a bounded window", "[contro
     CHECK(rows.size() == 48u);
 }
 
+TEST_CASE("Hovering a row that scrolls out of a virtualizing list is safe", "[controls]") {
+    // 这条路径曾经是释放后使用：指针停在某一行上，行随窗口滑出被销毁，路由器却还留着
+    // 它的裸指针，下一次指针事件会拿这个野指针去 `invalidateInteraction()`（那里面要读
+    // `parent()`）——快速滚动时整个进程会静默消失。
+    jewel::ObservableCollection<int> items;
+    for (int index = 0; index < 1000; ++index) {
+        items.add(index);
+    }
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    jewel::List list;
+    list.source(jewel::itemsSource(items, [](int value, std::size_t) {
+        return Element(jewel::ListItem("记录 " + std::to_string(value)))
+            .withKey(std::to_string(value));
+    }));
+    list.itemExtent(40.0f);
+    Ref<Widget> root = reconciler.mount(
+        Element(jewel::ScrollViewer().content(Element(std::move(list)))), dispatcher);
+    REQUIRE(root);
+    auto* viewer = dynamic_cast<jewel::ScrollViewer*>(root.get());
+    REQUIRE(viewer != nullptr);
+    jewel::LayoutEngine engine;
+    const auto frame = [&] {
+        reconciler.pumpRebuilds(*root);
+        engine.layout(*root, jewel::Size{320.0f, 240.0f});
+    };
+    frame();
+    auto* listControl = findWidget<jewel::List>(*root);
+    REQUIRE(listControl != nullptr);
+    InputRouter router(*root);
+    const jewel::Point over{160.0f, 100.0f};
+
+    // 悬停到某一行上。
+    router.pointerMove(over);
+    jewel::Widget* hoveredRow = router.hovered();
+    REQUIRE(hoveredRow != nullptr);
+
+    // 原地快速滚动：那一行被移出窗口，控件随即销毁——而指针位置没变。
+    for (int step = 0; step < 40; ++step) {
+        viewer->scrollTo(jewel::Point{0.0f, static_cast<float>(step) * 400.0f});
+        frame();
+        // 指针原地抖一下（真实滚轮也会带出移动事件）：这一步以前会拿野指针去失效。
+        router.pointerMove(over);
+        router.pointerWheel(over, -1.0f);
+    }
+    frame();
+    router.pointerMove(over);
+    // 原来的行已经不在树上了；悬停目标换成现在压在指针下面的那一行。
+    CHECK(router.hovered() != nullptr);
+    CHECK(router.hovered() != hoveredRow);
+    CHECK(listControl->realizedFirst() > 0u);
+}
+
 TEST_CASE("A list roams focus with the arrow keys", "[controls]") {    jewel::List list;
     list.source(jewel::rowsSource({listItemRow("一"), listItemRow("二"), listItemRow("三")}));
     jewel::List* listControl = nullptr;

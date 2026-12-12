@@ -34,6 +34,14 @@ public:
         return detail::widgetPath(*root_, *widget).empty() ? nullptr : widget;
     }
 
+    // 悬停控件的裸指针：只要弱引用还活着就返回它，**不再**查树。
+    //
+    // 用它（而不是直接用 `hoveredRaw_`）来做失效：虚拟化会把滚出窗口的行控件销毁，
+    // 而指针可能正停在那一行上——这时 `hoveredRaw_` 已经是野指针，拿它去
+    // `invalidateInteraction()`（里面要读 `parent()`）就是释放后使用。弱引用过期就
+    // 说明对象已经没了，直接跳过即可。
+    Widget* hoveredAlive() const { return hovered_.expired() ? nullptr : hoveredRaw_; }
+
     Widget* captured() const {
         if (captured_.expired()) {
             return nullptr;
@@ -42,11 +50,14 @@ public:
         return detail::widgetPath(*root_, *widget).empty() ? nullptr : widget;
     }
 
+    Widget* capturedAlive() const { return captured_.expired() ? nullptr : capturedRaw_; }
+
     void capture(Widget& widget) {
         if (detail::widgetPath(*root_, widget).empty()) {
             return;
         }
-        detail::invalidateInteraction(capturedRaw_);
+        detail::invalidateInteraction(hoveredAlive());
+        detail::invalidateInteraction(capturedAlive());
         captured_ = detail::acquireWidget(&widget);
         capturedRaw_ = &widget;
         detail::invalidateInteraction(capturedRaw_);
@@ -56,10 +67,10 @@ public:
         if (capturedRaw_ != &widget) {
             return;
         }
-        Widget* released = capturedRaw_;
+        // 先失效再松手：顺序反过来就可能在对象已经被卸下的情况下再去读它。
+        detail::invalidateInteraction(capturedAlive());
         captured_.reset();
         capturedRaw_ = nullptr;
-        detail::invalidateInteraction(released);
     }
 
     // 沿 `path` 路由一个指针事件，并在下降过程中填充每个控件的局部坐标。
@@ -106,7 +117,7 @@ public:
                 deliver(detail::resolvePath(*root_, *previous, windowPosition), leave);
             }
         }
-        detail::invalidateInteraction(hoveredRaw_);
+        detail::invalidateInteraction(hoveredAlive());
         hovered_ = detail::acquireWidget(target);
         hoveredRaw_ = target;
         detail::invalidateInteraction(hoveredRaw_);
@@ -314,7 +325,7 @@ public:
             leave.windowPosition = lastPointer_;
             deliver(detail::resolvePath(*root_, *previous, lastPointer_), leave);
         }
-        Widget* lastHovered = hoveredRaw_;
+        Widget* lastHovered = hoveredAlive();
         hovered_.reset();
         hoveredRaw_ = nullptr;
         detail::invalidateInteraction(lastHovered);
