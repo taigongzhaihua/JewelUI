@@ -18,6 +18,7 @@
 #include <jewel/ui/controls/card.hpp>
 #include <jewel/ui/controls/chip.hpp>
 #include <jewel/ui/controls/divider.hpp>
+#include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/icon_button.hpp>
@@ -249,6 +250,7 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         {"Card", Element(jewel::Card())},
         {"Chip", Element(jewel::Chip())},
         {"Divider", Element(jewel::Divider())},
+        {"ListItem", Element(jewel::ListItem())},
         {"Repeat", Element(jewel::Repeat())},
         {"IconButton", Element(jewel::IconButton())},
         {"Image", Element(jewel::Image())},
@@ -2685,6 +2687,243 @@ TEST_CASE("A divider measures as a hairline and paints the MD3 token", "[control
         (void)box;
         CHECK(sameColor(lineBrush(scene), red));
     }
+}
+
+TEST_CASE("A list item is a one- or two-line row with a leading slot and MD3 tokens",
+          "[controls]") {
+    using jewel::render::ShapePaint;
+    using jewel::style::ColorRole;
+
+    const jewel::Theme theme = jewel::Theme::light();
+
+    // 一棵 320 DIP 宽的树：列表项放进 Column，横向撑满，行高由列表项自己定。
+    const auto build = [](Element item) {
+        Dispatcher dispatcher;
+        Reconciler reconciler;
+        Ref<Widget> root = reconciler.mount(Column().children({std::move(item)}), dispatcher);
+        REQUIRE(root);
+        jewel::detail::measureWidget(*root, jewel::Size{320.0f, 400.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 400.0f});
+        REQUIRE(root->children().size() == 1);
+        return std::pair<Ref<Widget>, Ref<Widget>>{root, root->children().front()};
+    };
+    // 只量不排：无穷可用宽度下的自然尺寸，用来量内边距占了多少。
+    const auto desired = [](Element item) {
+        Dispatcher dispatcher;
+        Reconciler reconciler;
+        Ref<Widget> root = reconciler.mount(Column().children({std::move(item)}), dispatcher);
+        REQUIRE(root);
+        Ref<Widget> child = root->children().front();
+        jewel::detail::measureWidget(
+            *child, jewel::Size{std::numeric_limits<float>::infinity(),
+                                std::numeric_limits<float>::infinity()});
+        return child->desiredSize();
+    };
+    const auto render = [](Widget& root) {
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {320.0f, 400.0f};
+        jewel::detail::SceneComposer composer;
+        return composer.build(root, options);
+    };
+    const auto fills = [](const jewel::render::SceneSnapshot& scene) {
+        std::vector<std::pair<jewel::Rect, jewel::Color>> result;
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint != ShapePaint::Fill) {
+                continue;
+            }
+            if (item.brush.asRadialGradient() != nullptr) {
+                continue;
+            }
+            result.emplace_back(item.shape.transformed(item.transform).bounds(),
+                                item.brush.flatColor().value_or(jewel::Color{}));
+        }
+        return result;
+    };
+    const auto glyphColors = [](const jewel::render::SceneSnapshot& scene) {
+        std::vector<jewel::Color> colors;
+        for (const jewel::render::GlyphItem& run : scene.glyphs) {
+            for (const jewel::render::GlyphQuad& quad : run.glyphs) {
+                colors.push_back(quad.color);
+            }
+        }
+        return colors;
+    };
+    const auto hasColor = [](const std::vector<jewel::Color>& colors,
+                             const jewel::Color& expected) {
+        return std::any_of(colors.begin(), colors.end(), [&](const jewel::Color& actual) {
+            return std::abs(actual.r - expected.r) < 0.001f &&
+                   std::abs(actual.g - expected.g) < 0.001f &&
+                   std::abs(actual.b - expected.b) < 0.001f;
+        });
+    };
+    const auto sameColor = [](const jewel::Color& actual, const jewel::Color& expected) {
+        return std::abs(actual.r - expected.r) < 0.001f &&
+               std::abs(actual.g - expected.g) < 0.001f &&
+               std::abs(actual.b - expected.b) < 0.001f;
+    };
+
+    // 单行项 56 DIP、两行项（带辅助文本）72 DIP：MD3 直接规定容器高度，不是内边距算的。
+    {
+        const auto [root, item] = build(Element(jewel::ListItem("Wi-Fi")));
+        (void)root;
+        CHECK(item->layoutBounds().width == 320.0f);
+        CHECK(item->layoutBounds().height == 56.0f);
+    }
+    {
+        const auto [root, item] =
+            build(Element(jewel::ListItem("Wi-Fi").supportingText("已连接")));
+        (void)root;
+        CHECK(item->layoutBounds().height == 72.0f);
+    }
+    // 前置内容不改变单行高度，只在文字前面多留 24 + 16 = 40 DIP（左侧内边距两边都有）。
+    {
+        jewel::ListItem withIcon("相册");
+        withIcon.content(Element(jewel::VectorImage(iconDocument())));
+        const jewel::Size withLeading = desired(Element(std::move(withIcon)));
+        const jewel::Size withoutLeading = desired(Element(jewel::ListItem("相册")));
+        CHECK(withLeading.height == 56.0f);
+        CHECK(withLeading.width - withoutLeading.width == 40.0f);
+    }
+    // 尾部文本占掉宽度：同样的标题，有尾部文本的那一行更宽。
+    {
+        const jewel::Size withTrailing =
+            desired(Element(jewel::ListItem("收件箱").trailingText("24")));
+        const jewel::Size withoutTrailing = desired(Element(jewel::ListItem("收件箱")));
+        CHECK(withTrailing.width > withoutTrailing.width);
+        CHECK(withTrailing.height == 56.0f);
+    }
+
+    // 未选中：没有容器填充，标题 `on-surface`，辅助文本 `on-surface-variant`。
+    {
+        const auto [root, item] =
+            build(Element(jewel::ListItem("Wi-Fi").supportingText("已连接")));
+        (void)item;
+        const jewel::render::SceneSnapshot scene = render(*root);
+        CHECK(fills(scene).empty());
+        const std::vector<jewel::Color> colors = glyphColors(scene);
+        CHECK(hasColor(colors, theme.color(ColorRole::OnSurface)));
+        CHECK(hasColor(colors, theme.color(ColorRole::OnSurfaceVariant)));
+    }
+    // 选中：容器换成 `secondary-container`，两段文字都换成 `on-secondary-container`。
+    {
+        const auto [root, item] =
+            build(Element(jewel::ListItem("Wi-Fi").supportingText("已连接").selected(true)));
+        (void)item;
+        const jewel::render::SceneSnapshot scene = render(*root);
+        const auto drawn = fills(scene);
+        REQUIRE_FALSE(drawn.empty());
+        CHECK(sameColor(drawn.front().second, theme.color(ColorRole::SecondaryContainer)));
+        // 整行通栏：容器就是这一行本身。
+        CHECK(drawn.front().first.width == 320.0f);
+        CHECK(drawn.front().first.height == 72.0f);
+        const std::vector<jewel::Color> colors = glyphColors(scene);
+        CHECK(hasColor(colors, theme.color(ColorRole::OnSecondaryContainer)));
+        CHECK_FALSE(hasColor(colors, theme.color(ColorRole::OnSurfaceVariant)));
+    }
+    // 选中是声明、不是点击的副作用：点一下只跑点击处理器。
+    {
+        int clicks = 0;
+        jewel::ListItem item("Wi-Fi");
+        item.onClick([&clicks](const jewel::RoutedEventArgs&) { ++clicks; });
+        const auto [root, widget] = build(Element(item));
+        InputRouter router(*root);
+        const jewel::Rect box = widget->layoutBounds();
+        const jewel::Point centre{box.x + box.width * 0.5f, box.y + box.height * 0.5f};
+        router.pointerMove(centre);
+        router.pointerDown(centre);
+        router.pointerUp(centre);
+        CHECK(clicks == 1);
+        CHECK_FALSE(item.isSelected());
+    }
+    // 前置图标：不吃指针事件、不进 Tab 序列，颜色写进子控件的 `currentColor`。
+    {
+        jewel::ListItem item("相册");
+        item.content(Element(jewel::VectorImage(iconDocument())));
+        const auto [root, widget] = build(Element(item));
+        (void)root;
+        REQUIRE(widget->children().size() == 1);
+        const Ref<Widget>& icon = widget->children().front();
+        CHECK_FALSE(icon->hitTestVisible());
+        const auto* control = dynamic_cast<jewel::Control*>(icon.get());
+        REQUIRE(control != nullptr);
+        CHECK_FALSE(control->isFocusable());
+        // 前置槽是行内竖直居中的正方形：24 DIP 的图标在 56 DIP 的行里上下各留 16 DIP。
+        CHECK(icon->layoutBounds().x == 16.0f);
+        CHECK(icon->layoutBounds().y == 16.0f);
+        CHECK(icon->layoutBounds().width == 24.0f);
+        CHECK(icon->layoutBounds().height == 24.0f);
+        // 画一遍才会把颜色写下去。
+        const jewel::render::SceneSnapshot unselected = render(*widget);
+        (void)unselected;
+        auto* image = dynamic_cast<jewel::VectorImage*>(icon.get());
+        REQUIRE(image != nullptr);
+        CHECK(sameColor(image->palette().currentColor,
+                        theme.color(ColorRole::OnSurfaceVariant)));
+    }
+}
+
+TEST_CASE("A list item shares the button's hover layer and press ripple", "[controls]") {
+    using jewel::render::ShapePaint;
+
+    // 同一套布局、同一套指针输入，只把控件换成列表项或按钮：两者必须画出同一份反馈。
+    const auto build = [](Element control, bool pressed) {
+        Dispatcher dispatcher;
+        Reconciler reconciler;
+        Ref<Widget> root = reconciler.mount(Column().children({control}), dispatcher);
+        REQUIRE(root);
+        jewel::detail::measureWidget(*root, jewel::Size{240.0f, 80.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 240.0f, 80.0f});
+        REQUIRE(root->children().size() == 1);
+        const jewel::Rect box = root->children().front()->layoutBounds();
+        InputRouter router(*root);
+        const jewel::Point centre{box.x + box.width * 0.5f, box.y + box.height * 0.5f};
+        router.pointerMove(centre);
+        if (pressed) {
+            router.pointerDown(centre);
+        }
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {240.0f, 80.0f};
+        jewel::detail::SceneComposer composer;
+        return composer.build(*root, options);
+    };
+    // 状态层是不透明度小于 1 的纯色填充；水波纹是径向渐变。
+    const auto overlays = [](const jewel::render::SceneSnapshot& scene) {
+        std::vector<jewel::Color> layers;
+        int ripples = 0;
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint != ShapePaint::Fill) {
+                continue;
+            }
+            if (item.brush.asRadialGradient() != nullptr) {
+                ++ripples;
+                continue;
+            }
+            const std::optional<jewel::Color> color = item.brush.flatColor();
+            if (color.has_value() && color->a < 1.0f) {
+                layers.push_back(*color);
+            }
+        }
+        return std::pair<std::vector<jewel::Color>, int>{layers, ripples};
+    };
+
+    const auto [itemLayers, itemRipples] =
+        overlays(build(Element(jewel::ListItem("Wi-Fi")), false));
+    const auto [buttonLayers, buttonRipples] = overlays(build(Element(Button("Wi-Fi")), false));
+    CHECK(itemLayers.size() == buttonLayers.size());
+    CHECK(itemRipples == buttonRipples);
+    REQUIRE(itemLayers.size() == buttonLayers.size());
+    for (std::size_t index = 0; index < itemLayers.size(); ++index) {
+        INFO("hover layer " << index);
+        CHECK(std::abs(itemLayers[index].a - buttonLayers[index].a) < 0.001f);
+    }
+
+    const auto [pressedLayers, pressedRipples] =
+        overlays(build(Element(jewel::ListItem("Wi-Fi")), true));
+    const auto [buttonPressedLayers, buttonPressedRipples] =
+        overlays(build(Element(Button("Wi-Fi")), true));
+    CHECK(pressedLayers.size() == buttonPressedLayers.size());
+    CHECK(pressedRipples > 0);
+    CHECK(pressedRipples == buttonPressedRipples);
 }
 
 TEST_CASE("Each button variant paints the container, label and elevation its tokens name",

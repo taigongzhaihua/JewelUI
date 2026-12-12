@@ -5,6 +5,7 @@
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/divider.hpp>
 #include <jewel/ui/controls/grid.hpp>
+#include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
@@ -196,6 +197,83 @@ TEST_CASE("A divider draws one hairline and honours its insets", "[golden][ui]")
     CHECK(pixel(image, axis, middle, 0) < 240);
     CHECK(closeTo(axis - 2, middle, surface));
     CHECK(closeTo(axis + 2, middle, surface));
+}
+
+TEST_CASE("A list item is a full-bleed row and only a selected item has a container",
+          "[golden][ui]") {
+    jewel::golden::Fixture& fixture = jewel::golden::fixture();
+    if (!fixture.ready()) {
+        return;
+    }
+
+    const jewel::Theme theme = jewel::Theme::light();
+    jewel::Dispatcher dispatcher;
+    jewel::detail::Reconciler reconciler;
+    // 两行叠在表面上：未选中的单行项、选中的两行项。128 DIP 正好装下 56 + 72。
+    Ref<Widget> root = reconciler.mount(
+        jewel::Border()
+            .background(theme.brush(jewel::style::ColorRole::Surface))
+            .children({Column().children({
+                Element(jewel::ListItem("收件箱").trailingText("24")),
+                Element(jewel::ListItem("Wi-Fi").supportingText("已连接").selected(true)),
+            })}),
+        dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{128.0f, 128.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 128.0f, 128.0f});
+
+    REQUIRE(root->children().size() == 1);
+    const Ref<Widget>& rows = root->children().front();
+    REQUIRE(rows->children().size() == 2);
+    const jewel::Rect plain = rows->children()[0]->layoutBounds();
+    const jewel::Rect chosen = rows->children()[1]->layoutBounds();
+    INFO("plain=" << plain.x << "," << plain.y << " " << plain.width << "x" << plain.height
+                  << " chosen=" << chosen.x << "," << chosen.y << " " << chosen.width << "x"
+                  << chosen.height);
+    CHECK(plain.height == 56.0f);
+    CHECK(chosen.height == 72.0f);
+
+    const jewel::golden::Image image = fixture.render(build(*root));
+    jewel::golden::dump(image, "ui_list_item");
+
+    const Color surface = theme.color(jewel::style::ColorRole::Surface);
+    const Color container = theme.color(jewel::style::ColorRole::SecondaryContainer);
+    const auto channel = [](const Color& color, int component) {
+        const float linear = component == 0 ? color.r : (component == 1 ? color.g : color.b);
+        return static_cast<int>(jewel::srgbFromLinear(linear) * 255.0f + 0.5f);
+    };
+    const auto closeTo = [&image, &channel](int x, int y, const Color& expected) {
+        for (int component = 0; component < 3; ++component) {
+            if (std::abs(pixel(image, x, y, component) - channel(expected, component)) > 6) {
+                return false;
+            }
+        }
+        return true;
+    };
+    // 文字是有墨的：在文字区域里找至少一个与底色不同的像素。
+    const auto hasInk = [&image, &closeTo, &surface](const jewel::Rect& box) {
+        for (int y = static_cast<int>(box.y); y < static_cast<int>(box.bottom()); y += 2) {
+            for (int x = static_cast<int>(box.x); x < static_cast<int>(box.right()); x += 2) {
+                if (!closeTo(x, y, surface)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+
+    // 未选中：整行就是表面色，只有文字有墨。左侧 16 DIP 的内边距是量容器最稳的地方——
+    // 那里既没有前置内容也没有文字。
+    CHECK(closeTo(static_cast<int>(plain.x) + 8, static_cast<int>(plain.y + 28.0f), surface));
+    CHECK(closeTo(static_cast<int>(plain.right()) - 8, static_cast<int>(plain.y + 28.0f),
+                  surface));
+    CHECK(hasInk(jewel::Rect{plain.x + 16.0f, plain.y + 16.0f, plain.width - 32.0f, 24.0f}));
+    // 选中：容器是 `secondary-container`，从行首通栏画到行尾。
+    CHECK(closeTo(static_cast<int>(chosen.x) + 8, static_cast<int>(chosen.y + 36.0f),
+                  container));
+    CHECK(closeTo(static_cast<int>(chosen.right()) - 8, static_cast<int>(chosen.y + 36.0f),
+                  container));
+    CHECK(hasInk(jewel::Rect{chosen.x + 16.0f, chosen.y + 12.0f, chosen.width - 32.0f, 48.0f}));
 }
 
 TEST_CASE("A scrolled ScrollViewer shows the content it was scrolled to", "[golden][ui]") {

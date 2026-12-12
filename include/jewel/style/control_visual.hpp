@@ -1103,4 +1103,105 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<SegmentedButtonVisual> createSegmentedButtonVisual(VisualHost& host);
 
+/// @brief 列表项交给自己外观实现的输入快照。
+///
+/// 列表项是"一行按钮"：标题、可选的辅助文本与尾部文本都由实现按令牌排版，前置内容
+/// （图标、头像）是挂载的子控件，实现只给出它该占的盒子。`leadingBounds` 因此不是
+/// 输入而是**输出**——控件因此不必再算一遍内边距，行高与文字基线也不会两处各写一份。
+struct ListItemView {
+    const Theme& theme;              ///< 当前主题（配色、字号、形状、动效）。
+    std::string_view text;           ///< 标题文本（`BodyLarge`）。
+    std::string_view supportingText; ///< 辅助文本（`BodyMedium`）；空表示单行项。
+    std::string_view trailingText;   ///< 尾部文本（`LabelMedium`）；空表示没有。
+    Rect bounds;                     ///< 控件本地坐标下的容器矩形。
+    float dpiScale = 1.0f;           ///< 设备像素比，用于排版与像素对齐。
+    bool hasLeading = false;         ///< 是否挂了前置内容：决定文字块从哪儿开始排。
+    /// @brief 前置内容的期望尺寸；没有前置内容时为空尺寸。
+    ///
+    /// 前置槽的宽度取它与 24 DIP 的较大者：图标是 24，头像与缩略图可以把槽撑宽。
+    Size leadingSize;
+    bool enabled = true;             ///< 是否可用。
+    bool hovered = false;            ///< 指针是否悬停。
+    bool pressed = false;            ///< 是否被按下。
+    bool focused = false;            ///< 是否持有键盘焦点。
+    bool selected = false;           ///< 是否选中：容器换 `secondary-container`。
+};
+
+/// @brief 列表项的外观实现：一行容器、两段文本与一个前置内容盒。
+///
+/// 分工与 `ButtonVisual` 一样：控件决定"指针在不在、按着没有、选没选中"，包决定这一行
+/// 多高、文字怎么排、状态层与焦点环画在哪。交互反馈由包内的 `InteractionFeedback`
+/// 提供，因此同一状态下列表项与按钮的蒙版强度、动画时长完全一致。
+///
+/// 每个设计包必须实现它（`createListItemVisual()`），选择在编译期完成。
+class ListItemVisual {
+public:
+    /// @brief 析构；实现可以在析构时释放自己的动画状态。
+    virtual ~ListItemVisual() = default;
+
+    /// @brief 测量这一行的期望尺寸。
+    ///
+    /// 行高由内容决定：单行项至少 56 DIP，带辅助文本的两行项至少 72 DIP；前置内容
+    /// 比这两者都高时（例如 40 DIP 的头像加留白）以它为准。
+    /// @param[in] view 输入快照；测量阶段 `bounds` 还是上一次排列的结果，不得依赖。
+    /// @param[in] available 可用尺寸，宽高可能为无穷。
+    /// @param[in] leading 已测量的前置内容尺寸；没有前置内容时为空。
+    /// @return 期望尺寸。
+    virtual Size measure(const ListItemView& view,
+                         Size available,
+                         std::optional<Size> leading) = 0;
+
+    /// @brief 容器轮廓：命中范围、状态层与水波纹都沿它。
+    /// @param[in] view 输入快照。
+    /// @return 容器形状；列表项默认为整块矩形（直角）。
+    virtual Shape surface(const ListItemView& view) const = 0;
+
+    /// @brief 交互状态变化：实现在这里决定"该动到哪儿、用多长"。
+    ///
+    /// 控件只在状态真的变了以后调用它，因此实现可以按快照与上一次的差异各自动画；
+    /// 重复调用必须幂等。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const ListItemView& view) = 0;
+
+    /// @brief 绘制这一行。实现只读快照，动画由 `stateChanged()` 推进。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const ListItemView& view) = 0;
+
+    /// @brief 指针在列表项上按下。
+    /// @param[in] view 输入快照。
+    /// @param[in] position 按压点，控件本地坐标。
+    virtual void pressed(const ListItemView& view, Point position) {
+        (void)view;
+        (void)position;
+    }
+
+    /// @brief 指针在列表项上抬起。
+    /// @param[in] view 输入快照。
+    virtual void released(const ListItemView& view) { (void)view; }
+
+    /// @brief 前置内容该占的盒子。
+    ///
+    /// 控件拿它在 `arrange()` 里摆放前置子控件，因此这里给出的必须与 `paint()` 画出来的
+    /// 文字位置是同一套几何：改内边距只需改这一处。
+    /// @param[in] view 输入快照；`bounds` 必须是本次排列后的矩形。
+    /// @return 前置内容盒，控件本地坐标；没有前置内容时宽高为 0。
+    virtual Rect leadingBounds(const ListItemView& view) const = 0;
+
+    /// @brief 前置内容（图标）该用的单色。
+    ///
+    /// 控件拿它去改子控件的 `currentColor`：图标由子控件自己画，实现给的画刷到不了它
+    /// 手里。默认取 `OnSurfaceVariant`。
+    /// @param[in] view 输入快照。
+    /// @return 前置内容的颜色。
+    virtual Color contentColor(const ListItemView& view) const {
+        return view.theme.color(ColorRole::OnSurfaceVariant);
+    }
+};
+
+/// @brief 当前设计语言包提供的列表项外观实现。
+/// @param[in] host 控件提供的运行环境；实现可以保存引用，控件保证它活得更久。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<ListItemVisual> createListItemVisual(VisualHost& host);
+
 } // namespace jewel::style
