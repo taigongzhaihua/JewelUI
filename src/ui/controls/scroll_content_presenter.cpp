@@ -178,23 +178,57 @@ void ScrollContentPresenter::scrollBy(Point delta) {
     applyOffset(Point{current.x + delta.x, current.y + delta.y});
 }
 
+Size ScrollContentPresenter::borrowedViewport() const {
+    // 被放进无界约束里（`Column`/`Row` 拿无界主轴测量子控件）时，自己要有个上限，
+    // 否则会长成"内容那么大"：既滚不动，虚拟化内容也没有可见窗口可用。
+    // 借的顺序：最近的祖先滚动视口的尺寸（= 一屏）→ 根控件的边界（= 客户区）。
+    for (const Widget* node = parent(); node != nullptr; node = node->parent()) {
+        if (const auto* presenter = dynamic_cast<const ScrollContentPresenter*>(node);
+            presenter != nullptr) {
+            const Size viewport = presenter->viewport();
+            if (viewport.width > 0.0f && viewport.height > 0.0f) {
+                return viewport;
+            }
+        }
+    }
+    for (const Widget* node = this; node->parent() != nullptr; node = node->parent()) {
+        if (node->parent()->parent() == nullptr) {
+            const Rect bounds = node->parent()->layoutBounds();
+            if (bounds.width > 0.0f && bounds.height > 0.0f) {
+                return Size{bounds.width, bounds.height};
+            }
+            break;
+        }
+    }
+    return Size{kUnbounded, kUnbounded};
+}
+
 Size ScrollContentPresenter::measure(Size availableSize) {
     const Size inner = contentConstraint(availableSize);
     // 可滚的轴必须无界测量，否则内容会被视口尺寸压扁，也就永远不会溢出。
     const Size limit{horizontalScrollable_ ? kUnbounded : inner.width,
                      verticalScrollable_ ? kUnbounded : inner.height};
-    // 记下自己有没有被放进无界约束里：那样长出来的"视口"其实是内容自己，虚拟化内容
-    // 不能拿它算窗口（`Column` 里的 `ScrollViewer` 就是这样）。可滚轴自己的 `limit`
-    // 一定是无界的，所以这里看的是父给的 `inner`。
-    scrollUnbounded_ = (horizontalScrollable_ && !std::isfinite(inner.width)) ||
-                       (verticalScrollable_ && !std::isfinite(inner.height));
+    // 父给的是无界约束时（`Column` 里的 `ScrollViewer`），可滚轴要自己借一个上限：
+    // 借不到才认输（此时内容既不能滚，虚拟化也只能退化成固定窗口）。
+    const Size bound{std::isfinite(inner.width) ? inner.width : kUnbounded,
+                     std::isfinite(inner.height) ? inner.height : kUnbounded};
+    Size limitSize = bound;
+    if (horizontalScrollable_ && !std::isfinite(bound.width)) {
+        limitSize.width = borrowedViewport().width;
+    }
+    if (verticalScrollable_ && !std::isfinite(bound.height)) {
+        limitSize.height = borrowedViewport().height;
+    }
+    // 可滚轴仍然无解：记下来，虚拟化内容据此退化（并提醒一次）。
+    scrollUnbounded_ = (horizontalScrollable_ && !std::isfinite(limitSize.width)) ||
+                       (verticalScrollable_ && !std::isfinite(limitSize.height));
     // 视口在测量阶段就更新：内容的 `measure()` 要用它决定实例化哪些行（虚拟化面板）。
     // 等到 `arrange()` 才更新的话，内容永远慢一帧——滚动时看得见的就是上一帧的窗口。
-    if (std::isfinite(inner.width)) {
-        viewport_.width = inner.width;
+    if (std::isfinite(limitSize.width)) {
+        viewport_.width = limitSize.width;
     }
-    if (std::isfinite(inner.height)) {
-        viewport_.height = inner.height;
+    if (std::isfinite(limitSize.height)) {
+        viewport_.height = limitSize.height;
     }
     Size extent;
     for (const Ref<Widget>& child : children()) {
@@ -203,9 +237,20 @@ Size ScrollContentPresenter::measure(Size availableSize) {
         extent.height = (std::max)(extent.height, detail::finiteExtent(outer.height));
     }
     extent_ = extent;
-    // 自己占的地方不超过给它的空间：内容再大也只是滚出去。
-    return Size{horizontalScrollable_ ? (std::min)(extent.width, inner.width) : extent.width,
-                verticalScrollable_ ? (std::min)(extent.height, inner.height) : extent.height};
+    // 自己占的地方不超过给它的空间：内容再大也只是滚出去。内容比上限矮时，视口就是内容
+    // 那么高（不会留一条空白），因此这里把最终尺寸写回 `viewport_`。
+    const Size desired{horizontalScrollable_
+                           ? (std::isfinite(limitSize.width)
+                                  ? (std::min)(extent.width, limitSize.width)
+                                  : extent.width)
+                           : extent.width,
+                       verticalScrollable_
+                           ? (std::isfinite(limitSize.height)
+                                  ? (std::min)(extent.height, limitSize.height)
+                                  : extent.height)
+                           : extent.height};
+    viewport_ = desired;
+    return desired;
 }
 
 void ScrollContentPresenter::arrange(Rect finalRect) {

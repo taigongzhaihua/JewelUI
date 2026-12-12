@@ -168,6 +168,8 @@ private:
     Size viewport_;
     // 上一次通过 `notifyViewportChanged()` 通知过的视口尺寸。
     Size notifiedViewport_;
+    // 无界约束下能借到的滚动窗口尺寸（祖先正文容器的视口，退到根控件的边界）。
+    Size borrowedViewport() const;
     // 上一次测量时，某个可滚轴收到的是无界约束：这样的视口没有可见窗口可言。
     bool scrollUnbounded_ = false;
     bool verticalScrollable_ = true;

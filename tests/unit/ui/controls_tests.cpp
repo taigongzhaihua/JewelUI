@@ -3365,10 +3365,11 @@ TEST_CASE("A wheel burst on a virtualizing list keeps it consistent", "[controls
     CHECK(scheduler.activeCount() == 0u);
 }
 
-TEST_CASE("A repeater in an unbounded viewport keeps a bounded window", "[controls]") {
-    // `ScrollViewer` 直接放进 `Column`：线性面板按无界主轴测量子控件，视口因此是无限高。
-    // 那样既滚不动，也不能拿它去算窗口——早先这里会把 5000 行全部实例化（也就等于没有
-    // 虚拟化，几万行时直接吃光内存）。现在退化成固定窗口，并且只提醒一次。
+TEST_CASE("A repeater in an unbounded viewport still virtualizes and can scroll", "[controls]") {
+    // `ScrollViewer` 直接放进 `Column`：线性面板按无界主轴测量子控件，滚动视口拿不到高度。
+    // 它因此借根控件的边界当上限（= 一屏），于是仍然可滚、虚拟化仍然按真实视口工作。
+    // 早先这里会长成"内容那么大"（五千行全部实例化），后来退化成一刀切 48 行——那等于
+    // 截断，滚也滚不动。这条用例盯的是"能滚到最后一行"。
     jewel::ObservableCollection<int> items;
     for (int index = 0; index < 5000; ++index) {
         items.add(index);
@@ -3386,17 +3387,38 @@ TEST_CASE("A repeater in an unbounded viewport keeps a bounded window", "[contro
         dispatcher);
     REQUIRE(root);
     jewel::LayoutEngine engine;
-    for (int pass = 0; pass < 3; ++pass) {
+    const auto frame = [&] {
         reconciler.pumpRebuilds(*root);
         engine.layout(*root, jewel::Size{320.0f, 400.0f});
+    };
+    for (int pass = 0; pass < 3; ++pass) {
+        frame();
     }
+    auto* viewer = findWidget<jewel::ScrollViewer>(*root);
+    REQUIRE(viewer != nullptr);
     auto* listControl = findWidget<jewel::List>(*root);
     REQUIRE(listControl != nullptr);
+    // 视口借到了一屏高：内容全量高度照旧，只有一小部分行被实例化。
+    CHECK(viewer->viewport().height == Catch::Approx(400.0f));
+    CHECK(viewer->scrollExtent().height == Catch::Approx(5000.0f * 56.0f));
     CHECK(listControl->realizedFirst() == 0u);
-    CHECK(listControl->realizedLast() == 48u);
+    CHECK(listControl->realizedCount() < 20u);
+
+    // 滚到最后：最后一行真的会出现，而不是被截在窗口之外。
+    viewer->scrollTo(jewel::Point{0.0f, viewer->scrollExtent().height});
+    frame();
+    frame();
+    CHECK(listControl->realizedLast() == 5000u);
+    CHECK(listControl->realizedFirst() > 4900u);
     std::vector<jewel::ListItem*> rows;
     collectWidgets<jewel::ListItem>(*listControl, rows);
-    CHECK(rows.size() == 48u);
+    bool sawLast = false;
+    for (jewel::ListItem* row : rows) {
+        if (row->key() == std::string("4999")) {
+            sawLast = true;
+        }
+    }
+    CHECK(sawLast);
 }
 
 TEST_CASE("Hovering a row that scrolls out of a virtualizing list is safe", "[controls]") {
