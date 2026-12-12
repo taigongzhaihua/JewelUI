@@ -161,6 +161,12 @@ protected:
     void arrange(Rect finalRect) override;
     void onPointerEvent(PointerEventArgs& args) override;
     void onKeyEvent(KeyEventArgs& args) override;
+    /// @brief 焦点移到内容里的控件时把那一块滚进视口。
+    ///
+    /// 键盘在列表里漫游（`List` 的方向键）会绕过指针，被选中的项可能在视口之外；
+    /// 没有这一步，焦点环会"跑到看不见的地方"。
+    /// @param[in] args 焦点事件参数；`source` 是获得或失去焦点的控件。
+    void onFocusChanged(FocusEventArgs& args) override;
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
     /// @brief 默认视觉树：正文容器加两根滚动条。
     /// @return 模板；正文容器带 `PART_Content`，因此内容会被协调器投进它。
@@ -190,6 +196,8 @@ private:
     bool applyScrollBy(Point delta, bool animate);
     // 实际生效的滚动条厚度：显式设置优先，否则问设计包。
     float barThickness() const noexcept;
+    // 把 `target` 滚进视口：只在它有一部分在外面时才动，滚到刚好露全。
+    void bringIntoView(Widget& target);
 
     // 属性键下方的原始写入函数与按值读取函数：公开 getter 返回引用，
     // 而键的读取函数只能按值返回。

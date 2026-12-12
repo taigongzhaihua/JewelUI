@@ -6,6 +6,7 @@
 #include <jewel/ui/controls/divider.hpp>
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/list_item.hpp>
+#include <jewel/ui/controls/list.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
@@ -274,6 +275,58 @@ TEST_CASE("A list item is a full-bleed row and only a selected item has a contai
     CHECK(closeTo(static_cast<int>(chosen.right()) - 8, static_cast<int>(chosen.y + 36.0f),
                   container));
     CHECK(hasInk(jewel::Rect{chosen.x + 16.0f, chosen.y + 12.0f, chosen.width - 32.0f, 48.0f}));
+}
+
+TEST_CASE("A list draws one inset hairline between its rows", "[golden][ui]") {
+    jewel::golden::Fixture& fixture = jewel::golden::fixture();
+    if (!fixture.ready()) {
+        return;
+    }
+
+    const jewel::Theme theme = jewel::Theme::light();
+    jewel::Dispatcher dispatcher;
+    jewel::detail::Reconciler reconciler;
+    // 三行叠在表面上：两条 1 DIP 的分隔线夹在它们之间，两端各内缩 16 DIP。
+    Ref<Widget> root = reconciler.mount(
+        jewel::Border()
+            .background(theme.brush(jewel::style::ColorRole::Surface))
+            .children({jewel::List().children({
+                Element(jewel::ListItem("收件箱").trailingText("24")),
+                Element(jewel::ListItem("已加星标")),
+                Element(jewel::ListItem("草稿")),
+            })}),
+        dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{128.0f, 128.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 128.0f, 128.0f});
+
+    REQUIRE(root->children().size() == 1);
+    const Ref<Widget>& list = root->children().front();
+    REQUIRE(list->children().size() == 3);
+    const jewel::Rect first = list->children()[0]->layoutBounds();
+    const jewel::Rect second = list->children()[1]->layoutBounds();
+    INFO("first=" << first.y << " " << first.height << " second=" << second.y);
+    // 56 DIP 的行 + 1 DIP 的分隔带：第二行从 57 开始。
+    CHECK(first.height == 56.0f);
+    CHECK(second.y == 57.0f);
+
+    const jewel::golden::Image image = fixture.render(build(*root));
+    jewel::golden::dump(image, "ui_list");
+
+    const Color surface = theme.color(jewel::style::ColorRole::Surface);
+    const Color line = theme.color(jewel::style::ColorRole::OutlineVariant);
+    const auto channel = [](const Color& color, int component) {
+        const float linear = component == 0 ? color.r : (component == 1 ? color.g : color.b);
+        return static_cast<int>(jewel::srgbFromLinear(linear) * 255.0f + 0.5f);
+    };
+    // 分隔线的位置可能带小数，因此比"明显比表面暗"而不是比到令牌色的精确值。
+    const int y = static_cast<int>(first.bottom());
+    CHECK(pixel(image, 64, y, 0) < channel(surface, 0) - 8);
+    // 两端各 16 DIP 以内还是表面色：线是内缩的。
+    CHECK(std::abs(pixel(image, 8, y, 0) - channel(surface, 0)) <= 4);
+    CHECK(std::abs(pixel(image, 120, y, 0) - channel(surface, 0)) <= 4);
+    // 线的颜色是 `outline-variant`（灰调、比表面暗）。
+    CHECK(pixel(image, 64, y, 0) > channel(line, 0) - 40);
 }
 
 TEST_CASE("A scrolled ScrollViewer shows the content it was scrolled to", "[golden][ui]") {

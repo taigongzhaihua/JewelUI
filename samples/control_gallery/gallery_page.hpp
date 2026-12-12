@@ -25,6 +25,7 @@
 #include <jewel/ui/controls/divider.hpp>
 #include <jewel/ui/controls/image.hpp>
 #include <jewel/ui/controls/list_item.hpp>
+#include <jewel/ui/controls/list.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
@@ -348,9 +349,10 @@ inline jewel::Element buildPage(State& state) {
             }),
 
             // 列表项：一行就是"一行按钮"，因此悬停、按下、水波纹与键盘都跟按钮同一份实现。
-            // 选中态是页面的状态（`selectedNote`），点一下只改它——控件不会自己选中。
-            // 前两行没有前置内容，第三行带一个图标；中间用分隔线隔开，这是列表最常见的组合。
-            jewel::Column().spacing(0.0f).children({
+            // 选中态是页面的状态（`selectedRow`），点一下只改它——控件不会自己选中。
+            // 装进 `List` 是因为它管两件 `Column` 不管的事：相邻项之间的分隔线，以及方向键
+            // 在行与行之间的漫游（焦点在列表里时 ↑/↓/Home/End 换行）。
+            jewel::List().children({
                 jewel::Element(jewel::ListItem("收件箱").trailingText("24"))
                     .withProperty(jewel::ListItem::SelectedKey, state.selectedRow == 0)
                     .withCommand(jewel::Command([&state] {
@@ -359,7 +361,6 @@ inline jewel::Element buildPage(State& state) {
                             state.onSelect();
                         }
                     })),
-                jewel::Element(jewel::Divider()),
                 jewel::Element(jewel::ListItem("已加星标").supportingText("共 3 项"))
                     .withProperty(jewel::ListItem::SelectedKey, state.selectedRow == 1)
                     .withCommand(jewel::Command([&state] {
@@ -368,7 +369,6 @@ inline jewel::Element buildPage(State& state) {
                             state.onSelect();
                         }
                     })),
-                jewel::Element(jewel::Divider()),
                 listItemWithIcon("离线相册", "点一下选中这一行")
                     .withProperty(jewel::ListItem::SelectedKey, state.selectedRow == 2)
                     .withCommand(jewel::Command([&state] {

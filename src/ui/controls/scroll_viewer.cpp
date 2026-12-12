@@ -426,4 +426,60 @@ void ScrollViewer::onKeyEvent(KeyEventArgs& args) {
     args.handled = applyScrollBy(delta, /*animate=*/true);
 }
 
+void ScrollViewer::onFocusChanged(FocusEventArgs& args) {
+    if (!args.focused || args.source == nullptr || args.source == this) {
+        return;
+    }
+    bringIntoView(*args.source);
+}
+
+void ScrollViewer::bringIntoView(Widget& target) {
+    if (presenter_ == nullptr) {
+        ensureParts();
+    }
+    if (presenter_ == nullptr) {
+        return;
+    }
+    // 焦点控件相对正文容器的位置：沿途累加每一级的 `layoutBounds()`（它是相对父控件的）。
+    // 走到正文容器就停——那之上的偏移就是滚动本身。
+    Point origin;
+    bool inside = false;
+    for (Widget* node = &target; node != nullptr; node = node->parent()) {
+        if (node == presenter_) {
+            inside = true;
+            break;
+        }
+        origin.x += node->layoutBounds().x;
+        origin.y += node->layoutBounds().y;
+    }
+    if (!inside) {
+        // 焦点不在正文里（例如滚动条自己），没有可滚的东西。
+        return;
+    }
+    const Rect box = target.layoutBounds();
+    const Rect inContent{origin.x, origin.y, box.width, box.height};
+    const Size view = presenter_->viewport();
+    if (view.width <= 0.0f || view.height <= 0.0f) {
+        return;
+    }
+    const Point current = presenter_->scrollOffset();
+    Point desired = current;
+    // 上/左越界先顶到起始边；否则下/右越界再滚到刚好露全。比视口还大的项以起始边为准，
+    // 至少能看到它的开头。
+    if (inContent.y < current.y || inContent.height > view.height) {
+        desired.y = inContent.y;
+    } else if (inContent.bottom() > current.y + view.height) {
+        desired.y = inContent.bottom() - view.height;
+    }
+    if (inContent.x < current.x || inContent.width > view.width) {
+        desired.x = inContent.x;
+    } else if (inContent.right() > current.x + view.width) {
+        desired.x = inContent.right() - view.width;
+    }
+    if (desired.x == current.x && desired.y == current.y) {
+        return;
+    }
+    applyScroll(desired, /*animate=*/true);
+}
+
 } // namespace jewel
