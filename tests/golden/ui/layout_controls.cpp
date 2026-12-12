@@ -7,6 +7,7 @@
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/list.hpp>
+#include <jewel/ui/controls/virtual_list.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
@@ -327,6 +328,88 @@ TEST_CASE("A list draws one inset hairline between its rows", "[golden][ui]") {
     CHECK(std::abs(pixel(image, 120, y, 0) - channel(surface, 0)) <= 4);
     // 线的颜色是 `outline-variant`（灰调、比表面暗）。
     CHECK(pixel(image, 64, y, 0) > channel(line, 0) - 40);
+}
+
+TEST_CASE("A virtual list paints only the window and shifts it with the scroll offset",
+          "[golden][ui]") {
+    jewel::golden::Fixture& fixture = jewel::golden::fixture();
+    if (!fixture.ready()) {
+        return;
+    }
+
+    // 1000 行、行距 32、视口 128×128：一屏 4 行 + 半行，其余行从未实例化。
+    // 行色按下标循环三种，因此"屏幕最上面那一行是谁"可以直接从颜色读出来。
+    const Color palette[3] = {Color::fromArgb(0xFFFF0000), Color::fromArgb(0xFF00FF00),
+                              Color::fromArgb(0xFF0000FF)};
+    jewel::ObservableCollection<int> items;
+    for (int index = 0; index < 1000; ++index) {
+        items.add(index);
+    }
+    jewel::Dispatcher dispatcher;
+    jewel::detail::Reconciler reconciler;
+    Ref<Widget> root = reconciler.mount(
+        Element(jewel::ScrollViewer().content(Element(
+            jewel::VirtualList()
+                .source(jewel::virtualItems(items, [&palette](int value, std::size_t) {
+                    jewel::Border row;
+                    row.minWidth(128.0f);
+                    row.minHeight(32.0f);
+                    row.background(SolidBrush{palette[static_cast<std::size_t>(value) % 3u]});
+                    return Element(std::move(row)).withKey(std::to_string(value));
+                }))
+                .itemExtent(32.0f)
+                .overscan(1)))),
+        dispatcher);
+    REQUIRE(root);
+    auto* viewer = dynamic_cast<jewel::ScrollViewer*>(root.get());
+    REQUIRE(viewer != nullptr);
+    const auto relayout = [&root, &reconciler] {
+        jewel::detail::measureWidget(*root, jewel::Size{128.0f, 128.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 128.0f, 128.0f});
+        reconciler.pumpRebuilds(*root);
+        jewel::detail::measureWidget(*root, jewel::Size{128.0f, 128.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 128.0f, 128.0f});
+    };
+    relayout();
+    // 滚动范围仍是全量高度：虚拟化不改可见几何。
+    CHECK(viewer->scrollExtent().height == Catch::Approx(1000.0f * 32.0f));
+
+    const jewel::golden::Image top = fixture.render(build(*root));
+    jewel::golden::dump(top, "ui_virtual_list");
+    const auto channel = [](const Color& color, int component) {
+        const float linear = component == 0 ? color.r : (component == 1 ? color.g : color.b);
+        return static_cast<int>(jewel::srgbFromLinear(linear) * 255.0f + 0.5f);
+    };
+    const auto closeTo = [&top, &channel](int x, int y, const Color& expected) {
+        for (int component = 0; component < 3; ++component) {
+            if (std::abs(pixel(top, x, y, component) - channel(expected, component)) > 6) {
+                return false;
+            }
+        }
+        return true;
+    };
+    // 第 0..3 行各占 32 DIP，颜色分别是调色板的第 0..2、0 项。
+    CHECK(closeTo(64, 8, palette[0]));
+    CHECK(closeTo(64, 40, palette[1]));
+    CHECK(closeTo(64, 72, palette[2]));
+    CHECK(closeTo(64, 104, palette[0]));
+
+    // 滚到第 500 行：屏幕上最上面那一行换成它，说明行是按偏移摆放的、不是堆在顶上。
+    viewer->scrollTo(jewel::Point{0.0f, 500.0f * 32.0f});
+    relayout();
+    const jewel::golden::Image scrolled = fixture.render(build(*root));
+    jewel::golden::dump(scrolled, "ui_virtual_list_scrolled");
+    const auto closeToAt = [&scrolled, &channel](int x, int y, const Color& expected) {
+        for (int component = 0; component < 3; ++component) {
+            if (std::abs(pixel(scrolled, x, y, component) - channel(expected, component)) > 6) {
+                return false;
+            }
+        }
+        return true;
+    };
+    // 500 % 3 = 2：视口顶端是调色板第 2 项，再往下循环。
+    CHECK(closeToAt(64, 8, palette[2]));
+    CHECK(closeToAt(64, 40, palette[0]));
 }
 
 TEST_CASE("A scrolled ScrollViewer shows the content it was scrolled to", "[golden][ui]") {

@@ -144,6 +144,8 @@ private:
     Point clamped(Point offset) const;
     // 应用夹取后的偏移；变化时返回 `true`。
     bool applyOffset(Point value);
+    // 告诉内容"可见窗口变了"（偏移或视口尺寸）。
+    void notifyViewportChanged();
 
     // 偏移既是状态也是动画目标：动画直接写这块存储，写入即失效排列。
     anim::AnimatedValue<Point> animatedOffset_{Point{}};

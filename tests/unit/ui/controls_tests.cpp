@@ -20,6 +20,7 @@
 #include <jewel/ui/controls/divider.hpp>
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/list.hpp>
+#include <jewel/ui/controls/virtual_list.hpp>
 #include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/icon_button.hpp>
@@ -253,6 +254,7 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         {"Divider", Element(jewel::Divider())},
         {"ListItem", Element(jewel::ListItem())},
         {"List", Element(jewel::List())},
+        {"VirtualList", Element(jewel::VirtualList())},
         {"Repeat", Element(jewel::Repeat())},
         {"IconButton", Element(jewel::IconButton())},
         {"Image", Element(jewel::Image())},
@@ -3146,6 +3148,130 @@ TEST_CASE("A scroll viewer scrolls the focused row into view", "[controls]") {
     // 最后一行刚好露全：偏移 = 内容高 - 视口高。
     CHECK(viewer->scrollOffset().y ==
           Catch::Approx(viewer->scrollExtent().height - viewer->viewport().height));
+}
+
+TEST_CASE("A virtual list builds only the visible window and follows the scroll offset",
+          "[controls]") {
+    jewel::ObservableCollection<int> items;
+    for (int index = 0; index < 1000; ++index) {
+        items.add(index);
+    }
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    // 视口 200 DIP 高、行距 40：一屏 5 行 + 半行 + 上下各 2 行缓存 → [0, 8)。
+    Ref<Widget> root = reconciler.mount(
+        Element(jewel::ScrollViewer().content(Element(
+            jewel::VirtualList()
+                .source(jewel::virtualItems(items, [](int value, std::size_t) {
+                    return Element(jewel::TextBlock("第 " + std::to_string(value) + " 行"))
+                        .withKey(std::to_string(value));
+                }))
+                .itemExtent(40.0f)
+                .overscan(2)))),
+        dispatcher);
+    REQUIRE(root);
+    const auto relayout = [&root, &reconciler] {
+        jewel::detail::measureWidget(*root, jewel::Size{320.0f, 200.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 200.0f});
+        // 窗口变化靠"重建请求"生效：框架在出帧前泵一次，这里手动泵同一条路。
+        reconciler.pumpRebuilds(*root);
+        jewel::detail::measureWidget(*root, jewel::Size{320.0f, 200.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 200.0f});
+    };
+    const std::function<jewel::VirtualList*(Widget&)> findList =
+        [&findList](Widget& widget) -> jewel::VirtualList* {
+        if (auto* list = dynamic_cast<jewel::VirtualList*>(&widget); list != nullptr) {
+            return list;
+        }
+        for (const Ref<Widget>& child : widget.children()) {
+            if (jewel::VirtualList* found = findList(*child); found != nullptr) {
+                return found;
+            }
+        }
+        return nullptr;
+    };
+    // 画布就是列表唯一的子节点，行是它的子控件。
+    const auto rowsOf = [](jewel::VirtualList& list) {
+        std::vector<Ref<Widget>> rows;
+        for (const Ref<Widget>& child : list.children()) {
+            for (const Ref<Widget>& row : child->children()) {
+                rows.push_back(row);
+            }
+        }
+        return rows;
+    };
+
+    relayout();
+    auto* viewer = dynamic_cast<jewel::ScrollViewer*>(root.get());
+    REQUIRE(viewer != nullptr);
+    jewel::VirtualList* list = findList(*root);
+    REQUIRE(list != nullptr);
+    // 只有一屏那么多行被实例化，而不是 1000 行。
+    CHECK(list->realizedFirst() == 0u);
+    CHECK(list->realizedLast() == 8u);
+    CHECK(rowsOf(*list).size() == 8u);
+    // 但滚动范围仍然是全量高度：滚动条、scrollTo 的语义与"全都建了"一致。
+    CHECK(viewer->scrollExtent().height == Catch::Approx(1000.0f * 40.0f));
+
+    // 行放在自己的绝对位置上：第 5 行的 top 是 5 × 40。
+    const std::vector<Ref<Widget>> firstWindow = rowsOf(*list);
+    REQUIRE(firstWindow.size() == 8u);
+    CHECK(jewel::Canvas::top(*firstWindow[5]) == Catch::Approx(5.0f * 40.0f));
+    CHECK(firstWindow[5]->key() == std::string("5"));
+
+    // 往下滚 3 行：窗口滑到 [1, 11)，重叠的行必须还是**同一批控件**（key 匹配）。
+    viewer->scrollTo(jewel::Point{0.0f, 3.0f * 40.0f});
+    relayout();
+    CHECK(list->realizedFirst() == 1u);
+    CHECK(list->realizedLast() == 11u);
+    const std::vector<Ref<Widget>> secondWindow = rowsOf(*list);
+    REQUIRE(secondWindow.size() == 10u);
+    const auto findKey = [](const std::vector<Ref<Widget>>& rows,
+                            std::string_view key) -> Widget* {
+        for (const Ref<Widget>& row : rows) {
+            if (row->key() == key) {
+                return row.get();
+            }
+        }
+        return nullptr;
+    };
+    Widget* kept = findKey(firstWindow, "3");
+    REQUIRE(kept != nullptr);
+    CHECK(findKey(secondWindow, "3") == kept);
+    CHECK(findKey(secondWindow, "0") == nullptr);
+    // 滚出去的行换上了新的：第 10 行（之前没有）。
+    CHECK(findKey(secondWindow, "10") != nullptr);
+
+    // 结构变更：加一条就多一行；总数变了，高度也跟着变。
+    items.add(1000);
+    relayout();
+    CHECK(viewer->scrollExtent().height == Catch::Approx(1001.0f * 40.0f));
+
+    // 滚到底：窗口贴着尾部，不会越过总数。
+    viewer->scrollTo(jewel::Point{0.0f, 1001.0f * 40.0f});
+    relayout();
+    CHECK(list->realizedLast() == 1001u);
+    // 最后一段至少盖住一屏（尾部被总数夹住，因此可能比"一屏 + 缓存"短），
+    // 并且第一行仍然落在自己的绝对位置上。
+    CHECK(list->realizedCount() >= 6u);
+    const std::vector<Ref<Widget>> lastWindow = rowsOf(*list);
+    REQUIRE_FALSE(lastWindow.empty());
+    CHECK(jewel::Canvas::top(*lastWindow.front()) ==
+          Catch::Approx(static_cast<float>(list->realizedFirst()) * 40.0f));
+}
+
+TEST_CASE("A virtual list with no data source draws nothing", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> root = reconciler.mount(
+        Element(jewel::VirtualList().itemExtent(40.0f)), dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{320.0f, 200.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 200.0f});
+    REQUIRE(root->children().size() == 1);
+    // 空画布：没有行，也没有高度。
+    CHECK(root->children().front()->children().empty());
+    CHECK(root->desiredSize().height == Catch::Approx(0.0f));
 }
 
 TEST_CASE("Each button variant paints the container, label and elevation its tokens name",

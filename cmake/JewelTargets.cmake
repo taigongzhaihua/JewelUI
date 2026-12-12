@@ -79,6 +79,7 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/controls/image.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/list_item.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/list.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/controls/virtual_list.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/check_box.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/radio_button.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/repeat.cpp"

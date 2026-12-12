@@ -819,6 +819,13 @@ protected:
     /// @param[in,out] args 焦点事件参数；`args.focused` 表示进入还是离开。
     virtual void onFocusChanged(FocusEventArgs& args);
 
+    /// @brief 所在视口的可见窗口变了（偏移或视口尺寸）。
+    ///
+    /// 由滚动正文容器在偏移或视口尺寸真的变化时调用。"可见窗口"是内容自己的概念：
+    /// 虚拟化容器在这里请求重建（可见窗口决定它实例化哪些条目），普通内容不必响应——
+    /// 滚动只挪内容的位置，尺寸不变。容器只在挂在可滚动视口里时收到这个通知。
+    virtual void onViewportChanged();
+
     /// @brief 替换子控件列表。
     ///
     /// 父控件持有自己的子控件；被替换的子控件失去父链接。

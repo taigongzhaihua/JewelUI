@@ -173,6 +173,10 @@ public:
     /// @param[in,out] visitor 绘制接收者。
     static void visitPaint(Widget& root, PaintVisitor& visitor);
 
+    /// @brief 通知控件"可见窗口变了"
+    /// @param[in,out] widget 目标控件。
+    static void notifyViewportChanged(Widget& widget) { widget.onViewportChanged(); }
+
     /// @brief 子树的变化计数
     ///
     /// 任何属性变更或槽位变化都会让该计数前进；场景缓存据此判断整棵子树能否沿用

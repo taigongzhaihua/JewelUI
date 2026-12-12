@@ -23,9 +23,11 @@
 #include <jewel/ui/controls/card.hpp>
 #include <jewel/ui/controls/chip.hpp>
 #include <jewel/ui/controls/divider.hpp>
+#include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/image.hpp>
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/list.hpp>
+#include <jewel/ui/controls/virtual_list.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
@@ -60,6 +62,9 @@ struct State {
         notes.add("第一条记录");
         notes.add("第二条记录");
         notes.add("第三条记录");
+        for (int index = 0; index < 5000; ++index) {
+            log.add(index);
+        }
     }
 
     int clicks = 0;
@@ -77,6 +82,8 @@ struct State {
     jewel::Property<bool> favorite{false};
     /// 重复器的数据：行就是这些字符串，集合自己通知结构变更。
     jewel::ObservableCollection<std::string> notes;
+    /// 虚拟化列表的数据：5000 条记录，只实例化可视范围内的那些行。
+    jewel::ObservableCollection<int> log;
     /// 新记录的自增序号：保证行文本（也就是行的 key）唯一。
     int nextNote = 4;
     /// 列表项里当前选中的那一行：选中是页面的状态，控件自己不会点一下就选中。
@@ -377,6 +384,27 @@ inline jewel::Element buildPage(State& state) {
                             state.onSelect();
                         }
                     })),
+            }),
+
+            // 虚拟化：5000 行数据，但只实例化可视范围内的十几行。行距必须固定
+            // （`itemExtent`），窗口才能算出"该建哪几行"；行带 key，滚出去再滚回来
+            // 时按 key 复用，重叠的那几行原样保留。
+            jewel::Column().spacing(8.0f).children({
+                text("虚拟化列表：5000 条记录，只实例化可视范围",
+                     jewel::style::TypeScale::BodyMedium),
+                jewel::Grid().rows({jewel::GridLength::pixels(240.0f)}).children({
+                    jewel::Element(jewel::ScrollViewer().content(jewel::Element(
+                        jewel::VirtualList()
+                            .source(jewel::virtualItems(
+                                state.log, [](int value, std::size_t) {
+                                    return jewel::Element(jewel::ListItem(
+                                                              "记录 " + std::to_string(value))
+                                                              .trailingText("虚拟化"))
+                                        .withKey(std::to_string(value));
+                                }))
+                            .itemExtent(56.0f)
+                            .overscan(2)))),
+                }),
             }),
 
             // Two-way binding: typing writes typed, the label below reads it.

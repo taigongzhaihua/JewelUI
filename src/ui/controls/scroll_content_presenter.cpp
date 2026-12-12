@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "ui/controls/panel_support.hpp"
+#include "ui/widget_internal.hpp"
 
 namespace jewel {
 
@@ -81,7 +82,17 @@ bool ScrollContentPresenter::applyOffset(Point value) {
     }
     // 写入即请求重新排列（见 `bindOffsetStorage()`）：内容要挪位置。
     animatedOffset_.set(next);
+    // 可见窗口跟着动了：虚拟化内容要重新决定实例化哪一段条目。
+    notifyViewportChanged();
     return true;
+}
+
+void ScrollContentPresenter::notifyViewportChanged() {
+    for (const Ref<Widget>& child : children()) {
+        if (child != nullptr) {
+            detail::WidgetAccess::notifyViewportChanged(*child);
+        }
+    }
 }
 
 void ScrollContentPresenter::scrollTo(Point offset) {
@@ -188,9 +199,14 @@ void ScrollContentPresenter::arrange(Rect finalRect) {
     (void)finalRect;
     // 自己的边界就是视口，`clipToBounds()` 用它挡绘制与命中。
     const Rect content = contentSlot();
+    const Size previousViewport = viewport_;
     viewport_ = Size{content.width, content.height};
     // 内容或视口变了，旧偏移可能已经越界（例如内容被删掉；动画中途也会落到这里）。
     applyOffset(animatedOffset_.get());
+    if (viewport_.width != previousViewport.width || viewport_.height != previousViewport.height) {
+        // 视口尺寸第一次量出来或跟着窗口变了：可见窗口跟着变，虚拟化内容据此重算窗口。
+        notifyViewportChanged();
+    }
 
     const Point offset = animatedOffset_.get();
     for (const Ref<Widget>& child : children()) {
