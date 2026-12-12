@@ -182,6 +182,24 @@ ReconcileStats Reconciler::mountHosted(Widget& view) {
     return stats_;
 }
 
+ReconcileStats Reconciler::pumpRebuilds(Widget& root) {
+    stats_ = ReconcileStats{};
+    pumpPendingRebuilds(root);
+    return stats_;
+}
+
+void Reconciler::pumpPendingRebuilds(Widget& widget) {
+    if (auto* component = dynamic_cast<Component*>(&widget);
+        component != nullptr && component->rebuildRequested()) {
+        rebuildComponent(*component);
+    }
+    for (const Ref<Widget>& child : widget.children()) {
+        if (child != nullptr) {
+            pumpPendingRebuilds(*child);
+        }
+    }
+}
+
 ReconcileStats Reconciler::reconcileChild(const Element& element, Widget& parent) {
     stats_ = ReconcileStats{};
     if (!element.isValid()) {

@@ -14,6 +14,7 @@
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
+#include <jewel/ui/controls/repeat.hpp>
 #include <jewel/ui/controls/progress_bar.hpp>
 #include <jewel/ui/controls/progress_ring.hpp>
 #include <jewel/ui/controls/segmented_button.hpp>
@@ -49,6 +50,16 @@ inline jewel::Color color(std::uint32_t argb) {
 /// State the page binds to and the commands it raises. The host owns it; the tree only
 /// reads and writes through bindings, so a rebuild never loses the values.
 struct State {
+    /// @brief 造一份带三条初始记录的页面状态。
+    ///
+    /// 重复器的数据源是一个可观察集合，因此它只能就地构造、不能复制；种子数据放在这里，
+    /// 画廊与黄金用例看到的行数也就一致。
+    State() {
+        notes.add("第一条记录");
+        notes.add("第二条记录");
+        notes.add("第三条记录");
+    }
+
     int clicks = 0;
     jewel::Property<std::string> typed{std::string("可编辑文本")};
     jewel::Property<bool> on{true};
@@ -62,6 +73,10 @@ struct State {
     jewel::Property<float> volume{42.0f};
     /// 切换按钮的勾选状态：双向绑定，点一下就写回模型。
     jewel::Property<bool> favorite{false};
+    /// 重复器的数据：行就是这些字符串，集合自己通知结构变更。
+    jewel::ObservableCollection<std::string> notes;
+    /// 新记录的自增序号：保证行文本（也就是行的 key）唯一。
+    int nextNote = 4;
     std::function<void()> onClick;
     std::function<void()> onToggle;
     std::function<void()> onDensity;
@@ -283,6 +298,41 @@ inline jewel::Element buildPage(State& state) {
                         .withProperty(jewel::Divider::VerticalKey, true),
                     text("竖线把两段文字分开", jewel::style::TypeScale::BodyMedium),
                 }),
+            }),
+
+            // 重复器：行来自一个 `ObservableCollection`，行怎么画由工厂决定。两个按钮
+            // 只改集合——重复器自己重建行，页面其余部分（包括这行按钮）一动不动，
+            // 这正是声明式列表想要的粒度。
+            jewel::Column().spacing(8.0f).children({
+                jewel::Row().spacing(8.0f).children({
+                    jewel::Element(jewel::Button("加一行"))
+                        .withProperty(jewel::Button::VariantKey,
+                                      std::string("tonal"))
+                        .withCommand(jewel::Command([&state] {
+                            state.notes.add("第 " + std::to_string(state.nextNote++) + " 条记录");
+                        })),
+                    jewel::Element(jewel::Button("去掉一行"))
+                        .withProperty(jewel::Button::VariantKey,
+                                      std::string("text"))
+                        .withCommand(jewel::Command([&state] {
+                            if (state.notes.size() > 0) {
+                                state.notes.removeAt(state.notes.size() - 1);
+                            }
+                        })),
+                    text("重复器：行的数据在集合里", jewel::style::TypeScale::BodyMedium),
+                }),
+                jewel::Element(
+                    jewel::Repeat()
+                        .source(jewel::itemsSource(
+                            state.notes, [](const std::string& note, std::size_t) {
+                                return jewel::Element(jewel::TextBlock(note))
+                                    .withKey(note)
+                                    .withProperty(jewel::TextBlock::TypeScaleKey,
+                                                  jewel::style::TypeScale::BodyMedium)
+                                    .withProperty(jewel::Widget::HorizontalAlignmentKey,
+                                                  jewel::HorizontalAlignment::Left);
+                            }))
+                        .spacing(4.0f)),
             }),
 
             // Two-way binding: typing writes typed, the label below reads it.

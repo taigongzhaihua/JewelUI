@@ -296,6 +296,13 @@ public:
     /// @param value 声明的子元素列表。
     /// @return 控件自身，便于链式调用。
     Widget& children(std::initializer_list<Element> value);
+    /// @brief 用一列元素替换声明的子控件列表。
+    ///
+    /// 数量在运行期才知道时（重复器、手写循环）用这个重载：它能接管 `std::vector`
+    /// 而不用先摊成初始化列表。
+    /// @param value 声明的子元素列表。
+    /// @return 控件自身，便于链式调用。
+    Widget& children(std::vector<Element> value);
     /// @brief 本构建器声明的子元素。
     /// @return 子元素视图；已挂载的控件为空。
     std::span<const Element> declaredChildren() const noexcept { return declaredChildren_; }

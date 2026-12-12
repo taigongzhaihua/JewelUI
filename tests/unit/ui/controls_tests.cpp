@@ -11,6 +11,7 @@
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
+#include <jewel/ui/controls/repeat.hpp>
 #include <jewel/ui/controls/segmented_button.hpp>
 #include <jewel/ui/controls/progress_bar.hpp>
 #include <jewel/ui/controls/canvas.hpp>
@@ -248,6 +249,7 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         {"Card", Element(jewel::Card())},
         {"Chip", Element(jewel::Chip())},
         {"Divider", Element(jewel::Divider())},
+        {"Repeat", Element(jewel::Repeat())},
         {"IconButton", Element(jewel::IconButton())},
         {"Image", Element(jewel::Image())},
         {"VectorImage", Element(jewel::VectorImage())},
@@ -2039,6 +2041,105 @@ TEST_CASE("A scissor-only clip keeps strokes analytic", "[controls]") {
     }
 }
 
+
+TEST_CASE("A repeater builds one row per item and follows the collection", "[controls]") {
+    using jewel::detail::Reconciler;
+
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+
+    jewel::ObservableCollection<std::string> items;
+    items.add("甲");
+    items.add("乙");
+    items.add("丙");
+
+    // 行带 key：插入与重排按 key 复用控件，没变的行不会被重建。
+    const auto rows = [&items] {
+        return jewel::itemsSource(items, [](const std::string& text, std::size_t) {
+            return Element(jewel::TextBlock(text)).withKey(text);
+        });
+    };
+    Ref<Widget> root = reconciler.mount(
+        Column().children({Element(jewel::Repeat().source(rows()).spacing(4.0f))}), dispatcher);
+    REQUIRE(root);
+    REQUIRE(root->children().size() == 1);
+    auto* repeat = dynamic_cast<jewel::Repeat*>(root->children()[0].get());
+    REQUIRE(repeat != nullptr);
+    // 重复器的唯一子控件就是包着行的线性面板。
+    REQUIRE(repeat->children().size() == 1);
+    auto* panel = dynamic_cast<jewel::LinearPanel*>(repeat->children()[0].get());
+    REQUIRE(panel != nullptr);
+    CHECK(panel->axis() == jewel::StackAxis::Vertical);
+    CHECK(panel->spacing() == 4.0f);
+    REQUIRE(panel->children().size() == 3);
+    const auto texts = [&panel] {
+        std::vector<std::string> values;
+        for (const Ref<Widget>& row : panel->children()) {
+            auto* label = dynamic_cast<jewel::TextBlock*>(row.get());
+            REQUIRE(label != nullptr);
+            values.push_back(label->text());
+        }
+        return values;
+    };
+    CHECK(texts() == std::vector<std::string>{"甲", "乙", "丙"});
+
+    // 集合变了只请求重复器自己重建：整棵树 pump 一趟，行数就跟上了。
+    items.add("丁");
+    CHECK(reconciler.pumpRebuilds(*root).changed());
+    REQUIRE(panel->children().size() == 4);
+    CHECK(texts() == std::vector<std::string>{"甲", "乙", "丙", "丁"});
+    // 没有待重建的组件时这一趟什么都不做——窗口每出帧都会走它。
+    CHECK_FALSE(reconciler.pumpRebuilds(*root).changed());
+
+    // 插入到最前面：带 key 的行按 key 复用，"甲" 还是同一个控件，只是往后挪了一位。
+    const Ref<Widget> first = panel->children()[0];
+    items.insert(0, "零");
+    CHECK(reconciler.pumpRebuilds(*root).changed());
+    REQUIRE(panel->children().size() == 5);
+    CHECK(panel->children()[0] != first);
+    CHECK(panel->children()[1] == first);
+    CHECK(texts() == std::vector<std::string>{"零", "甲", "乙", "丙", "丁"});
+
+    // 删除与清空同样跟上。
+    items.removeAt(0);
+    CHECK(reconciler.pumpRebuilds(*root).changed());
+    REQUIRE(panel->children().size() == 4);
+    items.clear();
+    CHECK(reconciler.pumpRebuilds(*root).changed());
+    CHECK(panel->children().empty());
+
+    // 换方向：容器从 `Column` 换成 `Row`，间距照样生效。
+    repeat->axis(jewel::StackAxis::Horizontal).spacing(6.0f);
+    CHECK(reconciler.pumpRebuilds(*root).changed());
+    REQUIRE(repeat->children().size() == 1);
+    auto* horizontal = dynamic_cast<jewel::LinearPanel*>(repeat->children()[0].get());
+    REQUIRE(horizontal != nullptr);
+    CHECK(horizontal->axis() == jewel::StackAxis::Horizontal);
+    CHECK(horizontal->spacing() == 6.0f);
+
+    // 同一份数据源的副本不会让行重建；重新声明数据源才会。行内容没变时重建不改动控件
+    // 树（`changed()` 看不出区别），因此这里比重建版本号。
+    const jewel::ItemsSource source = rows();
+    const std::uint64_t beforeSource = repeat->buildVersion();
+    repeat->source(source);
+    CHECK(repeat->buildVersion() > beforeSource);
+    CHECK(reconciler.pumpRebuilds(*root).changed() == false);
+    const std::uint64_t settled = repeat->buildVersion();
+    repeat->source(source);
+    CHECK(repeat->buildVersion() == settled);
+    repeat->source(rows());
+    CHECK(repeat->buildVersion() > settled);
+
+    // 断开数据源：行全部消失，只留下空容器。
+    items.add("戊");
+    reconciler.pumpRebuilds(*root);
+    REQUIRE(repeat->children().size() == 1);
+    REQUIRE(repeat->children()[0]->children().size() == 1);
+    repeat->source(jewel::ItemsSource{});
+    CHECK(reconciler.pumpRebuilds(*root).changed());
+    REQUIRE(repeat->children().size() == 1);
+    CHECK(repeat->children()[0]->children().empty());
+}
 
 TEST_CASE("A component lays out the subtree it built", "[controls]") {
     Dispatcher dispatcher;

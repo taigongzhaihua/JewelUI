@@ -87,6 +87,15 @@ public:
     /// @return 本次协调的统计。
     ReconcileStats mountHosted(Widget& view);
 
+    /// @brief 兜住整棵树里"请求了重建"的组件
+    ///
+    /// 组件重建只在被协调时发生，而协调只走元素路径；不经过元素、由数据驱动重建的
+    /// 组件（重复器监听集合、列表项自己改状态）因此需要这一趟。祖先与后代按先序处理，
+    /// 重建出来的子树同趟就能被检查。
+    /// @param[in,out] root 子树的根控件。
+    /// @return 本次协调的统计。
+    ReconcileStats pumpRebuilds(Widget& root);
+
     /// @brief 把父控件的子控件协调为指定元素
     ///
     /// 元素无效时清空子控件；`Window` 等内容宿主使用它。
@@ -120,6 +129,10 @@ private:
     /// @brief 按构建函数重建组件的子树
     /// @param[in,out] component 目标组件。
     void rebuildComponent(Component& component);
+
+    /// @brief `pumpRebuilds()` 的递归体，累加进 `stats_`。
+    /// @param[in,out] widget 当前子树根。
+    void pumpPendingRebuilds(Widget& widget);
 
     /// @brief 通知控件已挂载
     /// @param[in] widget 已挂载的控件。

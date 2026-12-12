@@ -77,6 +77,12 @@ protected:
     /// @param[in] dispatcher 组件所属的调度器。
     explicit Component(Dispatcher& dispatcher);
 
+    /// @brief 构造不绑定调度器的组件。
+    ///
+    /// 子树完全由属性决定的组件（例如 `Repeat`）要能在元素里构造出来，因此保留一个
+    /// 无参构造；协调器挂载时会用 `Dispatcher&` 重新造一个同类型的控件。
+    Component() noexcept = default;
+
     /// @brief 在内边距盒内测量子树。
     ///
     /// 产出的子树就是组件的内容，它像内容控件一样在内边距盒内测量并排列；

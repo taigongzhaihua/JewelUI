@@ -632,6 +632,12 @@ Widget& Widget::children(std::initializer_list<Element> value) {
     return *this;
 }
 
+Widget& Widget::children(std::vector<Element> value) {
+    declaredChildren_ = std::move(value);
+    invalidateMeasure();
+    return *this;
+}
+
 namespace detail {
 
 Size measureWidget(Widget& widget, Size availableSize) {

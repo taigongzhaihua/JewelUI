@@ -553,7 +553,10 @@ void Window::Impl::present(bool waitForFrame) {
     // so the same pass covers it.
     const Ref<Widget>& view = owner_->contentView();
     const bool rebuilt = view != nullptr && reconciler_.mountHosted(*view).changed();
-    if (rebuilt || detail::WidgetAccess::layoutRequested(*owner_)) {
+    // 嵌套的组件（重复器按数据源重建行、列表项自己改状态）不在宿主视图上，因此整棵树
+    // 要走一遍"有没有人请求重建"。这一趟只在真要出帧时做，代价与随后的布局同阶。
+    const bool pumped = reconciler_.pumpRebuilds(*owner_).changed();
+    if (rebuilt || pumped || detail::WidgetAccess::layoutRequested(*owner_)) {
         layout_.layout(*owner_, Size{client.width, client.height}, native_->dpiScale());
     }
     detail::SceneBuildOptions options;

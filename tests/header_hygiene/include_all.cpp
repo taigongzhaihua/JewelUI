@@ -101,6 +101,7 @@
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/divider.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
+#include <jewel/ui/controls/repeat.hpp>
 #include <jewel/ui/controls/segmented_button.hpp>
 #include <jewel/ui/controls/progress_bar.hpp>
 #include <jewel/ui/controls/slider.hpp>
