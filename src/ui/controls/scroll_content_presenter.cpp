@@ -183,6 +183,11 @@ Size ScrollContentPresenter::measure(Size availableSize) {
     // 可滚的轴必须无界测量，否则内容会被视口尺寸压扁，也就永远不会溢出。
     const Size limit{horizontalScrollable_ ? kUnbounded : inner.width,
                      verticalScrollable_ ? kUnbounded : inner.height};
+    // 记下自己有没有被放进无界约束里：那样长出来的"视口"其实是内容自己，虚拟化内容
+    // 不能拿它算窗口（`Column` 里的 `ScrollViewer` 就是这样）。可滚轴自己的 `limit`
+    // 一定是无界的，所以这里看的是父给的 `inner`。
+    scrollUnbounded_ = (horizontalScrollable_ && !std::isfinite(inner.width)) ||
+                       (verticalScrollable_ && !std::isfinite(inner.height));
     Size extent;
     for (const Ref<Widget>& child : children()) {
         const Size outer = detail::measureWidget(*child, limit);

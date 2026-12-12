@@ -359,11 +359,18 @@ private:
         float offset = 0.0f;
         float height = 0.0f;
         float width = 0.0f;
+        // 这个滚动视口自己被放在无界约束里（例如 `Column > ScrollViewer`）：没有可见
+        // 窗口可言，不能拿它的尺寸去算实例化窗口。
+        bool unbounded = false;
     };
     // 按当前宿主视口算出的实例化窗口；非虚拟化布局返回 `[0, count)`。
     Window computeWindow() const;
     // 找到宿主视口的可见窗口（祖先里的正文容器）。
     ViewportInfo viewportInfo() const;
+    // 行要撑满的宽度：视口宽度；未知或不可用时返回 0（不写 `minWidth`）。
+    static float usableWidth(const ViewportInfo& view) noexcept;
+    // 视口无界时提醒一次：这个滚动视口被放在无界约束里，虚拟化只能退化成固定窗口。
+    void logUnboundedViewport() const;
     // 把行摆进虚拟化布局：绝对定位 + 撑满宽度。
     Element buildVirtualRows(std::vector<Element> rows, std::size_t total);
 
@@ -376,6 +383,8 @@ private:
     // 上一次构建实际实例化的窗口与当时的条目总数；视口通知据此判断"要不要重建"。
     Window window_;
     std::size_t total_ = 0;
+    // 视口无界的警告只说一次，否则每次重建都会刷屏。
+    mutable bool warnedUnbounded_ = false;
     // 数据源的结构变更订阅；换源时先释放旧的，免得两路通知同时重建。
     Subscription change_;
 };

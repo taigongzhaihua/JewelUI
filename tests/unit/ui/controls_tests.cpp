@@ -39,6 +39,7 @@
 #include <jewel/ui/controls/toggle_switch.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
+#include <jewel/ui/layout.hpp>
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/widget.hpp>
 
@@ -3230,8 +3231,174 @@ TEST_CASE("A list keeps its selection while the virtualized window moves", "[con
     CHECK(sawSelected);
 }
 
-TEST_CASE("A list roams focus with the arrow keys", "[controls]") {
+TEST_CASE("Scrolling a virtualizing list fast keeps it consistent", "[controls]") {
+    jewel::ObservableCollection<int> items;
+    for (int index = 0; index < 5000; ++index) {
+        items.add(index);
+    }
     jewel::List list;
+    list.source(jewel::itemsSource(items, [](int value, std::size_t) {
+        return Element(jewel::ListItem("记录 " + std::to_string(value)))
+            .withKey(std::to_string(value));
+    }));
+    list.itemExtent(40.0f);
+    list.selectedIndex(900);
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> root = reconciler.mount(
+        Element(jewel::ScrollViewer().content(Element(std::move(list)))), dispatcher);
+    REQUIRE(root);
+    auto* viewer = dynamic_cast<jewel::ScrollViewer*>(root.get());
+    REQUIRE(viewer != nullptr);
+    jewel::List* listControl = findWidget<jewel::List>(*root);
+    REQUIRE(listControl != nullptr);
+    // 与 `present()` 同一条路：先泵重建（虚拟化在里面重算窗口），再走真正的布局引擎。
+    jewel::LayoutEngine engine;
+    const auto frame = [&root, &reconciler, &engine] {
+        reconciler.pumpRebuilds(*root);
+        engine.layout(*root, jewel::Size{320.0f, 240.0f});
+    };
+    frame();
+
+    // 快速滚动：每帧跳几屏，而且**同一帧里**写入好几次偏移（滚轮比帧快就是这样）。
+    // 窗口每一帧都要重算并重建，行控件跟着卸下/新建。
+    const auto checkWindow = [&] {
+        INFO("offset=" << viewer->scrollOffset().y << " window=[" << listControl->realizedFirst()
+                       << "," << listControl->realizedLast() << ")");
+        REQUIRE(listControl->realizedFirst() <= listControl->realizedLast());
+        CHECK(listControl->realizedCount() < 60u);
+        // 窗口内的行都还在树上，而且是按 key 排好序的。
+        std::vector<jewel::ListItem*> rows;
+        collectWidgets<jewel::ListItem>(*listControl, rows);
+        CHECK(static_cast<std::size_t>(rows.size()) == listControl->realizedCount());
+        for (std::size_t index = 1; index < rows.size(); ++index) {
+            CHECK(std::stoul(std::string(rows[index - 1]->key())) <
+                  std::stoul(std::string(rows[index]->key())));
+        }
+    };
+    for (int step = 0; step < 120; ++step) {
+        const float top = static_cast<float>(step) * 480.0f;
+        viewer->scrollTo(jewel::Point{0.0f, top});
+        // 同一帧里再来两次：模拟滚轮积压。
+        viewer->scrollTo(jewel::Point{0.0f, top + 40.0f});
+        viewer->scrollTo(jewel::Point{0.0f, top + 400.0f});
+        frame();
+        checkWindow();
+    }
+    // 再快速滚回顶部：反方向的跳动同样要收得住。
+    for (int step = 119; step >= 0; --step) {
+        viewer->scrollTo(jewel::Point{0.0f, static_cast<float>(step) * 480.0f});
+        frame();
+        checkWindow();
+    }
+    // 选中态不因为窗口来回挪动而丢。
+    CHECK(listControl->isSelected(900));
+}
+
+TEST_CASE("A wheel burst on a virtualizing list keeps it consistent", "[controls]") {
+    jewel::ObservableCollection<int> items;
+    for (int index = 0; index < 5000; ++index) {
+        items.add(index);
+    }
+    jewel::anim::AnimationScheduler scheduler;
+    gScheduler = &scheduler;
+    struct ClockGuard {
+        ~ClockGuard() { gScheduler = nullptr; }
+    } guard;
+    Dispatcher dispatcher;
+    jewel::detail::WidgetFactoryRegistry registry;
+    registry.add<ClockedColumn>(ClockedColumn::typeTag(), "ClockedColumn");
+    Reconciler reconciler(registry);
+    jewel::List list;
+    list.source(jewel::itemsSource(items, [](int value, std::size_t) {
+        return Element(jewel::ListItem("记录 " + std::to_string(value)))
+            .withKey(std::to_string(value));
+    }));
+    list.itemExtent(56.0f);
+    ClockedColumn host(dispatcher);
+    // 线性面板按无界主轴测量子控件，滚动视口因此要自己钉一个高度，否则它拿到的视口是
+    // 无限大（`LinearPanel` 从不挤压子控件）——那样既不滚动，也会把整列行都实例化。
+    host.children({Element(jewel::ScrollViewer()
+                               .content(Element(std::move(list)))
+                               .minHeight(240.0f)
+                               .maxHeight(240.0f)
+                               .minWidth(320.0f)
+                               .maxWidth(320.0f))});
+    Ref<Widget> root = reconciler.mount(host, dispatcher);
+    REQUIRE(root);
+    auto* viewer = findWidget<jewel::ScrollViewer>(*root);
+    REQUIRE(viewer != nullptr);
+    auto* listControl = findWidget<jewel::List>(*root);
+    REQUIRE(listControl != nullptr);
+    jewel::LayoutEngine engine;
+    // 与 `onFrame` 同序：推进动画（滚动跟随在这里改偏移）→ 泵重建 → 布局。
+    const auto frame = [&] {
+        scheduler.advance(std::chrono::milliseconds(16));
+        reconciler.pumpRebuilds(*root);
+        engine.layout(*root, jewel::Size{320.0f, 240.0f});
+    };
+    frame();
+    InputRouter router(*root);
+    const jewel::Point over{160.0f, 120.0f};
+    // 滚轮比帧快：每帧来好几格，跟随动画被反复重定目标、又反复吸附。
+    for (int step = 0; step < 150; ++step) {
+        router.pointerWheel(over, -3.0f);
+        router.pointerWheel(over, -3.0f);
+        router.pointerWheel(over, -3.0f);
+        frame();
+        CHECK(listControl->realizedCount() < 60u);
+        CHECK(listControl->realizedFirst() <= listControl->realizedLast());
+    }
+    CHECK(viewer->scrollOffset().y > 0.0f);
+    for (int step = 0; step < 150; ++step) {
+        router.pointerWheel(over, 3.0f);
+        frame();
+        CHECK(listControl->realizedFirst() <= listControl->realizedLast());
+    }
+    // 动画最终收尾，不会永远挂着。
+    for (int step = 0; step < 120; ++step) {
+        scheduler.advance(std::chrono::milliseconds(16));
+        reconciler.pumpRebuilds(*root);
+        engine.layout(*root, jewel::Size{320.0f, 240.0f});
+    }
+    CHECK(scheduler.activeCount() == 0u);
+}
+
+TEST_CASE("A repeater in an unbounded viewport keeps a bounded window", "[controls]") {
+    // `ScrollViewer` 直接放进 `Column`：线性面板按无界主轴测量子控件，视口因此是无限高。
+    // 那样既滚不动，也不能拿它去算窗口——早先这里会把 5000 行全部实例化（也就等于没有
+    // 虚拟化，几万行时直接吃光内存）。现在退化成固定窗口，并且只提醒一次。
+    jewel::ObservableCollection<int> items;
+    for (int index = 0; index < 5000; ++index) {
+        items.add(index);
+    }
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    jewel::List list;
+    list.source(jewel::itemsSource(items, [](int value, std::size_t) {
+        return Element(jewel::ListItem("记录 " + std::to_string(value)))
+            .withKey(std::to_string(value));
+    }));
+    list.itemExtent(56.0f);
+    Ref<Widget> root = reconciler.mount(
+        Column().children({Element(jewel::ScrollViewer().content(Element(std::move(list))))}),
+        dispatcher);
+    REQUIRE(root);
+    jewel::LayoutEngine engine;
+    for (int pass = 0; pass < 3; ++pass) {
+        reconciler.pumpRebuilds(*root);
+        engine.layout(*root, jewel::Size{320.0f, 400.0f});
+    }
+    auto* listControl = findWidget<jewel::List>(*root);
+    REQUIRE(listControl != nullptr);
+    CHECK(listControl->realizedFirst() == 0u);
+    CHECK(listControl->realizedLast() == 48u);
+    std::vector<jewel::ListItem*> rows;
+    collectWidgets<jewel::ListItem>(*listControl, rows);
+    CHECK(rows.size() == 48u);
+}
+
+TEST_CASE("A list roams focus with the arrow keys", "[controls]") {    jewel::List list;
     list.source(jewel::rowsSource({listItemRow("一"), listItemRow("二"), listItemRow("三")}));
     jewel::List* listControl = nullptr;
     Ref<Widget> root = [&] {

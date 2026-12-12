@@ -100,6 +100,14 @@ public:
     /// @return 尺寸，单位 DIP；排列后才有值。
     Size viewport() const noexcept { return viewport_; }
 
+    /// @brief 上一次测量是否把某个可滚轴当成了无界约束。
+    ///
+    /// `ScrollViewer` 被放进按无界主轴测量的父控件（典型是 `Column`/`Row`）时，它会
+    /// 长到内容那么大，于是既滚不动，也没有真正的可见窗口。虚拟化内容据此判断"这个
+    /// 视口不能用来算窗口"，而不是拿一个被内容撑出来的天文数字去算。
+    /// @return 有可滚轴收到无界约束时为 `true`。
+    bool isScrollUnbounded() const noexcept { return scrollUnbounded_; }
+
     /// @brief 设置垂直轴是否可滚。
     ///
     /// 不可滚的轴按视口测量内容，偏移固定为 0。
@@ -158,6 +166,8 @@ private:
     // 最近一次测量/排列的产出，供宿主读取。
     Size extent_;
     Size viewport_;
+    // 上一次测量时，某个可滚轴收到的是无界约束：这样的视口没有可见窗口可言。
+    bool scrollUnbounded_ = false;
     bool verticalScrollable_ = true;
     bool horizontalScrollable_ = true;
 };

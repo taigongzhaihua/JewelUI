@@ -1,5 +1,6 @@
 #include <jewel/ui/controls/repeat.hpp>
 
+#include <jewel/core/log.hpp>
 #include <jewel/ui/controls/canvas.hpp>
 #include <jewel/ui/controls/scroll_content_presenter.hpp>
 #include <jewel/ui/controls/wrap.hpp>
@@ -143,10 +144,27 @@ Repeat::ViewportInfo Repeat::viewportInfo() const {
             presenter != nullptr) {
             const Point offset = presenter->scrollOffset();
             const Size viewport = presenter->viewport();
-            return ViewportInfo{true, offset.y, viewport.height, viewport.width};
+            return ViewportInfo{true, offset.y, viewport.height, viewport.width,
+                                presenter->isScrollUnbounded()};
         }
     }
     return {};
+}
+
+float Repeat::usableWidth(const ViewportInfo& view) noexcept {
+    return view.known && view.width > 0.0f && std::isfinite(view.width) ? view.width : 0.0f;
+}
+
+void Repeat::logUnboundedViewport() const {
+    // 每次构建都提醒会刷屏：只在"这一棵重复器还没说过"时说一次。
+    if (warnedUnbounded_) {
+        return;
+    }
+    warnedUnbounded_ = true;
+    log(LogLevel::Warning,
+        "Repeat: the scroll viewport around this repeater has an unbounded height, so it "
+        "cannot scroll and cannot virtualize; give its ScrollViewer a bounded size "
+        "(minHeight/maxHeight, or a Grid row of a fixed height)");
 }
 
 ItemsLayout Repeat::resolvedLayout() const {
@@ -171,21 +189,27 @@ Repeat::Window Repeat::computeWindow() const {
     if (resolvedLayout() != ItemsLayout::Virtual || !(itemExtent_ > 0.0f)) {
         // 全量布局：窗口就是全部行。
         const ViewportInfo view = viewportInfo();
-        return Window{0u, total, view.known ? view.width : 0.0f};
+        return Window{0u, total, usableWidth(view)};
     }
     const ViewportInfo view = viewportInfo();
-    if (!view.known || !(view.height > 0.0f)) {
-        // 还没挂进（或刚挂进）可滚动视口：先按常数行数建，第一趟排列会把视口尺寸报上来。
-        return Window{0u, (std::min)(total, kUnmeasuredRows), view.known ? view.width : 0.0f};
+    // 视口高度必须是有限正数、并且所在滚动视口自己没被放进无界约束里，才算"知道可见
+    // 窗口"。否则（典型：`ScrollViewer` 直接放进 `Column`）视口长成内容那么大，既滚不
+    // 动也不能用来算窗口：`ceil(inf)` 转 `size_t` 是未定义行为，"窗口 = 全部行"则会
+    // 让几万行一起实例化——那就等于没有虚拟化。
+    if (!view.known || !(view.height > 0.0f) || !std::isfinite(view.height) || view.unbounded) {
+        if (view.known && (view.unbounded || !std::isfinite(view.height))) {
+            logUnboundedViewport();
+        }
+        return Window{0u, (std::min)(total, kUnmeasuredRows), usableWidth(view)};
     }
     const float offset = (std::max)(view.offset, 0.0f);
     const auto firstVisible = static_cast<std::size_t>(offset / itemExtent_);
     // 一行可能只露出一半，因此多算一行；再上下各加 `overscan` 行做缓存。
     const auto visibleRows =
-        static_cast<std::size_t>(std::ceil(view.height / itemExtent_)) + 1u;
+        (std::min)(static_cast<std::size_t>(std::ceil(view.height / itemExtent_)) + 1u, total);
     const std::size_t first = firstVisible > overscan_ ? firstVisible - overscan_ : 0u;
     const std::size_t last = (std::min)(total, firstVisible + visibleRows + overscan_);
-    return Window{first, (std::max)(last, first), view.width};
+    return Window{first, (std::max)(last, first), usableWidth(view)};
 }
 
 Element Repeat::buildVirtualRows(std::vector<Element> rows, std::size_t total) {
