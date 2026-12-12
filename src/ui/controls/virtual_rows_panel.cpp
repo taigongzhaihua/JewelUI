@@ -51,6 +51,11 @@ void VirtualRowsPanel::recycle(Ref<Widget> widget) {
     if (pool_.size() >= kPoolLimit) {
         return;
     }
+    if (std::find(pool_.begin(), pool_.end(), widget) != pool_.end()) {
+        // 同一个控件只能待在池里一次：进来两次就会被两个槽位同时取走，于是同一个控件
+        // 挂在两个位置上，画面上就是"内容重复、顺序乱"。
+        return;
+    }
     detail::WidgetAccess::setLoaded(*widget, false);
     // 池里的控件不属于任何窗口：清掉键，免得下次按旧身份匹配。
     widget->key(std::string_view{});
@@ -109,7 +114,8 @@ void VirtualRowsPanel::realize(std::size_t first, std::size_t last) {
             }
         }
         if (row != nullptr && row->typeId() != type) {
-            recycle(row);
+            // 类型不符：这个旧控件不参与本次窗口。这里**不**回收它——收尾那段会把所有
+            // 没进 `next` 的旧行收进池，在这里再来一次就等于同一个控件被收两次。
             row = {};
         }
         if (row == nullptr) {

@@ -191,14 +191,13 @@ Size ScrollContentPresenter::borrowedViewport() const {
             }
         }
     }
-    for (const Widget* node = this; node->parent() != nullptr; node = node->parent()) {
-        if (node->parent()->parent() == nullptr) {
-            const Rect bounds = node->parent()->layoutBounds();
-            if (bounds.width > 0.0f && bounds.height > 0.0f) {
-                return Size{bounds.width, bounds.height};
-            }
-            break;
-        }
+    const Widget* root = this;
+    while (root->parent() != nullptr) {
+        root = root->parent();
+    }
+    const Rect bounds = root->layoutBounds();
+    if (bounds.width > 0.0f && bounds.height > 0.0f) {
+        return Size{bounds.width, bounds.height};
     }
     return Size{kUnbounded, kUnbounded};
 }
@@ -208,27 +207,31 @@ Size ScrollContentPresenter::measure(Size availableSize) {
     // 可滚的轴必须无界测量，否则内容会被视口尺寸压扁，也就永远不会溢出。
     const Size limit{horizontalScrollable_ ? kUnbounded : inner.width,
                      verticalScrollable_ ? kUnbounded : inner.height};
-    // 父给的是无界约束时（`Column` 里的 `ScrollViewer`），可滚轴要自己借一个上限：
-    // 借不到才认输（此时内容既不能滚，虚拟化也只能退化成固定窗口）。
-    const Size bound{std::isfinite(inner.width) ? inner.width : kUnbounded,
-                     std::isfinite(inner.height) ? inner.height : kUnbounded};
-    Size limitSize = bound;
-    if (horizontalScrollable_ && !std::isfinite(bound.width)) {
-        limitSize.width = borrowedViewport().width;
-    }
-    if (verticalScrollable_ && !std::isfinite(bound.height)) {
-        limitSize.height = borrowedViewport().height;
-    }
-    // 可滚轴仍然无解：记下来，虚拟化内容据此退化（并提醒一次）。
-    scrollUnbounded_ = (horizontalScrollable_ && !std::isfinite(limitSize.width)) ||
-                       (verticalScrollable_ && !std::isfinite(limitSize.height));
+    // 每一轴的上限按可信度取：父给的约束 → 上一趟排列的盒子（只有比内容窄时才说明"我被
+    // 限制过"，否则它只表示"我当时长成了内容那么大"）→ 借来的一屏。
+    const Size borrowed = borrowedViewport();
+    const auto boundOf = [](float inner, float box, float extent, float borrow) {
+        if (std::isfinite(inner)) {
+            return inner;
+        }
+        if (box > 0.0f && box < extent) {
+            return box;
+        }
+        return borrow;
+    };
+    const Size bound{boundOf(inner.width, arrangedBox_.width, extent_.width, borrowed.width),
+                     boundOf(inner.height, arrangedBox_.height, extent_.height, borrowed.height)};
+    measuredBound_ = bound;
+    // 借都借不到：这个可滚轴没有解，虚拟化内容据此退化（并提醒一次）。
+    scrollUnbounded_ = (horizontalScrollable_ && !std::isfinite(bound.width)) ||
+                       (verticalScrollable_ && !std::isfinite(bound.height));
     // 视口在测量阶段就更新：内容的 `measure()` 要用它决定实例化哪些行（虚拟化面板）。
     // 等到 `arrange()` 才更新的话，内容永远慢一帧——滚动时看得见的就是上一帧的窗口。
-    if (std::isfinite(limitSize.width)) {
-        viewport_.width = limitSize.width;
+    if (std::isfinite(bound.width)) {
+        viewport_.width = bound.width;
     }
-    if (std::isfinite(limitSize.height)) {
-        viewport_.height = limitSize.height;
+    if (std::isfinite(bound.height)) {
+        viewport_.height = bound.height;
     }
     Size extent;
     for (const Ref<Widget>& child : children()) {
@@ -237,16 +240,16 @@ Size ScrollContentPresenter::measure(Size availableSize) {
         extent.height = (std::max)(extent.height, detail::finiteExtent(outer.height));
     }
     extent_ = extent;
-    // 自己占的地方不超过给它的空间：内容再大也只是滚出去。内容比上限矮时，视口就是内容
-    // 那么高（不会留一条空白），因此这里把最终尺寸写回 `viewport_`。
+    // 自己占的地方不超过上限：内容再大也只是滚出去。内容比上限矮时，视口就是内容那么高
+    // （不会留一条空白），因此把最终尺寸写回 `viewport_`。
     const Size desired{horizontalScrollable_
-                           ? (std::isfinite(limitSize.width)
-                                  ? (std::min)(extent.width, limitSize.width)
+                           ? (std::isfinite(bound.width)
+                                  ? (std::min)(extent.width, bound.width)
                                   : extent.width)
                            : extent.width,
                        verticalScrollable_
-                           ? (std::isfinite(limitSize.height)
-                                  ? (std::min)(extent.height, limitSize.height)
+                           ? (std::isfinite(bound.height)
+                                  ? (std::min)(extent.height, bound.height)
                                   : extent.height)
                            : extent.height};
     viewport_ = desired;
@@ -259,6 +262,18 @@ void ScrollContentPresenter::arrange(Rect finalRect) {
     const Rect content = contentSlot();
     const Size previousViewport = notifiedViewport_;
     viewport_ = Size{content.width, content.height};
+    arrangedBox_ = viewport_;
+    const Size borrow = borrowedViewport();
+    const bool canBorrow = (horizontalScrollable_ && !std::isfinite(measuredBound_.width) &&
+                            std::isfinite(borrow.width)) ||
+                           (verticalScrollable_ && !std::isfinite(measuredBound_.height) &&
+                            std::isfinite(borrow.height));
+    if (!isMeasureDirty() && canBorrow) {
+        // 这一趟测量没有任何上限可用（无界约束，也还借不到窗口），于是把自己撑成了"内容
+        // 那么大"。现在根控件有了边界、能借到一屏了：重测一次，视口才是"一屏"。测量结果
+        // 会被缓存，不主动重测的话这个尺寸就再也纠正不过来。
+        invalidateMeasure();
+    }
     // 内容或视口变了，旧偏移可能已经越界（例如内容被删掉；动画中途也会落到这里）。
     applyOffset(animatedOffset_.get());
     if (viewport_.width != previousViewport.width || viewport_.height != previousViewport.height) {

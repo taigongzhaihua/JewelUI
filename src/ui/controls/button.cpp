@@ -82,7 +82,10 @@ void Button::writeText(std::string value) {
         return;
     }
     text_ = std::move(value);
+    // 标题是按钮自己画出来的：尺寸不一定跟着变，所以必须显式让绘制列表重录一次，
+    // 否则复用的行会一直显示上一行的字。
     invalidateMeasure();
+    invalidatePaint();
 }
 
 Button& Button::onClick(ClickHandler handler) {

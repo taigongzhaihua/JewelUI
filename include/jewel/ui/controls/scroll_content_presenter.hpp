@@ -166,6 +166,10 @@ private:
     // 最近一次测量/排列的产出，供宿主读取。
     Size extent_;
     Size viewport_;
+    // 测量时用来限制自己尺寸的上限（可能是借来的、也可能还是无界的）。
+    Size measuredBound_;
+    // 上一趟排列给出的盒子。父控件按无界测量子控件时，这仍是唯一可信的"我能有多大"。
+    Size arrangedBox_;
     // 上一次通过 `notifyViewportChanged()` 通知过的视口尺寸。
     Size notifiedViewport_;
     // 无界约束下能借到的滚动窗口尺寸（祖先正文容器的视口，退到根控件的边界）。

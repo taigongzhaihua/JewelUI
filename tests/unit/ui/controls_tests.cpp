@@ -46,6 +46,7 @@
 
 #include <catch_amalgamated.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <limits>
 #include <vector>
@@ -2210,6 +2211,36 @@ TEST_CASE("A button centers its label inside its padding", "[controls]") {
     CHECK(squeezed == Catch::Approx(flush));
 }
 
+TEST_CASE("A button repaints when only its label changes", "[controls]") {
+    // 标题是按钮自己画出来的，而绘制列表按 (paintVersion, arrangeVersion, 尺寸, DPI)
+    // 缓存。改字通常不改尺寸，所以只写 `invalidateMeasure()` 会让缓存继续命中，屏幕上
+    // 还是旧字——虚拟化列表复用的行换了下标却一直显示上一行的文字，就是这个原因。
+    Dispatcher dispatcher;
+    Ref<Button> button(new Button(dispatcher));
+    button->text("记录 5");
+
+    constexpr float kWidth = 200.0f;
+    constexpr float kHeight = 40.0f;
+    const auto paintedLabel = [&button]() -> std::string {
+        jewel::detail::measureWidget(*button, jewel::Size{kWidth, kHeight});
+        jewel::detail::arrangeWidget(*button, jewel::Rect{0.0f, 0.0f, kWidth, kHeight});
+        jewel::PaintContext context{jewel::Size{kWidth, kHeight}};
+        jewel::detail::paintWidget(*button, context);
+        const jewel::DisplayList list = context.finish();
+        for (std::size_t index = 0; index < list.size(); ++index) {
+            if (list[index].kind == jewel::PaintCommandKind::Text) {
+                return std::string(list[index].text.text());
+            }
+        }
+        return {};
+    };
+
+    CHECK(paintedLabel() == "记录 5");
+    // 同一个盒子、同一份排版：只有字变了，缓存也必须丢掉。
+    button->text("记录 9");
+    CHECK(paintedLabel() == "记录 9");
+}
+
 TEST_CASE("Appearance properties fall back until they are set", "[controls]") {
     Dispatcher dispatcher;
     Ref<Button> button(new Button(dispatcher));
@@ -3472,6 +3503,190 @@ TEST_CASE("Hovering a row that scrolls out of a virtualizing list is safe", "[co
     CHECK(router.hovered() != nullptr);
     CHECK(router.hovered() != hoveredRow);
     CHECK(listControl->realizedFirst() > 0u);
+}
+
+TEST_CASE("A recycled row shows its own data", "[controls]") {
+    // 回收池会把控件交给不同的下标：重新绑定必须把内容也换掉，否则滚过去之后就是
+    // "顺序乱了、内容全是重复的"。
+    jewel::ObservableCollection<int> items;
+    for (int index = 0; index < 500; ++index) {
+        items.add(index);
+    }
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    jewel::List list;
+    list.source(jewel::itemsSource(items, [](int value, std::size_t) {
+        return Element(jewel::ListItem("记录 " + std::to_string(value)))
+            .withKey(std::to_string(value));
+    }));
+    list.itemExtent(40.0f);
+    Ref<Widget> root = reconciler.mount(
+        Element(jewel::ScrollViewer().content(Element(std::move(list)))), dispatcher);
+    REQUIRE(root);
+    auto* viewer = dynamic_cast<jewel::ScrollViewer*>(root.get());
+    REQUIRE(viewer != nullptr);
+    jewel::LayoutEngine engine;
+    const auto frame = [&] {
+        reconciler.pumpRebuilds(*root);
+        engine.layout(*root, jewel::Size{320.0f, 240.0f});
+    };
+    frame();
+    // 第一帧还是"堆叠"（挂载那一刻控件没有父节点，`build()` 看不到视口），第二帧才换成
+    // 行面板。
+    frame();
+    auto* listControl = findWidget<jewel::List>(*root);
+    REQUIRE(listControl != nullptr);
+
+    const auto checkRows = [&](std::string_view where) {
+        INFO("at " << where);
+        std::vector<jewel::ListItem*> rows;
+        collectWidgets<jewel::ListItem>(*listControl, rows);
+        REQUIRE_FALSE(rows.empty());
+        CHECK(rows.size() == listControl->realizedCount());
+        for (std::size_t offset = 0; offset < rows.size(); ++offset) {
+            const std::size_t index = listControl->realizedFirst() + offset;
+            INFO("slot " << offset << " index " << index << " text " << rows[offset]->text());
+            CHECK(rows[offset]->text() == "记录 " + std::to_string(index));
+            CHECK(rows[offset]->key() == std::to_string(index));
+            // 位置也必须按自己的下标摆：第 index 行的 top 就是 index × 行距。
+            CHECK(rows[offset]->layoutBounds().y == Catch::Approx(static_cast<float>(index) * 40.0f));
+        }
+    };
+    checkRows("top");
+
+    // 半步、整屏、跨好几屏地滚，专挑"复用旧控件"的路径。
+    for (const float step : {40.0f, 37.0f, 400.0f, -120.0f, 1200.0f, -37.0f}) {
+        for (int pass = 0; pass < 12; ++pass) {
+            const float next = viewer->scrollOffset().y + step;
+            viewer->scrollTo(jewel::Point{0.0f, next});
+            frame();
+            checkRows(std::to_string(static_cast<int>(viewer->scrollOffset().y)));
+        }
+    }
+}
+
+TEST_CASE("A list inside a fixed grid row keeps its content in order", "[controls]") {
+    // 画廊里的形状：无界的 `Column` → `Grid`（固定 240 行）→ `ScrollViewer` → 列表。
+    // `Grid` 按无界约束测量子控件、排的时候才给固定行高，视口因此会经历"借来的尺寸 →
+    // 真实盒子"的切换。这条用例盯的是切换途中每一行仍然显示自己的下标。
+    jewel::ObservableCollection<int> items;
+    for (int index = 0; index < 5000; ++index) {
+        items.add(index);
+    }
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    jewel::List list;
+    list.source(jewel::itemsSource(items, [](int value, std::size_t) {
+        return Element(
+                   jewel::ListItem("记录 " + std::to_string(value)).trailingText("虚拟化"))
+            .withKey(std::to_string(value));
+    }));
+    list.itemExtent(56.0f);
+    Ref<Widget> root = reconciler.mount(
+        Column().children({Element(jewel::Grid().rows({jewel::GridLength::pixels(240.0f)}).children(
+            {Element(jewel::ScrollViewer().content(Element(std::move(list))))}))}),
+        dispatcher);
+    REQUIRE(root);
+    auto* viewer = findWidget<jewel::ScrollViewer>(*root);
+    REQUIRE(viewer != nullptr);
+    jewel::LayoutEngine engine;
+    const auto frame = [&] {
+        reconciler.pumpRebuilds(*root);
+        engine.layout(*root, jewel::Size{320.0f, 780.0f});
+    };
+    for (int pass = 0; pass < 3; ++pass) {
+        frame();
+    }
+    CHECK(viewer->viewport().height == Catch::Approx(240.0f));
+    auto* listControl = findWidget<jewel::List>(*root);
+    REQUIRE(listControl != nullptr);
+
+    const auto checkRows = [&](std::string_view where) {
+        INFO("at " << where);
+        std::vector<jewel::ListItem*> rows;
+        collectWidgets<jewel::ListItem>(*listControl, rows);
+        REQUIRE_FALSE(rows.empty());
+        for (std::size_t offset = 0; offset < rows.size(); ++offset) {
+            const std::size_t index = listControl->realizedFirst() + offset;
+            INFO("slot " << offset << " index " << index << " text " << rows[offset]->text());
+            CHECK(rows[offset]->text() == "记录 " + std::to_string(index));
+            CHECK(rows[offset]->layoutBounds().y ==
+                  Catch::Approx(static_cast<float>(index) * 56.0f));
+        }
+    };
+    checkRows("top");
+    for (int pass = 0; pass < 40; ++pass) {
+        viewer->scrollTo(jewel::Point{0.0f, static_cast<float>(pass) * 53.0f});
+        frame();
+        checkRows(std::to_string(pass));
+    }
+}
+
+TEST_CASE("A virtualizing repeater never shows the same widget twice", "[controls]") {
+    // 回收池里同一个控件只能出现一次。曾经有过两条回收路径：换行类型时当场回收一次，
+    // 收尾的循环又回收一次——同一个控件于是被两个槽位同时取走，画面上就是"顺序乱了、
+    // 内容重复"。混合行类型专门去踩换类型那条分支。
+    jewel::ObservableCollection<int> items;
+    for (int index = 0; index < 400; ++index) {
+        items.add(index);
+    }
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    jewel::Repeat repeat;
+    repeat.source(jewel::itemsSource(items, [](int value, std::size_t) {
+        const std::string key = std::to_string(value);
+        if (value % 2 == 0) {
+            return Element(jewel::ListItem("记录 " + key)).withKey(key);
+        }
+        jewel::Border row;
+        row.minHeight(40.0f);
+        return Element(row).withKey(key);
+    }));
+    repeat.itemExtent(40.0f);
+    Ref<Widget> root = reconciler.mount(
+        Element(jewel::ScrollViewer().content(Element(std::move(repeat)))), dispatcher);
+    REQUIRE(root);
+    auto* viewer = dynamic_cast<jewel::ScrollViewer*>(root.get());
+    REQUIRE(viewer != nullptr);
+    auto* host = findWidget<jewel::Repeat>(*root);
+    REQUIRE(host != nullptr);
+    jewel::LayoutEngine engine;
+    const auto frame = [&] {
+        reconciler.pumpRebuilds(*root);
+        engine.layout(*root, jewel::Size{320.0f, 240.0f});
+    };
+    frame();
+    frame();
+
+    const auto checkWindow = [&](std::string_view where) {
+        INFO("at " << where);
+        auto* panel = findWidget<jewel::VirtualRowsPanel>(*root);
+        REQUIRE(panel != nullptr);
+        const std::vector<Ref<Widget>> rows(panel->children().begin(), panel->children().end());
+        REQUIRE_FALSE(rows.empty());
+        // 同一批里不能有重复的控件：那意味着同一个控件被摆在了两个位置上。
+        std::vector<const Widget*> unique;
+        for (const Ref<Widget>& row : rows) {
+            unique.push_back(row.get());
+        }
+        std::sort(unique.begin(), unique.end());
+        CHECK(std::adjacent_find(unique.begin(), unique.end()) == unique.end());
+        // 每一行都得是自己的下标（键由数据下标来）。
+        for (std::size_t offset = 0; offset < rows.size(); ++offset) {
+            const std::size_t index = panel->realizedFirst() + offset;
+            INFO("slot " << offset << " key " << rows[offset]->key());
+            CHECK(rows[offset]->key() == std::to_string(index));
+            CHECK(rows[offset]->layoutBounds().y ==
+                  Catch::Approx(static_cast<float>(index) * 40.0f));
+        }
+    };
+    checkWindow("top");
+    for (int pass = 0; pass < 60; ++pass) {
+        viewer->scrollTo(jewel::Point{0.0f, static_cast<float>(pass) * 37.0f});
+        frame();
+        checkWindow(std::to_string(pass));
+    }
+    CHECK(host->realizedCount() < 20u);
 }
 
 TEST_CASE("A list roams focus with the arrow keys", "[controls]") {    jewel::List list;
