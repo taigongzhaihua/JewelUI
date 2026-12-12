@@ -27,6 +27,7 @@ style::ListItemView ListItem::view() const {
         .pressed = state == CommonState::Pressed,
         .focused = isFocused(),
         .selected = selected_,
+        .showDivider = showDivider_,
     };
 }
 
@@ -69,6 +70,20 @@ void ListItem::writeSelected(bool value) {
     }
     selected_ = value;
     // 选中只换容器与文本令牌，不改几何。
+    invalidatePaint();
+}
+
+ListItem& ListItem::showDivider(bool value) {
+    setProperty(ShowDividerKey, value);
+    return *this;
+}
+
+void ListItem::writeShowDivider(bool value) {
+    if (showDivider_ == value) {
+        return;
+    }
+    showDivider_ = value;
+    // 线画在行内部：只重绘，不重测。
     invalidatePaint();
 }
 

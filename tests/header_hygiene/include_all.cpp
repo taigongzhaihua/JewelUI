@@ -102,7 +102,6 @@
 #include <jewel/ui/controls/divider.hpp>
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/list.hpp>
-#include <jewel/ui/controls/virtual_list.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
 #include <jewel/ui/controls/repeat.hpp>
 #include <jewel/ui/controls/segmented_button.hpp>

@@ -102,13 +102,27 @@ public:
     /// @return 选中时为 `true`。
     bool isSelected() const noexcept { return selected_; }
 
+    /// @brief 设置是否在行底部画一条分隔线。
+    ///
+    /// 线画在行**内部**（不占额外高度），因此列表用哪种项布局都不必为它留空隙：
+    /// 堆叠、折行、虚拟化都能用同一条线。`List` 会给除最后一行之外的行打开它。
+    /// @param value 画线时为 `true`。
+    /// @return 自身引用，便于链式调用。
+    ListItem& showDivider(bool value);
+
+    /// @brief 当前是否画行底分隔线。
+    /// @return 画线时为 `true`。
+    bool showsDivider() const noexcept { return showDivider_; }
+
 private:
     // 属性键要求读取函数按值返回，因此每个属性都有一个按值返回的姊妹函数。
     std::string supportingValue() const { return supporting_; }
     std::string trailingValue() const { return trailing_; }
+    bool showDividerValue() const noexcept { return showDivider_; }
     void writeSupportingText(std::string value);
     void writeTrailingText(std::string value);
     void writeSelected(bool value);
+    void writeShowDivider(bool value);
 
 public:
     /// @brief 属性标识：辅助文本。
@@ -127,6 +141,12 @@ public:
     static inline const PropertyKey<bool> SelectedKey =
         detail::makeProperty<bool, ListItem, &ListItem::writeSelected, &ListItem::isSelected>(
             "ListItem.Selected", Invalidation::Paint);
+
+    /// @brief 属性标识：行底分隔线。
+    static inline const PropertyKey<bool> ShowDividerKey =
+        detail::makeProperty<bool, ListItem, &ListItem::writeShowDivider,
+                             &ListItem::showDividerValue>("ListItem.ShowDivider",
+                                                          Invalidation::Paint);
 
 protected:
     /// @brief 按外观实现给出的行高测量这一行。
@@ -170,6 +190,7 @@ private:
     std::string supporting_;
     std::string trailing_;
     bool selected_ = false;
+    bool showDivider_ = false;
 };
 
 } // namespace jewel

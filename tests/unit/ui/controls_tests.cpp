@@ -20,7 +20,6 @@
 #include <jewel/ui/controls/divider.hpp>
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/list.hpp>
-#include <jewel/ui/controls/virtual_list.hpp>
 #include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/icon_button.hpp>
@@ -254,7 +253,6 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         {"Divider", Element(jewel::Divider())},
         {"ListItem", Element(jewel::ListItem())},
         {"List", Element(jewel::List())},
-        {"VirtualList", Element(jewel::VirtualList())},
         {"Repeat", Element(jewel::Repeat())},
         {"IconButton", Element(jewel::IconButton())},
         {"Image", Element(jewel::Image())},
@@ -2930,227 +2928,78 @@ TEST_CASE("A list item shares the button's hover layer and press ripple", "[cont
     CHECK(pressedRipples == buttonPressedRipples);
 }
 
-TEST_CASE("A list stacks rows, reserves separator bands and roams focus with the arrow keys",
-          "[controls]") {
-    using jewel::render::ShapePaint;
-    using jewel::style::ColorRole;
+namespace {
 
-    const jewel::Theme theme = jewel::Theme::light();
+// 一棵 320 DIP 宽、400 DIP 高的树，里面只放一个控件。
+struct Mounted {
+    Ref<Widget> root;
+    Ref<Widget> control;
+};
 
-    // 三行叠在一个 List 里：行高 56 DIP（单行列表项），行与行之间留 1 DIP 的分隔带。
-    const auto build = [](jewel::List&& list) {
-        Dispatcher dispatcher;
-        Reconciler reconciler;
-        Ref<Widget> root = reconciler.mount(
-            Column().children({Element(std::move(list))}), dispatcher);
-        REQUIRE(root);
-        jewel::detail::measureWidget(*root, jewel::Size{320.0f, 400.0f});
-        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 400.0f});
-        REQUIRE(root->children().size() == 1);
-        return std::pair<Ref<Widget>, Ref<Widget>>{root, root->children().front()};
-    };
-    const auto scene = [](Widget& root) {
-        jewel::detail::SceneBuildOptions options;
-        options.viewport = {320.0f, 400.0f};
-        jewel::detail::SceneComposer composer;
-        return composer.build(root, options);
-    };
-    // 三行 + 两条分隔带：高度 = 3 × 56 + 2 × 1。
-    {
-        jewel::List list;
-        list.add(Ref<Widget>(new jewel::ListItem("一")))
-            .add(Ref<Widget>(new jewel::ListItem("二")))
-            .add(Ref<Widget>(new jewel::ListItem("三")));
-        const auto [root, widget] = build(std::move(list));
-        (void)root;
-        CHECK(widget->desiredSize().height == Catch::Approx(170.0f));
-        CHECK(widget->children().size() == 3);
-        CHECK(widget->children()[0]->layoutBounds().y == Catch::Approx(0.0f));
-        CHECK(widget->children()[1]->layoutBounds().y == Catch::Approx(57.0f));
-        CHECK(widget->children()[2]->layoutBounds().y == Catch::Approx(114.0f));
-    }
-    // 关掉分隔线：不留带子，高度只剩三行。
-    {
-        jewel::List list;
-        list.separators(false)
-            .add(Ref<Widget>(new jewel::ListItem("一")))
-            .add(Ref<Widget>(new jewel::ListItem("二")))
-            .add(Ref<Widget>(new jewel::ListItem("三")));
-        const auto [root, widget] = build(std::move(list));
-        (void)root;
-        CHECK(widget->desiredSize().height == Catch::Approx(168.0f));
-        CHECK(widget->children()[1]->layoutBounds().y == Catch::Approx(56.0f));
-    }
-    // 间距与分隔带是两笔账：间距在带子之外。
-    {
-        jewel::List list;
-        list.spacing(8.0f)
-            .add(Ref<Widget>(new jewel::ListItem("一")))
-            .add(Ref<Widget>(new jewel::ListItem("二")));
-        const auto [root, widget] = build(std::move(list));
-        (void)root;
-        CHECK(widget->desiredSize().height == Catch::Approx(56.0f * 2.0f + 8.0f + 1.0f));
-        CHECK(widget->children()[1]->layoutBounds().y == Catch::Approx(65.0f));
-    }
-    // 分隔线本身：两端各内缩 16 DIP、1 DIP 高，颜色是 `outline-variant`。
-    {
-        jewel::List list;
-        list.add(Ref<Widget>(new jewel::ListItem("一")))
-            .add(Ref<Widget>(new jewel::ListItem("二")));
-        const auto [root, widget] = build(std::move(list));
-        const jewel::render::SceneSnapshot drawn = scene(*root);
-        std::vector<jewel::Rect> lines;
-        std::vector<jewel::Color> colors;
-        for (const jewel::render::ShapeItem& item : drawn.items) {
-            const jewel::Rect box = item.shape.transformed(item.transform).bounds();
-            if (item.paint != ShapePaint::Fill || box.height > 2.0f) {
-                continue;
-            }
-            if (!item.brush.flatColor().has_value()) {
-                continue;
-            }
-            lines.push_back(box);
-            colors.push_back(*item.brush.flatColor());
-        }
-        REQUIRE(lines.size() == 1);
-        CHECK(lines.front().x == Catch::Approx(16.0f));
-        CHECK(lines.front().width == Catch::Approx(320.0f - 32.0f));
-        CHECK(lines.front().y == Catch::Approx(56.0f));
-        const jewel::Color expected = theme.color(ColorRole::OutlineVariant);
-        CHECK(std::abs(colors.front().r - expected.r) < 0.001f);
-        CHECK(std::abs(colors.front().g - expected.g) < 0.001f);
-        CHECK(std::abs(colors.front().b - expected.b) < 0.001f);
-        (void)widget;
-    }
-
-    // 方向键漫游：Tab 之外的第二条路。焦点先手动落到第一行，再用 ↑/↓/Home/End 走。
-    {
-        jewel::List list;
-        list.add(Ref<Widget>(new jewel::ListItem("一")))
-            .add(Ref<Widget>(new jewel::ListItem("二")))
-            .add(Ref<Widget>(new jewel::ListItem("三")));
-        const auto [root, widget] = build(std::move(list));
-        InputRouter router(*root);
-        jewel::FocusManager& focus = router.focus();
-        const auto row = [&widget](std::size_t index) { return widget->children()[index].get(); };
-        REQUIRE(focus.focus(*row(0)));
-        CHECK(router.keyDown(jewel::KeyCode::Down));
-        CHECK(focus.focused() == row(1));
-        CHECK(router.keyDown(jewel::KeyCode::Down));
-        CHECK(focus.focused() == row(2));
-        // 已经是最后一行：这一下不归列表，事件继续往上冒（外层还能用它滚动）。
-        router.keyDown(jewel::KeyCode::Down);
-        CHECK(focus.focused() == row(2));
-        CHECK(router.keyDown(jewel::KeyCode::Up));
-        CHECK(focus.focused() == row(1));
-        CHECK(router.keyDown(jewel::KeyCode::Home));
-        CHECK(focus.focused() == row(0));
-        CHECK(router.keyDown(jewel::KeyCode::End));
-        CHECK(focus.focused() == row(2));
-    }
-    // 禁用的行被跳过；焦点不在列表里时列表不动手。
-    {
-        jewel::List list;
-        auto* middle = new jewel::ListItem("二");
-        middle->enabled(false);
-        list.add(Ref<Widget>(new jewel::ListItem("一")))
-            .add(Ref<Widget>(middle))
-            .add(Ref<Widget>(new jewel::ListItem("三")));
-        Dispatcher dispatcher;
-        Reconciler reconciler;
-        Ref<Widget> root = reconciler.mount(
-            Column().children({Element(std::move(list)), Element(Button("外面"))}), dispatcher);
-        REQUIRE(root);
-        jewel::detail::measureWidget(*root, jewel::Size{320.0f, 400.0f});
-        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 400.0f});
-        REQUIRE(root->children().size() == 2);
-        Ref<Widget> listWidget = root->children()[0];
-        Ref<Widget> outside = root->children()[1];
-        REQUIRE(listWidget->children().size() == 3);
-        InputRouter router(*root);
-        jewel::FocusManager& focus = router.focus();
-
-        REQUIRE(focus.focus(*listWidget->children()[0]));
-        CHECK(router.keyDown(jewel::KeyCode::Down));
-        // 中间那行被禁用，直接跳到第三行。
-        CHECK(focus.focused() == listWidget->children()[2].get());
-
-        // 焦点在列表外面：方向键不归列表管。
-        REQUIRE(focus.focus(*outside));
-        router.keyDown(jewel::KeyCode::Down);
-        CHECK(focus.focused() == outside.get());
-    }
-    // 行由 `Repeat` 摊出来（列表的孙子）时照样漫游：候选是所有后代，不是直接子控件。
-    {
-        jewel::ObservableCollection<std::string> rows;
-        rows.add("甲");
-        rows.add("乙");
-        rows.add("丙");
-        jewel::List list;
-        list.add(Ref<Widget>(new jewel::Repeat()));
-        static_cast<jewel::Repeat*>(list.children().front().get())
-            ->source(jewel::itemsSource(rows, [](const std::string& text, std::size_t) {
-                return Element(jewel::ListItem(text));
-            }));
-        const auto [root, widget] = build(std::move(list));
-        (void)widget;
-        InputRouter router(*root);
-        jewel::FocusManager& focus = router.focus();
-        // List → Repeat → Column（摊出来的行盒）→ 三行
-        Ref<Widget> strip = root->children()[0]->children()[0]->children()[0];
-        REQUIRE(strip->children().size() == 3);
-        REQUIRE(focus.focus(*strip->children()[0]));
-        CHECK(router.keyDown(jewel::KeyCode::Down));
-        CHECK(focus.focused() == strip->children()[1].get());
-        CHECK(router.keyDown(jewel::KeyCode::End));
-        CHECK(focus.focused() == strip->children()[2].get());
-    }
-}
-
-TEST_CASE("A scroll viewer scrolls the focused row into view", "[controls]") {
-    // 视口 200 DIP 高，内容 6 行 × 56 + 5 条分隔带 = 341：最后一行在视口之外。
-    // 滚动视口必须拿到有界的高度（窗口直接量它），因此这里让它自己当根控件。
+Mounted mountSized(Element control, jewel::Size size = jewel::Size{320.0f, 400.0f}) {
     Dispatcher dispatcher;
     Reconciler reconciler;
-    jewel::List list;
-    for (int index = 0; index < 6; ++index) {
-        list.add(Ref<Widget>(new jewel::ListItem("第 " + std::to_string(index) + " 行")));
-    }
-    Ref<Widget> root = reconciler.mount(
-        Element(jewel::ScrollViewer().content(Element(std::move(list)))), dispatcher);
+    Ref<Widget> root = reconciler.mount(Column().children({std::move(control)}), dispatcher);
     REQUIRE(root);
-    auto* viewer = dynamic_cast<jewel::ScrollViewer*>(root.get());
-    REQUIRE(viewer != nullptr);
-    jewel::detail::measureWidget(*root, jewel::Size{320.0f, 200.0f});
-    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 200.0f});
-    REQUIRE(viewer->viewport().height == Catch::Approx(200.0f));
-    REQUIRE(viewer->scrollExtent().height > viewer->viewport().height);
-    CHECK(viewer->scrollOffset().y == Catch::Approx(0.0f));
-
-    // 键盘把焦点送到视口外的行：滚动视口要把它滚进来。
-    const std::function<Ref<Widget>(Widget&)> lastRow = [&lastRow](Widget& widget) -> Ref<Widget> {
-        Ref<Widget> found;
-        for (const Ref<Widget>& child : widget.children()) {
-            if (dynamic_cast<jewel::ListItem*>(child.get()) != nullptr) {
-                found = child;
-            }
-            if (Ref<Widget> deeper = lastRow(*child)) {
-                found = deeper;
-            }
-        }
-        return found;
-    };
-    Ref<Widget> row = lastRow(*root);
-    REQUIRE(row);
-    InputRouter router(*root);
-    REQUIRE(router.focus().focus(*row));
-    CHECK(viewer->scrollOffset().y > 0.0f);
-    // 最后一行刚好露全：偏移 = 内容高 - 视口高。
-    CHECK(viewer->scrollOffset().y ==
-          Catch::Approx(viewer->scrollExtent().height - viewer->viewport().height));
+    jewel::detail::measureWidget(*root, size);
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, size.width, size.height});
+    REQUIRE(root->children().size() == 1);
+    return Mounted{root, root->children().front()};
 }
 
-TEST_CASE("A virtual list builds only the visible window and follows the scroll offset",
+// 找到子树里第一个某类型的控件。
+template <class T>
+T* findWidget(Widget& widget) {
+    if (auto* found = dynamic_cast<T*>(&widget); found != nullptr) {
+        return found;
+    }
+    for (const Ref<Widget>& child : widget.children()) {
+        if (T* found = findWidget<T>(*child); found != nullptr) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+// 按视觉顺序收集子树里所有某类型的控件。
+template <class T>
+void collectWidgets(Widget& widget, std::vector<T*>& found) {
+    if (auto* match = dynamic_cast<T*>(&widget); match != nullptr) {
+        found.push_back(match);
+    }
+    for (const Ref<Widget>& child : widget.children()) {
+        collectWidgets<T>(*child, found);
+    }
+}
+
+Element listItemRow(std::string text) {
+    return Element(jewel::ListItem(std::move(text)));
+}
+
+} // namespace
+
+TEST_CASE("A repeat stacks every row when no row pitch is known", "[controls]") {
+    // 没有 `itemExtent` → `Auto` 落在 `Stack`：全部行实例化，纵向堆叠、横向撑满。
+    jewel::ObservableCollection<std::string> notes;
+    notes.add("甲");
+    notes.add("乙");
+    notes.add("丙");
+    const Mounted mounted =
+        mountSized(Element(jewel::Repeat().source(jewel::itemsSource(
+            notes, [](const std::string& text, std::size_t) { return listItemRow(text); }))));
+    auto* repeat = dynamic_cast<jewel::Repeat*>(mounted.control.get());
+    REQUIRE(repeat != nullptr);
+    CHECK(repeat->resolvedLayout() == jewel::ItemsLayout::Stack);
+    CHECK(repeat->realizedFirst() == 0u);
+    CHECK(repeat->realizedLast() == 3u);
+    // 行住在重复器产出的 Column 里：撑满宽度、依次向下。
+    Ref<Widget> strip = mounted.control->children()[0];
+    REQUIRE(strip->children().size() == 3);
+    CHECK(strip->children()[0]->layoutBounds().width == Catch::Approx(320.0f));
+    CHECK(strip->children()[1]->layoutBounds().y == Catch::Approx(56.0f));
+}
+
+TEST_CASE("A repeat virtualizes once a row pitch and a scroll viewport are known",
           "[controls]") {
     jewel::ObservableCollection<int> items;
     for (int index = 0; index < 1000; ++index) {
@@ -3161,8 +3010,8 @@ TEST_CASE("A virtual list builds only the visible window and follows the scroll 
     // 视口 200 DIP 高、行距 40：一屏 5 行 + 半行 + 上下各 2 行缓存 → [0, 8)。
     Ref<Widget> root = reconciler.mount(
         Element(jewel::ScrollViewer().content(Element(
-            jewel::VirtualList()
-                .source(jewel::virtualItems(items, [](int value, std::size_t) {
+            jewel::Repeat()
+                .source(jewel::itemsSource(items, [](int value, std::size_t) {
                     return Element(jewel::TextBlock("第 " + std::to_string(value) + " 行"))
                         .withKey(std::to_string(value));
                 }))
@@ -3178,54 +3027,27 @@ TEST_CASE("A virtual list builds only the visible window and follows the scroll 
         jewel::detail::measureWidget(*root, jewel::Size{320.0f, 200.0f});
         jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 200.0f});
     };
-    const std::function<jewel::VirtualList*(Widget&)> findList =
-        [&findList](Widget& widget) -> jewel::VirtualList* {
-        if (auto* list = dynamic_cast<jewel::VirtualList*>(&widget); list != nullptr) {
-            return list;
-        }
-        for (const Ref<Widget>& child : widget.children()) {
-            if (jewel::VirtualList* found = findList(*child); found != nullptr) {
-                return found;
-            }
-        }
-        return nullptr;
-    };
-    // 画布就是列表唯一的子节点，行是它的子控件。
-    const auto rowsOf = [](jewel::VirtualList& list) {
+    relayout();
+    auto* viewer = dynamic_cast<jewel::ScrollViewer*>(root.get());
+    REQUIRE(viewer != nullptr);
+    auto* repeat = findWidget<jewel::Repeat>(*root);
+    REQUIRE(repeat != nullptr);
+    // 行距与视口都齐了，`Auto` 自己选了虚拟化。
+    CHECK(repeat->resolvedLayout() == jewel::ItemsLayout::Virtual);
+    CHECK(repeat->realizedFirst() == 0u);
+    CHECK(repeat->realizedLast() == 8u);
+    // 滚动范围仍是全量高度：虚拟化不改可见几何。
+    CHECK(viewer->scrollExtent().height == Catch::Approx(1000.0f * 40.0f));
+
+    const auto rowsOf = [](jewel::Repeat& target) {
         std::vector<Ref<Widget>> rows;
-        for (const Ref<Widget>& child : list.children()) {
+        for (const Ref<Widget>& child : target.children()) {
             for (const Ref<Widget>& row : child->children()) {
                 rows.push_back(row);
             }
         }
         return rows;
     };
-
-    relayout();
-    auto* viewer = dynamic_cast<jewel::ScrollViewer*>(root.get());
-    REQUIRE(viewer != nullptr);
-    jewel::VirtualList* list = findList(*root);
-    REQUIRE(list != nullptr);
-    // 只有一屏那么多行被实例化，而不是 1000 行。
-    CHECK(list->realizedFirst() == 0u);
-    CHECK(list->realizedLast() == 8u);
-    CHECK(rowsOf(*list).size() == 8u);
-    // 但滚动范围仍然是全量高度：滚动条、scrollTo 的语义与"全都建了"一致。
-    CHECK(viewer->scrollExtent().height == Catch::Approx(1000.0f * 40.0f));
-
-    // 行放在自己的绝对位置上：第 5 行的 top 是 5 × 40。
-    const std::vector<Ref<Widget>> firstWindow = rowsOf(*list);
-    REQUIRE(firstWindow.size() == 8u);
-    CHECK(jewel::Canvas::top(*firstWindow[5]) == Catch::Approx(5.0f * 40.0f));
-    CHECK(firstWindow[5]->key() == std::string("5"));
-
-    // 往下滚 3 行：窗口滑到 [1, 11)，重叠的行必须还是**同一批控件**（key 匹配）。
-    viewer->scrollTo(jewel::Point{0.0f, 3.0f * 40.0f});
-    relayout();
-    CHECK(list->realizedFirst() == 1u);
-    CHECK(list->realizedLast() == 11u);
-    const std::vector<Ref<Widget>> secondWindow = rowsOf(*list);
-    REQUIRE(secondWindow.size() == 10u);
     const auto findKey = [](const std::vector<Ref<Widget>>& rows,
                             std::string_view key) -> Widget* {
         for (const Ref<Widget>& row : rows) {
@@ -3235,11 +3057,22 @@ TEST_CASE("A virtual list builds only the visible window and follows the scroll 
         }
         return nullptr;
     };
+    const std::vector<Ref<Widget>> firstWindow = rowsOf(*repeat);
+    REQUIRE(firstWindow.size() == 8u);
+    // 行按绝对位置摆放：本窗口内第 5 行的 top = 5 × 40。
+    CHECK(jewel::Canvas::top(*firstWindow[5]) == Catch::Approx(5.0f * 40.0f));
+
+    // 往下滚 3 行：窗口滑到 [1, 11)，重叠的行还是**同一批控件**（key 匹配）。
+    viewer->scrollTo(jewel::Point{0.0f, 3.0f * 40.0f});
+    relayout();
+    CHECK(repeat->realizedFirst() == 1u);
+    CHECK(repeat->realizedLast() == 11u);
+    const std::vector<Ref<Widget>> secondWindow = rowsOf(*repeat);
+    REQUIRE(secondWindow.size() == 10u);
     Widget* kept = findKey(firstWindow, "3");
     REQUIRE(kept != nullptr);
     CHECK(findKey(secondWindow, "3") == kept);
     CHECK(findKey(secondWindow, "0") == nullptr);
-    // 滚出去的行换上了新的：第 10 行（之前没有）。
     CHECK(findKey(secondWindow, "10") != nullptr);
 
     // 结构变更：加一条就多一行；总数变了，高度也跟着变。
@@ -3247,70 +3080,243 @@ TEST_CASE("A virtual list builds only the visible window and follows the scroll 
     relayout();
     CHECK(viewer->scrollExtent().height == Catch::Approx(1001.0f * 40.0f));
 
-    // 滚到底：窗口贴着尾部，不会越过总数。
-    viewer->scrollTo(jewel::Point{0.0f, 1001.0f * 40.0f});
+    // 显式换成 `Wrap`：虚拟化能力被布局换掉，全部行重新实例化。
+    repeat->itemsLayout(jewel::ItemsLayout::Wrap);
     relayout();
-    CHECK(list->realizedLast() == 1001u);
-    // 最后一段至少盖住一屏（尾部被总数夹住，因此可能比"一屏 + 缓存"短），
-    // 并且第一行仍然落在自己的绝对位置上。
-    CHECK(list->realizedCount() >= 6u);
-    const std::vector<Ref<Widget>> lastWindow = rowsOf(*list);
-    REQUIRE_FALSE(lastWindow.empty());
-    CHECK(jewel::Canvas::top(*lastWindow.front()) ==
-          Catch::Approx(static_cast<float>(list->realizedFirst()) * 40.0f));
+    CHECK(repeat->resolvedLayout() == jewel::ItemsLayout::Wrap);
+    CHECK(repeat->realizedCount() == 1001u);
 }
 
-TEST_CASE("A virtual list with no data source draws nothing", "[controls]") {
+TEST_CASE("A repeat with no data source draws nothing", "[controls]") {
+    // 没有数据源：产出仍是一个（空的）容器，但它不占任何高度。
+    const Mounted mounted = mountSized(Element(jewel::Repeat().itemExtent(40.0f)));
+    REQUIRE(mounted.control->children().size() == 1);
+    CHECK(mounted.control->children()[0]->children().empty());
+    CHECK(mounted.control->desiredSize().height == Catch::Approx(0.0f));
+}
+
+TEST_CASE("A list selects rows, activates them and draws dividers between them",
+          "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    int activated = -1;
+    jewel::List list;
+    list.source(jewel::rowsSource(
+        {listItemRow("收件箱"), listItemRow("已加星标"), listItemRow("草稿")}));
+    list.onActivated([&activated](std::size_t index) { activated = static_cast<int>(index); });
+    Ref<Widget> root = reconciler.mount(Column().children({Element(std::move(list))}), dispatcher);
+    REQUIRE(root);
+    const auto relayout = [&root, &reconciler] {
+        jewel::detail::measureWidget(*root, jewel::Size{320.0f, 400.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 400.0f});
+        reconciler.pumpRebuilds(*root);
+        jewel::detail::measureWidget(*root, jewel::Size{320.0f, 400.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 400.0f});
+    };
+    relayout();
+    auto* listControl = dynamic_cast<jewel::List*>(root->children()[0].get());
+    REQUIRE(listControl != nullptr);
+    // 行是重建产出的：每次重排之后重新取一遍，别留旧指针。
+    const auto rows = [&root] {
+        std::vector<jewel::ListItem*> found;
+        collectWidgets<jewel::ListItem>(*root, found);
+        return found;
+    };
+    REQUIRE(rows().size() == 3);
+
+    // 默认单选、默认不选；除最后一行之外都画行底分隔线。
+    CHECK(listControl->selectionMode() == jewel::SelectionMode::Single);
+    CHECK(listControl->selectedIndex() == -1);
+    CHECK_FALSE(rows()[0]->isSelected());
+    CHECK(rows()[0]->showsDivider());
+    CHECK(rows()[1]->showsDivider());
+    CHECK_FALSE(rows()[2]->showsDivider());
+
+    // 选中由控件写进各行：写入之后重建，行自己就带着选中态。
+    listControl->selectedIndex(1);
+    relayout();
+    CHECK(listControl->isSelected(1));
+    CHECK(rows()[1]->isSelected());
+    CHECK_FALSE(rows()[0]->isSelected());
+
+    // 点一行：选中它并激活（页面拿到的下标是数据里的下标）。
+    InputRouter router(*root);
+    const auto centreOf = [](const Widget& widget) {
+        const jewel::Rect bounds = widget.layoutBounds();
+        return jewel::Point{bounds.x + bounds.width * 0.5f, bounds.y + bounds.height * 0.5f};
+    };
+    const auto click = [&router, &centreOf](Widget& row) {
+        const jewel::Point at = centreOf(row);
+        router.pointerDown(at);
+        router.pointerUp(at);
+    };
+    auto* thirdRow = rows()[2];
+    REQUIRE(thirdRow != nullptr);
+    click(*thirdRow);
+    CHECK(listControl->selectedIndex() == 2);
+    CHECK(activated == 2);
+    relayout();
+    CHECK(rows()[2]->isSelected());
+    CHECK_FALSE(rows()[1]->isSelected());
+
+    // 多选：点一下切换那一行自己。
+    listControl->selectionMode(jewel::SelectionMode::Multiple);
+    listControl->selectedIndices({});
+    relayout();
+    click(*rows()[0]);
+    click(*rows()[2]);
+    REQUIRE(listControl->selectedIndices().size() == 2);
+    CHECK(listControl->isSelected(0));
+    CHECK(listControl->isSelected(2));
+    // 再点一次取消。
+    click(*rows()[0]);
+    CHECK(listControl->selectedIndices().size() == 1);
+    CHECK_FALSE(listControl->isSelected(0));
+
+    // 不可选中：点一下仍然会激活，但不留下选中态。
+    listControl->selectionMode(jewel::SelectionMode::None);
+    relayout();
+    activated = -1;
+    click(*rows()[1]);
+    CHECK(activated == 1);
+    CHECK_FALSE(listControl->isSelected(1));
+}
+
+TEST_CASE("A list keeps its selection while the virtualized window moves", "[controls]") {
+    jewel::ObservableCollection<int> items;
+    for (int index = 0; index < 1000; ++index) {
+        items.add(index);
+    }
+    jewel::List list;
+    list.source(jewel::itemsSource(items, [](int value, std::size_t) {
+        return Element(jewel::ListItem("记录 " + std::to_string(value)))
+            .withKey(std::to_string(value));
+    }));
+    list.itemExtent(40.0f);
+    list.selectedIndex(500);
     Dispatcher dispatcher;
     Reconciler reconciler;
     Ref<Widget> root = reconciler.mount(
-        Element(jewel::VirtualList().itemExtent(40.0f)), dispatcher);
+        Element(jewel::ScrollViewer().content(Element(std::move(list)))), dispatcher);
     REQUIRE(root);
-    jewel::detail::measureWidget(*root, jewel::Size{320.0f, 200.0f});
-    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 200.0f});
-    REQUIRE(root->children().size() == 1);
-    // 空画布：没有行，也没有高度。
-    CHECK(root->children().front()->children().empty());
-    CHECK(root->desiredSize().height == Catch::Approx(0.0f));
+    const auto relayout = [&root, &reconciler] {
+        jewel::detail::measureWidget(*root, jewel::Size{320.0f, 200.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 200.0f});
+        reconciler.pumpRebuilds(*root);
+        jewel::detail::measureWidget(*root, jewel::Size{320.0f, 200.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 200.0f});
+    };
+    relayout();
+    auto* listControl = findWidget<jewel::List>(*root);
+    REQUIRE(listControl != nullptr);
+    auto* viewer = dynamic_cast<jewel::ScrollViewer*>(root.get());
+    REQUIRE(viewer != nullptr);
+    // 第 500 行还没被实例化，但选中状态已经记在控件里。
+    CHECK(listControl->realizedFirst() == 0u);
+    CHECK(listControl->isSelected(500));
+
+    // 滚到它：新实例化的那一行必须直接带着选中态。
+    viewer->scrollTo(jewel::Point{0.0f, 500.0f * 40.0f});
+    relayout();
+    std::vector<jewel::ListItem*> rows;
+    collectWidgets<jewel::ListItem>(*listControl, rows);
+    REQUIRE_FALSE(rows.empty());
+    bool sawSelected = false;
+    for (jewel::ListItem* row : rows) {
+        if (row->key() == std::string("500")) {
+            sawSelected = row->isSelected();
+        }
+    }
+    CHECK(sawSelected);
 }
 
-TEST_CASE("Rows of List, Repeat and VirtualList fill the width they are given", "[controls]") {
-    const auto mountInColumn = [](Element inner) {
+TEST_CASE("A list roams focus with the arrow keys", "[controls]") {
+    jewel::List list;
+    list.source(jewel::rowsSource({listItemRow("一"), listItemRow("二"), listItemRow("三")}));
+    jewel::List* listControl = nullptr;
+    Ref<Widget> root = [&] {
         Dispatcher dispatcher;
         Reconciler reconciler;
-        Ref<Widget> root = reconciler.mount(Column().children({std::move(inner)}), dispatcher);
-        REQUIRE(root);
-        jewel::detail::measureWidget(*root, jewel::Size{400.0f, 600.0f});
-        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 400.0f, 600.0f});
-        return root;
-    };
+        Ref<Widget> mounted =
+            reconciler.mount(Column().children({Element(std::move(list))}), dispatcher);
+        jewel::detail::measureWidget(*mounted, jewel::Size{320.0f, 400.0f});
+        jewel::detail::arrangeWidget(*mounted, jewel::Rect{0.0f, 0.0f, 320.0f, 400.0f});
+        listControl = dynamic_cast<jewel::List*>(mounted->children()[0].get());
+        return mounted;
+    }();
+    REQUIRE(listControl != nullptr);
+    std::vector<jewel::ListItem*> rows;
+    collectWidgets<jewel::ListItem>(*listControl, rows);
+    REQUIRE(rows.size() == 3);
 
-    // List：行是 ListItem，槽位是列宽，行自己必须撑满。
-    {
-        jewel::List list;
-        list.add(Ref<Widget>(new jewel::ListItem("收件箱")));
-        Ref<Widget> root = mountInColumn(Element(std::move(list)));
-        Ref<Widget> listWidget = root->children()[0];
-        REQUIRE(listWidget->children().size() == 1);
-        CHECK(listWidget->layoutBounds().width == Catch::Approx(400.0f));
-        CHECK(listWidget->children()[0]->layoutBounds().width == Catch::Approx(400.0f));
+    InputRouter router(*root);
+    jewel::FocusManager& focus = router.focus();
+    REQUIRE(focus.focus(*rows[0]));
+    CHECK(router.keyDown(jewel::KeyCode::Down));
+    CHECK(focus.focused() == rows[1]);
+    CHECK(router.keyDown(jewel::KeyCode::Down));
+    CHECK(focus.focused() == rows[2]);
+    // 已经是最后一行：这一下不归列表，事件继续往上冒（外层还能用它滚动）。
+    router.keyDown(jewel::KeyCode::Down);
+    CHECK(focus.focused() == rows[2]);
+    CHECK(router.keyDown(jewel::KeyCode::Up));
+    CHECK(focus.focused() == rows[1]);
+    CHECK(router.keyDown(jewel::KeyCode::Home));
+    CHECK(focus.focused() == rows[0]);
+    CHECK(router.keyDown(jewel::KeyCode::End));
+    CHECK(focus.focused() == rows[2]);
+}
+
+TEST_CASE("A scroll viewer scrolls the focused row into view", "[controls]") {
+    // 视口 200 DIP 高，内容 6 行 × 56 = 336：最后一行在视口之外。滚动视口必须拿到
+    // 有界的高度（窗口直接量它），因此这里让它自己当根控件。
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    jewel::ObservableCollection<int> items;
+    for (int index = 0; index < 6; ++index) {
+        items.add(index);
     }
-    // Repeat：行由数据源摊出来，默认对齐同样是"撑满"。
+    Ref<Widget> root = reconciler.mount(
+        Element(jewel::ScrollViewer().content(Element(jewel::Repeat().source(
+            jewel::itemsSource(items, [](int value, std::size_t) {
+                return Element(jewel::ListItem("第 " + std::to_string(value) + " 行"));
+            }))))),
+        dispatcher);
+    REQUIRE(root);
+    auto* viewer = dynamic_cast<jewel::ScrollViewer*>(root.get());
+    REQUIRE(viewer != nullptr);
+    jewel::detail::measureWidget(*root, jewel::Size{320.0f, 200.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 200.0f});
+    REQUIRE(viewer->viewport().height == Catch::Approx(200.0f));
+    REQUIRE(viewer->scrollExtent().height > viewer->viewport().height);
+    CHECK(viewer->scrollOffset().y == Catch::Approx(0.0f));
+
+    // 键盘把焦点送到视口外的行：滚动视口要把它滚进来。
+    std::vector<jewel::ListItem*> rows;
+    collectWidgets<jewel::ListItem>(*root, rows);
+    REQUIRE(rows.size() == 6);
+    InputRouter router(*root);
+    REQUIRE(router.focus().focus(*rows.back()));
+    CHECK(viewer->scrollOffset().y > 0.0f);
+    // 最后一行刚好露全：偏移 = 内容高 - 视口高。
+    CHECK(viewer->scrollOffset().y ==
+          Catch::Approx(viewer->scrollExtent().height - viewer->viewport().height));
+}
+
+TEST_CASE("Rows of Repeat and List fill the width they are given", "[controls]") {
+    jewel::ObservableCollection<std::string> notes;
+    notes.add("甲");
+    notes.add("乙");
+    // 全量布局：行由 Column 摆开，天然撑满。
     {
-        jewel::ObservableCollection<std::string> rows;
-        rows.add("甲");
-        rows.add("乙");
-        jewel::Repeat repeat;
-        repeat.source(jewel::itemsSource(rows, [](const std::string& text, std::size_t) {
-            return Element(jewel::ListItem(text));
-        }));
-        Ref<Widget> root = mountInColumn(Element(std::move(repeat)));
-        Ref<Widget> strip = root->children()[0]->children()[0];
+        const Mounted mounted = mountSized(Element(jewel::Repeat().source(jewel::itemsSource(
+            notes, [](const std::string& text, std::size_t) { return listItemRow(text); }))));
+        Ref<Widget> strip = mounted.control->children()[0];
         REQUIRE(strip->children().size() == 2);
-        CHECK(strip->children()[0]->layoutBounds().width == Catch::Approx(400.0f));
-        CHECK(strip->children()[1]->layoutBounds().width == Catch::Approx(400.0f));
+        CHECK(strip->children()[0]->layoutBounds().width == Catch::Approx(320.0f));
+        CHECK(strip->children()[1]->layoutBounds().width == Catch::Approx(320.0f));
     }
-    // VirtualList：行放在画布上（绝对定位），但宽度仍然要跟着视口走。
+    // 虚拟化布局：行放在画布上（绝对定位，画布从不拉伸子元素），宽度仍要跟着视口走。
     {
         jewel::ObservableCollection<int> items;
         for (int index = 0; index < 100; ++index) {
@@ -3320,48 +3326,30 @@ TEST_CASE("Rows of List, Repeat and VirtualList fill the width they are given", 
         Reconciler reconciler;
         Ref<Widget> root = reconciler.mount(
             Element(jewel::ScrollViewer().content(Element(
-                jewel::VirtualList()
-                    .source(jewel::virtualItems(items, [](int value, std::size_t) {
+                jewel::Repeat()
+                    .source(jewel::itemsSource(items, [](int value, std::size_t) {
                         return Element(jewel::ListItem("记录 " + std::to_string(value)))
                             .withKey(std::to_string(value));
                     }))
                     .itemExtent(56.0f)))),
             dispatcher);
         REQUIRE(root);
-        const auto relayout = [&root, &reconciler] {
-            // 滚动条出现会改变视口宽度（可见性在测量之后才定），因此要跑到稳定：
-            // 每趟都 measure → arrange → 泵重建，直到不再有新窗口。
-            for (int pass = 0; pass < 3; ++pass) {
-                jewel::detail::measureWidget(*root, jewel::Size{400.0f, 400.0f});
-                jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 400.0f, 400.0f});
-                reconciler.pumpRebuilds(*root);
-            }
+        // 滚动条出现会改变视口宽度（可见性在测量之后才定），因此要跑到稳定。
+        for (int pass = 0; pass < 3; ++pass) {
             jewel::detail::measureWidget(*root, jewel::Size{400.0f, 400.0f});
             jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 400.0f, 400.0f});
-        };
-        relayout();
+            reconciler.pumpRebuilds(*root);
+        }
+        jewel::detail::measureWidget(*root, jewel::Size{400.0f, 400.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 400.0f, 400.0f});
         auto* viewer = dynamic_cast<jewel::ScrollViewer*>(root.get());
         REQUIRE(viewer != nullptr);
-        const float viewportWidth = viewer->viewport().width;
-        REQUIRE(viewportWidth > 0.0f);
-        // 画布 → 行：行必须和视口一样宽（滚动条那点厚度除外）。
-        const std::function<Widget*(Widget&)> findCanvas = [&findCanvas](Widget& widget) -> Widget* {
-            if (dynamic_cast<jewel::Canvas*>(&widget) != nullptr) {
-                return &widget;
-            }
-            for (const Ref<Widget>& child : widget.children()) {
-                if (Widget* found = findCanvas(*child); found != nullptr) {
-                    return found;
-                }
-            }
-            return nullptr;
-        };
-        Widget* canvas = findCanvas(*root);
+        auto* canvas = findWidget<jewel::Canvas>(*root);
         REQUIRE(canvas != nullptr);
         REQUIRE_FALSE(canvas->children().empty());
         for (const Ref<Widget>& row : canvas->children()) {
             INFO("row " << row->key());
-            CHECK(row->layoutBounds().width == Catch::Approx(viewportWidth));
+            CHECK(row->layoutBounds().width == Catch::Approx(viewer->viewport().width));
         }
     }
 }

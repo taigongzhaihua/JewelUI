@@ -7,7 +7,7 @@
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/list.hpp>
-#include <jewel/ui/controls/virtual_list.hpp>
+#include <jewel/ui/controls/repeat.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
@@ -287,15 +287,15 @@ TEST_CASE("A list draws one inset hairline between its rows", "[golden][ui]") {
     const jewel::Theme theme = jewel::Theme::light();
     jewel::Dispatcher dispatcher;
     jewel::detail::Reconciler reconciler;
-    // 三行叠在表面上：两条 1 DIP 的分隔线夹在它们之间，两端各内缩 16 DIP。
+    // 两行叠在表面上：一条 1 DIP 的分隔线夹在中间，两端各内缩 16 DIP；最后一行没有线。
+    // 只有两行（112 DIP）才整段落在 128×128 的渲染目标里，像素才探得到。
     Ref<Widget> root = reconciler.mount(
         jewel::Border()
             .background(theme.brush(jewel::style::ColorRole::Surface))
-            .children({jewel::List().children({
+            .children({Element(jewel::List().source(jewel::rowsSource({
                 Element(jewel::ListItem("收件箱").trailingText("24")),
                 Element(jewel::ListItem("已加星标")),
-                Element(jewel::ListItem("草稿")),
-            })}),
+            })))}),
         dispatcher);
     REQUIRE(root);
     jewel::detail::measureWidget(*root, jewel::Size{128.0f, 128.0f});
@@ -303,13 +303,16 @@ TEST_CASE("A list draws one inset hairline between its rows", "[golden][ui]") {
 
     REQUIRE(root->children().size() == 1);
     const Ref<Widget>& list = root->children().front();
-    REQUIRE(list->children().size() == 3);
-    const jewel::Rect first = list->children()[0]->layoutBounds();
-    const jewel::Rect second = list->children()[1]->layoutBounds();
-    INFO("first=" << first.y << " " << first.height << " second=" << second.y);
-    // 56 DIP 的行 + 1 DIP 的分隔带：第二行从 57 开始。
+    // 列表是组件：它的产出是一个装着两行的 `Column`。
+    REQUIRE(list->children().size() == 1);
+    const Ref<Widget>& strip = list->children().front();
+    REQUIRE(strip->children().size() == 2);
+    const jewel::Rect first = strip->children()[0]->layoutBounds();
+    const jewel::Rect last = strip->children()[1]->layoutBounds();
+    INFO("first=" << first.y << " " << first.height << " last=" << last.y);
+    // 56 DIP 的行紧贴着下一行：分隔线画在行**内部**，不占高度。
     CHECK(first.height == 56.0f);
-    CHECK(second.y == 57.0f);
+    CHECK(last.y == 56.0f);
 
     const jewel::golden::Image image = fixture.render(build(*root));
     jewel::golden::dump(image, "ui_list");
@@ -320,17 +323,20 @@ TEST_CASE("A list draws one inset hairline between its rows", "[golden][ui]") {
         const float linear = component == 0 ? color.r : (component == 1 ? color.g : color.b);
         return static_cast<int>(jewel::srgbFromLinear(linear) * 255.0f + 0.5f);
     };
-    // 分隔线的位置可能带小数，因此比"明显比表面暗"而不是比到令牌色的精确值。
-    const int y = static_cast<int>(first.bottom());
+    // 分隔线贴着行底（最后 1 DIP）：像素行的下标因此是 `bottom - 1`。
+    const int y = static_cast<int>(first.bottom()) - 1;
     CHECK(pixel(image, 64, y, 0) < channel(surface, 0) - 8);
     // 两端各 16 DIP 以内还是表面色：线是内缩的。
     CHECK(std::abs(pixel(image, 8, y, 0) - channel(surface, 0)) <= 4);
     CHECK(std::abs(pixel(image, 120, y, 0) - channel(surface, 0)) <= 4);
     // 线的颜色是 `outline-variant`（灰调、比表面暗）。
     CHECK(pixel(image, 64, y, 0) > channel(line, 0) - 40);
+    // 最后一行底下不该有线。
+    CHECK(std::abs(pixel(image, 64, static_cast<int>(last.bottom()) - 1, 0) -
+                   channel(surface, 0)) <= 4);
 }
 
-TEST_CASE("A virtual list paints only the window and shifts it with the scroll offset",
+TEST_CASE("A virtualizing repeat paints only the window and shifts it with the scroll offset",
           "[golden][ui]") {
     jewel::golden::Fixture& fixture = jewel::golden::fixture();
     if (!fixture.ready()) {
@@ -349,10 +355,11 @@ TEST_CASE("A virtual list paints only the window and shifts it with the scroll o
     jewel::detail::Reconciler reconciler;
     Ref<Widget> root = reconciler.mount(
         Element(jewel::ScrollViewer().content(Element(
-            jewel::VirtualList()
-                .source(jewel::virtualItems(items, [&palette](int value, std::size_t) {
+            jewel::Repeat()
+                .source(jewel::itemsSource(items, [&palette](int value, std::size_t) {
                     jewel::Border row;
-                    // 只给高度：宽度由列表给（行必须撑满视口），这也正是这里要验的那件事。
+                    // 只给高度：宽度由重复器按视口给它（行必须撑满视口），这也正是
+                    // 这里要验的那件事。
                     row.minHeight(32.0f);
                     row.background(SolidBrush{palette[static_cast<std::size_t>(value) % 3u]});
                     return Element(std::move(row)).withKey(std::to_string(value));

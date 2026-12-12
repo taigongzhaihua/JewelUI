@@ -27,7 +27,7 @@
 #include <jewel/ui/controls/image.hpp>
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/list.hpp>
-#include <jewel/ui/controls/virtual_list.hpp>
+#include <jewel/ui/controls/repeat.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
@@ -355,47 +355,38 @@ inline jewel::Element buildPage(State& state) {
                         .spacing(4.0f)),
             }),
 
-            // 列表项：一行就是"一行按钮"，因此悬停、按下、水波纹与键盘都跟按钮同一份实现。
-            // 选中态是页面的状态（`selectedRow`），点一下只改它——控件不会自己选中。
-            // 装进 `List` 是因为它管两件 `Column` 不管的事：相邻项之间的分隔线，以及方向键
-            // 在行与行之间的漫游（焦点在列表里时 ↑/↓/Home/End 换行）。
-            jewel::List().children({
-                jewel::Element(jewel::ListItem("收件箱").trailingText("24"))
-                    .withProperty(jewel::ListItem::SelectedKey, state.selectedRow == 0)
-                    .withCommand(jewel::Command([&state] {
-                        state.selectedRow = 0;
-                        if (state.onSelect) {
-                            state.onSelect();
-                        }
-                    })),
-                jewel::Element(jewel::ListItem("已加星标").supportingText("共 3 项"))
-                    .withProperty(jewel::ListItem::SelectedKey, state.selectedRow == 1)
-                    .withCommand(jewel::Command([&state] {
-                        state.selectedRow = 1;
-                        if (state.onSelect) {
-                            state.onSelect();
-                        }
-                    })),
-                listItemWithIcon("离线相册", "点一下选中这一行")
-                    .withProperty(jewel::ListItem::SelectedKey, state.selectedRow == 2)
-                    .withCommand(jewel::Command([&state] {
-                        state.selectedRow = 2;
-                        if (state.onSelect) {
-                            state.onSelect();
-                        }
-                    })),
-            }),
+            // 列表：`List` = `Repeat` + 选中。行怎么摆、要不要虚拟化全归 `itemsLayout`，
+            // `List` 只管选中、行激活与方向键漫游。选中由控件自己保存，页面用
+            // `selectedIndex` 读、用 `onActivated` 观察"用户点了哪一行"。
+            jewel::List()
+                .source(jewel::rowsSource({
+                    jewel::Element(jewel::ListItem("收件箱").trailingText("24"))
+                        .withKey("inbox"),
+                    jewel::Element(jewel::ListItem("已加星标").supportingText("共 3 项"))
+                        .withKey("starred"),
+                    jewel::Element(jewel::ListItem("离线相册")
+                                       .supportingText("点一下选中这一行")
+                                       .content(jewel::Element(jewel::VectorImage(icon))))
+                        .withKey("album"),
+                }))
+                .selectedIndex(state.selectedRow)
+                .onActivated([&state](std::size_t index) {
+                    state.selectedRow = static_cast<int>(index);
+                    if (state.onSelect) {
+                        state.onSelect();
+                    }
+                }),
 
-            // 虚拟化：5000 行数据，但只实例化可视范围内的十几行。行距必须固定
-            // （`itemExtent`），窗口才能算出"该建哪几行"；行带 key，滚出去再滚回来
-            // 时按 key 复用，重叠的那几行原样保留。
+            // 虚拟化：同一套控件，只因为设了行距（`itemExtent`）又挂在滚动视口里，
+            // `itemsLayout` 的默认值 `Auto` 就选了虚拟化布局——5000 行只实例化可视范围。
+            // 换成 `ItemsLayout::Wrap` 或 `Stack` 就退回全量实例化。
             jewel::Column().spacing(8.0f).children({
                 text("虚拟化列表：5000 条记录，只实例化可视范围",
                      jewel::style::TypeScale::BodyMedium),
                 jewel::Grid().rows({jewel::GridLength::pixels(240.0f)}).children({
                     jewel::Element(jewel::ScrollViewer().content(jewel::Element(
-                        jewel::VirtualList()
-                            .source(jewel::virtualItems(
+                        jewel::Repeat()
+                            .source(jewel::itemsSource(
                                 state.log, [](int value, std::size_t) {
                                     return jewel::Element(jewel::ListItem(
                                                               "记录 " + std::to_string(value))

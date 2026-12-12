@@ -29,6 +29,9 @@ constexpr float kTwoLineHeight = 72.0f;
 // MD3 禁用态：文本 `on-surface` 38%，与按钮同一组 alpha。
 constexpr float kDisabledContentAlpha = 0.38f;
 
+// 行底分隔线：1 DIP 的 `outline-variant`，两端各内缩 16 DIP（与列表项的左右内边距对齐）。
+constexpr float kDividerThickness = 1.0f;
+
 // 列表项自己排版三档文字：标题 `body-large`、辅助文本 `body-medium`、尾部 `body-small`。
 constexpr TypeScale kHeadlineScale = TypeScale::BodyLarge;
 constexpr TypeScale kSupportingScale = TypeScale::BodyMedium;
@@ -259,6 +262,19 @@ void Md3ListItemVisual::paint(PaintContext& context, const ListItemView& view) {
         const Point origin{view.bounds.right() - kHorizontalInset - trailing.width(),
                            view.bounds.y + (view.bounds.height - trailing.height()) * 0.5f};
         context.drawText(trailing, origin, trailingBrush);
+    }
+
+    if (view.showDivider) {
+        // 行底分隔线：1 DIP 的 `outline-variant`，两端各内缩 16 DIP，画在行**内部**
+        // 因此不占高度——任何项布局都不必为它留空隙。
+        const Rect line{view.bounds.x + kHorizontalInset,
+                        view.bounds.bottom() - kDividerThickness,
+                        (std::max)(view.bounds.width - 2.0f * kHorizontalInset, 0.0f),
+                        kDividerThickness};
+        if (line.width > 0.0f) {
+            context.drawShape(rectShape(line, CornerRadii{}, CornerSmoothing{}),
+                              view.theme.brush(style::ColorRole::OutlineVariant));
+        }
     }
 }
 

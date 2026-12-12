@@ -1125,6 +1125,7 @@ struct ListItemView {
     bool pressed = false;            ///< 是否被按下。
     bool focused = false;            ///< 是否持有键盘焦点。
     bool selected = false;           ///< 是否选中：容器换 `secondary-container`。
+    bool showDivider = false;        ///< 是否在行底部画一条分隔线（画在行内部，不占高度）。
 };
 
 /// @brief 列表项的外观实现：一行容器、两段文本与一个前置内容盒。
@@ -1203,47 +1204,5 @@ public:
 /// @param[in] host 控件提供的运行环境；实现可以保存引用，控件保证它活得更久。
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<ListItemVisual> createListItemVisual(VisualHost& host);
-
-/// @brief 列表容器交给自己外观实现的输入快照。
-struct ListView {
-    const Theme& theme;    ///< 当前主题（配色、字号、形状、动效）。
-    Rect bounds;           ///< 控件本地坐标下的容器矩形。
-    float dpiScale = 1.0f; ///< 设备像素比，用于像素对齐。
-};
-
-/// @brief 列表容器的外观实现：只负责相邻两项之间那条分隔线。
-///
-/// 容器本身没有容器色、没有状态层——那些在列表项上；`List` 需要设计包回答的只有
-/// "两项之间留多高、这条线怎么画"，MD3 的答案是一条两端各内缩 16 DIP 的
-/// `outline-variant` 细线。间距是**布局**，所以厚度由实现给、由控件扣进几何：
-/// 线画在预留出来的带子里，行与行之间不会因此重叠 1 DIP。
-///
-/// 每个设计包必须实现它（`createListVisual()`），选择在编译期完成。
-class ListVisual {
-public:
-    /// @brief 析构；实现可以在析构时释放自己的状态。
-    virtual ~ListVisual() = default;
-
-    /// @brief 相邻两项之间要预留的高度。
-    /// @param[in] view 输入快照。
-    /// @return 厚度，单位 DIP；0 表示这一版不画分隔线（容器因此不留空隙）。
-    virtual float separatorThickness(const ListView& view) const = 0;
-
-    /// @brief 画一条分隔线。
-    /// @param[in,out] context 绘制上下文。
-    /// @param[in] view 输入快照。
-    /// @param[in] gap 预留出来的带子，控件本地坐标；线应当在它里面居中。
-    virtual void paintSeparator(PaintContext& context,
-                                const ListView& view,
-                                Rect gap) const = 0;
-};
-
-/// @brief 当前设计语言包提供的列表容器外观实现。
-///
-/// 与其他工厂不同，它不带 `VisualHost`：列表容器没有任何可被显式属性覆盖的外观
-/// （没有背景、没有轮廓、没有文字），也就没有需要合并的东西。色板与几何全从
-/// `ListView::theme` 来。
-/// @return 新建的实现；包必须返回非空。
-std::unique_ptr<ListVisual> createListVisual();
 
 } // namespace jewel::style

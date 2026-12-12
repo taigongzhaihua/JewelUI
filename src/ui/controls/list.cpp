@@ -1,142 +1,19 @@
 #include <jewel/ui/controls/list.hpp>
 
-#include <jewel/ui/input.hpp>
+#include <jewel/ui/controls/list_item.hpp>
+#include <jewel/ui/command.hpp>
 
 #include <algorithm>
-#include <limits>
 #include <utility>
 
-#include "ui/controls/panel_support.hpp"
 #include "ui/input_internal.hpp"
 
 namespace jewel {
 
 namespace {
 
-constexpr float kUnbounded = std::numeric_limits<float>::infinity();
-
-} // namespace
-
-List::List(Dispatcher& dispatcher) : Panel(dispatcher) {}
-
-List::~List() = default;
-
-List& List::spacing(float value) {
-    // 夹取在写键之前：否则越界的值会被写入撑掉，键却报告"变了"。
-    return static_cast<List&>(setProperty(SpacingKey, (std::max)(value, 0.0f)));
-}
-
-void List::writeSpacing(float value) {
-    if (spacing_ == value) {
-        return;
-    }
-    spacing_ = value;
-    invalidateMeasure();
-}
-
-List& List::separators(bool value) {
-    return static_cast<List&>(setProperty(SeparatorsKey, value));
-}
-
-void List::writeSeparators(bool value) {
-    if (separators_ == value) {
-        return;
-    }
-    separators_ = value;
-    // 分隔线占高度，开关它既改测量也改绘制。
-    invalidateMeasure();
-}
-
-style::ListView List::view() const {
-    return style::ListView{
-        .theme = theme(),
-        .bounds = localBounds(),
-        .dpiScale = dpiScale(),
-    };
-}
-
-float List::separatorThickness() const {
-    if (!separators_) {
-        return 0.0f;
-    }
-    return (std::max)(visual_->separatorThickness(view()), 0.0f);
-}
-
-Size List::measure(Size availableSize) {
-    const Size inner = contentConstraint(availableSize);
-    // 主轴不设上限：容器不挤压子控件，放不下就交给外层的滚动视口。
-    const Size childConstraint{inner.width, kUnbounded};
-    float total = 0.0f;
-    float cross = 0.0f;
-    std::size_t visible = 0;
-    for (const Ref<Widget>& child : children()) {
-        if (!child->participatesInLayout()) {
-            continue;
-        }
-        detail::measureWidget(*child, childConstraint);
-        const Size outer = detail::outerSize(*child);
-        total += detail::finiteExtent(outer.height);
-        cross = detail::finiteMax(detail::finiteExtent(outer.width), cross);
-        ++visible;
-    }
-    if (visible > 1) {
-        const float between = spacing_ + separatorThickness();
-        total += between * static_cast<float>(visible - 1);
-    }
-    return Size{cross, total};
-}
-
-void List::arrange(Rect finalRect) {
-    (void)finalRect;
-    const Rect content = contentSlot();
-    const float thickness = separatorThickness();
-    std::vector<Rect> gaps;
-    float offset = 0.0f;
-    std::size_t placed = 0;
-    for (const Ref<Widget>& child : children()) {
-        if (!child->participatesInLayout()) {
-            continue;
-        }
-        const Size outer = detail::outerSize(*child);
-        if (placed > 0) {
-            // 分隔带夹在间距之内：先走间距，再走带子，下一条从带子下方开始。
-            const Rect gap{content.x, content.y + offset + spacing_, content.width, thickness};
-            offset += spacing_ + thickness;
-            if (thickness > 0.0f) {
-                gaps.push_back(gap);
-            }
-        }
-        // 横轴给整条内容盒，子控件自己的对齐与拉伸决定它怎么填。
-        detail::arrangeWidget(*child,
-                              Rect{content.x, content.y + offset, content.width,
-                                   detail::finiteExtent(outer.height)});
-        offset += detail::finiteExtent(outer.height);
-        ++placed;
-    }
-    // 分隔线的位置来自排列结果，因此带子一变就得重录显示列表：控件自身的尺寸与
-    // 排列版本都可能没变（例如子控件变高、列表本身没变高）。
-    if (gaps != gaps_) {
-        gaps_ = std::move(gaps);
-        invalidatePaint();
-    }
-}
-
-void List::paint(PaintContext& context) {
-    for (const Rect& gap : gaps_) {
-        visual_->paintSeparator(context, view(), gap);
-    }
-}
-
-bool List::contains(const Widget& candidate) const {
-    for (const Widget* node = &candidate; node != nullptr; node = node->parent()) {
-        if (node == this) {
-            return true;
-        }
-    }
-    return false;
-}
-
-void List::collectFocusOrder(Widget& parent, std::vector<Ref<Widget>>& order) const {
+// 按视觉顺序收集可见、可用且可聚焦的后代：方向键漫游的候选。
+void collectFocusOrder(Widget& parent, std::vector<Ref<Widget>>& order) {
     for (const Ref<Widget>& child : parent.children()) {
         if (child == nullptr || !child->isVisible()) {
             continue;
@@ -148,6 +25,152 @@ void List::collectFocusOrder(Widget& parent, std::vector<Ref<Widget>>& order) co
         }
         collectFocusOrder(*child, order);
     }
+}
+
+// `candidate` 是不是 `root` 的后代（含自身）。
+bool contains(const Widget& root, const Widget& candidate) {
+    for (const Widget* node = &candidate; node != nullptr; node = node->parent()) {
+        if (node == &root) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+List::List(Dispatcher& dispatcher) : Repeat(dispatcher) {}
+
+List& List::selectionMode(SelectionMode value) {
+    setProperty(SelectionModeKey, value);
+    return *this;
+}
+
+void List::writeSelectionMode(SelectionMode value) {
+    if (selectionMode_ == value) {
+        return;
+    }
+    selectionMode_ = value;
+    // 换成 `None` 或 `Single` 可能要把多出来的选中项丢掉：交给写选中集合那条路统一处理。
+    if (selectionMode_ == SelectionMode::None && !selectedIndices_.empty()) {
+        writeSelectedIndices({});
+        return;
+    }
+    if (selectionMode_ == SelectionMode::Single && selectedIndices_.size() > 1) {
+        writeSelectedIndices({selectedIndices_.front()});
+        return;
+    }
+    invalidate();
+}
+
+List& List::selectedIndex(int value) {
+    if (value < 0) {
+        return selectedIndices({});
+    }
+    return selectedIndices({static_cast<std::size_t>(value)});
+}
+
+List& List::selectedIndices(std::vector<std::size_t> value) {
+    setProperty(SelectedIndicesKey, std::move(value));
+    return *this;
+}
+
+void List::writeSelectedIndices(std::vector<std::size_t> value) {
+    // 集合语义：去重、升序。比较之前先规整，否则"同样的选中集合、不同顺序"会被当成变更。
+    std::sort(value.begin(), value.end());
+    value.erase(std::unique(value.begin(), value.end()), value.end());
+    if (selectedIndices_ == value) {
+        return;
+    }
+    selectedIndices_ = std::move(value);
+    // 选中只改行内的绘制，不改几何；但行元素是由 `build()` 产出的，所以要重建一次。
+    invalidate();
+}
+
+bool List::isSelected(std::size_t index) const {
+    return std::binary_search(selectedIndices_.begin(), selectedIndices_.end(), index);
+}
+
+List& List::onActivated(ActivateHandler handler) {
+    setProperty(ActivatedKey, std::move(handler));
+    return *this;
+}
+
+void List::writeActivated(ActivateHandler value) {
+    // 身份比较：同一份处理器的副本不算变更（属性写入路径每趟协调都会走到这里）。
+    if (activated_ == value) {
+        return;
+    }
+    // 行上注入的是"调 `activate()`"而不是处理器本身，`activate()` 读的是当下的成员，
+    // 因此换处理器不必重建行——只有"原来不需要命令、现在需要"才要补一次。
+    const bool rowsHadCommand = selectionMode_ != SelectionMode::None || activated_;
+    activated_ = std::move(value);
+    if (selectionMode_ == SelectionMode::None && !rowsHadCommand) {
+        invalidate();
+    }
+}
+
+void List::activate(std::size_t index) {
+    if (selectionMode_ != SelectionMode::None) {
+        if (selectionMode_ == SelectionMode::Single) {
+            selectedIndex(static_cast<int>(index));
+        } else {
+            std::vector<std::size_t> next = selectedIndices_;
+            const auto found = std::lower_bound(next.begin(), next.end(), index);
+            if (found != next.end() && *found == index) {
+                next.erase(found);
+            } else {
+                next.insert(found, index);
+            }
+            selectedIndices(std::move(next));
+        }
+    }
+    activated_(index);
+}
+
+List& List::source(ItemsSource value) {
+    Repeat::source(std::move(value));
+    return *this;
+}
+
+List& List::itemsLayout(ItemsLayout value) {
+    Repeat::itemsLayout(value);
+    return *this;
+}
+
+List& List::axis(StackAxis value) {
+    Repeat::axis(value);
+    return *this;
+}
+
+List& List::spacing(float value) {
+    Repeat::spacing(value);
+    return *this;
+}
+
+List& List::itemExtent(float value) {
+    Repeat::itemExtent(value);
+    return *this;
+}
+
+List& List::overscan(std::size_t value) {
+    Repeat::overscan(value);
+    return *this;
+}
+
+Element List::decorateRow(Element row, std::size_t index) {
+    // 只会装饰列表项：其它类型的行照样排开，只是没有选中态与分隔线。
+    if (row.type() != ListItem::typeTag()) {
+        return row;
+    }
+    const bool hasNext = index + 1 < source().count();
+    row = row.withProperty(ListItem::ShowDividerKey, hasNext)
+              .withProperty(ListItem::SelectedKey, isSelected(index));
+    // 行的激活归列表：点击/空格/回车都回到 `activate(index)`。
+    if (selectionMode_ != SelectionMode::None || activated_) {
+        row = row.withCommand(Command([this, index] { activate(index); }));
+    }
+    return row;
 }
 
 void List::onKeyEvent(KeyEventArgs& args) {
@@ -166,7 +189,7 @@ void List::onKeyEvent(KeyEventArgs& args) {
     FocusManager& focus = router->focus();
     Widget* current = focus.focused();
     // 焦点不在列表里就不动手：这一下可能属于页面别处。
-    if (current == nullptr || !contains(*current)) {
+    if (current == nullptr || !contains(*this, *current)) {
         return;
     }
     std::vector<Ref<Widget>> order;
@@ -182,7 +205,7 @@ void List::onKeyEvent(KeyEventArgs& args) {
     std::size_t target = index;
     switch (args.code) {
     case KeyCode::Up:
-        // 已经在第一项：不处理，事件继续往上冒（外层滚动视口还能滚）。
+        // 已经在第一行：不处理，事件继续往上冒（外层滚动视口还能滚）。
         if (index == 0) {
             return;
         }
@@ -210,9 +233,10 @@ void List::onKeyEvent(KeyEventArgs& args) {
 }
 
 void List::collectProperties(std::vector<PropertyEntry>& properties) const {
-    Widget::collectProperties(properties);
-    addProperty(properties, SpacingKey, spacing_);
-    addProperty(properties, SeparatorsKey, separators_);
+    Repeat::collectProperties(properties);
+    addProperty(properties, SelectionModeKey, selectionMode_);
+    addProperty(properties, SelectedIndicesKey, selectedIndices_);
+    addProperty(properties, ActivatedKey, activated_);
 }
 
 } // namespace jewel

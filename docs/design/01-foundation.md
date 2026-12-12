@@ -302,7 +302,7 @@ Element bindItems(ObservableCollection<T>& source, ItemBuilder&& build);
 ```
 
 - 首次构建生成完整列表；后续按 `CollectionChange` 做插入/删除/替换/移动的差量。
-- 与虚拟化列表（`ListView`）协作：只对可见区间实例化控件。
+- 与虚拟化的项布局（`ItemsLayout::Virtual`）协作：只对可见区间实例化控件。
 - 列表差量在 UI 线程应用；集合变更事件先入队再合并。
 
 ### 2.6 绑定引擎（UI 线程）
