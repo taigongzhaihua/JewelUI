@@ -21,6 +21,7 @@
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/card.hpp>
 #include <jewel/ui/controls/chip.hpp>
+#include <jewel/ui/controls/divider.hpp>
 #include <jewel/ui/controls/image.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
@@ -265,6 +266,23 @@ inline jewel::Element buildPage(State& state) {
                                   std::vector<std::string>{"日", "周", "月"})
                     .withProperty(jewel::SegmentedButton::IsSelectedIndexKey, 1),
                 text("分段按钮：一个控件一个选中", jewel::style::TypeScale::BodyMedium),
+            }),
+
+            // 分隔线：通栏与缩进两种横线各画一条，再加一根夹在两段文字之间的竖线。
+            // 横线只占 1 DIP 高、长度靠对齐撑满，所以它自己不需要写宽度；竖线反过来，
+            // 高度由同一行里最高的那段文字撑出来。
+            jewel::Column().spacing(8.0f).children({
+                text("分隔线：通栏 / 两端内缩 16 DIP / 竖线",
+                     jewel::style::TypeScale::BodyMedium),
+                jewel::Element(jewel::Divider()),
+                jewel::Element(jewel::Divider())
+                    .withProperty(jewel::Divider::VariantKey, std::string("inset")),
+                jewel::Row().spacing(12.0f).children({
+                    text("左栏", jewel::style::TypeScale::BodyMedium),
+                    jewel::Element(jewel::Divider())
+                        .withProperty(jewel::Divider::VerticalKey, true),
+                    text("竖线把两段文字分开", jewel::style::TypeScale::BodyMedium),
+                }),
             }),
 
             // Two-way binding: typing writes typed, the label below reads it.

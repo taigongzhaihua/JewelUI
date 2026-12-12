@@ -2,9 +2,12 @@
 // 位置，而不只是布局产出的数字。
 
 #include <jewel/graphics/solid_brush.hpp>
+#include <jewel/ui/controls/border.hpp>
+#include <jewel/ui/controls/divider.hpp>
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
+#include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/templates/control_template.hpp>
@@ -111,6 +114,88 @@ TEST_CASE("Grid star columns split the width evenly", "[golden][ui]") {
     CHECK(pixel(image, 16, 8, 2) < 60);
     CHECK(pixel(image, 96, 8, 2) > 200);
     CHECK(pixel(image, 96, 8, 0) < 60);
+}
+
+TEST_CASE("A divider draws one hairline and honours its insets", "[golden][ui]") {
+    jewel::golden::Fixture& fixture = jewel::golden::fixture();
+    if (!fixture.ready()) {
+        return;
+    }
+
+    const jewel::Theme theme = jewel::Theme::light();
+    jewel::Dispatcher dispatcher;
+    jewel::detail::Reconciler reconciler;
+    // 表面打底，三段内容纵向排开：通栏横线、缩进横线、夹在文字之间的竖线。
+    Ref<Widget> root = reconciler.mount(
+        jewel::Border()
+            .background(theme.brush(jewel::style::ColorRole::Surface))
+            .children({Column().spacing(8.0f).padding(jewel::Thickness::all(8.0f)).children({
+                Element(jewel::Divider()),
+                Element(jewel::Divider().variant("inset")),
+                jewel::Row().spacing(8.0f).children({
+                    Element(jewel::TextBlock("左")),
+                    Element(jewel::Divider().vertical(true)),
+                    Element(jewel::TextBlock("右")),
+                }),
+            })}),
+        dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{120.0f, 120.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 120.0f, 120.0f});
+
+    const std::span<const Ref<Widget>> columns = root->children();
+    REQUIRE(columns.size() == 1);
+    const std::span<const Ref<Widget>> lines = columns[0]->children();
+    REQUIRE(lines.size() == 3);
+    REQUIRE(lines[2]->children().size() == 3);
+    // `layoutBounds()` 是相对父控件的，因此把祖先的偏移累加起来才是屏幕坐标。
+    const jewel::Rect columnBox = columns[0]->layoutBounds();
+    const jewel::Rect rowBox = lines[2]->layoutBounds();
+    const jewel::Rect verticalBox = lines[2]->children()[1]->layoutBounds();
+    const auto world = [&columnBox](const jewel::Rect& box, const jewel::Rect& parent = {}) {
+        return jewel::Rect{columnBox.x + parent.x + box.x, columnBox.y + parent.y + box.y,
+                           box.width, box.height};
+    };
+    const jewel::Rect full = world(lines[0]->layoutBounds());
+    const jewel::Rect inset = world(lines[1]->layoutBounds());
+    const jewel::Rect vertical = world(verticalBox, rowBox);
+
+    const jewel::golden::Image image = fixture.render(build(*root));
+    jewel::golden::dump(image, "ui_divider");
+
+    const Color surface = theme.color(jewel::style::ColorRole::Surface);
+    const Color line = theme.color(jewel::style::ColorRole::OutlineVariant);
+    const auto channel = [](const Color& color, int component) {
+        const float linear = component == 0 ? color.r : (component == 1 ? color.g : color.b);
+        return static_cast<int>(jewel::srgbFromLinear(linear) * 255.0f + 0.5f);
+    };
+    const auto closeTo = [&image, &channel](int x, int y, const Color& expected) {
+        for (int component = 0; component < 3; ++component) {
+            if (std::abs(pixel(image, x, y, component) - channel(expected, component)) > 6) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    // 通栏：横线从内容盒左端一直画到右端，两端都是线的颜色。
+    for (const int x : {static_cast<int>(full.x) + 1, static_cast<int>(full.right()) - 2}) {
+        CHECK(closeTo(x, static_cast<int>(full.y), line));
+    }
+    // 缩进：两端各留 16 DIP 的表面色，中间才是线。
+    CHECK(closeTo(static_cast<int>(inset.x) + 1, static_cast<int>(inset.y), surface));
+    CHECK(closeTo(static_cast<int>(inset.right()) - 2, static_cast<int>(inset.y), surface));
+    CHECK(closeTo(static_cast<int>(inset.x) + 20, static_cast<int>(inset.y), line));
+    // 竖线：只有 1 DIP 宽、落在那一列上，左右两侧还是表面色。列的位置可能带小数，
+    // 因此这里比"明显比表面暗"，而不是比到令牌色的精确值。
+    const int axis = static_cast<int>(vertical.x + vertical.width * 0.5f);
+    const int middle = static_cast<int>(vertical.y + vertical.height * 0.5f);
+    INFO("full=" << full.x << "," << full.y << " " << full.width << "x" << full.height
+                 << " inset=" << inset.x << "," << inset.y << " vertical=" << vertical.x << ","
+                 << vertical.y << " " << vertical.width << "x" << vertical.height);
+    CHECK(pixel(image, axis, middle, 0) < 240);
+    CHECK(closeTo(axis - 2, middle, surface));
+    CHECK(closeTo(axis + 2, middle, surface));
 }
 
 TEST_CASE("A scrolled ScrollViewer shows the content it was scrolled to", "[golden][ui]") {

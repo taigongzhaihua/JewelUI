@@ -911,6 +911,50 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<CardVisual> createCardVisual(VisualHost& host);
 
+/// @brief 分隔线交给自己外观实现的输入快照。
+///
+/// 分隔线既没有交互状态也没有内容：快照里只有几何、方向与线的度量。线宽为 0 表示
+/// "用设计包的令牌"，两端内缩由样式名或显式写入给出——`hasInset` 区分"没写"与
+/// "写了 0"。
+struct DividerView {
+    const Theme& theme;       ///< 当前主题。
+    Rect bounds;              ///< 控件本地坐标下的整条矩形（内缩之前）。
+    std::string_view variant; ///< 外观样式名；空表示用包的默认样式。
+    bool vertical = false;    ///< 竖直线：沿高度方向延伸。
+    float thickness = 0.0f;   ///< 线宽；0 表示用设计包的令牌。
+    bool hasInset = false;    ///< `startInset`/`endInset` 是否是显式写入的值。
+    float startInset = 0.0f;  ///< 起点一侧的内缩：水平线是左端，竖直线是顶端。
+    float endInset = 0.0f;    ///< 终点一侧的内缩：水平线是右端，竖直线是底端。
+};
+
+/// @brief 分隔线的外观实现：一条横跨或纵贯的细线。
+///
+/// 没有 `stateChanged()`：分隔线不建状态组，也不响应指针，外观只随属性变化。
+class DividerVisual {
+public:
+    /// @brief 析构；实现不持有动画状态。
+    virtual ~DividerVisual() = default;
+
+    /// @brief 测量分隔线的期望尺寸。
+    ///
+    /// 水平线只占线宽那么高、宽度交给对齐撑满；竖直线相反。因此期望尺寸在"线的
+    /// 延伸方向"上是 0，父面板按对齐给它整段长度。
+    /// @param[in] view 输入快照。
+    /// @param[in] available 可用尺寸，宽高可能为无穷。
+    /// @return 期望尺寸。
+    virtual Size measure(const DividerView& view, Size available) = 0;
+
+    /// @brief 画这条线。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const DividerView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的分隔线外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<DividerVisual> createDividerVisual(VisualHost& host);
+
 /// @brief 芯片交给自己外观实现的输入快照。
 ///
 /// 字段与 `ButtonView` 是同一套，只多一个"现在是否选中"。样式名里"筛选"那一支在

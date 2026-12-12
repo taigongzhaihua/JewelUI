@@ -16,6 +16,7 @@
 #include <jewel/ui/controls/canvas.hpp>
 #include <jewel/ui/controls/card.hpp>
 #include <jewel/ui/controls/chip.hpp>
+#include <jewel/ui/controls/divider.hpp>
 #include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/icon_button.hpp>
@@ -246,6 +247,7 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         {"Border", Element(Border())},
         {"Card", Element(jewel::Card())},
         {"Chip", Element(jewel::Chip())},
+        {"Divider", Element(jewel::Divider())},
         {"IconButton", Element(jewel::IconButton())},
         {"Image", Element(jewel::Image())},
         {"VectorImage", Element(jewel::VectorImage())},
@@ -2448,6 +2450,140 @@ TEST_CASE("Each card variant paints the container, outline and elevation its tok
     const auto unknown = fills(build(std::string("no-such-style")));
     REQUIRE(unknown.size() == 1);
     CHECK(sameColor(unknown.front().brush, theme.color(ColorRole::SurfaceContainerHighest)));
+}
+
+TEST_CASE("A divider measures as a hairline and paints the MD3 token", "[controls]") {
+    using jewel::render::ShapePaint;
+    using jewel::style::ColorRole;
+
+    const jewel::Theme theme = jewel::Theme::light();
+
+    // 一棵 200×120 的树：横线放在 Column 里（横向撑满），竖线放在 Row 里（纵向撑满）。
+    const auto build = [&](Element divider, bool vertical) {
+        Element root = vertical ? Element(jewel::Row().children({std::move(divider)}))
+                                : Element(Column().children({std::move(divider)}));
+        Dispatcher dispatcher;
+        Reconciler reconciler;
+        Ref<Widget> mounted = reconciler.mount(std::move(root), dispatcher);
+        REQUIRE(mounted);
+        jewel::detail::measureWidget(*mounted, jewel::Size{200.0f, 120.0f});
+        jewel::detail::arrangeWidget(*mounted, jewel::Rect{0.0f, 0.0f, 200.0f, 120.0f});
+        REQUIRE(mounted->children().size() == 1);
+        const jewel::Rect box = mounted->children().front()->layoutBounds();
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {200.0f, 120.0f};
+        jewel::detail::SceneComposer composer;
+        return std::make_pair(composer.build(*mounted, options), box);
+    };
+    // 场景里只有这一条线，因此第一块填充就是它；取它在世界坐标下的矩形。
+    const auto line = [](const jewel::render::SceneSnapshot& scene) {
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint == ShapePaint::Fill) {
+                return item.shape.transformed(item.transform).bounds();
+            }
+        }
+        return jewel::Rect{};
+    };
+    const auto lineBrush = [](const jewel::render::SceneSnapshot& scene) {
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint == ShapePaint::Fill) {
+                return item.brush.flatColor();
+            }
+        }
+        return std::optional<jewel::Color>{};
+    };
+    const auto sameColor = [](const std::optional<jewel::Color>& actual,
+                              const jewel::Color& expected) {
+        return actual.has_value() && std::abs(actual->r - expected.r) < 0.001f &&
+               std::abs(actual->g - expected.g) < 0.001f &&
+               std::abs(actual->b - expected.b) < 0.001f;
+    };
+
+    // 通栏横线：只有 1 DIP 高，横向撑满 200 DIP，颜色是 `outline-variant`。
+    {
+        const auto [scene, box] = build(Element(jewel::Divider()), false);
+        CHECK(box.width == 200.0f);
+        CHECK(box.height == 1.0f);
+        const jewel::Rect drawn = line(scene);
+        CHECK(drawn.x == 0.0f);
+        CHECK(drawn.width == 200.0f);
+        CHECK(drawn.height == 1.0f);
+        CHECK(sameColor(lineBrush(scene), theme.color(ColorRole::OutlineVariant)));
+    }
+
+    // `"inset"`：两端各内缩 16 DIP；不认识的样式名回到通栏。
+    {
+        const auto [scene, box] = build(Element(jewel::Divider().variant("inset")), false);
+        const jewel::Rect drawn = line(scene);
+        CHECK(box.height == 1.0f);
+        CHECK(drawn.x == 16.0f);
+        CHECK(drawn.width == 168.0f);
+    }
+    {
+        const auto [scene, box] = build(Element(jewel::Divider().variant("no-such-style")), false);
+        const jewel::Rect drawn = line(scene);
+        CHECK(box.height == 1.0f);
+        CHECK(drawn.x == 0.0f);
+        CHECK(drawn.width == 200.0f);
+    }
+
+    // 显式内缩盖过样式名，横线读左右、竖线读上下。
+    {
+        const auto [scene, box] = build(
+            Element(jewel::Divider().variant("inset").inset(jewel::Thickness{8.0f, 0.0f, 4.0f, 0.0f})),
+            false);
+        const jewel::Rect drawn = line(scene);
+        CHECK(box.height == 1.0f);
+        CHECK(drawn.x == 8.0f);
+        CHECK(drawn.width == 188.0f);
+    }
+    // 写了全 0 的内缩就是"不内缩"，与没写是两回事。
+    {
+        const auto [scene, box] = build(
+            Element(jewel::Divider().variant("inset").inset(jewel::Thickness{})), false);
+        const jewel::Rect drawn = line(scene);
+        CHECK(box.height == 1.0f);
+        CHECK(drawn.x == 0.0f);
+        CHECK(drawn.width == 200.0f);
+    }
+
+    // 显式线宽：高度与画的线都跟着变。
+    {
+        const auto [scene, box] = build(Element(jewel::Divider().thickness(2.0f)), false);
+        const jewel::Rect drawn = line(scene);
+        CHECK(box.height == 2.0f);
+        CHECK(drawn.height == 2.0f);
+    }
+
+    // 竖线：只占 1 DIP 宽，纵向撑满 120 DIP；内缩读上下。
+    {
+        const auto [scene, box] = build(Element(jewel::Divider().vertical(true)), true);
+        CHECK(box.width == 1.0f);
+        CHECK(box.height == 120.0f);
+        const jewel::Rect drawn = line(scene);
+        CHECK(drawn.y == 0.0f);
+        CHECK(drawn.height == 120.0f);
+        CHECK(drawn.width == 1.0f);
+    }
+    {
+        const auto [scene, box] = build(
+            Element(jewel::Divider().vertical(true).variant("inset")), true);
+        const jewel::Rect drawn = line(scene);
+        CHECK(box.height == 120.0f);
+        CHECK(drawn.y == 16.0f);
+        CHECK(drawn.height == 88.0f);
+        CHECK(drawn.x == 0.0f);
+        CHECK(drawn.width == 1.0f);
+    }
+
+    // 显式 `background()` 换掉线的颜色：分隔线一样走外观属性的合并规则。
+    {
+        const jewel::Color red = jewel::Color::fromArgb(0xFFFF0000);
+        const auto [scene, box] = build(
+            Element(jewel::Divider().background(jewel::SolidBrush{red})), false);
+        (void)box;
+        CHECK(sameColor(lineBrush(scene), red));
+    }
 }
 
 TEST_CASE("Each button variant paints the container, label and elevation its tokens name",
