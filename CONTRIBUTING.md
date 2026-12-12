@@ -98,6 +98,31 @@ git diff --check
 - 手工编译验证时把输出写到 `%TEMP%`，并显式指定 `/Fo`、`/Fe` 等输出路径。
 - 若仓库根出现 `build/`、`*.obj`、日志等产物，先清理再提交；`git status --short` 只能显示预期文件。
 
+### 改公开头文件之后：陈旧的目标文件
+
+MSVC 的增量构建按**时间戳**判断目标文件是否过期。如果编译与编辑并发发生（IDE 保存即构建、
+另一个构建目录同时在编、或者文件系统时间戳只到秒），目标文件可能比它编译时用的头文件
+**更新**——内容却是旧的，于是以后再也不重建。头文件里改了类布局时，LTCG 预设会在链接期
+把这件事暴露出来：
+
+```text
+LINK : warning C4743: "const jewel::Widget::`vftable'" 具有不同的大小: 168 和 160 字节
+LINK : error C2220: 以下警告被视为错误
+LINK : fatal error LNK1257: 代码生成失败
+```
+
+看到 `C4743` 不要先怀疑源码：它的含义是"同一个类被两个不同版本的头文件各编译了一次"，
+也就是构建目录里混着新旧目标文件。把改过的头文件 mtime 推到当前时间，让它之后的
+目标文件全部重建即可（比 `--clean-first` 快得多）：
+
+```powershell
+foreach ($header in @('include/jewel/ui/widget.hpp')) { (Get-Item $header).LastWriteTime = Get-Date }
+cmake --build ../JewelUI-build/windows-msvc-release --config Release
+```
+
+改的是**类布局**（加虚函数、加成员）时尤其要跑一遍：没有 LTCG 的预设不会报 `C4743`，
+它会安静地链上两套 vftable，然后在运行期按错误的槽位调虚函数。
+
 ### 注释规范
 
 代码注释遵循 [docs/COMMENT_STYLE.md](docs/COMMENT_STYLE.md)，按三层区分：
