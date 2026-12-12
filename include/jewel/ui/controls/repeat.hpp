@@ -20,12 +20,16 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <utility>
 #include <vector>
 
 namespace jewel {
+
+/// @brief 虚拟化行面板：`Repeat` 的虚拟化布局把行交给它实例化。
+class VirtualRowsPanel;
 
 /// @brief 行数据源：回答"有多少条"，并**按窗口**产出 `[first, last)` 的行。
 ///
@@ -269,18 +273,29 @@ public:
 
     /// @brief 当前实例化窗口的起始下标（含）。
     /// @return 下标；不是虚拟化布局时为 0。
-    std::size_t realizedFirst() const noexcept { return window_.first; }
+    std::size_t realizedFirst() const noexcept;
 
     /// @brief 当前实例化窗口的结束下标（不含）。
     /// @return 下标；不是虚拟化布局时为条目总数。
-    std::size_t realizedLast() const noexcept { return window_.last; }
+    std::size_t realizedLast() const noexcept;
 
     /// @brief 当前实例化的行数。
     /// @return 行数。
-    std::size_t realizedCount() const noexcept { return window_.last - window_.first; }
+    std::size_t realizedCount() const noexcept;
+
+    /// @brief 生产并装饰 `[first, last)` 的行元素。
+    ///
+    /// 虚拟化面板在测量时按窗口向本控件要行；`decorateRow()` 因此只在这里被调用一次，
+    /// `List` 的选中态与激活命令也就跟着行下标走。
+    /// @param[in] first 起始下标，含。
+    /// @param[in] last 结束下标，不含。
+    /// @return 行元素，可能比窗口短（数据源已经变小）。
+    std::vector<Element> buildDecoratedRows(std::size_t first, std::size_t last);
 
 private:
     float itemExtentValue() const noexcept { return itemExtent_; }
+    std::uint64_t generationValue() const noexcept { return realizeGeneration_; }
+    void writeGeneration(std::uint64_t value);
     std::size_t overscanValue() const noexcept { return overscan_; }
     StackAxis axisValue() const noexcept { return axis_; }
     float spacingValue() const noexcept { return spacing_; }
@@ -346,13 +361,6 @@ protected:
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
 
 private:
-    // 实例化窗口 `[first, last)` 与行的宽度。
-    struct Window {
-        std::size_t first = 0;
-        std::size_t last = 0;
-        // 行要撑满的宽度（视口宽度）；0 表示还不知道。
-        float crossExtent = 0.0f;
-    };
     // 宿主视口的可见窗口；`known == false` 表示还没挂进可滚动视口。
     struct ViewportInfo {
         bool known = false;
@@ -363,16 +371,15 @@ private:
         // 窗口可言，不能拿它的尺寸去算实例化窗口。
         bool unbounded = false;
     };
-    // 按当前宿主视口算出的实例化窗口；非虚拟化布局返回 `[0, count)`。
-    Window computeWindow() const;
-    // 找到宿主视口的可见窗口（祖先里的正文容器）。
+    // 找到宿主视口的可见窗口（祖先里的正文容器）。虚拟化面板也用它算窗口。
     ViewportInfo viewportInfo() const;
-    // 行要撑满的宽度：视口宽度；未知或不可用时返回 0（不写 `minWidth`）。
-    static float usableWidth(const ViewportInfo& view) noexcept;
     // 视口无界时提醒一次：这个滚动视口被放在无界约束里，虚拟化只能退化成固定窗口。
     void logUnboundedViewport() const;
-    // 把行摆进虚拟化布局：绝对定位 + 撑满宽度。
-    Element buildVirtualRows(std::vector<Element> rows, std::size_t total);
+    // 当前实例化的行面板（非虚拟化布局时为 nullptr）。
+    const VirtualRowsPanel* panel() const;
+
+    // 虚拟化行面板要读这里的可见窗口。
+    friend class VirtualRowsPanel;
 
     ItemsSource source_;
     ItemsLayout itemsLayout_ = ItemsLayout::Auto;
@@ -380,13 +387,18 @@ private:
     float spacing_ = 0.0f;
     float itemExtent_ = 0.0f;
     std::size_t overscan_ = 2;
-    // 上一次构建实际实例化的窗口与当时的条目总数；视口通知据此判断"要不要重建"。
-    Window window_;
-    std::size_t total_ = 0;
+    // 内容代数：数据源每次结构变更加一，行面板据此知道"窗口没变、内容变了"。
+    std::uint64_t realizeGeneration_ = 0;
     // 视口无界的警告只说一次，否则每次重建都会刷屏。
     mutable bool warnedUnbounded_ = false;
     // 数据源的结构变更订阅；换源时先释放旧的，免得两路通知同时重建。
     Subscription change_;
+
+public:
+    /// @brief 属性标识：内容代数（数据源每次结构变更加一）。
+    static inline const PropertyKey<std::uint64_t> GenerationKey =
+        detail::makeProperty<std::uint64_t, Repeat, &Repeat::writeGeneration,
+                             &Repeat::generationValue>("Repeat.Generation", Invalidation::Measure);
 };
 
 } // namespace jewel

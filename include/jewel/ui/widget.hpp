@@ -832,6 +832,13 @@ protected:
     /// @param children 新的子控件列表。
     void setChildren(std::vector<Ref<Widget>> children);
 
+    /// @brief 替换子控件但不触发失效（布局期实例化用）。
+    ///
+    /// 只修正父子链，不调用 `invalidateMeasure()`：调用方正在测量，这时把祖先弄脏
+    /// 会让布局引擎多跑一趟甚至原地打转。
+    /// @param children 新的子控件列表。
+    void setChildrenQuiet(std::vector<Ref<Widget>> children);
+
     /// @brief 可用尺寸扣除内边距后的内容约束。
     ///
     /// 容器统一用它代替手工扣减内边距。

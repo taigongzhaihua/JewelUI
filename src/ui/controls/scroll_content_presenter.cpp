@@ -188,6 +188,14 @@ Size ScrollContentPresenter::measure(Size availableSize) {
     // 一定是无界的，所以这里看的是父给的 `inner`。
     scrollUnbounded_ = (horizontalScrollable_ && !std::isfinite(inner.width)) ||
                        (verticalScrollable_ && !std::isfinite(inner.height));
+    // 视口在测量阶段就更新：内容的 `measure()` 要用它决定实例化哪些行（虚拟化面板）。
+    // 等到 `arrange()` 才更新的话，内容永远慢一帧——滚动时看得见的就是上一帧的窗口。
+    if (std::isfinite(inner.width)) {
+        viewport_.width = inner.width;
+    }
+    if (std::isfinite(inner.height)) {
+        viewport_.height = inner.height;
+    }
     Size extent;
     for (const Ref<Widget>& child : children()) {
         const Size outer = detail::measureWidget(*child, limit);
@@ -204,12 +212,15 @@ void ScrollContentPresenter::arrange(Rect finalRect) {
     (void)finalRect;
     // 自己的边界就是视口，`clipToBounds()` 用它挡绘制与命中。
     const Rect content = contentSlot();
-    const Size previousViewport = viewport_;
+    const Size previousViewport = notifiedViewport_;
     viewport_ = Size{content.width, content.height};
     // 内容或视口变了，旧偏移可能已经越界（例如内容被删掉；动画中途也会落到这里）。
     applyOffset(animatedOffset_.get());
     if (viewport_.width != previousViewport.width || viewport_.height != previousViewport.height) {
         // 视口尺寸第一次量出来或跟着窗口变了：可见窗口跟着变，虚拟化内容据此重算窗口。
+        // 比较的是"上一次通知过的视口"，因为 `measure()` 已经先把同一个尺寸写进
+        // `viewport_` 了；直接比 `viewport_` 会让第一次通知永远发不出去。
+        notifiedViewport_ = viewport_;
         notifyViewportChanged();
     }
 

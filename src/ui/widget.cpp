@@ -448,6 +448,18 @@ void Widget::setChildren(std::vector<Ref<Widget>> children) {
     invalidateMeasure();
 }
 
+void Widget::setChildrenQuiet(std::vector<Ref<Widget>> children) {
+    for (const Ref<Widget>& child : children_) {
+        if (child->parent_ == this) {
+            child->parent_ = nullptr;
+        }
+    }
+    children_ = std::move(children);
+    for (const Ref<Widget>& child : children_) {
+        child->parent_ = this;
+    }
+}
+
 void Widget::setLoaded(bool value) {
     loaded_ = value;
     if (!value) {

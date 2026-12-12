@@ -72,6 +72,16 @@ public:
         widget.setChildren(std::move(children));
     }
 
+    /// @brief 替换子控件但不触发失效
+    ///
+    /// 布局期实例化行用的入口：测量已经在跑，这时把祖先弄脏只会让布局引擎再跑一趟
+    /// （甚至原地打转）。父子链照常修正，只是不碰失效标志。
+    /// @param[in,out] widget 目标控件。
+    /// @param[in] children 新的子控件，所有权转交控件。
+    static void setChildrenQuiet(Widget& widget, std::vector<Ref<Widget>> children) {
+        widget.setChildrenQuiet(std::move(children));
+    }
+
     /// @brief 应用元素载荷
     /// @param[in,out] widget 目标控件。
     /// @param[in] payload 元素载荷。

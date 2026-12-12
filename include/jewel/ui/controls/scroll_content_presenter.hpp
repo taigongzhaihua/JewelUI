@@ -166,6 +166,8 @@ private:
     // 最近一次测量/排列的产出，供宿主读取。
     Size extent_;
     Size viewport_;
+    // 上一次通过 `notifyViewportChanged()` 通知过的视口尺寸。
+    Size notifiedViewport_;
     // 上一次测量时，某个可滚轴收到的是无界约束：这样的视口没有可见窗口可言。
     bool scrollUnbounded_ = false;
     bool verticalScrollable_ = true;

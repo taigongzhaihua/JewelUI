@@ -20,6 +20,7 @@
 #include <jewel/ui/controls/divider.hpp>
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/list.hpp>
+#include <jewel/ui/controls/virtual_rows_panel.hpp>
 #include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/icon_button.hpp>
@@ -3061,7 +3062,7 @@ TEST_CASE("A repeat virtualizes once a row pitch and a scroll viewport are known
     const std::vector<Ref<Widget>> firstWindow = rowsOf(*repeat);
     REQUIRE(firstWindow.size() == 8u);
     // 行按绝对位置摆放：本窗口内第 5 行的 top = 5 × 40。
-    CHECK(jewel::Canvas::top(*firstWindow[5]) == Catch::Approx(5.0f * 40.0f));
+    CHECK(firstWindow[5]->layoutBounds().y == Catch::Approx(5.0f * 40.0f));
 
     // 往下滚 3 行：窗口滑到 [1, 11)，重叠的行还是**同一批控件**（key 匹配）。
     viewer->scrollTo(jewel::Point{0.0f, 3.0f * 40.0f});
@@ -3564,10 +3565,10 @@ TEST_CASE("Rows of Repeat and List fill the width they are given", "[controls]")
         jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 400.0f, 400.0f});
         auto* viewer = dynamic_cast<jewel::ScrollViewer*>(root.get());
         REQUIRE(viewer != nullptr);
-        auto* canvas = findWidget<jewel::Canvas>(*root);
-        REQUIRE(canvas != nullptr);
-        REQUIRE_FALSE(canvas->children().empty());
-        for (const Ref<Widget>& row : canvas->children()) {
+        auto* panel = findWidget<jewel::VirtualRowsPanel>(*root);
+        REQUIRE(panel != nullptr);
+        REQUIRE_FALSE(panel->children().empty());
+        for (const Ref<Widget>& row : panel->children()) {
             INFO("row " << row->key());
             CHECK(row->layoutBounds().width == Catch::Approx(viewer->viewport().width));
         }
