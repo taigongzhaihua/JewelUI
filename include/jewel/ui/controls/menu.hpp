@@ -131,6 +131,8 @@ private:
     // 激活一行：只有可用的普通行才会真的回调。
     void activate(std::size_t index);
     void setHighlighted(std::size_t index);
+    // 菜单住在浮层窗口里时，选完/取消后连窗口一起收起。
+    void closeOverlay();
     // 把高亮行滚进可见范围（菜单比可用高度高时）。
     void ensureVisible(std::size_t index);
     // 打字跳转：从高亮行的下一行开始找以 `prefix_` 开头的可用行。

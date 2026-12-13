@@ -2407,6 +2407,60 @@ TEST_CASE("A menu highlights, activates and cancels from the keyboard", "[contro
     CHECK(menu->highlighted() != Menu::kNoEntry);
 }
 
+TEST_CASE("A flyout attached to a button survives the element snapshot", "[controls]") {
+    // 浮层内容与提示文字都得是属性：元素快照只带属性，普通成员重建一次就丢了。
+    Dispatcher dispatcher;
+    Ref<Menu> menu(new Menu(dispatcher));
+    menu->items({MenuEntry{.label = "属性"}, MenuEntry{.label = "网格"}});
+
+    Element withTooltip = Element(Button("悬停").tooltip("点我"));
+    Element withFlyout = Element(Button("菜单").flyout(menu).contextMenu(menu));
+
+    Reconciler reconciler;
+    Ref<Widget> root =
+        reconciler.mount(Column().children({withTooltip, withFlyout}), dispatcher);
+    REQUIRE(root);
+    REQUIRE(root->children().size() == 2);
+    CHECK(root->children()[0]->tooltip() == "点我");
+    CHECK(root->children()[1]->flyout().get() == menu.get());
+    CHECK(root->children()[1]->contextMenu().get() == menu.get());
+    CHECK(root->children()[1]->tooltip().empty());
+}
+
+TEST_CASE("A button reaches the flyout hook from pointer and keyboard alike", "[controls]") {
+    // 开关浮层的动作挂在 `onActivated()` 上：指针点与键盘激活必须是同一个出口，
+    // 否则会出现"鼠标能点开、空格没反应"。
+    class Probe final : public Button {
+    public:
+        using Button::Button;
+
+        int activations = 0;
+
+    protected:
+        void onActivated() override {
+            ++activations;
+            Button::onActivated();
+        }
+    };
+
+    Probe button("菜单");
+    button.performClick();
+    CHECK(button.activations == 1);
+
+    const auto sendKey = [&button](jewel::KeyCode code) {
+        jewel::KeyEventArgs args;
+        args.action = jewel::KeyAction::Down;
+        args.phase = jewel::RoutingPhase::Target;
+        args.target = &button;
+        args.code = code;
+        jewel::detail::InputAccess::dispatchKey(button, args);
+    };
+    sendKey(jewel::KeyCode::Enter);
+    CHECK(button.activations == 2);
+    sendKey(jewel::KeyCode::Space);
+    CHECK(button.activations == 3);
+}
+
 TEST_CASE("A menu taller than its window scrolls with the highlight", "[controls]") {
     // 长菜单在小屏上：容器只长到可用高度，看不见的行靠滚动偏移带出来——键盘走到哪，
     // 视口就跟到哪。

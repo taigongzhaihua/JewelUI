@@ -2536,6 +2536,40 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
 就是"明明贴着控件，却隔了一段莫名其妙的空白"。测试按"画出来的卡片矩形 == 期望尺寸去掉
 留白"对，两处一旦跑偏就会红。
 
+**菜单（`Menu`）与"把浮层挂到控件上"（2026-12）**：提示条验完透明路之后，`Menu` 补上了
+`Popup` 缺的那半套**键盘语义**，再往上一层才让控件真正能"点一下弹菜单"。
+
+- `Menu`（`include/jewel/ui/controls/menu.hpp` + `src/style/md3/visuals/menu_visual.cpp`）持有
+  `MenuEntry{label, shortcut, enabled, mark, separator}` 与一个高亮行下标；上下移动跳过分隔线
+  与禁用行、到头回绕，`Home`/`End` 到首尾可用行，`Enter`/`Space` 激活，`Esc` 交回宿主；打字
+  走 `onTextInput` 拼前缀跳转（不是按键）。行高与内边距只在 `MenuVisual` 里有一份，
+  `entryAt()` 与 `paint()` 共用；菜单比可用高度高时按 `scrollOffset` 滚动并裁剪，首行/末行
+  连容器内边距一起贴边。
+- MD3 度量：容器上下 8 / 左右 8、行内 12（文字距容器边 20）、行高 48、宽 112..280、
+  `surface-container` + `corner-extra-small` + level3 阴影；分隔线**贯穿整个容器**（与通栏
+  `Divider` 同一条规则）；`MenuEntry::mark` 的对勾与单选点都用路径画，不用字符。
+- `Popup` 补三件事：`activates()`（抢焦点，同时意味着失焦即消失）、
+  `WindowOptions::dismissOnEscape`（Esc 先于内容收起浮层）、抢到焦点的浮层把初始焦点交给
+  内容根（`detail::contentRoot()`），菜单因此第一帧就有"当前行"；再加一条
+  `content(Ref<Widget>)` 通道，回调与状态不必塞进元素快照。
+- **挂到控件上**：`Widget::flyout(Ref<Widget>)` / `Widget::contextMenu(Ref<Widget>)` 是**属性**
+  （`Widget.Flyout` / `Widget.ContextMenu`，值就是控件），因此能穿过 `Element` 快照重建。
+  三条默认手势固定：激活（左键、`Space`、`Enter` 都经 `Button::performClick()` →
+  `Widget::onActivated()`）开 `flyout()`；右键按命中点沿父链找 `contextMenu()`、锚点是指针；
+  `Shift+F10`/菜单键在焦点控件上开上下文菜单、锚点回落到控件右下角。另留
+  `Widget::showFlyout()/showContextMenu()/hideFlyout()` 给自定义手势。
+- **开关语义的坑**：点击宿主时菜单先因失焦收起、控件随后才被激活，不认这一下就会"刚关掉
+  又打开"，表现成点两次菜单一直开着。窗口因此在浮层因失焦收起时打时间戳
+  （`kMenuDismissGrace` = 300 ms），落在窗口里的宿主激活只算收起。`Window` 只留一份菜单浮层
+  （`menuPopup_`），宿主是 `WeakRef<Widget>`——菜单开着时控件树可能整棵重建。
+- **选完即收**：`Menu::activate()`/`Esc` 后 `closeOverlay()` 检查宿主窗口是不是浮层
+  （`Window::isOverlay()`，即 `owner` 非空），是就连窗口一起收；同一份菜单当常驻菜单时不会
+  自己跑掉。顺带修掉一个 Tab 链缺陷：`Window` 宿主构造里 `focusable(false)`，否则第一下 Tab
+  落在看不见的根控件上，`Shift+F10` 找不到任何控件。
+- 确定性核对：`control_gallery --menu`（固定锚点的键盘菜单）与 `--attach`（整个客户区就是一个
+  挂了点击浮层 + 右键菜单的按钮）；左键开、再点收、右键开、`Esc` 收、`Tab` + 菜单键开、
+  `Enter` 选完自动收、点别处收，七条都按窗口可见性与日志逐条对过。
+
 **目标**：Normal/TitleBarless/Borderless/Popup/ToolWindow 与 Win11 DWM 能力。
 
 **新增/修改文件**

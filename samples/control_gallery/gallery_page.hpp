@@ -27,6 +27,7 @@
 #include <jewel/ui/controls/image.hpp>
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/list.hpp>
+#include <jewel/ui/controls/menu.hpp>
 #include <jewel/ui/controls/repeat.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
@@ -70,6 +71,9 @@ struct State {
     int clicks = 0;
     jewel::Property<std::string> typed{std::string("可编辑文本")};
     jewel::Property<bool> on{true};
+    // 附在按钮上的菜单：同一个 `Ref` 随每次重建被交给新元素，因此菜单的选中态与回调
+    // 一直是同一份（声明式重建不会把它变成第二个菜单）。
+    jewel::Ref<jewel::Menu> viewMenu;
     jewel::Property<jewel::CheckBox::CheckState> notify{
         jewel::CheckBox::CheckState::Unchecked};
     jewel::Property<jewel::CheckBox::CheckState> triState{
@@ -255,6 +259,11 @@ inline jewel::Element buildPage(State& state) {
                 jewel::Element(jewel::Button("抬升"))
                     .withProperty(jewel::Button::VariantKey,
                                   std::string("elevated")),
+                jewel::Element(jewel::Button("菜单"))
+                    .withProperty(jewel::Widget::FlyoutKey,
+                                  jewel::Ref<jewel::Widget>(state.viewMenu))
+                    .withProperty(jewel::Widget::ContextMenuKey,
+                                  jewel::Ref<jewel::Widget>(state.viewMenu)),
                 jewel::Element(jewel::Button("不可用"))
                     .withProperty(jewel::Control::EnabledKey, false),
             }),

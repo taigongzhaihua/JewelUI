@@ -309,6 +309,42 @@ void Widget::writeTooltip(std::string value) {
     tooltip_ = std::move(value);
 }
 
+Widget& Widget::flyout(Ref<Widget> content) {
+    return setProperty(FlyoutKey, std::move(content));
+}
+
+Widget& Widget::contextMenu(Ref<Widget> content) {
+    return setProperty(ContextMenuKey, std::move(content));
+}
+
+void Widget::writeFlyout(Ref<Widget> value) { flyout_ = std::move(value); }
+
+void Widget::writeContextMenu(Ref<Widget> value) { contextMenu_ = std::move(value); }
+
+void Widget::onActivated() {
+    if (flyout_ != nullptr) {
+        showFlyout();
+    }
+}
+
+void Widget::showFlyout() {
+    if (Window* window = rootWindow(); window != nullptr) {
+        window->showFlyout(*this);
+    }
+}
+
+void Widget::showContextMenu() {
+    if (Window* window = rootWindow(); window != nullptr) {
+        window->showContextMenu(*this);
+    }
+}
+
+void Widget::hideFlyout() {
+    if (Window* window = rootWindow(); window != nullptr) {
+        window->hideFlyout();
+    }
+}
+
 void Widget::writeZIndex(int value) {
     if (zIndex_ == value) {
         return;
@@ -906,6 +942,11 @@ void Widget::collectProperties(std::vector<PropertyEntry>& properties) const {
     addProperty(properties, MaxWidthKey, maxWidth_);
     addProperty(properties, MinHeightKey, minHeight_);
     addProperty(properties, MaxHeightKey, maxHeight_);
+    // 声明式重建只带属性：提示文字与两种浮层内容都必须是属性，否则从控件快照出来的元素
+    // 会悄悄丢掉它们，重建一次提示条与菜单就没了。
+    addProperty(properties, TooltipKey, tooltip_);
+    addProperty(properties, FlyoutKey, flyout_);
+    addProperty(properties, ContextMenuKey, contextMenu_);
     addProperty(properties, ZIndexKey, zIndex_);
 }
 

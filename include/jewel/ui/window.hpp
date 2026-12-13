@@ -98,6 +98,28 @@ public:
     /// @return 拥有输入焦点时为 `true`。
     bool isActive() const;
 
+    /// @brief 这个窗口是不是别的窗口的浮层。
+    ///
+    /// 浮层指 `WindowOptions::owner` 非空的窗口（菜单、提示条、对话框）。它的内容因此知道
+    /// 自己"活下去的理由"只是那一小会儿：菜单选完一项就该连窗口一起消失，而同样一份菜单
+    /// 挂在普通窗口里时不能这么干。
+    /// @return 归属窗口非空时为 `true`。
+    bool isOverlay() const noexcept;
+
+    /// @brief 打开某个控件上挂着的点击浮层。
+    ///
+    /// 默认手势（控件被激活）走的就是这条；加速器一类可以自己调。同一个控件连续调用两次
+    /// 是开-关-开。
+    /// @param host 宿主控件，必须有 `flyout()` 内容。
+    void showFlyout(Widget& host);
+
+    /// @brief 打开某个控件上挂着的上下文菜单，锚点是控件右下角。
+    /// @param host 宿主控件，必须有 `contextMenu()` 内容。
+    void showContextMenu(Widget& host);
+
+    /// @brief 收起这个窗口打开的浮层（点击菜单与右键菜单共用一个）。
+    void hideFlyout();
+
     /// @brief 构造时记录的配置。
     ///
     /// 只读：模式、归属窗口、显示时是否激活这些只有原生窗口创建那一刻才用得上，

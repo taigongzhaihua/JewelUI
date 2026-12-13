@@ -19,6 +19,18 @@
 class GalleryPage final : public jewel::Component {
 public:
     explicit GalleryPage(jewel::Dispatcher& dispatcher) : Component(dispatcher) {
+        // 按钮上的菜单：同一个实例随每次声明式重建交给新元素（`Widget::FlyoutKey` 是
+        // 属性，会穿过 `Element` 快照），因此重建不会把菜单变成第二个。
+        state_.viewMenu = jewel::Ref<jewel::Menu>(new jewel::Menu(dispatcher));
+        state_.viewMenu->items({
+            jewel::MenuEntry{.label = "列表", .mark = jewel::MenuMark::Radio},
+            jewel::MenuEntry{.label = "网格", .mark = jewel::MenuMark::Check},
+            jewel::MenuEntry{.separator = true},
+            jewel::MenuEntry{.label = "属性", .shortcut = "Alt+Enter"},
+        });
+        state_.viewMenu->onActivate([](std::size_t index) {
+            jewel::log(jewel::LogLevel::Info, "view menu: " + std::to_string(index));
+        });
         state_.onClick = [this] {
             setState([this] { ++state_.clicks; });
         };
@@ -56,15 +68,22 @@ protected:
         cli.addOption({.name = "--dark", .help = "深色主题"});
         cli.addOption({.name = "--tooltip", .help = "启动时在固定锚点打开一个透明提示条"});
         cli.addOption({.name = "--menu", .help = "启动时在固定锚点打开一个键盘可操作的菜单"});
+        cli.addOption(
+            {.name = "--attach", .help = "只放一个挂了浮层的按钮，核对三条触发路径"});
         dark_ = cli.has("--dark");
         tooltipDemo_ = cli.has("--tooltip");
         menuDemo_ = cli.has("--menu");
+        attachDemo_ = cli.has("--attach");
         options.appName = "control_gallery";
     }
 
     void onStart() override {
         if (dark_) {
             setTheme(jewel::Theme::dark());
+        }
+        if (attachDemo_) {
+            showAttachDemo();
+            return;
         }
 
         page_ = jewel::Ref<GalleryPage>(new GalleryPage(jewel::Dispatcher::current()));
@@ -115,14 +134,44 @@ protected:
     }
 
 private:
+    // 浮层挂载的核对页：整个客户区就是一个挂了点击浮层与右键菜单的按钮，所以指针落在
+    // 哪里都算点它、右键它——脚本不必算控件坐标。
+    void showAttachDemo() {
+        attachMenu_ = jewel::Ref<jewel::Menu>(new jewel::Menu(jewel::Dispatcher::current()));
+        attachMenu_->items({
+            jewel::MenuEntry{.label = "列表", .mark = jewel::MenuMark::Radio},
+            jewel::MenuEntry{.label = "网格", .mark = jewel::MenuMark::Check},
+            jewel::MenuEntry{.label = "属性", .shortcut = "Alt+Enter"},
+        });
+        jewel::Menu* menu = attachMenu_.get();
+        attachMenu_->onActivate([menu](std::size_t index) {
+            jewel::log(jewel::LogLevel::Info, "attach menu: " + menu->items()[index].label);
+        });
+        attachButton_ = jewel::Ref<jewel::Button>(new jewel::Button("菜单"));
+        attachButton_->flyout(attachMenu_).contextMenu(attachMenu_);
+        attachButton_->onClick([](const jewel::RoutedEventArgs&) {
+            jewel::log(jewel::LogLevel::Info, "attach host activated");
+        });
+        window_ = jewel::Ref<jewel::Window>(new jewel::Window(
+            jewel::WindowOptions{.title = "JewelUI 挂载浮层",
+                                 .width = 480.0f,
+                                 .height = 320.0f}));
+        window_->content(attachButton_);
+        window_->show();
+        jewel::log(jewel::LogLevel::Info, "attach demo shown; close it to exit");
+    }
+
     bool dark_ = false;
     bool tooltipDemo_ = false;
     bool menuDemo_ = false;
+    bool attachDemo_ = false;
     jewel::Ref<jewel::Window> window_;
     jewel::Ref<GalleryPage> page_;
     jewel::Ref<jewel::Popup> popup_;
     jewel::Ref<jewel::Menu> menu_;
     jewel::Ref<jewel::Popup> menuPopup_;
+    jewel::Ref<jewel::Button> attachButton_;
+    jewel::Ref<jewel::Menu> attachMenu_;
 };
 
 int main(int argc, char* argv[]) {

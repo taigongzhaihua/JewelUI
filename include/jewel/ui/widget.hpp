@@ -502,6 +502,75 @@ public:
     /// @return 控件自身，便于链式调用。
     Widget& tooltip(std::string value);
 
+    /// @brief 点击这个控件时打开的浮层内容。
+    ///
+    /// 通常是一个 `Menu`：按钮点一下、菜单在它下面展开，选完或失焦就收起。浮层由所在
+    /// 窗口统一创建与复用（抢焦点、失焦关闭、Esc 收起都走同一套），控件只声明"点我打开
+    /// 什么"。再次点击同一个控件会把它收起来，也就是开关语义。
+    /// @param content 浮层内容；空引用表示不打开任何东西。
+    /// @return 控件自身，便于链式调用。
+    Widget& flyout(Ref<Widget> content);
+
+    /// @brief 右键这个控件时打开的浮层内容。
+    ///
+    /// 锚点是按下时的指针位置（不是控件左上角），这也是上下文菜单与下拉菜单唯一的区别。
+    /// 找不到时沿父链往上问，因此把菜单挂在容器上也能覆盖整片区域。
+    /// @param content 浮层内容；空引用表示不打开任何东西。
+    /// @return 控件自身，便于链式调用。
+    Widget& contextMenu(Ref<Widget> content);
+
+    /// @brief 手动打开自己身上的浮层。
+    ///
+    /// 默认手势已经覆盖了常见用法（激活开 flyout、右键开上下文菜单），这条入口留给
+    /// 加速器（`Alt+↓`）、长按、双击这类自定义手势。它和默认手势共用同一个浮层，
+    /// 因此"再叫一次就是收起"的开关语义同样成立。
+    void showFlyout();
+
+    /// @brief 手动打开自己身上的上下文菜单，锚点是自己右下角。
+    ///
+    /// 键盘上的"右键"（`Shift+F10`、菜单键）走的就是这条：没有指针位置可用，把菜单挂在
+    /// 控件右下角。
+    void showContextMenu();
+
+    /// @brief 收起自己打开的浮层。
+    void hideFlyout();
+
+protected:
+    /// @brief 控件被"激活"时的统一出口（点击、`Enter`、`Space`）。
+    ///
+    /// 基类只做一件事：身上挂了浮层就打开它——键盘和指针因此走同一条路，不会出现
+    /// "鼠标能点开、空格没反应"。派生的控件在这里追加自己的激活行为。
+    virtual void onActivated();
+
+public:
+private:
+    /// @brief `Widget.Flyout` 的读端：属性键按值返回。
+    Ref<Widget> flyoutValue() const { return flyout_; }
+    /// @brief `Widget.ContextMenu` 的读端：属性键按值返回。
+    Ref<Widget> contextMenuValue() const { return contextMenu_; }
+    void writeFlyout(Ref<Widget> value);
+    void writeContextMenu(Ref<Widget> value);
+
+public:
+    /// @brief `Widget.Flyout` 属性键。
+    ///
+    /// 写成属性而不是普通成员，是因为浮层内容要能穿过 `Element` 快照：元素是声明式的，
+    /// 快照只带属性，普通成员在重建时会悄悄丢掉。取值不改变这颗控件的任何通道——浮层
+    /// 在**下一次**点击时才读它。
+    /// @param Flyout 键名中的属性名，用于属性表与绑定查找。
+    /// @param None 失效实参：浮层内容不影响本控件的测量与绘制。
+    /// @return 以 `"Widget.Flyout"` 为名的属性键。
+    static inline const PropertyKey<Ref<Widget>> FlyoutKey =
+        detail::makeProperty<Ref<Widget>, Widget, &Widget::writeFlyout, &Widget::flyoutValue>(
+            "Widget.Flyout", Invalidation::None);
+    /// @brief `Widget.ContextMenu` 属性键。
+    /// @param ContextMenu 键名中的属性名，用于属性表与绑定查找。
+    /// @param None 失效实参：右键菜单不影响本控件的测量与绘制。
+    /// @return 以 `"Widget.ContextMenu"` 为名的属性键。
+    static inline const PropertyKey<Ref<Widget>> ContextMenuKey =
+        detail::makeProperty<Ref<Widget>, Widget, &Widget::writeContextMenu,
+                             &Widget::contextMenuValue>("Widget.ContextMenu", Invalidation::None);
+
     // 查询。
     /// @brief 是否已挂载到窗口。
     /// @return 已挂载时为 `true`。
@@ -611,6 +680,14 @@ public:
     /// @brief 工具提示文字。
     /// @return 提示文字；未设置时为空。
     const std::string& tooltip() const noexcept { return tooltip_; }
+
+    /// @brief 点击时打开的浮层内容。
+    /// @return 浮层内容；未设置时为空引用。
+    const Ref<Widget>& flyout() const noexcept { return flyout_; }
+
+    /// @brief 右键时打开的浮层内容。
+    /// @return 浮层内容；未设置时为空引用。
+    const Ref<Widget>& contextMenu() const noexcept { return contextMenu_; }
 
     /// @brief 上一次测量得到的内容尺寸，不含外边距。
     /// @return 期望尺寸，单位 DIP。
@@ -1051,6 +1128,10 @@ private:
     int zIndex_ = 0;
     /// @brief 工具提示文字；空表示没有提示。
     std::string tooltip_;
+    // 附在控件上的浮层内容：点击打开的与右键打开的。它们是控件，不是元素——菜单带着
+    // 回调与状态，塞不进元素快照。
+    Ref<Widget> flyout_;
+    Ref<Widget> contextMenu_;
 
     Size desiredSize_;
     Rect layoutBounds_;

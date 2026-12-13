@@ -129,6 +129,8 @@ void Button::performClick() {
         args.phase = RoutingPhase::Target;
         click_(args);
     }
+    // 激活的统一出口：身上挂了浮层的按钮，鼠标点与 Space/Enter 走同一条路。
+    onActivated();
 }
 
 void Button::onPointerEvent(PointerEventArgs& args) {

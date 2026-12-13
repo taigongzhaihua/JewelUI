@@ -1,5 +1,7 @@
 #include <jewel/ui/controls/menu.hpp>
 
+#include <jewel/ui/window.hpp>
+
 #include <utility>
 
 namespace jewel {
@@ -167,6 +169,16 @@ void Menu::activate(std::size_t index) {
     if (activate_) {
         activate_(index);
     }
+    closeOverlay();
+}
+
+void Menu::closeOverlay() {
+    // 菜单住在浮层里（下拉菜单）时，选完就该连窗口一起消失；同一份菜单挂在普通窗口里
+    // 当常驻菜单时不能这么做，所以先问窗口自己是不是浮层。
+    Window* window = rootWindow();
+    if (window != nullptr && window->isOverlay()) {
+        window->hide();
+    }
 }
 
 void Menu::onKeyEvent(KeyEventArgs& args) {
@@ -199,6 +211,7 @@ void Menu::onKeyEvent(KeyEventArgs& args) {
         if (dismiss_) {
             dismiss_();
         }
+        closeOverlay();
         break;
     default:
         return;
