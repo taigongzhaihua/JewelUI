@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -116,6 +117,13 @@ struct WindowDesc {
     /// 提示条、菜单这类浮层设为 `false`：窗口照常出现，但焦点的归属不变（用户正在
     /// 打字的输入框不会因为弹了一个提示条就丢光标）。
     bool activatesOnShow = true;
+    /// @brief 是否逐像素透明的浮层
+    ///
+    /// 为 `true` 时窗口用**分层窗口**呈现（`UpdateLayeredWindowIndirect`，32 位预乘 BGRA）：
+    /// 剪影与阴影完全由内容自己画，系统不再提供圆角与投影。代价是没有 DWM 阴影、也没有
+    /// 圆角动画，且每帧要把像素读回内存再交给系统——适合提示条、菜单这类小面积、静态的
+    /// 浮层，不适合大面积动画。
+    bool transparent = false;
     /// @brief 是否忽略指针输入
     ///
     /// 为 `true` 时指针事件穿透这个窗口继续落到它下面的窗口。提示条需要它：否则指针
@@ -188,6 +196,22 @@ public:
     /// 客户端坐标里的锚点换算成屏幕坐标。
     /// @return 客户区左上角的屏幕坐标。
     virtual Point position() const { return Point{}; }
+
+    /// @brief 用一张位图呈现整个客户区（分层窗口）
+    ///
+    /// 只对 `WindowDesc::transparent` 的窗口有效：像素是 32 位**预乘** BGRA，逐行紧密排列，
+    /// 首行在上，尺寸即客户区（设备像素）。系统据此合成，因此 alpha 为 0 的地方完全透出
+    /// 下面的窗口——浮层的剪影与阴影都由内容自己画。
+    /// @param[in] pixels 预乘 BGRA 像素。
+    /// @param[in] width 位图宽度，单位设备像素。
+    /// @param[in] height 位图高度，单位设备像素。
+    virtual void presentBitmap(std::span<const std::uint8_t> pixels,
+                               std::uint32_t width,
+                               std::uint32_t height) {
+        (void)pixels;
+        (void)width;
+        (void)height;
+    }
 
     /// @brief 窗口整体尺寸
     /// @return 含边框的窗口矩形尺寸，单位 DIP。

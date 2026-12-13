@@ -94,6 +94,14 @@ public:
     /// @return 自身引用，便于链式调用。
     Popup& ignoresPointer();
 
+    /// @brief 使用逐像素透明的窗口。
+    ///
+    /// 打开后系统不再提供圆角与投影：剪影与阴影都由内容自己画（设计包的 `TooltipVisual`
+    /// 一类实现负责），代价是每帧要把像素读回内存再交给系统合成，因此只适合小面积、静态的
+    /// 浮层。默认关闭——系统画的圆角与阴影更便宜，也和 Win11 的原生观感一致。
+    /// @return 自身引用，便于链式调用。
+    Popup& transparent();
+
     /// @brief 在锚点旁边打开浮层。
     ///
     /// 第一次调用会创建浮层窗口并按内容定尺寸（因此不会有"先按默认尺寸闪一下"的一帧），
@@ -118,6 +126,7 @@ private:
     PopupPlacement placement_ = PopupPlacement::Below;
     float gap_ = 4.0f;
     bool ignoresPointer_ = false;
+    bool transparent_ = false;
     Ref<Window> window_;
 };
 

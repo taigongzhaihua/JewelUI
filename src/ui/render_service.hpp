@@ -12,6 +12,7 @@
 #include <render/api/render_device.hpp>
 #include <render/api/scene.hpp>
 #include <string>
+#include <vector>
 
 /// @brief JewelUI 顶层命名空间
 namespace jewel {
@@ -114,6 +115,30 @@ public:
     /// 窗口，第一个窗口的字就乱"。窗口从这里取同一份缓存。
     /// @return 字形缓存引用；服务存活期间有效。
     GlyphCache& glyphs();
+
+    /// @brief 建一块逐像素透明的浮层表面
+    ///
+    /// 分层窗口没有交换链：渲染线程把它画进离屏目标，再把像素读回内存交给系统合成。适合
+    /// 提示条、菜单这类小面积浮层——面积越大，读回与合成的代价越高。
+    /// @param[in] width 宽度，单位设备像素。
+    /// @param[in] height 高度，单位设备像素。
+    /// @param[in] dpiScale 每 DIP 的设备像素数。
+    /// @return 浮层句柄；失败时返回错误。
+    Result<std::uint64_t> createLayer(std::uint32_t width,
+                                      std::uint32_t height,
+                                      float dpiScale);
+    /// @brief 销毁浮层表面
+    /// @param[in] layer 浮层句柄。
+    void destroyLayer(std::uint64_t layer);
+    /// @brief 渲染浮层并取回像素
+    ///
+    /// 返回 32 位**预乘** BGRA、首行在上、逐行紧密排列，尺寸与建层时一致。同步等待渲染
+    /// 线程完成——浮层是静态的小块内容，等一帧比引入第二套异步管线省事得多。
+    /// @param[in] layer 浮层句柄。
+    /// @param[in] scene 要渲染的场景。
+    /// @return 预乘 BGRA 像素；失败时返回错误。
+    Result<std::vector<std::uint8_t>>
+    renderLayer(std::uint64_t layer, const render::SceneSnapshot& scene);
 
 private:
     /// @brief 渲染线程实现，定义在 `render_service.cpp`

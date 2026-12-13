@@ -43,6 +43,8 @@ public:
         bool ok = false;
         std::string error;
         std::uint64_t surface = 0;
+        // 分层窗口的像素：预乘 BGRA，首行在上（见 `RenderLayer`）。
+        std::vector<std::uint8_t> pixels;
     };
 
     struct Command {
@@ -51,7 +53,10 @@ public:
             DestroySurface,
             RenderOnce,
             ResizeSurface,
-            ClearColor
+            ClearColor,
+            CreateLayer,
+            DestroyLayer,
+            RenderLayer
         };
 
         Kind kind = Kind::CreateSurface;
@@ -77,6 +82,13 @@ public:
         render::SceneSnapshot scene;
     };
 
+    // 逐像素透明的浮层表面：一块离屏目标，渲染完把像素读回内存。
+    struct LayerEntry {
+        std::unique_ptr<render::IOffscreenTarget> target;
+        jewel::Size dipSize{};
+        float dpiScale = 1.0f;
+    };
+
     Result<void> start(const render::DeviceDesc& desc);
     void stop();
 
@@ -92,6 +104,14 @@ public:
     void
     resizeSurface(std::uint64_t surface, std::uint32_t width, std::uint32_t height, float dpiScale);
     void setClearColor(std::uint64_t surface, render::ClearColor color);
+
+    // 建一块逐像素透明的浮层表面（离屏目标）。
+    Result<std::uint64_t>
+    createLayer(std::uint32_t width, std::uint32_t height, float dpiScale);
+    void destroyLayer(std::uint64_t layer);
+    // 渲染浮层并取回预乘 BGRA 像素（同步，等渲染线程答完）。
+    Result<std::vector<std::uint8_t>>
+    renderLayer(std::uint64_t layer, const render::SceneSnapshot& scene);
 
     std::string deviceName() const;
     std::uint32_t validationErrorCount() const;
@@ -119,6 +139,7 @@ private:
 
     // Render thread only.
     std::map<std::uint64_t, SurfaceEntry> surfaces_;
+    std::map<std::uint64_t, LayerEntry> layers_;
     std::uint64_t nextSurface_ = 1;
 
     // 全进程共用的字形图集：设备端只有一套图集纹理与页账本，页分配因此也只能有一份。
@@ -344,6 +365,66 @@ void RenderService::Impl::handle(render::IRenderDevice& device, Command& command
         }
         return;
     }
+    case Command::Kind::CreateLayer: {
+        auto created = device.createOffscreenTarget(render::OffscreenDesc{command.width,
+                                                                         command.height});
+        if (!created) {
+            complete(command, false, created.error().message);
+            return;
+        }
+        const std::uint64_t id = nextSurface_++;
+        LayerEntry entry;
+        entry.target = std::move(created).value();
+        entry.dpiScale = command.dpiScale > 0.0f ? command.dpiScale : 1.0f;
+        entry.dipSize = {static_cast<float>(command.width) / entry.dpiScale,
+                         static_cast<float>(command.height) / entry.dpiScale};
+        layers_.emplace(id, std::move(entry));
+        complete(command, true, {}, id);
+        return;
+    }
+    case Command::Kind::DestroyLayer: {
+        layers_.erase(command.surface);
+        complete(command, true, {});
+        return;
+    }
+    case Command::Kind::RenderLayer: {
+        const auto found = layers_.find(command.surface);
+        if (found == layers_.end() || found->second.target == nullptr) {
+            complete(command, false, "the layer is gone");
+            return;
+        }
+        // 浮层的清除色来自场景本身（alpha 为 0 表示完全透明），这里是唯一不改写它的路径：
+        // 剪影由内容画出来，窗口没有自己的底色。
+        render::SceneSnapshot scene =
+            frameScene(command.scene, command.scene.clearColor, found->second.dipSize,
+                       found->second.dpiScale);
+        const Result<void> encoded = device.encodeOffscreen(*found->second.target, scene);
+        if (!encoded) {
+            complete(command, false, encoded.error().message);
+            return;
+        }
+        std::vector<std::uint8_t> pixels(static_cast<std::size_t>(command.width) *
+                                         command.height * 4U);
+        const Result<void> read = found->second.target->readPixels(pixels);
+        if (!read) {
+            complete(command, false, read.error().message);
+            return;
+        }
+        // RGBA → BGRA 并保持预乘：分层窗口要的是 32 位预乘 BGRA，渲染管线本来就是
+        // `SRC_ALPHA/ONE_MINUS_SRC_ALPHA` + alpha 通道 `ONE/ONE_MINUS_SRC_ALPHA`，
+        // 因此读回来的颜色天然就是"相对累积 alpha 预乘"的。
+        for (std::size_t index = 0; index + 3 < pixels.size(); index += 4) {
+            std::swap(pixels[index], pixels[index + 2]);
+        }
+        {
+            std::lock_guard lock(mutex_);
+            if (command.reply) {
+                command.reply->pixels = std::move(pixels);
+            }
+        }
+        complete(command, true, {});
+        return;
+    }
     }
 }
 
@@ -461,6 +542,52 @@ void RenderService::Impl::setClearColor(std::uint64_t surface, render::ClearColo
     enqueue(std::move(command));
 }
 
+Result<std::uint64_t>
+RenderService::Impl::createLayer(std::uint32_t width, std::uint32_t height, float dpiScale) {
+    Command command;
+    command.kind = Command::Kind::CreateLayer;
+    command.width = width;
+    command.height = height;
+    command.dpiScale = dpiScale;
+    return submit(std::move(command));
+}
+
+void RenderService::Impl::destroyLayer(std::uint64_t layer) {
+    Command command;
+    command.kind = Command::Kind::DestroyLayer;
+    command.surface = layer;
+    if (const Result<std::uint64_t> done = submit(std::move(command)); !done) {
+        jewel::log(jewel::LogLevel::Warning, done.error().message);
+    }
+}
+
+Result<std::vector<std::uint8_t>>
+RenderService::Impl::renderLayer(std::uint64_t layer, const render::SceneSnapshot& scene) {
+    auto reply = std::make_shared<Reply>();
+    Command command;
+    command.kind = Command::Kind::RenderLayer;
+    command.surface = layer;
+    command.scene = scene;
+    command.reply = reply;
+    {
+        std::lock_guard lock(mutex_);
+        if (!running_ || stopping_.load(std::memory_order_acquire)) {
+            return Error{ErrorCode::InvalidHandle, "the render thread is not running"};
+        }
+        queue_.push_back(std::move(command));
+    }
+    wake_.notify_one();
+
+    std::unique_lock lock(mutex_);
+    if (!replyCv_.wait_for(lock, kReplyTimeout, [&reply] { return reply->done; })) {
+        return Error{ErrorCode::Internal, "the render thread did not answer in time"};
+    }
+    if (!reply->ok) {
+        return Error{ErrorCode::Internal, reply->error};
+    }
+    return std::move(reply->pixels);
+}
+
 std::string RenderService::Impl::deviceName() const {
     std::lock_guard lock(mutex_);
     return deviceName_;
@@ -525,6 +652,21 @@ std::uint32_t RenderService::validationErrorCount() const {
 
 GlyphCache& RenderService::glyphs() {
     return impl_->glyphs();
+}
+
+Result<std::uint64_t> RenderService::createLayer(std::uint32_t width,
+                                                 std::uint32_t height,
+                                                 float dpiScale) {
+    return impl_->createLayer(width, height, dpiScale);
+}
+
+void RenderService::destroyLayer(std::uint64_t layer) {
+    impl_->destroyLayer(layer);
+}
+
+Result<std::vector<std::uint8_t>>
+RenderService::renderLayer(std::uint64_t layer, const render::SceneSnapshot& scene) {
+    return impl_->renderLayer(layer, scene);
 }
 
 } // namespace jewel::detail

@@ -104,6 +104,14 @@ Win32Window::Win32Window(HWND handle, float dpiScale, Size minSize, WindowMode m
 }
 
 Win32Window::~Win32Window() {
+    if (layerBitmap_ != nullptr) {
+        ::DeleteObject(layerBitmap_);
+        layerBitmap_ = nullptr;
+    }
+    if (layerDc_ != nullptr) {
+        ::DeleteDC(layerDc_);
+        layerDc_ = nullptr;
+    }
     if (handle_ != nullptr && !closed_) {
         ::DestroyWindow(handle_);
     }
@@ -583,6 +591,67 @@ Point Win32Window::position() const {
     ::ClientToScreen(handle_, &origin);
     return Point{pixelsToDip(static_cast<float>(origin.x), dpiScale_),
                  pixelsToDip(static_cast<float>(origin.y), dpiScale_)};
+}
+
+void Win32Window::presentBitmap(std::span<const std::uint8_t> pixels,
+                                std::uint32_t width,
+                                std::uint32_t height) {
+    if (handle_ == nullptr || width == 0 || height == 0) {
+        return;
+    }
+    const std::size_t needed = static_cast<std::size_t>(width) * height * 4U;
+    if (pixels.size() < needed) {
+        return;
+    }
+    // 位图按尺寸复用：提示条、菜单这类浮层尺寸稳定，反复建 DIB 只是白扔内存。
+    if (layerDc_ == nullptr || layerWidth_ != width || layerHeight_ != height) {
+        if (layerBitmap_ != nullptr) {
+            ::DeleteObject(layerBitmap_);
+            layerBitmap_ = nullptr;
+        }
+        layerBits_ = nullptr;
+        if (layerDc_ == nullptr) {
+            layerDc_ = ::CreateCompatibleDC(nullptr);
+        }
+        BITMAPINFO info{};
+        info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        info.bmiHeader.biWidth = static_cast<LONG>(width);
+        // 负高度：DIB 首行在上，和渲染器读回来的像素顺序一致。
+        info.bmiHeader.biHeight = -static_cast<LONG>(height);
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biCompression = BI_RGB;
+        layerBitmap_ = ::CreateDIBSection(
+            layerDc_, &info, DIB_RGB_COLORS, &layerBits_, nullptr, 0);
+        if (layerBitmap_ == nullptr || layerBits_ == nullptr) {
+            return;
+        }
+        ::SelectObject(layerDc_, layerBitmap_);
+        layerWidth_ = width;
+        layerHeight_ = height;
+    }
+
+    std::memcpy(layerBits_, pixels.data(), needed);
+
+    // 位置用客户区左上角的屏幕坐标；分层窗口的尺寸由这次位图给出。
+    POINT destination{};
+    ::ClientToScreen(handle_, &destination);
+    const SIZE extent{static_cast<LONG>(width), static_cast<LONG>(height)};
+    const POINT source{0, 0};
+    BLENDFUNCTION blend{};
+    blend.BlendOp = AC_SRC_OVER;
+    blend.SourceConstantAlpha = 255;
+    // 像素自带 alpha：让系统按每像素 alpha 与桌面合成。
+    blend.AlphaFormat = AC_SRC_ALPHA;
+    UPDATELAYEREDWINDOWINFO info{};
+    info.cbSize = sizeof(info);
+    info.pptDst = &destination;
+    info.psize = &extent;
+    info.hdcSrc = layerDc_;
+    info.pptSrc = &source;
+    info.pblend = &blend;
+    info.dwFlags = ULW_ALPHA;
+    ::UpdateLayeredWindowIndirect(handle_, &info);
 }
 
 Size Win32Window::size() const {

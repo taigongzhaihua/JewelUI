@@ -69,6 +69,19 @@ DWORD styleFor(WindowMode mode) noexcept {
     return WS_OVERLAPPEDWINDOW;
 }
 
+// 逐像素透明的窗口不能有 frame：分层窗口的剪影完全由位图的 alpha 决定，DWM 再叠一圈
+// 圆角与投影只会把锯齿糊在内容外围。
+DWORD transparentStyleFor(WindowMode mode) noexcept {
+    switch (mode) {
+    case WindowMode::Popup:
+    case WindowMode::Borderless:
+    case WindowMode::TitleBarless:
+        return WS_POPUP;
+    default:
+        return styleFor(mode);
+    }
+}
+
 DWORD extendedStyleFor(const WindowDesc& desc) noexcept {
     DWORD exStyle = 0;
     if (desc.mode == WindowMode::Popup || desc.mode == WindowMode::ToolWindow) {
@@ -85,6 +98,10 @@ DWORD extendedStyleFor(const WindowDesc& desc) noexcept {
     if (desc.ignoresPointer) {
         // 提示条不吃鼠标：事件穿透到它下面的窗口，悬停状态因此不会因为提示条出现而中断。
         exStyle |= WS_EX_TRANSPARENT;
+    }
+    if (desc.transparent) {
+        // 分层窗口：系统不再给圆角与投影，剪影完全由我们提交的位图 alpha 决定。
+        exStyle |= WS_EX_LAYERED;
     }
     return exStyle;
 }
@@ -188,11 +205,11 @@ std::unique_ptr<IWindow> Win32Platform::createWindow(const WindowDesc& desc) {
     const float systemScale = dpiScaleFromDpi(::GetDpiForSystem());
     const UINT systemDpi = static_cast<UINT>(std::lround(systemScale * kReferenceDpi));
 
-    DWORD style = styleFor(desc.mode);
+    DWORD style = desc.transparent ? transparentStyleFor(desc.mode) : styleFor(desc.mode);
     const DWORD exStyle = extendedStyleFor(desc);
     // 浮层的 frame 不是给用户抓的，是给 DWM 决定圆角与投影的：客户区铺满整个窗口（见
     // `WM_NCCALCSIZE`），用户本来也抓不到边框，所以这里不能把 `WS_THICKFRAME` 摘掉。
-    const bool frameIsForDwm = desc.mode == WindowMode::Popup;
+    const bool frameIsForDwm = desc.mode == WindowMode::Popup && !desc.transparent;
     if (!desc.resizable && !frameIsForDwm) {
         style &= ~(WS_THICKFRAME | WS_MAXIMIZEBOX);
     }

@@ -106,6 +106,15 @@ Popup& Popup::ignoresPointer() {
     return *this;
 }
 
+Popup& Popup::transparent() {
+    transparent_ = true;
+    if (window_ != nullptr && !window_->isClosed()) {
+        // 样式位（`WS_EX_LAYERED` 与有无 frame）只在创建窗口时给，因此下次打开重建。
+        window_ = nullptr;
+    }
+    return *this;
+}
+
 void Popup::showAt(Rect anchor) {
     if (owner_ == nullptr || owner_->isClosed()) {
         return;
@@ -117,10 +126,12 @@ void Popup::showAt(Rect anchor) {
         options.owner = owner_;
         // 浮层不抢焦点，也不该有可缩放边框：它贴着锚点，尺寸由内容说了算。
         options.activatesOnShow = false;
-        options.ignoresPointer = ignoresPointer_;
         options.resizable = false;
         options.centered = false;
         options.sizeToContent = true;
+        // 逐像素透明：剪影（圆角）与阴影都由内容自己画，系统不再插手。
+        options.transparent = transparent_;
+        options.ignoresPointer = ignoresPointer_;
         // 提示条要换行：给一个具体宽度上限，否则一行长文本会被排成整屏宽再被裁掉。
         options.maxWidth = 420.0f;
         options.minWidth = kMinExtent;

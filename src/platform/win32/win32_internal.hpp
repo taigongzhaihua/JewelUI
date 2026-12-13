@@ -19,8 +19,10 @@
 #endif
 
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <platform/api/platform.hpp>
 #include <platform/api/window.hpp>
 #include <platform/win32/win32_surface.hpp>
@@ -215,6 +217,14 @@ public:
     /// @return 屏幕坐标，单位 DIP。
     Point position() const override;
 
+    /// @brief 用预乘 BGRA 位图呈现整块客户区（分层窗口）
+    /// @param[in] pixels 预乘 BGRA 像素，逐行紧密排列。
+    /// @param[in] width 位图宽度，单位设备像素。
+    /// @param[in] height 位图高度，单位设备像素。
+    void presentBitmap(std::span<const std::uint8_t> pixels,
+                       std::uint32_t width,
+                       std::uint32_t height) override;
+
     /// @brief 窗口整体尺寸
     /// @return 含边框的窗口矩形尺寸，单位 DIP。
     Size size() const override;
@@ -344,6 +354,12 @@ private:
     /// 摆过的窗口（浮层贴着锚点）在 `WM_DPICHANGED` 之后要把客户区原点摆回去：系统建议的
     /// 矩形按新 DPI 的边框重算过，left/top 会差几个像素，浮层就悄悄偏离锚点了。
     bool explicitPosition_ = false;
+    /// @brief 分层窗口的位图缓存：内存 DC 与 32 位 DIB，按客户区尺寸复用
+    HDC layerDc_ = nullptr;
+    HBITMAP layerBitmap_ = nullptr;
+    void* layerBits_ = nullptr;
+    std::uint32_t layerWidth_ = 0;
+    std::uint32_t layerHeight_ = 0;
     bool closed_ = false;
     IInputSink* sink_ = nullptr;
     InputTranslator input_;

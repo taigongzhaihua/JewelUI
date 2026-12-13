@@ -41,6 +41,9 @@ constexpr float kUnbounded = std::numeric_limits<float>::infinity();
 // 指针在一个控件上停留多久才弹出工具提示，单位毫秒。
 constexpr std::uint32_t kTooltipDelayMs = 600;
 
+// 提示条四周留给阴影的空白，单位 DIP。透明浮层的阴影画在窗口里，窗口必须比卡片大一圈。
+constexpr float kPopupShadowBleed = 14.0f;
+
 // 动画期间的自救节拍：动画写值会让控件树变脏，脏标记本身就足以驱动下一帧；这里额外排
 // 一次定时器，为的是"这段动画一个值都没改动"（两端取值相同、或只剩完成回调）时的推进与
 // 收尾。同一个标识重复排程只会把截止时间往后推，不会堆积。
@@ -294,6 +297,8 @@ public:
     platform::CursorShape cursorShape_ = platform::CursorShape::Arrow;
     detail::HostServices* services_ = nullptr;
     std::uint64_t surface_ = 0;
+    // 逐像素透明的浮层没有交换链，用一块离屏表面 + 分层窗口呈现。
+    std::uint64_t layer_ = 0;
     // 最后推送给渲染服务的清除色；服务每次调用都会排队一条命令，因此仅在主题
     // 变化时重新发送。
     std::optional<render::ClearColor> clearColor_;
@@ -344,6 +349,7 @@ void Window::Impl::prepare() {
     desc.position = options_.position;
     desc.activatesOnShow = options_.activatesOnShow;
     desc.ignoresPointer = options_.ignoresPointer;
+    desc.transparent = options_.transparent;
     if (options_.owner != nullptr && options_.owner->impl_->native_ != nullptr) {
         // 浮层的归属只在创建那一刻交给系统：之后两边各管各的生命周期，由
         // `closeOwnedWindows()` 保证一起结束。
@@ -390,17 +396,30 @@ void Window::Impl::prepare() {
     }
 
     const Size client = native->clientSize();
-    const auto created =
-        services_->render->createSurface(*native,
-                                         toPixels(client.width, native->dpiScale()),
-                                         toPixels(client.height, native->dpiScale()));
-    if (!created) {
-        native->close();
-        events_.reset();
-        throw Error{created.error().code, created.error().message};
+    if (options_.transparent) {
+        // 逐像素透明的浮层没有交换链：渲染线程画进离屏目标，把像素读回来交给分层窗口。
+        const auto layer = services_->render->createLayer(toPixels(client.width, native->dpiScale()),
+                                                          toPixels(client.height, native->dpiScale()),
+                                                          native->dpiScale());
+        if (!layer) {
+            native->close();
+            events_.reset();
+            throw Error{layer.error().code, layer.error().message};
+        }
+        layer_ = *layer;
+    } else {
+        const auto created =
+            services_->render->createSurface(*native,
+                                             toPixels(client.width, native->dpiScale()),
+                                             toPixels(client.height, native->dpiScale()));
+        if (!created) {
+            native->close();
+            events_.reset();
+            throw Error{created.error().code, created.error().message};
+        }
+        surface_ = *created;
     }
 
-    surface_ = *created;
     native_ = std::move(native);
     // 平台可能按 DPI 取整调整了请求尺寸：把真实客户区写进属性，但不回写平台。
     applyingPlatformSize_ = true;
@@ -473,6 +492,12 @@ void Window::Impl::close() {
         }
         surface_ = 0;
     }
+    if (layer_ != 0) {
+        if (services_ != nullptr && services_->render != nullptr) {
+            services_->render->destroyLayer(layer_);
+        }
+        layer_ = 0;
+    }
     if (native_ != nullptr) {
         native_->setInputSink(nullptr);
         native_->close();
@@ -505,6 +530,12 @@ void Window::Impl::handleCloseRequested() {
         }
         surface_ = 0;
     }
+    if (layer_ != 0) {
+        if (services_ != nullptr && services_->render != nullptr) {
+            services_->render->destroyLayer(layer_);
+        }
+        layer_ = 0;
+    }
     detail::WidgetAccess::setChildren(*owner_, {});
     detail::WidgetAccess::setLoaded(*owner_, false);
     router_.reset();
@@ -513,8 +544,9 @@ void Window::Impl::handleCloseRequested() {
 }
 
 void Window::Impl::publishViewport() {
-    if (surface_ == 0 || native_ == nullptr || services_ == nullptr ||
-        services_->render == nullptr) {
+    // 分层窗口没有交换链，尺寸变化由下一次呈现自己重新建层（这里只需让布局失效）。
+    if (native_ == nullptr || services_ == nullptr || services_->render == nullptr ||
+        (surface_ == 0 && layer_ == 0)) {
         return;
     }
     const Size client = native_->clientSize();
@@ -529,10 +561,19 @@ void Window::Impl::publishViewport() {
     owner_->setProperty(Window::ClientSizeKey, client);
     applyingPlatformSize_ = wasApplying;
     detail::WidgetAccess::setDpiScale(*owner_, native_->dpiScale());
-    services_->render->resizeSurface(surface_,
-                                     toPixels(client.width, native_->dpiScale()),
-                                     toPixels(client.height, native_->dpiScale()),
-                                     native_->dpiScale());
+    if (surface_ != 0) {
+        services_->render->resizeSurface(surface_,
+                                         toPixels(client.width, native_->dpiScale()),
+                                         toPixels(client.height, native_->dpiScale()),
+                                         native_->dpiScale());
+    } else if (layer_ != 0) {
+        // 浮层的离屏目标按像素尺寸分配：尺寸变了就换一块。
+        services_->render->destroyLayer(layer_);
+        const auto layer = services_->render->createLayer(toPixels(client.width, native_->dpiScale()),
+                                                          toPixels(client.height, native_->dpiScale()),
+                                                          native_->dpiScale());
+        layer_ = layer ? *layer : 0;
+    }
     // 视口立即更新，布局延后：拖动窗口时一秒钟会来几十封 WM_SIZE，逐封重排等于把 UI
     // 线程钉死在布局上。拖动期间只让一个计时器把"可以重排了"这件事送回来，永远用最新
     // 尺寸（latest-wins）；松手时再做一次完整布局。
@@ -634,14 +675,13 @@ void Window::Impl::showTooltip() {
         // 离开事件，刚弹出来的提示条会立刻被收起。
         tooltip_->placement(PopupPlacement::Below).gap(6.0f).ignoresPointer();
     }
-    // 浮层的底色、圆角与投影都由窗口自己提供（DWM 画圆角与阴影），所以提示条只要一行字
-    // 加内边距：再套一层 Card 会让两个不同半径的圆角叠在一起，边角露出一圈别的颜色。
+    // 默认的浮层走 DWM：窗口表面就是卡片底色，圆角与投影由系统画，内容只要一行字。
+    // 逐像素透明的浮层则需要内容自己画卡片与阴影（设计包的 TooltipVisual 负责），
+    // 因此在那里再留出一圈给阴影的空白。
     tooltip_->content(
         Element(TextBlock(target->tooltip()))
             .withProperty(TextBlock::TypeScaleKey, style::TypeScale::BodySmall)
             .withProperty(Widget::PaddingKey, Thickness::symmetric(12.0f, 6.0f))
-            .withProperty(Control::ForegroundKey,
-                          owner_->theme().brush(style::ColorRole::InverseOnSurface))
             .withProperty(TextBlock::MaxLinesKey, 4u)
             .withProperty(TextBlock::WrappingKey, TextWrapping::Wrap));
     tooltip_->showAt(target->boundsInRoot());
@@ -754,20 +794,16 @@ void Window::Impl::present(bool waitForFrame) {
     // 场景带上脏区：后端一旦支持增量重绘（常驻目标 + 剪刀矩形），这里就是输入。
     // 目前只有解释器会累计它，`encodeFrame` 仍按整帧提交。
     options.incrementalDamage = true;
-    // The window paints its own backdrop: the theme surface, so a tree that does not
-    // fill the client area still sits on the application's colour instead of the
-    // renderer's default clear value. The renderer keeps the clear colour per surface,
-    // so it is set on the service rather than carried in the scene.
-    //
-    // 浮层没有自己的外壳控件：形状、投影都由 DWM 提供，窗口本身那块颜色就是它的"卡片
-    // 底色"，所以取反色表面——与 MD3 给提示条/菜单的配色一致，也让 DWM 圆角的四个角
-    // 与内容同色，不会露出一圈别的颜色。
-    const style::ColorRole surfaceRole = options_.mode == WindowMode::Popup
-                                             ? style::ColorRole::InverseSurface
-                                             : style::ColorRole::Surface;
-    const Color surfaceColor = owner_->theme().color(surfaceRole);
-    const render::ClearColor clearColor{surfaceColor.r, surfaceColor.g, surfaceColor.b, 1.0f};
-    if (clearColor_ != clearColor) {
+    // 窗口自己画背景：主题的表面色，因此没有铺满客户区的内容仍然落在应用的底色上，而不是
+    // 渲染器的默认清除色。渲染器按表面保存清除色，所以它设在服务上、不随场景传递。
+    const Color surfaceColor = owner_->theme().color(style::ColorRole::Surface);
+    // 透明浮层只差一个 alpha：预乘目标里 alpha 为 0 的像素不参与合成，"没有画到的地方"
+    // 因此完全透出桌面，而表面究竟是什么颜色仍然由主题决定。
+    const render::ClearColor clearColor{surfaceColor.r,
+                                        surfaceColor.g,
+                                        surfaceColor.b,
+                                        options_.transparent ? 0.0f : 1.0f};
+    if (!options_.transparent && clearColor_ != clearColor) {
         clearColor_ = clearColor;
         services_->render->setClearColor(surface_, clearColor);
     }
@@ -776,6 +812,20 @@ void Window::Impl::present(bool waitForFrame) {
         return;
     }
     const render::SceneSnapshot scene = composer_->build(*owner_, options);
+    if (options_.transparent) {
+        // 分层窗口：渲染线程画完把预乘 BGRA 读回来，再由平台交给系统合成。同步等待是
+        // 刻意的——浮层是静态的小块内容，等一帧比引入第二套异步管线省事。
+        const Result<std::vector<std::uint8_t>> pixels =
+            services_->render->renderLayer(layer_, scene);
+        if (!pixels) {
+            jewel::log(LogLevel::Warning, "layer present failed: " + pixels.error().message);
+            return;
+        }
+        native_->presentBitmap(*pixels,
+                               toPixels(client.width, native_->dpiScale()),
+                               toPixels(client.height, native_->dpiScale()));
+        return;
+    }
     if (waitForFrame) {
         services_->render->renderOnce(surface_, scene);
         return;
