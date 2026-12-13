@@ -1,6 +1,7 @@
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/ui/property_key.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/window.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -606,6 +607,30 @@ void Widget::reportImeCaret(Rect rect) {
 
 TypeId Widget::typeId() const noexcept {
     return typeIdOf<Widget>();
+}
+
+Window* Widget::rootWindow() {
+    return const_cast<Window*>(static_cast<const Widget*>(this)->rootWindow());
+}
+
+const Window* Widget::rootWindow() const {
+    const Widget* node = this;
+    while (node->parent_ != nullptr) {
+        node = node->parent_;
+    }
+    return dynamic_cast<const Window*>(node);
+}
+
+Rect Widget::boundsInRoot() const {
+    Rect bounds = layoutBounds_;
+    // `layoutBounds()` 是父坐标：一路累加平移就到了根坐标系。根自己的位置不算——窗口的
+    // 布局边界永远是客户区原点，把它加上只会让结果随窗口尺寸漂移。
+    for (const Widget* node = parent_; node != nullptr && node->parent_ != nullptr;
+         node = node->parent_) {
+        bounds.x += node->layoutBounds_.x;
+        bounds.y += node->layoutBounds_.y;
+    }
+    return bounds;
 }
 
 Widget::operator Element() const {

@@ -6,6 +6,7 @@
 #include <jewel/ui/window.hpp>
 
 #include <chrono>
+#include <limits>
 #include <optional>
 #include <platform/api/platform.hpp>
 #include <utility>
@@ -31,6 +32,9 @@ std::uint32_t toPixels(float dip, float scale) {
 // 一帧布局加重建场景约 7–15 ms；节流让消息泵有足够时间处理新的 WM_SIZE，窗口因此跟手，
 // 内容仍然连续跟随。这不是刷新率：界面的逐帧节拍由呈现本身决定。
 constexpr double kLiveRelayoutMs = 15.0;
+
+// 无界约束：按内容定尺寸时用它表示"这一轴不限"。
+constexpr float kUnbounded = std::numeric_limits<float>::infinity();
 
 // 动画期间的自救节拍：动画写值会让控件树变脏，脏标记本身就足以驱动下一帧；这里额外排
 // 一次定时器，为的是"这段动画一个值都没改动"（两端取值相同、或只剩完成回调）时的推进与
@@ -221,6 +225,7 @@ public:
     };
 
     void show();
+    void prepare();
     void hide();
     void close();
     void handleCloseRequested();
@@ -235,6 +240,8 @@ public:
     // 为真时等到这一帧被编码并呈现，首帧与内容挂载用它避免闪一下旧画面。
     void present(bool waitForFrame = false);
     // 把内容挂载为窗口的唯一子控件；只有窗口存在后才有意义，因为此前无法布局。
+    void mountContent();
+    // 挂载内容并按当前客户区尺寸执行一次同步布局。
     void applyContent();
     // 按当前客户区尺寸执行一次同步布局。
     void applyLayout();
@@ -274,16 +281,11 @@ public:
     bool applyingPlatformSize_ = false;
 };
 
-void Window::Impl::show() {
+void Window::Impl::prepare() {
     if (closed_) {
         throw Error{ErrorCode::InvalidHandle, "a closed window cannot be shown again"};
     }
     if (native_ != nullptr) {
-        native_->show();
-        visible_ = true;
-        if (options_.activatesOnShow) {
-            detail::setActiveWindow(owner_);
-        }
         return;
     }
 
@@ -322,6 +324,28 @@ void Window::Impl::show() {
     events_ = std::make_unique<Events>(*this);
     native->setInputSink(events_.get());
 
+    // The window is a control now: mark it loaded and give it the monitor's DPI
+    // before anything is measured or mounted.
+    detail::WidgetAccess::setLoaded(*owner_, true);
+    detail::WidgetAccess::setDpiScale(*owner_, native->dpiScale());
+    // A window starts from the application theme unless it carries its own.
+    if (!owner_->hasThemeOverride()) {
+        if (Application* application = Application::currentOrNull(); application != nullptr) {
+            owner_->theme(application->theme());
+        }
+    }
+    // 内容先挂上：字号跟着主题与 DPI，按内容定尺寸必须在它们落定之后量。
+    mountContent();
+    if (options_.sizeToContent) {
+        // 浮层按内容定尺寸：提示条不该带一片空白，菜单也不该被裁掉。上限取屏幕工作区，
+        // 因此长文本会在屏幕宽度处换行，而不是长成一条缝。
+        const Rect area = native->display().workArea;
+        const Size wanted = detail::measureWidget(
+            *owner_, Size{area.width > 0.0f ? area.width : kUnbounded,
+                          area.height > 0.0f ? area.height : kUnbounded});
+        native->setSize(wanted);
+    }
+
     const Size client = native->clientSize();
     const auto created =
         services_->render->createSurface(*native,
@@ -339,25 +363,44 @@ void Window::Impl::show() {
     applyingPlatformSize_ = true;
     owner_->setProperty(Window::ClientSizeKey, native_->clientSize());
     applyingPlatformSize_ = false;
-    // A window starts from the application theme unless it carries its own.
-    if (!owner_->hasThemeOverride()) {
-        if (Application* application = Application::currentOrNull(); application != nullptr) {
-            owner_->theme(application->theme());
-        }
+    applyLayout();
+}
+
+void Window::Impl::show() {
+    if (closed_) {
+        throw Error{ErrorCode::InvalidHandle, "a closed window cannot be shown again"};
     }
-    // The window is a control now: mark it loaded, give it the monitor's DPI and
-    // mount the content before the first frame is presented.
-    detail::WidgetAccess::setLoaded(*owner_, true);
-    detail::WidgetAccess::setDpiScale(*owner_, native_->dpiScale());
-    applyContent();
-    // The first frame is already encoded at this point, so the window never
-    // appears black while a frame is in flight.
+    // 已经显示过：再 `show()` 只是把它带到前台。
+    if (native_ != nullptr && visible_) {
+        native_->show();
+        if (options_.activatesOnShow) {
+            detail::setActiveWindow(owner_);
+        }
+        return;
+    }
+    // 第一帧已经在 `prepare()` 里编码好了，因此窗口不会先黑一下。
+    prepare();
     native_->show();
     visible_ = true;
     detail::registerWindow(*owner_);
     if (options_.activatesOnShow) {
         // 浮层不抢"活动窗口"：它出现时用户还在原来那个窗口里打字。
         detail::setActiveWindow(owner_);
+    }
+}
+
+void Window::Impl::mountContent() {
+    const Ref<Widget>& view = owner_->contentView();
+    if (view != nullptr) {
+        detail::WidgetAccess::setLoaded(*view, true);
+        std::vector<Ref<Widget>> children;
+        children.push_back(view);
+        detail::WidgetAccess::setChildren(*owner_, std::move(children));
+        // A component among the hosted views has to produce its subtree before the first
+        // frame; element reconciliation is not involved on this path.
+        reconciler_.mountHosted(*view);
+    } else {
+        reconciler_.reconcileChild(owner_->content(), *owner_);
     }
 }
 
@@ -608,18 +651,7 @@ void Window::Impl::applyContent() {
     if (native_ == nullptr) {
         return;
     }
-    const Ref<Widget>& view = owner_->contentView();
-    if (view != nullptr) {
-        detail::WidgetAccess::setLoaded(*view, true);
-        std::vector<Ref<Widget>> children;
-        children.push_back(view);
-        detail::WidgetAccess::setChildren(*owner_, std::move(children));
-        // A component among the hosted views has to produce its subtree before the first
-        // frame; element reconciliation is not involved on this path.
-        reconciler_.mountHosted(*view);
-    } else {
-        reconciler_.reconcileChild(owner_->content(), *owner_);
-    }
+    mountContent();
     applyLayout();
 }
 
@@ -636,6 +668,11 @@ Window::~Window() {
 
 Window& Window::show() {
     impl_->show();
+    return *this;
+}
+
+Window& Window::prepare() {
+    impl_->prepare();
     return *this;
 }
 
@@ -683,6 +720,28 @@ float Window::width() const {
 
 float Window::height() const {
     return impl_->options_.height;
+}
+
+Window& Window::position(Point value) {
+    impl_->options_.position = value;
+    if (impl_->native_ != nullptr) {
+        impl_->native_->setPosition(value);
+    }
+    return *this;
+}
+
+Point Window::position() const {
+    if (impl_->native_ != nullptr) {
+        return impl_->native_->position();
+    }
+    return impl_->options_.position.value_or(Point{});
+}
+
+Rect Window::workArea() const {
+    if (impl_->native_ != nullptr) {
+        return impl_->native_->display().workArea;
+    }
+    return {};
 }
 
 void Window::drag() {

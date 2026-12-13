@@ -69,6 +69,15 @@ public:
     /// @throws jewel::Error 平台或渲染器无法创建窗口时。
     Window& show();
 
+    /// @brief 创建原生窗口、挂载内容并铺好第一帧，但先不显示。
+    ///
+    /// 浮层靠它在"上屏之前"知道内容有多大（`WindowOptions::sizeToContent`）、把窗口摆到
+    /// 锚点旁边，再由 `show()` 只负责让它出现。因此不会先闪一下在错误的位置上。
+    /// 已经准备好的窗口再次调用无操作。
+    /// @return 自身引用，便于链式调用。
+    /// @throws jewel::Error 平台或渲染器无法创建窗口时。
+    Window& prepare();
+
     /// @brief 隐藏窗口，但保留原生窗口与 GPU 资源。
     void hide();
 
@@ -123,6 +132,24 @@ public:
     /// @brief 客户区高度。
     /// @return 高度，单位 DIP。
     float height() const;
+
+    /// @brief 把客户区左上角移到屏幕上的位置。
+    ///
+    /// 越界会被夹紧到落点所在显示器的工作区内，因此调用方不必自己处理多显示器与任务栏。
+    /// 窗口尚未创建时只记录，`show()`/`prepare()` 时应用。
+    /// @param[in] value 屏幕坐标，单位 DIP。
+    /// @return 自身引用，便于链式调用。
+    Window& position(Point value);
+
+    /// @brief 客户区左上角的屏幕位置。
+    /// @return 屏幕坐标，单位 DIP；窗口尚未创建时返回配置值或原点。
+    Point position() const;
+
+    /// @brief 窗口所在显示器的工作区。
+    ///
+    /// 浮层摆放用它判断"摆哪儿不会跑到屏幕外面"。
+    /// @return 工作区矩形，屏幕坐标，单位 DIP；窗口尚未创建时返回主显示器工作区。
+    Rect workArea() const;
 
     /// @brief 开始拖动窗口
     ///

@@ -2468,6 +2468,15 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
   `WS_EX_NOACTIVATE`、落点与夹紧、`GetActiveWindow()` 没被抢；`tests/unit/ui/window_tests.cpp`
   用注册表断言计数与级联关闭（无需显示器）。
 
+**`Popup` 与"先量后摆"**：浮层的内容尺寸由内容自己决定，而位置又取决于尺寸，所以窗口必须能
+"先建好、量完、再显示"。为此 `Window::prepare()` 把 `show()` 拆成两半（建原生窗口 + 挂内容 +
+按内容定尺寸 + 编码首帧 / 让它出现），并加了 `WindowOptions::sizeToContent`、
+`Window::position()`（读写客户区左上角的屏幕位置，越界夹紧）与 `Window::workArea()`。
+摆放算法 `placePopup()` 是纯几何：首选方向装不下就翻到对面、最后夹进工作区，因此能被无窗口
+用例直接覆盖（`A popup flips to whichever side has room`）。锚点靠两个新助手：
+`Widget::boundsInRoot()`（累加父链平移，得到客户区坐标）与 `Widget::rootWindow()`。
+`Popup` 自己不是控件：它持有一个浮层窗口，反复打开只重摆不重建。
+
 **目标**：Normal/TitleBarless/Borderless/Popup/ToolWindow 与 Win11 DWM 能力。
 
 **新增/修改文件**

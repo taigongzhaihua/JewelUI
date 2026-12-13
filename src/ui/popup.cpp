@@ -1,0 +1,147 @@
+#include <jewel/ui/popup.hpp>
+
+#include <jewel/ui/window.hpp>
+
+#include <algorithm>
+#include <utility>
+
+namespace jewel {
+
+namespace {
+
+// 浮层窗口的最小尺寸：窗口尺寸为零时平台会拒绝建表面，而"缩到 0"通常是内容暂时为空。
+constexpr float kMinExtent = 1.0f;
+
+} // namespace
+
+Rect placePopup(Rect anchor,
+                Size extent,
+                Rect workArea,
+                PopupPlacement placement,
+                float gap) {
+    const float farthestX = workArea.x + (std::max)(workArea.width - extent.width, 0.0f);
+    const float farthestY = workArea.y + (std::max)(workArea.height - extent.height, 0.0f);
+    const float right = workArea.x + workArea.width;
+    const float bottom = workArea.y + workArea.height;
+
+    float x = anchor.x;
+    float y = anchor.y;
+    switch (placement) {
+    case PopupPlacement::Below: {
+        y = anchor.y + anchor.height + gap;
+        // 下方放不下就翻到上方；上方也放不下就留在下方，交给最后的夹紧。
+        if (y + extent.height > bottom) {
+            const float above = anchor.y - gap - extent.height;
+            if (above >= workArea.y) {
+                y = above;
+            }
+        }
+        break;
+    }
+    case PopupPlacement::Above: {
+        y = anchor.y - gap - extent.height;
+        if (y < workArea.y) {
+            const float below = anchor.y + anchor.height + gap;
+            if (below + extent.height <= bottom) {
+                y = below;
+            }
+        }
+        break;
+    }
+    case PopupPlacement::Right: {
+        x = anchor.x + anchor.width + gap;
+        if (x + extent.width > right) {
+            const float left = anchor.x - gap - extent.width;
+            if (left >= workArea.x) {
+                x = left;
+            }
+        }
+        break;
+    }
+    case PopupPlacement::Left: {
+        x = anchor.x - gap - extent.width;
+        if (x < workArea.x) {
+            const float rightSide = anchor.x + anchor.width + gap;
+            if (rightSide + extent.width <= right) {
+                x = rightSide;
+            }
+        }
+        break;
+    }
+    }
+    // 兜底：无论上面怎么翻，结果都不许跑到工作区外面。比工作区还大时只夹左上角。
+    x = std::clamp(x, workArea.x, (std::max)(workArea.x, farthestX));
+    y = std::clamp(y, workArea.y, (std::max)(workArea.y, farthestY));
+    return Rect{x, y, extent.width, extent.height};
+}
+
+Popup::Popup(Window& owner) : DispatcherObject(owner.dispatcher()), owner_(&owner) {}
+
+Popup::~Popup() = default;
+
+Popup& Popup::content(Element value) {
+    content_ = std::move(value);
+    if (window_ != nullptr && !window_->isClosed()) {
+        window_->content(content_);
+    }
+    return *this;
+}
+
+Popup& Popup::placement(PopupPlacement value) {
+    placement_ = value;
+    return *this;
+}
+
+Popup& Popup::gap(float value) {
+    gap_ = value;
+    return *this;
+}
+
+void Popup::showAt(Rect anchor) {
+    if (owner_ == nullptr || owner_->isClosed()) {
+        return;
+    }
+    if (window_ == nullptr || window_->isClosed()) {
+        WindowOptions options;
+        options.title = "JewelUI 浮层";
+        options.mode = WindowMode::Popup;
+        options.owner = owner_;
+        // 浮层不抢焦点，也不该有可缩放边框：它贴着锚点，尺寸由内容说了算。
+        options.activatesOnShow = false;
+        options.resizable = false;
+        options.centered = false;
+        options.sizeToContent = true;
+        options.minWidth = kMinExtent;
+        options.minHeight = kMinExtent;
+        window_ = Ref<Window>(new Window(options, dispatcher()));
+        window_->content(content_);
+    }
+    // 先准备（挂内容、按内容定尺寸、铺好第一帧），再算位置，最后显示：顺序反过来就会
+    // 看见浮层先按默认尺寸出现在 (0,0)，下一帧才跳到位。
+    window_->prepare();
+    const Size extent{window_->width(), window_->height()};
+    // 锚点给的是归属窗口的客户区坐标；`position()` 是客户区左上角的屏幕位置。
+    const Point origin = owner_->position();
+    const Rect anchorScreen{
+        origin.x + anchor.x, origin.y + anchor.y, anchor.width, anchor.height};
+    const Rect target =
+        placePopup(anchorScreen, extent, owner_->workArea(), placement_, gap_);
+    window_->position(Point{target.x, target.y});
+    window_->show();
+}
+
+void Popup::hide() {
+    if (window_ != nullptr && !window_->isClosed()) {
+        window_->hide();
+    }
+}
+
+bool Popup::isOpen() const noexcept {
+    return window_ != nullptr && !window_->isClosed() && window_->isVisible();
+}
+
+Window* Popup::window() const noexcept {
+    return window_.get();
+}
+
+} // namespace jewel

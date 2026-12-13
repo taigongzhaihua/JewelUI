@@ -52,6 +52,9 @@ class AnimationScheduler;
 /// @brief UI 树的保留式节点，承载视觉属性、两趟布局、命中测试与失效。
 class Widget;
 
+/// @brief 顶层窗口，定义在 `ui/window.hpp`。
+class Window;
+
 /// @brief 控件、布局与输入之间的内部访问入口。
 namespace detail {
 /// @brief 直接访问控件私有状态与附加属性的访问器。
@@ -668,6 +671,23 @@ public:
     /// @brief 子控件列表。
     /// @return 子控件引用的视图，按声明顺序排列。
     std::span<const Ref<Widget>> children() const noexcept { return children_; }
+
+    /// @brief 所在的顶层窗口。
+    ///
+    /// 浮层要找一个归属窗口、控件要问"我在哪个窗口里"时用它：沿父链走到根，根是窗口
+    /// 就返回它。还没有挂进窗口（例如刚构造、或被卸下）时返回空。
+    /// @return 窗口指针；不在窗口里时为空，不持有所有权。
+    Window* rootWindow();
+    /// @brief 所在的顶层窗口（只读重载）。
+    /// @return 窗口指针；不在窗口里时为空，不持有所有权。
+    const Window* rootWindow() const;
+
+    /// @brief 本控件的边界换算到根控件坐标。
+    ///
+    /// 累加父链上的平移（`layoutBounds()` 是父坐标），因此结果可以直接和窗口客户区里的
+    /// 位置比较——浮层拿它当锚点，拖影拿它当起点。
+    /// @return 边界矩形，根控件坐标系，单位 DIP。
+    Rect boundsInRoot() const;
 
     /// @brief 对本控件的子树做命中测试。
     ///

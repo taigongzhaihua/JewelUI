@@ -38,6 +38,11 @@ struct WindowOptions {
     float minHeight = 240.0f; ///< 客户区最小高度，单位 DIP。
     bool resizable = true; ///< 是否允许用户调整窗口大小。
     bool centered = true; ///< 首次显示时是否在屏幕上居中。
+    /// @brief 是否按内容定尺寸
+    ///
+    /// 浮层用它：提示条和菜单的尺寸由内容决定，多一分是空白，少一分就被裁掉。上限是屏幕
+    /// 工作区，因此长文本会在屏幕宽度处换行。普通窗口保持固定尺寸。
+    bool sizeToContent = false;
     WindowMode mode = WindowMode::Normal; ///< 边框与装饰样式。
     WindowCornerPreference corner = WindowCornerPreference::Default; ///< 圆角偏好。
     WindowBackdrop backdrop = WindowBackdrop::None; ///< 系统背景材质。

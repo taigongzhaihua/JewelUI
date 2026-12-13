@@ -4,7 +4,9 @@
 #include <jewel/ui/component.hpp>
 #include <jewel/ui/content_control.hpp>
 #include <jewel/ui/control.hpp>
+#include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/element.hpp>
+#include <jewel/ui/popup.hpp>
 #include <jewel/ui/widget.hpp>
 #include <jewel/ui/window.hpp>
 
@@ -134,6 +136,70 @@ TEST_CASE("A window is a control in the widget tree", "[window]") {
     CHECK(window->layoutBounds() == (jewel::Rect{0.0f, 0.0f, 200.0f, 100.0f}));
     CHECK(window->hitTest({10.0f, 10.0f}).target.get() == window.get());
     CHECK_FALSE(window->hitTest({500.0f, 500.0f}).inside);
+}
+
+TEST_CASE("A popup flips to whichever side has room", "[window]") {
+    // 纯几何：锚点、浮层尺寸与工作区都在屏幕坐标里，不碰窗口也不碰平台。
+    const jewel::Rect work{0.0f, 0.0f, 1000.0f, 800.0f};
+    const jewel::Size extent{200.0f, 100.0f};
+    const jewel::Rect anchor{100.0f, 100.0f, 80.0f, 30.0f};
+
+    // 下方有地方：摆在下方，左对齐。
+    const jewel::Rect below =
+        jewel::placePopup(anchor, extent, work, jewel::PopupPlacement::Below, 4.0f);
+    CHECK(below.x == Catch::Approx(100.0f));
+    CHECK(below.y == Catch::Approx(134.0f));
+
+    // 下方放不下：翻到上方，间距照旧。
+    const jewel::Rect flipped =
+        jewel::placePopup(jewel::Rect{100.0f, 720.0f, 80.0f, 30.0f}, extent, work,
+                          jewel::PopupPlacement::Below, 4.0f);
+    CHECK(flipped.y == Catch::Approx(720.0f - 4.0f - 100.0f));
+
+    // 右边装不下：往左收，整块仍然留在工作区里。
+    const jewel::Rect nudged =
+        jewel::placePopup(jewel::Rect{950.0f, 100.0f, 40.0f, 30.0f}, extent, work,
+                          jewel::PopupPlacement::Below, 4.0f);
+    CHECK(nudged.x + nudged.width <= Catch::Approx(1000.0f));
+    CHECK(nudged.x >= Catch::Approx(0.0f));
+
+    // 上下都放不下：夹进工作区，顶部不能被推到屏幕外。
+    const jewel::Rect squeezed =
+        jewel::placePopup(jewel::Rect{100.0f, 390.0f, 80.0f, 20.0f}, jewel::Size{200.0f, 790.0f},
+                          work, jewel::PopupPlacement::Below, 4.0f);
+    CHECK(squeezed.y == Catch::Approx(10.0f));
+    CHECK(squeezed.y + squeezed.height <= Catch::Approx(800.0f));
+
+    // 右侧放不下就翻到左侧。
+    const jewel::Rect left =
+        jewel::placePopup(jewel::Rect{900.0f, 100.0f, 80.0f, 30.0f}, jewel::Size{150.0f, 80.0f},
+                          work, jewel::PopupPlacement::Right, 4.0f);
+    CHECK(left.x == Catch::Approx(900.0f - 4.0f - 150.0f));
+}
+
+TEST_CASE("Widget bounds add up to window coordinates", "[window]") {
+    // 浮层拿这个矩形当锚点：它必须是窗口客户区坐标，而不是某一层父控件的坐标。
+    Dispatcher dispatcher;
+    Ref<jewel::Border> root(new jewel::Border(dispatcher));
+    Ref<jewel::Border> middle(new jewel::Border(dispatcher));
+    Ref<jewel::Border> leaf(new jewel::Border(dispatcher));
+    jewel::detail::WidgetAccess::setChildren(*middle, {leaf});
+    jewel::detail::WidgetAccess::setChildren(*root, {middle});
+
+    jewel::detail::measureWidget(*root, jewel::Size{400.0f, 300.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 400.0f, 300.0f});
+    jewel::detail::arrangeWidget(*middle, jewel::Rect{10.0f, 20.0f, 200.0f, 100.0f});
+    jewel::detail::arrangeWidget(*leaf, jewel::Rect{5.0f, 6.0f, 30.0f, 24.0f});
+
+    const jewel::Rect bounds = leaf->boundsInRoot();
+    CHECK(bounds.x == Catch::Approx(15.0f));
+    CHECK(bounds.y == Catch::Approx(26.0f));
+    CHECK(bounds.width == Catch::Approx(30.0f));
+    CHECK(bounds.height == Catch::Approx(24.0f));
+    // 根自己的边界不计入：窗口的布局边界永远是客户区原点。
+    CHECK(middle->boundsInRoot().x == Catch::Approx(10.0f));
+    // 没有窗口时 `rootWindow()` 是空的，浮层据此判断"现在还不能弹"。
+    CHECK(leaf->rootWindow() == nullptr);
 }
 
 TEST_CASE("An owned window ends with its owner and does not count as a window", "[window]") {
