@@ -2,7 +2,7 @@
 #include <jewel/style/color_role.hpp>
 #include <jewel/style/theme.hpp>
 #include <jewel/ui/application.hpp>
-#include <jewel/ui/controls/text_block.hpp>
+#include <jewel/ui/controls/tooltip.hpp>
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/popup.hpp>
 #include <jewel/ui/window.hpp>
@@ -673,17 +673,12 @@ void Window::Impl::showTooltip() {
         tooltip_ = Ref<Popup>(new Popup(*owner_));
         // 贴在锚点下方，留一点间隙；它不吃鼠标——否则指针"进入"提示条，下面的控件收到
         // 离开事件，刚弹出来的提示条会立刻被收起。
-        tooltip_->placement(PopupPlacement::Below).gap(6.0f).ignoresPointer();
+        // 逐像素透明：圆角、底色与阴影都由设计包的 `TooltipVisual` 画，窗口只负责合成。
+        tooltip_->placement(PopupPlacement::Below).gap(6.0f).ignoresPointer().transparent();
     }
-    // 默认的浮层走 DWM：窗口表面就是卡片底色，圆角与投影由系统画，内容只要一行字。
-    // 逐像素透明的浮层则需要内容自己画卡片与阴影（设计包的 TooltipVisual 负责），
-    // 因此在那里再留出一圈给阴影的空白。
-    tooltip_->content(
-        Element(TextBlock(target->tooltip()))
-            .withProperty(TextBlock::TypeScaleKey, style::TypeScale::BodySmall)
-            .withProperty(Widget::PaddingKey, Thickness::symmetric(12.0f, 6.0f))
-            .withProperty(TextBlock::MaxLinesKey, 4u)
-            .withProperty(TextBlock::WrappingKey, TextWrapping::Wrap));
+    // 提示条的外观全在包里：这里只给一段文字，容器、阴影、字色与留白都由 `TooltipVisual`
+    // 决定，`src/ui` 因此一个颜色令牌都不碰。
+    tooltip_->content(Element(Tooltip(target->tooltip())));
     tooltip_->showAt(target->boundsInRoot());
 }
 
@@ -764,7 +759,8 @@ void Window::Impl::produceFrame() {
 }
 
 void Window::Impl::present(bool waitForFrame) {
-    if (surface_ == 0 || native_ == nullptr || services_ == nullptr ||
+    // 普通窗口要交换链，透明浮层要的是离屏表面：两者都没有就说明窗口还没准备好。
+    if ((surface_ == 0 && layer_ == 0) || native_ == nullptr || services_ == nullptr ||
         services_->render == nullptr) {
         return;
     }

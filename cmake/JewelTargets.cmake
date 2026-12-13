@@ -93,6 +93,7 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/controls/stack.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/text_block.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/text_box.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/controls/tooltip.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/toggle_button.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/toggle_switch.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/vector_image.cpp"
@@ -144,6 +145,7 @@ add_library(jewel_style_md3 STATIC
 add_library(jewel_style_md3_visuals STATIC
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/button_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/card_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/tooltip_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/check_mark.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/chip_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/divider_visual.cpp"

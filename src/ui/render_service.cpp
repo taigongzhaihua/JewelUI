@@ -403,8 +403,8 @@ void RenderService::Impl::handle(render::IRenderDevice& device, Command& command
             complete(command, false, encoded.error().message);
             return;
         }
-        std::vector<std::uint8_t> pixels(static_cast<std::size_t>(command.width) *
-                                         command.height * 4U);
+        std::vector<std::uint8_t> pixels(static_cast<std::size_t>(found->second.target->width()) *
+                                         found->second.target->height() * 4U);
         const Result<void> read = found->second.target->readPixels(pixels);
         if (!read) {
             complete(command, false, read.error().message);

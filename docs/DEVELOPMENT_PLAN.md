@@ -2496,6 +2496,30 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
 各数一份，会把别的窗口正在用的页判成最旧。`GlyphKey` 里已经包含字号（像素量化）、子像素档位
 与格式，所以不同 DPI/不同窗口共用一个缓存是安全的。
 
+**逐像素透明浮层**：DWM 只给四档圆角（Default/Square/Round/Small）和它自己的矩形投影，做不到
+"阴影附着在任意剪影上"。要完全自绘，浮层就得是分层窗口（`WS_EX_LAYERED`，无 frame）：渲染线程
+把场景画进离屏目标、读回内存，再由 `UpdateLayeredWindowIndirect` 交给系统合成。`WindowDesc`
+加 `transparent`、`IWindow` 加 `presentBitmap()`，`RenderService` 加
+`createLayer/destroyLayer/renderLayer`。经验：
+
+- 管线的混合状态本来就是 `SRC_ALPHA/ONE_MINUS_SRC_ALPHA` + alpha `ONE/ONE_MINUS_SRC_ALPHA`，
+  所以渲染到 alpha=0 的离屏目标后，读回来的颜色天然是预乘的，只需要 RGBA→BGRA。
+- 普通 HWND 的交换链会忽略 alpha（即使 `VK_COMPOSITE_ALPHA_PRE_MULTIPLIED` 也不会合成），
+  逐像素透明必须走分层窗口或 DComp。
+- 透明窗口没有交换链，`present()` 的守卫必须同时接受"有 surface"和"有 layer"两种窗口。
+- `renderLayer()` 的读回缓冲要用离屏目标的实际尺寸；用命令里那份（这里恒为 0）会直接报
+  "the destination is smaller than the target"。
+
+**第一个浮层消费者是提示条**：`Widget::tooltip()` 存一个字符串，`InputRouter` 在指针进入/离开
+时通知窗口，窗口起 600 ms 计时器（移动/按下/滚轮/按键/失焦取消），到点才 `Popup` 一个
+`Element(Tooltip(text))`。`Tooltip` 控件只有一个 `TextKey`，容器/阴影/字色全在设计包：
+`TooltipView`/`TooltipVisual`/`createTooltipVisual()` 提供 `shadowBleed()` + `measure()` +
+`paint()`，MD3 取 `corner-extra-small`、`InverseSurface`、`InverseOnSurface`、
+`ElevationLevel::Level2`、12×6 内边距 + 16 DIP 阴影留白。提示条因此必须走透明路——DWM 的圆角
+档位给不出 extra-small，投影也不跟着圆角走。`TooltipVisual::measure` 在可用宽度不是有限值时
+要把 0 交给 `TextLayout`（0 = 不限宽），传 `infinity` 会把期望尺寸污染成无穷大。
+`control_gallery --tooltip` 启动即在固定锚点弹一条，便于确定性核对。
+
 **目标**：Normal/TitleBarless/Borderless/Popup/ToolWindow 与 Win11 DWM 能力。
 
 **新增/修改文件**

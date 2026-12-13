@@ -206,7 +206,10 @@ inline jewel::Element buildPage(State& state) {
     page.spacing(16.0f)
         .padding(jewel::Thickness::all(24.0f))
         .children({
-            text("JewelUI 控件", jewel::style::TypeScale::HeadlineMedium),
+            text("JewelUI 控件", jewel::style::TypeScale::HeadlineMedium)
+                .withProperty(jewel::Widget::TooltipKey,
+                              std::string("工具提示：容器、圆角与阴影都由设计包画，"
+                                          "它是一块逐像素透明的浮层窗口")),
             text("整页是一棵 Element 树：布局、状态与文案都在声明里",
                  jewel::style::TypeScale::BodyMedium),
 

@@ -237,6 +237,47 @@ TEST_CASE("A popup window is owned, stays out of the taskbar and lands where ask
     drainThreadMessages();
 }
 
+TEST_CASE("A transparent popup has no frame and is layered", "[window]") {
+    // 逐像素透明的浮层必须自己决定剪影：窗口不能带 frame，否则 DWM 会在内容外面再画一圈
+    // 边框与投影——那正是"透明窗口却有边框和阴影"的来源。样式位只在创建时给，因此这条
+    // 只能靠真窗口验证。
+    PlatformFixture fixture;
+    REQUIRE(fixture.ready);
+
+    auto owner = fixture.platform->createWindow({});
+    if (!owner) {
+        WARN("window creation is unavailable in this session");
+        return;
+    }
+
+    jewel::platform::WindowDesc desc;
+    desc.title = "JewelUI 透明浮层";
+    desc.mode = jewel::platform::WindowMode::Popup;
+    desc.size = {120.0f, 40.0f};
+    desc.minSize = {1.0f, 1.0f};
+    desc.owner = owner->nativeHandle();
+    desc.activatesOnShow = false;
+    desc.transparent = true;
+
+    auto popup = fixture.platform->createWindow(desc);
+    REQUIRE(popup);
+    const HWND popupHandle = handleOf(*popup);
+    const LONG_PTR style = ::GetWindowLongPtrW(popupHandle, GWL_STYLE);
+    const LONG_PTR exStyle = ::GetWindowLongPtrW(popupHandle, GWL_EXSTYLE);
+
+    CHECK((exStyle & WS_EX_LAYERED) != 0);
+    CHECK((style & WS_THICKFRAME) == 0);
+    CHECK((style & WS_CAPTION) == 0);
+
+    // 分层窗口的客户区同样铺满窗口：尺寸给多少就是多少。
+    CHECK(popup->clientSize().width == Catch::Approx(popup->size().width).margin(1.0));
+    CHECK(popup->clientSize().height == Catch::Approx(popup->size().height).margin(1.0));
+
+    popup->close();
+    owner->close();
+    drainThreadMessages();
+}
+
 TEST_CASE("quit() ends the message loop", "[window]") {
     PlatformFixture fixture;
     REQUIRE(fixture.ready);

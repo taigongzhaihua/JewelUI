@@ -35,6 +35,7 @@
 #include <jewel/ui/controls/slider.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
+#include <jewel/ui/controls/tooltip.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/toggle_button.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
@@ -81,6 +82,7 @@ using jewel::TextBox;
 using jewel::Thickness;
 using jewel::ToggleButton;
 using jewel::ToggleSwitch;
+using jewel::Tooltip;
 using jewel::Widget;
 using jewel::detail::Reconciler;
 
@@ -2211,6 +2213,49 @@ TEST_CASE("A button centers its label inside its padding", "[controls]") {
     CHECK(squeezed == Catch::Approx(flush));
 }
 
+TEST_CASE("A tooltip paints its own container, shadow and text", "[controls]") {
+    // 提示条的外观归设计包：控件只给文字，容器、阴影与字色都由 `TooltipVisual` 画。
+    // 因此这里检查的重点不是"画得对不对"，而是"包真的接管了这三样"。
+    Dispatcher dispatcher;
+    Ref<Tooltip> tooltip(new Tooltip(dispatcher));
+    tooltip->text("提示文字");
+
+    constexpr float kUnbounded = std::numeric_limits<float>::infinity();
+    const jewel::Size hug =
+        jewel::detail::measureWidget(*tooltip, jewel::Size{kUnbounded, kUnbounded});
+    REQUIRE(hug.width > 0.0f);
+    REQUIRE(hug.height > 0.0f);
+
+    jewel::detail::arrangeWidget(*tooltip, jewel::Rect{0.0f, 0.0f, hug.width, hug.height});
+    jewel::PaintContext context{jewel::Size{hug.width, hug.height}};
+    jewel::detail::paintWidget(*tooltip, context);
+    const jewel::DisplayList list = context.finish();
+
+    bool shadow = false;
+    bool surface = false;
+    bool label = false;
+    for (std::size_t index = 0; index < list.size(); ++index) {
+        switch (list[index].kind) {
+        case jewel::PaintCommandKind::Shadow:
+            shadow = true;
+            break;
+        case jewel::PaintCommandKind::Shape:
+            surface = true;
+            break;
+        case jewel::PaintCommandKind::Text:
+            label = true;
+            // 文字必须落在容器里面：容器的四周是留给阴影的留白。
+            CHECK(list[index].origin.x > 0.0f);
+            CHECK(list[index].origin.y > 0.0f);
+            break;
+        default:
+            break;
+        }
+    }
+    CHECK(shadow);
+    CHECK(surface);
+    CHECK(label);
+}
 TEST_CASE("A button repaints when only its label changes", "[controls]") {
     // 标题是按钮自己画出来的，而绘制列表按 (paintVersion, arrangeVersion, 尺寸, DPI)
     // 缓存。改字通常不改尺寸，所以只写 `invalidateMeasure()` 会让缓存继续命中，屏幕上

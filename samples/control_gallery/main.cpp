@@ -10,6 +10,8 @@
 
 #include <jewel/jewel.hpp>
 #include <jewel/ui/component.hpp>
+#include <jewel/ui/controls/tooltip.hpp>
+#include <jewel/ui/popup.hpp>
 
 #include <string>
 
@@ -51,7 +53,9 @@ protected:
     void onConfigure(jewel::CommandLine& cli, jewel::ApplicationOptions& options) override {
         cli.setUsage("[选项]");
         cli.addOption({.name = "--dark", .help = "深色主题"});
+        cli.addOption({.name = "--tooltip", .help = "启动时在固定锚点打开一个透明提示条"});
         dark_ = cli.has("--dark");
+        tooltipDemo_ = cli.has("--tooltip");
         options.appName = "control_gallery";
     }
 
@@ -67,13 +71,23 @@ protected:
                                                    .height = 780.0f}));
         window_->content(page_);
         window_->show();
+        if (tooltipDemo_) {
+            // 手动核对用：不经悬停，直接把一个透明提示条摆在固定锚点上。
+            popup_ = jewel::Ref<jewel::Popup>(new jewel::Popup(*window_));
+            popup_->placement(jewel::PopupPlacement::Below).gap(6.0f).transparent();
+            popup_->content(jewel::Element(jewel::Tooltip(
+                "透明提示条：容器、圆角与阴影都由设计包画，窗口只负责合成")));
+            popup_->showAt(jewel::Rect{40.0f, 120.0f, 120.0f, 24.0f});
+        }
         jewel::log(jewel::LogLevel::Info, "gallery shown; close it to exit");
     }
 
 private:
     bool dark_ = false;
+    bool tooltipDemo_ = false;
     jewel::Ref<jewel::Window> window_;
     jewel::Ref<GalleryPage> page_;
+    jewel::Ref<jewel::Popup> popup_;
 };
 
 int main(int argc, char* argv[]) {

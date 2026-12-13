@@ -911,6 +911,49 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<CardVisual> createCardVisual(VisualHost& host);
 
+/// @brief 工具提示交给自己外观实现的输入快照。
+///
+/// 提示条没有交互状态、也没有子控件：快照里只有几何、文字与 DPI。`bounds` 是**整块**
+/// 浮层矩形，其中包含设计包留给阴影的留白——卡片本体由实现在 `bounds` 内缩出
+/// `shadowBleed()` 得到，因此"阴影能画在哪儿"也归实现决定。
+struct TooltipView {
+    const Theme& theme;        ///< 当前主题。
+    Rect bounds;               ///< 控件本地坐标下的整块矩形（含阴影留白）。
+    std::string_view text;     ///< 提示文字，UTF-8 编码。
+    float dpiScale = 1.0f;     ///< 每 DIP 的设备像素数。
+};
+
+/// @brief 工具提示的外观实现：一块圆角容器 + 阴影 + 一行文字。
+///
+/// 与 `CardVisual` 的差别在于它**自带最小尺寸与留白**：提示条由内容定尺寸，而阴影必须画在
+/// 容器外面，因此实现要告诉控件"文字之外还要多少空间"（`shadowBleed()` 与内边距），
+/// 控件只负责把文字喂进来。
+class TooltipVisual {
+public:
+    /// @brief 析构；实现不持有动画状态。
+    virtual ~TooltipVisual() = default;
+
+    /// @brief 容器四周留给阴影的留白。
+    /// @return 留白宽度，单位 DIP；0 表示这个包不用自绘阴影。
+    virtual float shadowBleed() const = 0;
+
+    /// @brief 按文字测量整块浮层的期望尺寸
+    /// @param[in] view 输入快照。
+    /// @param[in] available 可用尺寸，宽高可能为无穷。
+    /// @return 期望尺寸，含内边距与阴影留白。
+    virtual Size measure(const TooltipView& view, Size available) = 0;
+
+    /// @brief 绘制浮层：阴影、容器与文字都归实现。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const TooltipView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的工具提示外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<TooltipVisual> createTooltipVisual(VisualHost& host);
+
 /// @brief 分隔线交给自己外观实现的输入快照。
 ///
 /// 分隔线既没有交互状态也没有内容：快照里只有几何、方向与线的度量。线宽为 0 表示
