@@ -20,11 +20,6 @@ namespace {
 std::atomic<int> g_liveWindows{0};
 std::atomic<bool> g_windowClassRegistered{false};
 
-// 浮层窗口单独一个窗口类：`CS_DROPSHADOW` 让系统给菜单、提示条这类窗口画一圈软阴影。
-// 它们没有边框，DWM 不会自动给阴影，而"浮起来"这件事全靠它；普通窗口有系统边框与 DWM
-// 阴影，不需要（也不该）再叠一层。
-constexpr const wchar_t* kPopupWindowClassName = L"JewelUI.PopupWindow";
-
 bool ensureWindowClass(HINSTANCE instance) {
     if (g_windowClassRegistered.load(std::memory_order_acquire)) {
         return true;
@@ -49,16 +44,6 @@ bool ensureWindowClass(HINSTANCE instance) {
         return false;
     }
 
-    // 同一个窗口过程、只多一个 `CS_DROPSHADOW`。
-    windowClass.style = CS_DROPSHADOW;
-    windowClass.lpszClassName = kPopupWindowClassName;
-    if (::RegisterClassExW(&windowClass) == 0 &&
-        ::GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
-        log(LogLevel::Error,
-            "RegisterClassExW for popups failed with error " + std::to_string(::GetLastError()));
-        return false;
-    }
-
     g_windowClassRegistered.store(true, std::memory_order_release);
     return true;
 }
@@ -68,10 +53,16 @@ DWORD styleFor(WindowMode mode) noexcept {
     case WindowMode::Normal:
         return WS_OVERLAPPEDWINDOW;
     case WindowMode::TitleBarless:
+        // 有边框、但没有系统标题栏：边框留在那里是给 DWM 用的——它靠"这是个有 frame 的
+        // 窗口"决定要不要给圆角与投影，而客户区由 `WM_NCCALCSIZE` 铺满整个窗口。
         return WS_POPUP | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
     case WindowMode::Borderless:
-    case WindowMode::Popup:
         return WS_POPUP;
+    case WindowMode::Popup:
+        // 浮层同样要 frame：菜单、提示条那一圈柔和阴影与 Win11 圆角都是 DWM 画的，而它
+        // 只给有 frame 的窗口画。客户区照样铺满（见 `WM_NCCALCSIZE`），因此用户抓不到
+        // 边框、也拖不动尺寸。
+        return WS_POPUP | WS_THICKFRAME | WS_SYSMENU;
     case WindowMode::ToolWindow:
         return WS_OVERLAPPEDWINDOW;
     }
@@ -199,13 +190,19 @@ std::unique_ptr<IWindow> Win32Platform::createWindow(const WindowDesc& desc) {
 
     DWORD style = styleFor(desc.mode);
     const DWORD exStyle = extendedStyleFor(desc);
-    if (!desc.resizable) {
+    // 浮层的 frame 不是给用户抓的，是给 DWM 决定圆角与投影的：客户区铺满整个窗口（见
+    // `WM_NCCALCSIZE`），用户本来也抓不到边框，所以这里不能把 `WS_THICKFRAME` 摘掉。
+    const bool frameIsForDwm = desc.mode == WindowMode::Popup;
+    if (!desc.resizable && !frameIsForDwm) {
         style &= ~(WS_THICKFRAME | WS_MAXIMIZEBOX);
     }
 
     RECT rect{0, 0, dipToPixels(desc.size.width, systemScale),
               dipToPixels(desc.size.height, systemScale)};
-    ::AdjustWindowRectExForDpi(&rect, style, FALSE, exStyle, systemDpi);
+    if (!frameIsForDwm) {
+        // 浮层的客户区等于窗口矩形，尺寸就是尺寸；其余窗口要先加上非客户区。
+        ::AdjustWindowRectExForDpi(&rect, style, FALSE, exStyle, systemDpi);
+    }
     const int width = rect.right - rect.left;
     const int height = rect.bottom - rect.top;
 
@@ -222,11 +219,8 @@ std::unique_ptr<IWindow> Win32Platform::createWindow(const WindowDesc& desc) {
     // 归属窗口交给系统当父窗口：浮层因此永远在归属窗口之上、随它最小化，也不会
     // 出现在任务栏里。所有权仍在调用方，系统不会替我们销毁任何一边。
     const HWND owner = static_cast<HWND>(desc.owner.value);
-    // 浮层用带 `CS_DROPSHADOW` 的窗口类：没有边框的窗口只有靠这圈系统阴影才有层次。
-    const wchar_t* className =
-        desc.mode == WindowMode::Popup ? kPopupWindowClassName : kWindowClassName;
     const HWND handle =
-        ::CreateWindowExW(exStyle, className, title.c_str(), style, x, y, width, height,
+        ::CreateWindowExW(exStyle, kWindowClassName, title.c_str(), style, x, y, width, height,
                           owner, nullptr, ::GetModuleHandleW(nullptr), nullptr);
     if (handle == nullptr) {
         log(LogLevel::Error,

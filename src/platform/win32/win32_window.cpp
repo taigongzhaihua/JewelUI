@@ -93,6 +93,14 @@ Win32Window::Win32Window(HWND handle, float dpiScale, Size minSize, WindowMode m
       activates_(activatesOnShow) {
     input_.setDpiScale(dpiScale_);
     ::SetWindowLongPtrW(handle_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
+    if (mode_ == WindowMode::Popup) {
+        // "客户区铺满整个窗口"这条规则靠 `WM_NCCALCSIZE` 落地，而创建窗口时这个实例还没挂上
+        // （窗口过程拿不到 `this`，只能走默认处理），客户区因此被画框缩进一圈。强制让系统
+        // 重算一次非客户区，这条规则才会生效。
+        ::SetWindowPos(handle_, nullptr, 0, 0, 0, 0,
+                       SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
+                           SWP_NOACTIVATE);
+    }
 }
 
 Win32Window::~Win32Window() {
@@ -171,6 +179,17 @@ std::optional<LRESULT> Win32Window::handleMessage(UINT message, WPARAM wParam, L
     }
 
     case WM_NCCALCSIZE:
+        // 浮层：客户区铺满整个窗口矩形，边框只留给 DWM 决定圆角与投影。两种入参都要处理
+        // ——`wParam == TRUE` 时 `rgrc[0]` 进来就是窗口矩形，原样交出即可；`wParam == FALSE`
+        // 时给的是一个普通矩形，要自己填成整个窗口，否则系统会按 frame 缩进几像素，客户区
+        // 比窗口小一圈（表现为"设了 420 宽，量出来 418"，内容于是意外换行）。
+        if (mode_ == WindowMode::Popup) {
+            if (wParam != FALSE) {
+                return 0;
+            }
+            ::GetWindowRect(handle_, reinterpret_cast<RECT*>(lParam));
+            return 0;
+        }
         // Win11 会给无标题栏窗口在顶部多留一条非客户区，看起来顶边明显比其余三边宽。
         // 让系统照常算边框（左右与底部保留原生的缩放边框与阴影），只把客户区的上边界
         // 收回到窗口边缘。最大化时窗口本身被系统外扩了一圈，保持系统的结果。
@@ -411,6 +430,11 @@ std::optional<LRESULT> Win32Window::handleMessage(UINT message, WPARAM wParam, L
 }
 
 void Win32Window::applyDpiChange(UINT dpi, const RECT& suggested) {
+    // 应用显式摆过位置的窗口（浮层贴着锚点）不该被系统挪动：`WM_DPICHANGED` 建议的矩形按
+    // 新 DPI 的边框重算过，left/top 会差几个像素——浮层于是悄悄偏离锚点。记住客户区原点，
+    // 换完 DPI 再摆回去。
+    const bool keepOrigin = explicitPosition_;
+    const Point origin = keepOrigin ? position() : Point{};
     dpiScale_ = dpiScaleFromDpi(dpi);
     input_.setDpiScale(dpiScale_);
 
@@ -421,6 +445,9 @@ void Win32Window::applyDpiChange(UINT dpi, const RECT& suggested) {
                    suggested.right - suggested.left,
                    suggested.bottom - suggested.top,
                    SWP_NOZORDER | SWP_NOACTIVATE);
+    if (keepOrigin) {
+        setPosition(origin);
+    }
 
     if (sink_ != nullptr) {
         sink_->onDpiChanged(dpiScale_);
@@ -477,12 +504,16 @@ void Win32Window::setTitle(std::string_view title) {
 
 void Win32Window::setSize(Size size) {
     RECT rect{0, 0, dipToPixels(size.width, dpiScale_), dipToPixels(size.height, dpiScale_)};
-    const UINT dpi = static_cast<UINT>(std::lround(dpiScale_ * kReferenceDpi));
-    ::AdjustWindowRectExForDpi(&rect,
-                               static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_STYLE)),
-                               FALSE,
-                               static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_EXSTYLE)),
-                               dpi);
+    if (mode_ != WindowMode::Popup) {
+        // 浮层的客户区等于窗口矩形（`WM_NCCALCSIZE` 铺满），不需要加非客户区；其余窗口
+        // 要把边框算进去，客户区才是要求的尺寸。
+        const UINT dpi = static_cast<UINT>(std::lround(dpiScale_ * kReferenceDpi));
+        ::AdjustWindowRectExForDpi(&rect,
+                                   static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_STYLE)),
+                                   FALSE,
+                                   static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_EXSTYLE)),
+                                   dpi);
+    }
     ::SetWindowPos(handle_,
                    nullptr,
                    0,
@@ -504,14 +535,16 @@ void Win32Window::setAlwaysOnTop(bool topmost) {
 
 void Win32Window::moveClientTo(Point position) {
     // 客户区左上角对窗口矩形有偏移（有边框的窗口才有）。系统只能摆窗口矩形，因此
-    // 先问一遍边框尺寸，再把客户区摆到要求的位置。
+    // 先问一遍边框尺寸，再把客户区摆到要求的位置。浮层的客户区就是窗口矩形，没有偏移。
     RECT frame{0, 0, 0, 0};
-    const UINT dpi = static_cast<UINT>(std::lround(dpiScale_ * kReferenceDpi));
-    ::AdjustWindowRectExForDpi(&frame,
-                               static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_STYLE)),
-                               FALSE,
-                               static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_EXSTYLE)),
-                               dpi);
+    if (mode_ != WindowMode::Popup) {
+        const UINT dpi = static_cast<UINT>(std::lround(dpiScale_ * kReferenceDpi));
+        ::AdjustWindowRectExForDpi(&frame,
+                                   static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_STYLE)),
+                                   FALSE,
+                                   static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_EXSTYLE)),
+                                   dpi);
+    }
     ::SetWindowPos(handle_,
                    nullptr,
                    dipToPixels(position.x, dpiScale_) + frame.left,
@@ -525,6 +558,7 @@ void Win32Window::setPosition(Point position) {
     if (handle_ == nullptr) {
         return;
     }
+    explicitPosition_ = true;
     // 先按当前 DPI 换算成像素挪过去，再按落点所在显示器的工作区夹紧一次。分两步是因为
     // 跨显示器时两边的 DPI 不同：DIP→像素只有一个正确答案，而它取决于落点。
     moveClientTo(position);

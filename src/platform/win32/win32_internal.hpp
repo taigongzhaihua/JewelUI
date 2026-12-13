@@ -339,6 +339,11 @@ private:
     WindowMode mode_ = WindowMode::Normal;
     /// @brief 显示时是否激活；浮层为 `false`，它出现时焦点留在原处
     bool activates_ = true;
+    /// @brief 应用是否显式摆过位置
+    ///
+    /// 摆过的窗口（浮层贴着锚点）在 `WM_DPICHANGED` 之后要把客户区原点摆回去：系统建议的
+    /// 矩形按新 DPI 的边框重算过，left/top 会差几个像素，浮层就悄悄偏离锚点了。
+    bool explicitPosition_ = false;
     bool closed_ = false;
     IInputSink* sink_ = nullptr;
     InputTranslator input_;

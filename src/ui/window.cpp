@@ -2,7 +2,6 @@
 #include <jewel/style/color_role.hpp>
 #include <jewel/style/theme.hpp>
 #include <jewel/ui/application.hpp>
-#include <jewel/ui/controls/card.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/popup.hpp>
@@ -356,7 +355,13 @@ void Window::Impl::prepare() {
         throw Error{ErrorCode::Internal, "the platform could not create the window"};
     }
     // 外观项在窗口创建后立刻应用：它们只影响 DWM，不影响这个窗口能不能用。
-    native->setCornerPreference(toPlatform(options_.corner));
+    WindowCornerPreference corner = options_.corner;
+    if (corner == WindowCornerPreference::Default && options_.mode == WindowMode::Popup) {
+        // 浮层没有自绘的圆角外壳：形状与投影都由 DWM 提供，因此这里得给它一档具体的
+        // 圆角。小圆角与 MD3 给提示条/菜单的 extra-small 形状最接近。
+        corner = WindowCornerPreference::Small;
+    }
+    native->setCornerPreference(toPlatform(corner));
     native->setBackdrop(toPlatform(options_.backdrop));
     native->setDarkTitleBar(options_.darkTitleBar);
     if (options_.borderColor.has_value()) {
@@ -625,18 +630,20 @@ void Window::Impl::showTooltip() {
     }
     if (tooltip_ == nullptr) {
         tooltip_ = Ref<Popup>(new Popup(*owner_));
-        tooltip_->placement(PopupPlacement::Below).gap(6.0f);
-        tooltip_->ignoresPointer();
+        // 贴在锚点下方，留一点间隙；它不吃鼠标——否则指针"进入"提示条，下面的控件收到
+        // 离开事件，刚弹出来的提示条会立刻被收起。
+        tooltip_->placement(PopupPlacement::Below).gap(6.0f).ignoresPointer();
     }
-    // 提示条的外观由设计包决定：这里只挑"一个带内边距的容器 + 一行字"，不碰任何颜色
-    // 与圆角令牌。等设计包有了自己的 tooltip 视觉实现，替换的就是这一个元素。
-    Card body(owner_->dispatcher());
-    body.padding(Thickness::symmetric(12.0f, 6.0f));
-    body.content(Element(TextBlock(target->tooltip()))
-                     .withProperty(TextBlock::TypeScaleKey, style::TypeScale::BodySmall)
-                     .withProperty(TextBlock::MaxLinesKey, 4u)
-                     .withProperty(TextBlock::WrappingKey, TextWrapping::Wrap));
-    tooltip_->content(Element(body));
+    // 浮层的底色、圆角与投影都由窗口自己提供（DWM 画圆角与阴影），所以提示条只要一行字
+    // 加内边距：再套一层 Card 会让两个不同半径的圆角叠在一起，边角露出一圈别的颜色。
+    tooltip_->content(
+        Element(TextBlock(target->tooltip()))
+            .withProperty(TextBlock::TypeScaleKey, style::TypeScale::BodySmall)
+            .withProperty(Widget::PaddingKey, Thickness::symmetric(12.0f, 6.0f))
+            .withProperty(Control::ForegroundKey,
+                          owner_->theme().brush(style::ColorRole::InverseOnSurface))
+            .withProperty(TextBlock::MaxLinesKey, 4u)
+            .withProperty(TextBlock::WrappingKey, TextWrapping::Wrap));
     tooltip_->showAt(target->boundsInRoot());
 }
 
@@ -751,7 +758,14 @@ void Window::Impl::present(bool waitForFrame) {
     // fill the client area still sits on the application's colour instead of the
     // renderer's default clear value. The renderer keeps the clear colour per surface,
     // so it is set on the service rather than carried in the scene.
-    const Color surfaceColor = owner_->theme().color(style::ColorRole::Surface);
+    //
+    // 浮层没有自己的外壳控件：形状、投影都由 DWM 提供，窗口本身那块颜色就是它的"卡片
+    // 底色"，所以取反色表面——与 MD3 给提示条/菜单的配色一致，也让 DWM 圆角的四个角
+    // 与内容同色，不会露出一圈别的颜色。
+    const style::ColorRole surfaceRole = options_.mode == WindowMode::Popup
+                                             ? style::ColorRole::InverseSurface
+                                             : style::ColorRole::Surface;
+    const Color surfaceColor = owner_->theme().color(surfaceRole);
     const render::ClearColor clearColor{surfaceColor.r, surfaceColor.g, surfaceColor.b, 1.0f};
     if (clearColor_ != clearColor) {
         clearColor_ = clearColor;
@@ -806,12 +820,16 @@ Size Window::Impl::contentExtent(Rect area) const {
     const float unboundedHeight = limitHeight > 0.0f ? limitHeight : kUnbounded;
     // 量两趟：先按"不限宽"问内容自然要多宽，超过上限才按上限重排。只量一趟会得到上限宽度
     // ——会换行的文本接受给出的宽度并把它占满，于是所有浮层都一样宽。
-    const Size natural =
-        detail::measureWidget(*owner_, Size{kUnbounded, unboundedHeight});
-    if (!(limitWidth > 0.0f) || natural.width <= limitWidth) {
-        return natural;
-    }
-    return detail::measureWidget(*owner_, Size{limitWidth, unboundedHeight});
+    const Size natural = detail::measureWidget(*owner_, Size{kUnbounded, unboundedHeight});
+    const Size wanted =
+        (!(limitWidth > 0.0f) || natural.width <= limitWidth)
+            ? natural
+            : detail::measureWidget(*owner_, Size{limitWidth, unboundedHeight});
+    // 向上取到整设备像素：平台按四舍五入换算 DIP→像素，418.11 会落成 418，内容于是比量
+    // 的时候窄了一点，本来一行的字就折到第二行、还被窗口高度裁掉。
+    const float scale = owner_->dpiScale();
+    const float s = scale > 0.0f ? scale : 1.0f;
+    return Size{std::ceil(wanted.width * s) / s, std::ceil(wanted.height * s) / s};
 }
 
 Window::Window(WindowOptions options) : Window(std::move(options), Dispatcher::current()) {}

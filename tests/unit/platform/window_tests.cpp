@@ -212,6 +212,12 @@ TEST_CASE("A popup window is owned, stays out of the taskbar and lands where ask
     // 要求的落点就是落点（同一显示器、装得下，因此不该被夹紧）。
     CHECK(popup->position().x == Catch::Approx(120.0f).margin(2.0));
     CHECK(popup->position().y == Catch::Approx(90.0f).margin(2.0));
+    // 客户区铺满整个窗口矩形：那圈 `WS_THICKFRAME` 只是留给 DWM 画圆角与投影的，不能
+    // 真的占用客户区，否则"要求的落点"会被边框宽度差几个像素、尺寸也会缩一圈。
+    INFO("size " << popup->size().width << "x" << popup->size().height << " client "
+                 << popup->clientSize().width << "x" << popup->clientSize().height);
+    CHECK(popup->clientSize().width == Catch::Approx(popup->size().width).margin(1.0));
+    CHECK(popup->clientSize().height == Catch::Approx(popup->size().height).margin(1.0));
 
     // 屏幕外的位置会被夹回工作区：浮层不会被要求显示在看不到的地方。
     popup->setPosition(jewel::Point{-4000.0f, -4000.0f});
