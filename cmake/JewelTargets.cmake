@@ -147,6 +147,7 @@ add_library(jewel_style_md3_visuals STATIC
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/button_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/card_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/menu_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/popup_shadow.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/tooltip_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/check_mark.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/chip_visual.cpp"

@@ -41,9 +41,6 @@ constexpr float kUnbounded = std::numeric_limits<float>::infinity();
 // 指针在一个控件上停留多久才弹出工具提示，单位毫秒。
 constexpr std::uint32_t kTooltipDelayMs = 600;
 
-// 提示条四周留给阴影的空白，单位 DIP。透明浮层的阴影画在窗口里，窗口必须比卡片大一圈。
-constexpr float kPopupShadowBleed = 14.0f;
-
 // 附着菜单因失焦收起后多久之内的宿主激活算"同一下点击"。点击宿主时菜单先失焦收起、
 // 控件随后才被激活，两者相隔只有几毫秒；用户隔一会儿再点则远超这个窗口。
 constexpr std::chrono::milliseconds kMenuDismissGrace{300};
@@ -809,12 +806,15 @@ void Window::Impl::presentAttached(Widget& host, const Ref<Widget>& content, Poi
 
 void Window::Impl::presentFlyout(Widget& host) {
     const Rect box = host.boundsInRoot();
-    presentAttached(host, host.flyout(), Point{box.right(), box.bottom()});
+    // 下拉菜单从控件的**左下角**长出来：与触发器左对齐、贴在它下面。锚点取右下角会让
+    // 菜单整个跑到触发器右边去，看起来像是开在了别处。
+    presentAttached(host, host.flyout(), Point{box.x, box.bottom()});
 }
 
 void Window::Impl::presentContextMenu(Widget& host) {
     const Rect box = host.boundsInRoot();
-    presentAttached(host, host.contextMenu(), Point{box.right(), box.bottom()});
+    // 键盘的"右键"没有指针位置：挂在控件左下角，与系统菜单的行为一致。
+    presentAttached(host, host.contextMenu(), Point{box.x, box.bottom()});
 }
 
 void Window::Impl::hideAttached() {

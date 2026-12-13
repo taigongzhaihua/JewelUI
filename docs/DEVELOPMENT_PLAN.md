@@ -2520,7 +2520,7 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
 `Element(Tooltip(text))`。`Tooltip` 控件只有一个 `TextKey`，容器/阴影/字色全在设计包：
 `TooltipView`/`TooltipVisual`/`createTooltipVisual()` 提供 `shadowBleed()` + `measure()` +
 `paint()`，MD3 取 `corner-extra-small`、`InverseSurface`、`InverseOnSurface`、
-`ElevationLevel::Level2`、12×6 内边距 + 16 DIP 阴影留白。提示条因此必须走透明路——DWM 的圆角
+`ElevationLevel::Level2`、12×6 内边距 + 16 DIP 阴影留白（后来两处浮层都换成了包里那套两层柔和阴影 + 38 DIP 留白，见下）。提示条因此必须走透明路——DWM 的圆角
 档位给不出 extra-small，投影也不跟着圆角走。`TooltipVisual::measure` 在可用宽度是无穷时给 `TextLayout` 传 0（= 不限宽）：那是两趟
 测量的第一趟，问的是"自然要多宽"；第二趟带着真实行宽进来才折行。把 `infinity` 直接传下去
 会把期望尺寸污染成无穷。折行宽度取"一句话"——MD3 包按 **60 个汉字**（`60 × body-small 的
@@ -2546,7 +2546,7 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
   `entryAt()` 与 `paint()` 共用；菜单比可用高度高时按 `scrollOffset` 滚动并裁剪，首行/末行
   连容器内边距一起贴边。
 - MD3 度量：容器上下 8 / 左右 8、行内 12（文字距容器边 20）、行高 48、宽 112..280、
-  `surface-container` + `corner-extra-small` + level3 阴影；分隔线**贯穿整个容器**（与通栏
+  `surface-container` + `corner-extra-small` + 与提示条同一套两层柔和阴影；分隔线**贯穿整个容器**（与通栏
   `Divider` 同一条规则）；`MenuEntry::mark` 的对勾与单选点都用路径画，不用字符。
 - `Popup` 补三件事：`activates()`（抢焦点，同时意味着失焦即消失）、
   `WindowOptions::dismissOnEscape`（Esc 先于内容收起浮层）、抢到焦点的浮层把初始焦点交给
@@ -2556,7 +2556,7 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
   （`Widget.Flyout` / `Widget.ContextMenu`，值就是控件），因此能穿过 `Element` 快照重建。
   三条默认手势固定：激活（左键、`Space`、`Enter` 都经 `Button::performClick()` →
   `Widget::onActivated()`）开 `flyout()`；右键按命中点沿父链找 `contextMenu()`、锚点是指针；
-  `Shift+F10`/菜单键在焦点控件上开上下文菜单、锚点回落到控件右下角。另留
+  `Shift+F10`/菜单键在焦点控件上开上下文菜单、锚点回落到控件左下角。另留
   `Widget::showFlyout()/showContextMenu()/hideFlyout()` 给自定义手势。
 - **开关语义的坑**：点击宿主时菜单先因失焦收起、控件随后才被激活，不认这一下就会"刚关掉
   又打开"，表现成点两次菜单一直开着。窗口因此在浮层因失焦收起时打时间戳
@@ -2583,6 +2583,17 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
   `Menu::activate()` 会沿归属链走到最外层再收，子菜单的上级不会留一片在屏幕上。
 - 键盘：`Right`/`Enter`/`Space` 在有下一级的行上只展开（不触发激活回调），`Left` 回到上级；
   指针悬停到带箭头的行展开、移到别的行收起。行尾箭头是描边路径，并占一条槽让快捷键对齐。
+
+**浮层的锚点与阴影（2026-12）**：两处手感问题，一起改掉。
+
+- 下拉菜单的锚点从控件**右下角**改成**左下角**：菜单与触发器左对齐、贴在它下面。锚在右下角
+  会把整块菜单推到触发器右边，看起来像开在了别处。指针右键仍然锚在指针位置，键盘"右键"
+  回落到控件左下角。
+- 阴影原来直接用 MD3 的 `ElevationLevel::Level3`（模糊 6 DIP、下移 3 DIP、19%）：那是移动端
+  尺码，在 PC 的浅色页面上又小又硬。现在 `src/style/md3/visuals/popup_shadow.*` 给菜单、子
+  菜单与提示条共用两层 SDF 阴影——接触层（模糊 6 / 下移 2 / 10%）压住卡片边，环境层（模糊
+  28 / 下移 10 / 15%）把边界化开。留白跟着从 16 DIP 提到 38 DIP（= 最大那层的模糊 + 偏移），
+  否则最外围的阴影会被窗口边缘切出一条直线。
 
 **目标**：Normal/TitleBarless/Borderless/Popup/ToolWindow 与 Win11 DWM 能力。
 

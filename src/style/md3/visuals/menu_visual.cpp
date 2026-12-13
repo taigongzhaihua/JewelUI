@@ -11,6 +11,7 @@
 #include <string>
 
 #include "check_mark.hpp"
+#include "popup_shadow.hpp"
 
 namespace jewel::style::md3 {
 namespace {
@@ -43,8 +44,6 @@ constexpr float kChevronGap = 8.0f;
 // 菜单宽度上下限：MD3 给的是 112..280 DIP。
 constexpr float kMinWidth = 112.0f;
 constexpr float kMaxWidth = 280.0f;
-// 阴影留白：要盖住 Level3 阴影的模糊半径，否则阴影会被窗口边缘切出一条直线。
-constexpr float kShadowBleed = 16.0f;
 // 高亮行的状态层强度（MD3 的悬停蒙版）与禁用行的内容透明度（38%）。
 constexpr float kHighlightAlpha = 0.08f;
 constexpr float kDisabledAlpha = 0.38f;
@@ -130,7 +129,7 @@ class Md3MenuVisual final : public MenuVisual {
 public:
     explicit Md3MenuVisual(VisualHost& host) : host_(host) {}
 
-    float shadowBleed() const override { return kShadowBleed; }
+    float shadowBleed() const override { return popupShadowBleed(); }
     Size measure(const MenuView& view, Size available) override;
     float contentHeight(const MenuView& view) override;
     Rect entryBounds(const MenuView& view, std::size_t index) override;
@@ -154,10 +153,11 @@ private:
 };
 
 Rect Md3MenuVisual::cardBounds(const MenuView& view) const {
-    return Rect{view.bounds.x + kShadowBleed,
-                view.bounds.y + kShadowBleed,
-                (std::max)(view.bounds.width - 2.0f * kShadowBleed, 0.0f),
-                (std::max)(view.bounds.height - 2.0f * kShadowBleed, 0.0f)};
+    const float bleed = popupShadowBleed();
+    return Rect{view.bounds.x + bleed,
+                view.bounds.y + bleed,
+                (std::max)(view.bounds.width - 2.0f * bleed, 0.0f),
+                (std::max)(view.bounds.height - 2.0f * bleed, 0.0f)};
 }
 
 float Md3MenuVisual::textWidth(const MenuView& view, const Rect& row) const {
@@ -234,17 +234,18 @@ Size Md3MenuVisual::measure(const MenuView& view, Size available) {
         widest = (std::max)(widest, line);
     }
     float cardWidth = (std::clamp)(widest + trailing + 2.0f * kPaddingX, kMinWidth, kMaxWidth);
+    const float bleed = popupShadowBleed();
     if (std::isfinite(available.width)) {
         // 可用宽度更窄时（贴着屏幕边缘）继续收窄，否则浮层会跑出工作区。
-        cardWidth = (std::min)(cardWidth, (std::max)(available.width - 2.0f * kShadowBleed, 1.0f));
+        cardWidth = (std::min)(cardWidth, (std::max)(available.width - 2.0f * bleed, 1.0f));
     }
     // 高度：内容比可用高度还高时不硬撑——窗口会被工作区夹住，硬撑只会把行画到容器外面。
     // 收窄之后由控件的滚动偏移把看不见的行推出来。
     float cardHeight = contentHeight(view);
     if (std::isfinite(available.height)) {
-        cardHeight = (std::min)(cardHeight, (std::max)(available.height - 2.0f * kShadowBleed, 1.0f));
+        cardHeight = (std::min)(cardHeight, (std::max)(available.height - 2.0f * bleed, 1.0f));
     }
-    return Size{cardWidth + 2.0f * kShadowBleed, cardHeight + 2.0f * kShadowBleed};
+    return Size{cardWidth + 2.0f * bleed, cardHeight + 2.0f * bleed};
 }
 
 std::size_t Md3MenuVisual::entryAt(const MenuView& view, Point point) const {
@@ -275,13 +276,9 @@ void Md3MenuVisual::paint(PaintContext& context, const MenuView& view) {
     const Shape surface =
         rectShape(card, host_.resolveVisualCorners(CornerRadii::uniform(radius)),
                   host_.resolveVisualSmoothing(CornerSmoothing{}));
-    // 阴影压在容器下面，否则会把容器自己涂暗。菜单浮在页面之上，取 level3：level2 的
-    // 3 DIP 模糊在浅色底上几乎看不出层次。
-    const ShadowStyle shadow =
-        host_.resolveVisualShadow(view.theme.elevation(ElevationLevel::Level3).toShadow());
-    if (!shadow.isEmpty()) {
-        context.drawShadow(surface, shadow);
-    }
+    // 阴影压在容器下面，否则会把容器自己涂暗。浮层用包里那套两层的柔和阴影，
+    // 不用高度档位（档位的模糊半径是移动端尺码，在 PC 上又小又硬）。
+    paintPopupShadow(context, host_, view.theme, surface);
     context.drawShape(surface,
                       host_.resolveVisualBackground(view.theme.brush(ColorRole::SurfaceContainer)));
 

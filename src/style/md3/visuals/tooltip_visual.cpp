@@ -8,6 +8,8 @@
 #include <cmath>
 #include <string>
 
+#include "popup_shadow.hpp"
+
 namespace jewel::style::md3 {
 namespace {
 
@@ -20,10 +22,6 @@ constexpr float kPaddingY = 4.0f;
 // `body-small` 的字号算出来（60 × 12 = 720 DIP），换字号或换 DPI 时跟着变——写死像素反而
 // 会跟主题脱节。PC 上的提示条按内容长，只有超长句子才在这个宽度处折行。
 constexpr float kMaxCharacters = 60.0f;
-
-// 阴影能溢出的空间：要盖住 Level2 阴影的最大模糊半径，否则阴影会被窗口边缘切出一条直线。
-// 这是绘制用的留白，不是布局间距，因此比视觉上的"间距"大。
-constexpr float kShadowBleed = 16.0f;
 
 // 一行文字测量用的样式：字号、行高与字距都来自主题的 `body-small`。
 TextStyle labelStyle(const TooltipView& view, VisualHost& host) {
@@ -45,7 +43,7 @@ class Md3TooltipVisual final : public TooltipVisual {
 public:
     explicit Md3TooltipVisual(VisualHost& host) : host_(host) {}
 
-    float shadowBleed() const override { return kShadowBleed; }
+    float shadowBleed() const override { return popupShadowBleed(); }
 
     Size measure(const TooltipView& view, Size available) override;
     void paint(PaintContext& context, const TooltipView& view) override;
@@ -63,10 +61,11 @@ private:
 };
 
 Rect Md3TooltipVisual::cardBounds(const TooltipView& view) const {
-    return Rect{view.bounds.x + kShadowBleed,
-                view.bounds.y + kShadowBleed,
-                (std::max)(view.bounds.width - 2.0f * kShadowBleed, 0.0f),
-                (std::max)(view.bounds.height - 2.0f * kShadowBleed, 0.0f)};
+    const float bleed = popupShadowBleed();
+    return Rect{view.bounds.x + bleed,
+                view.bounds.y + bleed,
+                (std::max)(view.bounds.width - 2.0f * bleed, 0.0f),
+                (std::max)(view.bounds.height - 2.0f * bleed, 0.0f)};
 }
 
 float Md3TooltipVisual::wrapWidth(const TooltipView& view) const {
@@ -90,9 +89,10 @@ Size Md3TooltipVisual::measure(const TooltipView& view, Size available) {
     // 折行宽度取"60 个汉字"（按主题字号算）。可用宽度更窄时以可用宽度为准——贴到屏幕
     // 边缘还得继续收窄，否则浮层会跑出工作区。
     const float cap = wrapWidth(view);
+    const float bleed = popupShadowBleed();
     float limit = 0.0f;
     if (std::isfinite(available.width)) {
-        const float room = available.width - 2.0f * (kShadowBleed + kPaddingX);
+        const float room = available.width - 2.0f * (bleed + kPaddingX);
         limit = (std::max)(room, 1.0f);
     }
     // 先按给定宽度排；一排的宽度（或自然宽度）超过"一句话"的上限时按上限重排。不能直接
@@ -101,8 +101,8 @@ Size Md3TooltipVisual::measure(const TooltipView& view, Size available) {
     if (label.width() > cap) {
         label = labelLayout(view, cap);
     }
-    Size desired{label.width() + 2.0f * (kPaddingX + kShadowBleed),
-                 label.height() + 2.0f * (kPaddingY + kShadowBleed)};
+    Size desired{label.width() + 2.0f * (kPaddingX + bleed),
+                 label.height() + 2.0f * (kPaddingY + bleed)};
     if (std::isfinite(available.height)) {
         desired.height = (std::min)(desired.height, available.height);
     }
@@ -119,14 +119,9 @@ void Md3TooltipVisual::paint(PaintContext& context, const TooltipView& view) {
     const Shape surface =
         rectShape(card, host_.resolveVisualCorners(CornerRadii::uniform(radius)),
                   host_.resolveVisualSmoothing(CornerSmoothing{}));
-    // 顺序与卡片一致：阴影压在容器下面，否则会把容器自己涂暗。
-    // 高度取 level3 而不是 MD3 给提示条写的 level2：那档的模糊半径只有 3 DIP，浅色底上
-    // 几乎看不出层次（提示条一浮现，四周就该有一圈柔和的暗边）。
-    const ShadowStyle shadow = host_.resolveVisualShadow(
-        view.theme.elevation(style::ElevationLevel::Level3).toShadow());
-    if (!shadow.isEmpty()) {
-        context.drawShadow(surface, shadow);
-    }
+    // 顺序与卡片一致：阴影压在容器下面，否则会把容器自己涂暗。影子用包里那套浮层阴影
+    // （MD3 给提示条写的 level2 只有 3 DIP 模糊，浅色底上几乎看不出层次）。
+    paintPopupShadow(context, host_, view.theme, surface);
     context.drawShape(surface, host_.resolveVisualBackground(
                                    view.theme.brush(style::ColorRole::InverseSurface)));
     const TextLayout label = labelLayout(view, textWidth(view));
