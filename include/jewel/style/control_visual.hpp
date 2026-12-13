@@ -937,13 +937,6 @@ public:
     /// @return 留白宽度，单位 DIP；0 表示这个包不用自绘阴影。
     virtual float shadowBleed() const = 0;
 
-    /// @brief 容器本体最宽多少。
-    ///
-    /// 提示条是"一句话"的容器，不能让它横着排满整块屏幕：超过这个宽度就折行。控件把
-    /// 它换算成整块浮层的宽度上限（再加上留白）报给窗口，窗口因此不必替内容写死宽度。
-    /// @return 容器本体的最大宽度，单位 DIP；0 表示不限宽。
-    virtual float maxWidth() const = 0;
-
     /// @brief 按文字测量整块浮层的期望尺寸
     /// @param[in] view 输入快照。
     /// @param[in] available 可用尺寸，宽高可能为无穷。

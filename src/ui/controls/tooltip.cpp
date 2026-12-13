@@ -12,13 +12,9 @@ Tooltip::Tooltip(Dispatcher& dispatcher) : Control(dispatcher) { initialize(); }
 
 void Tooltip::initialize() {
     // 提示条不接受焦点、也不响应指针：它只是画在屏幕上的一块内容。
+    // 宽度不在这里给：折行点是外观实现的事（它才知道字号），`measure()` 自己会收在
+    // "一句话"的宽度里（MD3 是 60 个汉字），窗口只按落点工作区再夹一次。
     focusable(false);
-    // 设计包可以给容器一条宽度上限（移动端那种窄容器），控件把它换算成整块浮层的宽度
-    // 写进布局约束；包说"不限宽"时留 0，窗口按落点工作区决定什么时候折行——PC 上的
-    // 提示条就是这样：短句窄、长句也还是一行，只在贴到屏幕边缘时才换行。
-    if (const float cap = visual_->maxWidth(); cap > 0.0f) {
-        maxWidth(cap + 2.0f * visual_->shadowBleed());
-    }
 }
 
 Tooltip& Tooltip::text(std::string value) {

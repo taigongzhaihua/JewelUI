@@ -16,11 +16,10 @@ namespace {
 constexpr float kPaddingX = 8.0f;
 constexpr float kPaddingY = 4.0f;
 
-// 宽度：MD3 给 plain tooltip 写的是 200 DIP，但那是移动端的数——手机上一行放不下几句话，
-// 200 大约就是一个拇指宽的容器。PC 上的惯例相反：提示条按内容长，短句就窄、长句也还是
-// 一行，只有在贴着屏幕边缘时才折行。因此这里**不设内容级上限**，改由浮层按落点工作区
-// 决定什么时候折行。
-constexpr float kNoWidthCap = 0.0f;
+// 折行宽度：最宽 60 个汉字。CJK 字形是全角的，一个字符就是一个 em，所以上限可以直接由
+// `body-small` 的字号算出来（60 × 12 = 720 DIP），换字号或换 DPI 时跟着变——写死像素反而
+// 会跟主题脱节。PC 上的提示条按内容长，只有超长句子才在这个宽度处折行。
+constexpr float kMaxCharacters = 60.0f;
 
 // 阴影能溢出的空间：要盖住 Level2 阴影的最大模糊半径，否则阴影会被窗口边缘切出一条直线。
 // 这是绘制用的留白，不是布局间距，因此比视觉上的"间距"大。
@@ -47,7 +46,6 @@ public:
     explicit Md3TooltipVisual(VisualHost& host) : host_(host) {}
 
     float shadowBleed() const override { return kShadowBleed; }
-    float maxWidth() const override { return kNoWidthCap; }
 
     Size measure(const TooltipView& view, Size available) override;
     void paint(PaintContext& context, const TooltipView& view) override;
@@ -55,7 +53,9 @@ public:
 private:
     // 卡片本体的矩形：整块矩形内缩掉阴影留白。
     Rect cardBounds(const TooltipView& view) const;
-    // 文字排得下的宽度：卡片宽度减去左右内边距。
+    // 文字排得下的宽度上限：60 个汉字，按主题字号算。
+    float wrapWidth(const TooltipView& view) const;
+    // 文字排得下的宽度：卡片宽度减去左右内边距，再夹到上限。
     float textWidth(const TooltipView& view) const;
     TextLayout labelLayout(const TooltipView& view, float width) const;
 
@@ -69,10 +69,17 @@ Rect Md3TooltipVisual::cardBounds(const TooltipView& view) const {
                 (std::max)(view.bounds.height - 2.0f * kShadowBleed, 0.0f)};
 }
 
+float Md3TooltipVisual::wrapWidth(const TooltipView& view) const {
+    // 60 个汉字宽：字形全角，一个字符就是一个 em，所以直接由 `body-small` 的字号算。
+    return kMaxCharacters * view.theme.typography(style::TypeScale::BodySmall).font.size();
+}
+
 float Md3TooltipVisual::textWidth(const TooltipView& view) const {
     const Rect card = cardBounds(view);
-    // 给排版的宽度必须是有限正值：0 在排版里表示"不限宽"，会让长句又铺成一整行。
-    return (std::max)(card.width - 2.0f * kPaddingX, 1.0f);
+    // 给排版的宽度必须是有限正值：0 在排版里表示"不限宽"，长句会又铺成一整行。
+    // 量的时候按同样的上限折行，画的时候才不会画出与量的时候不一致的行数。
+    const float room = (std::min)(card.width - 2.0f * kPaddingX, wrapWidth(view));
+    return (std::max)(room, 1.0f);
 }
 
 TextLayout Md3TooltipVisual::labelLayout(const TooltipView& view, float width) const {
@@ -80,20 +87,20 @@ TextLayout Md3TooltipVisual::labelLayout(const TooltipView& view, float width) c
 }
 
 Size Md3TooltipVisual::measure(const TooltipView& view, Size available) {
-    // 两趟测量的第一趟会拿"无界"来问自然宽度，那一趟必须真的不限宽（排版把 0 当"不限
-    // 宽"，传无穷会把期望尺寸污染成无穷）——提示条按内容长，宽度靠内容自己撑开。
-    // 第二趟带着真实行宽进来，才折行。
-    float limit = kNoWidthCap;
+    // 折行宽度取"60 个汉字"（按主题字号算）。可用宽度更窄时以可用宽度为准——贴到屏幕
+    // 边缘还得继续收窄，否则浮层会跑出工作区。
+    const float cap = wrapWidth(view);
+    float limit = 0.0f;
     if (std::isfinite(available.width)) {
         const float room = available.width - 2.0f * (kShadowBleed + kPaddingX);
         limit = (std::max)(room, 1.0f);
     }
-    if (const float cap = maxWidth(); cap > 0.0f) {
-        // 设计包若想收紧（移动端那种窄容器），以它为准。
-        const float capped = (std::max)(cap - 2.0f * kPaddingX, 1.0f);
-        limit = limit > 0.0f ? (std::min)(limit, capped) : capped;
+    // 先按给定宽度排；一排的宽度（或自然宽度）超过"一句话"的上限时按上限重排。不能直接
+    // 拿上限去排——排版把给定的宽度当成布局宽度回报，短句也会被撑到上限那么宽。
+    TextLayout label = labelLayout(view, limit);
+    if (label.width() > cap) {
+        label = labelLayout(view, cap);
     }
-    const TextLayout label = labelLayout(view, limit);
     Size desired{label.width() + 2.0f * (kPaddingX + kShadowBleed),
                  label.height() + 2.0f * (kPaddingY + kShadowBleed)};
     if (std::isfinite(available.height)) {

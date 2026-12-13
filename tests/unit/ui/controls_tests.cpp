@@ -2272,29 +2272,36 @@ TEST_CASE("A tooltip paints its own container, shadow and text", "[controls]") {
     CHECK(card.height == Catch::Approx(24.0f));
 }
 
-TEST_CASE("A tooltip grows with its text until the window caps it", "[controls]") {
-    // PC 惯例：提示条按内容长，一句话就是一行；折行发生在"会超出可用宽度"时，而不是
-    // 在某个设计包写死的内容宽度上。只有包主动收紧（移动端的窄容器）才会给自己设上限。
+TEST_CASE("A tooltip wraps at sixty characters and no sooner", "[controls]") {
+    // PC 惯例：提示条按内容长，一句话就是一行。折行点是一条"一句话"的上限——MD3 包取
+    // 60 个汉字宽（60 × body-small 的字号），只有超长句子才会折成两行。
     Dispatcher dispatcher;
-    Ref<Tooltip> tooltip(new Tooltip(dispatcher));
-    tooltip->text("这是一段很长的提示文字，用来验证提示条会在可用宽度不够时折行，"
-                  "而不是一路排到屏幕边缘去");
+    Ref<Tooltip> shortTip(new Tooltip(dispatcher));
+    shortTip->text("短提示");
 
     constexpr float kUnbounded = std::numeric_limits<float>::infinity();
-    const jewel::Thickness inset = tooltip->visualInset();
-    CHECK(tooltip->maxWidth() == 0.0f);
+    const jewel::Thickness inset = shortTip->visualInset();
+    const jewel::Size shortSize =
+        jewel::detail::measureWidget(*shortTip, jewel::Size{kUnbounded, kUnbounded});
+    // 短句就是一行，高度是 24 DIP（16 行高 + 8 内边距）。
+    CHECK(shortSize.height == Catch::Approx(24.0f + 2.0f * inset.top));
+    CHECK(shortSize.width < 200.0f);
 
-    // 可用宽度无界：不折行，宽度随文字自己长。
-    const jewel::Size natural =
-        jewel::detail::measureWidget(*tooltip, jewel::Size{kUnbounded, kUnbounded});
-    CHECK(natural.width > 200.0f);
-    CHECK(natural.height == Catch::Approx(24.0f + 2.0f * inset.top));
+    Ref<Tooltip> longTip(new Tooltip(dispatcher));
+    longTip->text("这是一段很长的提示文字，用来验证提示条会在六十个汉字的宽度处折行，"
+                  "而不是一路排到屏幕边缘去，也不是被一个移动端尺码卡成定宽的小盒子");
+    const jewel::Size longSize =
+        jewel::detail::measureWidget(*longTip, jewel::Size{kUnbounded, kUnbounded});
+    // 上限是 60 个汉字 × 12 DIP 的字号，再加上左右内边距与阴影留白。
+    const float cap = 60.0f * 12.0f + 2.0f * 8.0f + 2.0f * inset.left;
+    CHECK(longSize.width <= Catch::Approx(cap));
+    CHECK(longSize.width > cap - 24.0f);
+    CHECK(longSize.height > shortSize.height);
 
-    // 可用宽度有限：就在那个宽度里折行，不会再撑破它。
+    // 可用宽度比上限还窄时（贴着屏幕边缘），收在可用宽度里，不会跑出工作区。
     const jewel::Size squeezed =
-        jewel::detail::measureWidget(*tooltip, jewel::Size{300.0f, kUnbounded});
+        jewel::detail::measureWidget(*longTip, jewel::Size{300.0f, kUnbounded});
     CHECK(squeezed.width == Catch::Approx(300.0f));
-    CHECK(squeezed.height > natural.height);
 }
 TEST_CASE("A button repaints when only its label changes", "[controls]") {
     // 标题是按钮自己画出来的，而绘制列表按 (paintVersion, arrangeVersion, 尺寸, DPI)
