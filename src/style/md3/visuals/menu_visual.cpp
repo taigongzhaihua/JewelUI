@@ -34,6 +34,12 @@ constexpr float kCheckStroke = 2.0f;
 constexpr float kRadioDot = 8.0f;
 // 文字与右侧快捷键之间的最小间隙。
 constexpr float kShortcutGap = 24.0f;
+// 子菜单箭头：一个朝右的折线，画在行尾。带箭头的行多了这条槽，快捷键因此整体左移，
+// 各行才对得齐（与标记槽同一个道理）。
+constexpr float kChevronWidth = 5.0f;
+constexpr float kChevronHeight = 10.0f;
+constexpr float kChevronStroke = 2.0f;
+constexpr float kChevronGap = 8.0f;
 // 菜单宽度上下限：MD3 给的是 112..280 DIP。
 constexpr float kMinWidth = 112.0f;
 constexpr float kMaxWidth = 280.0f;
@@ -78,6 +84,32 @@ bool hasMarks(std::span<const MenuEntry> entries) {
                        });
 }
 
+// 菜单里有没有带下一级的行：有就统一在行尾留出箭头槽，快捷键才不会一行一个位置。
+bool hasSubmenus(std::span<const MenuEntry> entries) {
+    return std::any_of(entries.begin(), entries.end(),
+                       [](const MenuEntry& entry) {
+                           return !entry.separator && entry.submenu != nullptr;
+                       });
+}
+
+// 行尾的箭头槽宽度（含与快捷键之间的间隙）。
+float chevronSlot(std::span<const MenuEntry> entries) {
+    return hasSubmenus(entries) ? kChevronWidth + kChevronGap : 0.0f;
+}
+
+// 朝右的小箭头：两段直线拼成的折线，与对勾同样描边而不是画字符。
+PathShape chevronShape(Point origin) {
+    PathFigure figure;
+    figure.startPoint = origin;
+    figure.segments = {
+        LineSegment{.point = Point{origin.x + kChevronWidth, origin.y + kChevronHeight * 0.5f}},
+        LineSegment{.point = Point{origin.x, origin.y + kChevronHeight}},
+    };
+    PathShape shape;
+    shape.figures = {figure};
+    return shape;
+}
+
 // 行的内容区（容器左右内边距之后的那一块）。行下标即数据下标，分隔线也算一行；
 // `offset` 是内容的滚动量，行因此会整体上移。
 Rect rowRect(const Rect& card, std::span<const MenuEntry> entries, std::size_t index,
@@ -103,6 +135,7 @@ public:
     float contentHeight(const MenuView& view) override;
     Rect entryBounds(const MenuView& view, std::size_t index) override;
     std::size_t entryAt(const MenuView& view, Point point) const override;
+    Rect submenuAnchor(const MenuView& view, std::size_t index) override;
     void paint(PaintContext& context, const MenuView& view) override;
 
 private:
@@ -129,7 +162,8 @@ Rect Md3MenuVisual::cardBounds(const MenuView& view) const {
 
 float Md3MenuVisual::textWidth(const MenuView& view, const Rect& row) const {
     const float leading = 2.0f * kItemPaddingX + (hasMarks(view.entries) ? kMarkSlot + kMarkGap : 0.0f);
-    return (std::max)(row.width - leading, 1.0f);
+    const float trailing = chevronSlot(view.entries);
+    return (std::max)(row.width - leading - trailing, 1.0f);
 }
 
 Brush Md3MenuVisual::textBrush(const MenuView& view, ColorRole role,
@@ -169,12 +203,24 @@ Rect Md3MenuVisual::entryBounds(const MenuView& view, std::size_t index) {
     return rowRect(cardBounds(view), view.entries, index, view.scrollOffset);
 }
 
+Rect Md3MenuVisual::submenuAnchor(const MenuView& view, std::size_t index) {
+    const Rect row = entryBounds(view, index);
+    if (!(row.height > 0.0f)) {
+        return row;
+    }
+    // 下一级贴着**卡片**的右边，而不是贴着行：行比卡片内缩了一圈内边距，照行摆会让
+    // 子菜单压进卡片里，看起来像浮层叠错了位置。
+    const Rect card = cardBounds(view);
+    return Rect{card.x + card.width, row.y, 0.0f, row.height};
+}
+
 Size Md3MenuVisual::measure(const MenuView& view, Size available) {
     // 宽度：量每一行的文字与快捷键，取最宽的一条（再加上行自己的左右内边距），再夹到
     // MD3 的 112..280。菜单不折行，因此排版时给的是"不限制"的宽度，量出来的就是这一行
     // 真正有多宽。
     const float leading =
         2.0f * kItemPaddingX + (hasMarks(view.entries) ? kMarkSlot + kMarkGap : 0.0f);
+    const float trailing = chevronSlot(view.entries);
     float widest = 0.0f;
     for (const MenuEntry& entry : view.entries) {
         if (entry.separator) {
@@ -187,7 +233,7 @@ Size Md3MenuVisual::measure(const MenuView& view, Size available) {
         }
         widest = (std::max)(widest, line);
     }
-    float cardWidth = (std::clamp)(widest + 2.0f * kPaddingX, kMinWidth, kMaxWidth);
+    float cardWidth = (std::clamp)(widest + trailing + 2.0f * kPaddingX, kMinWidth, kMaxWidth);
     if (std::isfinite(available.width)) {
         // 可用宽度更窄时（贴着屏幕边缘）继续收窄，否则浮层会跑出工作区。
         cardWidth = (std::min)(cardWidth, (std::max)(available.width - 2.0f * kShadowBleed, 1.0f));
@@ -283,9 +329,21 @@ void Md3MenuVisual::paint(PaintContext& context, const MenuView& view) {
                 layout(view, entry.shortcut, TypeScale::BodySmall, 0.0f, entry);
             context.drawText(
                 shortcut,
-                Point{row.x + row.width - kItemPaddingX - shortcut.width(),
+                Point{row.x + row.width - kItemPaddingX - chevronSlot(view.entries) -
+                          shortcut.width(),
                       row.y + (row.height - shortcut.height()) * 0.5f},
                 textBrush(view, ColorRole::OnSurfaceVariant, entry));
+        }
+        if (entry.submenu != nullptr) {
+            // 行尾的箭头：与对勾一样是描边路径，字符会随字体变形而形状属于设计语言。
+            StrokeStyle stroke;
+            stroke.width = kChevronStroke;
+            stroke.cap = LineCap::Round;
+            stroke.join = LineJoin::Round;
+            stroke.brush = textBrush(view, ColorRole::OnSurfaceVariant, entry);
+            const Point tip{row.x + row.width - kItemPaddingX - kChevronWidth,
+                            row.y + (row.height - kChevronHeight) * 0.5f};
+            context.drawShape(chevronShape(tip), Brush::none(), stroke);
         }
     }
     context.popClip();

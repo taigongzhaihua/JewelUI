@@ -120,6 +120,19 @@ public:
     /// @brief 收起这个窗口打开的浮层（点击菜单与右键菜单共用一个）。
     void hideFlyout();
 
+    /// @brief 在这个窗口上打开某个控件里的一级子菜单。
+    ///
+    /// 子菜单是**当前窗口**的浮层，因此菜单浮层里再开子菜单就形成一条链：父菜单不会
+    /// 因为"焦点被自己的子菜单拿走"而消失，而整条链会随根浮层一起收起。锚点通常是一行
+    /// 菜单项，浮层摆在它的右侧。
+    /// @param host 子菜单的宿主控件（通常是那个 `Menu`）。
+    /// @param content 子菜单内容。
+    /// @param anchor 锚点矩形，本窗口客户区坐标，单位 DIP。
+    void showSubmenu(Widget& host, const Ref<Widget>& content, Rect anchor);
+
+    /// @brief 收起这个窗口打开的子菜单，但不动这个窗口自己。
+    void hideSubmenu();
+
     /// @brief 构造时记录的配置。
     ///
     /// 只读：模式、归属窗口、显示时是否激活这些只有原生窗口创建那一刻才用得上，

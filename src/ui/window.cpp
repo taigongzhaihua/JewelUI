@@ -271,10 +271,14 @@ public:
             // 屏幕上、焦点却在别处，是最容易让人点错的状态。
             if (!event.focused && owner_.options_.activatesOnShow &&
                 owner_.options_.owner != nullptr) {
-                // 先告诉宿主"我因为失焦收起了"：那一下点击落在宿主自己身上时，宿主随后的
-                // 激活只是把菜单关掉，不该再把菜单打开（否则点两下菜单反而一直开着）。
-                owner_.options_.owner->impl_->overlayDismissed(*owner_.owner_);
-                owner_.hide();
+                // 焦点交给自己的子菜单不算"用户走开了"：父菜单要留着，子菜单才是前台。
+                const bool toSubmenu = owner_.menuPopup_ != nullptr && owner_.menuPopup_->isOpen();
+                if (!toSubmenu) {
+                    // 先告诉宿主"我因为失焦收起了"：那一下点击落在宿主自己身上时，宿主随后的
+                    // 激活只是把菜单关掉，不该再把菜单打开（否则点两下菜单反而一直开着）。
+                    owner_.options_.owner->impl_->overlayDismissed(*owner_.owner_);
+                    owner_.hide();
+                }
             }
             owner_.present();
         }
@@ -331,7 +335,8 @@ public:
     // 打开/收起某个控件上附着的菜单浮层。
     //
     // 三处入口共用一套开合语义：控件被激活（点击、`Enter`、`Space`）开点击浮层；右键
-    // 按下按命中点找上下文菜单；`Shift+F10`/菜单键在焦点控件上开上下文菜单。
+    // 按下按命中点找上下文菜单；`Shift+F10`/菜单键在焦点控件上开上下文菜单。子菜单
+    // （`showSubmenu`）走同一个浮层，只是摆在行的右侧、由菜单控件要它开。
     void presentFlyout(Widget& host);
     void presentContextMenu(Widget& host);
     void presentAttached(Widget& host, const Ref<Widget>& content, Point anchor);
@@ -339,6 +344,9 @@ public:
     void openAttached(Point point);
     // 收起这个窗口打开的浮层。
     void hideAttached();
+    // 展开/收起一级子菜单（锚点是行矩形，摆在它右侧）。
+    void showSubmenu(Widget& host, const Ref<Widget>& content, Rect anchor);
+    void hideSubmenu();
     // 浮层因为失焦而收起了：宿主记住时刻，同一次点击里的激活只算"收起"。
     void overlayDismissed(const Window& overlay);
 
@@ -521,8 +529,10 @@ void Window::Impl::show() {
     }
     // 第一帧已经在 `prepare()` 里编码好了，因此窗口不会先黑一下。
     prepare();
-    native_->show();
+    // `visible_` 先置位再让原生窗口出现：`ShowWindow()` 会同步派发激活消息，父浮层在
+    // 那一刻就要能从 `isOpen()` 得知"焦点交给了自己的子菜单"——晚一步它就会把自己收掉。
     visible_ = true;
+    native_->show();
     detail::registerWindow(*owner_);
     if (options_.activatesOnShow) {
         // 浮层不抢"活动窗口"：它出现时用户还在原来那个窗口里打字。
@@ -546,6 +556,11 @@ void Window::Impl::mountContent() {
 }
 
 void Window::Impl::hide() {
+    // 子菜单先收：它是这个窗口的浮层，父窗口一藏，它留在屏幕上就没人管了。
+    if (menuPopup_ != nullptr && menuPopup_->isOpen()) {
+        menuPopup_->hide();
+    }
+    menuHost_.reset();
     // 窗口藏起来了，贴在它上面的提示条没有理由留着。
     tooltipDue_.reset();
     hideTooltip();
@@ -808,6 +823,30 @@ void Window::Impl::hideAttached() {
     }
     menuHost_.reset();
     menuDismissedAt_ = {};
+}
+
+void Window::Impl::showSubmenu(Widget& host, const Ref<Widget>& content, Rect anchor) {
+    if (content == nullptr) {
+        return;
+    }
+    if (menuPopup_ == nullptr) {
+        menuPopup_ = Ref<Popup>(new Popup(*owner_));
+        // 子菜单与菜单同一条路：抢焦点（要键盘）、失焦即消失、剪影与阴影自绘。间距为
+        // 0：下一级贴着卡片的边，跟系统菜单一样，中间不留缝。
+        menuPopup_->activates().transparent().gap(0.0f);
+    }
+    // 摆在行右侧：菜单的下一级从行尾长出来，跟系统菜单一样。
+    menuPopup_->placement(PopupPlacement::Right);
+    menuPopup_->content(content);
+    menuPopup_->showAt(anchor);
+    menuHost_ = WeakRef<Widget>(detail::acquireWidget(&host));
+}
+
+void Window::Impl::hideSubmenu() {
+    if (menuPopup_ != nullptr && menuPopup_->isOpen()) {
+        menuPopup_->hide();
+    }
+    menuHost_.reset();
 }
 
 void Window::Impl::overlayDismissed(const Window& overlay) {
@@ -1077,6 +1116,12 @@ void Window::showFlyout(Widget& host) { impl_->presentFlyout(host); }
 void Window::showContextMenu(Widget& host) { impl_->presentContextMenu(host); }
 
 void Window::hideFlyout() { impl_->hideAttached(); }
+
+void Window::showSubmenu(Widget& host, const Ref<Widget>& content, Rect anchor) {
+    impl_->showSubmenu(host, content, anchor);
+}
+
+void Window::hideSubmenu() { impl_->hideSubmenu(); }
 
 const WindowOptions& Window::options() const noexcept {
     return impl_->options_;

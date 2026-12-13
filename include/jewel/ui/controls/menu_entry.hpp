@@ -5,7 +5,11 @@
 ///
 /// 它被两处共用：`Menu` 控件持有它、菜单的外观实现（`MenuVisual`）绘制它。放在独立
 /// 头里是为了让设计包不必反过来依赖控件头——`control_visual.hpp` 与 `menu.hpp` 都只
-/// 需要这一个轻量类型。
+/// 需要这一个类型。
+///
+/// 唯一带实现的一点是子菜单：它是控件句柄（`Ref<Widget>`），因为子菜单带着回调、高亮与
+/// 滚动状态，不是一份可以画出来的数据。外观实现只关心"有没有下一级"（画个小箭头），
+/// 展开与收起的语义全在 `Menu` 与窗口那边。
 
 // MSVC 未启用 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
@@ -13,6 +17,11 @@ static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 #else
 static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #endif
+
+#include <jewel/core/ref.hpp>
+// `Ref<Widget>` 的析构要 `Widget` 是完整类型（引用计数在 `Object` 上），因此这里不能
+// 只前向声明：菜单项会被各处的容器按值持有与销毁。
+#include <jewel/ui/widget.hpp>
 
 #include <string>
 
@@ -38,6 +47,11 @@ struct MenuEntry {
     bool enabled = true;  ///< 为假时整行不可点、文字变淡。
     MenuMark mark = MenuMark::None; ///< 行首标记。
     bool separator = false;         ///< 这一行是分隔线。
+    /// @brief 下一级菜单的内容（通常又是一个 `Menu`）。
+    ///
+    /// 空表示这一行没有下一级，激活它就真的激活；非空时行尾画一个小箭头，激活它只会
+    /// **展开**——菜单的"选择"落在叶子行上。
+    Ref<Widget> submenu;
 
     /// @brief 按全部字段比较两行。
     /// @param[in] other 待比较的行。

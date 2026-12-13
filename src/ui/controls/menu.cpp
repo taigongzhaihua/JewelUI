@@ -12,8 +12,9 @@ Menu::Menu(Dispatcher& dispatcher) : Control(dispatcher) {}
 
 Menu& Menu::items(std::vector<MenuEntry> value) {
     items_ = std::move(value);
-    // 行换了，旧下标可能已经指到别人身上：高亮与滚动都归零，等焦点或指针重新给。
+    // 行换了，旧下标可能已经指到别人身上：高亮、展开与滚动都归零，等焦点或指针重新给。
     highlighted_ = kNoEntry;
+    expandedRow_ = kNoEntry;
     scrollOffset_ = 0.0f;
     typed_.clear();
     invalidateMeasure();
@@ -166,10 +167,44 @@ void Menu::activate(std::size_t index) {
     if (entry.separator || !entry.enabled) {
         return;
     }
+    if (entry.submenu != nullptr) {
+        // 有下一级的行不是"叶子"：激活它只会展开，菜单的选择落在叶子行上。
+        expand(index);
+        return;
+    }
     if (activate_) {
         activate_(index);
     }
-    closeOverlay();
+    closeChain();
+}
+
+void Menu::expand(std::size_t index) {
+    if (index >= items_.size()) {
+        return;
+    }
+    const MenuEntry& entry = items_[index];
+    if (entry.separator || !entry.enabled || entry.submenu == nullptr) {
+        return;
+    }
+    Window* window = rootWindow();
+    if (window == nullptr) {
+        return;
+    }
+    // 行的矩形是本控件的本地坐标（绘制用的就是它），窗口要的是客户区坐标：加上自己在
+    // 窗口里的位置即可，父子链已经由 `boundsInRoot()` 加好了。锚点由设计包给：它才知道
+    // 下一级该贴着卡片边还是贴着行。
+    const Rect row = visual_->submenuAnchor(view(), index);
+    const Rect box = boundsInRoot();
+    window->showSubmenu(*this, entry.submenu,
+                        Rect{box.x + row.x, box.y + row.y, row.width, row.height});
+    expandedRow_ = index;
+}
+
+void Menu::collapseSubmenu() {
+    if (Window* window = rootWindow(); window != nullptr) {
+        window->hideSubmenu();
+    }
+    expandedRow_ = kNoEntry;
 }
 
 void Menu::closeOverlay() {
@@ -179,6 +214,23 @@ void Menu::closeOverlay() {
     if (window != nullptr && window->isOverlay()) {
         window->hide();
     }
+}
+
+void Menu::closeChain() {
+    // 选完一项要把**整条链**收起来：子菜单的上级菜单还留在屏幕上是菜单最常见的错误观感。
+    // 顶层浮层一收，它的子菜单由窗口自己带着收（`Window::Impl::hide()`）。
+    Window* top = rootWindow();
+    if (top == nullptr || !top->isOverlay()) {
+        return;
+    }
+    // 沿归属链走到最外层：那才是根菜单的窗口。
+    while (const Window* owner = top->options().owner) {
+        if (!owner->isOverlay()) {
+            break;
+        }
+        top = const_cast<Window*>(owner);
+    }
+    top->hide();
 }
 
 void Menu::onKeyEvent(KeyEventArgs& args) {
@@ -201,6 +253,22 @@ void Menu::onKeyEvent(KeyEventArgs& args) {
     case KeyCode::End:
         highlightLast();
         break;
+    case KeyCode::Right:
+        // 右方向键 = "进下一级"，与鼠标点在带箭头的行上等价。
+        if (highlighted_ != kNoEntry) {
+            expand(highlighted_);
+        }
+        break;
+    case KeyCode::Left: {
+        // 左方向键回到上级菜单；已经在根菜单上就没有上一级，什么也不做。
+        Window* window = rootWindow();
+        const Window* parent = window != nullptr ? window->options().owner : nullptr;
+        if (parent != nullptr && parent->isOverlay()) {
+            collapseSubmenu();
+            closeOverlay();
+        }
+        break;
+    }
     case KeyCode::Enter:
     case KeyCode::Space:
         if (highlighted_ != kNoEntry) {
@@ -225,9 +293,23 @@ void Menu::onPointerEvent(PointerEventArgs& args) {
         return;
     }
     switch (args.action) {
-    case PointerAction::Move:
-        setHighlighted(visual_->entryAt(view(), args.position));
+    case PointerAction::Move: {
+        const std::size_t index = visual_->entryAt(view(), args.position);
+        const bool changed = index != highlighted_;
+        setHighlighted(index);
+        // 悬停到带箭头的行就展开、移到没有箭头的行就收起：与系统菜单同一个手感。只在
+        // "高亮换了行"或"展开的行还没真正展开"时动手，否则每一次移动都会把子菜单重摆一遍。
+        const bool wantsSubmenu =
+            index != kNoEntry && items_[index].submenu != nullptr && items_[index].enabled;
+        if (wantsSubmenu) {
+            if (changed || expandedRow_ != index) {
+                expand(index);
+            }
+        } else if (changed && expandedRow_ != kNoEntry) {
+            collapseSubmenu();
+        }
         break;
+    }
     case PointerAction::Down:
         if (const std::size_t index = visual_->entryAt(view(), args.position);
             index != kNoEntry) {
@@ -264,6 +346,9 @@ void Menu::onFocusChanged(FocusEventArgs& args) {
     if (!args.focused) {
         return;
     }
+    // 焦点回来了：刚才拿着焦点的是下一级子菜单，现在它已经收起了。清掉"已展开"的记号，
+    // 指针再停到带箭头的行上才能重新展开（Esc 收起子菜单之后很自然会这么试）。
+    expandedRow_ = kNoEntry;
     // 键盘一进来就该有一行是"当前行"，否则第一下方向键没有参照。
     if (highlighted_ == kNoEntry) {
         highlightFirst();

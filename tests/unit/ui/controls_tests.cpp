@@ -2407,6 +2407,81 @@ TEST_CASE("A menu highlights, activates and cancels from the keyboard", "[contro
     CHECK(menu->highlighted() != Menu::kNoEntry);
 }
 
+TEST_CASE("A submenu row expands instead of activating", "[controls]") {
+    // 有下一级的行不是叶子：激活它只展开，菜单的选择落在叶子行上。键盘与指针走同一条
+    // 规则——`Right` 更是只表达"进下一级"，不该被当成选中。
+    Dispatcher dispatcher;
+    Ref<Menu> submenu(new Menu(dispatcher));
+    submenu->items({MenuEntry{.label = "列表"}, MenuEntry{.label = "网格"}});
+    Ref<Menu> menu(new Menu(dispatcher));
+    menu->items({
+        MenuEntry{.label = "视图", .submenu = submenu},
+        MenuEntry{.label = "属性"},
+    });
+    REQUIRE(menu->items()[0].submenu.get() == submenu.get());
+
+    std::vector<std::size_t> activated;
+    menu->onActivate([&activated](std::size_t index) { activated.push_back(index); });
+
+    InputRouter router(*menu);
+    router.keyDown(jewel::KeyCode::Down, jewel::Modifier::None, false);
+    REQUIRE(menu->highlighted() == 0);
+    router.keyDown(jewel::KeyCode::Enter, jewel::Modifier::None, false);
+    CHECK(activated.empty());
+    router.keyDown(jewel::KeyCode::Right, jewel::Modifier::None, false);
+    CHECK(activated.empty());
+
+    // 叶子行照旧激活。
+    router.keyDown(jewel::KeyCode::Down, jewel::Modifier::None, false);
+    REQUIRE(menu->highlighted() == 1);
+    router.keyDown(jewel::KeyCode::Enter, jewel::Modifier::None, false);
+    REQUIRE(activated.size() == 1);
+    CHECK(activated.back() == 1);
+
+    // 指针点在有下一级的行上同样只展开。
+    const jewel::Thickness inset = menu->visualInset();
+    constexpr float kUnbounded = std::numeric_limits<float>::infinity();
+    const jewel::Size size =
+        jewel::detail::measureWidget(*menu, jewel::Size{kUnbounded, kUnbounded});
+    jewel::detail::arrangeWidget(*menu, jewel::Rect{0.0f, 0.0f, size.width, size.height});
+    router.pointerDown(jewel::Point{inset.left + 20.0f, inset.top + 8.0f + 24.0f});
+    CHECK(activated.size() == 1);
+}
+
+TEST_CASE("A row with a submenu keeps room for its chevron", "[controls]") {
+    // 行尾的箭头是画出来的（与对勾一样是描边路径），并且要占一条槽：不占的话长标签会
+    // 顶到箭头上，快捷键也会跟它叠在一起。
+    Dispatcher dispatcher;
+    Ref<Menu> submenu(new Menu(dispatcher));
+    submenu->items({MenuEntry{.label = "列表"}});
+
+    Ref<Menu> withSubmenu(new Menu(dispatcher));
+    withSubmenu->items({MenuEntry{.label = "显示网格与标尺", .shortcut = "Ctrl+G",
+                                  .submenu = submenu}});
+    Ref<Menu> plain(new Menu(dispatcher));
+    plain->items({MenuEntry{.label = "显示网格与标尺", .shortcut = "Ctrl+G"}});
+
+    constexpr float kUnbounded = std::numeric_limits<float>::infinity();
+    const jewel::Size wide =
+        jewel::detail::measureWidget(*withSubmenu, jewel::Size{kUnbounded, kUnbounded});
+    const jewel::Size narrow =
+        jewel::detail::measureWidget(*plain, jewel::Size{kUnbounded, kUnbounded});
+    CHECK(wide.width > narrow.width);
+
+    jewel::detail::arrangeWidget(*withSubmenu, jewel::Rect{0.0f, 0.0f, wide.width, wide.height});
+    jewel::PaintContext context{wide};
+    jewel::detail::paintWidget(*withSubmenu, context);
+    const jewel::DisplayList list = context.finish();
+    std::size_t shapes = 0;
+    for (std::size_t index = 0; index < list.size(); ++index) {
+        if (list[index].kind == jewel::PaintCommandKind::Shape) {
+            ++shapes;
+        }
+    }
+    // 容器 + 箭头：箭头是形状，不是字符。
+    CHECK(shapes == 2);
+}
+
 TEST_CASE("A flyout attached to a button survives the element snapshot", "[controls]") {
     // 浮层内容与提示文字都得是属性：元素快照只带属性，普通成员重建一次就丢了。
     Dispatcher dispatcher;

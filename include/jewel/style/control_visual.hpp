@@ -1017,6 +1017,17 @@ public:
     /// @return 命中的行；落在行外或分隔线上时返回 `MenuView::kNoEntry`。
     virtual std::size_t entryAt(const MenuView& view, Point point) const = 0;
 
+    /// @brief 某一行的子菜单锚点，本控件本地坐标。
+    ///
+    /// 下一级从这条边"长出来"，因此它不一定等于行矩形：行通常比容器内缩了一圈内边距，
+    /// 照着行摆会让子菜单压进卡片里。默认就取行矩形，设计语言可以把它推到容器边上。
+    /// @param[in] view 输入快照。
+    /// @param[in] index 行下标。
+    /// @return 锚点矩形；下标越界时为空矩形。
+    virtual Rect submenuAnchor(const MenuView& view, std::size_t index) {
+        return entryBounds(view, index);
+    }
+
     /// @brief 绘制菜单：阴影、容器、每一行与高亮都归实现。
     /// @param[in,out] context 绘制上下文。
     /// @param[in] view 输入快照。

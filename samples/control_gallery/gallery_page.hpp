@@ -74,6 +74,8 @@ struct State {
     // 附在按钮上的菜单：同一个 `Ref` 随每次重建被交给新元素，因此菜单的选中态与回调
     // 一直是同一份（声明式重建不会把它变成第二个菜单）。
     jewel::Ref<jewel::Menu> viewMenu;
+    // "视图"这一行的下一级菜单：子菜单就是另一个 `Menu`，展开时是浮层里的浮层。
+    jewel::Ref<jewel::Menu> viewSubmenu;
     jewel::Property<jewel::CheckBox::CheckState> notify{
         jewel::CheckBox::CheckState::Unchecked};
     jewel::Property<jewel::CheckBox::CheckState> triState{

@@ -22,7 +22,21 @@ public:
         // 按钮上的菜单：同一个实例随每次声明式重建交给新元素（`Widget::FlyoutKey` 是
         // 属性，会穿过 `Element` 快照），因此重建不会把菜单变成第二个。
         state_.viewMenu = jewel::Ref<jewel::Menu>(new jewel::Menu(dispatcher));
+        // 第一行带下一级：子菜单是另一个 `Menu`，展开时是浮层里的浮层（父菜单不会因为
+        // 焦点交给子菜单而消失，选中叶子项之后整条链一起收起）。
+        state_.viewSubmenu = jewel::Ref<jewel::Menu>(new jewel::Menu(dispatcher));
+        state_.viewSubmenu->items({
+            jewel::MenuEntry{.label = "列表", .mark = jewel::MenuMark::Radio},
+            jewel::MenuEntry{.label = "网格", .mark = jewel::MenuMark::Check},
+            jewel::MenuEntry{.label = "紧凑"},
+        });
+        state_.viewSubmenu->onActivate([](std::size_t index) {
+            jewel::log(jewel::LogLevel::Info, "view submenu: " + std::to_string(index));
+        });
         state_.viewMenu->items({
+            jewel::MenuEntry{.label = "视图",
+                             .shortcut = "Alt+V",
+                             .submenu = state_.viewSubmenu},
             jewel::MenuEntry{.label = "列表", .mark = jewel::MenuMark::Radio},
             jewel::MenuEntry{.label = "网格", .mark = jewel::MenuMark::Check},
             jewel::MenuEntry{.separator = true},
@@ -138,7 +152,20 @@ private:
     // 哪里都算点它、右键它——脚本不必算控件坐标。
     void showAttachDemo() {
         attachMenu_ = jewel::Ref<jewel::Menu>(new jewel::Menu(jewel::Dispatcher::current()));
+        // 第一行有下一级：核对"子菜单"这条链（展开、Esc 回上一级、选中收整条）。
+        attachSubmenu_ = jewel::Ref<jewel::Menu>(new jewel::Menu(jewel::Dispatcher::current()));
+        attachSubmenu_->items({
+            jewel::MenuEntry{.label = "列表", .mark = jewel::MenuMark::Radio},
+            jewel::MenuEntry{.label = "网格", .mark = jewel::MenuMark::Check},
+            jewel::MenuEntry{.label = "紧凑"},
+        });
+        jewel::Menu* submenu = attachSubmenu_.get();
+        attachSubmenu_->onActivate([submenu](std::size_t index) {
+            jewel::log(jewel::LogLevel::Info,
+                       "attach submenu: " + submenu->items()[index].label);
+        });
         attachMenu_->items({
+            jewel::MenuEntry{.label = "视图", .submenu = attachSubmenu_},
             jewel::MenuEntry{.label = "列表", .mark = jewel::MenuMark::Radio},
             jewel::MenuEntry{.label = "网格", .mark = jewel::MenuMark::Check},
             jewel::MenuEntry{.label = "属性", .shortcut = "Alt+Enter"},
@@ -172,6 +199,7 @@ private:
     jewel::Ref<jewel::Popup> menuPopup_;
     jewel::Ref<jewel::Button> attachButton_;
     jewel::Ref<jewel::Menu> attachMenu_;
+    jewel::Ref<jewel::Menu> attachSubmenu_;
 };
 
 int main(int argc, char* argv[]) {

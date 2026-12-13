@@ -128,11 +128,17 @@ private:
     // 落到第一行/最后一行可用的行。
     void highlightFirst();
     void highlightLast();
-    // 激活一行：只有可用的普通行才会真的回调。
+    // 激活一行：有下一级的行只展开，叶子行才真的回调。
     void activate(std::size_t index);
     void setHighlighted(std::size_t index);
-    // 菜单住在浮层窗口里时，选完/取消后连窗口一起收起。
+    // 展开第 `index` 行的子菜单（锚点就是这一行）。
+    void expand(std::size_t index);
+    // 收起本菜单展开的子菜单（不动本菜单自己）。
+    void collapseSubmenu();
+    // 菜单住在浮层窗口里时，收起**本级**浮层（Esc / 左方向键回到上级）。
     void closeOverlay();
+    // 选中一项之后收整条菜单链：上级菜单也不该留在屏幕上。
+    void closeChain();
     // 把高亮行滚进可见范围（菜单比可用高度高时）。
     void ensureVisible(std::size_t index);
     // 打字跳转：从高亮行的下一行开始找以 `prefix_` 开头的可用行。
@@ -140,6 +146,9 @@ private:
 
     std::vector<MenuEntry> items_;
     std::size_t highlighted_ = kNoEntry;
+    // 当前展开着子菜单的行；`kNoEntry` 表示没有。指针悬停据此判断要不要重新展开，
+    // 焦点回到本菜单时清空——那一刻说明下一级已经收起了。
+    std::size_t expandedRow_ = kNoEntry;
     float scrollOffset_ = 0.0f;
     // 打字跳转的缓冲区：连续输入算一个词，找不到匹配时退回最后一个字符。
     std::string typed_;
