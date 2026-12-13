@@ -76,6 +76,10 @@ struct WindowOptions {
     /// 系统不再提供圆角与投影。代价是每帧要把像素读回内存再交给系统合成，因此适合提示条、
     /// 菜单这类小面积、静态的浮层，不适合大面积动画。
     bool transparent = false;
+    /// @brief 收到 Esc 时关闭窗口
+    ///
+    /// 浮层用它表达"Esc = 取消"。默认关闭：普通窗口的 Esc 该由内容自己决定怎么处理。
+    bool dismissOnEscape = false;
     /// @brief 首次显示时客户区左上角的屏幕位置，单位 DIP
     ///
     /// 为空表示按 `centered` 摆放。非空时会被夹紧到落点所在显示器的工作区内。

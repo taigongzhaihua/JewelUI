@@ -197,6 +197,13 @@ public:
         void onKeyEvent(const platform::KeyEvent& event) override {
             owner_.tooltipDue_.reset();
             owner_.hideTooltip();
+            // 浮层的 Esc 先于内容处理：菜单与对话框的惯例是"Esc = 取消"，内容还没来得及
+            // 想清楚，这一下也该先把浮层收起来。
+            if (owner_.options_.dismissOnEscape && event.action == KeyAction::Down &&
+                event.code == KeyCode::Escape) {
+                owner_.hide();
+                return;
+            }
             if (event.action == KeyAction::Down) {
                 owner_.router_.keyDown(event.code, event.modifiers, event.repeat);
             } else {
@@ -218,12 +225,26 @@ public:
             if (event.focused) {
                 if (owner_.options_.activatesOnShow) {
                     detail::setActiveWindow(owner_.owner_);
+                    // 抢过焦点的浮层把初始焦点交给内容根：菜单第一下方向键就得有"当前行"，
+                    // 否则用户按半天没反应。普通窗口不做这件事——它的初始焦点归内容自己。
+                    if (owner_.options_.owner != nullptr) {
+                        if (const Widget* root = detail::contentRoot(*owner_.owner_);
+                            root != nullptr) {
+                            (void)owner_.router_.focus().focus(*const_cast<Widget*>(root));
+                        }
+                    }
                 }
             } else if (detail::activeWindow() == owner_.owner_) {
                 detail::setActiveWindow(nullptr);
                 // Losing activation drops hover and capture; focus is logical and
                 // survives a window switch.
                 owner_.router_.reset();
+            }
+            // 抢过焦点的浮层：一失焦就消失。用户点到别处、切到别的应用都算——菜单还留在
+            // 屏幕上、焦点却在别处，是最容易让人点错的状态。
+            if (!event.focused && owner_.options_.activatesOnShow &&
+                owner_.options_.owner != nullptr) {
+                owner_.hide();
             }
             owner_.present();
         }

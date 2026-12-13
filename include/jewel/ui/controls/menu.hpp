@@ -1,0 +1,135 @@
+#pragma once
+
+/// @file
+/// @brief 菜单 `Menu`：一列可点的行，外观（容器、行高、高亮）由设计包决定。
+
+// MSVC 未启用 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
+#if defined(_MSVC_LANG)
+static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
+#else
+static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
+#endif
+
+#include <jewel/core/export.hpp>
+#include <jewel/style/control_visual.hpp>
+#include <jewel/ui/control.hpp>
+#include <jewel/ui/controls/menu_entry.hpp>
+#include <jewel/ui/type_id.hpp>
+
+#include <cstddef>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace jewel {
+
+/// @brief 菜单控件：一组行 + 一个高亮行，自己处理键盘漫游。
+///
+/// 它只是"菜单的内容"，不负责出现与消失：浮层窗口、点外面关闭、Esc 这类**弹出语义**归
+/// `Popup`（见设计 05 §12.2），菜单只把它收到的激活与取消上报给宿主。这样同一个 `Menu`
+/// 既能挂在浮层里（下拉菜单），也能当窗口里的常驻菜单用。
+///
+/// 行怎么画、每行多高、命中哪一行，全在设计包的 `MenuVisual` 里；控件只存顺序、高亮
+/// 下标与两个回调。
+class JEWEL_API Menu : public Control {
+public:
+    /// @brief 激活某一行时的回调。
+    /// @param[in] index 行下标（与 `items()` 的顺序一致）。
+    using ActivateHandler = std::function<void(std::size_t)>;
+
+    /// @brief 用户取消菜单（Esc）时的回调。
+    using DismissHandler = std::function<void()>;
+
+    /// @brief 菜单的类型标识。
+    /// @return 该类型的稳定标识。
+    static TypeId typeTag() noexcept { return typeIdOf<Menu>(); }
+    /// @brief 实例的运行时类型标识。
+    /// @return 恒为 `typeTag()`。
+    TypeId typeId() const noexcept override { return typeTag(); }
+    JEWEL_INSTANCE_FACTORY(Menu)
+
+    /// @brief 构造空菜单。
+    Menu();
+
+    /// @brief 以显式调度器构造空菜单。
+    /// @param[in] dispatcher 所属调度器。
+    explicit Menu(Dispatcher& dispatcher);
+
+    /// @brief 设置菜单项。
+    ///
+    /// 行序即数据序：键盘上下移动与绘制都按同一份顺序，分隔线也占一行（但不可选中）。
+    /// 写入后高亮回到"无"，避免下标指到已经不存在的行。
+    /// @param[in] value 菜单项。
+    /// @return 自身引用，便于链式调用。
+    Menu& items(std::vector<MenuEntry> value);
+
+    /// @brief 当前菜单项。
+    /// @return 菜单项的引用。
+    const std::vector<MenuEntry>& items() const noexcept { return items_; }
+
+    /// @brief 设置激活回调。
+    /// @param[in] handler 回调；空表示不关心。
+    /// @return 自身引用，便于链式调用。
+    Menu& onActivate(ActivateHandler handler);
+
+    /// @brief 设置取消回调（Esc）。
+    /// @param[in] handler 回调；空表示不关心。
+    /// @return 自身引用，便于链式调用。
+    Menu& onDismiss(DismissHandler handler);
+
+    /// @brief 当前高亮的行。
+    /// @return 行下标；没有高亮时为 `kNoEntry`。
+    std::size_t highlighted() const noexcept { return highlighted_; }
+
+    /// @brief 没有高亮行的取值。
+    static constexpr std::size_t kNoEntry = style::MenuView::kNoEntry;
+
+    /// @brief 菜单四周为阴影预留的空白。
+    ///
+    /// 与提示条同理：留白算进期望尺寸，浮层摆放时再扣掉，容器才会落在锚点上。
+    /// @return 四边留白，单位 DIP。
+    Thickness visualInset() const override;
+
+protected:
+    /// @brief 让外观实现按行内容给出期望尺寸（含内边距与阴影留白）。
+    /// @param[in] availableSize 可用尺寸，单位 DIP。
+    /// @return 期望尺寸，单位 DIP。
+    Size measure(Size availableSize) override;
+
+    /// @brief 绘制菜单：容器、分隔线、每一行与高亮都由外观实现负责。
+    /// @param[in,out] context 绘制上下文。
+    void paint(PaintContext& context) override;
+
+    /// @brief 键盘漫游：上下/Home/End 移动高亮，Enter/Space 激活，Esc 取消。
+    /// @param[in,out] args 按键事件。
+    void onKeyEvent(KeyEventArgs& args) override;
+
+    /// @brief 指针：移动换高亮，按下激活。
+    /// @param[in,out] args 指针事件。
+    void onPointerEvent(PointerEventArgs& args) override;
+
+    /// @brief 拿到焦点时把高亮落到第一行可用的行上。
+    /// @param[in,out] args 焦点事件。
+    void onFocusChanged(FocusEventArgs& args) override;
+
+private:
+    // 交给外观实现的输入快照；每次需要时按当前状态现做。
+    style::MenuView view() const;
+    // 把高亮挪到 `from` 之后（`step` 为 +1/-1）的第一个可用行，到头则回绕。
+    void moveHighlight(int step);
+    // 落到第一行/最后一行可用的行。
+    void highlightFirst();
+    void highlightLast();
+    // 激活一行：只有可用的普通行才会真的回调。
+    void activate(std::size_t index);
+    void setHighlighted(std::size_t index);
+
+    std::vector<MenuEntry> items_;
+    std::size_t highlighted_ = kNoEntry;
+    ActivateHandler activate_;
+    DismissHandler dismiss_;
+    // 外观实现由当前设计语言包提供，编译期选定；控件只转发。
+    std::unique_ptr<style::MenuVisual> visual_ = style::createMenuVisual(visualHost());
+};
+
+} // namespace jewel

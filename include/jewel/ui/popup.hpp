@@ -96,6 +96,14 @@ public:
     /// @return 自身引用，便于链式调用。
     Popup& content(Element value);
 
+    /// @brief 直接挂一个已经构造好的控件。
+    ///
+    /// 菜单这类控件带着回调与状态，塞不进元素快照（`Element(Widget)` 只带走属性），因此
+    /// 给一条与 `Window::content(Ref<Widget>)` 同形的通道。它与元素通道互斥，后设的生效。
+    /// @param[in] view 内容控件。
+    /// @return 自身引用，便于链式调用。
+    Popup& content(Ref<Widget> view);
+
     /// @brief 设置首选方向。
     /// @param[in] value 方向；装不下时自动翻到对面。
     /// @return 自身引用，便于链式调用。
@@ -120,6 +128,13 @@ public:
     /// 浮层。默认关闭——系统画的圆角与阴影更便宜，也和 Win11 的原生观感一致。
     /// @return 自身引用，便于链式调用。
     Popup& transparent();
+
+    /// @brief 让浮层抢焦点。
+    ///
+    /// 菜单这类要用键盘的浮层必须打开它：拿到焦点的浮层才收得到方向键与 Esc，也才能在
+    /// "用户去点别处"时知道自己该消失。提示条相反——它一抢焦点，下面控件的悬停就断了。
+    /// @return 自身引用，便于链式调用。
+    Popup& activates();
 
     /// @brief 在锚点旁边打开浮层。
     ///
@@ -146,10 +161,12 @@ private:
 
     Window* owner_ = nullptr;
     Element content_;
+    Ref<Widget> view_;
     PopupPlacement placement_ = PopupPlacement::Below;
     float gap_ = 4.0f;
     bool ignoresPointer_ = false;
     bool transparent_ = false;
+    bool activates_ = false;
     Ref<Window> window_;
 };
 

@@ -20,6 +20,7 @@
 #include <jewel/ui/controls/divider.hpp>
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/list.hpp>
+#include <jewel/ui/controls/menu.hpp>
 #include <jewel/ui/controls/virtual_rows_panel.hpp>
 #include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/grid.hpp>
@@ -82,6 +83,8 @@ using jewel::TextBox;
 using jewel::Thickness;
 using jewel::ToggleButton;
 using jewel::ToggleSwitch;
+using jewel::Menu;
+using jewel::MenuEntry;
 using jewel::Tooltip;
 using jewel::Widget;
 using jewel::detail::Reconciler;
@@ -2302,6 +2305,79 @@ TEST_CASE("A tooltip wraps at sixty characters and no sooner", "[controls]") {
     const jewel::Size squeezed =
         jewel::detail::measureWidget(*longTip, jewel::Size{300.0f, kUnbounded});
     CHECK(squeezed.width == Catch::Approx(300.0f));
+}
+
+TEST_CASE("A menu highlights, activates and cancels from the keyboard", "[controls]") {
+    // 菜单只负责"哪一行是高亮"与"用户选了谁"：出现、消失、Esc 收起浮层这些弹出语义归
+    // `Popup`。因此这里既查键盘漫游（跳过分隔线与禁用行），也查它上报的下标。
+    Dispatcher dispatcher;
+    Ref<Menu> menu(new Menu(dispatcher));
+    std::size_t activated = Menu::kNoEntry;
+    bool dismissed = false;
+    menu->items({
+        MenuEntry{.label = "复制", .shortcut = "Ctrl+C"},
+        MenuEntry{.separator = true},
+        MenuEntry{.label = "粘贴", .shortcut = "Ctrl+V", .checked = true},
+        MenuEntry{.label = "删除", .enabled = false},
+        MenuEntry{.label = "属性"},
+    });
+    menu->onActivate([&activated](std::size_t index) { activated = index; });
+    menu->onDismiss([&dismissed] { dismissed = true; });
+
+    // 行高由设计包决定（MD3 是 48 DIP），控件只把测量结果交出去：5 行里 4 个普通行、
+    // 1 条分隔线，加上上下各 8 DIP 内边距与阴影留白。
+    constexpr float kUnbounded = std::numeric_limits<float>::infinity();
+    const jewel::Thickness inset = menu->visualInset();
+    const jewel::Size size =
+        jewel::detail::measureWidget(*menu, jewel::Size{kUnbounded, kUnbounded});
+    CHECK(size.height == Catch::Approx(4.0f * 48.0f + 9.0f + 16.0f + 2.0f * inset.top));
+    CHECK(size.width >= 112.0f + 2.0f * inset.left);
+    jewel::detail::arrangeWidget(*menu, jewel::Rect{0.0f, 0.0f, size.width, size.height});
+
+    // 画出来的东西：容器 + 阴影 + 每行文字 + 高亮 + 对勾。
+    jewel::PaintContext context{size};
+    jewel::detail::paintWidget(*menu, context);
+    const jewel::DisplayList list = context.finish();
+    std::size_t shapes = 0;
+    std::size_t texts = 0;
+    bool shadow = false;
+    for (std::size_t index = 0; index < list.size(); ++index) {
+        if (list[index].kind == jewel::PaintCommandKind::Shadow) {
+            shadow = true;
+        } else if (list[index].kind == jewel::PaintCommandKind::Shape) {
+            ++shapes;
+        } else if (list[index].kind == jewel::PaintCommandKind::Text) {
+            ++texts;
+        }
+    }
+    CHECK(shadow);
+    // 容器 + 分隔线。
+    CHECK(shapes == 2);
+    // 4 行文字 + 2 条快捷键 + 1 个对勾。
+    CHECK(texts == 7);
+
+    // 键盘：嵌进路由器才有焦点；第一下 Down 落到第一行，再一下跳过分隔线。
+    InputRouter router(*menu);
+    router.keyDown(jewel::KeyCode::Down, jewel::Modifier::None, false);
+    CHECK(menu->highlighted() == 0);
+    router.keyDown(jewel::KeyCode::Down, jewel::Modifier::None, false);
+    CHECK(menu->highlighted() == 2);
+    router.keyDown(jewel::KeyCode::Down, jewel::Modifier::None, false);
+    // 第 3 行禁用，因此直接跳到第 4 行。
+    CHECK(menu->highlighted() == 4);
+    router.keyDown(jewel::KeyCode::Enter, jewel::Modifier::None, false);
+    CHECK(activated == 4);
+
+    // 关闭这一路：Esc 交给宿主，菜单自己不管浮层。
+    router.keyDown(jewel::KeyCode::Escape, jewel::Modifier::None, false);
+    CHECK(dismissed);
+
+    // 指针直接点在第二行（数据下标 2，跳过上面的分隔线）上：按下即激活。
+    activated = Menu::kNoEntry;
+    const jewel::Point point{inset.left + 20.0f,
+                             inset.top + 8.0f + 48.0f + 9.0f + 24.0f};
+    router.pointerDown(point);
+    CHECK(activated == 2);
 }
 TEST_CASE("A button repaints when only its label changes", "[controls]") {
     // 标题是按钮自己画出来的，而绘制列表按 (paintVersion, arrangeVersion, 尺寸, DPI)

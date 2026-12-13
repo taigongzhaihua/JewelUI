@@ -1,0 +1,234 @@
+#include <jewel/style/control_visual.hpp>
+
+#include <jewel/graphics/box_shape.hpp>
+#include <jewel/graphics/solid_brush.hpp>
+#include <jewel/style/color_role.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+
+namespace jewel::style::md3 {
+namespace {
+
+// MD3 菜单（m3.material.io）：`surface-container` 的容器、`corner-extra-small`、行高 48、
+// 容器上下各 8 DIP 内边距、左右各 12 DIP。行文字用 `body-large`，右侧快捷键用
+// `body-small` 且取弱化色——它是提示而不是内容。
+constexpr float kItemHeight = 48.0f;
+constexpr float kPaddingX = 12.0f;
+constexpr float kPaddingY = 8.0f;
+// 分隔线：1 DIP 的线，上下各留 8 DIP，因此占 9 DIP 的整块高度。
+constexpr float kSeparatorExtent = 9.0f;
+constexpr float kSeparatorThickness = 1.0f;
+// 对勾槽：只要菜单里有勾选项，所有行都留出同样宽的一条，文字才不会一行一个缩进。
+constexpr float kCheckSlot = 20.0f;
+constexpr float kCheckGap = 4.0f;
+// 文字与右侧快捷键之间的最小间隙。
+constexpr float kShortcutGap = 24.0f;
+// 菜单宽度上下限：MD3 给的是 112..280 DIP。
+constexpr float kMinWidth = 112.0f;
+constexpr float kMaxWidth = 280.0f;
+// 阴影留白：要盖住 Level3 阴影的模糊半径，否则阴影会被窗口边缘切出一条直线。
+constexpr float kShadowBleed = 16.0f;
+// 高亮行的状态层强度（MD3 的悬停蒙版）与禁用行的内容透明度（38%）。
+constexpr float kHighlightAlpha = 0.08f;
+constexpr float kDisabledAlpha = 0.38f;
+
+// 每一行占多高：普通行一档，分隔线自己一档。
+float blockExtent(const MenuEntry& entry) {
+    return entry.separator ? kSeparatorExtent : kItemHeight;
+}
+
+// 菜单里有没有勾选项：有就统一留出对勾槽。
+bool hasChecks(std::span<const MenuEntry> entries) {
+    return std::any_of(entries.begin(), entries.end(),
+                       [](const MenuEntry& entry) { return !entry.separator && entry.checked; });
+}
+
+// 行的内容区（容器左右内边距之后的那一块）。行下标即数据下标，分隔线也算一行。
+Rect rowRect(const Rect& card, std::span<const MenuEntry> entries, std::size_t index) {
+    float top = card.y + kPaddingY;
+    for (std::size_t cursor = 0; cursor < index && cursor < entries.size(); ++cursor) {
+        top += blockExtent(entries[cursor]);
+    }
+    return Rect{card.x + kPaddingX, top, (std::max)(card.width - 2.0f * kPaddingX, 0.0f),
+                index < entries.size() ? blockExtent(entries[index]) : 0.0f};
+}
+
+// 菜单的 MD3 外观：一块比页面高一层的容器，每行文字左对齐、快捷键右对齐。
+//
+// 没有状态组、没有动画：菜单一出现就该是最终样子，高亮行的切换是即时的（系统的下拉菜单
+// 也是这个观感）。逐行过渡留给以后真正需要它的控件。
+class Md3MenuVisual final : public MenuVisual {
+public:
+    explicit Md3MenuVisual(VisualHost& host) : host_(host) {}
+
+    float shadowBleed() const override { return kShadowBleed; }
+    Size measure(const MenuView& view, Size available) override;
+    std::size_t entryAt(const MenuView& view, Point point) const override;
+    void paint(PaintContext& context, const MenuView& view) override;
+
+private:
+    Rect cardBounds(const MenuView& view) const;
+    TextLayout layout(const MenuView& view, std::string_view text, TypeScale scale, float width,
+                      const MenuEntry& entry) const;
+    // 一行文字的可用宽度（扣掉对勾槽）。
+    float textWidth(const MenuView& view, const Rect& row) const;
+    // 文字颜色：禁用时整行变淡。
+    Brush textBrush(const MenuView& view, ColorRole role, const MenuEntry& entry) const;
+
+    VisualHost& host_;
+};
+
+Rect Md3MenuVisual::cardBounds(const MenuView& view) const {
+    return Rect{view.bounds.x + kShadowBleed,
+                view.bounds.y + kShadowBleed,
+                (std::max)(view.bounds.width - 2.0f * kShadowBleed, 0.0f),
+                (std::max)(view.bounds.height - 2.0f * kShadowBleed, 0.0f)};
+}
+
+float Md3MenuVisual::textWidth(const MenuView& view, const Rect& row) const {
+    const float leading = hasChecks(view.entries) ? kCheckSlot + kCheckGap : 0.0f;
+    return (std::max)(row.width - leading, 1.0f);
+}
+
+Brush Md3MenuVisual::textBrush(const MenuView& view, ColorRole role,
+                               const MenuEntry& entry) const {
+    if (entry.enabled) {
+        return view.theme.brush(role);
+    }
+    const Color color = view.theme.color(role);
+    return SolidBrush{color.withAlpha(kDisabledAlpha)};
+}
+
+TextLayout Md3MenuVisual::layout(const MenuView& view, std::string_view text, TypeScale scale,
+                                 float width, const MenuEntry& entry) const {
+    const style::TypeStyle& type = view.theme.typography(scale);
+    TextStyle style;
+    style.font = host_.resolveVisualFont(type.font);
+    style.lineHeight = type.lineHeight;
+    style.letterSpacing = type.letterSpacing;
+    // 菜单不折行：每一行都是一句话，一行宽了就靠菜单整体的宽度上限说话。
+    style.wrapping = TextWrapping::NoWrap;
+    style.foreground = textBrush(view, ColorRole::OnSurface, entry);
+    return TextLayout::create(text, style, width, view.dpiScale);
+}
+
+Size Md3MenuVisual::measure(const MenuView& view, Size available) {
+    // 宽度：量每一行的文字与快捷键，取最宽的一条，再夹到 MD3 的 112..280。菜单不折行，
+    // 因此排版时给的是"不限制"的宽度，量出来的就是这一行真正有多宽。
+    const float leading = hasChecks(view.entries) ? kCheckSlot + kCheckGap : 0.0f;
+    float widest = 0.0f;
+    float height = 2.0f * kPaddingY;
+    for (const MenuEntry& entry : view.entries) {
+        height += blockExtent(entry);
+        if (entry.separator) {
+            continue;
+        }
+        float line = leading + layout(view, entry.label, TypeScale::BodyLarge, 0.0f, entry).width();
+        if (!entry.shortcut.empty()) {
+            line += kShortcutGap +
+                    layout(view, entry.shortcut, TypeScale::BodySmall, 0.0f, entry).width();
+        }
+        widest = (std::max)(widest, line);
+    }
+    float cardWidth = (std::clamp)(widest + 2.0f * kPaddingX, kMinWidth, kMaxWidth);
+    if (std::isfinite(available.width)) {
+        // 可用宽度更窄时（贴着屏幕边缘）继续收窄，否则浮层会跑出工作区。
+        cardWidth = (std::min)(cardWidth, (std::max)(available.width - 2.0f * kShadowBleed, 1.0f));
+    }
+    return Size{cardWidth + 2.0f * kShadowBleed, height + 2.0f * kShadowBleed};
+}
+
+std::size_t Md3MenuVisual::entryAt(const MenuView& view, Point point) const {
+    const Rect card = cardBounds(view);
+    if (!card.contains(point)) {
+        return MenuView::kNoEntry;
+    }
+    float top = card.y + kPaddingY;
+    for (std::size_t index = 0; index < view.entries.size(); ++index) {
+        const float extent = blockExtent(view.entries[index]);
+        if (point.y >= top && point.y < top + extent) {
+            // 分隔线不是可点的行。
+            return view.entries[index].separator ? MenuView::kNoEntry : index;
+        }
+        top += extent;
+    }
+    return MenuView::kNoEntry;
+}
+
+void Md3MenuVisual::paint(PaintContext& context, const MenuView& view) {
+    const Rect card = cardBounds(view);
+    if (!(card.width > 0.0f) || !(card.height > 0.0f)) {
+        return;
+    }
+    const float radius = view.theme.cornerRadius(ShapeScale::ExtraSmall);
+    const Shape surface =
+        rectShape(card, host_.resolveVisualCorners(CornerRadii::uniform(radius)),
+                  host_.resolveVisualSmoothing(CornerSmoothing{}));
+    // 阴影压在容器下面，否则会把容器自己涂暗。菜单浮在页面之上，取 level3：level2 的
+    // 3 DIP 模糊在浅色底上几乎看不出层次。
+    const ShadowStyle shadow =
+        host_.resolveVisualShadow(view.theme.elevation(ElevationLevel::Level3).toShadow());
+    if (!shadow.isEmpty()) {
+        context.drawShadow(surface, shadow);
+    }
+    context.drawShape(surface,
+                      host_.resolveVisualBackground(view.theme.brush(ColorRole::SurfaceContainer)));
+
+    for (std::size_t index = 0; index < view.entries.size(); ++index) {
+        const MenuEntry& entry = view.entries[index];
+        const Rect row = rowRect(card, view.entries, index);
+        if (entry.separator) {
+            const Rect line{row.x, row.y + (kSeparatorExtent - kSeparatorThickness) * 0.5f,
+                            row.width, kSeparatorThickness};
+            context.drawShape(
+                rectShape(line, host_.resolveVisualCorners(CornerRadii{}),
+                          host_.resolveVisualSmoothing(CornerSmoothing{})),
+                host_.resolveVisualBackground(view.theme.brush(ColorRole::OutlineVariant)));
+            continue;
+        }
+        // 高亮行先铺状态层再画文字：反过来的话文字会被蒙版压暗。
+        if (index == view.highlighted && entry.enabled) {
+            const Shape rowShape =
+                rectShape(row, host_.resolveVisualCorners(CornerRadii::uniform(radius)),
+                          host_.resolveVisualSmoothing(CornerSmoothing{}));
+            const Color overlay = view.theme.color(ColorRole::OnSurface).withAlpha(kHighlightAlpha);
+            context.drawShape(rowShape, host_.resolveVisualBackground(SolidBrush{overlay}));
+        }
+        const float width = textWidth(view, row);
+        const float textInset = hasChecks(view.entries) ? kCheckSlot + kCheckGap : 0.0f;
+        if (textInset > 0.0f && entry.checked) {
+            const TextLayout check =
+                layout(view, "\u2713", TypeScale::BodyLarge, kCheckSlot, entry);
+            context.drawText(check, Point{row.x, row.y + (row.height - check.height()) * 0.5f},
+                             textBrush(view, ColorRole::OnSurface, entry));
+        }
+        const TextLayout label = layout(view, entry.label, TypeScale::BodyLarge, width, entry);
+        context.drawText(label,
+                         Point{row.x + textInset, row.y + (row.height - label.height()) * 0.5f},
+                         textBrush(view, ColorRole::OnSurface, entry));
+        if (!entry.shortcut.empty()) {
+            // 快捷键按自然宽度排：排版把给定宽度当布局宽度回报，传行宽会让它以为自己是
+            // 一整行宽，右对齐就跑到行首去了。
+            const TextLayout shortcut =
+                layout(view, entry.shortcut, TypeScale::BodySmall, 0.0f, entry);
+            context.drawText(
+                shortcut,
+                Point{row.x + row.width - shortcut.width(),
+                      row.y + (row.height - shortcut.height()) * 0.5f},
+                textBrush(view, ColorRole::OnSurfaceVariant, entry));
+        }
+    }
+}
+
+} // namespace
+} // namespace jewel::style::md3
+
+namespace jewel::style {
+
+std::unique_ptr<MenuVisual> createMenuVisual(VisualHost& host) {
+    return std::make_unique<md3::Md3MenuVisual>(host);
+}
+
+} // namespace jewel::style

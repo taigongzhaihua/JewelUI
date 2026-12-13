@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <utility>
+#include "ui/input_internal.hpp"
 #include "ui/widget_internal.hpp"
 
 namespace jewel {
@@ -97,8 +98,18 @@ Popup::~Popup() = default;
 
 Popup& Popup::content(Element value) {
     content_ = std::move(value);
+    view_.reset();
     if (window_ != nullptr && !window_->isClosed()) {
         window_->content(content_);
+    }
+    return *this;
+}
+
+Popup& Popup::content(Ref<Widget> view) {
+    content_ = Element{};
+    view_ = std::move(view);
+    if (window_ != nullptr && !window_->isClosed()) {
+        window_->content(view_);
     }
     return *this;
 }
@@ -131,6 +142,15 @@ Popup& Popup::transparent() {
     return *this;
 }
 
+Popup& Popup::activates() {
+    activates_ = true;
+    if (window_ != nullptr && !window_->isClosed()) {
+        // 激活与否是窗口样式（`WS_EX_NOACTIVATE`）与首次显示的标志，同样只在创建时给。
+        window_ = nullptr;
+    }
+    return *this;
+}
+
 void Popup::showAt(Rect anchor) {
     if (owner_ == nullptr || owner_->isClosed()) {
         return;
@@ -140,8 +160,10 @@ void Popup::showAt(Rect anchor) {
         options.title = "JewelUI 浮层";
         options.mode = WindowMode::Popup;
         options.owner = owner_;
-        // 浮层不抢焦点，也不该有可缩放边框：它贴着锚点，尺寸由内容说了算。
-        options.activatesOnShow = false;
+        // 浮层默认不抢焦点：提示条一抢焦点，下面控件的悬停就断了。菜单这类要键盘的
+        // 浮层用 `activates()` 明确要求，它同时意味着"失焦就消失"。
+        options.activatesOnShow = activates_;
+        options.dismissOnEscape = true;
         options.resizable = false;
         options.centered = false;
         options.sizeToContent = true;
@@ -155,7 +177,11 @@ void Popup::showAt(Rect anchor) {
         options.minWidth = kMinExtent;
         options.minHeight = kMinExtent;
         window_ = Ref<Window>(new Window(options, dispatcher()));
-        window_->content(content_);
+        if (view_ != nullptr) {
+            window_->content(view_);
+        } else {
+            window_->content(content_);
+        }
     }
     // 先准备（挂内容、按内容定尺寸、铺好第一帧），再算位置，最后显示：顺序反过来就会
     // 看见浮层先按默认尺寸出现在 (0,0)，下一帧才跳到位。

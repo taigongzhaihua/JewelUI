@@ -10,6 +10,7 @@
 
 #include <jewel/jewel.hpp>
 #include <jewel/ui/component.hpp>
+#include <jewel/ui/controls/menu.hpp>
 #include <jewel/ui/controls/tooltip.hpp>
 #include <jewel/ui/popup.hpp>
 
@@ -54,8 +55,10 @@ protected:
         cli.setUsage("[选项]");
         cli.addOption({.name = "--dark", .help = "深色主题"});
         cli.addOption({.name = "--tooltip", .help = "启动时在固定锚点打开一个透明提示条"});
+        cli.addOption({.name = "--menu", .help = "启动时在固定锚点打开一个键盘可操作的菜单"});
         dark_ = cli.has("--dark");
         tooltipDemo_ = cli.has("--tooltip");
+        menuDemo_ = cli.has("--menu");
         options.appName = "control_gallery";
     }
 
@@ -79,15 +82,46 @@ protected:
                 "透明提示条：容器、圆角与阴影都由设计包画，窗口只负责合成")));
             popup_->showAt(jewel::Rect{40.0f, 120.0f, 120.0f, 24.0f});
         }
+        if (menuDemo_) {
+            // 菜单要键盘：浮层必须抢焦点（`activates()`），否则方向键到不了它手上。
+            menu_ = jewel::Ref<jewel::Menu>(new jewel::Menu(jewel::Dispatcher::current()));
+            menu_->items({
+                jewel::MenuEntry{.label = "复制", .shortcut = "Ctrl+C"},
+                jewel::MenuEntry{.label = "粘贴", .shortcut = "Ctrl+V"},
+                jewel::MenuEntry{.separator = true},
+                jewel::MenuEntry{.label = "显示网格", .checked = true},
+                jewel::MenuEntry{.label = "删除", .enabled = false},
+                jewel::MenuEntry{.label = "属性"},
+            });
+            menuPopup_ = jewel::Ref<jewel::Popup>(new jewel::Popup(*window_));
+            // 回调里只留浮层的裸指针：否则"浮层 → 菜单 → 回调 → 浮层"绕成一个环。
+            jewel::Popup* popup = menuPopup_.get();
+            jewel::Menu* menu = menu_.get();
+            menu_->onActivate([popup, menu](std::size_t index) {
+                jewel::log(jewel::LogLevel::Info,
+                           "menu: " + menu->items()[index].label);
+                popup->hide();
+            });
+            menu_->onDismiss([popup] { popup->hide(); });
+            menuPopup_->placement(jewel::PopupPlacement::Below)
+                .gap(6.0f)
+                .activates()
+                .transparent();
+            menuPopup_->content(menu_);
+            menuPopup_->showAt(jewel::Rect{40.0f, 120.0f, 120.0f, 24.0f});
+        }
         jewel::log(jewel::LogLevel::Info, "gallery shown; close it to exit");
     }
 
 private:
     bool dark_ = false;
     bool tooltipDemo_ = false;
+    bool menuDemo_ = false;
     jewel::Ref<jewel::Window> window_;
     jewel::Ref<GalleryPage> page_;
     jewel::Ref<jewel::Popup> popup_;
+    jewel::Ref<jewel::Menu> menu_;
+    jewel::Ref<jewel::Popup> menuPopup_;
 };
 
 int main(int argc, char* argv[]) {
