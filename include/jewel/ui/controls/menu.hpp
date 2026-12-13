@@ -81,6 +81,10 @@ public:
     /// @return 行下标；没有高亮时为 `kNoEntry`。
     std::size_t highlighted() const noexcept { return highlighted_; }
 
+    /// @brief 内容相对容器的纵向滚动量。
+    /// @return 偏移，单位 DIP；0 表示从第一行开始。
+    float scrollOffset() const noexcept { return scrollOffset_; }
+
     /// @brief 没有高亮行的取值。
     static constexpr std::size_t kNoEntry = style::MenuView::kNoEntry;
 
@@ -108,6 +112,10 @@ protected:
     /// @param[in,out] args 指针事件。
     void onPointerEvent(PointerEventArgs& args) override;
 
+    /// @brief 打字跳转：输入的首字母/文字跳到匹配的那一行。
+    /// @param[in,out] args 文本输入事件。
+    void onTextInput(TextInputEventArgs& args) override;
+
     /// @brief 拿到焦点时把高亮落到第一行可用的行上。
     /// @param[in,out] args 焦点事件。
     void onFocusChanged(FocusEventArgs& args) override;
@@ -123,9 +131,16 @@ private:
     // 激活一行：只有可用的普通行才会真的回调。
     void activate(std::size_t index);
     void setHighlighted(std::size_t index);
+    // 把高亮行滚进可见范围（菜单比可用高度高时）。
+    void ensureVisible(std::size_t index);
+    // 打字跳转：从高亮行的下一行开始找以 `prefix_` 开头的可用行。
+    bool jumpToPrefix();
 
     std::vector<MenuEntry> items_;
     std::size_t highlighted_ = kNoEntry;
+    float scrollOffset_ = 0.0f;
+    // 打字跳转的缓冲区：连续输入算一个词，找不到匹配时退回最后一个字符。
+    std::string typed_;
     ActivateHandler activate_;
     DismissHandler dismiss_;
     // 外观实现由当前设计语言包提供，编译期选定；控件只转发。

@@ -2317,7 +2317,7 @@ TEST_CASE("A menu highlights, activates and cancels from the keyboard", "[contro
     menu->items({
         MenuEntry{.label = "复制", .shortcut = "Ctrl+C"},
         MenuEntry{.separator = true},
-        MenuEntry{.label = "粘贴", .shortcut = "Ctrl+V", .checked = true},
+        MenuEntry{.label = "粘贴", .shortcut = "Ctrl+V", .mark = jewel::MenuMark::Check},
         MenuEntry{.label = "删除", .enabled = false},
         MenuEntry{.label = "属性"},
     });
@@ -2378,6 +2378,67 @@ TEST_CASE("A menu highlights, activates and cancels from the keyboard", "[contro
                              inset.top + 8.0f + 48.0f + 9.0f + 24.0f};
     router.pointerDown(point);
     CHECK(activated == 2);
+
+    // 打字跳转：直接敲"属"落到最后一行，再 Enter 就激活它。文本输入只送给焦点控件，
+    // 前面那次按下把焦点清掉了，这里先把它交回菜单（真实路径由浮层在打开时给）。
+    activated = Menu::kNoEntry;
+    REQUIRE(router.focus().focus(*menu));
+    router.textInput("属");
+    CHECK(menu->highlighted() == 4);
+    router.keyDown(jewel::KeyCode::Enter, jewel::Modifier::None, false);
+    CHECK(activated == 4);
+
+    // 敲一个谁都不开头的字：高亮不动。
+    const std::size_t before = menu->highlighted();
+    router.textInput("z");
+    CHECK(menu->highlighted() == before);
+
+    // 高亮行必须真的画出来：容器 + 分隔线 + 高亮的状态层 = 3 个形状。
+    jewel::PaintContext highlightContext{size};
+    jewel::detail::paintWidget(*menu, highlightContext);
+    const jewel::DisplayList highlighted = highlightContext.finish();
+    std::size_t shapeCount = 0;
+    for (std::size_t index = 0; index < highlighted.size(); ++index) {
+        if (highlighted[index].kind == jewel::PaintCommandKind::Shape) {
+            ++shapeCount;
+        }
+    }
+    CHECK(shapeCount == 3);
+    CHECK(menu->highlighted() != Menu::kNoEntry);
+}
+
+TEST_CASE("A menu taller than its window scrolls with the highlight", "[controls]") {
+    // 长菜单在小屏上：容器只长到可用高度，看不见的行靠滚动偏移带出来——键盘走到哪，
+    // 视口就跟到哪。
+    Dispatcher dispatcher;
+    Ref<Menu> menu(new Menu(dispatcher));
+    std::vector<MenuEntry> entries;
+    for (int index = 0; index < 20; ++index) {
+        entries.push_back(MenuEntry{.label = "第 " + std::to_string(index) + " 项"});
+    }
+    menu->items(std::move(entries));
+
+    const jewel::Thickness inset = menu->visualInset();
+    // 只给 240 DIP 高：20 行要 960 DIP 高，装不下。
+    const jewel::Size size = jewel::detail::measureWidget(*menu, jewel::Size{400.0f, 240.0f});
+    CHECK(size.height == Catch::Approx(240.0f));
+    jewel::detail::arrangeWidget(*menu, jewel::Rect{0.0f, 0.0f, size.width, size.height});
+    CHECK(menu->scrollOffset() == 0.0f);
+
+    // 一路往下按到底：滚动量停在"最后一行贴住容器底"，不会越界。
+    InputRouter router(*menu);
+    for (int step = 0; step < 20; ++step) {
+        router.keyDown(jewel::KeyCode::Down, jewel::Modifier::None, false);
+    }
+    CHECK(menu->highlighted() == 19);
+    const float cardHeight = size.height - 2.0f * inset.top;
+    CHECK(menu->scrollOffset() > 0.0f);
+    CHECK(menu->scrollOffset() <= Catch::Approx(20.0f * 48.0f + 16.0f - cardHeight));
+
+    // 走回第一行：偏移回到 0。
+    router.keyDown(jewel::KeyCode::Home, jewel::Modifier::None, false);
+    CHECK(menu->highlighted() == 0);
+    CHECK(menu->scrollOffset() == 0.0f);
 }
 TEST_CASE("A button repaints when only its label changes", "[controls]") {
     // 标题是按钮自己画出来的，而绘制列表按 (paintVersion, arrangeVersion, 尺寸, DPI)

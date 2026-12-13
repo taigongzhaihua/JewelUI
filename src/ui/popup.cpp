@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <utility>
-#include "ui/input_internal.hpp"
 #include "ui/widget_internal.hpp"
 
 namespace jewel {
@@ -199,6 +198,8 @@ void Popup::showAt(Rect anchor) {
     window_->position(Point{target.x, target.y});
     window_->show();
 }
+
+void Popup::showAt(const Widget& anchor) { showAt(anchor.boundsInRoot()); }
 
 Thickness Popup::contentInset() const {
     if (window_ == nullptr || window_->isClosed()) {

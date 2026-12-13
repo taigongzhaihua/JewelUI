@@ -21,6 +21,9 @@ namespace jewel {
 /// @brief 顶层窗口，定义在 `ui/window.hpp`。
 class Window;
 
+/// @brief 控件基类，定义在 `ui/widget.hpp`。
+class Widget;
+
 /// @brief 浮层相对锚点的首选方向。
 ///
 /// 首选方向装不下时会翻到对面，因此它表达的是"优先摆哪边"，而不是"必须摆哪边"。
@@ -142,6 +145,13 @@ public:
     /// 之后的调用复用同一个窗口。
     /// @param[in] anchor 锚点矩形，**归属窗口客户区坐标**，单位 DIP。
     void showAt(Rect anchor);
+
+    /// @brief 在某个控件旁边打开浮层。
+    ///
+    /// 锚点取控件在归属窗口里的实际位置（`Widget::boundsInRoot()`）——菜单挂在按钮下
+    /// 面时就是这一行，不必自己换算。
+    /// @param[in] anchor 锚点控件，必须与浮层同属一个窗口。
+    void showAt(const Widget& anchor);
 
     /// @brief 隐藏浮层但保留窗口，下次打开更快。
     void hide();

@@ -10,8 +10,10 @@ Menu::Menu(Dispatcher& dispatcher) : Control(dispatcher) {}
 
 Menu& Menu::items(std::vector<MenuEntry> value) {
     items_ = std::move(value);
-    // 行换了，旧下标可能已经指到别人身上：高亮归零，等焦点或指针重新给。
+    // 行换了，旧下标可能已经指到别人身上：高亮与滚动都归零，等焦点或指针重新给。
     highlighted_ = kNoEntry;
+    scrollOffset_ = 0.0f;
+    typed_.clear();
     invalidateMeasure();
     invalidatePaint();
     return *this;
@@ -35,6 +37,7 @@ style::MenuView Menu::view() const {
         .bounds = localBounds(),
         .entries = items_,
         .highlighted = highlighted_,
+        .scrollOffset = scrollOffset_,
         .dpiScale = dpiScale(),
     };
 }
@@ -48,8 +51,71 @@ void Menu::setHighlighted(std::size_t index) {
         return;
     }
     highlighted_ = index;
-    // 高亮只是画法变化，不影响尺寸。
+    // 高亮只是画法变化，不影响尺寸；但高亮行可能在滚动外，要把它带进视野。
+    ensureVisible(index);
     invalidatePaint();
+}
+
+void Menu::ensureVisible(std::size_t index) {
+    if (index == kNoEntry || items_.empty()) {
+        return;
+    }
+    const style::MenuView snapshot = view();
+    const Rect card = visualInset().deflate(localBounds());
+    const Rect row = visual_->entryBounds(snapshot, index);
+    if (row.height <= 0.0f || card.height <= 0.0f) {
+        return;
+    }
+    float offset = scrollOffset_;
+    if (index == 0) {
+        // 第一行：滚回顶端，把容器上方的内边距也一起露出来。
+        offset = 0.0f;
+    } else if (index + 1 >= items_.size()) {
+        // 最后一行：滚到底，同样留出下方的内边距。
+        offset = (std::max)(visual_->contentHeight(snapshot) - card.height, 0.0f);
+    } else if (row.y < card.y) {
+        offset -= card.y - row.y;
+    } else if (row.y + row.height > card.y + card.height) {
+        offset += row.y + row.height - (card.y + card.height);
+    }
+    // 两头都不许滚过头：滚到顶时第一行贴住容器，滚到底时最后一行贴住容器。
+    const float overflow = (std::max)(visual_->contentHeight(snapshot) - card.height, 0.0f);
+    offset = (std::clamp)(offset, 0.0f, overflow);
+    if (offset != scrollOffset_) {
+        scrollOffset_ = offset;
+        invalidatePaint();
+    }
+}
+
+bool Menu::jumpToPrefix() {
+    if (typed_.empty() || items_.empty()) {
+        return false;
+    }
+    const auto lower = [](char value) {
+        return static_cast<char>(value >= 'A' && value <= 'Z' ? value - 'A' + 'a' : value);
+    };
+    const auto matches = [this, &lower](const MenuEntry& entry) {
+        if (entry.separator || !entry.enabled || entry.label.size() < typed_.size()) {
+            return false;
+        }
+        for (std::size_t index = 0; index < typed_.size(); ++index) {
+            if (lower(entry.label[index]) != lower(typed_[index])) {
+                return false;
+            }
+        }
+        return true;
+    };
+    // 从高亮行的下一行找起、绕回开头：连续敲同一个字母就在同首字母的行之间跳。
+    const std::size_t count = items_.size();
+    const std::size_t start = highlighted_ == kNoEntry ? 0 : (highlighted_ + 1) % count;
+    for (std::size_t step = 0; step < count; ++step) {
+        const std::size_t index = (start + step) % count;
+        if (matches(items_[index])) {
+            setHighlighted(index);
+            return true;
+        }
+    }
+    return false;
 }
 
 void Menu::moveHighlight(int step) {
@@ -161,6 +227,22 @@ void Menu::onPointerEvent(PointerEventArgs& args) {
         break;
     default:
         return;
+    }
+    args.handled = true;
+}
+
+void Menu::onTextInput(TextInputEventArgs& args) {
+    if (args.handled || args.text.empty()) {
+        return;
+    }
+    typed_.append(args.text.data(), args.text.size());
+    if (!jumpToPrefix()) {
+        // 连着敲的字拼不出任何一行：把它当成新的开头，再不行就整个放弃。
+        typed_.assign(args.text.data(), args.text.size());
+        if (!jumpToPrefix()) {
+            typed_.clear();
+            return;
+        }
     }
     args.handled = true;
 }

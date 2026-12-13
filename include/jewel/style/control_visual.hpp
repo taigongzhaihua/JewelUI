@@ -969,6 +969,11 @@ struct MenuView {
     ///
     /// 键盘漫游与指针悬停共用这一个下标：菜单同一时刻只有一行是"焦点行"。
     std::size_t highlighted = kNoEntry;
+    /// @brief 内容相对容器的纵向滚动量。
+    ///
+    /// 菜单比可用高度还高时（长菜单、小屏），只有一部分行看得见；键盘把高亮推出去时由
+    /// 控件调整这个偏移。0 表示从第一行开始。
+    float scrollOffset = 0.0f;
     float dpiScale = 1.0f; ///< 每 DIP 的设备像素数。
 
     /// @brief "没有高亮行"的取值。
@@ -977,8 +982,9 @@ struct MenuView {
 
 /// @brief 菜单的外观实现：一块圆角容器 + 若干行文字。
 ///
-/// 与 `TooltipVisual` 一样自带留白与宽度公式，另外多两条布局查询：菜单要知道每一行占
-/// 多高（键盘漫游、指针命中共用同一份计算），而这份计算只在实现里有一份。
+/// 与 `TooltipVisual` 一样自带留白与宽度公式，另外多三条布局查询：菜单要知道每一行占
+/// 多高、整列内容多高、某一行落在哪——键盘漫游、指针命中与滚动共用同一份计算，而这份
+/// 计算只在实现里有一份。
 class MenuVisual {
 public:
     /// @brief 析构；实现不持有动画状态。
@@ -993,6 +999,17 @@ public:
     /// @param[in] available 可用尺寸，宽高可能为无穷。
     /// @return 期望尺寸，含内边距与阴影留白。
     virtual Size measure(const MenuView& view, Size available) = 0;
+
+    /// @brief 所有行加内边距的总高度（不含阴影留白）。
+    /// @param[in] view 输入快照。
+    /// @return 内容高度，单位 DIP。
+    virtual float contentHeight(const MenuView& view) = 0;
+
+    /// @brief 某一行在控件本地坐标里的矩形（已含滚动偏移）。
+    /// @param[in] view 输入快照。
+    /// @param[in] index 行下标。
+    /// @return 行的矩形；下标越界时为空矩形。
+    virtual Rect entryBounds(const MenuView& view, std::size_t index) = 0;
 
     /// @brief 菜单本地坐标下的行下标
     /// @param[in] view 输入快照（几何以 `view.bounds` 为准）。

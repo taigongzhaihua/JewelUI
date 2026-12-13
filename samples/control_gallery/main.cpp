@@ -89,7 +89,8 @@ protected:
                 jewel::MenuEntry{.label = "复制", .shortcut = "Ctrl+C"},
                 jewel::MenuEntry{.label = "粘贴", .shortcut = "Ctrl+V"},
                 jewel::MenuEntry{.separator = true},
-                jewel::MenuEntry{.label = "显示网格", .checked = true},
+                jewel::MenuEntry{.label = "显示网格", .mark = jewel::MenuMark::Check},
+                jewel::MenuEntry{.label = "侧栏", .mark = jewel::MenuMark::Radio},
                 jewel::MenuEntry{.label = "删除", .enabled = false},
                 jewel::MenuEntry{.label = "属性"},
             });
