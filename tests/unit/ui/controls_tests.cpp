@@ -2351,10 +2351,10 @@ TEST_CASE("A menu highlights, activates and cancels from the keyboard", "[contro
         }
     }
     CHECK(shadow);
-    // 容器 + 分隔线。
-    CHECK(shapes == 2);
-    // 4 行文字 + 2 条快捷键 + 1 个对勾。
-    CHECK(texts == 7);
+    // 容器 + 分隔线 + 对勾（路径描边，不是文字）。
+    CHECK(shapes == 3);
+    // 4 行文字 + 2 条快捷键。
+    CHECK(texts == 6);
 
     // 键盘：嵌进路由器才有焦点；第一下 Down 落到第一行，再一下跳过分隔线。
     InputRouter router(*menu);
@@ -2393,7 +2393,7 @@ TEST_CASE("A menu highlights, activates and cancels from the keyboard", "[contro
     router.textInput("z");
     CHECK(menu->highlighted() == before);
 
-    // 高亮行必须真的画出来：容器 + 分隔线 + 高亮的状态层 = 3 个形状。
+    // 高亮行必须真的画出来：容器 + 分隔线 + 对勾 + 高亮的状态层 = 4 个形状。
     jewel::PaintContext highlightContext{size};
     jewel::detail::paintWidget(*menu, highlightContext);
     const jewel::DisplayList highlighted = highlightContext.finish();
@@ -2403,7 +2403,7 @@ TEST_CASE("A menu highlights, activates and cancels from the keyboard", "[contro
             ++shapeCount;
         }
     }
-    CHECK(shapeCount == 3);
+    CHECK(shapeCount == 4);
     CHECK(menu->highlighted() != Menu::kNoEntry);
 }
 
@@ -2826,10 +2826,13 @@ TEST_CASE("A divider measures as a hairline and paints the MD3 token", "[control
     const jewel::Theme theme = jewel::Theme::light();
 
     // 一棵 200×120 的树：横线放在 Column 里（横向撑满），竖线放在 Row 里（纵向撑满）。
-    const auto build = [&](Element divider, bool vertical) {
-        Element root = vertical ? Element(jewel::Row().children({std::move(divider)}))
-                                : Element(Column().children({std::move(divider)}));
-        Dispatcher dispatcher;
+    // `padding` 给父控件内边距——通栏与缩进的区别全靠它才看得出来。
+    const auto build = [&](Element divider, bool vertical, float padding = 0.0f) {
+        const auto wrap = [&](auto panel) {
+            panel.padding(jewel::Thickness::all(padding));
+            return Element(std::move(panel).children({std::move(divider)}));
+        };
+        Element root = vertical ? wrap(jewel::Row()) : wrap(jewel::Column());        Dispatcher dispatcher;
         Reconciler reconciler;
         Ref<Widget> mounted = reconciler.mount(std::move(root), dispatcher);
         REQUIRE(mounted);
@@ -2878,40 +2881,55 @@ TEST_CASE("A divider measures as a hairline and paints the MD3 token", "[control
         CHECK(sameColor(lineBrush(scene), theme.color(ColorRole::OutlineVariant)));
     }
 
-    // `"inset"`：两端各内缩 16 DIP；不认识的样式名回到通栏。
+    // `"inset"`：落在父控件的内容区里——父控件有 16 DIP 内边距时，线不越过它；不认识
+    // 的样式名回到通栏。
     {
-        const auto [scene, box] = build(Element(jewel::Divider().variant("inset")), false);
+        const auto [scene, box] = build(Element(jewel::Divider().variant("inset")), false, 16.0f);
+        const jewel::Rect drawn = line(scene);
+        CHECK(box.height == 1.0f);
+        // 通栏才吃父控件的内边距，缩进正好落在自己的布局盒里。
+        CHECK(drawn.x == Catch::Approx(box.x));
+        CHECK(drawn.width == Catch::Approx(box.width));
+        CHECK(box.x == 16.0f);
+        CHECK(box.width == 168.0f);
+    }
+    {
+        const auto [scene, box] = build(Element(jewel::Divider().variant("no-such-style")), false, 16.0f);
+        const jewel::Rect drawn = line(scene);
+        CHECK(box.height == 1.0f);
+        // 不认识的样式名是通栏：一直画到父控件的边。
+        CHECK(drawn.x == 0.0f);
+        CHECK(drawn.width == 200.0f);
+    }
+
+    // 显式内缩盖过样式名，横线读左右、竖线读上下；缩进样式下它是从内容区再往里收。
+    {
+        const auto [scene, box] = build(
+            Element(jewel::Divider().variant("inset").inset(jewel::Thickness{8.0f, 0.0f, 4.0f, 0.0f})),
+            false, 16.0f);
+        const jewel::Rect drawn = line(scene);
+        CHECK(box.height == 1.0f);
+        CHECK(drawn.x == 24.0f);
+        CHECK(drawn.width == 156.0f);
+    }
+    // 写了全 0 的内缩就是"不内缩"，与没写是两回事。
+    {
+        const auto [scene, box] = build(
+            Element(jewel::Divider().variant("inset").inset(jewel::Thickness{})), false, 16.0f);
         const jewel::Rect drawn = line(scene);
         CHECK(box.height == 1.0f);
         CHECK(drawn.x == 16.0f);
         CHECK(drawn.width == 168.0f);
     }
-    {
-        const auto [scene, box] = build(Element(jewel::Divider().variant("no-such-style")), false);
-        const jewel::Rect drawn = line(scene);
-        CHECK(box.height == 1.0f);
-        CHECK(drawn.x == 0.0f);
-        CHECK(drawn.width == 200.0f);
-    }
-
-    // 显式内缩盖过样式名，横线读左右、竖线读上下。
+    // 通栏 + 显式内缩：从父控件的边往里收。
     {
         const auto [scene, box] = build(
-            Element(jewel::Divider().variant("inset").inset(jewel::Thickness{8.0f, 0.0f, 4.0f, 0.0f})),
-            false);
+            Element(jewel::Divider().inset(jewel::Thickness{8.0f, 0.0f, 4.0f, 0.0f})), false,
+            16.0f);
         const jewel::Rect drawn = line(scene);
         CHECK(box.height == 1.0f);
         CHECK(drawn.x == 8.0f);
         CHECK(drawn.width == 188.0f);
-    }
-    // 写了全 0 的内缩就是"不内缩"，与没写是两回事。
-    {
-        const auto [scene, box] = build(
-            Element(jewel::Divider().variant("inset").inset(jewel::Thickness{})), false);
-        const jewel::Rect drawn = line(scene);
-        CHECK(box.height == 1.0f);
-        CHECK(drawn.x == 0.0f);
-        CHECK(drawn.width == 200.0f);
     }
 
     // 显式线宽：高度与画的线都跟着变。
@@ -2934,12 +2952,13 @@ TEST_CASE("A divider measures as a hairline and paints the MD3 token", "[control
     }
     {
         const auto [scene, box] = build(
-            Element(jewel::Divider().vertical(true).variant("inset")), true);
+            Element(jewel::Divider().vertical(true).variant("inset")), true, 16.0f);
         const jewel::Rect drawn = line(scene);
-        CHECK(box.height == 120.0f);
-        CHECK(drawn.y == 16.0f);
-        CHECK(drawn.height == 88.0f);
-        CHECK(drawn.x == 0.0f);
+        CHECK(box.height == 88.0f);
+        // 缩进的竖线落在父控件的内容区里，不再越过内边距。
+        CHECK(drawn.y == Catch::Approx(box.y));
+        CHECK(drawn.height == Catch::Approx(box.height));
+        CHECK(drawn.x == Catch::Approx(box.x));
         CHECK(drawn.width == 1.0f);
     }
 

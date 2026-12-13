@@ -1,29 +1,36 @@
 #include <jewel/style/control_visual.hpp>
 
 #include <jewel/graphics/box_shape.hpp>
+#include <jewel/graphics/path_shape.hpp>
 #include <jewel/graphics/solid_brush.hpp>
+#include <jewel/graphics/stroke_style.hpp>
 #include <jewel/style/color_role.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <string>
 
+#include "check_mark.hpp"
+
 namespace jewel::style::md3 {
 namespace {
 
-// MD3 菜单（m3.material.io）：`surface-container` 的容器、`corner-extra-small`、行高 48、
-// 容器上下各 8 DIP 内边距、左右各 12 DIP。行文字用 `body-large`，右侧快捷键用
-// `body-small` 且取弱化色——它是提示而不是内容。
+// MD3 菜单（m3.material.io）：`surface-container` 的容器、`corner-extra-small`、行高 48。
+// 容器上下各 8 DIP 内边距；**横向留给行自己的内边距**——行因此只从容器边内缩 8 DIP，
+// 行内再留 12 DIP 给文字，文字离容器边 20 DIP，高亮块也不会贴着容器的圆角。
 constexpr float kItemHeight = 48.0f;
-constexpr float kPaddingX = 12.0f;
 constexpr float kPaddingY = 8.0f;
+constexpr float kPaddingX = 8.0f;
+constexpr float kItemPaddingX = 12.0f;
 // 分隔线：1 DIP 的线，上下各留 8 DIP，因此占 9 DIP 的整块高度。
 constexpr float kSeparatorExtent = 9.0f;
 constexpr float kSeparatorThickness = 1.0f;
-// 对勾槽：只要菜单里有带标记的行，所有行都留出同样宽的一条，文字才不会一行一个缩进。
+// 标记槽：只要菜单里有带标记的行，所有行都留出同样宽的一条，文字才不会一行一个缩进。
 constexpr float kMarkSlot = 20.0f;
 constexpr float kMarkGap = 4.0f;
-// 单选点的直径，画在标记槽里居中。
+// 对勾与单选点的尺寸：都在标记槽里居中。
+constexpr float kCheckSize = 16.0f;
+constexpr float kCheckStroke = 2.0f;
 constexpr float kRadioDot = 8.0f;
 // 文字与右侧快捷键之间的最小间隙。
 constexpr float kShortcutGap = 24.0f;
@@ -39,6 +46,28 @@ constexpr float kDisabledAlpha = 0.38f;
 // 每一行占多高：普通行一档，分隔线自己一档。
 float blockExtent(const MenuEntry& entry) {
     return entry.separator ? kSeparatorExtent : kItemHeight;
+}
+
+// 整圆：两段半圆弧，实心填充交给 `drawShape()`。
+PathShape circleShape(Point centre, float radius) {
+    PathFigure figure;
+    figure.startPoint = Point{centre.x - radius, centre.y};
+    figure.isClosed = true;
+    figure.segments = {
+        ArcSegment{.point = Point{centre.x + radius, centre.y},
+                   .size = Size{radius, radius},
+                   .rotationAngle = 0.0f,
+                   .isLargeArc = false,
+                   .sweepDirection = SweepDirection::Clockwise},
+        ArcSegment{.point = Point{centre.x - radius, centre.y},
+                   .size = Size{radius, radius},
+                   .rotationAngle = 0.0f,
+                   .isLargeArc = false,
+                   .sweepDirection = SweepDirection::Clockwise},
+    };
+    PathShape shape;
+    shape.figures = {figure};
+    return shape;
 }
 
 // 菜单里有没有带标记的行：有就统一留出标记槽。
@@ -99,7 +128,7 @@ Rect Md3MenuVisual::cardBounds(const MenuView& view) const {
 }
 
 float Md3MenuVisual::textWidth(const MenuView& view, const Rect& row) const {
-    const float leading = hasMarks(view.entries) ? kMarkSlot + kMarkGap : 0.0f;
+    const float leading = 2.0f * kItemPaddingX + (hasMarks(view.entries) ? kMarkSlot + kMarkGap : 0.0f);
     return (std::max)(row.width - leading, 1.0f);
 }
 
@@ -141,9 +170,11 @@ Rect Md3MenuVisual::entryBounds(const MenuView& view, std::size_t index) {
 }
 
 Size Md3MenuVisual::measure(const MenuView& view, Size available) {
-    // 宽度：量每一行的文字与快捷键，取最宽的一条，再夹到 MD3 的 112..280。菜单不折行，
-    // 因此排版时给的是"不限制"的宽度，量出来的就是这一行真正有多宽。
-    const float leading = hasMarks(view.entries) ? kMarkSlot + kMarkGap : 0.0f;
+    // 宽度：量每一行的文字与快捷键，取最宽的一条（再加上行自己的左右内边距），再夹到
+    // MD3 的 112..280。菜单不折行，因此排版时给的是"不限制"的宽度，量出来的就是这一行
+    // 真正有多宽。
+    const float leading =
+        2.0f * kItemPaddingX + (hasMarks(view.entries) ? kMarkSlot + kMarkGap : 0.0f);
     float widest = 0.0f;
     for (const MenuEntry& entry : view.entries) {
         if (entry.separator) {
@@ -218,8 +249,9 @@ void Md3MenuVisual::paint(PaintContext& context, const MenuView& view) {
             continue;
         }
         if (entry.separator) {
-            const Rect line{row.x, row.y + (kSeparatorExtent - kSeparatorThickness) * 0.5f,
-                            row.width, kSeparatorThickness};
+            // 分隔线贯穿整个容器（MD3 的菜单就是这样），不像行那样缩进。
+            const Rect line{card.x, row.y + (kSeparatorExtent - kSeparatorThickness) * 0.5f,
+                            card.width, kSeparatorThickness};
             context.drawShape(
                 rectShape(line, host_.resolveVisualCorners(CornerRadii{}),
                           host_.resolveVisualSmoothing(CornerSmoothing{})),
@@ -235,10 +267,11 @@ void Md3MenuVisual::paint(PaintContext& context, const MenuView& view) {
             context.drawShape(rowShape, host_.resolveVisualBackground(SolidBrush{overlay}));
         }
         const float width = textWidth(view, row);
-        const float textInset = hasMarks(view.entries) ? kMarkSlot + kMarkGap : 0.0f;
-        if (textInset > 0.0f && entry.mark != MenuMark::None) {
+        const float markInset = hasMarks(view.entries) ? kMarkSlot + kMarkGap : 0.0f;
+        if (markInset > 0.0f && entry.mark != MenuMark::None) {
             paintMark(context, view, entry, row);
         }
+        const float textInset = kItemPaddingX + markInset;
         const TextLayout label = layout(view, entry.label, TypeScale::BodyLarge, width, entry);
         context.drawText(label,
                          Point{row.x + textInset, row.y + (row.height - label.height()) * 0.5f},
@@ -250,7 +283,7 @@ void Md3MenuVisual::paint(PaintContext& context, const MenuView& view) {
                 layout(view, entry.shortcut, TypeScale::BodySmall, 0.0f, entry);
             context.drawText(
                 shortcut,
-                Point{row.x + row.width - shortcut.width(),
+                Point{row.x + row.width - kItemPaddingX - shortcut.width(),
                       row.y + (row.height - shortcut.height()) * 0.5f},
                 textBrush(view, ColorRole::OnSurfaceVariant, entry));
         }
@@ -261,18 +294,24 @@ void Md3MenuVisual::paint(PaintContext& context, const MenuView& view) {
 void Md3MenuVisual::paintMark(PaintContext& context, const MenuView& view,
                               const MenuEntry& entry, const Rect& row) const {
     const float centre = row.y + row.height * 0.5f;
+    const Brush brush = textBrush(view, ColorRole::OnSurface, entry);
     if (entry.mark == MenuMark::Check) {
-        const TextLayout check = layout(view, "\u2713", TypeScale::BodyLarge, kMarkSlot, entry);
-        context.drawText(check, Point{row.x, centre - check.height() * 0.5f},
-                         textBrush(view, ColorRole::OnSurface, entry));
+        // 对勾是路径（与芯片、复选框同一份 `checkMarkPath`），不是字符：字形会随字体
+        // 变形，而这条线的形状属于设计语言。
+        StrokeStyle stroke;
+        stroke.width = kCheckStroke;
+        stroke.cap = LineCap::Round;
+        stroke.join = LineJoin::Round;
+        stroke.brush = brush;
+        const float top = centre - kCheckSize * 0.5f;
+        context.drawShape(checkMarkPath(Point{row.x + kItemPaddingX + (kMarkSlot - kCheckSize) * 0.5f, top},
+                                        kCheckSize),
+                          Brush::none(), stroke);
         return;
     }
-    // 单选点：全圆角的矩形就是圆，画在标记槽里居中。
-    const Rect dot{row.x + (kMarkSlot - kRadioDot) * 0.5f, centre - kRadioDot * 0.5f, kRadioDot,
-                   kRadioDot};
-    context.drawShape(rectShape(dot, host_.resolveVisualCorners(CornerRadii::uniform(kRadioDot * 0.5f)),
-                                host_.resolveVisualSmoothing(CornerSmoothing{})),
-                      host_.resolveVisualBackground(textBrush(view, ColorRole::OnSurface, entry)));
+    // 单选点：两段半圆弧拼成的整圆，实心填充，画在标记槽里居中。
+    const Point centrePoint{row.x + kItemPaddingX + kMarkSlot * 0.5f, centre};
+    context.drawShape(circleShape(centrePoint, kRadioDot * 0.5f), brush);
 }
 
 } // namespace

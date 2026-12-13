@@ -181,14 +181,14 @@ TEST_CASE("A divider draws one hairline and honours its insets", "[golden][ui]")
         return true;
     };
 
-    // 通栏：横线从内容盒左端一直画到右端，两端都是线的颜色。
-    for (const int x : {static_cast<int>(full.x) + 1, static_cast<int>(full.right()) - 2}) {
+    // 通栏：越过父控件的内边距，一直画到父控件的两边（这里父控件就是整块 120 DIP 宽）。
+    for (const int x : {1, 118}) {
         CHECK(closeTo(x, static_cast<int>(full.y), line));
     }
-    // 缩进：两端各留 16 DIP 的表面色，中间才是线。
-    CHECK(closeTo(static_cast<int>(inset.x) + 1, static_cast<int>(inset.y), surface));
-    CHECK(closeTo(static_cast<int>(inset.right()) - 2, static_cast<int>(inset.y), surface));
-    CHECK(closeTo(static_cast<int>(inset.x) + 20, static_cast<int>(inset.y), line));
+    // 缩进：落在父控件的内容区里，两端各留出父控件那 8 DIP 内边距的表面色。
+    CHECK(closeTo(static_cast<int>(inset.x) - 2, static_cast<int>(inset.y), surface));
+    CHECK(closeTo(static_cast<int>(inset.right()) + 1, static_cast<int>(inset.y), surface));
+    CHECK(closeTo(static_cast<int>(inset.x) + 2, static_cast<int>(inset.y), line));
     // 竖线：只有 1 DIP 宽、落在那一列上，左右两侧还是表面色。列的位置可能带小数，
     // 因此这里比"明显比表面暗"，而不是比到令牌色的精确值。
     const int axis = static_cast<int>(vertical.x + vertical.width * 0.5f);

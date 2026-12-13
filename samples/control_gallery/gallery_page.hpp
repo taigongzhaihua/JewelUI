@@ -316,7 +316,7 @@ inline jewel::Element buildPage(State& state) {
             // 横线只占 1 DIP 高、长度靠对齐撑满，所以它自己不需要写宽度；竖线反过来，
             // 高度由同一行里最高的那段文字撑出来。
             jewel::Column().spacing(8.0f).children({
-                text("分隔线：通栏 / 两端内缩 16 DIP / 竖线",
+                text("分隔线：通栏（贯穿父控件）/ 缩进到内容区 / 竖线",
                      jewel::style::TypeScale::BodyMedium),
                 jewel::Element(jewel::Divider()),
                 jewel::Element(jewel::Divider())

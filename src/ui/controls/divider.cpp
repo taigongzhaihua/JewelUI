@@ -73,6 +73,11 @@ void Divider::writeInset(Thickness value) {
 
 style::DividerView Divider::view() const {
     const Thickness inset = inset_;
+    // 父控件的内边距：通栏样式要吃掉它才能画到父控件的边上。
+    Thickness parentPadding;
+    if (const Widget* host = parent(); host != nullptr) {
+        parentPadding = host->padding();
+    }
     return style::DividerView{
         .theme = theme(),
         .bounds = localBounds(),
@@ -84,6 +89,7 @@ style::DividerView Divider::view() const {
         // 横线取左右、竖线取上下：同一份 `Thickness` 在两种方向下都能表达。
         .startInset = vertical_ ? inset.top : inset.left,
         .endInset = vertical_ ? inset.bottom : inset.right,
+        .parentPadding = parentPadding,
     };
 }
 
