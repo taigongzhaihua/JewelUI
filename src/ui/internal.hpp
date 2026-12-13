@@ -9,6 +9,7 @@
 #include <span>
 
 #include <jewel/core/result.hpp>
+#include <jewel/graphics/color.hpp>
 #include <render/api/render_device.hpp>
 
 /// @brief JewelUI 顶层命名空间
@@ -89,6 +90,19 @@ void setActiveWindow(Window* window);
 /// `Application` 用它在最后一个窗口关闭后退出，退出开关见
 /// `ApplicationOptions::exitWhenLastWindowClosed`。
 void notifyWindowClosed();
+
+/// @brief 窗口本色的清屏色
+///
+/// 普通窗口用主题表面色清屏，客户区里没有内容的地方因此仍然落在应用底色上。逐像素透明
+/// 的分层窗口必须清成**全零**：离屏目标的 RGB 混合是 `SRC_ALPHA/ONE_MINUS_SRC_ALPHA`，
+/// 只有底色为零时"没有画到的地方"才等于预乘表示里的完全透明。若照普通窗口那样拿表面色
+/// 当底色、只把 alpha 清零，读回来的 RGB 就不是预乘值——系统按预乘合成时会把它**加**到
+/// 底下的窗口上，浮层外围于是多出一圈发白的光晕（看着像窗口自带的边框），内容里的阴影
+/// 也会变成亮的。
+/// @param[in] surface 主题表面色。
+/// @param[in] transparent 是否为逐像素透明的分层窗口。
+/// @return 交给渲染线程的清屏色。
+render::ClearColor clearColorFor(Color surface, bool transparent);
 
 } // namespace detail
 } // namespace jewel

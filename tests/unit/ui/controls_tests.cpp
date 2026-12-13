@@ -2234,6 +2234,7 @@ TEST_CASE("A tooltip paints its own container, shadow and text", "[controls]") {
     bool shadow = false;
     bool surface = false;
     bool label = false;
+    jewel::Rect card;
     for (std::size_t index = 0; index < list.size(); ++index) {
         switch (list[index].kind) {
         case jewel::PaintCommandKind::Shadow:
@@ -2241,6 +2242,7 @@ TEST_CASE("A tooltip paints its own container, shadow and text", "[controls]") {
             break;
         case jewel::PaintCommandKind::Shape:
             surface = true;
+            card = list[index].shape.bounds();
             break;
         case jewel::PaintCommandKind::Text:
             label = true;
@@ -2255,6 +2257,16 @@ TEST_CASE("A tooltip paints its own container, shadow and text", "[controls]") {
     CHECK(shadow);
     CHECK(surface);
     CHECK(label);
+
+    // 留白必须自报家门：窗口按 `hug` 定尺寸，浮层摆放时靠 `visualInset()` 把它扣掉，
+    // 卡片本体才会正好落在锚点下方。两个数一旦对不上，提示条就会整整偏出一圈。
+    const jewel::Thickness inset = tooltip->visualInset();
+    CHECK(inset.left > 0.0f);
+    CHECK(inset.left == Catch::Approx(inset.top));
+    CHECK(inset.left == Catch::Approx(inset.right));
+    CHECK(inset.left == Catch::Approx(inset.bottom));
+    CHECK(card == (jewel::Rect{inset.left, inset.top, hug.width - 2.0f * inset.left,
+                               hug.height - 2.0f * inset.top}));
 }
 TEST_CASE("A button repaints when only its label changes", "[controls]") {
     // 标题是按钮自己画出来的，而绘制列表按 (paintVersion, arrangeVersion, 尺寸, DPI)

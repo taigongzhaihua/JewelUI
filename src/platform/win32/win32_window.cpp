@@ -651,7 +651,11 @@ void Win32Window::presentBitmap(std::span<const std::uint8_t> pixels,
     info.pptSrc = &source;
     info.pblend = &blend;
     info.dwFlags = ULW_ALPHA;
-    ::UpdateLayeredWindowIndirect(handle_, &info);
+    const BOOL updated = ::UpdateLayeredWindowIndirect(handle_, &info);
+    if (updated == FALSE) {
+        jewel::log(jewel::LogLevel::Warning,
+                   "UpdateLayeredWindowIndirect failed: " + std::to_string(::GetLastError()));
+    }
 }
 
 Size Win32Window::size() const {

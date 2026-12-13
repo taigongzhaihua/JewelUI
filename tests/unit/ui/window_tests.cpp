@@ -1,5 +1,6 @@
 #include <jewel/core/binding.hpp>
 #include <jewel/core/property.hpp>
+#include <jewel/graphics/color.hpp>
 #include <jewel/ui/application.hpp>
 #include <jewel/ui/component.hpp>
 #include <jewel/ui/content_control.hpp>
@@ -175,6 +176,55 @@ TEST_CASE("A popup flips to whichever side has room", "[window]") {
         jewel::placePopup(jewel::Rect{900.0f, 100.0f, 80.0f, 30.0f}, jewel::Size{150.0f, 80.0f},
                           work, jewel::PopupPlacement::Right, 4.0f);
     CHECK(left.x == Catch::Approx(900.0f - 4.0f - 150.0f));
+}
+
+TEST_CASE("A popup window is placed by the visual body, not by its shadow margin", "[window]") {
+    // 自绘阴影的内容会在四周留一圈空白（`Widget::visualInset()`），窗口因此比看得见的
+    // 本体大。摆放必须按本体算方向与夹紧，再把落点往回收一圈留白。
+    const jewel::Rect work{0.0f, 0.0f, 1000.0f, 800.0f};
+    const jewel::Rect anchor{100.0f, 100.0f, 80.0f, 30.0f};
+    const jewel::Thickness inset = jewel::Thickness::all(16.0f);
+    const jewel::Size windowExtent{200.0f, 100.0f};
+
+    // 卡片本体（200-32 x 100-32）落在锚点下方 4 DIP 处，窗口再往外让出留白。
+    const jewel::Rect below =
+        jewel::placePopupWindow(anchor, windowExtent, inset, work, jewel::PopupPlacement::Below,
+                                4.0f);
+    CHECK(below.x == Catch::Approx(100.0f - 16.0f));
+    CHECK(below.y == Catch::Approx(134.0f - 16.0f));
+    CHECK(below.width == Catch::Approx(200.0f));
+    CHECK(below.height == Catch::Approx(100.0f));
+
+    // 夹紧也只看本体：贴底时本体不许出工作区，留白可以溢出（阴影本来就该画到边缘外）。
+    const jewel::Rect low =
+        jewel::placePopupWindow(jewel::Rect{100.0f, 760.0f, 80.0f, 20.0f}, windowExtent, inset,
+                                work, jewel::PopupPlacement::Below, 4.0f);
+    CHECK(low.y + 16.0f + 68.0f <= Catch::Approx(800.0f));
+    CHECK(low.y + 16.0f >= Catch::Approx(0.0f));
+
+    // 没有留白时退化成 `placePopup` 的结果。
+    const jewel::Rect plain = jewel::placePopupWindow(anchor, windowExtent, jewel::Thickness{},
+                                                      work, jewel::PopupPlacement::Below, 4.0f);
+    CHECK(plain == jewel::placePopup(anchor, windowExtent, work, jewel::PopupPlacement::Below,
+                                     4.0f));
+}
+
+TEST_CASE("A transparent window clears to nothing at all", "[window]") {
+    // 分层窗口的底色必须是全零：RGB 留着任何分量都会被系统当成"要加上的光"，
+    // 浮层外围于是出现一圈发白的光晕，内容里的阴影也会变亮。
+    const jewel::Color surface = jewel::Color::fromHex(0xFEF7FF);
+
+    const jewel::render::ClearColor opaque = jewel::detail::clearColorFor(surface, false);
+    CHECK(opaque.r == Catch::Approx(surface.r));
+    CHECK(opaque.g == Catch::Approx(surface.g));
+    CHECK(opaque.b == Catch::Approx(surface.b));
+    CHECK(opaque.a == Catch::Approx(1.0f));
+
+    const jewel::render::ClearColor clear = jewel::detail::clearColorFor(surface, true);
+    CHECK(clear.r == 0.0f);
+    CHECK(clear.g == 0.0f);
+    CHECK(clear.b == 0.0f);
+    CHECK(clear.a == 0.0f);
 }
 
 TEST_CASE("Widget bounds add up to window coordinates", "[window]") {

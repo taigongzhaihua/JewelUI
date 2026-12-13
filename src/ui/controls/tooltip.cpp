@@ -41,6 +41,8 @@ Size Tooltip::measure(Size availableSize) {
     return visual_->measure(view(), availableSize);
 }
 
+Thickness Tooltip::visualInset() const { return Thickness::all(visual_->shadowBleed()); }
+
 void Tooltip::paint(PaintContext& context) { visual_->paint(context, view()); }
 
 void Tooltip::collectProperties(std::vector<PropertyEntry>& properties) const {

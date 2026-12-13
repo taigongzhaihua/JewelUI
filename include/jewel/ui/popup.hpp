@@ -48,6 +48,25 @@ JEWEL_API Rect placePopup(Rect anchor,
                           PopupPlacement placement,
                           float gap);
 
+/// @brief 按内容的**可见本体**摆放浮层窗口。
+///
+/// 内容可以为自己画的效果（阴影、光晕）在四周预留空白（`Widget::visualInset()`），窗口
+/// 因此比可见本体大一圈。摆放要用可见本体去算方向与夹紧，再把落点往回收一圈：否则提示条
+/// 会离锚点整整多出一个留白，屏幕上看起来就是"贴着不该贴着的地方"。
+/// @param[in] anchor 锚点矩形。
+/// @param[in] windowExtent 浮层窗口的尺寸，含四周留白。
+/// @param[in] inset 内容四周的留白。
+/// @param[in] workArea 可用的屏幕工作区。
+/// @param[in] placement 首选方向。
+/// @param[in] gap 锚点与可见本体之间的间距。
+/// @return 浮层窗口矩形，含四周留白。
+JEWEL_API Rect placePopupWindow(Rect anchor,
+                                Size windowExtent,
+                                Thickness inset,
+                                Rect workArea,
+                                PopupPlacement placement,
+                                float gap);
+
 /// @brief 浮层：一份内容 + 一个归属窗口，贴着锚点出现在自己的窗口里。
 ///
 /// 它**不是控件**，不进控件树：内容被挂进一个独立的、归属当前窗口的浮层窗口（见设计 05
@@ -121,6 +140,10 @@ public:
     Window* window() const noexcept;
 
 private:
+    /// @brief 内容四周为自绘效果预留的空白。
+    /// @return 四边留白，单位 DIP；没有内容或内容不需要时全为 0。
+    Thickness contentInset() const;
+
     Window* owner_ = nullptr;
     Element content_;
     PopupPlacement placement_ = PopupPlacement::Below;

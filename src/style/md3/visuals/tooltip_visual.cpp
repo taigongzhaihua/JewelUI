@@ -100,8 +100,10 @@ void Md3TooltipVisual::paint(PaintContext& context, const TooltipView& view) {
         rectShape(card, host_.resolveVisualCorners(CornerRadii::uniform(radius)),
                   host_.resolveVisualSmoothing(CornerSmoothing{}));
     // 顺序与卡片一致：阴影压在容器下面，否则会把容器自己涂暗。
+    // 高度取 level3 而不是 MD3 给提示条写的 level2：那档的模糊半径只有 3 DIP，浅色底上
+    // 几乎看不出层次（提示条一浮现，四周就该有一圈柔和的暗边）。
     const ShadowStyle shadow = host_.resolveVisualShadow(
-        view.theme.elevation(style::ElevationLevel::Level2).toShadow());
+        view.theme.elevation(style::ElevationLevel::Level3).toShadow());
     if (!shadow.isEmpty()) {
         context.drawShadow(surface, shadow);
     }

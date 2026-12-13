@@ -58,6 +58,13 @@ public:
     /// @return 文字的引用。
     const std::string& text() const noexcept { return text_; }
 
+    /// @brief 提示条四周为阴影预留的空白。
+    ///
+    /// 阴影画在卡片外面，而窗口只能按内容测量值定尺寸，所以这份留白被算进了期望尺寸；
+    /// 浮层摆放时再把它扣掉，卡片本体才会正好落在锚点下方。
+    /// @return 四边留白，单位 DIP。
+    Thickness visualInset() const override;
+
 private:
     std::string textValue() const { return text_; }
     void writeText(std::string value);

@@ -75,6 +75,17 @@ Rect placePopup(Rect anchor,
     return Rect{x, y, extent.width, extent.height};
 }
 
+Rect placePopupWindow(Rect anchor,
+                      Size windowExtent,
+                      Thickness inset,
+                      Rect workArea,
+                      PopupPlacement placement,
+                      float gap) {
+    // 方向和夹紧都按可见本体算：屏幕边缘挡住的应该是看得见的那一块，而不是阴影留白。
+    const Rect body = placePopup(anchor, inset.shrink(windowExtent), workArea, placement, gap);
+    return Rect{body.x - inset.left, body.y - inset.top, windowExtent.width, windowExtent.height};
+}
+
 Popup::Popup(Window& owner) : DispatcherObject(owner.dispatcher()), owner_(&owner) {}
 
 Popup::~Popup() = default;
@@ -142,15 +153,27 @@ void Popup::showAt(Rect anchor) {
     // 先准备（挂内容、按内容定尺寸、铺好第一帧），再算位置，最后显示：顺序反过来就会
     // 看见浮层先按默认尺寸出现在 (0,0)，下一帧才跳到位。
     window_->prepare();
-    const Size extent{window_->width(), window_->height()};
+    // 内容可能为自己画的阴影留了一圈空白（`Widget::visualInset()`），窗口因此比看得见的
+    // 本体大。摆放按可见本体算，再把落点收回来，否则提示条会离锚点整整多出一圈留白。
+    const Thickness inset = contentInset();
+    const Size windowExtent{window_->width(), window_->height()};
     // 锚点给的是归属窗口的客户区坐标；`position()` 是客户区左上角的屏幕位置。
     const Point origin = owner_->position();
     const Rect anchorScreen{
         origin.x + anchor.x, origin.y + anchor.y, anchor.width, anchor.height};
-    const Rect target =
-        placePopup(anchorScreen, extent, owner_->workArea(), placement_, gap_);
+    const Rect target = placePopupWindow(anchorScreen, windowExtent, inset, owner_->workArea(),
+                                        placement_, gap_);
     window_->position(Point{target.x, target.y});
     window_->show();
+}
+
+Thickness Popup::contentInset() const {
+    if (window_ == nullptr || window_->isClosed()) {
+        return {};
+    }
+    // 内容被挂成了窗口的唯一子节点；超过一个说明内容自己还有一层排版，留白由它自己声明。
+    const std::span<const Ref<Widget>> children = window_->children();
+    return children.size() == 1 ? children.front()->visualInset() : Thickness{};
 }
 
 void Popup::hide() {

@@ -367,7 +367,13 @@ void Window::Impl::prepare() {
         // 圆角。小圆角与 MD3 给提示条/菜单的 extra-small 形状最接近。
         corner = WindowCornerPreference::Small;
     }
-    native->setCornerPreference(toPlatform(corner));
+    if (!options_.transparent) {
+        // 逐像素透明的浮层不接受 DWM 的 frame 管理：剪影完全由内容决定，系统不该再按
+        // 自己的圆角去裁窗口区域。这里显式要"直角"，把圆角也一并交还给内容。
+        native->setCornerPreference(toPlatform(corner));
+    } else {
+        native->setCornerPreference(platform::WindowCornerPreference::Square);
+    }
     native->setBackdrop(toPlatform(options_.backdrop));
     native->setDarkTitleBar(options_.darkTitleBar);
     if (options_.borderColor.has_value()) {
@@ -793,12 +799,9 @@ void Window::Impl::present(bool waitForFrame) {
     // 窗口自己画背景：主题的表面色，因此没有铺满客户区的内容仍然落在应用的底色上，而不是
     // 渲染器的默认清除色。渲染器按表面保存清除色，所以它设在服务上、不随场景传递。
     const Color surfaceColor = owner_->theme().color(style::ColorRole::Surface);
-    // 透明浮层只差一个 alpha：预乘目标里 alpha 为 0 的像素不参与合成，"没有画到的地方"
-    // 因此完全透出桌面，而表面究竟是什么颜色仍然由主题决定。
-    const render::ClearColor clearColor{surfaceColor.r,
-                                        surfaceColor.g,
-                                        surfaceColor.b,
-                                        options_.transparent ? 0.0f : 1.0f};
+    // 分层窗口这时的清屏色是全零（见 `detail::clearColorFor`）：它既是"完全透明"，也是
+    // 预乘表示下唯一不会把系统合成带偏的底色。
+    const render::ClearColor clearColor = detail::clearColorFor(surfaceColor, options_.transparent);
     if (!options_.transparent && clearColor_ != clearColor) {
         clearColor_ = clearColor;
         services_->render->setClearColor(surface_, clearColor);
@@ -1079,5 +1082,19 @@ void Window::reportImeCaret(Rect rect) {
         impl_->native_->setImeCaretRect(rect);
     }
 }
+
+namespace detail {
+
+render::ClearColor clearColorFor(Color surface, bool transparent) {
+    render::ClearColor color{surface.r, surface.g, surface.b, 1.0f};
+    if (transparent) {
+        // 全零是预乘表示里的"完全透明"；表面色留着任何分量都会被系统当成"要加上的光"。
+        color = render::ClearColor{};
+        color.a = 0.0f;
+    }
+    return color;
+}
+
+} // namespace detail
 
 } // namespace jewel

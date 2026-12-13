@@ -2503,12 +2503,17 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
 `createLayer/destroyLayer/renderLayer`。经验：
 
 - 管线的混合状态本来就是 `SRC_ALPHA/ONE_MINUS_SRC_ALPHA` + alpha `ONE/ONE_MINUS_SRC_ALPHA`，
-  所以渲染到 alpha=0 的离屏目标后，读回来的颜色天然是预乘的，只需要 RGBA→BGRA。
+  所以**只有把离屏目标清成全零**，读回来的颜色才天然是预乘的，只需要把 RGBA 换成 BGRA。用
+  主题表面色当底色、只把 alpha 清零会得到非预乘像素（RGB 有值、alpha 为 0），系统按预乘合成
+  时把它**加**到底下窗口上：提示条外围多出一圈发白的光晕，看着像窗口自带的边框，内容里的
+  阴影也变成亮的。这条规则现在只在 `detail::clearColorFor()` 里写一遍。
 - 普通 HWND 的交换链会忽略 alpha（即使 `VK_COMPOSITE_ALPHA_PRE_MULTIPLIED` 也不会合成），
   逐像素透明必须走分层窗口或 DComp。
 - 透明窗口没有交换链，`present()` 的守卫必须同时接受"有 surface"和"有 layer"两种窗口。
 - `renderLayer()` 的读回缓冲要用离屏目标的实际尺寸；用命令里那份（这里恒为 0）会直接报
   "the destination is smaller than the target"。
+- 内容四周为阴影留的空白要**自己报给浮层**（`Widget::visualInset()`）：窗口尺寸包含它，摆放
+  则要扣掉它，否则提示条会离锚点整整多出一圈留白。
 
 **第一个浮层消费者是提示条**：`Widget::tooltip()` 存一个字符串，`InputRouter` 在指针进入/离开
 时通知窗口，窗口起 600 ms 计时器（移动/按下/滚轮/按键/失焦取消），到点才 `Popup` 一个
@@ -2519,6 +2524,13 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
 档位给不出 extra-small，投影也不跟着圆角走。`TooltipVisual::measure` 在可用宽度不是有限值时
 要把 0 交给 `TextLayout`（0 = 不限宽），传 `infinity` 会把期望尺寸污染成无穷大。
 `control_gallery --tooltip` 启动即在固定锚点弹一条，便于确定性核对。
+
+**留白与摆放（同一份数字的两个用处）**：提示条的阴影画在卡片外面，而窗口只有"内容要多
+大"这一条尺寸通道，于是 `shadowBleed()`（16 DIP）被算进 `measure()`。它同时必须报给浮层：
+`Widget::visualInset()` 让 `Popup` 知道"可见本体比窗口小一圈"，`placePopupWindow()` 按本体
+算方向与夹紧、再把落点收回来。少了这一半，卡片会离锚点整整多出一个留白（16 DIP），看起来
+就是"明明贴着控件，却隔了一段莫名其妙的空白"。测试按"画出来的卡片矩形 == 期望尺寸去掉
+留白"对，两处一旦跑偏就会红。
 
 **目标**：Normal/TitleBarless/Borderless/Popup/ToolWindow 与 Win11 DWM 能力。
 
