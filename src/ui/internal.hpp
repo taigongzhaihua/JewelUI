@@ -62,6 +62,20 @@ void unregisterWindow(Window& window);
 /// @return 按创建顺序排列的窗口视图，在下一次注册或注销前有效。
 std::span<Window* const> openWindows();
 
+/// @brief 当前打开的窗口中"独立窗口"的数量
+///
+/// 浮层（`WindowOptions::owner` 非空的窗口）不算：它们随归属窗口出现与消失，不该
+/// 决定应用是否还活着。
+/// @return 独立窗口数量。
+std::size_t primaryWindowCount();
+
+/// @brief 关闭归属某个窗口的所有浮层
+///
+/// 归属窗口结束时调用。浮层自己的 `close()` 会在这里被调，因此它们也会走一遍正常
+/// 的注销与资源释放。
+/// @param[in] owner 正在结束的归属窗口。
+void closeOwnedWindows(Window& owner);
+
 /// @brief 当前活动窗口
 /// @return 活动窗口；没有窗口时返回 `nullptr`。
 Window* activeWindow();

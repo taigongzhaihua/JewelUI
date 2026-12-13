@@ -194,7 +194,9 @@ public:
 
         void onFocusEvent(const platform::FocusEvent& event) override {
             if (event.focused) {
-                detail::setActiveWindow(owner_.owner_);
+                if (owner_.options_.activatesOnShow) {
+                    detail::setActiveWindow(owner_.owner_);
+                }
             } else if (detail::activeWindow() == owner_.owner_) {
                 detail::setActiveWindow(nullptr);
                 // Losing activation drops hover and capture; focus is logical and
@@ -279,7 +281,9 @@ void Window::Impl::show() {
     if (native_ != nullptr) {
         native_->show();
         visible_ = true;
-        detail::setActiveWindow(owner_);
+        if (options_.activatesOnShow) {
+            detail::setActiveWindow(owner_);
+        }
         return;
     }
 
@@ -295,6 +299,13 @@ void Window::Impl::show() {
     desc.mode = toPlatform(options_.mode);
     desc.resizable = options_.resizable;
     desc.centered = options_.centered;
+    desc.position = options_.position;
+    desc.activatesOnShow = options_.activatesOnShow;
+    if (options_.owner != nullptr && options_.owner->impl_->native_ != nullptr) {
+        // 浮层的归属只在创建那一刻交给系统：之后两边各管各的生命周期，由
+        // `closeOwnedWindows()` 保证一起结束。
+        desc.owner = options_.owner->impl_->native_->nativeHandle();
+    }
 
     std::unique_ptr<platform::IWindow> native = services_->platform->createWindow(desc);
     if (!native) {
@@ -344,7 +355,10 @@ void Window::Impl::show() {
     native_->show();
     visible_ = true;
     detail::registerWindow(*owner_);
-    detail::setActiveWindow(owner_);
+    if (options_.activatesOnShow) {
+        // 浮层不抢"活动窗口"：它出现时用户还在原来那个窗口里打字。
+        detail::setActiveWindow(owner_);
+    }
 }
 
 void Window::Impl::hide() {
@@ -360,6 +374,9 @@ void Window::Impl::close() {
     }
     closed_ = true;
     visible_ = false;
+    // 浮层随归属窗口结束：先关它们，注册表与"还有几个独立窗口"的计数在下面那步
+    // 才算得对。
+    detail::closeOwnedWindows(*owner_);
     detail::unregisterWindow(*owner_);
     if (surface_ != 0) {
         if (services_ != nullptr && services_->render != nullptr) {
@@ -390,6 +407,7 @@ void Window::Impl::handleCloseRequested() {
     }
     closed_ = true;
     visible_ = false;
+    detail::closeOwnedWindows(*owner_);
     detail::unregisterWindow(*owner_);
     if (surface_ != 0) {
         if (services_ != nullptr && services_->render != nullptr) {
@@ -639,6 +657,10 @@ bool Window::isClosed() const {
 
 bool Window::isActive() const {
     return detail::activeWindow() == this;
+}
+
+const WindowOptions& Window::options() const noexcept {
+    return impl_->options_;
 }
 
 Window& Window::title(std::string value) {

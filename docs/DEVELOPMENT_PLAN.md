@@ -2446,8 +2446,27 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
 **状态：进行中。** 已完成：五种 `WindowMode` 映射、`TitleBarless` 的顶部非客户区归零 +
 `WM_NCHITTEST` 顶部缩放命中、`Window::drag()`（等价 WPF `DragMove()`）、DWM 圆角/背景材质/
 边框颜色/深色标题栏与 `capabilities()` 版本探测、样例 `samples/window_modes`、
-`tests/unit/ui/window_tests.cpp` 的外观选项与能力一致性用例。未做：`layered`（透明交换链）、
-owner/模态窗口、`effective*` 回退查询、`tests/manual/window_modes.md`。
+`tests/unit/ui/window_tests.cpp` 的外观选项与能力一致性用例、**浮层窗口的平台语义**（见下）。
+未做：`layered`（透明交换链）、模态 `showDialogAsync`、`effective*` 回退查询、
+`tests/manual/window_modes.md`。
+
+**浮层窗口（先做的那一半，2026-12）**：PC 上的菜单/提示条/下拉必须能超出窗口边界，所以
+"窗口内 overlay"只能是其中一条腿，底座是真正的多窗口。这一步只做底座，不做控件：
+
+- `WindowDesc` 补 `owner`（原生句柄）、`position`（首次显示的屏幕位置，DIP）、
+  `activatesOnShow`；`IWindow` 补 `setPosition()`/`position()`。`owner` 直接交给
+  `CreateWindowExW` 的父窗口参数，浮层的层级与"不进任务栏"因此由系统保证。
+- 不激活是**三层**：`WS_EX_NOACTIVATE`（点它也不抢焦点）+ `SW_SHOWNOACTIVATE`（出现那一刻
+  不抢）+ `WM_MOUSEACTIVATE → MA_NOACTIVATE`（点的时候不抢）。少一层就会"弹个提示条，
+  用户的输入框丢光标"。
+- `setPosition()` 分两步：先按当前 DPI 换算挪过去，再按落点所在显示器的工作区夹紧。跨显示器
+  时 DIP→像素的答案取决于落点，一次换算不可能同时对。
+- 账目分家：`primaryWindowCount()` 只数独立窗口，`exitWhenLastWindowClosed` 与活动窗口回退
+  都只认它们；`closeOwnedWindows()` 在归属窗口结束时一并关掉浮层（`close()` 与被系统关掉
+  两条路径都挂钩）。
+- 验收：`tests/unit/platform/window_tests.cpp` 用真窗口断言 `GW_OWNER`、`WS_EX_TOOLWINDOW`/
+  `WS_EX_NOACTIVATE`、落点与夹紧、`GetActiveWindow()` 没被抢；`tests/unit/ui/window_tests.cpp`
+  用注册表断言计数与级联关闭（无需显示器）。
 
 **目标**：Normal/TitleBarless/Borderless/Popup/ToolWindow 与 Win11 DWM 能力。
 

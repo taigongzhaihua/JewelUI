@@ -71,6 +71,11 @@ DWORD extendedStyleFor(const WindowDesc& desc) noexcept {
     if (desc.alwaysOnTop) {
         exStyle |= WS_EX_TOPMOST;
     }
+    if (!desc.activatesOnShow) {
+        // 浮层用整个窗口都不参与激活，而不只是"显示时不激活"：否则用户点它一下，
+        // 焦点就跑到提示条上去了。
+        exStyle |= WS_EX_NOACTIVATE;
+    }
     return exStyle;
 }
 
@@ -195,9 +200,12 @@ std::unique_ptr<IWindow> Win32Platform::createWindow(const WindowDesc& desc) {
     }
 
     const std::wstring title = toUtf16(desc.title);
+    // 归属窗口交给系统当父窗口：浮层因此永远在归属窗口之上、随它最小化，也不会
+    // 出现在任务栏里。所有权仍在调用方，系统不会替我们销毁任何一边。
+    const HWND owner = static_cast<HWND>(desc.owner.value);
     const HWND handle =
         ::CreateWindowExW(exStyle, kWindowClassName, title.c_str(), style, x, y, width, height,
-                          nullptr, nullptr, ::GetModuleHandleW(nullptr), nullptr);
+                          owner, nullptr, ::GetModuleHandleW(nullptr), nullptr);
     if (handle == nullptr) {
         log(LogLevel::Error,
             "CreateWindowExW failed with error " + std::to_string(::GetLastError()));
@@ -205,7 +213,14 @@ std::unique_ptr<IWindow> Win32Platform::createWindow(const WindowDesc& desc) {
     }
 
     registerWindowInstance();
-    return std::make_unique<Win32Window>(handle, windowDpiScale(handle), desc.minSize, desc.mode);
+    auto window = std::make_unique<Win32Window>(handle, windowDpiScale(handle), desc.minSize,
+                                               desc.mode, desc.activatesOnShow);
+    if (desc.position.has_value()) {
+        // 创建时的 DPI 只对默认显示器成立；落点可能在别的显示器上，所以统一走
+        // `setPosition()` 那一趟换算 + 夹紧。
+        window->setPosition(*desc.position);
+    }
+    return window;
 }
 
 void Win32Platform::runMessageLoop() {

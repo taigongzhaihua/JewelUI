@@ -16,6 +16,7 @@
 
 #include "support/ui_probes.hpp"
 #include "ui/element_internal.hpp"
+#include "ui/internal.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/widget_factory.hpp"
 #include "ui/widget_internal.hpp"
@@ -133,6 +134,38 @@ TEST_CASE("A window is a control in the widget tree", "[window]") {
     CHECK(window->layoutBounds() == (jewel::Rect{0.0f, 0.0f, 200.0f, 100.0f}));
     CHECK(window->hitTest({10.0f, 10.0f}).target.get() == window.get());
     CHECK_FALSE(window->hitTest({500.0f, 500.0f}).inside);
+}
+
+TEST_CASE("An owned window ends with its owner and does not count as a window", "[window]") {
+    // 浮层的三条账：配置原样留在窗口上、不算"独立窗口"、归属窗口一关就跟着关。
+    Dispatcher dispatcher;
+    Ref<Window> owner(new Window(WindowOptions{}, dispatcher));
+    WindowOptions options;
+    options.mode = WindowMode::Popup;
+    options.owner = owner.get();
+    options.activatesOnShow = false;
+    options.position = jewel::Point{100.0f, 200.0f};
+    Ref<Window> popup(new Window(options, dispatcher));
+
+    CHECK(popup->options().owner == owner.get());
+    CHECK_FALSE(popup->options().activatesOnShow);
+    REQUIRE(popup->options().position.has_value());
+    CHECK(popup->options().position->x == Catch::Approx(100.0f));
+    CHECK(owner->options().owner == nullptr);
+
+    jewel::detail::registerWindow(*owner);
+    jewel::detail::registerWindow(*popup);
+    CHECK(jewel::detail::openWindows().size() == 2);
+    // 浮层不算独立窗口：它随归属窗口出现与消失，不该决定应用是否还活着。
+    CHECK(jewel::detail::primaryWindowCount() == 1);
+
+    // 浮层被当成活动窗口之后注销，活动窗口要回到独立窗口而不是留空。
+    jewel::detail::setActiveWindow(popup.get());
+    owner->close();
+    CHECK(popup->isClosed());
+    CHECK(jewel::detail::openWindows().empty());
+    CHECK(jewel::detail::primaryWindowCount() == 0);
+    CHECK(jewel::detail::activeWindow() == nullptr);
 }
 
 TEST_CASE("Window content goes through the ContentControl API", "[window]") {

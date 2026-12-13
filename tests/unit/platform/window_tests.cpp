@@ -179,6 +179,58 @@ TEST_CASE("Closing the window ends the message loop", "[window]") {
     drainThreadMessages();
 }
 
+TEST_CASE("A popup window is owned, stays out of the taskbar and lands where asked", "[window]") {
+    PlatformFixture fixture;
+    REQUIRE(fixture.ready);
+
+    auto owner = fixture.platform->createWindow({});
+    if (!owner) {
+        WARN("window creation is unavailable in this session");
+        return;
+    }
+
+    jewel::platform::WindowDesc desc;
+    desc.title = "JewelUI 浮层";
+    desc.mode = jewel::platform::WindowMode::Popup;
+    desc.size = {240.0f, 120.0f};
+    desc.minSize = {40.0f, 20.0f};
+    desc.owner = owner->nativeHandle();
+    desc.activatesOnShow = false;
+    desc.position = jewel::Point{120.0f, 90.0f};
+
+    auto popup = fixture.platform->createWindow(desc);
+    REQUIRE(popup);
+    const HWND popupHandle = handleOf(*popup);
+    const LONG_PTR exStyle = ::GetWindowLongPtrW(popupHandle, GWL_EXSTYLE);
+
+    // 归属关系交给系统（浮层因此永远在归属窗口之上、不进任务栏）；不激活则是两层：
+    // 扩展样式管"点它也不抢焦点"，`show()` 管"出现的那一刻也不抢"。
+    CHECK(::GetWindow(popupHandle, GW_OWNER) == handleOf(*owner));
+    CHECK((exStyle & WS_EX_TOOLWINDOW) != 0);
+    CHECK((exStyle & WS_EX_NOACTIVATE) != 0);
+
+    // 要求的落点就是落点（同一显示器、装得下，因此不该被夹紧）。
+    CHECK(popup->position().x == Catch::Approx(120.0f).margin(2.0));
+    CHECK(popup->position().y == Catch::Approx(90.0f).margin(2.0));
+
+    // 屏幕外的位置会被夹回工作区：浮层不会被要求显示在看不到的地方。
+    popup->setPosition(jewel::Point{-4000.0f, -4000.0f});
+    const jewel::platform::DisplayInfo display = popup->display();
+    CHECK(popup->position().x >= display.workArea.x - 1.0f);
+    CHECK(popup->position().y >= display.workArea.y - 1.0f);
+
+    // 显示不激活：它是屏幕上多出来的一块，不该成为这个线程的输入目标。
+    popup->show();
+    CHECK(::GetActiveWindow() != popupHandle);
+    popup->hide();
+
+    popup->close();
+    CHECK(popup->isClosed());
+    CHECK_FALSE(owner->isClosed());
+    owner->close();
+    drainThreadMessages();
+}
+
 TEST_CASE("quit() ends the message loop", "[window]") {
     PlatformFixture fixture;
     REQUIRE(fixture.ready);

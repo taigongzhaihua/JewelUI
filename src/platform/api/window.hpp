@@ -6,6 +6,7 @@
 /// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -99,6 +100,22 @@ struct WindowDesc {
     bool resizable = true;                ///< 是否允许用户缩放。
     bool centered = true;                 ///< 是否在创建时居中到当前显示器。
     bool alwaysOnTop = false;             ///< 是否始终置顶。
+    /// @brief 归属窗口
+    ///
+    /// 非空时这个窗口是**浮层**：系统把它当作归属窗口的附属窗口，层级永远在归属窗口
+    /// 之上、一起最小化，并且不进入任务栏。浮层自己的生命周期由上层决定（归属窗口
+    /// 关闭时上层会一并关掉它）。
+    NativeHandle owner{};
+    /// @brief 首次显示时客户区左上角的屏幕位置，单位 DIP
+    ///
+    /// 为空表示按 `centered` 或系统默认摆放。非空时会被夹紧到落点所在显示器的工作区
+    /// 之内，因此不会有一个浮层被要求显示在屏幕外。
+    std::optional<Point> position;
+    /// @brief 显示时是否激活并抢键盘焦点
+    ///
+    /// 提示条、菜单这类浮层设为 `false`：窗口照常出现，但焦点的归属不变（用户正在
+    /// 打字的输入框不会因为弹了一个提示条就丢光标）。
+    bool activatesOnShow = true;
 };
 
 /// @brief 平台窗口
@@ -152,6 +169,20 @@ public:
     /// @brief 设置是否始终置顶
     /// @param[in] topmost 为 `true` 时置顶。
     virtual void setAlwaysOnTop(bool topmost) = 0;
+
+    /// @brief 把客户区左上角移到屏幕上的某个位置
+    ///
+    /// 浮层靠它贴着锚点摆放。位置会被夹紧到落点所在显示器的工作区之内（窗口比工作区
+    /// 还大时只夹紧左上角），因此调用方不需要自己处理多显示器与任务栏。
+    /// @param[in] position 客户区左上角的屏幕坐标，单位 DIP。
+    virtual void setPosition(Point position) { (void)position; }
+
+    /// @brief 客户区左上角在屏幕上的位置
+    ///
+    /// 与 `setPosition()` 同一套坐标（含任务栏在内的屏幕坐标，单位 DIP），上层据此把
+    /// 客户端坐标里的锚点换算成屏幕坐标。
+    /// @return 客户区左上角的屏幕坐标。
+    virtual Point position() const { return Point{}; }
 
     /// @brief 窗口整体尺寸
     /// @return 含边框的窗口矩形尺寸，单位 DIP。

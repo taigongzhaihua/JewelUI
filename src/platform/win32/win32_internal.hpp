@@ -163,7 +163,9 @@ public:
     /// @param[in] dpiScale 当前 DPI 缩放系数，非正时按 1 处理。
     /// @param[in] minSize 最小客户区尺寸，单位 DIP。
     /// @param[in] mode 创建时使用的窗口样式。
-    Win32Window(HWND handle, float dpiScale, Size minSize, WindowMode mode) noexcept;
+    /// @param[in] activatesOnShow 显示时是否激活并抢焦点。
+    Win32Window(HWND handle, float dpiScale, Size minSize, WindowMode mode,
+                bool activatesOnShow) noexcept;
 
     /// @brief 销毁窗口；尚未关闭时补做销毁
     ~Win32Window() override;
@@ -204,6 +206,14 @@ public:
     /// @brief 设置是否始终置顶
     /// @param[in] topmost 为 `true` 时置顶。
     void setAlwaysOnTop(bool topmost) override;
+
+    /// @brief 把客户区左上角移到屏幕上的某个位置，并夹紧到显示器工作区
+    /// @param[in] position 客户区左上角的屏幕坐标，单位 DIP。
+    void setPosition(Point position) override;
+
+    /// @brief 客户区左上角在屏幕上的位置
+    /// @return 屏幕坐标，单位 DIP。
+    Point position() const override;
 
     /// @brief 窗口整体尺寸
     /// @return 含边框的窗口矩形尺寸，单位 DIP。
@@ -319,10 +329,16 @@ private:
     /// @return 命中结果；不是可缩放边缘时为 `std::nullopt`。
     std::optional<LRESULT> resizeHitTest(LPARAM lParam) const;
 
+    /// @brief 把客户区左上角挪到屏幕位置（像素换算用当前 DPI）
+    /// @param[in] position 客户区左上角的屏幕坐标，单位 DIP。
+    void moveClientTo(Point position);
+
     HWND handle_ = nullptr;
     float dpiScale_ = 1.0f;
     Size minSize_{};
     WindowMode mode_ = WindowMode::Normal;
+    /// @brief 显示时是否激活；浮层为 `false`，它出现时焦点留在原处
+    bool activates_ = true;
     bool closed_ = false;
     IInputSink* sink_ = nullptr;
     InputTranslator input_;

@@ -12,6 +12,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 #include <string>
 
+#include <jewel/core/geometry.hpp>
 #include <jewel/graphics/color.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/window_mode.hpp>
@@ -19,6 +20,11 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <optional>
 
 namespace jewel {
+
+/// @brief 顶层窗口，定义在 `ui/window.hpp`
+///
+/// 这里只用来表达"浮层的归属"，指针本身不参与所有权。
+class Window;
 
 /// @brief 窗口配置。
 ///
@@ -40,6 +46,20 @@ struct WindowOptions {
     ///
     /// 为空表示跟随系统；只有 `Window::capabilities().borderColor` 为真时生效。
     std::optional<Color> borderColor;
+    /// @brief 归属窗口
+    ///
+    /// 非空表示这个窗口是**浮层**：层级永远在归属窗口之上、随它一起结束，不进入任务栏，
+    /// 也不参与"最后一个窗口关掉就退出"的计数。不拥有归属窗口，因此它必须活得比浮层久。
+    const Window* owner = nullptr;
+    /// @brief 首次显示时客户区左上角的屏幕位置，单位 DIP
+    ///
+    /// 为空表示按 `centered` 摆放。非空时会被夹紧到落点所在显示器的工作区内。
+    std::optional<Point> position;
+    /// @brief 显示时是否激活并抢键盘焦点
+    ///
+    /// 提示条、菜单这类浮层设为 `false`：窗口照常出现，但用户正在打字的输入框不会
+    /// 因为弹了个提示条就丢光标。
+    bool activatesOnShow = true;
     Element content; ///< 窗口承载的内容元素；空元素表示没有内容。
 };
 

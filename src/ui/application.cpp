@@ -59,7 +59,8 @@ void notifyWindowClosed() {
     if (application == nullptr || !application->options().exitWhenLastWindowClosed) {
         return;
     }
-    if (!openWindows().empty()) {
+    if (primaryWindowCount() > 0) {
+        // 浮层还开着不算"应用还有窗口"：它随归属窗口一起结束，不该把应用留在运行态。
         return;
     }
     application->requestExit(0);

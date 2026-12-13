@@ -84,11 +84,13 @@ const LOGFONTW& messageFont() {
 
 } // namespace
 
-Win32Window::Win32Window(HWND handle, float dpiScale, Size minSize, WindowMode mode) noexcept
+Win32Window::Win32Window(HWND handle, float dpiScale, Size minSize, WindowMode mode,
+                         bool activatesOnShow) noexcept
     : handle_(handle),
       dpiScale_(dpiScale > 0.0f ? dpiScale : 1.0f),
       minSize_(minSize),
-      mode_(mode) {
+      mode_(mode),
+      activates_(activatesOnShow) {
     input_.setDpiScale(dpiScale_);
     ::SetWindowLongPtrW(handle_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
 }
@@ -188,6 +190,14 @@ std::optional<LRESULT> Win32Window::handleMessage(UINT message, WPARAM wParam, L
             if (const std::optional<LRESULT> hit = resizeHitTest(lParam); hit.has_value()) {
                 return hit;
             }
+        }
+        return std::nullopt;
+
+    case WM_MOUSEACTIVATE:
+        // 提示条、菜单这类浮层被点到时不该把焦点从用户正在操作的地方抢走：
+        // 返回 MA_NOACTIVATE 让这一下点击照常送达，但激活状态不变。
+        if (!activates_) {
+            return MA_NOACTIVATE;
         }
         return std::nullopt;
 
@@ -441,7 +451,9 @@ void Win32Window::destroySurface(NativeHandle surface) {
 }
 
 void Win32Window::show() {
-    ::ShowWindow(handle_, SW_SHOWNORMAL);
+    // 浮层不抢焦点：`SW_SHOWNOACTIVATE` 把它显示出来，激活状态与键盘焦点留在原处
+    // （配合 `WS_EX_NOACTIVATE` 与下面 `WM_MOUSEACTIVATE` 的处理）。
+    ::ShowWindow(handle_, activates_ ? SW_SHOWNORMAL : SW_SHOWNOACTIVATE);
     ::UpdateWindow(handle_);
 }
 
@@ -488,6 +500,55 @@ void Win32Window::setAlwaysOnTop(bool topmost) {
                    0,
                    0,
                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
+void Win32Window::moveClientTo(Point position) {
+    // 客户区左上角对窗口矩形有偏移（有边框的窗口才有）。系统只能摆窗口矩形，因此
+    // 先问一遍边框尺寸，再把客户区摆到要求的位置。
+    RECT frame{0, 0, 0, 0};
+    const UINT dpi = static_cast<UINT>(std::lround(dpiScale_ * kReferenceDpi));
+    ::AdjustWindowRectExForDpi(&frame,
+                               static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_STYLE)),
+                               FALSE,
+                               static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_EXSTYLE)),
+                               dpi);
+    ::SetWindowPos(handle_,
+                   nullptr,
+                   dipToPixels(position.x, dpiScale_) + frame.left,
+                   dipToPixels(position.y, dpiScale_) + frame.top,
+                   0,
+                   0,
+                   SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+void Win32Window::setPosition(Point position) {
+    if (handle_ == nullptr) {
+        return;
+    }
+    // 先按当前 DPI 换算成像素挪过去，再按落点所在显示器的工作区夹紧一次。分两步是因为
+    // 跨显示器时两边的 DPI 不同：DIP→像素只有一个正确答案，而它取决于落点。
+    moveClientTo(position);
+    const DisplayInfo info = displayInfoFor(handle_);
+    const Rect& area = info.workArea;
+    if (!(area.width > 0.0f) || !(area.height > 0.0f)) {
+        return;
+    }
+    const Size extent = size();
+    // 窗口比工作区还大时只夹紧左上角：右下角溢出是内容自己的事，不该把标题栏推到屏幕外。
+    const float furthestX = area.x + (std::max)(area.width - extent.width, 0.0f);
+    const float furthestY = area.y + (std::max)(area.height - extent.height, 0.0f);
+    const Point clamped{std::clamp(position.x, area.x, furthestX),
+                        std::clamp(position.y, area.y, furthestY)};
+    if (!(clamped == position)) {
+        moveClientTo(clamped);
+    }
+}
+
+Point Win32Window::position() const {
+    POINT origin{0, 0};
+    ::ClientToScreen(handle_, &origin);
+    return Point{pixelsToDip(static_cast<float>(origin.x), dpiScale_),
+                 pixelsToDip(static_cast<float>(origin.y), dpiScale_)};
 }
 
 Size Win32Window::size() const {

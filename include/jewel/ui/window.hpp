@@ -89,6 +89,13 @@ public:
     /// @return 拥有输入焦点时为 `true`。
     bool isActive() const;
 
+    /// @brief 构造时记录的配置。
+    ///
+    /// 只读：模式、归属窗口、显示时是否激活这些只有原生窗口创建那一刻才用得上，
+    /// 运行期改动会与既有原生窗口冲突。
+    /// @return 配置的引用；窗口存活期间有效。
+    const WindowOptions& options() const noexcept;
+
     /// @brief 设置窗口标题。
     ///
     /// 走 `TitleKey`，因此可以从元素取值、绑定或观察；窗口尚未显示时只记录，`show()`
