@@ -2521,11 +2521,11 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
 `TooltipView`/`TooltipVisual`/`createTooltipVisual()` 提供 `shadowBleed()` + `measure()` +
 `paint()`，MD3 取 `corner-extra-small`、`InverseSurface`、`InverseOnSurface`、
 `ElevationLevel::Level2`、12×6 内边距 + 16 DIP 阴影留白。提示条因此必须走透明路——DWM 的圆角
-档位给不出 extra-small，投影也不跟着圆角走。`TooltipVisual::measure` 永远给 `TextLayout` 一个有限宽度：
-自己的上限（MD3 是 200 DIP 的容器本体）或可用宽度扣掉内边距与留白后更小的那个。传
-`infinity` 会把期望尺寸污染成无穷大；传 0 则表示"不限宽"，长句会铺成一整行。宽度上限由
-`TooltipVisual::maxWidth()` 报给控件、控件写进 `Widget::maxWidth`，窗口量内容时再读它——
-`src/ui` 因此不必替设计包写死一个宽度。
+档位给不出 extra-small，投影也不跟着圆角走。`TooltipVisual::measure` 在可用宽度是无穷时给 `TextLayout` 传 0（= 不限宽）：那是两趟
+测量的第一趟，问的是"自然要多宽"；第二趟带着真实行宽进来才折行。把 `infinity` 直接传下去
+会把期望尺寸污染成无穷，窗口尺寸跟着变成无穷。宽度上限不是写死的 420 也不是 MD3 的
+200——`TooltipVisual::maxWidth()` 返回 0 表示"按内容长"，折行点由浮层按落点工作区扣掉
+两侧 16 DIP 决定（PC 惯例：只在贴近屏幕边缘时才换行）；包要收紧时给一个具体值即可。
 `control_gallery --tooltip` 启动即在固定锚点弹一条，便于确定性核对。
 
 **留白与摆放（同一份数字的两个用处）**：提示条的阴影画在卡片外面，而窗口只有"内容要多

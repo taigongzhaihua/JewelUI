@@ -2272,26 +2272,29 @@ TEST_CASE("A tooltip paints its own container, shadow and text", "[controls]") {
     CHECK(card.height == Catch::Approx(24.0f));
 }
 
-TEST_CASE("A long tooltip wraps at the width its design pack allows", "[controls]") {
-    // 提示条是"一句话"的容器：宽度上限归设计包（`TooltipVisual::maxWidth()`），控件把它
-    // 换算成整块浮层的上限报给窗口。少了这条，一段长文本会被排成整屏宽的一行。
+TEST_CASE("A tooltip grows with its text until the window caps it", "[controls]") {
+    // PC 惯例：提示条按内容长，一句话就是一行；折行发生在"会超出可用宽度"时，而不是
+    // 在某个设计包写死的内容宽度上。只有包主动收紧（移动端的窄容器）才会给自己设上限。
     Dispatcher dispatcher;
     Ref<Tooltip> tooltip(new Tooltip(dispatcher));
-    tooltip->text("这是一段很长的提示文字，用来验证提示条会在设计包给的宽度上限处折行，"
+    tooltip->text("这是一段很长的提示文字，用来验证提示条会在可用宽度不够时折行，"
                   "而不是一路排到屏幕边缘去");
 
     constexpr float kUnbounded = std::numeric_limits<float>::infinity();
     const jewel::Thickness inset = tooltip->visualInset();
-    const float declared = tooltip->maxWidth();
-    REQUIRE(declared > 0.0f);
-    // 声明的是"整块浮层"的上限：容器本体 + 两边的阴影留白。
-    CHECK(declared > inset.left + inset.right);
+    CHECK(tooltip->maxWidth() == 0.0f);
 
-    // 给了无界的可用宽度，提示条也只长到自己的上限为止——多出来的字换行。
-    const jewel::Size hug =
+    // 可用宽度无界：不折行，宽度随文字自己长。
+    const jewel::Size natural =
         jewel::detail::measureWidget(*tooltip, jewel::Size{kUnbounded, kUnbounded});
-    CHECK(hug.width == Catch::Approx(declared));
-    CHECK(hug.height > 24.0f + 2.0f * inset.top);
+    CHECK(natural.width > 200.0f);
+    CHECK(natural.height == Catch::Approx(24.0f + 2.0f * inset.top));
+
+    // 可用宽度有限：就在那个宽度里折行，不会再撑破它。
+    const jewel::Size squeezed =
+        jewel::detail::measureWidget(*tooltip, jewel::Size{300.0f, kUnbounded});
+    CHECK(squeezed.width == Catch::Approx(300.0f));
+    CHECK(squeezed.height > natural.height);
 }
 TEST_CASE("A button repaints when only its label changes", "[controls]") {
     // 标题是按钮自己画出来的，而绘制列表按 (paintVersion, arrangeVersion, 尺寸, DPI)

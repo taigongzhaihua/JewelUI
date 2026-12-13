@@ -16,8 +16,11 @@ namespace {
 constexpr float kPaddingX = 8.0f;
 constexpr float kPaddingY = 4.0f;
 
-// 提示条的宽度上限：MD3 的 plain tooltip 到 200 DIP 就折行，再宽就不是"一句话"了。
-constexpr float kMaxWidth = 200.0f;
+// 宽度：MD3 给 plain tooltip 写的是 200 DIP，但那是移动端的数——手机上一行放不下几句话，
+// 200 大约就是一个拇指宽的容器。PC 上的惯例相反：提示条按内容长，短句就窄、长句也还是
+// 一行，只有在贴着屏幕边缘时才折行。因此这里**不设内容级上限**，改由浮层按落点工作区
+// 决定什么时候折行。
+constexpr float kNoWidthCap = 0.0f;
 
 // 阴影能溢出的空间：要盖住 Level2 阴影的最大模糊半径，否则阴影会被窗口边缘切出一条直线。
 // 这是绘制用的留白，不是布局间距，因此比视觉上的"间距"大。
@@ -44,7 +47,7 @@ public:
     explicit Md3TooltipVisual(VisualHost& host) : host_(host) {}
 
     float shadowBleed() const override { return kShadowBleed; }
-    float maxWidth() const override { return kMaxWidth; }
+    float maxWidth() const override { return kNoWidthCap; }
 
     Size measure(const TooltipView& view, Size available) override;
     void paint(PaintContext& context, const TooltipView& view) override;
@@ -77,14 +80,18 @@ TextLayout Md3TooltipVisual::labelLayout(const TooltipView& view, float width) c
 }
 
 Size Md3TooltipVisual::measure(const TooltipView& view, Size available) {
-    // 文字可用的宽度：先扣掉内边距与留白，再夹到提示条自己的最大宽度。
-    // 这里**永远给一个有限值**——排版把 0 当"不限宽"、把无穷当作真无穷，后者会把期望
-    // 尺寸污染成无穷（`TextBlock` 也是用 `isfinite` 兜的）。提示条本来就不该横着排满整块
-    // 屏幕，长句子在 200 DIP 处折行。
-    float limit = kMaxWidth - 2.0f * kPaddingX;
+    // 两趟测量的第一趟会拿"无界"来问自然宽度，那一趟必须真的不限宽（排版把 0 当"不限
+    // 宽"，传无穷会把期望尺寸污染成无穷）——提示条按内容长，宽度靠内容自己撑开。
+    // 第二趟带着真实行宽进来，才折行。
+    float limit = kNoWidthCap;
     if (std::isfinite(available.width)) {
         const float room = available.width - 2.0f * (kShadowBleed + kPaddingX);
-        limit = (std::min)(limit, (std::max)(room, 1.0f));
+        limit = (std::max)(room, 1.0f);
+    }
+    if (const float cap = maxWidth(); cap > 0.0f) {
+        // 设计包若想收紧（移动端那种窄容器），以它为准。
+        const float capped = (std::max)(cap - 2.0f * kPaddingX, 1.0f);
+        limit = limit > 0.0f ? (std::min)(limit, capped) : capped;
     }
     const TextLayout label = labelLayout(view, limit);
     Size desired{label.width() + 2.0f * (kPaddingX + kShadowBleed),

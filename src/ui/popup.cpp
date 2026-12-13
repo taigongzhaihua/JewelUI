@@ -13,6 +13,10 @@ namespace {
 // 浮层窗口的最小尺寸：窗口尺寸为零时平台会拒绝建表面，而"缩到 0"通常是内容暂时为空。
 constexpr float kMinExtent = 1.0f;
 
+// 浮层与工作区边缘之间留的余量：内容没有自己的宽度上限时，折行就发生在这里——贴边
+// 折行看着比"比屏幕还宽、被裁掉"好，而 PC 上的提示条本来就只在靠近屏幕边缘时才换行。
+constexpr float kWorkAreaMargin = 16.0f;
+
 } // namespace
 
 Rect placePopup(Rect anchor,
@@ -144,8 +148,10 @@ void Popup::showAt(Rect anchor) {
         // 逐像素透明：剪影（圆角）与阴影都由内容自己画，系统不再插手。
         options.transparent = transparent_;
         options.ignoresPointer = ignoresPointer_;
-        // 提示条要换行：给一个具体宽度上限，否则一行长文本会被排成整屏宽再被裁掉。
-        options.maxWidth = 420.0f;
+        // 宽度上限按落点工作区算，而不是给所有浮层写死一个数：内容自己声明的上限（如
+        // 移动端的窄提示条）在窗口侧还会再夹一次，这里只是"别比屏幕还宽"的兜底。
+        const Rect work = owner_->workArea();
+        options.maxWidth = (std::max)(work.width - 2.0f * kWorkAreaMargin, kMinExtent);
         options.minWidth = kMinExtent;
         options.minHeight = kMinExtent;
         window_ = Ref<Window>(new Window(options, dispatcher()));
