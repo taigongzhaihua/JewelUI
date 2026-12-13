@@ -56,6 +56,10 @@ bool sameGlyphRun(const render::GlyphItem& item,
 
 class SceneComposer::Impl {
 public:
+    Impl() : ownedGlyphs_(std::make_unique<GlyphCache>()), glyphs_(ownedGlyphs_.get()) {}
+
+    explicit Impl(GlyphCache& glyphs) : glyphs_(&glyphs) {}
+
     render::SceneSnapshot build(const DisplayList& list, const SceneBuildOptions& options) {
         return run(options, list.damage(), [&list, this](const auto& apply, auto& scene) {
             stats_.commands = list.size();
@@ -97,7 +101,8 @@ public:
         pageOrder_.clear();
         openSegments_.clear();
         mergeTextRuns_ = true;
-        glyphs_.beginFrame(++frame_);
+        // 帧号由共享图集自己推进：多窗口共用一份时，各数各的会让 LRU 判断失真。
+        frame_ = glyphs_->tickFrame();
 
         render::SceneSnapshot scene;
         scene.clearColor = options.clearColor;
@@ -380,7 +385,7 @@ public:
                 textOptions.color = *color;
                 textOptions.clip = currentClip();
                 Result<TextSceneData> text =
-                    buildTextScene(command.text, glyphs_, command.origin, textOptions);
+                    buildTextScene(command.text, *glyphs_, command.origin, textOptions);
                 if (!text) {
                     ++stats_.droppedPaints;
                     break;
@@ -648,7 +653,7 @@ private:
             // 图集页必须还是产出时的版本，否则旧 UV 会采到新像素。
             for (const render::AtlasPageSnapshot& page : segment.pages) {
                 const std::optional<render::AtlasPageSnapshot> currentPage =
-                    snapshotAtlasPage(owner_.glyphs_, page.id);
+                    snapshotAtlasPage(*owner_.glyphs_, page.id);
                 if (!currentPage.has_value() || currentPage->version != page.version) {
                     return false;
                 }
@@ -840,13 +845,16 @@ private:
         scene.atlasPages.reserve(pageOrder_.size());
         for (const std::uint32_t pageId : pageOrder_) {
             if (std::optional<render::AtlasPageSnapshot> snapshot =
-                    snapshotAtlasPage(glyphs_, pageId)) {
+                    snapshotAtlasPage(*glyphs_, pageId)) {
                 scene.atlasPages.push_back(std::move(*snapshot));
             }
         }
     }
 
-    GlyphCache glyphs_;
+    // 自带图集（只有默认构造的合成器才有）。必须声明在 `glyphs_` 之前：成员按声明顺序
+    // 初始化，`glyphs_` 要用它的地址。
+    std::unique_ptr<GlyphCache> ownedGlyphs_;
+    GlyphCache* glyphs_ = nullptr;
     std::unordered_set<std::uint32_t> pageIds_;
     std::vector<std::uint32_t> pageOrder_;
     // 按控件记录的子树片段
@@ -876,6 +884,8 @@ private:
 };
 
 SceneComposer::SceneComposer() : impl_(std::make_unique<Impl>()) {}
+
+SceneComposer::SceneComposer(GlyphCache& glyphs) : impl_(std::make_unique<Impl>(glyphs)) {}
 
 SceneComposer::~SceneComposer() = default;
 

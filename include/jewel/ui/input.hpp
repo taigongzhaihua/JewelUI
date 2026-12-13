@@ -17,6 +17,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string_view>
 #include <vector>
@@ -225,6 +226,14 @@ public:
     /// @brief 指针当前悬停的控件。
     /// @return 悬停控件；指针不在任何控件上时为 `nullptr`。
     Widget* hovered() const;
+
+    /// @brief 设置"悬停控件变了"的回调。
+    ///
+    /// 工具提示这类跟随指针的东西只有这一个入口：路由器知道指针进了哪个控件，但它不该
+    /// 知道提示条长什么样。回调在路由完成之后调用，参数是新的悬停控件（指针离开所有控件
+    /// 时为空）。传入空的 `std::function` 取消回调。
+    /// @param[in] handler 回调；为空表示取消。
+    void onHoverChanged(std::function<void(Widget*)> handler);
 
     /// @brief 本树的焦点管理器。
     /// @return 焦点管理器的引用。

@@ -25,6 +25,9 @@ class IWindow;
 /// @brief 渲染服务的内部实现细节
 namespace detail {
 
+/// @brief 字形缓存，定义在 `text` 模块
+class GlyphCache;
+
 /// @brief 拥有渲染线程的服务：设备创建、每窗口一条交换链与帧循环
 ///
 /// 方法都从 UI 线程调用；返回值的方法会阻塞到渲染线程应答。
@@ -103,6 +106,14 @@ public:
     /// @brief 后端报告的验证错误数
     /// @return 累计错误数，仅用于诊断与测试。
     std::uint32_t validationErrorCount() const;
+
+    /// @brief 全进程共用的字形图集
+    ///
+    /// 设备端的图集纹理与页账本只有一份（页号全局记账、图层数固定），页的分配因此也只能
+    /// 有一份：每个窗口各建一个缓存会让两边页号与图层互相覆盖，画面上就是"一开第二个
+    /// 窗口，第一个窗口的字就乱"。窗口从这里取同一份缓存。
+    /// @return 字形缓存引用；服务存活期间有效。
+    GlyphCache& glyphs();
 
 private:
     /// @brief 渲染线程实现，定义在 `render_service.cpp`

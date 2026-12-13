@@ -9,6 +9,8 @@
 #include <platform/api/window.hpp>
 #include <thread>
 
+#include "text/glyph_cache.hpp"
+
 namespace jewel::detail {
 
 namespace {
@@ -94,6 +96,9 @@ public:
     std::string deviceName() const;
     std::uint32_t validationErrorCount() const;
 
+    // 全进程共用的字形图集（`RenderService::glyphs()` 的入口）。
+    GlyphCache& glyphs() noexcept { return glyphCache_; }
+
 private:
     void run(render::DeviceDesc desc);
     // 为所有表面各呈现一帧；返回 `false` 表示设备丢失。
@@ -115,6 +120,10 @@ private:
     // Render thread only.
     std::map<std::uint64_t, SurfaceEntry> surfaces_;
     std::uint64_t nextSurface_ = 1;
+
+    // 全进程共用的字形图集：设备端只有一套图集纹理与页账本，页分配因此也只能有一份。
+    // 容量取设备图层的上限（一页一层），再多也放不进纹理数组。
+    GlyphCache glyphCache_{1024U, render::kMaxAtlasLayers};
 
     bool ready_ = false;
     bool running_ = false;
@@ -512,6 +521,10 @@ std::string RenderService::deviceName() const {
 
 std::uint32_t RenderService::validationErrorCount() const {
     return impl_->validationErrorCount();
+}
+
+GlyphCache& RenderService::glyphs() {
+    return impl_->glyphs();
 }
 
 } // namespace jewel::detail

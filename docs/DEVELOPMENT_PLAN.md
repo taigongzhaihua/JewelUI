@@ -2477,6 +2477,14 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
 `Widget::boundsInRoot()`（累加父链平移，得到客户区坐标）与 `Widget::rootWindow()`。
 `Popup` 自己不是控件：它持有一个浮层窗口，反复打开只重摆不重建。
 
+**字形图集必须按设备一份（真 bug 记录）**：`SceneComposer` 原先自带 `GlyphCache`，于是每个
+窗口各有一套页号（都从 1 开始）和图层号，而设备端只有一套图集纹理、页账本又是按页号全局记账
+（`uploadedVersion`）——第二个窗口一出现，两边的页互相覆盖，画面上就是"提示条一弹出来，主窗口
+的字就乱"（形状全对，只有字坏）。修法是把 `GlyphCache` 挪到 `RenderService`（一个设备一份），
+`SceneComposer` 改成接引用；LRU 帧号也改成由共享缓存自己推进（`tickFrame()`），否则各窗口
+各数一份，会把别的窗口正在用的页判成最旧。`GlyphKey` 里已经包含字号（像素量化）、子像素档位
+与格式，所以不同 DPI/不同窗口共用一个缓存是安全的。
+
 **目标**：Normal/TitleBarless/Borderless/Popup/ToolWindow 与 Win11 DWM 能力。
 
 **新增/修改文件**

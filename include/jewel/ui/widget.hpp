@@ -493,6 +493,15 @@ public:
     /// @return 控件自身，便于链式调用。
     Widget& zIndex(int value);
 
+    /// @brief 设置工具提示文字。
+    ///
+    /// 指针在这个控件上停留一小会儿就弹出一条提示，移开就收起。空串表示没有提示。
+    /// 提示本身是浮层窗口（不抢焦点、能越过窗口边界），由所在窗口统一驱动，控件不必
+    /// 自己处理悬停计时。
+    /// @param value 提示文字，UTF-8 编码。
+    /// @return 控件自身，便于链式调用。
+    Widget& tooltip(std::string value);
+
     // 查询。
     /// @brief 是否已挂载到窗口。
     /// @return 已挂载时为 `true`。
@@ -598,6 +607,10 @@ public:
     /// @brief 父控件内的绘制顺序。
     /// @return 顺序值，数值越大越晚绘制。
     int zIndex() const noexcept { return zIndex_; }
+
+    /// @brief 工具提示文字。
+    /// @return 提示文字；未设置时为空。
+    const std::string& tooltip() const noexcept { return tooltip_; }
 
     /// @brief 上一次测量得到的内容尺寸，不含外边距。
     /// @return 期望尺寸，单位 DIP。
@@ -1028,6 +1041,8 @@ private:
     bool hitTestVisible_ = true;
     CursorShape cursor_ = CursorShape::Default;
     int zIndex_ = 0;
+    /// @brief 工具提示文字；空表示没有提示。
+    std::string tooltip_;
 
     Size desiredSize_;
     Rect layoutBounds_;
@@ -1098,6 +1113,12 @@ private:
     void writeMinHeight(float value);
     void writeMaxHeight(float value);
     void writeZIndex(int value);
+    void writeTooltip(std::string value);
+    /// @brief 工具提示文字的属性读端。
+    ///
+    /// 属性键要求读端按值返回，公开的 `tooltip()` 则给调用方一个引用、省一次拷贝。
+    /// @return 提示文字的副本。
+    std::string tooltipValue() const { return tooltip_; }
 
 public:
     // 属性标识（设计 05 §3.4）：控件的每个视觉属性都在这里，链式 setter、
@@ -1264,6 +1285,17 @@ public:
     static inline const PropertyKey<int> ZIndexKey =
         detail::makeProperty<int, Widget, &Widget::writeZIndex, &Widget::zIndex>(
             "Widget.ZIndex", Invalidation::Visual);
+
+    /// @brief `Widget.Tooltip` 属性键。
+    ///
+    /// 提示文字既不参与布局也不参与绘制（它在自己的浮层窗口里画），因此写入后不触发
+    /// 任何失效——下一次悬停就会看到新文字。
+    /// @param Tooltip 键名中的属性名，用于属性表与绑定查找。
+    /// @param None 写入后不触发失效。
+    /// @return 属性键对象本身。
+    static inline const PropertyKey<std::string> TooltipKey =
+        detail::makeProperty<std::string, Widget, &Widget::writeTooltip, &Widget::tooltipValue>(
+            "Widget.Tooltip", Invalidation::None);
 
     /// @brief `Widget.Clip` 属性键。
     ///

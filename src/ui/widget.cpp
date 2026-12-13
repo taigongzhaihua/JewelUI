@@ -300,6 +300,15 @@ Widget& Widget::zIndex(int value) {
     return setProperty(ZIndexKey, value);
 }
 
+Widget& Widget::tooltip(std::string value) {
+    return setProperty(TooltipKey, std::move(value));
+}
+
+void Widget::writeTooltip(std::string value) {
+    // 提示条在自己的窗口里画，因此这里不失效任何通道：下一次悬停自然读到新文字。
+    tooltip_ = std::move(value);
+}
+
 void Widget::writeZIndex(int value) {
     if (zIndex_ == value) {
         return;

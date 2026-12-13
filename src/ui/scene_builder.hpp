@@ -64,8 +64,18 @@ struct PaintStats {
 /// 快照按值持有几何数据；图集页由合成器维护，渲染前不得销毁合成器。
 class SceneComposer {
 public:
-    /// @brief 构造合成器
+    /// @brief 构造合成器，自带一份字形图集
+    ///
+    /// 单独使用（测试、单窗口工具）时够用。窗口不这样建：同一台设备上的所有窗口必须共用
+    /// 一份图集，否则各窗口的页号与图层号会互相覆盖（见 `SceneComposer(GlyphCache&)`）。
     SceneComposer();
+
+    /// @brief 构造合成器，使用外部提供的共享字形图集
+    ///
+    /// 设备端的图集纹理与页账本本来就是全局一份（`uploadedVersion` 按页号记账，图层数
+    /// 固定），因此页的分配也必须是全局一份。窗口据此共用渲染服务的图集。
+    /// @param[in] glyphs 共享字形缓存，必须比合成器活得久。
+    explicit SceneComposer(GlyphCache& glyphs);
 
     /// @brief 销毁合成器及其字形缓存
     ~SceneComposer();

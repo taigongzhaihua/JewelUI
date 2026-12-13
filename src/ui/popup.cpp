@@ -97,6 +97,15 @@ Popup& Popup::gap(float value) {
     return *this;
 }
 
+Popup& Popup::ignoresPointer() {
+    ignoresPointer_ = true;
+    if (window_ != nullptr && !window_->isClosed()) {
+        // 已经建好了就在下一次打开时生效——样式位只在创建窗口时给。
+        window_ = nullptr;
+    }
+    return *this;
+}
+
 void Popup::showAt(Rect anchor) {
     if (owner_ == nullptr || owner_->isClosed()) {
         return;
@@ -108,9 +117,12 @@ void Popup::showAt(Rect anchor) {
         options.owner = owner_;
         // 浮层不抢焦点，也不该有可缩放边框：它贴着锚点，尺寸由内容说了算。
         options.activatesOnShow = false;
+        options.ignoresPointer = ignoresPointer_;
         options.resizable = false;
         options.centered = false;
         options.sizeToContent = true;
+        // 提示条要换行：给一个具体宽度上限，否则一行长文本会被排成整屏宽再被裁掉。
+        options.maxWidth = 420.0f;
         options.minWidth = kMinExtent;
         options.minHeight = kMinExtent;
         window_ = Ref<Window>(new Window(options, dispatcher()));

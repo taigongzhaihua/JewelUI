@@ -271,13 +271,19 @@ inline jewel::Element buildPage(State& state) {
             // 芯片：默认的 assist 只触发动作，filter 带选中态。选中只换容器与标签色，
             // 并在标签前画一个包自己画的 16 DIP 对勾——没有图标系统，也没有资源。
             jewel::Row().spacing(12.0f).children({
-                jewel::Element(jewel::Chip("辅助芯片")),
+                jewel::Element(jewel::Chip("辅助芯片"))
+                    .withProperty(jewel::Widget::TooltipKey,
+                                  std::string("工具提示：指针停在这里 0.6 秒就弹出来，"
+                                              "它是一块浮层窗口，移开就收起")),
                 jewel::Element(jewel::Chip("筛选"))
                     .withProperty(jewel::Chip::VariantKey, std::string("filter"))
-                    .withProperty(jewel::Chip::IsCheckedKey, false),
+                    .withProperty(jewel::Chip::IsCheckedKey, false)
+                    .withProperty(jewel::Widget::TooltipKey, std::string("筛选：可选中")),
                 jewel::Element(jewel::Chip("已筛选"))
                     .withProperty(jewel::Chip::VariantKey, std::string("filter"))
-                    .withProperty(jewel::Chip::IsCheckedKey, true),
+                    .withProperty(jewel::Chip::IsCheckedKey, true)
+                    .withProperty(jewel::Widget::TooltipKey,
+                                  std::string("提示条贴着控件下沿；下面放不下时会翻到上面")),
             }),
 
             // 图标按钮：四种样式各摆一个，standard / filled / tonal 再各加一个选中的——

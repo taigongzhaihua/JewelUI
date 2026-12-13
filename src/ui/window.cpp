@@ -2,7 +2,10 @@
 #include <jewel/style/color_role.hpp>
 #include <jewel/style/theme.hpp>
 #include <jewel/ui/application.hpp>
+#include <jewel/ui/controls/card.hpp>
+#include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/layout.hpp>
+#include <jewel/ui/popup.hpp>
 #include <jewel/ui/window.hpp>
 
 #include <chrono>
@@ -35,6 +38,9 @@ constexpr double kLiveRelayoutMs = 15.0;
 
 // 无界约束：按内容定尺寸时用它表示"这一轴不限"。
 constexpr float kUnbounded = std::numeric_limits<float>::infinity();
+
+// 指针在一个控件上停留多久才弹出工具提示，单位毫秒。
+constexpr std::uint32_t kTooltipDelayMs = 600;
 
 // 动画期间的自救节拍：动画写值会让控件树变脏，脏标记本身就足以驱动下一帧；这里额外排
 // 一次定时器，为的是"这段动画一个值都没改动"（两端取值相同、或只剩完成回调）时的推进与
@@ -144,6 +150,8 @@ public:
                 native_->requestFrameAfter(kAnimationTickMs);
             }
         });
+        // 悬停是工具提示唯一的入口：路由器知道指针进了哪个控件，窗口决定要不要弹提示。
+        router_.onHoverChanged([this](Widget* hovered) { hoverChanged(hovered); });
     }
 
     // 把平台事件转换为 Window/注册表/渲染器动作。与所属窗口一起位于 UI 线程。
@@ -154,6 +162,9 @@ public:
         void onPointerEvent(const platform::PointerEvent& event) override {
             switch (event.action) {
             case PointerAction::Down:
+                // 按下就是"我知道这是什么了"，提示条该让位。
+                owner_.tooltipDue_.reset();
+                owner_.hideTooltip();
                 owner_.router_.pointerDown(event.position, event.button, event.modifiers);
                 break;
             case PointerAction::Up:
@@ -161,8 +172,11 @@ public:
                 break;
             case PointerAction::Move:
                 owner_.router_.pointerMove(event.position, event.modifiers);
+                owner_.afterPointerMove();
                 break;
             case PointerAction::Wheel:
+                owner_.tooltipDue_.reset();
+                owner_.hideTooltip();
                 owner_.router_.pointerWheel(event.position, event.wheelDelta, event.modifiers);
                 break;
             case PointerAction::Leave:
@@ -179,6 +193,8 @@ public:
         }
 
         void onKeyEvent(const platform::KeyEvent& event) override {
+            owner_.tooltipDue_.reset();
+            owner_.hideTooltip();
             if (event.action == KeyAction::Down) {
                 owner_.router_.keyDown(event.code, event.modifiers, event.repeat);
             } else {
@@ -243,16 +259,29 @@ public:
     void mountContent();
     // 挂载内容并按当前客户区尺寸执行一次同步布局。
     void applyContent();
+    // 按内容重新定尺寸；只对 `sizeToContent` 的窗口有效。
+    void resizeToContent();
+    // 量一遍内容，返回它想要的客户区尺寸。
+    Size contentExtent(Rect workArea) const;
     // 按当前客户区尺寸执行一次同步布局。
     void applyLayout();
     // 把悬停控件的指针形状交给平台；形状没变时不做任何事。
     void updateCursor();
+    // 悬停控件变了：收起旧提示条，为新控件重新计时。
+    void hoverChanged(Widget* hovered);
+    // 指针动过之后检查提示条还该不该留着。
+    void afterPointerMove();
+    // 到点弹出提示条（浮层窗口，不抢焦点）。
+    void showTooltip();
+    // 收起提示条；没有显示时什么也不做。
+    void hideTooltip();
 
     Window* owner_ = nullptr;
     WindowOptions options_;
     detail::Reconciler reconciler_;
     LayoutEngine layout_;
-    detail::SceneComposer composer_;
+    // 合成器要用设备共用的字形图集，因此等 `services_` 到手（`prepare()`）才建。
+    std::unique_ptr<detail::SceneComposer> composer_;
     // 整棵树唯一的动画时钟：每产出一帧推进一次，动画写值会置脏标记，下一帧因此还会来。
     anim::AnimationScheduler animations_;
     // 上一次推进动画的时刻；首帧之前没有基准，这一帧的时间差按 0 处理。
@@ -277,6 +306,13 @@ public:
     FrameTimePoint lastLiveLayout_{};
     bool visible_ = false;
     bool closed_ = false;
+    // 工具提示：悬停一小会儿才弹，移开、按下、滚轮、失焦都收起。目标是弱引用，因为
+    // 虚拟化会把滚出窗口的行销毁。
+    Ref<Popup> tooltip_;
+    WeakRef<Widget> tooltipTarget_;
+    // 触发提示条的悬停控件：指针在它范围内移动时提示条不该收起。
+    WeakRef<Widget> tooltipHovered_;
+    std::optional<FrameTimePoint> tooltipDue_;
     // 正在把平台报告的尺寸写进属性：写入器不要回写平台。
     bool applyingPlatformSize_ = false;
 };
@@ -293,6 +329,11 @@ void Window::Impl::prepare() {
     if (services_ == nullptr || services_->platform == nullptr || services_->render == nullptr) {
         throw Error{ErrorCode::Internal, "Window::show() requires a running Application"};
     }
+    if (composer_ == nullptr) {
+        // 所有窗口共用设备的那一份字形图集：页号与图层号只有一处账本，两个窗口才不会
+        // 互相覆盖对方的字。
+        composer_ = std::make_unique<detail::SceneComposer>(services_->render->glyphs());
+    }
 
     platform::WindowDesc desc;
     desc.title = options_.title;
@@ -303,6 +344,7 @@ void Window::Impl::prepare() {
     desc.centered = options_.centered;
     desc.position = options_.position;
     desc.activatesOnShow = options_.activatesOnShow;
+    desc.ignoresPointer = options_.ignoresPointer;
     if (options_.owner != nullptr && options_.owner->impl_->native_ != nullptr) {
         // 浮层的归属只在创建那一刻交给系统：之后两边各管各的生命周期，由
         // `closeOwnedWindows()` 保证一起结束。
@@ -337,13 +379,9 @@ void Window::Impl::prepare() {
     // 内容先挂上：字号跟着主题与 DPI，按内容定尺寸必须在它们落定之后量。
     mountContent();
     if (options_.sizeToContent) {
-        // 浮层按内容定尺寸：提示条不该带一片空白，菜单也不该被裁掉。上限取屏幕工作区，
-        // 因此长文本会在屏幕宽度处换行，而不是长成一条缝。
+        // 浮层按内容定尺寸：提示条不该带一片空白，菜单也不该被裁掉。
         const Rect area = native->display().workArea;
-        const Size wanted = detail::measureWidget(
-            *owner_, Size{area.width > 0.0f ? area.width : kUnbounded,
-                          area.height > 0.0f ? area.height : kUnbounded});
-        native->setSize(wanted);
+        native->setSize(contentExtent(area));
     }
 
     const Size client = native->clientSize();
@@ -405,6 +443,9 @@ void Window::Impl::mountContent() {
 }
 
 void Window::Impl::hide() {
+    // 窗口藏起来了，贴在它上面的提示条没有理由留着。
+    tooltipDue_.reset();
+    hideTooltip();
     if (native_ != nullptr) {
         native_->hide();
     }
@@ -435,6 +476,7 @@ void Window::Impl::close() {
     events_.reset();
     services_ = nullptr;
     router_.reset();
+    composer_.reset();
     // Closing unmounts the content, so no widget keeps a loaded flag it can no
     // longer honour.
     detail::WidgetAccess::setChildren(*owner_, {});
@@ -461,6 +503,7 @@ void Window::Impl::handleCloseRequested() {
     detail::WidgetAccess::setChildren(*owner_, {});
     detail::WidgetAccess::setLoaded(*owner_, false);
     router_.reset();
+    composer_.reset();
     detail::notifyWindowClosed();
 }
 
@@ -531,6 +574,78 @@ void Window::Impl::updateCursor() {
     native_->setCursor(shape);
 }
 
+void Window::Impl::hoverChanged(Widget* hovered) {
+    if (hovered == nullptr) {
+        // 指针"离开"未必是真的走了：浮层窗口出现、窗口切换都会送来一次离开。这里只
+        // 取消计时，已经在屏幕上的提示条等下一次真实移动再决定去留（`afterPointerMove`）。
+        tooltipDue_.reset();
+        return;
+    }
+    // 换了目标就收起旧提示：用户已经在看别的东西了。
+    hideTooltip();
+    tooltipDue_.reset();
+    tooltipTarget_.reset();
+    tooltipHovered_.reset();
+    // 提示文字可能写在祖先上（整行、整块按钮组）：取最近的一条。
+    for (Widget* node = hovered; node != nullptr; node = node->parent()) {
+        if (!node->tooltip().empty()) {
+            tooltipTarget_ = WeakRef<Widget>(detail::acquireWidget(node));
+            tooltipHovered_ = WeakRef<Widget>(detail::acquireWidget(hovered));
+            tooltipDue_ = FrameClock::now() + std::chrono::milliseconds(kTooltipDelayMs);
+            // 提示条到点才出现，而泵空闲时不产帧：先排一次定时器把自己叫醒。
+            if (native_ != nullptr) {
+                native_->requestFrameAfter(kTooltipDelayMs);
+            }
+            return;
+        }
+        if (node->parent() == nullptr) {
+            break;
+        }
+    }
+}
+
+void Window::Impl::afterPointerMove() {
+    if (tooltip_ == nullptr || !tooltip_->isOpen()) {
+        return;
+    }
+    // 只要指针还停在当初触发提示条的那个控件上就留着；换了控件或者离开了窗口就收起。
+    Widget* hovered = router_.hovered();
+    const Widget* expected = tooltipHovered_.expired() ? nullptr : tooltipHovered_.lock().get();
+    if (hovered == nullptr || hovered != expected) {
+        hideTooltip();
+    }
+}
+void Window::Impl::showTooltip() {
+    if (tooltipTarget_.expired()) {
+        return;
+    }
+    const Ref<Widget> target = tooltipTarget_.lock();
+    if (target == nullptr || target->tooltip().empty()) {
+        return;
+    }
+    if (tooltip_ == nullptr) {
+        tooltip_ = Ref<Popup>(new Popup(*owner_));
+        tooltip_->placement(PopupPlacement::Below).gap(6.0f);
+        tooltip_->ignoresPointer();
+    }
+    // 提示条的外观由设计包决定：这里只挑"一个带内边距的容器 + 一行字"，不碰任何颜色
+    // 与圆角令牌。等设计包有了自己的 tooltip 视觉实现，替换的就是这一个元素。
+    Card body(owner_->dispatcher());
+    body.padding(Thickness::symmetric(12.0f, 6.0f));
+    body.content(Element(TextBlock(target->tooltip()))
+                     .withProperty(TextBlock::TypeScaleKey, style::TypeScale::BodySmall)
+                     .withProperty(TextBlock::MaxLinesKey, 4u)
+                     .withProperty(TextBlock::WrappingKey, TextWrapping::Wrap));
+    tooltip_->content(Element(body));
+    tooltip_->showAt(target->boundsInRoot());
+}
+
+void Window::Impl::hideTooltip() {
+    if (tooltip_ != nullptr && tooltip_->isOpen()) {
+        tooltip_->hide();
+    }
+}
+
 void Window::Impl::applyLayout() {
     if (native_ == nullptr) {
         return;
@@ -543,6 +658,11 @@ void Window::Impl::applyLayout() {
 }
 
 void Window::Impl::produceFrame() {
+    // 提示条到点了：它有自己的窗口，不参与本窗口的布局，先弹出来再说。
+    if (tooltipDue_.has_value() && FrameClock::now() >= *tooltipDue_) {
+        tooltipDue_.reset();
+        showTooltip();
+    }
     // 拖动窗口期间重排要限频：一帧布局 + 场景重建约 15–30 ms，逐封 WM_SIZE 都做等于
     // 把 UI 线程钉死。节流到大约每 `kLiveRelayoutMs` 一次，永远用最新尺寸（latest-wins），
     // 其余帧让渲染线程按新视口重放上一帧。
@@ -638,7 +758,10 @@ void Window::Impl::present(bool waitForFrame) {
         services_->render->setClearColor(surface_, clearColor);
     }
     options.clearColor = clearColor;
-    const render::SceneSnapshot scene = composer_.build(*owner_, options);
+    if (composer_ == nullptr) {
+        return;
+    }
+    const render::SceneSnapshot scene = composer_->build(*owner_, options);
     if (waitForFrame) {
         services_->render->renderOnce(surface_, scene);
         return;
@@ -652,7 +775,43 @@ void Window::Impl::applyContent() {
         return;
     }
     mountContent();
+    // 按内容定尺寸的窗口（浮层）换内容就得跟着换尺寸：提示条从一条短句换成一段长文时，
+    // 窗口必须变高变宽，否则后设的内容会被上一份内容的尺寸裁掉。
+    resizeToContent();
     applyLayout();
+}
+
+void Window::Impl::resizeToContent() {
+    if (native_ == nullptr || !options_.sizeToContent) {
+        return;
+    }
+    const Rect area = native_->display().workArea;
+    const Size wanted = contentExtent(area);
+    const Size current = owner_->clientSizeValue();
+    // 量出来的和现在一样就不打扰平台：改尺寸会触发 WM_SIZE 与重排。
+    if (std::abs(wanted.width - current.width) < 0.5f &&
+        std::abs(wanted.height - current.height) < 0.5f) {
+        return;
+    }
+    native_->setSize(wanted);
+}
+
+Size Window::Impl::contentExtent(Rect area) const {
+    // 上限取屏幕工作区与配置的最大尺寸里小的那个——需要换行的内容必须在这里就看到真实的
+    // 行宽约束，否则一段长文本会先按整屏宽度排成一行，再被裁掉。
+    const float limitWidth =
+        options_.maxWidth > 0.0f ? (std::min)(options_.maxWidth, area.width) : area.width;
+    const float limitHeight =
+        options_.maxHeight > 0.0f ? (std::min)(options_.maxHeight, area.height) : area.height;
+    const float unboundedHeight = limitHeight > 0.0f ? limitHeight : kUnbounded;
+    // 量两趟：先按"不限宽"问内容自然要多宽，超过上限才按上限重排。只量一趟会得到上限宽度
+    // ——会换行的文本接受给出的宽度并把它占满，于是所有浮层都一样宽。
+    const Size natural =
+        detail::measureWidget(*owner_, Size{kUnbounded, unboundedHeight});
+    if (!(limitWidth > 0.0f) || natural.width <= limitWidth) {
+        return natural;
+    }
+    return detail::measureWidget(*owner_, Size{limitWidth, unboundedHeight});
 }
 
 Window::Window(WindowOptions options) : Window(std::move(options), Dispatcher::current()) {}

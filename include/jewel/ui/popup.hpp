@@ -87,6 +87,13 @@ public:
     /// @return 自身引用，便于链式调用。
     Popup& gap(float value);
 
+    /// @brief 让浮层忽略指针输入。
+    ///
+    /// 提示条必须打开它：否则指针一"进入"提示条，下面的控件收到离开事件，刚弹出来的
+    /// 提示条会立刻被收起。菜单这类需要点击的浮层不能打开。
+    /// @return 自身引用，便于链式调用。
+    Popup& ignoresPointer();
+
     /// @brief 在锚点旁边打开浮层。
     ///
     /// 第一次调用会创建浮层窗口并按内容定尺寸（因此不会有"先按默认尺寸闪一下"的一帧），
@@ -110,6 +117,7 @@ private:
     Element content_;
     PopupPlacement placement_ = PopupPlacement::Below;
     float gap_ = 4.0f;
+    bool ignoresPointer_ = false;
     Ref<Window> window_;
 };
 

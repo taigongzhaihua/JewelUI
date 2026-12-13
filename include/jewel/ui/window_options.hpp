@@ -43,6 +43,15 @@ struct WindowOptions {
     /// 浮层用它：提示条和菜单的尺寸由内容决定，多一分是空白，少一分就被裁掉。上限是屏幕
     /// 工作区，因此长文本会在屏幕宽度处换行。普通窗口保持固定尺寸。
     bool sizeToContent = false;
+    /// @brief 按内容定尺寸时允许的最大宽度
+    ///
+    /// 0 表示放到屏幕工作区那么宽。需要换行的浮层（提示条、菜单）应当给一个具体的上限，
+    /// 否则一行长文本会把浮层撑满整块屏幕。
+    float maxWidth = 0.0f;
+    /// @brief 按内容定尺寸时允许的最大高度
+    ///
+    /// 0 表示放到屏幕工作区那么高。
+    float maxHeight = 0.0f;
     WindowMode mode = WindowMode::Normal; ///< 边框与装饰样式。
     WindowCornerPreference corner = WindowCornerPreference::Default; ///< 圆角偏好。
     WindowBackdrop backdrop = WindowBackdrop::None; ///< 系统背景材质。
@@ -56,6 +65,11 @@ struct WindowOptions {
     /// 非空表示这个窗口是**浮层**：层级永远在归属窗口之上、随它一起结束，不进入任务栏，
     /// 也不参与"最后一个窗口关掉就退出"的计数。不拥有归属窗口，因此它必须活得比浮层久。
     const Window* owner = nullptr;
+    /// @brief 窗口是否忽略指针输入
+    ///
+    /// 提示条用：它只是画在屏幕上的一块内容，鼠标事件应该继续送到它下面的窗口（否则
+    /// 指针一"进入"提示条，下面的控件就收到离开事件，刚弹出来的提示条会立刻收起）。
+    bool ignoresPointer = false;
     /// @brief 首次显示时客户区左上角的屏幕位置，单位 DIP
     ///
     /// 为空表示按 `centered` 摆放。非空时会被夹紧到落点所在显示器的工作区内。

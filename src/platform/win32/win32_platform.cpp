@@ -20,6 +20,11 @@ namespace {
 std::atomic<int> g_liveWindows{0};
 std::atomic<bool> g_windowClassRegistered{false};
 
+// 浮层窗口单独一个窗口类：`CS_DROPSHADOW` 让系统给菜单、提示条这类窗口画一圈软阴影。
+// 它们没有边框，DWM 不会自动给阴影，而"浮起来"这件事全靠它；普通窗口有系统边框与 DWM
+// 阴影，不需要（也不该）再叠一层。
+constexpr const wchar_t* kPopupWindowClassName = L"JewelUI.PopupWindow";
+
 bool ensureWindowClass(HINSTANCE instance) {
     if (g_windowClassRegistered.load(std::memory_order_acquire)) {
         return true;
@@ -41,6 +46,16 @@ bool ensureWindowClass(HINSTANCE instance) {
         ::GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
         log(LogLevel::Error,
             "RegisterClassExW failed with error " + std::to_string(::GetLastError()));
+        return false;
+    }
+
+    // 同一个窗口过程、只多一个 `CS_DROPSHADOW`。
+    windowClass.style = CS_DROPSHADOW;
+    windowClass.lpszClassName = kPopupWindowClassName;
+    if (::RegisterClassExW(&windowClass) == 0 &&
+        ::GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
+        log(LogLevel::Error,
+            "RegisterClassExW for popups failed with error " + std::to_string(::GetLastError()));
         return false;
     }
 
@@ -75,6 +90,10 @@ DWORD extendedStyleFor(const WindowDesc& desc) noexcept {
         // 浮层用整个窗口都不参与激活，而不只是"显示时不激活"：否则用户点它一下，
         // 焦点就跑到提示条上去了。
         exStyle |= WS_EX_NOACTIVATE;
+    }
+    if (desc.ignoresPointer) {
+        // 提示条不吃鼠标：事件穿透到它下面的窗口，悬停状态因此不会因为提示条出现而中断。
+        exStyle |= WS_EX_TRANSPARENT;
     }
     return exStyle;
 }
@@ -203,8 +222,11 @@ std::unique_ptr<IWindow> Win32Platform::createWindow(const WindowDesc& desc) {
     // 归属窗口交给系统当父窗口：浮层因此永远在归属窗口之上、随它最小化，也不会
     // 出现在任务栏里。所有权仍在调用方，系统不会替我们销毁任何一边。
     const HWND owner = static_cast<HWND>(desc.owner.value);
+    // 浮层用带 `CS_DROPSHADOW` 的窗口类：没有边框的窗口只有靠这圈系统阴影才有层次。
+    const wchar_t* className =
+        desc.mode == WindowMode::Popup ? kPopupWindowClassName : kWindowClassName;
     const HWND handle =
-        ::CreateWindowExW(exStyle, kWindowClassName, title.c_str(), style, x, y, width, height,
+        ::CreateWindowExW(exStyle, className, title.c_str(), style, x, y, width, height,
                           owner, nullptr, ::GetModuleHandleW(nullptr), nullptr);
     if (handle == nullptr) {
         log(LogLevel::Error,

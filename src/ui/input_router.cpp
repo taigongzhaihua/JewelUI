@@ -130,7 +130,19 @@ public:
             enter.windowPosition = windowPosition;
             deliver(path, enter);
         }
+        notifyHoverChanged(target);
         return path;
+    }
+
+    // 悬停控件换了才通知：提示条这类跟随指针的功能据此重新计时。
+    void notifyHoverChanged(Widget* hovered) {
+        if (hoverHandler_) {
+            hoverHandler_(hovered);
+        }
+    }
+
+    void setHoverHandler(std::function<void(Widget*)> handler) {
+        hoverHandler_ = std::move(handler);
     }
 
     void pointerDown(Point windowPosition,
@@ -329,6 +341,9 @@ public:
         hovered_.reset();
         hoveredRaw_ = nullptr;
         detail::invalidateInteraction(lastHovered);
+        if (lastHovered != nullptr) {
+            notifyHoverChanged(nullptr);
+        }
     }
 
     void reset() {
@@ -354,6 +369,8 @@ private:
     Widget* capturedRaw_ = nullptr;
     // 指针最后报告的窗口位置，用于重置时发送 Leave。
     Point lastPointer_;
+    // "悬停控件变了"的回调，由窗口设置（见 `InputRouter::onHoverChanged`）。
+    std::function<void(Widget*)> hoverHandler_;
 };
 
 InputRouter::InputRouter(Widget& root) : impl_(std::make_unique<Impl>(*this, root)) {}
@@ -362,6 +379,10 @@ InputRouter::~InputRouter() = default;
 
 Widget& InputRouter::root() const noexcept {
     return impl_->root();
+}
+
+void InputRouter::onHoverChanged(std::function<void(Widget*)> handler) {
+    impl_->setHoverHandler(std::move(handler));
 }
 
 void InputRouter::pointerDown(Point windowPosition,

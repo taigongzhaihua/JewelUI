@@ -188,6 +188,11 @@ void GlyphCache::beginFrame(std::uint64_t frame) {
     frame_ = frame;
 }
 
+std::uint64_t GlyphCache::tickFrame() {
+    const std::lock_guard lock(mutex_);
+    return ++frame_;
+}
+
 std::uint64_t GlyphCache::frame() const {
     const std::lock_guard lock(mutex_);
     return frame_;

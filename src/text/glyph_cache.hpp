@@ -127,6 +127,13 @@ public:
     /// @param[in] frame 帧号，必须单调递增。
     void beginFrame(std::uint64_t frame);
 
+    /// @brief 推进内部的 LRU 帧号并标记新一帧开始。
+    ///
+    /// 一份图集被多个使用方（多个窗口）共用时，帧号必须是**同一个**时钟：各用各的计数器
+    /// 会互相"倒退"，把别的窗口正在用的页面判成最旧而回收掉。
+    /// @return 推进后的帧号。
+    std::uint64_t tickFrame();
+
     /// @brief 当前帧号。
     /// @return 最近一次 `beginFrame()` 设置的帧号；从未设置时为 0。
     std::uint64_t frame() const;
