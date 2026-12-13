@@ -12,9 +12,12 @@ namespace jewel::style::md3 {
 namespace {
 
 // MD3 提示条（m3.material.io）：`corner-extra-small` 的容器、反色表面，字号用
-// `body-small`，高度层级 2。内边距是 MD3 给提示条定的 8×4，再加一点左右余量让文字不贴边。
-constexpr float kPaddingX = 12.0f;
-constexpr float kPaddingY = 6.0f;
+// `body-small`，内边距是 MD3 给提示条定的 8×4——单行因此正好 16 行高 + 8 = 24 DIP 高。
+constexpr float kPaddingX = 8.0f;
+constexpr float kPaddingY = 4.0f;
+
+// 提示条的宽度上限：MD3 的 plain tooltip 到 200 DIP 就折行，再宽就不是"一句话"了。
+constexpr float kMaxWidth = 200.0f;
 
 // 阴影能溢出的空间：要盖住 Level2 阴影的最大模糊半径，否则阴影会被窗口边缘切出一条直线。
 // 这是绘制用的留白，不是布局间距，因此比视觉上的"间距"大。
@@ -41,6 +44,7 @@ public:
     explicit Md3TooltipVisual(VisualHost& host) : host_(host) {}
 
     float shadowBleed() const override { return kShadowBleed; }
+    float maxWidth() const override { return kMaxWidth; }
 
     Size measure(const TooltipView& view, Size available) override;
     void paint(PaintContext& context, const TooltipView& view) override;
@@ -64,7 +68,8 @@ Rect Md3TooltipVisual::cardBounds(const TooltipView& view) const {
 
 float Md3TooltipVisual::textWidth(const TooltipView& view) const {
     const Rect card = cardBounds(view);
-    return (std::max)(card.width - 2.0f * kPaddingX, 0.0f);
+    // 给排版的宽度必须是有限正值：0 在排版里表示"不限宽"，会让长句又铺成一整行。
+    return (std::max)(card.width - 2.0f * kPaddingX, 1.0f);
 }
 
 TextLayout Md3TooltipVisual::labelLayout(const TooltipView& view, float width) const {
@@ -72,13 +77,14 @@ TextLayout Md3TooltipVisual::labelLayout(const TooltipView& view, float width) c
 }
 
 Size Md3TooltipVisual::measure(const TooltipView& view, Size available) {
-    // 上限：可用宽度（可能为无穷）减去内边距与留白。文字在这个宽度里换行，量出来的
-    // 就是它真正需要的宽度——提示条因此"短句窄、长句在屏幕宽度处折行"。
-    // 无界约束要传 0：排版把 0 当"不限宽"，传无穷会把期望尺寸污染成无穷（`TextBlock`
-    // 也是这么做的）。
-    float limit = 0.0f;
+    // 文字可用的宽度：先扣掉内边距与留白，再夹到提示条自己的最大宽度。
+    // 这里**永远给一个有限值**——排版把 0 当"不限宽"、把无穷当作真无穷，后者会把期望
+    // 尺寸污染成无穷（`TextBlock` 也是用 `isfinite` 兜的）。提示条本来就不该横着排满整块
+    // 屏幕，长句子在 200 DIP 处折行。
+    float limit = kMaxWidth - 2.0f * kPaddingX;
     if (std::isfinite(available.width)) {
-        limit = (std::max)(available.width - 2.0f * (kShadowBleed + kPaddingX), 0.0f);
+        const float room = available.width - 2.0f * (kShadowBleed + kPaddingX);
+        limit = (std::min)(limit, (std::max)(room, 1.0f));
     }
     const TextLayout label = labelLayout(view, limit);
     Size desired{label.width() + 2.0f * (kPaddingX + kShadowBleed),
@@ -109,7 +115,7 @@ void Md3TooltipVisual::paint(PaintContext& context, const TooltipView& view) {
     }
     context.drawShape(surface, host_.resolveVisualBackground(
                                    view.theme.brush(style::ColorRole::InverseSurface)));
-    const TextLayout label = labelLayout(view, (std::max)(card.width - 2.0f * kPaddingX, 0.0f));
+    const TextLayout label = labelLayout(view, textWidth(view));
     // 文字在卡片里居中：一行时看起来像"胶囊里的一行字"，折行时上下的留白也均匀。
     const float textX = card.x + kPaddingX;
     const float textY = card.y + (card.height - label.height()) * 0.5f;

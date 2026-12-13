@@ -860,10 +860,18 @@ void Window::Impl::resizeToContent() {
 }
 
 Size Window::Impl::contentExtent(Rect area) const {
-    // 上限取屏幕工作区与配置的最大尺寸里小的那个——需要换行的内容必须在这里就看到真实的
-    // 行宽约束，否则一段长文本会先按整屏宽度排成一行，再被裁掉。
-    const float limitWidth =
+    // 上限取屏幕工作区、配置的最大尺寸与内容自己声明的那条里最小的——需要换行的内容必须
+    // 在这里就看到真实的行宽约束，否则一段长文本会先按整屏宽度排成一行，再被裁掉。
+    // 内容自己声明宽度（`Widget::maxWidth`）时以它为准：提示条 200 DIP 就该折行，不需要
+    // 所有浮层共用 `WindowOptions::maxWidth` 那个兜底值。
+    float limitWidth =
         options_.maxWidth > 0.0f ? (std::min)(options_.maxWidth, area.width) : area.width;
+    if (const Widget* content = detail::contentRoot(*owner_); content != nullptr) {
+        const float declared = content->maxWidth();
+        if (declared > 0.0f) {
+            limitWidth = limitWidth > 0.0f ? (std::min)(limitWidth, declared) : declared;
+        }
+    }
     const float limitHeight =
         options_.maxHeight > 0.0f ? (std::min)(options_.maxHeight, area.height) : area.height;
     const float unboundedHeight = limitHeight > 0.0f ? limitHeight : kUnbounded;

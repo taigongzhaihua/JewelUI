@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <utility>
+#include "ui/widget_internal.hpp"
 
 namespace jewel {
 
@@ -171,9 +172,8 @@ Thickness Popup::contentInset() const {
     if (window_ == nullptr || window_->isClosed()) {
         return {};
     }
-    // 内容被挂成了窗口的唯一子节点；超过一个说明内容自己还有一层排版，留白由它自己声明。
-    const std::span<const Ref<Widget>> children = window_->children();
-    return children.size() == 1 ? children.front()->visualInset() : Thickness{};
+    const Widget* content = detail::contentRoot(*window_);
+    return content != nullptr ? content->visualInset() : Thickness{};
 }
 
 void Popup::hide() {

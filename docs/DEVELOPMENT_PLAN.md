@@ -2521,8 +2521,11 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
 `TooltipView`/`TooltipVisual`/`createTooltipVisual()` 提供 `shadowBleed()` + `measure()` +
 `paint()`，MD3 取 `corner-extra-small`、`InverseSurface`、`InverseOnSurface`、
 `ElevationLevel::Level2`、12×6 内边距 + 16 DIP 阴影留白。提示条因此必须走透明路——DWM 的圆角
-档位给不出 extra-small，投影也不跟着圆角走。`TooltipVisual::measure` 在可用宽度不是有限值时
-要把 0 交给 `TextLayout`（0 = 不限宽），传 `infinity` 会把期望尺寸污染成无穷大。
+档位给不出 extra-small，投影也不跟着圆角走。`TooltipVisual::measure` 永远给 `TextLayout` 一个有限宽度：
+自己的上限（MD3 是 200 DIP 的容器本体）或可用宽度扣掉内边距与留白后更小的那个。传
+`infinity` 会把期望尺寸污染成无穷大；传 0 则表示"不限宽"，长句会铺成一整行。宽度上限由
+`TooltipVisual::maxWidth()` 报给控件、控件写进 `Widget::maxWidth`，窗口量内容时再读它——
+`src/ui` 因此不必替设计包写死一个宽度。
 `control_gallery --tooltip` 启动即在固定锚点弹一条，便于确定性核对。
 
 **留白与摆放（同一份数字的两个用处）**：提示条的阴影画在卡片外面，而窗口只有"内容要多

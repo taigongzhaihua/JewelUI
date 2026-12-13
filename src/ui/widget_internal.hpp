@@ -39,6 +39,17 @@ inline Ref<Widget> acquireWidget(Widget* widget) {
     return Ref<Widget>(widget);
 }
 
+/// @brief 内容根：窗口被挂上的那个内容控件
+///
+/// 内容无论是元素还是现成控件，最后都成为窗口的**唯一**子节点；多于一个说明内容自己还
+/// 有一层排版，它四周的留白与宽度上限就该由它自己声明，而不是这里的某一个孩子。
+/// @param[in] host 承载内容的控件（通常是窗口）。
+/// @return 内容根；没有内容或孩子不唯一时为空，不持有所有权。
+inline const Widget* contentRoot(const Widget& host) noexcept {
+    const std::span<const Ref<Widget>> children = host.children();
+    return children.size() == 1 ? children.front().get() : nullptr;
+}
+
 /// @brief 按绘制顺序排列子控件
 ///
 /// 先按 z 序升序，相同 z 序保持声明顺序；命中测试与输入路由按相反顺序遍历，

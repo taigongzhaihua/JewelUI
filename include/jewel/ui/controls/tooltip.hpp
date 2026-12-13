@@ -66,6 +66,8 @@ public:
     Thickness visualInset() const override;
 
 private:
+    // 每个构造函数都要走一遍：外观实现已经就绪，但样式与宽度上限还没设。
+    void initialize();
     std::string textValue() const { return text_; }
     void writeText(std::string value);
 
