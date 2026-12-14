@@ -40,10 +40,16 @@ enum class MenuMark : std::uint8_t {
 
 /// @brief 菜单里的一行。
 ///
-/// 分隔线也占一行（`separator` 为真时其余字段被忽略）：菜单的行序因此就是数据序，
-/// 键盘上下移动也按同一条序列走。
+/// 分隔线与分组标题也各占一行（`separator` / `heading` 为真时其余字段被忽略，标题的
+/// `label` 除外）：菜单的行序因此就是数据序，键盘上下移动也按同一条序列走。
 struct MenuEntry {
     std::string label;    ///< 行文字，UTF-8 编码；分隔线忽略。
+    /// @brief 这一行是分组标题。
+    ///
+    /// 分组标题只有一行字：不能高亮、不能激活、键盘漫游与打字跳转都跳过它，也没有
+    /// 快捷键、标记、图标与下一级（写了也被忽略）。它和分隔线一样占一行，用来把一列
+    /// 菜单项分成几段。
+    bool heading = false;
     std::string shortcut; ///< 右侧的快捷键提示；空表示不画。
     bool enabled = true;  ///< 为假时整行不可点、文字变淡。
     MenuMark mark = MenuMark::None; ///< 行首标记。

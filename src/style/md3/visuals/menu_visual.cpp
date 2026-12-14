@@ -26,6 +26,9 @@ constexpr float kItemPaddingX = 12.0f;
 // 分隔线：1 DIP 的线，上下各留 8 DIP，因此占 9 DIP 的整块高度。
 constexpr float kSeparatorExtent = 9.0f;
 constexpr float kSeparatorThickness = 1.0f;
+// 分组标题：`label-medium` 的 16 DIP 行高，上下各留 8 DIP，因此占 32 DIP。字色是
+// `on-surface-variant`——标题是说明，不是可点的项，所以比行的正文淡一档。
+constexpr float kHeadingExtent = 32.0f;
 // 标记槽：只要菜单里有带标记的行，所有行都留出同样宽的一条，文字才不会一行一个缩进。
 constexpr float kMarkSlot = 20.0f;
 constexpr float kMarkGap = 4.0f;
@@ -53,9 +56,12 @@ constexpr float kMaxWidth = 280.0f;
 constexpr float kHighlightAlpha = 0.08f;
 constexpr float kDisabledAlpha = 0.38f;
 
-// 每一行占多高：普通行一档，分隔线自己一档。
+// 每一行占多高：普通行一档，分隔线与分组标题各自一档。
 float blockExtent(const MenuEntry& entry) {
-    return entry.separator ? kSeparatorExtent : kItemHeight;
+    if (entry.separator) {
+        return kSeparatorExtent;
+    }
+    return entry.heading ? kHeadingExtent : kItemHeight;
 }
 
 // 整圆：两段半圆弧，实心填充交给 `drawShape()`。
@@ -80,11 +86,12 @@ PathShape circleShape(Point centre, float radius) {
     return shape;
 }
 
-// 菜单里有没有带标记的行：有就统一留出标记槽。
+// 菜单里有没有带标记的行：有就统一留出标记槽。分隔线与分组标题不算行。
 bool hasMarks(std::span<const MenuEntry> entries) {
     return std::any_of(entries.begin(), entries.end(),
                        [](const MenuEntry& entry) {
-                           return !entry.separator && entry.mark != MenuMark::None;
+                           return !entry.separator && !entry.heading &&
+                                  entry.mark != MenuMark::None;
                        });
 }
 
@@ -92,7 +99,7 @@ bool hasMarks(std::span<const MenuEntry> entries) {
 bool hasIcons(std::span<const MenuEntry> entries) {
     return std::any_of(entries.begin(), entries.end(),
                        [](const MenuEntry& entry) {
-                           return !entry.separator && !entry.icon.isEmpty();
+                           return !entry.separator && !entry.heading && !entry.icon.isEmpty();
                        });
 }
 
@@ -108,7 +115,7 @@ float leadingSlot(std::span<const MenuEntry> entries) {
 bool hasSubmenus(std::span<const MenuEntry> entries) {
     return std::any_of(entries.begin(), entries.end(),
                        [](const MenuEntry& entry) {
-                           return !entry.separator && entry.submenu != nullptr;
+                           return !entry.separator && !entry.heading && entry.submenu != nullptr;
                        });
 }
 
@@ -161,7 +168,7 @@ public:
 private:
     Rect cardBounds(const MenuView& view) const;
     TextLayout layout(const MenuView& view, std::string_view text, TypeScale scale, float width,
-                      const MenuEntry& entry) const;
+                      const MenuEntry& entry, ColorRole role = ColorRole::OnSurface) const;
     // 一行文字的可用宽度（扣掉标记槽）。
     float textWidth(const MenuView& view, const Rect& row) const;
     // 文字颜色：禁用时整行变淡。
@@ -200,7 +207,7 @@ Brush Md3MenuVisual::textBrush(const MenuView& view, ColorRole role,
 }
 
 TextLayout Md3MenuVisual::layout(const MenuView& view, std::string_view text, TypeScale scale,
-                                 float width, const MenuEntry& entry) const {
+                                 float width, const MenuEntry& entry, ColorRole role) const {
     const style::TypeStyle& type = view.theme.typography(scale);
     TextStyle style;
     style.font = host_.resolveVisualFont(type.font);
@@ -208,7 +215,7 @@ TextLayout Md3MenuVisual::layout(const MenuView& view, std::string_view text, Ty
     style.letterSpacing = type.letterSpacing;
     // 菜单不折行：每一行都是一句话，一行宽了就靠菜单整体的宽度上限说话。
     style.wrapping = TextWrapping::NoWrap;
-    style.foreground = textBrush(view, ColorRole::OnSurface, entry);
+    style.foreground = textBrush(view, role, entry);
     return TextLayout::create(text, style, width, view.dpiScale);
 }
 
@@ -250,6 +257,16 @@ Size Md3MenuVisual::measure(const MenuView& view, Size available) {
         if (entry.separator) {
             continue;
         }
+        if (entry.heading) {
+            // 分组标题不占行首/行尾槽：它只有一行字，与图标/标记的左边对齐。
+            const float line =
+                2.0f * kItemPaddingX +
+                layout(view, entry.label, TypeScale::LabelMedium, 0.0f, entry,
+                       ColorRole::OnSurfaceVariant)
+                    .width();
+            widest = (std::max)(widest, line);
+            continue;
+        }
         float line = leading + layout(view, entry.label, TypeScale::BodyLarge, 0.0f, entry).width();
         if (!entry.shortcut.empty()) {
             line += kShortcutGap +
@@ -283,8 +300,9 @@ std::size_t Md3MenuVisual::entryAt(const MenuView& view, Point point) const {
     for (std::size_t index = 0; index < view.entries.size(); ++index) {
         const float extent = blockExtent(view.entries[index]);
         if (point.y >= top && point.y < top + extent) {
-            // 分隔线不是可点的行。
-            return view.entries[index].separator ? MenuView::kNoEntry : index;
+            // 分隔线与分组标题都不是可点的行。
+            const MenuEntry& entry = view.entries[index];
+            return (entry.separator || entry.heading) ? MenuView::kNoEntry : index;
         }
         top += extent;
     }
@@ -323,6 +341,20 @@ void Md3MenuVisual::paint(PaintContext& context, const MenuView& view) {
                 rectShape(line, host_.resolveVisualCorners(CornerRadii{}),
                           host_.resolveVisualSmoothing(CornerSmoothing{})),
                 host_.resolveVisualBackground(view.theme.brush(ColorRole::OutlineVariant)));
+            continue;
+        }
+        if (entry.heading) {
+            // 分组标题：只有一行 `label-medium` 的字，与图标/标记的左边缘对齐，不占行首/
+            // 行尾槽、不吃高亮（它压根高亮不了）。字色用 `on-surface-variant`：标题是说明，
+            // 比可点的正文淡一档。
+            const float width = (std::max)(row.width - 2.0f * kItemPaddingX, 1.0f);
+            const TextLayout title =
+                layout(view, entry.label, TypeScale::LabelMedium, width, entry,
+                       ColorRole::OnSurfaceVariant);
+            context.drawText(
+                title,
+                Point{row.x + kItemPaddingX, row.y + (row.height - title.height()) * 0.5f},
+                view.theme.brush(ColorRole::OnSurfaceVariant));
             continue;
         }
         // 高亮行先铺状态层再画文字：反过来的话文字会被蒙版压暗。

@@ -55,13 +55,14 @@ public:
             jewel::log(jewel::LogLevel::Info, "view submenu: " + std::to_string(index));
         });
         state_.viewMenu->items({
+            jewel::MenuEntry{.label = "布局", .heading = true},
             jewel::MenuEntry{.label = "视图",
                              .shortcut = "Alt+V",
                              .icon = listIcon(),
                              .submenu = state_.viewSubmenu},
             jewel::MenuEntry{.label = "列表", .mark = jewel::MenuMark::Radio},
             jewel::MenuEntry{.label = "网格", .mark = jewel::MenuMark::Check},
-            jewel::MenuEntry{.separator = true},
+            jewel::MenuEntry{.label = "其他", .heading = true},
             jewel::MenuEntry{.label = "属性", .shortcut = "Alt+Enter", .icon = infoIcon()},
         });
         state_.viewMenu->onActivate([](std::size_t index) {
@@ -141,6 +142,7 @@ protected:
             // 菜单要键盘：浮层必须抢焦点（`activates()`），否则方向键到不了它手上。
             menu_ = jewel::Ref<jewel::Menu>(new jewel::Menu(jewel::Dispatcher::current()));
             menu_->items({
+                jewel::MenuEntry{.label = "编辑", .heading = true},
                 jewel::MenuEntry{.label = "复制", .shortcut = "Ctrl+C"},
                 jewel::MenuEntry{.label = "粘贴", .shortcut = "Ctrl+V", .icon = listIcon()},
                 jewel::MenuEntry{.separator = true},
@@ -174,7 +176,8 @@ private:
     // 哪里都算点它、右键它——脚本不必算控件坐标。
     void showAttachDemo() {
         attachMenu_ = jewel::Ref<jewel::Menu>(new jewel::Menu(jewel::Dispatcher::current()));
-        // 第一行有下一级：核对"子菜单"这条链（展开、Esc 回上一级、选中收整条）。
+        // 菜单以分组标题开头，标题之下第一行带下一级：核对"子菜单"这条链（展开、Esc 回
+        // 上一级、选中收整条），顺带核对标题不会被高亮与激活。
         attachSubmenu_ = jewel::Ref<jewel::Menu>(new jewel::Menu(jewel::Dispatcher::current()));
         attachSubmenu_->items({
             jewel::MenuEntry{.label = "列表", .mark = jewel::MenuMark::Radio},
@@ -187,9 +190,11 @@ private:
                        "attach submenu: " + submenu->items()[index].label);
         });
         attachMenu_->items({
-            jewel::MenuEntry{.label = "视图", .icon = listIcon(), .submenu = attachSubmenu_},
+            jewel::MenuEntry{.label = "视图", .heading = true},
+            jewel::MenuEntry{.label = "布局", .icon = listIcon(), .submenu = attachSubmenu_},
             jewel::MenuEntry{.label = "列表", .mark = jewel::MenuMark::Radio},
             jewel::MenuEntry{.label = "网格", .mark = jewel::MenuMark::Check},
+            jewel::MenuEntry{.label = "其他", .heading = true},
             jewel::MenuEntry{.label = "属性", .shortcut = "Alt+Enter", .icon = infoIcon()},
         });
         jewel::Menu* menu = attachMenu_.get();

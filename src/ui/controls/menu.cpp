@@ -5,6 +5,14 @@
 #include <utility>
 
 namespace jewel {
+namespace {
+
+// 能成为"当前行"的一行：能点，而且不是分隔线或分组标题。
+bool selectable(const MenuEntry& entry) {
+    return !entry.separator && !entry.heading && entry.enabled;
+}
+
+} // namespace
 
 Menu::Menu() = default;
 
@@ -98,7 +106,7 @@ bool Menu::jumpToPrefix() {
         return static_cast<char>(value >= 'A' && value <= 'Z' ? value - 'A' + 'a' : value);
     };
     const auto matches = [this, &lower](const MenuEntry& entry) {
-        if (entry.separator || !entry.enabled || entry.label.size() < typed_.size()) {
+        if (!selectable(entry) || entry.label.size() < typed_.size()) {
             return false;
         }
         for (std::size_t index = 0; index < typed_.size(); ++index) {
@@ -126,7 +134,7 @@ void Menu::moveHighlight(int step) {
         return;
     }
     const auto usable = [this](std::size_t index) {
-        return index < items_.size() && !items_[index].separator && items_[index].enabled;
+        return index < items_.size() && selectable(items_[index]);
     };
     const int count = static_cast<int>(items_.size());
     int cursor = highlighted_ == kNoEntry ? (step > 0 ? -1 : count) : static_cast<int>(highlighted_);
@@ -142,7 +150,7 @@ void Menu::moveHighlight(int step) {
 
 void Menu::highlightFirst() {
     for (std::size_t index = 0; index < items_.size(); ++index) {
-        if (!items_[index].separator && items_[index].enabled) {
+        if (selectable(items_[index])) {
             setHighlighted(index);
             return;
         }
@@ -151,8 +159,7 @@ void Menu::highlightFirst() {
 
 void Menu::highlightLast() {
     for (std::size_t index = items_.size(); index > 0; --index) {
-        const MenuEntry& entry = items_[index - 1];
-        if (!entry.separator && entry.enabled) {
+        if (selectable(items_[index - 1])) {
             setHighlighted(index - 1);
             return;
         }
@@ -164,7 +171,7 @@ void Menu::activate(std::size_t index) {
         return;
     }
     const MenuEntry& entry = items_[index];
-    if (entry.separator || !entry.enabled) {
+    if (!selectable(entry)) {
         return;
     }
     if (entry.submenu != nullptr) {
@@ -183,7 +190,7 @@ void Menu::expand(std::size_t index) {
         return;
     }
     const MenuEntry& entry = items_[index];
-    if (entry.separator || !entry.enabled || entry.submenu == nullptr) {
+    if (!selectable(entry) || entry.submenu == nullptr) {
         return;
     }
     Window* window = rootWindow();

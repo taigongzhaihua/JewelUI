@@ -1014,7 +1014,7 @@ public:
     /// @brief 菜单本地坐标下的行下标
     /// @param[in] view 输入快照（几何以 `view.bounds` 为准）。
     /// @param[in] point 控件本地坐标。
-    /// @return 命中的行；落在行外或分隔线上时返回 `MenuView::kNoEntry`。
+    /// @return 命中的行；落在行外、分隔线或分组标题上时返回 `MenuView::kNoEntry`。
     virtual std::size_t entryAt(const MenuView& view, Point point) const = 0;
 
     /// @brief 某一行的子菜单锚点，本控件本地坐标。

@@ -2448,6 +2448,61 @@ TEST_CASE("A submenu row expands instead of activating", "[controls]") {
     CHECK(activated.size() == 1);
 }
 
+TEST_CASE("A group heading is skipped by the keyboard and never activates", "[controls]") {
+    // 分组标题只是把一列菜单项分段的一行字：不是可点的行。键盘漫游、打字跳转、指针命中
+    // 与激活都跳过它，高亮因此永远停不在标题上。
+    Dispatcher dispatcher;
+    Ref<Menu> menu(new Menu(dispatcher));
+    std::vector<std::size_t> activated;
+    menu->items({
+        MenuEntry{.label = "编辑", .heading = true},
+        MenuEntry{.label = "复制"},
+        MenuEntry{.label = "粘贴"},
+        MenuEntry{.label = "视图", .heading = true},
+        MenuEntry{.label = "属性"},
+    });
+    menu->onActivate([&activated](std::size_t index) { activated.push_back(index); });
+
+    // 尺寸：3 个普通行 × 48 + 2 个标题 × 32 + 上下各 8 内边距（外加阴影留白）。
+    constexpr float kUnbounded = std::numeric_limits<float>::infinity();
+    const jewel::Thickness inset = menu->visualInset();
+    const jewel::Size size =
+        jewel::detail::measureWidget(*menu, jewel::Size{kUnbounded, kUnbounded});
+    CHECK(size.height == Catch::Approx(3.0f * 48.0f + 2.0f * 32.0f + 16.0f + 2.0f * inset.top));
+    jewel::detail::arrangeWidget(*menu, jewel::Rect{0.0f, 0.0f, size.width, size.height});
+
+    // 键盘：拿到焦点（菜单刚打开）时当前行落在标题之下的"复制"（下标 1），往上走到头
+    // 也不在标题上停。
+    InputRouter router(*menu);
+    REQUIRE(router.focus().focus(*menu));
+    CHECK(menu->highlighted() == 1);
+    router.keyDown(jewel::KeyCode::Down, jewel::Modifier::None, false);
+    CHECK(menu->highlighted() == 2);
+    // "粘贴"再往下的那一行是标题：跳过它落到"属性"。
+    router.keyDown(jewel::KeyCode::Down, jewel::Modifier::None, false);
+    CHECK(menu->highlighted() == 4);
+    router.keyDown(jewel::KeyCode::Up, jewel::Modifier::None, false);
+    CHECK(menu->highlighted() == 2);
+    router.keyDown(jewel::KeyCode::Home, jewel::Modifier::None, false);
+    CHECK(menu->highlighted() == 1);
+    router.keyDown(jewel::KeyCode::End, jewel::Modifier::None, false);
+    CHECK(menu->highlighted() == 4);
+
+    // 打字跳转：标题的"编"不是匹配项，高亮不动。
+    router.textInput("编");
+    CHECK(menu->highlighted() == 4);
+
+    // 指针点在标题上（第一行，容器顶 + 8 + 16）什么都不发生。
+    router.pointerDown(jewel::Point{inset.left + 20.0f, inset.top + 8.0f + 16.0f});
+    CHECK(activated.empty());
+    CHECK(menu->highlighted() == 4);
+
+    // 点在标题之下的"复制"（容器顶 + 8 + 32 + 24）照常激活。
+    router.pointerDown(jewel::Point{inset.left + 20.0f, inset.top + 8.0f + 32.0f + 24.0f});
+    REQUIRE(activated.size() == 1);
+    CHECK(activated.back() == 1);
+}
+
 TEST_CASE("A menu draws a leading icon unless the row carries a mark", "[controls]") {
     // 行首只有一条槽：标记是**状态**、图标是**装饰**，一行两样都有时画标记。图标本身是
     // SVG 的路径（`currentColor` 由包按行的文字色解析），不是图片资源、也不是字符。
