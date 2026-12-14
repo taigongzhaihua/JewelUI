@@ -542,6 +542,16 @@ protected:
     /// "鼠标能点开、空格没反应"。派生的控件在这里追加自己的激活行为。
     virtual void onActivated();
 
+    /// @brief 这个控件此刻要打开的上下文菜单。
+    ///
+    /// 窗口在右键、`Shift+F10` 与 `showContextMenu()` 时沿父链问每一个控件：第一个返回
+    /// 非空菜单的就是宿主。默认实现返回 `contextMenu()` 属性——用户用 `contextMenu(...)`
+    /// 声明的那份，它随元素快照一起走。菜单内容取决于当前状态的控件重写它：先按当下的
+    /// 选区、剪贴板或撤销栈把菜单准备好，再返回（文本框的默认右键菜单就是这么给的）；
+    /// 返回空表示这个控件此刻没有菜单，窗口继续问它的父控件。
+    /// @return 菜单控件；此刻没有菜单时为空。
+    virtual Ref<Widget> contextMenuForOpening();
+
 public:
 private:
     /// @brief `Widget.Flyout` 的读端：属性键按值返回。

@@ -2595,6 +2595,24 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
   位图资源，也没有字符图标那种"随字体变形"的问题。
 - 绘制列表是缓存的，`toShapes()` 只在菜单重画时跑一次；一行一个图标，菜单行数本来就是个位数。
 
+**文本框的默认右键菜单（2026-12）**：补上设计 05 §9.4.1 里"未做"的那一项——`Menu` 现在已经在了。
+
+- `Widget::contextMenuForOpening()`（虚函数，基类返回 `contextMenu()` 属性）：窗口在右键、`Shift+F10`
+  与 `showContextMenu()` 时沿父链问每一层"此刻要开什么菜单"，第一个返回非空的即宿主。菜单内容取决于
+  当前状态的控件重写它，先按状态准备再返回；返回空表示此刻没有菜单，窗口继续问父控件。
+- 为什么不放进 `contextMenu` 属性：那个属性会随 `Element(Widget)` 快照一起走（`collectProperties`
+  里有 `ContextMenuKey`），而"按状态现做的菜单"的命令带着本控件的弱引用——快照一轮，另一个实例就拿到了
+  一份命令指向已销毁控件的菜单。默认菜单因此由 `TextBox` 自己持有（`defaultMenu_`，第一次要打开时才建，
+  `TextBox()` 保持 `noexcept`）；用户用 `contextMenu(自己的菜单)` 声明时以用户的为准，`contextMenu(nullptr)`
+  之后回到默认菜单；禁用的输入框返回空。
+- 默认菜单的行按当下状态重建：`撤销 Ctrl+Z` / `重做 Ctrl+Y`（看撤销、重做栈）· `剪切 Ctrl+X` / `复制 Ctrl+C`
+  （看有没有选区）· `粘贴 Ctrl+V`（看剪贴板有没有文字）· `全选 Ctrl+A`（已经全选时变灰）；命令走与快捷键
+  相同的 `undo()/redo()/cutSelection()/copySelection()/paste()/selectAll()`，拿 `weakSelf()` 弱引用。
+- `Window::Impl::presentContextMenu` 改成接收已解析好的菜单（`Window::showContextMenu` 与 `Shift+F10` 的
+  父链遍历各自调 `contextMenuForOpening()`）；右键的 `openAttached` 遍历同样改成逐层问。
+- 单测（`[textbox]`）按状态逐项核对可用性、走菜单命令做复制/剪切/粘贴/撤销/重做并检查回调后的可用项、
+  剪贴板为空与禁用态、用户菜单接管与摘掉后回默认、输入框销毁后残留命令是空操作。
+
 **菜单项动作与画廊菜单（2026-12）**：菜单不再是"纯外观"——每一行能做什么写在行上。
 
 - `MenuEntry::command`（`Command`，与按钮的声明式回调同一个类型）：叶子行激活时

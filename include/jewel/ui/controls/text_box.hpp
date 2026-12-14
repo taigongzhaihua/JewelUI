@@ -15,7 +15,9 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/graphics/shape.hpp>
 #include <jewel/style/control_visual.hpp>
 #include <jewel/text/text_layout.hpp>
+#include <jewel/ui/command.hpp>
 #include <jewel/ui/control.hpp>
+#include <jewel/ui/controls/menu.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/property_key.hpp>
 #include <jewel/ui/visual_states.hpp>
@@ -23,6 +25,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <cstddef>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -48,6 +51,14 @@ namespace jewel {
 /// 字体、行高、字距与文字色由设计包的视觉实现给出（`TextBoxVisual::textStyle()`）；
 /// 控件只决定折行方式与行数上限。容器、轮廓或激活指示条、选区、输入法组合串、光标与多行
 /// 滚动条同样全部由实现画出（设计 08 §5.9）。
+///
+/// @par 默认右键菜单
+/// 文本框自带一份文字处理菜单（撤销/重做、剪切/复制/粘贴、全选）。菜单项在每次打开前按
+/// 当下的状态重建：有没有选区决定剪切、复制可不可用，剪贴板里有没有文字决定粘贴，撤销栈
+/// 决定撤销与重做；命令走的是与快捷键完全相同的那几条编辑操作。这份菜单不在
+/// `contextMenu` 属性里（那个属性留给用户自己声明的菜单，会随元素快照一起走），而是由
+/// `contextMenuForOpening()` 现给；用户用 `contextMenu(...)` 给了自己的菜单时，窗口用
+/// 用户的那份。
 ///
 /// @par 生命周期
 /// 由 `Ref<T>` 持有；布局缓存随控件销毁。
@@ -272,6 +283,7 @@ protected:
     void onKeyEvent(KeyEventArgs& args) override;
     void onTextInput(TextInputEventArgs& args) override;
     void onFocusChanged(FocusEventArgs& args) override;
+    Ref<Widget> contextMenuForOpening() override;
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
     /// @brief 输入框表面：命中范围与圆角一致。
     /// @return 表面形状。
@@ -338,6 +350,11 @@ private:
     void restartCaretBlink();
     // 停掉正在跑的闪烁动画（换新周期或失焦时）。
     void stopCaretBlink();
+    // 按当前状态重建默认菜单的行：可用项看选区、剪贴板与撤销栈。
+    void buildDefaultContextMenu();
+    // 默认菜单里的一条命令：菜单可能比输入框活得久（浮层持有它的引用），因此拿弱引用，
+    // 输入框不在时什么都不做。
+    Command menuCommand(std::function<void(TextBox&)> operation);
     // `offset` 之前或之后的字簇边界的字节偏移。
     std::size_t previousBoundary(std::size_t offset) const;
     std::size_t nextBoundary(std::size_t offset) const;
@@ -395,6 +412,10 @@ private:
     std::vector<EditSnapshot> redoStack_;
     // 上一步是不是连续键入：为真时下一个键入字符不再单独占一步。
     bool lastEditTyping_ = false;
+    // 默认右键菜单：第一次要打开时才建（输入框是廉价对象），每次打开前按当前状态重建行。
+    // 它不在 `contextMenu` 属性里——那个属性随元素快照走，会把这份带着本控件弱引用的菜单
+    // 复制到另一个实例上。
+    Ref<Menu> defaultMenu_;
 };
 
 } // namespace jewel

@@ -327,6 +327,8 @@ void Widget::onActivated() {
     }
 }
 
+Ref<Widget> Widget::contextMenuForOpening() { return contextMenu_; }
+
 void Widget::showFlyout() {
     if (Window* window = rootWindow(); window != nullptr) {
         window->showFlyout(*this);

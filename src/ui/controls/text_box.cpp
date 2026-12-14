@@ -114,6 +114,76 @@ TextBox::TextBox(Dispatcher& dispatcher) : Control(dispatcher) {
     cursor(CursorShape::IBeam);
 }
 
+Ref<Widget> TextBox::contextMenuForOpening() {
+    // 用户用 `contextMenu(...)` 声明了自己的菜单：原样用（它随元素快照一起走）。
+    if (const Ref<Widget> custom = contextMenu(); custom != nullptr) {
+        return custom;
+    }
+    if (!isEnabled()) {
+        // 禁用的输入框不提供菜单：窗口继续沿父链问。
+        return {};
+    }
+    if (defaultMenu_ == nullptr) {
+        // 第一次要打开时才建：输入框是廉价对象，没有菜单就不该为它分配一棵控件树。
+        defaultMenu_ = isAttached() ? Ref<Menu>(new Menu(dispatcher())) : Ref<Menu>(new Menu());
+    }
+    buildDefaultContextMenu();
+    return defaultMenu_;
+}
+
+Command TextBox::menuCommand(std::function<void(TextBox&)> operation) {
+    const WeakRef<Widget> guard = weakSelf();
+    return Command([guard, operation = std::move(operation)] {
+        // 菜单可能比输入框活得久（浮层持有菜单的引用）：输入框已经不在时命令什么都不做。
+        if (const Ref<Widget> alive = guard.lock(); alive != nullptr) {
+            if (auto* box = dynamic_cast<TextBox*>(alive.get()); box != nullptr) {
+                operation(*box);
+            }
+        }
+    });
+}
+
+void TextBox::buildDefaultContextMenu() {
+    if (defaultMenu_ == nullptr) {
+        return;
+    }
+    const bool editable = isEnabled();
+    const bool hasSelection = selectionLength() > 0;
+    const bool hasText = !text_.empty();
+    const bool allSelected =
+        hasText && selectionStart() == 0 && selectionLength() == text_.size();
+    // 粘贴看的是剪贴板里此刻有没有文字：没有就不给点（点了也是白点）。
+    const bool canPaste = editable && !detail::clipboardText().empty();
+    defaultMenu_->items({
+        MenuEntry{.label = "撤销",
+                  .shortcut = "Ctrl+Z",
+                  .enabled = editable && !undoStack_.empty(),
+                  .command = menuCommand([](TextBox& box) { box.undo(); })},
+        MenuEntry{.label = "重做",
+                  .shortcut = "Ctrl+Y",
+                  .enabled = editable && !redoStack_.empty(),
+                  .command = menuCommand([](TextBox& box) { box.redo(); })},
+        MenuEntry{.separator = true},
+        MenuEntry{.label = "剪切",
+                  .shortcut = "Ctrl+X",
+                  .enabled = editable && hasSelection,
+                  .command = menuCommand([](TextBox& box) { box.cutSelection(); })},
+        MenuEntry{.label = "复制",
+                  .shortcut = "Ctrl+C",
+                  .enabled = editable && hasSelection,
+                  .command = menuCommand([](TextBox& box) { (void)box.copySelection(); })},
+        MenuEntry{.label = "粘贴",
+                  .shortcut = "Ctrl+V",
+                  .enabled = canPaste,
+                  .command = menuCommand([](TextBox& box) { box.paste(); })},
+        MenuEntry{.separator = true},
+        MenuEntry{.label = "全选",
+                  .shortcut = "Ctrl+A",
+                  .enabled = editable && hasText && !allSelected,
+                  .command = menuCommand([](TextBox& box) { box.selectAll(); })},
+    });
+}
+
 VisualStateManager TextBox::buildStates() {
     // 与 Button 同一套写法：状态名保留下来供模板分支与诊断，"这个状态该长什么样"交给
     // 外观实现，因此切换幂等、可任意打断。

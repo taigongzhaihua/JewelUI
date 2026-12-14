@@ -76,6 +76,17 @@ inline std::vector<Widget*> paintOrder(std::span<const Ref<Widget>> children) {
 /// 仅限 UI 线程。
 class WidgetAccess {
 public:
+    /// @brief 问控件此刻要打开的上下文菜单
+    ///
+    /// 窗口在右键、`Shift+F10` 与 `showContextMenu()` 时沿父链问每一层（见
+    /// `Widget::contextMenuForOpening`）：控件在这里按当前状态准备菜单，返回空表示
+    /// 此刻没有菜单。
+    /// @param[in,out] widget 目标控件。
+    /// @return 菜单控件；此刻没有菜单时为空。
+    static Ref<Widget> contextMenuForOpening(Widget& widget) {
+        return widget.contextMenuForOpening();
+    }
+
     /// @brief 替换控件的子控件
     /// @param[in,out] widget 目标控件。
     /// @param[in] children 新的子控件，所有权转交控件。

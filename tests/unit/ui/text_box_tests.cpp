@@ -535,6 +535,149 @@ TEST_CASE("Cutting keeps the text when the clipboard refuses it", "[textbox]") {
     CHECK(clipboard.text == "previous");
 }
 
+TEST_CASE("A text box brings a default context menu that follows its state", "[textbox]") {
+    // 输入框自带一份文字处理菜单：每项是否可点取决于此刻的选区、剪贴板与撤销栈，动作走的是
+    // 与快捷键完全相同的那几条编辑操作。窗口右键时问的就是 `contextMenuForOpening()`。
+    ClipboardFake clipboard("外来的文字");
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Page page = mountBox(dispatcher, reconciler, 320.0f, 160.0f);
+    InputRouter router(*page.root);
+    REQUIRE(router.focus().focus(*page.box));
+
+    // 窗口在右键/菜单键那一刻做的事：问这个控件此刻要开什么菜单（菜单按当下状态现建）。
+    const auto openMenu = [&page]() -> jewel::Menu* {
+        const Ref<jewel::Widget> menu =
+            jewel::detail::WidgetAccess::contextMenuForOpening(*page.box);
+        return dynamic_cast<jewel::Menu*>(menu.get());
+    };
+    const auto enabled = [](jewel::Menu* candidate, std::string_view label) {
+        for (const jewel::MenuEntry& entry : candidate->items()) {
+            if (entry.label == label) {
+                return entry.enabled;
+            }
+        }
+        return false;
+    };
+    const auto pick = [](jewel::Menu* candidate, std::string_view label) {
+        for (const jewel::MenuEntry& entry : candidate->items()) {
+            if (entry.label == label) {
+                entry.command();
+                return true;
+            }
+        }
+        return false;
+    };
+
+    jewel::Menu* menu = openMenu();
+    REQUIRE(menu != nullptr);
+    // 行的顺序：撤销/重做 · 剪切/复制/粘贴 · 全选，中间两道分隔线。
+    REQUIRE(menu->items().size() == 8);
+    CHECK(menu->items()[0].label == "撤销");
+    CHECK(menu->items()[2].separator);
+    CHECK(menu->items()[3].label == "剪切");
+    CHECK(menu->items()[5].label == "粘贴");
+    CHECK(menu->items()[6].separator);
+    CHECK(menu->items()[7].label == "全选");
+
+    // 空文本框、没有选区、撤销栈为空：除了粘贴（剪贴板里有外来文字）都不可点。
+    CHECK_FALSE(enabled(menu, "撤销"));
+    CHECK_FALSE(enabled(menu, "重做"));
+    CHECK_FALSE(enabled(menu, "剪切"));
+    CHECK_FALSE(enabled(menu, "复制"));
+    CHECK(enabled(menu, "粘贴"));
+    CHECK_FALSE(enabled(menu, "全选"));
+
+    // 有文字、没有选区：粘贴与全选可点。
+    page.box->text("hello world");
+    menu = openMenu();
+    REQUIRE(menu != nullptr);
+    CHECK_FALSE(enabled(menu, "撤销"));
+    CHECK_FALSE(enabled(menu, "剪切"));
+    CHECK_FALSE(enabled(menu, "复制"));
+    CHECK(enabled(menu, "粘贴"));
+    CHECK(enabled(menu, "全选"));
+
+    // 全选之后：剪切/复制可点，全选自己不再可点（已经全选了）。
+    page.box->selectAll();
+    menu = openMenu();
+    REQUIRE(menu != nullptr);
+    CHECK(enabled(menu, "剪切"));
+    CHECK(enabled(menu, "复制"));
+    CHECK_FALSE(enabled(menu, "全选"));
+
+    // 走菜单复制、剪切、粘贴、撤销、重做：每一步之后菜单的可用项也跟着变。
+    REQUIRE(pick(menu, "复制"));
+    CHECK(clipboard.text == "hello world");
+    REQUIRE(pick(openMenu(), "剪切"));
+    CHECK(clipboard.text == "hello world");
+    CHECK(page.box->text().empty());
+    menu = openMenu();
+    REQUIRE(menu != nullptr);
+    CHECK(enabled(menu, "撤销"));
+    CHECK_FALSE(enabled(menu, "剪切"));
+    CHECK_FALSE(enabled(menu, "全选"));
+    CHECK(enabled(menu, "粘贴"));
+    REQUIRE(pick(menu, "粘贴"));
+    CHECK(page.box->text() == "hello world");
+    // 新的编辑清掉重做栈：这一步之后只有撤销可点。
+    menu = openMenu();
+    REQUIRE(menu != nullptr);
+    CHECK(enabled(menu, "撤销"));
+    CHECK_FALSE(enabled(menu, "重做"));
+    REQUIRE(pick(menu, "撤销"));
+    CHECK(page.box->text().empty());
+    menu = openMenu();
+    REQUIRE(menu != nullptr);
+    CHECK(enabled(menu, "重做"));
+    REQUIRE(pick(menu, "重做"));
+    CHECK(page.box->text() == "hello world");
+
+    // 剪贴板空了：粘贴不可点。
+    clipboard.text.clear();
+    menu = openMenu();
+    REQUIRE(menu != nullptr);
+    CHECK_FALSE(enabled(menu, "粘贴"));
+
+    // 禁用的输入框不提供菜单：问它要菜单得到空，窗口于是继续问父控件。
+    page.box->enabled(false);
+    CHECK(openMenu() == nullptr);
+    page.box->enabled(true);
+
+    // 用户用 `contextMenu(...)` 声明了自己的菜单：窗口给的就是那一份，默认菜单不插手；
+    // 摘掉它（`contextMenu(nullptr)`）之后又回到默认菜单。
+    Ref<jewel::Menu> custom(new jewel::Menu(dispatcher));
+    custom->items({jewel::MenuEntry{.label = "自定义"}});
+    page.box->contextMenu(custom);
+    CHECK(openMenu() == custom.get());
+    CHECK(custom->items().size() == 1);
+    CHECK(menu->items().size() == 8);
+    page.box->contextMenu(nullptr);
+    jewel::Menu* fallback = openMenu();
+    REQUIRE(fallback != nullptr);
+    CHECK(fallback == menu);
+    CHECK(fallback->items().size() == 8);
+
+    // 输入框销毁之后，留在菜单里的命令什么都不做（浮层可能还拿着那份菜单）。
+    jewel::Command orphan;
+    {
+        Ref<TextBox> temp(new TextBox(dispatcher));
+        temp->text("abc");
+        temp->selectAll();
+        const Ref<jewel::Widget> tempMenuWidget =
+            jewel::detail::WidgetAccess::contextMenuForOpening(*temp);
+        auto* tempMenu = dynamic_cast<jewel::Menu*>(tempMenuWidget.get());
+        REQUIRE(tempMenu != nullptr);
+        for (const jewel::MenuEntry& entry : tempMenu->items()) {
+            if (entry.label == "复制") {
+                orphan = entry.command;
+            }
+        }
+    }
+    REQUIRE(orphan);
+    orphan();
+}
+
 TEST_CASE("The caret rect follows the caret and clears on blur", "[textbox]") {
     Dispatcher dispatcher;
     jewel::detail::WidgetFactoryRegistry registry;

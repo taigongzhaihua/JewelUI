@@ -85,10 +85,13 @@ protected:
         cli.addOption({.name = "--menu", .help = "启动时在固定锚点打开一个键盘可操作的菜单"});
         cli.addOption(
             {.name = "--attach", .help = "只放一个挂了浮层的按钮，核对三条触发路径"});
+        cli.addOption({.name = "--textbox",
+                       .help = "只放一个预填文字的文本框，核对默认右键菜单"});
         dark_ = cli.has("--dark");
         tooltipDemo_ = cli.has("--tooltip");
         menuDemo_ = cli.has("--menu");
         attachDemo_ = cli.has("--attach");
+        textBoxDemo_ = cli.has("--textbox");
         options.appName = "control_gallery";
     }
 
@@ -98,6 +101,10 @@ protected:
         }
         if (attachDemo_) {
             showAttachDemo();
+            return;
+        }
+        if (textBoxDemo_) {
+            showTextBoxDemo();
             return;
         }
 
@@ -193,10 +200,30 @@ private:
         jewel::log(jewel::LogLevel::Info, "attach demo shown; close it to exit");
     }
 
+    // 文本框默认右键菜单的核对页：一个预填了文字的文本框，正文一变就写一行日志——脚本右键
+    // 它、点菜单里的项，再拿日志核对剪切/复制/粘贴/撤销真的改了正文。
+    void showTextBoxDemo() {
+        textBox_ = jewel::Ref<jewel::TextBox>(
+            new jewel::TextBox("右键菜单：剪切、复制、粘贴、全选"));
+        textSubscription_ = textBox_->observeProperty(
+            jewel::TextBox::TextKey,
+            [](const std::string& text) {
+                jewel::log(jewel::LogLevel::Info, "textbox text: " + text);
+            });
+        window_ = jewel::Ref<jewel::Window>(
+            new jewel::Window(jewel::WindowOptions{.title = "JewelUI 文本框右键菜单",
+                                                   .width = 480.0f,
+                                                   .height = 160.0f}));
+        window_->content(textBox_);
+        window_->show();
+        jewel::log(jewel::LogLevel::Info, "textbox demo shown; close it to exit");
+    }
+
     bool dark_ = false;
     bool tooltipDemo_ = false;
     bool menuDemo_ = false;
     bool attachDemo_ = false;
+    bool textBoxDemo_ = false;
     jewel::Ref<jewel::Window> window_;
     jewel::Ref<GalleryPage> page_;
     jewel::Ref<jewel::Popup> popup_;
@@ -205,6 +232,8 @@ private:
     jewel::Ref<jewel::Button> attachButton_;
     jewel::Ref<jewel::Menu> attachMenu_;
     jewel::Ref<jewel::Menu> attachSubmenu_;
+    jewel::Ref<jewel::TextBox> textBox_;
+    jewel::Subscription textSubscription_;
 };
 
 int main(int argc, char* argv[]) {

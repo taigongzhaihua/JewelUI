@@ -253,10 +253,11 @@ public:
                 if (contextKey) {
                     for (Widget* node = owner_.router_.focus().focused(); node != nullptr;
                          node = node->parent()) {
-                        if (node->contextMenu() != nullptr) {
-                            // 键盘没有指针位置可用：菜单挂在控件右下角之外一点，
-                            // 跟系统菜单的行为一致。
-                            owner_.presentContextMenu(*node);
+                        // 同右键：沿父链问"此刻要开什么菜单"，菜单可能按当下状态现建。
+                        if (Ref<Widget> menu = detail::WidgetAccess::contextMenuForOpening(*node);
+                            menu != nullptr) {
+                            // 键盘没有指针位置可用：菜单挂在控件左下角，跟系统菜单的行为一致。
+                            owner_.presentContextMenu(*node, menu);
                             return;
                         }
                     }
@@ -383,7 +384,7 @@ public:
     // 按下按命中点找上下文菜单；`Shift+F10`/菜单键在焦点控件上开上下文菜单。子菜单
     // （`showSubmenu`）走同一个浮层，只是摆在行的右侧、由菜单控件要它开。
     void presentFlyout(Widget& host);
-    void presentContextMenu(Widget& host);
+    void presentContextMenu(Widget& host, const Ref<Widget>& menu);
     void presentAttached(Widget& host, const Ref<Widget>& content, Point anchor);
     // 右键按下：按命中点沿父链找上下文菜单，锚点就是指针位置。菜单开着返回 `true`。
     bool openAttached(Point point);
@@ -877,10 +878,10 @@ void Window::Impl::presentFlyout(Widget& host) {
     presentAttached(host, host.flyout(), Point{box.x, box.bottom()});
 }
 
-void Window::Impl::presentContextMenu(Widget& host) {
+void Window::Impl::presentContextMenu(Widget& host, const Ref<Widget>& menu) {
     const Rect box = host.boundsInRoot();
     // 键盘的"右键"没有指针位置：挂在控件左下角，与系统菜单的行为一致。
-    presentAttached(host, host.contextMenu(), Point{box.x, box.bottom()});
+    presentAttached(host, menu, Point{box.x, box.bottom()});
 }
 
 void Window::Impl::hideAttached() {
@@ -969,15 +970,21 @@ bool Window::Impl::openAttached(Point point) {
     if (hit.target == nullptr) {
         return false;
     }
-    // 命中点所在控件没有就问父控件：把菜单挂在容器上也能覆盖整片区域。
+    // 命中点所在控件没有菜单就问父控件：把菜单挂在容器上也能覆盖整片区域。每一层都问
+    // "此刻要开什么菜单"——菜单可能按当下状态现建（文本框的默认右键菜单就是）。
     Widget* host = hit.target.get();
-    while (host != nullptr && host->contextMenu() == nullptr) {
+    Ref<Widget> menu;
+    while (host != nullptr) {
+        menu = detail::WidgetAccess::contextMenuForOpening(*host);
+        if (menu != nullptr) {
+            break;
+        }
         host = host->parent();
     }
     if (host == nullptr) {
         return false;
     }
-    presentAttached(*host, host->contextMenu(), point);
+    presentAttached(*host, menu, point);
     return menuPopup_ != nullptr && menuPopup_->isOpen();
 }
 
@@ -1223,7 +1230,9 @@ bool Window::isOverlay() const noexcept { return impl_->options_.owner != nullpt
 
 void Window::showFlyout(Widget& host) { impl_->presentFlyout(host); }
 
-void Window::showContextMenu(Widget& host) { impl_->presentContextMenu(host); }
+void Window::showContextMenu(Widget& host) {
+    impl_->presentContextMenu(host, detail::WidgetAccess::contextMenuForOpening(host));
+}
 
 void Window::hideFlyout() { impl_->hideAttached(); }
 
