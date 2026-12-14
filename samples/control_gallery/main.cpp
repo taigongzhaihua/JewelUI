@@ -16,54 +16,20 @@
 
 #include <string>
 
-namespace {
-
-// 菜单行首的两个演示图标。行首槽里的图形是 SVG 路径，`currentColor` 由设计包按行的
-// 文字色解析，因此它们会跟着主题与禁用态一起变色——不是位图资源，也不进图集。
-jewel::SvgDocument parseIcon(std::string_view source) {
-    const jewel::Result<jewel::SvgDocument> parsed = jewel::SvgDocument::parse(source);
-    return parsed.hasValue() ? parsed.value() : jewel::SvgDocument{};
-}
-
-jewel::SvgDocument listIcon() {
-    return parseIcon(
-        R"svg(<svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z" fill="currentColor"/></svg>)svg");
-}
-
-jewel::SvgDocument infoIcon() {
-    return parseIcon(
-        R"svg(<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm1 15h-2v-6h2zm0-8h-2V7h2z" fill="currentColor"/></svg>)svg");
-}
-
-} // namespace
-
 class GalleryPage final : public jewel::Component {
 public:
     explicit GalleryPage(jewel::Dispatcher& dispatcher) : Component(dispatcher) {
         // 按钮上的菜单：同一个实例随每次声明式重建交给新元素（`Widget::FlyoutKey` 是
         // 属性，会穿过 `Element` 快照），因此重建不会把菜单变成第二个。
         state_.viewMenu = jewel::Ref<jewel::Menu>(new jewel::Menu(dispatcher));
-        // 第一行带下一级：子菜单是另一个 `Menu`，展开时是浮层里的浮层（父菜单不会因为
-        // 焦点交给子菜单而消失，选中叶子项之后整条链一起收起）。
+        // "布局"那一行的下一级：子菜单是另一个 `Menu`，展开时是浮层里的浮层（父菜单不会
+        // 因为焦点交给子菜单而消失，选中叶子项之后整条链一起收起）。
         state_.viewSubmenu = jewel::Ref<jewel::Menu>(new jewel::Menu(dispatcher));
-        state_.viewSubmenu->items({
-            jewel::MenuEntry{.label = "列表", .mark = jewel::MenuMark::Radio},
-            jewel::MenuEntry{.label = "网格", .mark = jewel::MenuMark::Check},
-            jewel::MenuEntry{.label = "紧凑"},
-        });
+        // 行由 `State` 声明：勾选/单选标记跟着状态走，每一行选中之后做什么写在它自己的
+        // `MenuEntry::command` 上。菜单不是在放样子——选一项就改一次状态。
+        refreshViewMenu();
         state_.viewSubmenu->onActivate([](std::size_t index) {
             jewel::log(jewel::LogLevel::Info, "view submenu: " + std::to_string(index));
-        });
-        state_.viewMenu->items({
-            jewel::MenuEntry{.label = "布局", .heading = true},
-            jewel::MenuEntry{.label = "视图",
-                             .shortcut = "Alt+V",
-                             .icon = listIcon(),
-                             .submenu = state_.viewSubmenu},
-            jewel::MenuEntry{.label = "列表", .mark = jewel::MenuMark::Radio},
-            jewel::MenuEntry{.label = "网格", .mark = jewel::MenuMark::Check},
-            jewel::MenuEntry{.label = "其他", .heading = true},
-            jewel::MenuEntry{.label = "属性", .shortcut = "Alt+Enter", .icon = infoIcon()},
         });
         state_.viewMenu->onActivate([](std::size_t index) {
             jewel::log(jewel::LogLevel::Info, "view menu: " + std::to_string(index));
@@ -87,6 +53,12 @@ public:
             // 列表项的选中态写进页面状态；重建后各行的 `SelectedKey` 才跟着变。
             setState([] {});
         };
+        state_.onMenuAction = [this] {
+            // 菜单刚把状态写掉：菜单自己的勾选标记重新声明一遍（`Menu::items()` 会重排
+            // 尺寸与绘制，下一次打开就是新的标记），页面也按新状态重建一次。
+            refreshViewMenu();
+            setState([] {});
+        };
     }
 
     jewel::TypeId typeId() const noexcept override { return typeIdOf<GalleryPage>(); }
@@ -95,6 +67,12 @@ protected:
     jewel::Element build() override { return gallery::buildPage(state_); }
 
 private:
+    // 菜单的行是一份跟着 `State` 走的声明：状态一变就重新交一遍。
+    void refreshViewMenu() {
+        state_.viewSubmenu->items(gallery::viewSubmenuEntries(state_));
+        state_.viewMenu->items(gallery::viewMenuEntries(state_));
+    }
+
     gallery::State state_;
 };
 
@@ -144,12 +122,12 @@ protected:
             menu_->items({
                 jewel::MenuEntry{.label = "编辑", .heading = true},
                 jewel::MenuEntry{.label = "复制", .shortcut = "Ctrl+C"},
-                jewel::MenuEntry{.label = "粘贴", .shortcut = "Ctrl+V", .icon = listIcon()},
+                jewel::MenuEntry{.label = "粘贴", .shortcut = "Ctrl+V", .icon = gallery::listIcon()},
                 jewel::MenuEntry{.separator = true},
                 jewel::MenuEntry{.label = "显示网格", .mark = jewel::MenuMark::Check},
                 jewel::MenuEntry{.label = "侧栏", .mark = jewel::MenuMark::Radio},
-                jewel::MenuEntry{.label = "删除", .enabled = false, .icon = infoIcon()},
-                jewel::MenuEntry{.label = "属性", .icon = infoIcon()},
+                jewel::MenuEntry{.label = "删除", .enabled = false, .icon = gallery::infoIcon()},
+                jewel::MenuEntry{.label = "属性", .icon = gallery::infoIcon()},
             });
             menuPopup_ = jewel::Ref<jewel::Popup>(new jewel::Popup(*window_));
             // 回调里只留浮层的裸指针：否则"浮层 → 菜单 → 回调 → 浮层"绕成一个环。
@@ -191,11 +169,11 @@ private:
         });
         attachMenu_->items({
             jewel::MenuEntry{.label = "视图", .heading = true},
-            jewel::MenuEntry{.label = "布局", .icon = listIcon(), .submenu = attachSubmenu_},
+            jewel::MenuEntry{.label = "布局", .icon = gallery::listIcon(), .submenu = attachSubmenu_},
             jewel::MenuEntry{.label = "列表", .mark = jewel::MenuMark::Radio},
             jewel::MenuEntry{.label = "网格", .mark = jewel::MenuMark::Check},
             jewel::MenuEntry{.label = "其他", .heading = true},
-            jewel::MenuEntry{.label = "属性", .shortcut = "Alt+Enter", .icon = infoIcon()},
+            jewel::MenuEntry{.label = "属性", .shortcut = "Alt+Enter", .icon = gallery::infoIcon()},
         });
         jewel::Menu* menu = attachMenu_.get();
         attachMenu_->onActivate([menu](std::size_t index) {

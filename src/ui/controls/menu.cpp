@@ -179,6 +179,13 @@ void Menu::activate(std::size_t index) {
         expand(index);
         return;
     }
+    // 行自己的动作先跑，再上报下标：`onActivate` 因此可以只做与行无关的事情（记日志、
+    // 统一收尾），按下标分派留在各行自己的声明里。命令可能改写菜单项（勾选态跟着状态
+    // 走），所以先把命令取出来，之后不再碰 `entry`——它指向的 `items_` 可能已经换了。
+    const Command action = entry.command;
+    if (action) {
+        action();
+    }
     if (activate_) {
         activate_(index);
     }

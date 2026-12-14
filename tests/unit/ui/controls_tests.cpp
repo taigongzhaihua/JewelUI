@@ -2503,6 +2503,97 @@ TEST_CASE("A group heading is skipped by the keyboard and never activates", "[co
     CHECK(activated.back() == 1);
 }
 
+TEST_CASE("A row's command runs when that row is activated", "[controls]") {
+    // 每一行能做什么写在行自己的 `command` 上：选中叶子行先跑命令、再上报下标。禁用行走
+    // 不到、分组标题走不到、有下一级的行只展开也不跑——菜单因此不是纯外观。
+    Dispatcher dispatcher;
+    Ref<Menu> submenu(new Menu(dispatcher));
+    submenu->items({MenuEntry{.label = "列表"}});
+
+    std::vector<std::string> events;
+    Ref<Menu> menu(new Menu(dispatcher));
+    menu->items({
+        MenuEntry{.label = "编辑",
+                  .heading = true,
+                  .command = jewel::Command([&events] { events.push_back("heading"); })},
+        MenuEntry{.label = "复制",
+                  .command = jewel::Command([&events] { events.push_back("copy"); })},
+        MenuEntry{.label = "删除",
+                  .enabled = false,
+                  .command = jewel::Command([&events] { events.push_back("delete"); })},
+        MenuEntry{.label = "视图",
+                  .submenu = submenu,
+                  .command = jewel::Command([&events] { events.push_back("view"); })},
+        MenuEntry{.label = "属性",
+                  .command = jewel::Command([&events] { events.push_back("info"); })},
+    });
+    menu->onActivate([&events](std::size_t index) {
+        events.push_back("activate " + std::to_string(index));
+    });
+
+    InputRouter router(*menu);
+    REQUIRE(router.focus().focus(*menu));
+    // 当前行落在标题之下的"复制"（下标 1）：Enter 先跑它的命令，再上报下标。
+    REQUIRE(menu->highlighted() == 1);
+    router.keyDown(jewel::KeyCode::Enter, jewel::Modifier::None, false);
+    REQUIRE(events.size() == 2);
+    CHECK(events[0] == "copy");
+    CHECK(events[1] == "activate 1");
+
+    // 往下越过禁用的"删除"先落到带下一级的"视图"，再落到"属性"：命令与下标同样按
+    // 这个顺序来。
+    events.clear();
+    router.keyDown(jewel::KeyCode::Down, jewel::Modifier::None, false);
+    REQUIRE(menu->highlighted() == 3);
+    router.keyDown(jewel::KeyCode::Down, jewel::Modifier::None, false);
+    REQUIRE(menu->highlighted() == 4);
+    router.keyDown(jewel::KeyCode::Enter, jewel::Modifier::None, false);
+    REQUIRE(events.size() == 2);
+    CHECK(events[0] == "info");
+    CHECK(events[1] == "activate 4");
+
+    // 指针点带下一级的"视图"（标题 32 + 复制 48 + 删除 48 之后那一行）：只展开，不跑命令。
+    events.clear();
+    const jewel::Thickness inset = menu->visualInset();
+    constexpr float kUnbounded = std::numeric_limits<float>::infinity();
+    const jewel::Size size =
+        jewel::detail::measureWidget(*menu, jewel::Size{kUnbounded, kUnbounded});
+    jewel::detail::arrangeWidget(*menu, jewel::Rect{0.0f, 0.0f, size.width, size.height});
+    router.pointerDown(jewel::Point{inset.left + 20.0f,
+                                    inset.top + 8.0f + 32.0f + 48.0f + 48.0f + 24.0f});
+    CHECK(events.empty());
+
+    // 命令里改写菜单项（勾选态跟着状态走，正是画廊视图菜单的写法）：激活照常收尾，
+    // 不回读已经被换掉的旧行。
+    events.clear();
+    menu->items({
+        MenuEntry{.label = "显示网格",
+                  .mark = jewel::MenuMark::None,
+                  .command = jewel::Command([&menu, &events] {
+                      events.push_back("toggle");
+                      menu->items({MenuEntry{
+                          .label = "显示网格",
+                          .mark = jewel::MenuMark::Check,
+                          .command = jewel::Command([&events] { events.push_back("again"); })}});
+                  })},
+    });
+    REQUIRE(router.focus().focus(*menu));
+    REQUIRE(menu->highlighted() == 0);
+    router.keyDown(jewel::KeyCode::Enter, jewel::Modifier::None, false);
+    REQUIRE(events.size() == 2);
+    CHECK(events[0] == "toggle");
+    CHECK(events[1] == "activate 0");
+    CHECK(menu->items()[0].mark == jewel::MenuMark::Check);
+    // 换过之后的新行照样能激活。
+    events.clear();
+    router.keyDown(jewel::KeyCode::Down, jewel::Modifier::None, false);
+    REQUIRE(menu->highlighted() == 0);
+    router.keyDown(jewel::KeyCode::Enter, jewel::Modifier::None, false);
+    REQUIRE(events.size() == 2);
+    CHECK(events[0] == "again");
+    CHECK(events[1] == "activate 0");
+}
+
 TEST_CASE("A menu draws a leading icon unless the row carries a mark", "[controls]") {
     // 行首只有一条槽：标记是**状态**、图标是**装饰**，一行两样都有时画标记。图标本身是
     // SVG 的路径（`currentColor` 由包按行的文字色解析），不是图片资源、也不是字符。

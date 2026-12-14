@@ -30,10 +30,14 @@ namespace jewel {
 /// 既能挂在浮层里（下拉菜单），也能当窗口里的常驻菜单用。
 ///
 /// 行怎么画、每行多高、命中哪一行、行首放标记还是图标，全在设计包的 `MenuVisual` 里；
-/// 控件只存顺序、高亮下标与两个回调。
+/// 控件只存顺序、高亮下标与两个回调。每一行选中之后做什么写在 `MenuEntry::command` 上
+/// （与按钮的 `Command` 同一个意思），因此同一份菜单既可以是外观演示，也能真的操作状态。
 class JEWEL_API Menu : public Control {
 public:
     /// @brief 激活某一行时的回调。
+    ///
+    /// 叶子行被选中时先执行它自己的 `MenuEntry::command`，再调用这个回调。行的动作写在
+    /// 行上；这里只留给"所有行都适用"的收尾（记日志、统计）。
     /// @param[in] index 行下标（与 `items()` 的顺序一致）。
     using ActivateHandler = std::function<void(std::size_t)>;
 

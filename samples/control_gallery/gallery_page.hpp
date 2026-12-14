@@ -94,11 +94,20 @@ struct State {
     int nextNote = 4;
     /// 列表项里当前选中的那一行：选中是页面的状态，控件自己不会点一下就选中。
     int selectedRow = 0;
+    /// 视图菜单的状态：布局（子菜单里单选的 `viewMode`）与两个开关。菜单每一行的勾选
+    /// 标记都从这来——点一下菜单，页面与菜单的标记同时变。
+    std::string viewMode{std::string("列表")};
+    bool compact = false;
+    bool showSidebar = false;
+    bool showRuler = true;
+    /// 菜单最近一次动作的名字：页面把它显示出来，让"菜单真的操作了页面"一眼可见。
+    std::string menuAction{std::string("无")};
     std::function<void()> onClick;
     std::function<void()> onToggle;
     std::function<void()> onDensity;
     std::function<void()> onVolume;
     std::function<void()> onSelect;
+    std::function<void()> onMenuAction;
 };
 
 /// Text at one type scale, left aligned so a Column does not stretch it.
@@ -149,6 +158,84 @@ inline jewel::SvgDocument iconDocument() {
     const jewel::Result<jewel::SvgDocument> parsed = jewel::SvgDocument::parse(
         R"svg(<svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" fill="currentColor"/></svg>)svg");
     return parsed.hasValue() ? parsed.value() : jewel::SvgDocument{};
+}
+
+/// 菜单行首的两个演示图标。行首槽里的图形是 SVG 路径，`currentColor` 由设计包按行的
+/// 文字色解析，因此它们会跟着主题与禁用态一起变色——不是位图资源，也不进图集。
+inline jewel::SvgDocument listIcon() {
+    const jewel::Result<jewel::SvgDocument> parsed = jewel::SvgDocument::parse(
+        R"svg(<svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z" fill="currentColor"/></svg>)svg");
+    return parsed.hasValue() ? parsed.value() : jewel::SvgDocument{};
+}
+
+inline jewel::SvgDocument infoIcon() {
+    const jewel::Result<jewel::SvgDocument> parsed = jewel::SvgDocument::parse(
+        R"svg(<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm1 15h-2v-6h2zm0-8h-2V7h2z" fill="currentColor"/></svg>)svg");
+    return parsed.hasValue() ? parsed.value() : jewel::SvgDocument{};
+}
+
+/// 视图菜单里的一项布局（子菜单里的单选）：勾选的正是当前模式，选中就把模式写进去、
+/// 把"最近一次菜单动作"记下来，再请宿主重建——菜单的勾选标记与页面上的状态行都跟着变。
+inline jewel::MenuEntry viewModeEntry(State& state, std::string label) {
+    return jewel::MenuEntry{
+        .label = label,
+        .mark = state.viewMode == label ? jewel::MenuMark::Radio : jewel::MenuMark::None,
+        .command = jewel::Command([&state, label] {
+            state.viewMode = label;
+            state.menuAction = label;
+            if (state.onMenuAction) {
+                state.onMenuAction();
+            }
+        }),
+    };
+}
+
+/// 视图菜单里的一项开关：勾选就是当前值，点一下取反。
+inline jewel::MenuEntry switchEntry(State& state, std::string label, bool& value) {
+    return jewel::MenuEntry{
+        .label = label,
+        .mark = value ? jewel::MenuMark::Check : jewel::MenuMark::None,
+        .command = jewel::Command([&state, &value, label] {
+            value = !value;
+            state.menuAction = label;
+            if (state.onMenuAction) {
+                state.onMenuAction();
+            }
+        }),
+    };
+}
+
+/// "布局"子菜单的行：列表/网格是单选的一对，紧凑是开关。
+inline std::vector<jewel::MenuEntry> viewSubmenuEntries(State& state) {
+    return {
+        viewModeEntry(state, "列表"),
+        viewModeEntry(state, "网格"),
+        switchEntry(state, "紧凑", state.compact),
+    };
+}
+
+/// 按钮上那份视图菜单的行：勾选标记跟着 `State` 走，每一行选中之后做什么写在自己的
+/// `command` 上——菜单不是纯外观，选一项就真的改一次状态。
+inline std::vector<jewel::MenuEntry> viewMenuEntries(State& state) {
+    return {
+        jewel::MenuEntry{.label = "视图", .heading = true},
+        jewel::MenuEntry{.label = "布局",
+                         .shortcut = "Alt+V",
+                         .icon = listIcon(),
+                         .submenu = state.viewSubmenu},
+        jewel::MenuEntry{.label = "其他", .heading = true},
+        switchEntry(state, "显示侧栏", state.showSidebar),
+        switchEntry(state, "显示标尺", state.showRuler),
+        jewel::MenuEntry{.label = "属性",
+                         .shortcut = "Alt+Enter",
+                         .icon = infoIcon(),
+                         .command = jewel::Command([&state] {
+                             state.menuAction = "属性";
+                             if (state.onMenuAction) {
+                                 state.onMenuAction();
+                             }
+                         })},
+    };
 }
 
 inline jewel::Element buildPage(State& state) {
@@ -270,6 +357,12 @@ inline jewel::Element buildPage(State& state) {
                     .withProperty(jewel::Control::EnabledKey, false),
             }),
             text("已点击 " + std::to_string(state.clicks) + " 次",
+                 jewel::style::TypeScale::BodySmall),
+            // 视图菜单真的在操作页面：勾选/单选写进状态，这一行跟着状态走，菜单里选了
+            // 什么一眼就能看到。
+            text("视图：" + state.viewMode + (state.compact ? "（紧凑）" : "") + " · 侧栏 " +
+                     (state.showSidebar ? "开" : "关") + " · 标尺 " +
+                     (state.showRuler ? "开" : "关") + " · 菜单操作：" + state.menuAction,
                  jewel::style::TypeScale::BodySmall),
 
             // 切换按钮：未选与已选并排，两种状态一眼可比。选中只换容器、轮廓与标签色，

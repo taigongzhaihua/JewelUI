@@ -2595,6 +2595,23 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
   位图资源，也没有字符图标那种"随字体变形"的问题。
 - 绘制列表是缓存的，`toShapes()` 只在菜单重画时跑一次；一行一个图标，菜单行数本来就是个位数。
 
+**菜单项动作与画廊菜单（2026-12）**：菜单不再是"纯外观"——每一行能做什么写在行上。
+
+- `MenuEntry::command`（`Command`，与按钮的声明式回调同一个类型）：叶子行激活时
+  `Menu::activate()` 先调用它、再上报 `Menu::onActivate(index)`；有下一级的行只展开、不调用；
+  分隔线、分组标题与禁用行本来就不会被激活。`onActivate` 因此只留给"所有行都适用"的收尾。
+- 命令里常要改写菜单项（勾选/单选标记跟着状态走），`activate()` 先把命令拷出来再调用、
+  之后不再碰那一行——`items()` 换掉之后旧引用就悬空了。
+- `MenuEntry` 的相等比较改成手写的逐字段（`command` 不参与：`std::function` 没有相等语义）。
+- 画廊页的视图菜单改由 `State` 声明：`viewMode`（列表/网格，子菜单里单选）、`compact`、
+  `showSidebar`、`showRuler`（开关）、`menuAction`（最近一次动作），菜单行由
+  `gallery::viewMenuEntries()` / `viewSubmenuEntries()` 生成、命令写状态并请宿主
+  `refreshViewMenu()` + `setState()`；页面加了一行状态（`视图：… · 侧栏 … · 标尺 … · 菜单操作：…`），
+  选一项菜单，页面与下一次打开的菜单标记同时变。图标辅助函数也从 `main.cpp` 挪进
+  `gallery_page.hpp`（`gallery::listIcon()/infoIcon()`），两个文件共用一份。
+- 单测覆盖命令与下标回调的先后、禁用行/标题/子菜单行不跑命令、命令里改写菜单项后照常
+  收尾、以及改写后的新行照样能激活。
+
 **菜单分组标题（2026-12）**：`MenuEntry::heading` 把一行声明成一段的标题。
 
 - 标题只有一行字：MD3 `label-medium`（12/16、Medium）+ `on-surface-variant`，行高 32 DIP

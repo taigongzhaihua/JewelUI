@@ -1,15 +1,16 @@
 #pragma once
 
 /// @file
-/// @brief 菜单项的纯数据模型。
+/// @brief 菜单项：一行菜单的声明（文字、标记、图标、子菜单、动作）。
 ///
 /// 它被两处共用：`Menu` 控件持有它、菜单的外观实现（`MenuVisual`）绘制它。放在独立
 /// 头里是为了让设计包不必反过来依赖控件头——`control_visual.hpp` 与 `menu.hpp` 都只
 /// 需要这一个类型。
 ///
-/// 唯一带实现的一点是子菜单：它是控件句柄（`Ref<Widget>`），因为子菜单带着回调、高亮与
-/// 滚动状态，不是一份可以画出来的数据。外观实现只关心"有没有下一级"（画个小箭头），
-/// 展开与收起的语义全在 `Menu` 与窗口那边。
+/// 数据之外只有两样"带行为"的东西：子菜单是控件句柄（`Ref<Widget>`），因为子菜单带着
+/// 回调、高亮与滚动状态，不是一份可以画出来的数据；`command` 是这一行被选中时做什么，
+/// 由 `Menu` 在激活时调用。外观实现只关心画得出什么（有没有下一级画小箭头、有没有标记
+/// 留槽），展开与执行的语义全在 `Menu` 与窗口那边。
 
 // MSVC 未启用 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
@@ -22,6 +23,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 // `Ref<Widget>` 的析构要 `Widget` 是完整类型（引用计数在 `Object` 上），因此这里不能
 // 只前向声明：菜单项会被各处的容器按值持有与销毁。
 #include <jewel/graphics/svg_document.hpp>
+#include <jewel/ui/command.hpp>
 #include <jewel/ui/widget.hpp>
 
 #include <string>
@@ -65,11 +67,26 @@ struct MenuEntry {
     /// 空表示这一行没有下一级，激活它就真的激活；非空时行尾画一个小箭头，激活它只会
     /// **展开**——菜单的"选择"落在叶子行上。
     Ref<Widget> submenu;
+    /// @brief 选中这一行时执行的动作。
+    ///
+    /// 行为跟着行走：`Menu::activate()` 对叶子行先调用它、再上报 `Menu::onActivate(index)`。
+    /// 菜单因此不必在 `onActivate` 里按下标分派——每行的动作写在自己的声明里，与按钮的
+    /// `Command` 是同一个意思。有下一级的行只展开、不调用它；分隔线、分组标题与禁用的行
+    /// 本来就不会被激活，命令自然也跑不到。
+    Command command;
 
-    /// @brief 按全部字段比较两行。
-    /// @param[in] other 待比较的行。
-    /// @return 全部字段相等时为 `true`。
-    friend bool operator==(const MenuEntry&, const MenuEntry&) = default;
+    /// @brief 按行数据比较两行。
+    ///
+    /// `command` 不参与比较：命令是行为而不是值（`std::function` 没有相等语义）。
+    /// @param[in] lhs 待比较的行。
+    /// @param[in] rhs 另一行。
+    /// @return 除 `command` 外的字段全部相等时为 `true`。
+    friend bool operator==(const MenuEntry& lhs, const MenuEntry& rhs) {
+        return lhs.label == rhs.label && lhs.heading == rhs.heading &&
+               lhs.shortcut == rhs.shortcut && lhs.enabled == rhs.enabled &&
+               lhs.mark == rhs.mark && lhs.icon == rhs.icon &&
+               lhs.separator == rhs.separator && lhs.submenu == rhs.submenu;
+    }
 };
 
 } // namespace jewel
