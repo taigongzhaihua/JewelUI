@@ -191,8 +191,12 @@ Size VirtualRowsPanel::measure(Size availableSize) {
         }
     }
 
-    // 窗口或内容变了才动子控件：滚动一格之内通常只有边界那一行进或出。
-    if (first != first_ || last != requestedLast_ || generation_ != generationValue()) {
+    // 窗口或内容变了才动子控件：滚动一格之内通常只有边界那一行进或出。重建也算"内容
+    // 变了"——协调器会把元素里没声明的子节点清掉，而虚拟化的行正是测量时自己产的
+    // （`Repeat::build()` 只声明面板本身），于是面板可能带着旧窗口标记、行却已经没了。
+    const bool rowsLost = children().empty() && last_ > first_;
+    if (first != first_ || last != requestedLast_ || generation_ != generationValue() ||
+        rowsLost) {
         realize(first, last);
         requestedLast_ = last;
         generation_ = generationValue();

@@ -440,28 +440,32 @@ void ScrollViewer::bringIntoView(Widget& target) {
     if (presenter_ == nullptr) {
         return;
     }
-    // 焦点控件相对正文容器的位置：沿途累加每一级的 `layoutBounds()`（它是相对父控件的）。
-    // 走到正文容器就停——那之上的偏移就是滚动本身。
-    Point origin;
+    // 先确认焦点控件确实在正文里：焦点也可能落在滚动条自己身上，那就没有可滚的东西。
     bool inside = false;
     for (Widget* node = &target; node != nullptr; node = node->parent()) {
         if (node == presenter_) {
             inside = true;
             break;
         }
-        origin.x += node->layoutBounds().x;
-        origin.y += node->layoutBounds().y;
     }
     if (!inside) {
-        // 焦点不在正文里（例如滚动条自己），没有可滚的东西。
         return;
     }
-    const Rect box = target.layoutBounds();
-    const Rect inContent{origin.x, origin.y, box.width, box.height};
     const Size view = presenter_->viewport();
     if (view.width <= 0.0f || view.height <= 0.0f) {
         return;
     }
+    // 目标相对**内容**的位置：正文容器把内容整体平移了 `-offset`，所以只有"目标减内容根"
+    // 才是内容坐标（两份平移相减抵消），也才可以直接和滚动偏移比。沿父链自己加一遍得到的
+    // 是视口坐标，拿去比会把整页拽回顶部附近（焦点一进来页面就"跳上去"）。
+    const std::span<const Ref<Widget>> contentChildren = presenter_->children();
+    if (contentChildren.empty()) {
+        return;
+    }
+    const Rect contentBox = contentChildren.front()->boundsInRoot();
+    const Rect targetBox = target.boundsInRoot();
+    const Rect inContent{targetBox.x - contentBox.x, targetBox.y - contentBox.y,
+                         targetBox.width, targetBox.height};
     const Point current = presenter_->scrollOffset();
     Point desired = current;
     // 上/左越界先顶到起始边；否则下/右越界再滚到刚好露全。比视口还大的项以起始边为准，

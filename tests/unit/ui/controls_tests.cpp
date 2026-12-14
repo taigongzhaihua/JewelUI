@@ -3497,6 +3497,58 @@ TEST_CASE("A repeat virtualizes once a row pitch and a scroll viewport are known
     CHECK(repeat->realizedCount() == 1001u);
 }
 
+TEST_CASE("A rebuild keeps a virtualizing list populated", "[controls]") {
+    // 页面重建（点一下开关、选中一行）会重走一遍 `build()`。虚拟化的行是测量时自己产的，
+    // 元素里并没有声明它们，协调器因此会把它们当成多余的子节点清掉；面板若只看首末下标，
+    // 就会以为窗口没变、什么都不做——列表就此变成空白，直到下一次滚动才恢复。
+    jewel::ObservableCollection<int> items;
+    for (int index = 0; index < 1000; ++index) {
+        items.add(index);
+    }
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> root = reconciler.mount(
+        Element(jewel::ScrollViewer().content(Element(
+            jewel::Repeat()
+                .source(jewel::itemsSource(items, [](int value, std::size_t) {
+                    return Element(jewel::TextBlock("第 " + std::to_string(value) + " 行"));
+                }))
+                .itemExtent(40.0f)
+                .overscan(2)))),
+        dispatcher);
+    REQUIRE(root);
+    auto* viewer = dynamic_cast<jewel::ScrollViewer*>(root.get());
+    REQUIRE(viewer != nullptr);
+    auto* repeat = findWidget<jewel::Repeat>(*root);
+    REQUIRE(repeat != nullptr);
+    const auto relayout = [&root, &reconciler] {
+        jewel::detail::measureWidget(*root, jewel::Size{320.0f, 200.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 200.0f});
+        reconciler.pumpRebuilds(*root);
+        jewel::detail::measureWidget(*root, jewel::Size{320.0f, 200.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 200.0f});
+    };
+    relayout();
+    REQUIRE(repeat->realizedCount() == 8u);
+
+    // 与窗口无关的重建：行距在虚拟化里不参与摆放，但它会让重复器重建元素树。
+    repeat->spacing(8.0f);
+    relayout();
+    CHECK(repeat->realizedCount() == 8u);
+    CHECK(repeat->realizedFirst() == 0u);
+
+    // 滚下去之后再来一次：窗口仍是 [8, 18)，行也不该少。
+    viewer->scrollTo(jewel::Point{0.0f, 400.0f});
+    relayout();
+    REQUIRE(repeat->realizedFirst() == 8u);
+    const std::size_t before = repeat->realizedCount();
+    REQUIRE(before > 0u);
+    repeat->spacing(4.0f);
+    relayout();
+    CHECK(repeat->realizedCount() == before);
+    CHECK(repeat->realizedFirst() == 8u);
+}
+
 TEST_CASE("A repeat with no data source draws nothing", "[controls]") {
     // 没有数据源：产出仍是一个（空的）容器，但它不占任何高度。
     const Mounted mounted = mountSized(Element(jewel::Repeat().itemExtent(40.0f)));
@@ -4102,8 +4154,7 @@ TEST_CASE("A list roams focus with the arrow keys", "[controls]") {    jewel::Li
     CHECK(focus.focused() == rows[2]);
 }
 
-TEST_CASE("A scroll viewer scrolls the focused row into view", "[controls]") {
-    // 视口 200 DIP 高，内容 6 行 × 56 = 336：最后一行在视口之外。滚动视口必须拿到
+TEST_CASE("A scroll viewer scrolls the focused row into view", "[controls]") {    // 视口 200 DIP 高，内容 6 行 × 56 = 336：最后一行在视口之外。滚动视口必须拿到
     // 有界的高度（窗口直接量它），因此这里让它自己当根控件。
     Dispatcher dispatcher;
     Reconciler reconciler;
@@ -4136,6 +4187,67 @@ TEST_CASE("A scroll viewer scrolls the focused row into view", "[controls]") {
     // 最后一行刚好露全：偏移 = 内容高 - 视口高。
     CHECK(viewer->scrollOffset().y ==
           Catch::Approx(viewer->scrollExtent().height - viewer->viewport().height));
+}
+
+TEST_CASE("Focusing a control already in view does not scroll the page", "[controls]") {
+    // 正文容器把内容整体平移了 `-offset`：沿父链累加出来的位置是**视口坐标**。拿它
+    // 直接和滚动偏移比较，等于把两个坐标系混着算——最常见的后果是"焦点一进来，页面
+    // 往顶部猛跳一段"。这里从非零偏移开始，验三件事：已经露全的不动、在上面的滚到顶边
+    // 对齐、以及滚动量是"刚好露全"而不是回到起点。
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    jewel::ObservableCollection<int> items;
+    for (int index = 0; index < 20; ++index) {
+        items.add(index);
+    }
+    Ref<Widget> root = reconciler.mount(
+        Element(jewel::ScrollViewer().content(Element(jewel::Repeat().source(
+            jewel::itemsSource(items, [](int value, std::size_t) {
+                return Element(jewel::ListItem("第 " + std::to_string(value) + " 行"));
+            }))))),
+        dispatcher);
+    REQUIRE(root);
+    auto* viewer = dynamic_cast<jewel::ScrollViewer*>(root.get());
+    REQUIRE(viewer != nullptr);
+    jewel::detail::measureWidget(*root, jewel::Size{320.0f, 200.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 200.0f});
+    std::vector<jewel::ListItem*> rows;
+    collectWidgets<jewel::ListItem>(*root, rows);
+    REQUIRE(rows.size() == 20);
+    const float rowHeight = viewer->scrollExtent().height / 20.0f;
+    REQUIRE(rowHeight == Catch::Approx(56.0f));
+    REQUIRE(viewer->scrollExtent().height - viewer->viewport().height > 400.0f);
+    InputRouter router(*root);
+    // 真实的帧里，滚动之后紧跟一次排布：正文容器会把内容整体平移 `-offset`，子控件的
+    // `layoutBounds()` 因此已经是"视口坐标"。这个用例必须把这一步做出来，否则量出来的
+    // 还是滚动前的排布，两个坐标系恰好重合，bug 就藏起来了。
+    const auto frame = [&root] {
+        jewel::detail::measureWidget(*root, jewel::Size{320.0f, 200.0f});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 200.0f});
+    };
+
+    // 滚到第 5 行开头，让第 7 行（下标 6）整行都在视口里：焦点落到它身上，一点都不该动。
+    viewer->scrollTo(jewel::Point{0.0f, 4.0f * rowHeight});
+    frame();
+    REQUIRE(viewer->scrollOffset().y == Catch::Approx(4.0f * rowHeight));
+    REQUIRE(router.focus().focus(*rows[6]));
+    CHECK(viewer->scrollOffset().y == Catch::Approx(4.0f * rowHeight));
+
+    // 第 3 行在上面看不见了：滚到它顶边对齐，而不是回到 0。
+    REQUIRE(router.focus().focus(*rows[2]));
+    CHECK(viewer->scrollOffset().y == Catch::Approx(2.0f * rowHeight));
+    frame();
+
+    // 再往下滚一段，已经露全的那一行仍然不该把页面拽走。
+    viewer->scrollTo(jewel::Point{0.0f, 6.0f * rowHeight});
+    frame();
+    REQUIRE(viewer->scrollOffset().y == Catch::Approx(6.0f * rowHeight));
+    REQUIRE(router.focus().focus(*rows[8]));
+    CHECK(viewer->scrollOffset().y == Catch::Approx(6.0f * rowHeight));
+
+    // 焦点跑到上面去：目标偏移就是那一行的顶边。
+    REQUIRE(router.focus().focus(*rows[4]));
+    CHECK(viewer->scrollOffset().y == Catch::Approx(4.0f * rowHeight));
 }
 
 TEST_CASE("Rows of Repeat and List fill the width they are given", "[controls]") {
