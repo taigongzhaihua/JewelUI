@@ -166,6 +166,17 @@ void ScrollBar::onPointerEvent(PointerEventArgs& args) {
         args.handled = true;
         return;
     }
+    if (args.action == PointerAction::Cancel) {
+        // 按下被取消了（捕获被收走、Esc、窗口失活）：拖动到此为止，值留在取消的地方。
+        if (!dragging_) {
+            return;
+        }
+        dragging_ = false;
+        releasePointer();
+        invalidatePaint();
+        args.handled = true;
+        return;
+    }
     if (args.action != PointerAction::Down || args.button != PointerButton::Left) {
         return;
     }

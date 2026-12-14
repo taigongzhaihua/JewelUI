@@ -425,6 +425,37 @@ TEST_CASE("Escape drops a pointer capture", "[input]") {
     CHECK_FALSE(router.keyDown(KeyCode::Escape));
     CHECK(router.captured() == nullptr);
     CHECK_FALSE(child->hasPointerCapture());
+    // 抬起不会再来了：捕获取消而不是"松开"，按下它的控件因此能收回去（不算点击）。
+    CHECK(child->received(PointerAction::Cancel));
+    CHECK_FALSE(child->received(PointerAction::Up));
+}
+
+TEST_CASE("Cancel ends a press that lost its release", "[input]") {
+    Dispatcher dispatcher;
+    Ref<InputPanel> root(new InputPanel(dispatcher));
+    Ref<InputProbe> child(new InputProbe(dispatcher));
+    root->add(child);
+    layout(*root);
+
+    InputRouter router(*root);
+    router.pointerDown(Point{10.0f, 10.0f});
+    REQUIRE(child->hasPointerCapture());
+    child->clearLog();
+
+    // 鼠标捕获被系统收走（松手在窗口外、切到别的窗口）：捕获者收到 Cancel，捕获与悬停
+    // 一并清掉，指针位置按平台报来的最后位置（可以在窗外）算。
+    router.pointerCancel(Point{150.0f, 120.0f});
+    CHECK(child->received(PointerAction::Cancel));
+    CHECK_FALSE(child->received(PointerAction::Up));
+    CHECK_FALSE(child->hasPointerCapture());
+    CHECK(router.captured() == nullptr);
+    CHECK(router.hovered() == nullptr);
+
+    // 取消之后才到的抬起什么也不做：它不是一次点击。
+    child->clearLog();
+    router.pointerUp(Point{10.0f, 10.0f});
+    CHECK_FALSE(child->received(PointerAction::Up));
+    CHECK_FALSE(child->hasPointerCapture());
 }
 
 TEST_CASE("Text input goes to the focused widget only", "[input]") {

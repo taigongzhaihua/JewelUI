@@ -56,6 +56,13 @@ public:
         if (detail::widgetPath(*root_, widget).empty()) {
             return;
         }
+        if (capturedRaw_ == &widget) {
+            return;
+        }
+        // 换掉一份还没等到抬起的旧捕获：先按"取消"结束它，按下态不至于留在旧控件上。
+        if (Widget* previous = capturedAlive(); previous != nullptr) {
+            cancelCapture(*previous, Modifier::None);
+        }
         detail::invalidateInteraction(hoveredAlive());
         detail::invalidateInteraction(capturedAlive());
         captured_ = detail::acquireWidget(&widget);
@@ -71,6 +78,21 @@ public:
         detail::invalidateInteraction(capturedAlive());
         captured_.reset();
         capturedRaw_ = nullptr;
+    }
+
+    // 结束一次没等到抬起的按下：先沿捕获链告诉捕获者"这次按下取消了"，再放开捕获。
+    // 捕获目标已经不在树上时（`resolvePath` 为空）只剩放开捕获这一步。
+    void cancelCapture(Widget& capture, Modifier modifiers) {
+        const std::vector<detail::HitPathEntry> path =
+            detail::resolvePath(*root_, capture, lastPointer_);
+        if (!path.empty()) {
+            PointerEventArgs args;
+            args.action = PointerAction::Cancel;
+            args.modifiers = modifiers;
+            args.windowPosition = lastPointer_;
+            deliver(path, args);
+        }
+        releaseCapture(capture);
     }
 
     // 沿 `path` 路由一个指针事件，并在下降过程中填充每个控件的局部坐标。
@@ -217,6 +239,15 @@ public:
         updateHover(windowPosition, modifiers, device, pointerId, true);
     }
 
+    void pointerCancel(Point windowPosition, Modifier modifiers) {
+        lastPointer_ = windowPosition;
+        if (Ref<Widget> capture = captured_.expired() ? Ref<Widget>{} : captured_.lock()) {
+            cancelCapture(*capture, modifiers);
+        }
+        // 取消之后指针在哪已经不可信：悬停一并清掉，下一次移动重新建立。
+        pointerLeave();
+    }
+
     void pointerMove(Point windowPosition,
                      Modifier modifiers,
                      PointerDevice device,
@@ -277,7 +308,7 @@ public:
             return true;
         }
         // Framework defaults for keys nothing consumed: Tab walks the focus chain,
-        // Escape drops a pointer capture (design 05 §9.2).
+        // Escape cancels a pointer capture (design 05 §9.2).
         if (code == KeyCode::Tab) {
             if (hasModifier(modifiers, Modifier::Shift)) {
                 focus_.focusPrevious();
@@ -288,7 +319,9 @@ public:
         }
         if (code == KeyCode::Escape) {
             if (Ref<Widget> capture = captured_.expired() ? Ref<Widget>{} : captured_.lock()) {
-                releaseCapture(*capture);
+                // 抬起不会再来了：按"取消"结束这次按下，按下态才会跟着收回去。
+                cancelCapture(*capture, modifiers);
+                updateHover(lastPointer_, modifiers, PointerDevice::Mouse, 0, true);
             }
         }
         return false;
@@ -352,7 +385,7 @@ public:
 
     void reset() {
         if (Ref<Widget> capture = captured_.expired() ? Ref<Widget>{} : captured_.lock()) {
-            releaseCapture(*capture);
+            cancelCapture(*capture, Modifier::None);
         }
         pointerLeave();
     }
@@ -403,6 +436,10 @@ void InputRouter::pointerUp(Point windowPosition,
                             PointerDevice device,
                             std::uint32_t pointerId) {
     impl_->pointerUp(windowPosition, button, modifiers, device, pointerId);
+}
+
+void InputRouter::pointerCancel(Point windowPosition, Modifier modifiers) {
+    impl_->pointerCancel(windowPosition, modifiers);
 }
 
 void InputRouter::pointerMove(Point windowPosition,

@@ -122,6 +122,15 @@ void SegmentedButton::onPointerEvent(PointerEventArgs& args) {
         setHoveredIndex(-1);
         return;
     }
+    if (args.action == PointerAction::Cancel) {
+        // 按下被取消了（捕获被收走、Esc、窗口失活）：抬起不会再来，按下段收回去也不算选中。
+        setPressedIndex(-1);
+        setHoveredIndex(-1);
+        visual_->released(view());
+        visual_->stateChanged(view());
+        args.handled = true;
+        return;
+    }
     if (args.button != PointerButton::Left) {
         return;
     }

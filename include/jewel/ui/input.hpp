@@ -154,6 +154,15 @@ public:
                    PointerDevice device = PointerDevice::Mouse,
                    std::uint32_t pointerId = 0);
 
+    /// @brief 取消还没等到抬起的那次按下。
+    ///
+    /// 平台的鼠标捕获被系统收走、窗口失活这类"抬起不会再来了"的情形走这里：捕获者收到
+    /// 一个 `PointerAction::Cancel`（沿捕获链），控件把按下态收回去但不算点击；捕获随之
+    /// 释放，悬停清空，等下一次移动重新建立。没有捕获时只清悬停。
+    /// @param[in] windowPosition 窗口坐标系中的位置，单位 DIP。
+    /// @param[in] modifiers 按下的修饰键。
+    void pointerCancel(Point windowPosition, Modifier modifiers = Modifier::None);
+
     /// @brief 派发指针移动事件。
     /// @param[in] windowPosition 窗口坐标系中的位置，单位 DIP。
     /// @param[in] modifiers 按下的修饰键。
@@ -177,7 +186,8 @@ public:
 
     /// @brief 路由一次按键。
     ///
-    /// 没有处理函数消费 `Tab` 时焦点会移动，`Escape` 会释放指针捕获。
+    /// 没有处理函数消费 `Tab` 时焦点会移动，`Escape` 会取消指针捕获（按取消派发，
+    /// 控件把按下态收回去）。
     /// @param[in] code 按键代码。
     /// @param[in] modifiers 按下的修饰键。
     /// @param[in] repeat 是否为按住不放产生的重复事件。
@@ -204,7 +214,7 @@ public:
     /// @param[in] text 当前组合串的 UTF-8 文本，仅在调用期间有效。
     void textComposition(std::string_view text);
 
-    /// @brief 清除悬停与捕获；窗口失去激活状态时调用。
+    /// @brief 取消捕获并清除悬停；窗口失去激活状态时调用。
     void reset();
 
     /// @brief 设置指针捕获。

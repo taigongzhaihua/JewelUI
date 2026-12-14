@@ -4884,6 +4884,67 @@ TEST_CASE("Pressing a button morphs its shape and grows a ripple from the press 
     CHECK(containerRadius(released) == Catch::Approx(idleRadius));
 }
 
+TEST_CASE("A cancelled press puts the button back without clicking", "[controls]") {
+    using jewel::render::ShapePaint;
+
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> root = reconciler.mount(
+        Column().children({Element(Button("保存")).withProperty(Widget::HorizontalAlignmentKey,
+                                                               jewel::HorizontalAlignment::Left)}),
+        dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{240.0f, 80.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 240.0f, 80.0f});
+    REQUIRE(root->children().size() == 1);
+    auto* button = dynamic_cast<Button*>(root->children().front().get());
+    REQUIRE(button != nullptr);
+    int clicks = 0;
+    button->onClick([&clicks](const jewel::RoutedEventArgs&) { ++clicks; });
+    const jewel::Rect box = button->layoutBounds();
+
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {240.0f, 80.0f};
+    jewel::detail::SceneComposer composer;
+    const auto gradientFills = [](const jewel::render::SceneSnapshot& scene) {
+        std::size_t count = 0;
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint == ShapePaint::Fill && item.brush.asRadialGradient() != nullptr) {
+                ++count;
+            }
+        }
+        return count;
+    };
+    const auto containerRadius = [](const jewel::render::SceneSnapshot& scene) {
+        for (const jewel::render::ShapeItem& item : scene.items) {
+            if (item.paint == ShapePaint::Fill && item.brush.flatColor().has_value()) {
+                return jewel::detail::describeShape(item.shape).radii.topLeft;
+            }
+        }
+        return 0.0f;
+    };
+
+    const jewel::render::SceneSnapshot idle = composer.build(*root, options);
+    const float idleRadius = containerRadius(idle);
+
+    InputRouter router(*root);
+    const jewel::Point press{box.x + 12.0f, box.y + box.height * 0.5f};
+    router.pointerDown(press);
+    CHECK(gradientFills(composer.build(*root, options)) == 1);
+
+    // 按下的这一次没等到抬起就结束了（松手在窗口外、捕获被系统收走）：按下态收回去、
+    // 水波纹退掉，而且不算一次点击。
+    router.pointerCancel(press);
+    const jewel::render::SceneSnapshot cancelled = composer.build(*root, options);
+    CHECK(gradientFills(cancelled) == 0);
+    CHECK(containerRadius(cancelled) == Catch::Approx(idleRadius));
+    CHECK(clicks == 0);
+
+    // 取消之后才到的抬起同样不算点击。
+    router.pointerUp(press);
+    CHECK(clicks == 0);
+}
+
 TEST_CASE("A ripple grows from the press point toward the centre", "[controls]") {
     using jewel::render::ShapePaint;
 

@@ -179,17 +179,19 @@ public:
                 owner_.router_.pointerDown(event.position, event.button, event.modifiers);
                 if (contextOpened) {
                     // 菜单就出现在指针底下，随后的松手落在浮层上（或者它下面的别处）而不是
-                    // 这里：这一次按下的指针捕获到此为止。留着它的话，下一次松手落回宿主都
-                    // 会被当成一次点击——刚在菜单里选完一项，底下的按钮就被按响、菜单又弹
+                    // 这里：这一次按下按"取消"结束。留着捕获的话，下一次松手落回宿主都会
+                    // 被当成一次点击——刚在菜单里选完一项，底下的按钮就被按响、菜单又弹
                     // 了回来。
-                    if (Widget* captured = owner_.router_.captured(); captured != nullptr) {
-                        owner_.router_.releaseCapture(*captured);
-                    }
+                    owner_.router_.pointerCancel(event.position, event.modifiers);
                 }
                 break;
             }
             case PointerAction::Up:
                 owner_.router_.pointerUp(event.position, event.button, event.modifiers);
+                break;
+            case PointerAction::Cancel:
+                // 按下被取消了（鼠标捕获被系统收走）：抬起不会再来，控件得把按下态收回去。
+                owner_.router_.pointerCancel(event.position, event.modifiers);
                 break;
             case PointerAction::Move:
                 owner_.router_.pointerMove(event.position, event.modifiers);

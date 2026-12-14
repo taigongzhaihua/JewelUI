@@ -798,6 +798,13 @@ void TextBox::onPointerEvent(PointerEventArgs& args) {
         states_.goToState(CommonState::Normal);
         return;
     }
+    if (args.action == PointerAction::Cancel) {
+        // 按下被取消了（捕获被收走、Esc、窗口失活）：拖动选区到此为止，抬起不会再来。
+        dragging_ = false;
+        states_.goToState(isPointerOver() ? CommonState::PointerOver : CommonState::Normal);
+        args.handled = true;
+        return;
+    }
     // 组合期间不接受指针改光标：输入法还握着那段文本。
     if (!composition_.empty()) {
         return;

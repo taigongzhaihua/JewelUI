@@ -188,6 +188,17 @@ void Slider::onPointerEvent(PointerEventArgs& args) {
         }
         return;
     }
+    if (args.action == PointerAction::Cancel) {
+        // 按下被取消了（捕获被收走、Esc、窗口失活）：拖动到此为止，值留在取消的地方。
+        if (!dragging_) {
+            return;
+        }
+        dragging_ = false;
+        releasePointer();
+        states_.goToState(isPointerOver() ? CommonState::PointerOver : CommonState::Normal);
+        args.handled = true;
+        return;
+    }
     // 拖动期间指针被捕获，事件仍以自己为目标送达，所以只认 Target 阶段。移动事件不带
     // 按键（`button` 是 None），因此它必须排在按键判断之前。
     if (args.action == PointerAction::Move) {

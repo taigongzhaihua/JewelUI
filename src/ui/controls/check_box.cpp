@@ -184,6 +184,12 @@ void CheckBox::onPointerEvent(PointerEventArgs& args) {
         states_.goToState(CommonState::Normal);
         return;
     }
+    if (args.action == PointerAction::Cancel) {
+        // 按下被取消了：抬起不会再来，按下态收回去也不算切换。
+        states_.goToState(isPointerOver() ? CommonState::PointerOver : CommonState::Normal);
+        args.handled = true;
+        return;
+    }
     if (args.button != PointerButton::Left) {
         return;
     }

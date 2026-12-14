@@ -147,6 +147,13 @@ void Button::onPointerEvent(PointerEventArgs& args) {
         states_.goToState(CommonState::Normal);
         return;
     }
+    if (args.action == PointerAction::Cancel) {
+        // 按下被取消了（捕获被收走、Esc、窗口失活）：抬起不会再来，按下态收回去也不算点击。
+        states_.goToState(isPointerOver() ? CommonState::PointerOver : CommonState::Normal);
+        visualReleased();
+        args.handled = true;
+        return;
+    }
     if (args.button != PointerButton::Left) {
         return;
     }

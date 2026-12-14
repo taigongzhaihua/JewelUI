@@ -2595,6 +2595,24 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
   位图资源，也没有字符图标那种"随字体变形"的问题。
 - 绘制列表是缓存的，`toShapes()` 只在菜单重画时跑一次；一行一个图标，菜单行数本来就是个位数。
 
+**松手在窗口外也能结束按下（2026-12）**：Win32 窗口从来不做 `SetCapture`，鼠标按着拖出窗口、在外面松开时，
+`WM_LBUTTONUP` 送不到窗口，路由器的指针捕获也没人释放——按钮（以及其它靠"按下 / 抬起"切换状态的控件）
+就一直停在按下态。这次补上平台层的系统鼠标捕获与"取消"：
+
+- `Win32Window`：任意指针键按下时 `SetCapture`（并记下还按着的键），最后一个键松开后 `ReleaseCapture`；
+  捕获期间 `WM_MOUSEMOVE`/`WM_*BUTTONUP` 带着客户区外的坐标照常送到窗口，UI 层按越界坐标算出"松手不在
+  按钮上"：不点击，状态回到普通态。松手后清掉 `trackingMouse_`，下一次进窗重新装 `TrackMouseEvent`。
+- `WM_CAPTURECHANGED`：捕获被系统收走（窗口失活、别的窗口拿去、开始拖动标题栏）之后不会再有抬起——窗口
+  发一条 `PointerAction::Cancel`，让输入层按取消结束这次按下。
+- 词汇表 `PointerAction::Cancel` + `InputRouter::pointerCancel()`：沿捕获链派发 `Cancel`（控件把按下态收
+  回去、不算点击），释放捕获、清掉悬停。`Escape`、窗口失活（`reset()`）、右键菜单抢占本次按下（打开菜单
+  的同时取消这次按下）也统一走取消；`capture()` 换掉一份没等到抬起的旧捕获时同样先取消旧的。
+- 控件：`Button`/`CheckBox`/`RadioButton`/`ToggleSwitch` 的 `Cancel` 回到悬停或普通态（`Button` 同时
+  `visualReleased()`）；`SegmentedButton`/`Slider`/`ScrollBar`/`TextBox` 一并结束拖动（选区拖动、滑块拖动、
+  滚动条拖动）。`Menu` 忽略 `Cancel`。
+- 单测：`[input]` 的 `pointerCancel` 派发 `Cancel`、释放捕获、清悬停，`Escape` 取消这次按下；`[controls]`
+  的按钮按下后取消回到普通态且不触发点击。
+
 **文本框的默认右键菜单（2026-12）**：补上设计 05 §9.4.1 里"未做"的那一项——`Menu` 现在已经在了。
 
 - `Widget::contextMenuForOpening()`（虚函数，基类返回 `contextMenu()` 属性）：窗口在右键、`Shift+F10`

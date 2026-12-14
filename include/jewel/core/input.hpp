@@ -30,14 +30,17 @@ enum class PointerDevice : std::uint8_t {
 /// @brief 指针事件的语义。
 ///
 /// `Enter`/`Leave` 描述悬停：指针移入或移出控件时由路由器产生；指针离开
-/// 客户区时由平台层产生 `Leave`。
+/// 客户区时由平台层产生 `Leave`。`Cancel` 结束一次没等到抬起的按下：平台层在
+/// 鼠标捕获被系统收走时产生它，路由器的 `Escape`、窗口失活与右键菜单抢占
+/// 本次按下时也按取消派发——控件把按下态收回去，不算点击。
 enum class PointerAction : std::uint8_t {
-    Down,  ///< 按钮按下。
-    Up,    ///< 按钮释放。
-    Move,  ///< 指针移动。
-    Enter, ///< 指针进入控件。
-    Leave, ///< 指针离开控件。
-    Wheel  ///< 滚轮滚动。
+    Down,   ///< 按钮按下。
+    Up,     ///< 按钮释放。
+    Move,   ///< 指针移动。
+    Enter,  ///< 指针进入控件。
+    Leave,  ///< 指针离开控件。
+    Wheel,  ///< 滚轮滚动。
+    Cancel  ///< 按下被取消，抬起不会再来了。
 };
 
 /// @brief 指针按钮。

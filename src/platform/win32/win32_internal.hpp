@@ -383,6 +383,10 @@ private:
     CursorShape cursor_ = CursorShape::Arrow;
     /// @brief 最近一次指针位置，单位 DIP，由合成的离开事件回报
     Point lastPointer_{};
+    /// @brief 本窗口正替一次按下拿着系统鼠标捕获（按下时 `SetCapture`，松手后放开）
+    bool capturingMouse_ = false;
+    /// @brief 还按着的鼠标按键（每种按键一位）：最后一个松开才放开捕获
+    std::uint32_t heldButtons_ = 0;
     /// @brief 当前表面创建时使用的实例，平台层不解释其内容
     void* surfaceInstance_ = nullptr;
     /// @brief 帧请求消息是否已经在队列里，用于合并重复请求

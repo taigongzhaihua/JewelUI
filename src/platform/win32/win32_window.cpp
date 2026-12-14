@@ -23,6 +23,25 @@ Size rectToDip(const RECT& rect, float dpiScale) noexcept {
     };
 }
 
+// 每种指针按键在 `heldButtons_` 里的位：同一时刻可能按着不止一个键。
+std::uint32_t buttonBit(PointerButton button) noexcept {
+    switch (button) {
+    case PointerButton::Left:
+        return 1u << 0;
+    case PointerButton::Right:
+        return 1u << 1;
+    case PointerButton::Middle:
+        return 1u << 2;
+    case PointerButton::X1:
+        return 1u << 3;
+    case PointerButton::X2:
+        return 1u << 4;
+    case PointerButton::None:
+        break;
+    }
+    return 0u;
+}
+
 // 形状到系统指针资源的映射。`LoadCursorW` 返回的句柄带着用户在辅助功能里设定的
 // 大小与配色，因此这里只选形状。
 LPCWSTR cursorIdentifier(CursorShape shape) noexcept {
@@ -265,11 +284,52 @@ std::optional<LRESULT> Win32Window::handleMessage(UINT message, WPARAM wParam, L
             return std::nullopt;
         }
         lastPointer_ = event->position;
+        const std::uint32_t bit = buttonBit(event->button);
+        if (event->action == PointerAction::Down) {
+            heldButtons_ |= bit;
+            if (!capturingMouse_) {
+                // 按着的时候由窗口拿着系统鼠标捕获：指针拖出客户区（甚至拖出窗口）以后，
+                // 移动与松开仍然送到这里。没有这一步，窗口外的松开送不到，按下它的控件
+                // 就会一直停在按下态。
+                ::SetCapture(handle_);
+                capturingMouse_ = ::GetCapture() == handle_;
+            }
+        }
         if (sink_ != nullptr) {
             sink_->onPointerEvent(*event);
         }
+        if (event->action == PointerAction::Up) {
+            heldButtons_ &= ~bit;
+            if (capturingMouse_ && heldButtons_ == 0) {
+                capturingMouse_ = false;
+                // 松开后重新按需跟踪离窗：捕获期间系统不发 `WM_MOUSELEAVE`，这个标记留着
+                // 为真会让下一次真正离窗收不到离开。
+                trackingMouse_ = false;
+                if (::GetCapture() == handle_) {
+                    ::ReleaseCapture();
+                }
+            }
+        }
         return 0;
     }
+
+    case WM_CAPTURECHANGED:
+        // 系统把鼠标捕获收走了（别的窗口拿去、窗口被停用、本窗口的拖动开始）：之后不会
+        // 再有松开送到这里。这时还按着的按键等于这次按下被取消——告诉输入层，按下它的
+        // 控件才会把按下态收回去。
+        if (capturingMouse_) {
+            capturingMouse_ = false;
+            heldButtons_ = 0;
+            trackingMouse_ = false;
+            if (sink_ != nullptr) {
+                PointerEvent event;
+                event.action = PointerAction::Cancel;
+                event.position = lastPointer_;
+                event.modifiers = InputTranslator::modifierState();
+                sink_->onPointerEvent(event);
+            }
+        }
+        return 0;
 
     case WM_MOUSELEAVE: {
         trackingMouse_ = false;
