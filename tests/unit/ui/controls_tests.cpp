@@ -4131,12 +4131,22 @@ TEST_CASE("Hovering a row that scrolls out of a virtualizing list is safe", "[co
     InputRouter router(*root);
     const jewel::Point over{160.0f, 100.0f};
 
+    const auto listedRowOf = [](jewel::Widget* widget) -> jewel::ListItem* {
+        for (jewel::Widget* node = widget; node != nullptr; node = node->parent()) {
+            if (auto* item = dynamic_cast<jewel::ListItem*>(node); item != nullptr) {
+                return item;
+            }
+        }
+        return nullptr;
+    };
+
     // 悬停到某一行上。
     router.pointerMove(over);
-    jewel::Widget* hoveredRow = router.hovered();
+    jewel::ListItem* hoveredRow = listedRowOf(router.hovered());
     REQUIRE(hoveredRow != nullptr);
+    const std::string firstKey(hoveredRow->key());
 
-    // 原地快速滚动：那一行被移出窗口，控件随即销毁——而指针位置没变。
+    // 原地快速滚动：那一行被移出窗口，控件随即被回收（或者销毁）——而指针位置没变。
     for (int step = 0; step < 40; ++step) {
         viewer->scrollTo(jewel::Point{0.0f, static_cast<float>(step) * 400.0f});
         frame();
@@ -4146,9 +4156,14 @@ TEST_CASE("Hovering a row that scrolls out of a virtualizing list is safe", "[co
     }
     frame();
     router.pointerMove(over);
-    // 原来的行已经不在树上了；悬停目标换成现在压在指针下面的那一行。
-    CHECK(router.hovered() != nullptr);
-    CHECK(router.hovered() != hoveredRow);
+    // 原来的行已经不在树上了；悬停目标换成现在压在指针下面的那一行。回收池会让同一个
+    // 控件对象换个下标重新上岗，所以这里认的是"哪一行"（键），不是控件的地址。
+    jewel::ListItem* hovered = listedRowOf(router.hovered());
+    REQUIRE(hovered != nullptr);
+    CHECK(hovered->key() != firstKey);
+    const jewel::Rect hoveredBounds = hovered->boundsInRoot();
+    CHECK(hoveredBounds.y <= over.y);
+    CHECK(hoveredBounds.bottom() >= over.y);
     CHECK(listControl->realizedFirst() > 0u);
 }
 
