@@ -2448,6 +2448,43 @@ TEST_CASE("A submenu row expands instead of activating", "[controls]") {
     CHECK(activated.size() == 1);
 }
 
+TEST_CASE("A menu draws a leading icon unless the row carries a mark", "[controls]") {
+    // 行首只有一条槽：标记是**状态**、图标是**装饰**，一行两样都有时画标记。图标本身是
+    // SVG 的路径（`currentColor` 由包按行的文字色解析），不是图片资源、也不是字符。
+    Dispatcher dispatcher;
+    const jewel::SvgDocument icon = iconDocument();
+    Ref<Menu> menu(new Menu(dispatcher));
+    menu->items({
+        MenuEntry{.label = "复制这一整段文字", .icon = icon},
+        MenuEntry{.label = "粘贴", .mark = jewel::MenuMark::Check, .icon = icon},
+        MenuEntry{.label = "属性"},
+    });
+
+    constexpr float kUnbounded = std::numeric_limits<float>::infinity();
+    const jewel::Size size =
+        jewel::detail::measureWidget(*menu, jewel::Size{kUnbounded, kUnbounded});
+    jewel::detail::arrangeWidget(*menu, jewel::Rect{0.0f, 0.0f, size.width, size.height});
+    jewel::PaintContext context{size};
+    jewel::detail::paintWidget(*menu, context);
+    const jewel::DisplayList list = context.finish();
+    std::size_t shapes = 0;
+    for (std::size_t index = 0; index < list.size(); ++index) {
+        if (list[index].kind == jewel::PaintCommandKind::Shape) {
+            ++shapes;
+        }
+    }
+    // 容器 + 第一行的图标（一条填充路径）+ 第二行的对勾（描边）＝ 3；第三行两样都没有。
+    CHECK(shapes == 3);
+
+    // 行首槽按图标的宽度留：同样的文字，有图标的菜单比没图标的宽。
+    Ref<Menu> plain(new Menu(dispatcher));
+    plain->items({MenuEntry{.label = "复制这一整段文字"}, MenuEntry{.label = "粘贴"},
+                  MenuEntry{.label = "属性"}});
+    const jewel::Size plainSize =
+        jewel::detail::measureWidget(*plain, jewel::Size{kUnbounded, kUnbounded});
+    CHECK(size.width > plainSize.width);
+}
+
 TEST_CASE("A row with a submenu keeps room for its chevron", "[controls]") {
     // 行尾的箭头是画出来的（与对勾一样是描边路径），并且要占一条槽：不占的话长标签会
     // 顶到箭头上，快捷键也会跟它叠在一起。

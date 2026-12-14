@@ -21,6 +21,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/ref.hpp>
 // `Ref<Widget>` 的析构要 `Widget` 是完整类型（引用计数在 `Object` 上），因此这里不能
 // 只前向声明：菜单项会被各处的容器按值持有与销毁。
+#include <jewel/graphics/svg_document.hpp>
 #include <jewel/ui/widget.hpp>
 
 #include <string>
@@ -46,6 +47,12 @@ struct MenuEntry {
     std::string shortcut; ///< 右侧的快捷键提示；空表示不画。
     bool enabled = true;  ///< 为假时整行不可点、文字变淡。
     MenuMark mark = MenuMark::None; ///< 行首标记。
+    /// @brief 行首图标（通常 24×24 的 SVG）。
+    ///
+    /// 与标记共用同一条行首槽：`mark` 非空时画标记、否则画图标——菜单的"状态"比"装饰"
+    /// 重要，一行同时有两样也只画得下一样。`currentColor` 由设计包按行的文字色解析，
+    /// 因此图标会跟着主题与禁用态变色。
+    SvgDocument icon;
     bool separator = false;         ///< 这一行是分隔线。
     /// @brief 下一级菜单的内容（通常又是一个 `Menu`）。
     ///

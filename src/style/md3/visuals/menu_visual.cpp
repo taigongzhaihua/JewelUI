@@ -29,6 +29,11 @@ constexpr float kSeparatorThickness = 1.0f;
 // 标记槽：只要菜单里有带标记的行，所有行都留出同样宽的一条，文字才不会一行一个缩进。
 constexpr float kMarkSlot = 20.0f;
 constexpr float kMarkGap = 4.0f;
+// 行首图标槽：与标记共用同一条槽（一行画得下一样）。图标本身画成 20 DIP，在 24 DIP
+// 的槽里居中——再大就会顶到行高，再小就跟 16 DIP 的对勾不成比例。
+constexpr float kIconSlot = 24.0f;
+constexpr float kIconGap = 8.0f;
+constexpr float kIconSize = 20.0f;
 // 对勾与单选点的尺寸：都在标记槽里居中。
 constexpr float kCheckSize = 16.0f;
 constexpr float kCheckStroke = 2.0f;
@@ -81,6 +86,22 @@ bool hasMarks(std::span<const MenuEntry> entries) {
                        [](const MenuEntry& entry) {
                            return !entry.separator && entry.mark != MenuMark::None;
                        });
+}
+
+// 菜单里有没有带图标的行：有就把行首槽按图标的宽度来留（标记也一起跟着用）。
+bool hasIcons(std::span<const MenuEntry> entries) {
+    return std::any_of(entries.begin(), entries.end(),
+                       [](const MenuEntry& entry) {
+                           return !entry.separator && !entry.icon.isEmpty();
+                       });
+}
+
+// 行首槽的宽度（含与文字之间的间隙）：图标优先占这条槽，其次才是标记。
+float leadingSlot(std::span<const MenuEntry> entries) {
+    if (hasIcons(entries)) {
+        return kIconSlot + kIconGap;
+    }
+    return hasMarks(entries) ? kMarkSlot + kMarkGap : 0.0f;
 }
 
 // 菜单里有没有带下一级的行：有就统一在行尾留出箭头槽，快捷键才不会一行一个位置。
@@ -147,7 +168,10 @@ private:
     Brush textBrush(const MenuView& view, ColorRole role, const MenuEntry& entry) const;
     // 行首标记：对勾是字形，单选点是圆（全圆角的矩形）。
     void paintMark(PaintContext& context, const MenuView& view, const MenuEntry& entry,
-                   const Rect& row) const;
+                   const Rect& row, float slot) const;
+    // 行首图标：把 `entry.icon` 等比摆进槽里，`currentColor` 用行的文字色解析。
+    void paintIcon(PaintContext& context, const MenuView& view, const MenuEntry& entry,
+                   const Rect& row, float slot) const;
 
     VisualHost& host_;
 };
@@ -161,7 +185,7 @@ Rect Md3MenuVisual::cardBounds(const MenuView& view) const {
 }
 
 float Md3MenuVisual::textWidth(const MenuView& view, const Rect& row) const {
-    const float leading = 2.0f * kItemPaddingX + (hasMarks(view.entries) ? kMarkSlot + kMarkGap : 0.0f);
+    const float leading = 2.0f * kItemPaddingX + leadingSlot(view.entries);
     const float trailing = chevronSlot(view.entries);
     return (std::max)(row.width - leading - trailing, 1.0f);
 }
@@ -219,7 +243,7 @@ Size Md3MenuVisual::measure(const MenuView& view, Size available) {
     // MD3 的 112..280。菜单不折行，因此排版时给的是"不限制"的宽度，量出来的就是这一行
     // 真正有多宽。
     const float leading =
-        2.0f * kItemPaddingX + (hasMarks(view.entries) ? kMarkSlot + kMarkGap : 0.0f);
+        2.0f * kItemPaddingX + leadingSlot(view.entries);
     const float trailing = chevronSlot(view.entries);
     float widest = 0.0f;
     for (const MenuEntry& entry : view.entries) {
@@ -310,11 +334,17 @@ void Md3MenuVisual::paint(PaintContext& context, const MenuView& view) {
             context.drawShape(rowShape, host_.resolveVisualBackground(SolidBrush{overlay}));
         }
         const float width = textWidth(view, row);
-        const float markInset = hasMarks(view.entries) ? kMarkSlot + kMarkGap : 0.0f;
-        if (markInset > 0.0f && entry.mark != MenuMark::None) {
-            paintMark(context, view, entry, row);
+        const float leading = leadingSlot(view.entries);
+        if (leading > 0.0f) {
+            // 同一条行首槽只画一样：标记（状态）优先于图标（装饰）。
+            const float glyphSlot = hasIcons(view.entries) ? kIconSlot : kMarkSlot;
+            if (entry.mark != MenuMark::None) {
+                paintMark(context, view, entry, row, glyphSlot);
+            } else {
+                paintIcon(context, view, entry, row, glyphSlot);
+            }
         }
-        const float textInset = kItemPaddingX + markInset;
+        const float textInset = kItemPaddingX + leading;
         const TextLayout label = layout(view, entry.label, TypeScale::BodyLarge, width, entry);
         context.drawText(label,
                          Point{row.x + textInset, row.y + (row.height - label.height()) * 0.5f},
@@ -347,8 +377,9 @@ void Md3MenuVisual::paint(PaintContext& context, const MenuView& view) {
 }
 
 void Md3MenuVisual::paintMark(PaintContext& context, const MenuView& view,
-                              const MenuEntry& entry, const Rect& row) const {
+                              const MenuEntry& entry, const Rect& row, float slot) const {
     const float centre = row.y + row.height * 0.5f;
+    const float slotX = row.x + kItemPaddingX;
     const Brush brush = textBrush(view, ColorRole::OnSurface, entry);
     if (entry.mark == MenuMark::Check) {
         // 对勾是路径（与芯片、复选框同一份 `checkMarkPath`），不是字符：字形会随字体
@@ -359,14 +390,55 @@ void Md3MenuVisual::paintMark(PaintContext& context, const MenuView& view,
         stroke.join = LineJoin::Round;
         stroke.brush = brush;
         const float top = centre - kCheckSize * 0.5f;
-        context.drawShape(checkMarkPath(Point{row.x + kItemPaddingX + (kMarkSlot - kCheckSize) * 0.5f, top},
-                                        kCheckSize),
-                          Brush::none(), stroke);
+        context.drawShape(
+            checkMarkPath(Point{slotX + (slot - kCheckSize) * 0.5f, top}, kCheckSize),
+            Brush::none(), stroke);
         return;
     }
     // 单选点：两段半圆弧拼成的整圆，实心填充，画在标记槽里居中。
-    const Point centrePoint{row.x + kItemPaddingX + kMarkSlot * 0.5f, centre};
+    const Point centrePoint{slotX + slot * 0.5f, centre};
     context.drawShape(circleShape(centrePoint, kRadioDot * 0.5f), brush);
+}
+
+void Md3MenuVisual::paintIcon(PaintContext& context, const MenuView& view,
+                              const MenuEntry& entry, const Rect& row, float slot) const {
+    if (entry.icon.isEmpty()) {
+        return;
+    }
+    // `currentColor` 跟着行的文字色走；禁用态由下面的整体不透明度压下去，这里不再改颜色
+    // （两处都压一次会淡到看不清）。
+    const Color tint = view.theme.color(ColorRole::OnSurfaceVariant);
+    const float box = (std::min)(kIconSize, slot);
+    const Rect target{row.x + kItemPaddingX + (slot - box) * 0.5f,
+                      row.y + (row.height - box) * 0.5f, box, box};
+    const Transform2D transform =
+        entry.icon.placement(Size{box, box}, SvgAspectRatio{SvgAlign::MidMid, false})
+            .then(Transform2D::translation(Point{target.x, target.y}));
+    // 每行一次 `toShapes()`：菜单的绘制列表是缓存的，只有高亮/滚动这类改动才会重画。
+    for (const SvgShape& shape : entry.icon.toShapes(SvgPalette{.currentColor = tint})) {
+        const Shape geometry = shape.shape.transformed(transform);
+        if (geometry.isEmpty()) {
+            continue;
+        }
+        Brush fill = shape.fill;
+        StrokeStyle stroke = shape.stroke;
+        // 禁用态按整体不透明度压下去，而不是改颜色：多色图标也一起变淡。
+        const float opacity = shape.opacity * (entry.enabled ? 1.0f : kDisabledAlpha);
+        if (opacity < 1.0f) {
+            fill = fill.withOpacity(opacity);
+            if (!stroke.isEmpty()) {
+                stroke.brush = stroke.brush.withOpacity(opacity);
+            }
+        }
+        const Shape clip = shape.clip.isEmpty() ? Shape{} : shape.clip.transformed(transform);
+        if (!clip.isEmpty()) {
+            context.pushClip(clip);
+        }
+        context.drawShape(geometry, fill, stroke);
+        if (!clip.isEmpty()) {
+            context.popClip();
+        }
+    }
 }
 
 } // namespace

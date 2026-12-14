@@ -16,6 +16,27 @@
 
 #include <string>
 
+namespace {
+
+// 菜单行首的两个演示图标。行首槽里的图形是 SVG 路径，`currentColor` 由设计包按行的
+// 文字色解析，因此它们会跟着主题与禁用态一起变色——不是位图资源，也不进图集。
+jewel::SvgDocument parseIcon(std::string_view source) {
+    const jewel::Result<jewel::SvgDocument> parsed = jewel::SvgDocument::parse(source);
+    return parsed.hasValue() ? parsed.value() : jewel::SvgDocument{};
+}
+
+jewel::SvgDocument listIcon() {
+    return parseIcon(
+        R"svg(<svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z" fill="currentColor"/></svg>)svg");
+}
+
+jewel::SvgDocument infoIcon() {
+    return parseIcon(
+        R"svg(<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm1 15h-2v-6h2zm0-8h-2V7h2z" fill="currentColor"/></svg>)svg");
+}
+
+} // namespace
+
 class GalleryPage final : public jewel::Component {
 public:
     explicit GalleryPage(jewel::Dispatcher& dispatcher) : Component(dispatcher) {
@@ -36,11 +57,12 @@ public:
         state_.viewMenu->items({
             jewel::MenuEntry{.label = "视图",
                              .shortcut = "Alt+V",
+                             .icon = listIcon(),
                              .submenu = state_.viewSubmenu},
             jewel::MenuEntry{.label = "列表", .mark = jewel::MenuMark::Radio},
             jewel::MenuEntry{.label = "网格", .mark = jewel::MenuMark::Check},
             jewel::MenuEntry{.separator = true},
-            jewel::MenuEntry{.label = "属性", .shortcut = "Alt+Enter"},
+            jewel::MenuEntry{.label = "属性", .shortcut = "Alt+Enter", .icon = infoIcon()},
         });
         state_.viewMenu->onActivate([](std::size_t index) {
             jewel::log(jewel::LogLevel::Info, "view menu: " + std::to_string(index));
@@ -120,12 +142,12 @@ protected:
             menu_ = jewel::Ref<jewel::Menu>(new jewel::Menu(jewel::Dispatcher::current()));
             menu_->items({
                 jewel::MenuEntry{.label = "复制", .shortcut = "Ctrl+C"},
-                jewel::MenuEntry{.label = "粘贴", .shortcut = "Ctrl+V"},
+                jewel::MenuEntry{.label = "粘贴", .shortcut = "Ctrl+V", .icon = listIcon()},
                 jewel::MenuEntry{.separator = true},
                 jewel::MenuEntry{.label = "显示网格", .mark = jewel::MenuMark::Check},
                 jewel::MenuEntry{.label = "侧栏", .mark = jewel::MenuMark::Radio},
-                jewel::MenuEntry{.label = "删除", .enabled = false},
-                jewel::MenuEntry{.label = "属性"},
+                jewel::MenuEntry{.label = "删除", .enabled = false, .icon = infoIcon()},
+                jewel::MenuEntry{.label = "属性", .icon = infoIcon()},
             });
             menuPopup_ = jewel::Ref<jewel::Popup>(new jewel::Popup(*window_));
             // 回调里只留浮层的裸指针：否则"浮层 → 菜单 → 回调 → 浮层"绕成一个环。
@@ -165,10 +187,10 @@ private:
                        "attach submenu: " + submenu->items()[index].label);
         });
         attachMenu_->items({
-            jewel::MenuEntry{.label = "视图", .submenu = attachSubmenu_},
+            jewel::MenuEntry{.label = "视图", .icon = listIcon(), .submenu = attachSubmenu_},
             jewel::MenuEntry{.label = "列表", .mark = jewel::MenuMark::Radio},
             jewel::MenuEntry{.label = "网格", .mark = jewel::MenuMark::Check},
-            jewel::MenuEntry{.label = "属性", .shortcut = "Alt+Enter"},
+            jewel::MenuEntry{.label = "属性", .shortcut = "Alt+Enter", .icon = infoIcon()},
         });
         jewel::Menu* menu = attachMenu_.get();
         attachMenu_->onActivate([menu](std::size_t index) {
