@@ -159,8 +159,9 @@ void Popup::showAt(Rect anchor) {
         options.title = "JewelUI 浮层";
         options.mode = WindowMode::Popup;
         options.owner = owner_;
-        // 浮层默认不抢焦点：提示条一抢焦点，下面控件的悬停就断了。菜单这类要键盘的
-        // 浮层用 `activates()` 明确要求，它同时意味着"失焦就消失"。
+        // 浮层默认不抢激活：提示条一抢焦点，下面控件的悬停就断了；挂在控件上的菜单也不
+        // 抢，键盘由宿主窗口转交。自己管键盘的浮层（独立弹出的菜单）用 `activates()`
+        // 明确要求，它同时意味着"失焦就消失"。
         options.activatesOnShow = activates_;
         options.dismissOnEscape = true;
         options.resizable = false;

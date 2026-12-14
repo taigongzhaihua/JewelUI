@@ -194,9 +194,15 @@ public:
                    std::uint32_t pointerId) {
         lastPointer_ = windowPosition;
         Ref<Widget> capture = captured_.expired() ? Ref<Widget>{} : captured_.lock();
+        // 松开只交给"按下时接住指针"的那个控件：这一下按下不在本窗口（菜单浮层收走了它，
+        // 窗口随后才拿到松开）或者按住的控件已经不在了，就没有"松开"可言——否则在菜单里
+        // 松开鼠标会点到它下面盖着的控件，按在空白处拖到按钮上松开也会按响按钮。
+        if (capture == nullptr) {
+            updateHover(windowPosition, modifiers, device, pointerId, true);
+            return;
+        }
         const std::vector<detail::HitPathEntry> path =
-            capture ? detail::resolvePath(*root_, *capture, windowPosition)
-                    : detail::hitTestPath(*root_, windowPosition);
+            detail::resolvePath(*root_, *capture, windowPosition);
         if (!path.empty()) {
             PointerEventArgs args;
             args.device = device;
@@ -207,9 +213,7 @@ public:
             args.windowPosition = windowPosition;
             deliver(path, args);
         }
-        if (capture) {
-            releaseCapture(*capture);
-        }
+        releaseCapture(*capture);
         updateHover(windowPosition, modifiers, device, pointerId, true);
     }
 

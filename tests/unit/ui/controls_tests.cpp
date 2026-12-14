@@ -2573,6 +2573,41 @@ TEST_CASE("A button reaches the flyout hook from pointer and keyboard alike", "[
     CHECK(button.activations == 3);
 }
 
+TEST_CASE("A release with no press in the tree does not click", "[controls]") {
+    // 菜单浮层在按下的那一刻就收起，鼠标松开于是落到浮层下面盖着的宿主窗口上；按在空白处
+    // 拖进按钮再松开也是同一个形状。没有按下就没有"松开"可言：抬起只交给按下时捕获指针的
+    // 控件，否则"松手"会被当成一次点击。
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> mounted =
+        reconciler.mount(Column().children({Element(Button("确定"))}), dispatcher);
+    REQUIRE(mounted);
+    jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 200.0f});
+    jewel::detail::arrangeWidget(*mounted, jewel::Rect{0.0f, 0.0f, 300.0f, 200.0f});
+    REQUIRE(mounted->children().size() == 1);
+    auto* button = dynamic_cast<Button*>(mounted->children()[0].get());
+    REQUIRE(button != nullptr);
+
+    int clicks = 0;
+    button->onClick([&clicks](const jewel::RoutedEventArgs&) { ++clicks; });
+    InputRouter router(*mounted);
+    const jewel::Point centre{button->layoutBounds().x + button->layoutBounds().width * 0.5f,
+                              button->layoutBounds().y + button->layoutBounds().height * 0.5f};
+    const jewel::Point blank{290.0f, 190.0f};
+    REQUIRE_FALSE(button->layoutBounds().contains(blank));
+
+    router.pointerUp(centre);
+    CHECK(clicks == 0);
+
+    router.pointerDown(blank);
+    router.pointerUp(centre);
+    CHECK(clicks == 0);
+
+    router.pointerDown(centre);
+    router.pointerUp(centre);
+    CHECK(clicks == 1);
+}
+
 TEST_CASE("A menu taller than its window scrolls with the highlight", "[controls]") {
     // 长菜单在小屏上：容器只长到可用高度，看不见的行靠滚动偏移带出来——键盘走到哪，
     // 视口就跟到哪。

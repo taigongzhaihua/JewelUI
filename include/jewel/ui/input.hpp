@@ -139,6 +139,10 @@ public:
                      std::uint32_t pointerId = 0);
 
     /// @brief 派发指针抬起事件。
+    ///
+    /// 只有按下时接住指针的控件（`pointerDown` 的捕获目标）才收得到抬起：这一下按下不在
+    /// 本控件树里的（菜单浮层收走了它，本窗口随后才拿到松开）、或者按住的控件已经不在
+    /// 的，抬起就此丢掉，免得"松手"被当成一次点击。
     /// @param[in] windowPosition 窗口坐标系中的位置，单位 DIP。
     /// @param[in] button 抬起的按键。
     /// @param[in] modifiers 按下的修饰键。

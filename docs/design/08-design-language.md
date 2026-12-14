@@ -362,8 +362,8 @@ struct Theme {
 | Token | 半径 (DIP) | 典型用途 |
 | --- | --- | --- |
 | None | 0 | 全宽表面 |
-| ExtraSmall | 4 | Chip、小控件 |
-| Small | 8 | 输入框、菜单 |
+| ExtraSmall | 4 | Chip、菜单、提示条、小控件 |
+| Small | 8 | 输入框 |
 | Medium | 12 | Card、Dialog（小） |
 | Large | 16 | FAB、Large Card |
 | ExtraLarge | 28 | Dialog、Bottom Sheet |
@@ -655,7 +655,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | Snackbar | 标准 | ExtraSmall 形状、InverseSurface |
 | NavigationBar / Rail / Drawer | 标准 | SurfaceContainer、SecondaryContainer |
 | TopAppBar | Small / Medium / Large | Surface、OnSurface、TitleLarge |
-| Menu / Tooltip | 标准 | ExtraSmall/Small、SurfaceContainer、Elevation 2 |
+| Menu / Tooltip | 标准 | ExtraSmall 形状、SurfaceContainer / InverseSurface、两层 SDF 阴影（不取 elevation 档位，见 05-ui §12.2.4） |
 | Chip | Assist / Filter | Small 形状、OutlineVariant、Surface、SecondaryContainer |
 | SegmentedButton | Single-select | Full 形状（仅外沿）、Outline、Surface、SecondaryContainer |
 

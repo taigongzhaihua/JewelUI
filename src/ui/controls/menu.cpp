@@ -302,7 +302,11 @@ void Menu::onPointerEvent(PointerEventArgs& args) {
         const bool wantsSubmenu =
             index != kNoEntry && items_[index].submenu != nullptr && items_[index].enabled;
         if (wantsSubmenu) {
-            if (changed || expandedRow_ != index) {
+            // 展开记号只能说明"上一次是我把它拉开的"：下一级被 `Esc` 关掉时这一级还在，
+            // 记号却已经过期了，所以还要问窗口一句。
+            Window* window = rootWindow();
+            if (changed || expandedRow_ != index ||
+                (window != nullptr && !window->isSubmenuOpen())) {
                 expand(index);
             }
         } else if (changed && expandedRow_ != kNoEntry) {
@@ -346,13 +350,13 @@ void Menu::onFocusChanged(FocusEventArgs& args) {
     if (!args.focused) {
         return;
     }
-    // 焦点回来了：刚才拿着焦点的是下一级子菜单，现在它已经收起了。清掉"已展开"的记号，
-    // 指针再停到带箭头的行上才能重新展开（Esc 收起子菜单之后很自然会这么试）。
+    // 每次打开都从头起步：焦点是窗口在浮层显示时交给内容根的，因此这里就是"菜单刚刚
+    // 打开"——上一轮的高亮与展开记号都不该带进新的一次。
     expandedRow_ = kNoEntry;
+    highlighted_ = kNoEntry;
+    typed_.clear();
     // 键盘一进来就该有一行是"当前行"，否则第一下方向键没有参照。
-    if (highlighted_ == kNoEntry) {
-        highlightFirst();
-    }
+    highlightFirst();
 }
 
 } // namespace jewel

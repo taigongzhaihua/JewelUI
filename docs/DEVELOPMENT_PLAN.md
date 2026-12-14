@@ -2548,9 +2548,9 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
 - MD3 度量：容器上下 8 / 左右 8、行内 12（文字距容器边 20）、行高 48、宽 112..280、
   `surface-container` + `corner-extra-small` + 与提示条同一套两层柔和阴影；分隔线**贯穿整个容器**（与通栏
   `Divider` 同一条规则）；`MenuEntry::mark` 的对勾与单选点都用路径画，不用字符。
-- `Popup` 补三件事：`activates()`（抢焦点，同时意味着失焦即消失）、
-  `WindowOptions::dismissOnEscape`（Esc 先于内容收起浮层）、抢到焦点的浮层把初始焦点交给
-  内容根（`detail::contentRoot()`），菜单因此第一帧就有"当前行"；再加一条
+- `Popup` 补三件事：`activates()`（抢焦点，同时意味着失焦即消失——只给"自己管键盘"的浮层
+  用；挂在控件上的菜单不抢，见下文"菜单不抢激活"）、`WindowOptions::dismissOnEscape`（Esc 先于
+  内容收起浮层）、拿到焦点的浮层把初始焦点交给内容根（`detail::contentRoot()`）；再加一条
   `content(Ref<Widget>)` 通道，回调与状态不必塞进元素快照。
 - **挂到控件上**：`Widget::flyout(Ref<Widget>)` / `Widget::contextMenu(Ref<Widget>)` 是**属性**
   （`Widget.Flyout` / `Widget.ContextMenu`，值就是控件），因此能穿过 `Element` 快照重建。
@@ -2558,10 +2558,11 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
   `Widget::onActivated()`）开 `flyout()`；右键按命中点沿父链找 `contextMenu()`、锚点是指针；
   `Shift+F10`/菜单键在焦点控件上开上下文菜单、锚点回落到控件左下角。另留
   `Widget::showFlyout()/showContextMenu()/hideFlyout()` 给自定义手势。
-- **开关语义的坑**：点击宿主时菜单先因失焦收起、控件随后才被激活，不认这一下就会"刚关掉
-  又打开"，表现成点两次菜单一直开着。窗口因此在浮层因失焦收起时打时间戳
-  （`kMenuDismissGrace` = 300 ms），落在窗口里的宿主激活只算收起。`Window` 只留一份菜单浮层
-  （`menuPopup_`），宿主是 `WeakRef<Widget>`——菜单开着时控件树可能整棵重建。
+- **开关语义的坑**：菜单开着的时候再点宿主，按下那一下先收起菜单（`dismissAttachedByPointer`）、
+  控件随后才被激活，不认这一下就会"刚关掉又打开"，表现成点两次菜单一直开着。窗口因此在浮层
+  收起的那一刻打时间戳（`kMenuDismissGrace` = 300 ms，宿主留着不重置），落在窗口里的宿主激活
+  只算收起。`Window` 只留一份菜单浮层（`menuPopup_`），宿主是 `WeakRef<Widget>`——菜单开着时
+  控件树可能整棵重建。
 - **选完即收**：`Menu::activate()`/`Esc` 后 `closeOverlay()` 检查宿主窗口是不是浮层
   （`Window::isOverlay()`，即 `owner` 非空），是就连窗口一起收；同一份菜单当常驻菜单时不会
   自己跑掉。顺带修掉一个 Tab 链缺陷：`Window` 宿主构造里 `focusable(false)`，否则第一下 Tab
@@ -2573,12 +2574,13 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
 **子菜单（2026-12）**：`MenuEntry::submenu` 是另一个 `Menu`（控件句柄），展开时在**菜单自己的
 窗口**上再开一层浮层，于是菜单可以一级一级挂下去。
 
-- `Window::showSubmenu()` 与 `Widget::flyout()` 是同一套浮层（同一个 `menuPopup_`、同样抢焦点
+- `Window::showSubmenu()` 与 `Widget::flyout()` 是同一套浮层（同一个 `menuPopup_`、同样不抢激活
   与透明），区别只在锚点：子菜单的锚点是**一行**、摆在行右侧，`MenuVisual::submenuAnchor()`
   由设计包给出它的右边缘（MD3 推到卡片边而不是行边，否则子菜单会压进卡片里）。
-- **父菜单不会因为焦点被下一级拿走而消失**：父浮层失焦时若自己的子菜单正开着，就认定焦点交给
-  了自己的下一级。这里有个坑：`Window::Impl::show()` 必须先置 `visible_` 再 `native_->show()`，
-  因为激活消息是同步派发的——晚一步父浮层会看到"子菜单还没开"而把自己收掉。
+- **整条链一起收**：两级浮层都不抢激活（见下"菜单不抢激活"），"父菜单因失焦而消失"根本不会
+  发生；反过来宿主要在自己失焦时收起整条链（`hideAttached()`），子菜单由父窗口的 `impl_->hide()`
+  先收。`Window::Impl::show()` 仍先置 `visible_` 再 `native_->show()`，因为显示时同步派发的消息
+  处理必须看到"已经开着"的状态。
 - `Window::Impl::hide()` 先收自己的子菜单，所以收起根浮层等于收起整条链；选中叶子项时
   `Menu::activate()` 会沿归属链走到最外层再收，子菜单的上级不会留一片在屏幕上。
 - 键盘：`Right`/`Enter`/`Space` 在有下一级的行上只展开（不触发激活回调），`Left` 回到上级；
@@ -2602,6 +2604,30 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
   菜单与提示条共用两层 SDF 阴影——接触层（模糊 6 / 下移 2 / 10%）压住卡片边，环境层（模糊
   28 / 下移 10 / 15%）把边界化开。留白跟着从 16 DIP 提到 38 DIP（= 最大那层的模糊 + 偏移），
   否则最外围的阴影会被窗口边缘切出一条直线。
+
+**菜单不抢激活（2026-12）**：挂在控件上的菜单/子菜单改成**非激活浮层**。
+
+- 菜单浮层不再 `Popup::activates()`：`WS_EX_NOACTIVATE` + `SW_SHOWNOACTIVATE` + `MA_NOACTIVATE`，
+  宿主窗口的标题栏不变灰，用户手里的焦点（按钮焦点环、输入框光标）原样留着。改成非激活之后
+  "父菜单因失焦而消失"这一整类问题都不存在了，`onFocusEvent` 里那个 `toSubmenu` 守卫随之删掉。
+- 键盘留在宿主：菜单开着时宿主的 `Events::onKeyEvent`/`onTextEvent` 把按键与文本转给链上最里面
+  那一层（`Window::Impl::deepestMenuWindow()` 沿 `menuPopup_` 往下钻），底下的控件树这一段时间
+  收不到键盘——与系统菜单一致。`Esc`/方向键/`Enter`/左右/首字跳行都由被转交的那一层处理。
+- 指针：在宿主上按下就整条链收起（`dismissAttachedByPointer()`，宿主与时刻留着给 `kMenuDismissGrace`
+  认出"这一下是关菜单的"），这一下仍照常交给控件树；菜单浮层上的点击走浮层自己的路由。宿主失焦
+  （切到别的应用）时 `hideAttached()` 收链。菜单开着时不弹提示条（`hoverChanged` 里挡掉）。
+- **不抢激活顺带暴露的两件事**：
+  - 在菜单行上按下 → 浮层立刻收起，鼠标松开落到浮层下面盖着的宿主控件上，于是"点菜单"顺带把
+    底下的按钮按响了。根因在路由器：`pointerUp` 在没有捕获时会按落点重新命中测试。现在**没有
+    捕获就不派发抬起**（只更新悬停）——按下时接住指针的控件才收得到松开；按在空白处拖到按钮上
+    松开、按住的控件中途被重建销毁，这两类误触同样不会再发生。
+  - 同一份菜单再打开时内容根还拿着上一次的焦点，`focus()` 什么都不做、`onFocusChanged` 不再
+    派发（上一轮的展开记号、首行高亮都留着）。`focusMenuContent()` 因此先 `clear()` 再 `focus()`，
+    每次打开都重新派发 `onFocusChanged`，菜单回到同一初始状态。另外 `Window::isSubmenuOpen()`
+    让"上一级还在、下一级已被 `Esc` 关掉"能被悬停重新展开（悬停只在换行或下一级确实关着时动手）。
+- 验证：`--attach` 真鼠标/真键盘（`SendInput`）跑通——菜单开着时 `GetForegroundWindow()` 一直是
+  宿主；`WS_EX_NOACTIVATE` 在浮层窗口上；左键开/再点收/右键开/`Down+Enter`/`Right` 展开子菜单/
+  `Esc` 逐级回退/`Esc` 收根/悬停重开/悬停换行收起/首字跳行/点菜单行选中且不误触下面按钮。
 
 **滚动与虚拟化的两处回归（2026-12）**：都是"坐标系/生命周期没对齐"，与手感无关。
 

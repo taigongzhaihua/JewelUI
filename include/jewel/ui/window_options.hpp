@@ -86,8 +86,9 @@ struct WindowOptions {
     std::optional<Point> position;
     /// @brief 显示时是否激活并抢键盘焦点
     ///
-    /// 提示条、菜单这类浮层设为 `false`：窗口照常出现，但用户正在打字的输入框不会
-    /// 因为弹了个提示条就丢光标。
+    /// 提示条与挂在控件上的菜单设为 `false`：窗口照常出现，但用户正在打字的输入框不会
+    /// 因为弹了个提示条就丢光标。菜单的键盘输入由宿主窗口转交（见 `Window`），它因此
+    /// 不需要激活。
     bool activatesOnShow = true;
     Element content; ///< 窗口承载的内容元素；空元素表示没有内容。
 };
