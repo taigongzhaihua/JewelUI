@@ -12,10 +12,13 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 #include <jewel/core/export.hpp>
 #include <jewel/animation/scheduler.hpp>
+#include <jewel/core/task.hpp>
 #include <jewel/ui/content_control.hpp>
+#include <jewel/ui/controls/dialog_action.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/window_options.hpp>
 
+#include <any>
 #include <memory>
 #include <optional>
 #include <string>
@@ -25,6 +28,18 @@ namespace jewel {
 
 /// @brief 前向声明应用类型。
 class Application;
+
+/// @brief 前向声明对话框控件；窗口内对话框用 `Ref<Dialog>` 交给窗口持有。
+class Dialog;
+
+/// @brief 模态对话框窗口的结果（设计 05 §12.1）。
+///
+/// `Window::showDialogAsync()` 返回的 `Task<DialogOutcome>` 以它收尾：`result` 是窗口
+/// 关闭时给出的结果，`data` 留给调用方约定的业务数据。
+struct DialogOutcome {
+    DialogResult result = DialogResult::None; ///< 对话框给出的结果。
+    std::any data;                            ///< 可选的业务数据；框架不解释它。
+};
 
 /// @brief 原生窗口加呈现，同时是控件树中的一个控件。
 ///
@@ -78,13 +93,30 @@ public:
     /// @throws jewel::Error 平台或渲染器无法创建窗口时。
     Window& prepare();
 
+    /// @brief 以模态方式显示这个窗口作为对话框（设计 05 §12.1）。
+    ///
+    /// 这个窗口照常显示，同时把它交给模态对话语义：`owner`（空则使用当前活动窗口）
+    /// 被禁用输入（`EnableWindow`），这个窗口成为它的拥有窗口——待在它上面、随它最小化、
+    /// 不进任务栏。等待期间 UI 线程不阻塞，其他窗口照常运行；只有所有者被挡住。
+    ///
+    /// 返回的 `Task<DialogOutcome>` 在对话框结束时完成：`close(result)`、用户关掉这个
+    /// 窗口（`Esc` 或标题栏关闭都算 `DialogResult::Cancel`）、所有者被关闭（同样是
+    /// `Cancel`）都会完成它。完成时所有者恢复启用。
+    ///
+    /// @param[in] owner 模态的所有者窗口；空表示当前活动窗口（没有活动窗口时不模态）。
+    /// @return 等待结束的协程任务；必须比它的每个挂起点活得更久。
+    /// @throws jewel::Error 这个窗口已经关闭，或已经以 `showDialogAsync()` 打开时。
+    Task<DialogOutcome> showDialogAsync(const Window* owner = nullptr);
+
     /// @brief 隐藏窗口，但保留原生窗口与 GPU 资源。
     void hide();
 
     /// @brief 销毁原生窗口及其 GPU 资源。
     ///
-    /// 已关闭的窗口无法再次显示。
-    void close();
+    /// 已关闭的窗口无法再次显示。这个窗口正以 `showDialogAsync()` 打开时，未决的
+    /// 对话框任务以 `result` 完成并恢复所有者的输入。
+    /// @param[in] result 对话框结果；普通窗口关闭时无意义。
+    void close(DialogResult result = DialogResult::None);
 
     /// @brief 原生窗口是否在屏幕上。
     /// @return 已显示且未关闭时为 `true`。
@@ -141,6 +173,30 @@ public:
     /// 假定自己上次打开的那一级仍在屏幕上。
     /// @return 子菜单显示中时为 `true`。
     bool isSubmenuOpen() const noexcept;
+
+    /// @brief 在窗口内打开模态对话框（窗口内 overlay）。
+    ///
+    /// 对话框挂在窗口的最上层、铺满整个客户区：遮罩挡住了指针，底下的内容点不到；
+    /// 键盘焦点交给对话框，`Tab` 只在它的动作按钮之间循环。关闭（`closeDialog()`、
+    /// 对话框自己的 `close()`、`Esc` 或点遮罩）之后焦点还给打开前的控件。已经有一个
+    /// 对话框开着时，旧对话框以 `DialogResult::None` 结束并被替换。窗口尚未显示时也能
+    /// 调用，对话框随窗口一起出现。
+    /// @param[in] dialog 对话框控件；空引用无操作。
+    void presentDialog(Ref<Dialog> dialog);
+
+    /// @brief 关闭当前打开的对话框，把焦点还给打开前的控件。
+    ///
+    /// 对话框以 `result` 结束并收到关闭回调（只回调一次）。没有对话框开着时无操作。
+    /// @param[in] result 结束结果；默认是 `DialogResult::None`。
+    void closeDialog(DialogResult result = DialogResult::None);
+
+    /// @brief 这个窗口是否开着对话框。
+    /// @return 有对话框打开时为 `true`。
+    bool isDialogOpen() const noexcept;
+
+    /// @brief 当前打开的对话框。
+    /// @return 对话框控件；没有打开时为空，不持有所有权。
+    Dialog* currentDialog() const noexcept;
 
     /// @brief 构造时记录的配置。
     ///

@@ -162,6 +162,13 @@ public:
     /// @brief 隐藏窗口并保留原生资源
     virtual void hide() = 0;
 
+    /// @brief 启用或禁用窗口的输入（模态对话框用）
+    ///
+    /// 禁用之后窗口不再接收指针与键盘输入（系统会把它画成灰显，点击时只提示）。模态
+    /// 对话框在显示期间禁用所有者，关闭后恢复。
+    /// @param[in] enabled 为 `true` 时启用，`false` 时禁用。
+    virtual void setEnabled(bool enabled) { (void)enabled; }
+
     /// @brief 销毁窗口；平台在最后一个窗口销毁后退出
     ///
     /// 调用后只有 `isClosed()` 仍可调用。

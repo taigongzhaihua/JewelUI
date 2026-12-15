@@ -6,6 +6,7 @@
 /// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
 
 #include <cstdint>
+#include <functional>
 #include <span>
 
 #include <jewel/core/result.hpp>
@@ -90,6 +91,31 @@ void setActiveWindow(Window* window);
 /// `Application` 用它在最后一个窗口关闭后退出，退出开关见
 /// `ApplicationOptions::exitWhenLastWindowClosed`。
 void notifyWindowClosed();
+
+/// @brief 消息派发嵌套深度
+///
+/// 平台窗口把输入/帧事件送进控件树时进入一层。深度大于 0 说明当前调用栈上有原生窗口
+/// 的消息处理，此时不能销毁窗口的原生对象（它还在栈上）。
+/// @return 当前嵌套层数。
+int messageDispatchDepth() noexcept;
+
+/// @brief 进入一层消息派发
+void beginMessageDispatch() noexcept;
+
+/// @brief 离开一层消息派发
+void endMessageDispatch() noexcept;
+
+/// @brief 把收尾动作推迟到当前消息派发结束之后执行
+///
+/// 平台消息循环在每条消息派发返回之后调用 `runDeferredUiTasks()`；不在消息派发里时
+/// 立即执行。销毁窗口这类不能待在消息处理栈上的动作走这里。
+/// @param[in] task 待执行的动作。
+void postUiTask(std::function<void()> task);
+
+/// @brief 执行排队中的收尾动作
+///
+/// 由平台消息循环（经 `Application` 安装的钩子）在每条消息派发之后调用。
+void runDeferredUiTasks();
 
 /// @brief 窗口本色的清屏色
 ///

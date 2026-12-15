@@ -95,6 +95,8 @@
 #include <jewel/ui/controls/canvas.hpp>
 #include <jewel/ui/controls/chip.hpp>
 #include <jewel/ui/controls/combo_box.hpp>
+#include <jewel/ui/controls/dialog.hpp>
+#include <jewel/ui/controls/dialog_action.hpp>
 #include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/icon_button.hpp>

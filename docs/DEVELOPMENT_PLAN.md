@@ -2743,6 +2743,32 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
   一比就错。改成取"目标与正文容器的 `boundsInRoot()` 之差"——两份平移相减抵消，得到的才是
   内容坐标；顺带不怕"这一帧的排布还没跟上滚动"。
 
+**对话框 `Dialog` 与模态窗口 `showDialogAsync`（2026-12）**：设计 05 §7.1 的 `ContentDialog` 与 §12.1 的
+模态窗口两件事一起落地，分成两条腿：
+
+- 窗口内 overlay：`Dialog`（`include/jewel/ui/controls/dialog.hpp`）铺满窗口的遮罩 + 居中卡片，标题 / 正文 /
+  动作（`DialogAction{label, result, enabled}`，`DialogResult` 见 `dialog_action.hpp`）都走属性键
+  （`TitleKey`/`MessageKey`/`ActionsKey`，触发重测）；`onClosed(DialogResult)` 与 `.withCommand()` 结束
+  时回调一次。MD3 外观（`dialog_visual.cpp`）：`Scrim` 32%、`SurfaceContainerHigh`、`corner-extra-large`
+  28、24 内边距、宽 280..560，浮层同套柔和阴影；动作是文本按钮（`LabelLarge`/`Primary`，复用
+  `InteractionFeedback`）。`DialogVisual` 另外提供 `cardBounds()` / `actionBounds()` / `actionAt()`，命中与
+  绘制同一份几何。`Tab`/`Shift+Tab` 只在可用动作间循环、`Enter`/空格激活、`Esc`/点遮罩以 `Cancel` 结束、
+  点正文不关；`Window::presentDialog()` / `closeDialog()` / `isDialogOpen()` / `currentDialog()` 把它挂成
+  窗口最后一个子控件（铺满、命中优先）并在关闭后恢复焦点。
+- 模态窗口：`Task<DialogOutcome> Window::showDialogAsync(const Window* owner = nullptr)`（`DialogOutcome`
+  含 `result` 与可选的 `data`）：调用者（对话框窗口）照常显示，平台 `IWindow::setEnabled(false)` 禁用
+  owner 输入，并把 owner 的句柄作为 `WindowDesc::owner`（拥有窗口，不进任务栏）；返回的
+  `Task<DialogOutcome>` 挂在 `Window::Impl` 的 `DialogSignal` 上，`close(result)` / `Esc` / 标题栏关闭 /
+  关闭 owner 都完成它并恢复 owner 启用。`Window::close(DialogResult result = None)` 默认参数兼容旧调用。
+- 消息派发的收尾：事件回调里关窗口不能当场销毁还在消息处理栈上的原生窗口。`Window::Impl::close()`
+  在派发深度 > 0 时先隐藏、把 `closeNow()` 排到 `detail::postUiTask()`；平台新增
+  `IPlatform::setMessageDispatchHook()`，`Application::run` 在每条消息 `DispatchMessage` 返回后调用
+  `detail::runDeferredUiTasks()`。`handleCloseRequested()`（`WM_CLOSE`）同样把模态收尾推迟到派发之后。
+- 演示与验证：画廊页加"打开对话框"按钮；`--dialog` 核对窗口内对话框（动作 / `Esc` / 遮罩 / `Tab`+`Enter`，
+  日志 `dialog demo result: X`），`--modal-dialog` 核对模态窗口（`GetWindow(GW_OWNER)` 是所有者、
+  `IsWindowEnabled(owner)` 在开着时为假且点它不触发、关闭后恢复、Tab+Enter→OK、Esc→Cancel、
+  `WM_CLOSE`→Cancel）。单测组 `[dialog]`（9 例 / 109 断言），全量 ctest 91/91。
+
 **目标**：Normal/TitleBarless/Borderless/Popup/ToolWindow 与 Win11 DWM 能力。
 
 **新增/修改文件**

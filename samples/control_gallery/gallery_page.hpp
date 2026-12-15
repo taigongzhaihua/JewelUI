@@ -112,6 +112,8 @@ struct State {
     std::function<void()> onSelect;
     std::function<void()> onMenuAction;
     std::function<void()> onComboPick;
+    /// 对话框演示：页面里的按钮只负责提出"打开一个对话框"，具体怎么开归应用外壳。
+    std::function<void()> onOpenDialog;
 };
 
 /// 下拉选择框演示的选项，按从上到下排列。
@@ -578,6 +580,18 @@ inline jewel::Element buildPage(State& state) {
                 text("下拉选择：" + comboLabel(state.comboIndex.get()),
                      jewel::style::TypeScale::BodyMedium),
             }),
+
+            // 对话框：窗口内的模态遮罩 + 居中卡片（`Window::showDialog()`）。打开与结果
+            // 归应用外壳：按钮只说"用户想开一个对话框"。
+            jewel::Element(jewel::Button("打开对话框"))
+                .withProperty(jewel::Button::VariantKey, std::string("tonal"))
+                .withProperty(jewel::Widget::HorizontalAlignmentKey,
+                              jewel::HorizontalAlignment::Left)
+                .withCommand(jewel::Command([&state] {
+                    if (state.onOpenDialog) {
+                        state.onOpenDialog();
+                    }
+                })),
 
             // Toggle state lives in "on"; the command rebuilds so the label follows.
             jewel::Row().spacing(12.0f).children({

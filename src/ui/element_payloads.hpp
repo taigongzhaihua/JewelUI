@@ -12,6 +12,7 @@
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/chip.hpp>
 #include <jewel/ui/controls/combo_box.hpp>
+#include <jewel/ui/controls/dialog.hpp>
 #include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
 #include <jewel/ui/controls/segmented_button.hpp>
@@ -87,6 +88,12 @@ struct SegmentedButtonPayload : ElementPayload {
 struct ComboBoxPayload : ElementPayload {
     /// @brief 用户换项后调用的回调，由元素持有。
     std::function<void(int)> onSelectionChanged;
+};
+
+/// @brief 对话框控件的声明式载荷，承载关闭回调
+struct DialogPayload : ElementPayload {
+    /// @brief 对话框结束之后调用的回调，由元素持有。
+    Dialog::ClosedHandler onClosed;
 };
 
 } // namespace jewel::detail

@@ -261,7 +261,16 @@ void Win32Platform::runMessageLoop() {
     while (::GetMessageW(&message, nullptr, 0, 0) > 0) {
         ::TranslateMessage(&message);
         ::DispatchMessageW(&message);
+        // 消息派发返回之后才执行挂起的界面收尾：事件回调里关掉的窗口不能当场销毁
+        // 原生对象，它的消息处理还在调用栈上。
+        if (dispatchHook_) {
+            dispatchHook_();
+        }
     }
+}
+
+void Win32Platform::setMessageDispatchHook(std::function<void()> hook) {
+    dispatchHook_ = std::move(hook);
 }
 
 void Win32Platform::quit(int exitCode) {

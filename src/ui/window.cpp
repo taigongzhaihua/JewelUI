@@ -2,12 +2,15 @@
 #include <jewel/style/color_role.hpp>
 #include <jewel/style/theme.hpp>
 #include <jewel/ui/application.hpp>
+#include <jewel/ui/controls/dialog.hpp>
 #include <jewel/ui/controls/tooltip.hpp>
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/popup.hpp>
 #include <jewel/ui/window.hpp>
 
 #include <chrono>
+#include <coroutine>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <platform/api/platform.hpp>
@@ -140,7 +143,109 @@ std::uint32_t argbOf(const Color& color) {
            channel(color.b);
 }
 
+// 消息派发嵌套深度：`Events` 的每个回调进入一层；深度大于 0 说明当前调用栈上有原生
+// 窗口的消息处理，此时不能销毁窗口的原生对象（它还在栈上）。
+int g_messageDispatchDepth = 0;
+// 不能待在消息处理栈上的收尾动作（关窗口、完成模态对话框任务），由平台消息循环在
+// 每条消息派发返回之后执行。
+std::vector<std::function<void()>> g_deferredUiTasks;
+
+// 窗口的弱引用：先拿一份强引用句柄再交出弱引用。
+WeakRef<Window> weakWindow(Window* window) {
+    if (window == nullptr) {
+        return {};
+    }
+    window->addRef();
+    const Ref<Window> keep(window);
+    return WeakRef<Window>(keep);
+}
+
+// 模态对话框的完成信号：`showDialogAsync()` 的协程挂在这里，窗口结束时被唤醒。
+class DialogSignal {
+public:
+    // 准备一次新的等待：清掉上一次的结果与等待者。
+    void reset() {
+        ready_ = false;
+        outcome_ = DialogOutcome{};
+        waiting_ = {};
+    }
+
+    bool await_ready() const noexcept { return ready_; }
+
+    bool await_suspend(std::coroutine_handle<> handle) {
+        waiting_ = handle;
+        return !ready_;
+    }
+
+    DialogOutcome await_resume() { return std::move(outcome_); }
+
+    // 完成并恢复等待方；没有等待方时只记下结果，之后 `co_await` 直接取走。
+    void complete(DialogOutcome outcome) {
+        if (ready_) {
+            return;
+        }
+        outcome_ = std::move(outcome);
+        ready_ = true;
+        if (const std::coroutine_handle<> handle = std::exchange(waiting_, {});
+            handle != nullptr) {
+            handle.resume();
+        }
+    }
+
+private:
+    bool ready_ = false;
+    DialogOutcome outcome_{};
+    std::coroutine_handle<> waiting_{};
+};
+
+// 进入/离开一层消息派发；`Events` 的每个回调在开头放一个。
+struct DispatchScope {
+    DispatchScope() noexcept { ++g_messageDispatchDepth; }
+    ~DispatchScope() { --g_messageDispatchDepth; }
+    DispatchScope(const DispatchScope&) = delete;
+    DispatchScope& operator=(const DispatchScope&) = delete;
+};
+
+// `showDialogAsync()` 的协程体：挂在完成信号上，醒来就把结果交回去。
+Task<DialogOutcome> waitForDialogOutcome(DialogSignal& signal) {
+    DialogOutcome outcome = co_await signal;
+    co_return outcome;
+}
+
 } // namespace
+
+namespace detail {
+
+int messageDispatchDepth() noexcept { return g_messageDispatchDepth; }
+
+void beginMessageDispatch() noexcept { ++g_messageDispatchDepth; }
+
+void endMessageDispatch() noexcept { --g_messageDispatchDepth; }
+
+void postUiTask(std::function<void()> task) {
+    if (task == nullptr) {
+        return;
+    }
+    if (g_messageDispatchDepth == 0) {
+        // 不在消息派发里：没有"还在栈上的原生窗口"要回避，立刻执行。
+        task();
+        return;
+    }
+    g_deferredUiTasks.push_back(std::move(task));
+}
+
+void runDeferredUiTasks() {
+    // 收尾动作可能再排新的收尾（关窗口会顺带关闭它的模态对话框）：本轮取走新排的，
+    // 再排的留到下一次消息派发之后。
+    const std::vector<std::function<void()>> tasks = std::exchange(g_deferredUiTasks, {});
+    for (const std::function<void()>& task : tasks) {
+        if (task != nullptr) {
+            task();
+        }
+    }
+}
+
+} // namespace detail
 
 class Window::Impl {
 public:
@@ -163,6 +268,7 @@ public:
         explicit Events(Impl& owner) : owner_(owner) {}
 
         void onPointerEvent(const platform::PointerEvent& event) override {
+            const DispatchScope dispatch;
             switch (event.action) {
             case PointerAction::Down: {
                 // 按下就是"我知道这是什么了"，提示条该让位。
@@ -216,6 +322,7 @@ public:
         }
 
         void onKeyEvent(const platform::KeyEvent& event) override {
+            const DispatchScope dispatch;
             owner_.tooltipDue_.reset();
             owner_.hideTooltip();
             // 菜单浮层不抢激活（抢了宿主窗口的标题栏就变灰、焦点也跑了），键盘因此一直留在
@@ -235,6 +342,13 @@ public:
                     menu->router_.keyUp(event.code, event.modifiers);
                 }
                 menu->present();
+                return;
+            }
+            // 这个窗口正作为模态对话框打开：Esc 以 `Cancel` 结束它。关窗口的动作在消息
+            // 派发里会延后执行（见 `Window::Impl::close`），这里只管提出请求。
+            if (owner_.modal_ && event.action == KeyAction::Down &&
+                event.code == KeyCode::Escape) {
+                owner_.owner_->close(DialogResult::Cancel);
                 return;
             }
             // 浮层的 Esc 先于内容处理：菜单与对话框的惯例是"Esc = 取消"，内容还没来得及
@@ -272,6 +386,7 @@ public:
         }
 
         void onTextEvent(const platform::TextEvent& event) override {
+            const DispatchScope dispatch;
             // 菜单开着的时候敲的字归菜单（按首字跳行）；下面的控件在菜单收起之前不该收到。
             if (Window::Impl* menu = owner_.deepestMenuWindow(); menu != nullptr) {
                 if (event.composition) {
@@ -291,6 +406,7 @@ public:
         }
 
         void onFocusEvent(const platform::FocusEvent& event) override {
+            const DispatchScope dispatch;
             if (event.focused) {
                 if (owner_.options_.activatesOnShow) {
                     detail::setActiveWindow(owner_.owner_);
@@ -324,13 +440,23 @@ public:
             owner_.present();
         }
 
-        void onDpiChanged(float) override { owner_.publishViewport(); }
+        void onDpiChanged(float) override {
+            const DispatchScope dispatch;
+            owner_.publishViewport();
+        }
 
-        void onResized(Size) override { owner_.publishViewport(); }
+        void onResized(Size) override {
+            const DispatchScope dispatch;
+            owner_.publishViewport();
+        }
 
-        void onCloseRequested() override { owner_.handleCloseRequested(); }
+        void onCloseRequested() override {
+            const DispatchScope dispatch;
+            owner_.handleCloseRequested();
+        }
 
         void onResizeSession(bool active) override {
+            const DispatchScope dispatch;
             // 拖动标题栏或拖边框会把窗口整个挪走，而菜单浮层摆的是屏幕坐标：用户开始摆弄
             // 窗口时先把附着的菜单收掉（菜单不抢激活，没有别人会替它收）。
             if (active) {
@@ -339,7 +465,10 @@ public:
             owner_.setResizeSession(active);
         }
 
-        void onFrameTick() override { owner_.produceFrame(); }
+        void onFrameTick() override {
+            const DispatchScope dispatch;
+            owner_.produceFrame();
+        }
 
     private:
         Impl& owner_;
@@ -348,7 +477,14 @@ public:
     void show();
     void prepare();
     void hide();
-    void close();
+    void close(DialogResult result = DialogResult::None);
+    // 立即关闭：销毁原生窗口与资源、完成未决的模态任务。正在消息派发里时由 `close()`
+    // 推到派发结束之后调用。
+    void closeNow(DialogResult result);
+    // 以模态方式显示这个窗口作为对话框（`Window::showDialogAsync()` 的同步前半段）。
+    void beginDialog(const Window* owner);
+    // 结束本窗口的模态对话框：恢复所有者、完成等待的协程。
+    void finishModalDialog(DialogResult result);
     void handleCloseRequested();
     void publishViewport();
     // 交互式缩放的开始与结束：拖动期间布局按固定间隔节流，松手时补一次完整布局。
@@ -404,11 +540,23 @@ public:
     // 菜单链上还开着的最里面那一层（没有菜单开着时返回 `nullptr`）：它才是接键盘的那一个
     // 窗口。菜单浮层不抢激活，键盘留在宿主手里，由宿主转交给它。
     Impl* deepestMenuWindow();
+    bool isDialogOpen() const noexcept { return dialog_ != nullptr; }
+    Dialog* currentDialog() const noexcept { return dialog_.get(); }
     // 菜单开着的时候在宿主上按下：整条链收起，但把宿主与时刻留着——同一次点击随后触发的
     // 激活得被认成"就是这一下把菜单关掉的"。
     void dismissAttachedByPointer();
     // 把焦点交给菜单的内容根：菜单因此一出现就有"当前行"，按键也有接收者。
     void focusMenuContent();
+    // 打开窗口内对话框：替换旧的、挂到最上层、把焦点交给它。
+    void presentDialog(Ref<Dialog> dialog);
+    // 以 `result` 结束当前对话框：还焦点、摘除、回调、呈现。
+    void closeDialog(DialogResult result);
+    // 结束当前对话框但不呈现（替换与关闭共用）。
+    void finishDialog(DialogResult result);
+    // 把对话框挂成窗口的最后一个子控件（最上层）。
+    void attachDialogChild(const Ref<Dialog>& dialog);
+    // 把对话框从窗口的子控件里摘掉。
+    void detachDialogChild(const Ref<Dialog>& dialog);
 
     Window* owner_ = nullptr;
     WindowOptions options_;
@@ -460,6 +608,18 @@ public:
     std::optional<FrameTimePoint> tooltipDue_;
     // 正在把平台报告的尺寸写进属性：写入器不要回写平台。
     bool applyingPlatformSize_ = false;
+    // 窗口内对话框（同一时刻只开一个）：挂在窗口最上层、铺满客户区。窗口持有强引用。
+    Ref<Dialog> dialog_;
+    // 打开对话框之前的焦点控件：关掉之后还给它。弱引用——它可能已经被重建或销毁。
+    WeakRef<Widget> dialogReturnFocus_;
+    // 模态对话框：本窗口正以 `showDialogAsync()` 打开着（在等结果）。
+    bool modal_ = false;
+    // 等待本窗口关闭的协程信号：`showDialogAsync()` 的协程挂在这里。
+    DialogSignal modalSignal_;
+    // 被本窗口禁用输入的所有者窗口（弱引用：它可能先被销毁）。
+    WeakRef<Window> modalOwner_;
+    // 本窗口正被哪个模态对话框禁用着（弱引用）。
+    WeakRef<Window> modalDialog_;
 };
 
 void Window::Impl::prepare() {
@@ -495,6 +655,12 @@ void Window::Impl::prepare() {
         // 浮层的归属只在创建那一刻交给系统：之后两边各管各的生命周期，由
         // `closeOwnedWindows()` 保证一起结束。
         desc.owner = options_.owner->impl_->native_->nativeHandle();
+    } else if (const Ref<Window> owner = modalOwner_.lock();
+               owner != nullptr && owner->impl_->native_ != nullptr) {
+        // 模态对话框窗口：系统把它当所有者的拥有窗口（待在它上面、随它最小化、不进
+        // 任务栏）。它不走 `WindowOptions::owner`——那条路会把窗口归为浮层（失焦即收、
+        // 不参与"最后窗口退出"计数）。
+        desc.owner = owner->impl_->native_->nativeHandle();
     }
 
     std::unique_ptr<platform::IWindow> native = services_->platform->createWindow(desc);
@@ -606,13 +772,121 @@ void Window::Impl::mountContent() {
         detail::WidgetAccess::setLoaded(*view, true);
         std::vector<Ref<Widget>> children;
         children.push_back(view);
+        if (dialog_ != nullptr) {
+            // 对话框永远在内容之上：排在子控件列表的最后，绘制最晚、命中最早。
+            detail::WidgetAccess::setLoaded(*dialog_, true);
+            children.push_back(dialog_);
+        }
         detail::WidgetAccess::setChildren(*owner_, std::move(children));
         // A component among the hosted views has to produce its subtree before the first
         // frame; element reconciliation is not involved on this path.
         reconciler_.mountHosted(*view);
-    } else {
-        reconciler_.reconcileChild(owner_->content(), *owner_);
+        return;
     }
+    // 协调器把窗口现有的子控件整份当成内容：先把对话框摘出来，等它把内容挂好再把对话框
+    // 接回最上层，否则对话框会被当成"已经不存在的内容"卸载掉。
+    if (dialog_ != nullptr) {
+        std::vector<Ref<Widget>> content;
+        for (const Ref<Widget>& child : owner_->children()) {
+            if (child.get() != dialog_.get()) {
+                content.push_back(child);
+            }
+        }
+        detail::WidgetAccess::setChildren(*owner_, std::move(content));
+    }
+    reconciler_.reconcileChild(owner_->content(), *owner_);
+    if (dialog_ != nullptr) {
+        std::vector<Ref<Widget>> children(owner_->children().begin(), owner_->children().end());
+        children.push_back(dialog_);
+        detail::WidgetAccess::setChildren(*owner_, std::move(children));
+    }
+}
+
+void Window::Impl::attachDialogChild(const Ref<Dialog>& dialog) {
+    if (dialog == nullptr) {
+        return;
+    }
+    const std::span<const Ref<Widget>> current = owner_->children();
+    if (std::any_of(current.begin(), current.end(),
+                    [&dialog](const Ref<Widget>& child) { return child.get() == dialog.get(); })) {
+        return;
+    }
+    detail::WidgetAccess::setLoaded(*dialog, true);
+    std::vector<Ref<Widget>> children(current.begin(), current.end());
+    children.push_back(dialog);
+    detail::WidgetAccess::setChildren(*owner_, std::move(children));
+}
+
+void Window::Impl::detachDialogChild(const Ref<Dialog>& dialog) {
+    if (dialog == nullptr) {
+        return;
+    }
+    const std::span<const Ref<Widget>> current = owner_->children();
+    std::vector<Ref<Widget>> children;
+    children.reserve(current.size());
+    for (const Ref<Widget>& child : current) {
+        if (child.get() != dialog.get()) {
+            children.push_back(child);
+        }
+    }
+    if (children.size() != current.size()) {
+        detail::WidgetAccess::setChildren(*owner_, std::move(children));
+    }
+    detail::WidgetAccess::setLoaded(*dialog, false);
+}
+
+void Window::Impl::presentDialog(Ref<Dialog> dialog) {
+    if (dialog == nullptr) {
+        return;
+    }
+    if (closed_) {
+        throw Error{ErrorCode::InvalidHandle, "a closed window cannot show a dialog"};
+    }
+    // 已经开着一个：旧的以 `None` 结束并被顶掉。回调里若又开了新的，新来的这个仍然
+    // 占位；第二次调用把第一次回调里开的那个也收掉，状态不会互相打架。
+    finishDialog(DialogResult::None);
+    finishDialog(DialogResult::None);
+    // 对话框是模态的：菜单、提示条这些浮层该让位了。
+    hideAttached();
+    tooltipDue_.reset();
+    hideTooltip();
+    dialog_ = std::move(dialog);
+    attachDialogChild(dialog_);
+    if (Widget* focused = router_.focus().focused();
+        focused != nullptr && focused != dialog_.get()) {
+        dialogReturnFocus_ = WeakRef<Widget>(detail::acquireWidget(focused));
+    } else {
+        dialogReturnFocus_.reset();
+    }
+    (void)router_.focus().focus(*dialog_);
+    present();
+}
+
+void Window::Impl::finishDialog(DialogResult result) {
+    if (dialog_ == nullptr) {
+        return;
+    }
+    const Ref<Dialog> dialog = std::move(dialog_);
+    dialog_ = nullptr;
+    // 焦点要先还回去：摘掉之后对话框不在树里，焦点管理就找不到它了。
+    if (router_.focus().focused() == dialog.get()) {
+        const Ref<Widget> target = dialogReturnFocus_.lock();
+        if (target == nullptr || !router_.focus().focus(*target)) {
+            router_.focus().clear();
+        }
+    }
+    dialogReturnFocus_.reset();
+    detachDialogChild(dialog);
+    // 已经不在窗口上了：`Dialog::close()` 走本地结束（记下结果、回调一次）。
+    dialog->close(result);
+}
+
+void Window::Impl::closeDialog(DialogResult result) {
+    if (dialog_ == nullptr) {
+        return;
+    }
+    finishDialog(result);
+    present();
 }
 
 void Window::Impl::hide() {
@@ -634,12 +908,37 @@ void Window::Impl::hide() {
     }
 }
 
-void Window::Impl::close() {
+void Window::Impl::close(DialogResult result) {
     if (closed_) {
         return;
     }
+    if (detail::messageDispatchDepth() > 0) {
+        // 正在派发输入/帧消息：原生窗口还在自己的消息处理栈上，不能当场销毁。先收掉
+        // 可见性，等这条消息派发返回之后（`detail::runDeferredUiTasks()`）再真正关闭。
+        closed_ = true;
+        visible_ = false;
+        if (native_ != nullptr) {
+            native_->hide();
+        }
+        owner_->addRef();
+        Ref<Window> keep(owner_);
+        detail::postUiTask([keep = std::move(keep), result]() mutable {
+            keep->impl_->closeNow(result);
+        });
+        return;
+    }
+    closeNow(result);
+}
+
+void Window::Impl::closeNow(DialogResult result) {
     closed_ = true;
     visible_ = false;
+    // 本窗口是所有者：挂在它上面的模态对话框以 Cancel 结束（它恢复自己的所有者、
+    // 完成自己的等待方）。
+    if (const Ref<Window> dialog = modalDialog_.lock(); dialog != nullptr) {
+        modalDialog_.reset();
+        dialog->close(DialogResult::Cancel);
+    }
     // 浮层随归属窗口结束：先关它们，注册表与"还有几个独立窗口"的计数在下面那步
     // 才算得对。
     detail::closeOwnedWindows(*owner_);
@@ -667,9 +966,66 @@ void Window::Impl::close() {
     composer_.reset();
     // Closing unmounts the content, so no widget keeps a loaded flag it can no
     // longer honour.
+    dialog_.reset();
+    dialogReturnFocus_.reset();
     detail::WidgetAccess::setChildren(*owner_, {});
     detail::WidgetAccess::setLoaded(*owner_, false);
     detail::notifyWindowClosed();
+    // 唤醒等待方放最后：它恢复的调用方协程可能立刻释放这个窗口。
+    finishModalDialog(result);
+}
+
+void Window::Impl::beginDialog(const Window* owner) {
+    if (closed_) {
+        throw Error{ErrorCode::InvalidHandle, "a closed window cannot be shown as a dialog"};
+    }
+    if (modal_) {
+        throw Error{ErrorCode::InvalidArgument, "the window is already shown as a dialog"};
+    }
+    Window* target = owner != nullptr ? const_cast<Window*>(owner) : detail::activeWindow();
+    if (target == owner_ || (target != nullptr && target->isClosed())) {
+        target = nullptr;
+    }
+    modal_ = true;
+    modalSignal_.reset();
+    if (target != nullptr) {
+        modalOwner_ = weakWindow(target);
+        target->impl_->modalDialog_ = weakWindow(owner_);
+        if (target->impl_->native_ != nullptr) {
+            target->impl_->native_->setEnabled(false);
+        }
+    }
+    try {
+        owner_->show();
+    } catch (...) {
+        // 显示失败：撤销禁用与链接，别把所有者留在禁用状态。
+        modal_ = false;
+        if (const Ref<Window> targetWindow = modalOwner_.lock(); targetWindow != nullptr) {
+            targetWindow->impl_->modalDialog_.reset();
+            if (!targetWindow->isClosed() && targetWindow->impl_->native_ != nullptr) {
+                targetWindow->impl_->native_->setEnabled(true);
+            }
+        }
+        modalOwner_.reset();
+        throw;
+    }
+}
+
+void Window::Impl::finishModalDialog(DialogResult result) {
+    if (!modal_) {
+        return;
+    }
+    modal_ = false;
+    const WeakRef<Window> owner = modalOwner_;
+    modalOwner_.reset();
+    if (const Ref<Window> ownerWindow = owner.lock(); ownerWindow != nullptr) {
+        ownerWindow->impl_->modalDialog_.reset();
+        if (!ownerWindow->isClosed() && ownerWindow->impl_->native_ != nullptr) {
+            ownerWindow->impl_->native_->setEnabled(true);
+        }
+    }
+    // 决定性的最后一步：恢复等待方。它可能立刻释放这个窗口，之后不能再碰任何成员。
+    modalSignal_.complete(DialogOutcome{result, {}});
 }
 
 void Window::Impl::handleCloseRequested() {
@@ -694,11 +1050,27 @@ void Window::Impl::handleCloseRequested() {
         }
         layer_ = 0;
     }
+    dialog_.reset();
+    dialogReturnFocus_.reset();
     detail::WidgetAccess::setChildren(*owner_, {});
     detail::WidgetAccess::setLoaded(*owner_, false);
     router_.reset();
     composer_.reset();
     detail::notifyWindowClosed();
+    // 模态相关的收尾不能待在消息处理栈上（完成等待方可能销毁窗口、关闭别的窗口）：
+    // 推到这条消息派发结束之后。`keep` 保证窗口活到那一刻。
+    owner_->addRef();
+    Ref<Window> keep(owner_);
+    detail::postUiTask([keep = std::move(keep)]() mutable {
+        Window::Impl* impl = keep->impl_.get();
+        // 自己是模态对话框：用户关掉窗口按取消算。
+        impl->finishModalDialog(DialogResult::Cancel);
+        // 自己是所有者：挂在它上面的模态对话框以取消结束。
+        if (const Ref<Window> dialog = impl->modalDialog_.lock(); dialog != nullptr) {
+            impl->modalDialog_.reset();
+            dialog->close(DialogResult::Cancel);
+        }
+    });
 }
 
 void Window::Impl::publishViewport() {
@@ -764,7 +1136,7 @@ void Window::Impl::setResizeSession(bool active) {
 }
 
 void Window::Impl::updateCursor() {
-    if (native_ == nullptr) {
+    if (closed_ || native_ == nullptr) {
         return;
     }
     // 悬停控件可能只是叶子，形状却由最近的表态祖先决定；没有悬停控件时回到箭头。
@@ -1047,6 +1419,9 @@ void Window::Impl::applyLayout() {
 }
 
 void Window::Impl::produceFrame() {
+    if (closed_) {
+        return;
+    }
     // 提示条到点了：它有自己的窗口，不参与本窗口的布局，先弹出来再说。
     if (tooltipDue_.has_value() && FrameClock::now() >= *tooltipDue_) {
         tooltipDue_.reset();
@@ -1107,8 +1482,8 @@ void Window::Impl::produceFrame() {
 
 void Window::Impl::present(bool waitForFrame) {
     // 普通窗口要交换链，透明浮层要的是离屏表面：两者都没有就说明窗口还没准备好。
-    if ((surface_ == 0 && layer_ == 0) || native_ == nullptr || services_ == nullptr ||
-        services_->render == nullptr) {
+    if (closed_ || (surface_ == 0 && layer_ == 0) || native_ == nullptr ||
+        services_ == nullptr || services_->render == nullptr) {
         return;
     }
     // 控件树自上次呈现以来没有任何变化时不产出新帧：鼠标在控件内移动这类事件因此
@@ -1232,14 +1607,19 @@ Window::Window(WindowOptions options, Dispatcher& dispatcher)
 }
 
 Window::~Window() {
-    if (impl_ != nullptr) {
-        impl_->close();
+    if (impl_ != nullptr && !impl_->closed_) {
+        impl_->closeNow(DialogResult::None);
     }
 }
 
 Window& Window::show() {
     impl_->show();
     return *this;
+}
+
+Task<DialogOutcome> Window::showDialogAsync(const Window* owner) {
+    impl_->beginDialog(owner);
+    return waitForDialogOutcome(impl_->modalSignal_);
 }
 
 Window& Window::prepare() {
@@ -1251,8 +1631,12 @@ void Window::hide() {
     impl_->hide();
 }
 
-void Window::close() {
-    impl_->close();
+void Window::close(DialogResult result) {
+    // 关闭可能延后到消息派发结束（事件回调里关窗口），也可能在完成模态任务时恢复
+    // 调用方协程——那份协程可能释放最后一个引用。这里先给自己留一份，函数返回前不发丧。
+    addRef();
+    const Ref<Window> keep(this);
+    impl_->close(result);
 }
 
 bool Window::isVisible() const {
@@ -1286,6 +1670,14 @@ void Window::hideSubmenu() { impl_->hideSubmenu(); }
 bool Window::isSubmenuOpen() const noexcept {
     return impl_->menuPopup_ != nullptr && impl_->menuPopup_->isOpen();
 }
+
+void Window::presentDialog(Ref<Dialog> dialog) { impl_->presentDialog(std::move(dialog)); }
+
+void Window::closeDialog(DialogResult result) { impl_->closeDialog(result); }
+
+bool Window::isDialogOpen() const noexcept { return impl_->isDialogOpen(); }
+
+Dialog* Window::currentDialog() const noexcept { return impl_->currentDialog(); }
 
 const WindowOptions& Window::options() const noexcept {
     return impl_->options_;

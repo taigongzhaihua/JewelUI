@@ -5,6 +5,7 @@
 ///
 /// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -66,6 +67,13 @@ public:
     /// 可从任意线程调用；退出码由 `runMessageLoop()` 的调用方取用。
     /// @param[in] exitCode 进程退出码。
     virtual void quit(int exitCode = 0) = 0;
+
+    /// @brief 设置每条消息派发结束后的回调（UI 线程）
+    ///
+    /// 消息循环在每条消息 `DispatchMessage` 返回之后调用它。上层借此把"不能待在消息
+    /// 处理栈上做的事"（例如销毁刚刚在事件回调里关闭的窗口）推迟到消息派发之外。
+    /// @param[in] hook 回调；空表示清除。
+    virtual void setMessageDispatchHook(std::function<void()> hook) { (void)hook; }
 
     /// @brief 当前系统支持哪些较新的窗口外观能力
     ///

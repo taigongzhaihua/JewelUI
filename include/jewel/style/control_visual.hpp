@@ -20,6 +20,7 @@
 #include <jewel/graphics/shape.hpp>
 #include <jewel/style/theme.hpp>
 #include <jewel/text/text_layout.hpp>
+#include <jewel/ui/controls/dialog_action.hpp>
 #include <jewel/ui/controls/menu_entry.hpp>
 #include <jewel/ui/paint_context.hpp>
 
@@ -1391,5 +1392,85 @@ public:
 /// @param[in] host 控件提供的运行环境；实现可以保存引用，控件保证它活得更久。
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<ListItemVisual> createListItemVisual(VisualHost& host);
+
+/// @brief 对话框交给自己外观实现的输入快照。
+///
+/// 对话框铺满整个窗口：`bounds` 是控件本地坐标下的整块区域（遮罩），卡片本体由实现在
+/// 其中居中算出（`cardBounds()`）。动作按钮的几何同样归实现：命中哪个按钮
+/// （`actionAt()`）与绘制共用同一套布局。
+struct DialogView {
+    const Theme& theme;                     ///< 当前主题。
+    std::string_view title;                 ///< 标题文字；空表示不画标题。
+    std::string_view message;               ///< 正文文字；空表示不画正文。
+    std::span<const DialogAction> actions;  ///< 动作按钮，顺序即从左到右。
+    Rect bounds;                            ///< 控件本地坐标下的整块区域（整窗遮罩）。
+    std::size_t hovered = kNoAction;        ///< 指针悬停的动作下标。
+    std::size_t pressed = kNoAction;        ///< 指针按下中的动作下标。
+    std::size_t active = kNoAction;         ///< 键盘高亮的动作下标。
+    bool focused = false;                   ///< 对话框是否持有键盘焦点。
+    float dpiScale = 1.0f;                  ///< 每 DIP 的设备像素数。
+
+    /// @brief "没有动作"的取值。
+    static constexpr std::size_t kNoAction = static_cast<std::size_t>(-1);
+};
+
+/// @brief 对话框的外观实现：遮罩、居中的卡片、标题、正文与动作按钮都归它画。
+///
+/// @par 线程安全
+/// 仅限 UI 线程。
+class DialogVisual {
+public:
+    /// @brief 析构；实现可以在这里释放自己的动画状态。
+    virtual ~DialogVisual() = default;
+
+    /// @brief 测量对话框期望的尺寸（遮罩内的那张卡片）。
+    /// @param[in] view 输入快照。
+    /// @param[in] available 可用尺寸，宽高可能为无穷。
+    /// @return 卡片期望尺寸；铺满窗口时由窗口拉伸，这个值只影响按内容定尺寸的宿主。
+    virtual Size measure(const DialogView& view, Size available) = 0;
+
+    /// @brief 卡片在本控件本地坐标里的矩形（居中于 `view.bounds`）。
+    /// @param[in] view 输入快照。
+    /// @return 卡片矩形；空间不足时为空矩形。
+    virtual Rect cardBounds(const DialogView& view) const = 0;
+
+    /// @brief 某个动作按钮在本控件本地坐标里的矩形。
+    /// @param[in] view 输入快照。
+    /// @param[in] index 动作下标。
+    /// @return 按钮矩形；下标越界时为空矩形。
+    virtual Rect actionBounds(const DialogView& view, std::size_t index) const = 0;
+
+    /// @brief 本控件本地坐标下的动作下标。
+    /// @param[in] view 输入快照（几何以 `view.bounds` 为准）。
+    /// @param[in] point 控件本地坐标。
+    /// @return 命中的动作下标；落在动作外时返回 `DialogView::kNoAction`。
+    virtual std::size_t actionAt(const DialogView& view, Point point) const = 0;
+
+    /// @brief 交互状态变化：实现在这里起自己的过渡。重复调用必须幂等。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const DialogView& view) = 0;
+
+    /// @brief 指针在某个动作上按下。
+    /// @param[in] view 输入快照。
+    /// @param[in] position 按压点，控件本地坐标。
+    virtual void pressed(const DialogView& view, Point position) {
+        (void)view;
+        (void)position;
+    }
+
+    /// @brief 指针抬起或按下被取消。
+    /// @param[in] view 输入快照。
+    virtual void released(const DialogView& view) { (void)view; }
+
+    /// @brief 绘制对话框：遮罩、阴影、卡片、文字与动作按钮都归实现。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const DialogView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的对话框外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<DialogVisual> createDialogVisual(VisualHost& host);
 
 } // namespace jewel::style

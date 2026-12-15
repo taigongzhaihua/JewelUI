@@ -283,7 +283,11 @@ int Application::execute(int argc, char** argv, ApplicationOptions options) {
             log(LogLevel::Warning,
                 "the application showed no window; exiting instead of waiting for one");
         } else {
+            // 每条消息派发返回之后执行界面收尾：事件回调里关掉的窗口要等原生消息处理
+            // 退出调用栈之后才能销毁。
+            impl_->platform->setMessageDispatchHook([] { detail::runDeferredUiTasks(); });
             impl_->platform->runMessageLoop();
+            impl_->platform->setMessageDispatchHook({});
         }
     }
 

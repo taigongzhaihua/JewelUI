@@ -190,6 +190,10 @@ public:
     /// @brief 隐藏窗口并保留原生资源
     void hide() override;
 
+    /// @brief 启用或禁用窗口输入（模态对话框禁用所有者）
+    /// @param[in] enabled 为 `true` 时启用。
+    void setEnabled(bool enabled) override;
+
     /// @brief 销毁窗口并注销存活计数
     void close() override;
 
@@ -427,6 +431,10 @@ public:
     /// @param[in] exitCode 进程退出码。
     void quit(int exitCode) override;
 
+    /// @brief 设置每条消息派发结束后的回调
+    /// @param[in] hook 回调；空表示清除。
+    void setMessageDispatchHook(std::function<void()> hook) override;
+
     /// @brief 当前系统支持哪些窗口外观能力
     /// @return 能力集合，按系统版本探测并缓存。
     WindowCapabilities capabilities() const override { return win32WindowCapabilities(); }
@@ -435,6 +443,7 @@ private:
     bool initialized_ = false;
     bool comInitialized_ = false;
     DWORD uiThreadId_ = 0;
+    std::function<void()> dispatchHook_;
 };
 
 } // namespace jewel::platform::win32

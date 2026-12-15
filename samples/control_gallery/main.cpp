@@ -10,10 +10,12 @@
 
 #include <jewel/jewel.hpp>
 #include <jewel/ui/component.hpp>
+#include <jewel/ui/controls/dialog.hpp>
 #include <jewel/ui/controls/menu.hpp>
 #include <jewel/ui/controls/tooltip.hpp>
 #include <jewel/ui/popup.hpp>
 
+#include <optional>
 #include <string>
 
 class GalleryPage final : public jewel::Component {
@@ -63,7 +65,16 @@ public:
             // 下拉框刚把新下标写进双向绑定；重建会刷新右边那行标签。
             setState([] {});
         };
+        state_.onOpenDialog = [this] {
+            // 页面不持有窗口：打开对话框这件事交给应用外壳。
+            if (onOpenDialogRequest) {
+                onOpenDialogRequest();
+            }
+        };
     }
+
+    /// 页面里"打开对话框"按钮提出请求时调用（应用外壳负责开、收与记日志）。
+    std::function<void()> onOpenDialogRequest;
 
     jewel::TypeId typeId() const noexcept override { return typeIdOf<GalleryPage>(); }
 
@@ -80,6 +91,31 @@ private:
     gallery::State state_;
 };
 
+namespace {
+
+// 对话框结果的名字：演示页的日志与探针核对都认这几个词。
+const char* dialogResultName(jewel::DialogResult result) noexcept {
+    switch (result) {
+    case jewel::DialogResult::None:
+        return "None";
+    case jewel::DialogResult::OK:
+        return "OK";
+    case jewel::DialogResult::Cancel:
+        return "Cancel";
+    case jewel::DialogResult::Yes:
+        return "Yes";
+    case jewel::DialogResult::No:
+        return "No";
+    case jewel::DialogResult::Retry:
+        return "Retry";
+    case jewel::DialogResult::Ignore:
+        return "Ignore";
+    }
+    return "None";
+}
+
+} // namespace
+
 class GalleryApp final : public jewel::Application {
 protected:
     void onConfigure(jewel::CommandLine& cli, jewel::ApplicationOptions& options) override {
@@ -93,12 +129,18 @@ protected:
                        .help = "只放一个预填文字的文本框，核对默认右键菜单"});
         cli.addOption({.name = "--combobox",
                        .help = "只放一个下拉选择框，核对展开、选择与键盘"});
+        cli.addOption({.name = "--dialog",
+                       .help = "只放一个按钮，点开窗口内对话框，核对动作、Esc 与遮罩"});
+        cli.addOption({.name = "--modal-dialog",
+                       .help = "放一个按钮，点开独立的模态对话框窗口，核对模态与结果"});
         dark_ = cli.has("--dark");
         tooltipDemo_ = cli.has("--tooltip");
         menuDemo_ = cli.has("--menu");
         attachDemo_ = cli.has("--attach");
         textBoxDemo_ = cli.has("--textbox");
         comboBoxDemo_ = cli.has("--combobox");
+        dialogDemo_ = cli.has("--dialog");
+        modalDialogDemo_ = cli.has("--modal-dialog");
         options.appName = "control_gallery";
     }
 
@@ -118,8 +160,17 @@ protected:
             showComboBoxDemo();
             return;
         }
+        if (dialogDemo_) {
+            showDialogDemo();
+            return;
+        }
+        if (modalDialogDemo_) {
+            showModalDialogDemo();
+            return;
+        }
 
         page_ = jewel::Ref<GalleryPage>(new GalleryPage(jewel::Dispatcher::current()));
+        page_->onOpenDialogRequest = [this] { showPageDialog(); };
         window_ = jewel::Ref<jewel::Window>(
             new jewel::Window(jewel::WindowOptions{.title = "JewelUI 控件预览",
                                                    .width = 640.0f,
@@ -259,12 +310,120 @@ private:
         jewel::log(jewel::LogLevel::Info, "combobox demo shown; close it to exit");
     }
 
+    // 画廊页的对话框：结果写一行日志；关闭之后页面重建一次（`setState` 顺手刷新它）。
+    void showPageDialog() {
+        jewel::Ref<jewel::Dialog> dialog(new jewel::Dialog(jewel::Dispatcher::current()));
+        dialog->title("删除记录");
+        dialog->message("删除之后无法恢复，确定继续吗？");
+        dialog->actions({jewel::DialogAction{"取消", jewel::DialogResult::Cancel},
+                         jewel::DialogAction{"删除", jewel::DialogResult::OK}});
+        dialog->onClosed([this](jewel::DialogResult result) {
+            jewel::log(jewel::LogLevel::Info,
+                       std::string("dialog result: ") + dialogResultName(result));
+            page_->setState([] {});
+        });
+        window_->presentDialog(dialog);
+    }
+
+    // 对话框的核对页：一个按钮负责打开，结果写一行日志——脚本点按钮、点动作 / Esc /
+    // 点遮罩 / Tab+Enter，拿日志核对结果，也核对模态（开着的时候底下按钮收不到点击）。
+    void showDialogDemo() {
+        window_ = jewel::Ref<jewel::Window>(
+            new jewel::Window(jewel::WindowOptions{.title = "JewelUI 对话框",
+                                                   .width = 480.0f,
+                                                   .height = 320.0f}));
+        window_->content(jewel::Element(
+            jewel::Column().padding(jewel::Thickness::all(24.0f)).children({
+                jewel::Element(jewel::Button("打开对话框"))
+                    .withProperty(jewel::Widget::MaxWidthKey, 180.0f)
+                    .withProperty(jewel::Widget::MaxHeightKey, 40.0f)
+                    .withProperty(jewel::Widget::HorizontalAlignmentKey,
+                                  jewel::HorizontalAlignment::Left)
+                    .withCommand(jewel::Command([this] {
+                        jewel::log(jewel::LogLevel::Info, "dialog demo button clicked");
+                        openDialogDemoDialog();
+                    })),
+            })));
+        window_->show();
+        jewel::log(jewel::LogLevel::Info, "dialog demo shown; close it to exit");
+    }
+
+    void openDialogDemoDialog() {
+        jewel::Ref<jewel::Dialog> dialog(new jewel::Dialog(jewel::Dispatcher::current()));
+        dialog->title("删除记录");
+        dialog->message("删除之后无法恢复，确定继续吗？");
+        dialog->actions({jewel::DialogAction{"取消", jewel::DialogResult::Cancel},
+                         jewel::DialogAction{"删除", jewel::DialogResult::OK}});
+        dialog->onClosed([this](jewel::DialogResult result) {
+            jewel::log(jewel::LogLevel::Info,
+                       std::string("dialog demo result: ") + dialogResultName(result));
+        });
+        window_->presentDialog(dialog);
+    }
+
+    // 模态对话框窗口的核对页：所有者窗口里只有一个按钮，点开一个独立的对话框窗口
+    // （`showDialogAsync()`）——所有者在对话框开着期间被禁用输入，关闭之后恢复。
+    void showModalDialogDemo() {
+        window_ = jewel::Ref<jewel::Window>(
+            new jewel::Window(jewel::WindowOptions{.title = "JewelUI 模态对话框演示",
+                                                   .width = 480.0f,
+                                                   .height = 320.0f}));
+        window_->content(jewel::Element(
+            jewel::Column().padding(jewel::Thickness::all(24.0f)).children({
+                jewel::Element(jewel::Button("打开模态对话框"))
+                    .withProperty(jewel::Widget::MaxWidthKey, 180.0f)
+                    .withProperty(jewel::Widget::MaxHeightKey, 40.0f)
+                    .withProperty(jewel::Widget::HorizontalAlignmentKey,
+                                  jewel::HorizontalAlignment::Left)
+                    .withCommand(jewel::Command([this] {
+                        jewel::log(jewel::LogLevel::Info, "modal demo button clicked");
+                        modalTask_.emplace(openModalDialogWindow());
+                    })),
+            })));
+        window_->show();
+        jewel::log(jewel::LogLevel::Info, "modal dialog demo shown; close it to exit");
+    }
+
+    // 打开模态对话框窗口并等待结果：协程里的局部 `Ref` 让对话框窗口活到关闭为止。
+    jewel::Task<void> openModalDialogWindow() {
+        jewel::Ref<jewel::Window> dialog(new jewel::Window(
+            jewel::WindowOptions{.title = "JewelUI 模态对话框",
+                                 .width = 360.0f,
+                                 .height = 180.0f}));
+        jewel::Window* dialogWindow = dialog.get();
+        dialog->content(jewel::Element(
+            jewel::Column().padding(jewel::Thickness::all(24.0f)).children({
+                jewel::Element(jewel::TextBlock("删除之后无法恢复，确定继续吗？"))
+                    .withProperty(jewel::TextBlock::TypeScaleKey,
+                                  jewel::style::TypeScale::BodyMedium),
+                jewel::Row().spacing(12.0f).children({
+                    jewel::Element(jewel::Button("取消"))
+                        .withProperty(jewel::Button::VariantKey, std::string("text"))
+                        .withCommand(jewel::Command([dialogWindow] {
+                            dialogWindow->close(jewel::DialogResult::Cancel);
+                        })),
+                    jewel::Element(jewel::Button("删除"))
+                        .withProperty(jewel::Button::VariantKey, std::string("filled"))
+                        .withCommand(jewel::Command([dialogWindow] {
+                            dialogWindow->close(jewel::DialogResult::OK);
+                        })),
+                }),
+            })));
+        const jewel::DialogOutcome outcome = co_await dialog->showDialogAsync(window_.get());
+        jewel::log(jewel::LogLevel::Info,
+                   std::string("modal dialog result: ") + dialogResultName(outcome.result));
+    }
+
     bool dark_ = false;
     bool tooltipDemo_ = false;
     bool menuDemo_ = false;
     bool attachDemo_ = false;
     bool textBoxDemo_ = false;
     bool comboBoxDemo_ = false;
+    bool dialogDemo_ = false;
+    bool modalDialogDemo_ = false;
+    // 模态对话框窗口的等待任务：必须活过它的挂起点，因此留到应用结束。
+    std::optional<jewel::Task<void>> modalTask_;
     // 下拉选择框演示绑定的下标：命令里读它写日志（双向绑定先写、命令后跑）。
     jewel::Property<int> comboIndex_{-1};
     jewel::Ref<jewel::Window> window_;

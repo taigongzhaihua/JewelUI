@@ -556,6 +556,12 @@ void Win32Window::hide() {
     ::ShowWindow(handle_, SW_HIDE);
 }
 
+void Win32Window::setEnabled(bool enabled) {
+    if (handle_ != nullptr && !closed_) {
+        ::EnableWindow(handle_, enabled ? TRUE : FALSE);
+    }
+}
+
 void Win32Window::close() {
     if (handle_ != nullptr) {
         ::DestroyWindow(handle_);
