@@ -18,6 +18,7 @@
 #include <jewel/ui/controls/progress_bar.hpp>
 #include <jewel/ui/controls/progress_ring.hpp>
 #include <jewel/ui/controls/segmented_button.hpp>
+#include <jewel/ui/controls/split_button.hpp>
 #include <jewel/ui/controls/slider.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/card.hpp>
@@ -374,6 +375,28 @@ inline jewel::Element buildPage(State& state) {
                     .withProperty(jewel::Widget::ContextMenuKey,
                                   jewel::Ref<jewel::Widget>(state.viewMenu)),
                 jewel::Element(jewel::Button("不可用"))
+                    .withProperty(jewel::Control::EnabledKey, false),
+            }),
+            // 分裂按钮：主段执行主动作（与按钮同一个命令出口），箭头段展开浮层菜单。
+            // 两段共用同一套按钮令牌，中间留一条 2 DIP 缝；禁用的那一只整只变淡。
+            jewel::Row().spacing(12.0f).children({
+                jewel::Element(jewel::SplitButton("保存"))
+                    .withProperty(jewel::Widget::FlyoutKey,
+                                  jewel::Ref<jewel::Widget>(state.viewMenu))
+                    .withCommand(jewel::Command([&state] {
+                        if (state.onClick) {
+                            state.onClick();
+                        }
+                    })),
+                jewel::Element(jewel::SplitButton("色调"))
+                    .withProperty(jewel::SplitButton::VariantKey, std::string("tonal"))
+                    .withProperty(jewel::Widget::FlyoutKey,
+                                  jewel::Ref<jewel::Widget>(state.viewMenu)),
+                jewel::Element(jewel::SplitButton("描边"))
+                    .withProperty(jewel::SplitButton::VariantKey, std::string("outlined"))
+                    .withProperty(jewel::Widget::FlyoutKey,
+                                  jewel::Ref<jewel::Widget>(state.viewMenu)),
+                jewel::Element(jewel::SplitButton("不可用"))
                     .withProperty(jewel::Control::EnabledKey, false),
             }),
             text("已点击 " + std::to_string(state.clicks) + " 次",

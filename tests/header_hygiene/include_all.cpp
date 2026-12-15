@@ -109,6 +109,7 @@
 #include <jewel/ui/controls/repeat.hpp>
 #include <jewel/ui/controls/virtual_rows_panel.hpp>
 #include <jewel/ui/controls/segmented_button.hpp>
+#include <jewel/ui/controls/split_button.hpp>
 #include <jewel/ui/controls/progress_bar.hpp>
 #include <jewel/ui/controls/slider.hpp>
 #include <jewel/ui/controls/progress_ring.hpp>

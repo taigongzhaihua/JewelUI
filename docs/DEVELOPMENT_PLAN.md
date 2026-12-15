@@ -2779,6 +2779,17 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
 "An in-window dialog covers the page text below it"（`golden.ui`：卡片内与"只有对话框"逐像素一致，
 卡片外页面文字仍被遮罩压暗可见）。
 
+**分裂按钮 `SplitButton`（2026-12）**：`SplitButton` 继承 `Button`（文本 / 样式名 / 点击回调 /
+`Command` / 属性键全部复用），右侧下拉段展开 `flyout()` 声明的浮层（通常是 `Menu`）。MD3 Expressive
+`SplitButtonSmallTokens` 外观（`split_button_visual.cpp`）：高 40、两段之间 2 DIP 缝、主段最小宽 64
+（内边距 16/12）、下拉段 48（13 + 22 DIP `arrow_drop_down` 三角 + 13），外角 `corner-full`、内角随
+悬停/按下在 `extra-small`↔`medium` 之间形变，菜单展开期间下拉段保持展开态；两段各一份
+`InteractionFeedback`，状态层/水波纹按段裁剪，焦点环沿整只控件轮廓。指针按下与松开必须落在同一段
+才算数（2 DIP 缝归下拉段、跨段与控件外松开不算、`Cancel` 两段都收回）；`Enter`/`Space` 触发主动作，
+`↓`/`Alt+↓`/`F4` 走 `onDropDownActivated()`（默认 `showFlyout()`），`onActivated()` 不再是开浮层的出口。
+新增 `SplitButtonView` / `SplitButtonVisual` / `createSplitButtonVisual` 契约；画廊页加四只演示；
+单测组 `[splitbutton]`（8 例 / 90 断言）。
+
 **目标**：Normal/TitleBarless/Borderless/Popup/ToolWindow 与 Win11 DWM 能力。
 
 **新增/修改文件**

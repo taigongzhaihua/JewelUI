@@ -423,6 +423,10 @@ struct Theme {
     一层"哪一段"：悬停蒙版与按下水波纹都只落在对应的那一段上（水波纹按该段的轮廓裁剪），
     焦点环仍沿整条控件的轮廓——整条控件只有一个焦点停靠点。对勾几何与芯片共用
     `check_mark.{hpp,cpp}`。
+  - `SplitButton`（`split_button_visual.cpp`）**自己画**两段容器与下拉箭头：外角 `corner-full`、
+    内角随悬停/按下在 `corner-extra-small`↔`corner-medium` 之间形变，两段之间 2 DIP 缝；两段各有
+    一份 `interaction_feedback.{hpp,cpp}`，状态层、水波纹按段裁剪，焦点环沿整只控件轮廓。容器与
+    内容令牌与 `Button` 的 Filled / Tonal / Outlined / Elevated 逐项一致。
   - `IconButton`（`icon_button_visual.cpp`）**自己画**容器、轮廓、状态层、水波纹与焦点环，
     图标是挂载的子元素、由子元素自己画。它因此多一条契约：`iconColor()` 给出图标实际该
     用的颜色，控件在绘制前把它写进 `VectorImage` 的 `currentColor`——图标不必自带颜色，
@@ -659,6 +663,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | Menu / Tooltip | 标准 | ExtraSmall 形状、SurfaceContainer / InverseSurface、两层 SDF 阴影（不取 elevation 档位，见 05-ui §12.2.4） |
 | Chip | Assist / Filter | Small 形状、OutlineVariant、Surface、SecondaryContainer |
 | SegmentedButton | Single-select | Full 形状（仅外沿）、Outline、Surface、SecondaryContainer |
+| SplitButton | Filled / Tonal / Outlined / Elevated | Full 外角 + ExtraSmall↔Medium 内角、2 DIP 缝、48 DIP 下拉段、LabelLarge、与 Button 同组令牌 |
 
 ### 5.8 窗口与材质
 
