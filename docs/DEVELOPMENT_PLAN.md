@@ -2779,6 +2779,11 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
 "An in-window dialog covers the page text below it"（`golden.ui`：卡片内与"只有对话框"逐像素一致，
 卡片外页面文字仍被遮罩压暗可见）。
 
+**文本框默认右键菜单的行首图标（2026-12）**：`TextBox::buildDefaultContextMenu()` 给撤销 / 重做 / 剪切 /
+复制 / 粘贴 / 全选六行各配一枚 24×24、2 DIP 圆头描边的 `currentColor` 矢量图标（`SvgDocument::parse`
+首次用到时解析并缓存；解析失败退回空图标不挡菜单），由 `MenuVisual` 画在行首图标槽里，禁用行随整体
+不透明度变淡；[textbox] 用例核对每行非分隔项有图标且是单条无填充的描边路径。
+
 **字形与形状交错后的纹理槽（2026-12）**：`VulkanDevice::recordBatches()` 在布局/描述符集切换的
 分支里直接推了遗留的 `push.imageSlot`，而按纹理槽更新的 `else if` 又被这条分支吃掉：字形批次插进
 形状批次之后，紧跟文字的 SDF 路径图标（菜单行首图标、无容器的图标按钮）会采样上一张纹理。重绑分支

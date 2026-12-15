@@ -8,6 +8,7 @@
 #include <jewel/core/binding.hpp>
 #include <jewel/core/property.hpp>
 #include <jewel/graphics/solid_brush.hpp>
+#include <jewel/graphics/svg_document.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/text_box.hpp>
@@ -23,6 +24,7 @@
 
 #include <string>
 #include <chrono>
+#include <vector>
 
 using jewel::Column;
 using jewel::Dispatcher;
@@ -579,6 +581,29 @@ TEST_CASE("A text box brings a default context menu that follows its state", "[t
     CHECK(menu->items()[5].label == "粘贴");
     CHECK(menu->items()[6].separator);
     CHECK(menu->items()[7].label == "全选");
+
+    // 每一行文字处理命令都配行首图标（分隔线没有）：24×24 用户坐标、2 DIP 圆头描边的
+    // 矢量路径，`currentColor` 留给菜单按行的文字色解析，禁用行随整体不透明度变淡。
+    for (const jewel::MenuEntry& entry : menu->items()) {
+        if (entry.separator) {
+            CHECK(entry.icon.isEmpty());
+            continue;
+        }
+        REQUIRE_FALSE(entry.icon.isEmpty());
+        const std::vector<jewel::SvgShape> shapes = entry.icon.toShapes(
+            jewel::SvgPalette{.currentColor = jewel::Color::fromArgb(0xFF6750A4)});
+        REQUIRE(shapes.size() == 1);
+        CHECK(shapes[0].fill.isNone());
+        CHECK_FALSE(shapes[0].stroke.isEmpty());
+        CHECK(shapes[0].stroke.width == Catch::Approx(2.0f));
+        const jewel::Rect bounds = shapes[0].shape.bounds();
+        CHECK(bounds.width > 10.0f);
+        CHECK(bounds.height > 10.0f);
+        CHECK(bounds.x >= 0.0f);
+        CHECK(bounds.y >= 0.0f);
+        CHECK(bounds.right() <= 24.0f);
+        CHECK(bounds.bottom() <= 24.0f);
+    }
 
     // 空文本框、没有选区、撤销栈为空：除了粘贴（剪贴板里有外来文字）都不可点。
     CHECK_FALSE(enabled(menu, "撤销"));
