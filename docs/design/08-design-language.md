@@ -427,6 +427,9 @@ struct Theme {
     内角随悬停/按下在 `corner-extra-small`↔`corner-medium` 之间形变，两段之间 2 DIP 缝；两段各有
     一份 `interaction_feedback.{hpp,cpp}`，状态层、水波纹按段裁剪，焦点环沿整只控件轮廓。容器与
     内容令牌与 `Button` 的 Filled / Tonal / Outlined / Elevated 逐项一致。
+  - `RangeSlider`（`range_slider_visual.cpp`）与 `Slider` 共用同一组度量与令牌：两拇指之间是
+    `Primary` 选中段，每个拇指各有一份状态层（重合时合成取较强者），焦点环跟随活动拇指；
+    `geometry()` 同时供绘制与控件的指针换算，命中与画面不会脱节。
   - `IconButton`（`icon_button_visual.cpp`）**自己画**容器、轮廓、状态层、水波纹与焦点环，
     图标是挂载的子元素、由子元素自己画。它因此多一条契约：`iconColor()` 给出图标实际该
     用的颜色，控件在绘制前把它写进 `VectorImage` 的 `currentColor`——图标不必自带颜色，
@@ -661,6 +664,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | Checkbox / Radio | 标准 | ExtraSmall/Full、Primary、状态层 |
 | Switch | 标准 | Full、Primary、Outline |
 | Slider | 标准 | Full、Primary、状态层 |
+| RangeSlider | 双拇指范围 | 与 Slider 同度量；两拇指之间 `Primary`、其余 `SecondaryContainer`、逐拇指状态层、焦点环跟随活动拇指 |
 | Progress | Linear / Circular | Primary、SurfaceContainerHighest |
 | Dialog | Basic / Full-screen | ExtraLarge 形状、SurfaceContainerHigh、Elevation 3 |
 | Snackbar | 标准 | ExtraSmall 形状、InverseSurface |

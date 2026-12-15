@@ -49,6 +49,12 @@ struct SliderPayload : ElementPayload {
     std::function<void(float)> onValueChanged;
 };
 
+/// @brief 范围滑杆控件的声明式载荷，承载值变化回调
+struct RangeSliderPayload : ElementPayload {
+    /// @brief 用户改变取值后调用的回调，参数是操作之后的 `(low, high)`。
+    std::function<void(float, float)> onValueChanged;
+};
+
 /// @brief 按钮控件的声明式载荷，承载点击回调
 struct ButtonPayload : ElementPayload {
     std::function<void(const RoutedEventArgs&)> onClick; ///< 点击后的回调，由元素持有。

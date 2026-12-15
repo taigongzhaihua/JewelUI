@@ -2779,6 +2779,16 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
 "An in-window dialog covers the page text below it"（`golden.ui`：卡片内与"只有对话框"逐像素一致，
 卡片外页面文字仍被遮罩压暗可见）。
 
+**范围滑杆 `RangeSlider`（2026-12）**：`RangeSlider`（`include/jewel/ui/controls/range_slider.hpp`）
+在 `minimum()`..`maximum()` 之间用 `low()` / `high()` 夹出一段区间（始终 `low <= high`，程序化写入
+不回调，用户操作最多回调一次 `onValueChanged(low, high)`，`.withCommand()` 接到它上面）。指针按下
+把离指针更近的拇指挪到指针处并 1:1 拖拽（拖拽不推对方；两拇指重合时中心左侧拖下界、右侧拖上界；
+松在控件外也算，取消停在原处）；键盘单焦点停靠点 + 活动拇指：方向键/PageUp/PageDown/Home/End 步进
+（碰到另一个拇指停下），`Tab`/`Shift+Tab` 在两拇指之间漫游（末端才放行焦点）。新增
+`RangeSliderGeometry` / `RangeSliderView` / `RangeSliderVisual` / `createRangeSliderVisual` 契约；
+MD3 外观（`range_slider_visual.cpp`）与 `Slider` 同度量与令牌，逐拇指状态层、焦点环跟随活动拇指。
+画廊页加范围滑杆演示；单测组 `[rangeslider]`（5 例）。
+
 **文本框默认右键菜单的行首图标（2026-12）**：`TextBox::buildDefaultContextMenu()` 给撤销 / 重做 / 剪切 /
 复制 / 粘贴 / 全选六行各配行首图标。图标归设计包：`control_visual.hpp` 新增 `style::StandardIcon` 与
 `style::standardIcon()` 契约，MD3 包在 `src/style/md3/visuals/standard_icons.cpp` 给出六枚 24×24、

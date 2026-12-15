@@ -14,6 +14,7 @@
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
+#include <jewel/ui/controls/range_slider.hpp>
 #include <jewel/ui/controls/repeat.hpp>
 #include <jewel/ui/controls/progress_bar.hpp>
 #include <jewel/ui/controls/progress_ring.hpp>
@@ -86,6 +87,9 @@ struct State {
     std::string density{std::string("标准")};
     /// 滑杆的值：双向绑定写回来，命令只负责刷新右侧标签。
     jewel::Property<float> volume{42.0f};
+    /// 范围滑杆的两个值：同样走双向绑定，命令只负责刷新右侧标签。
+    jewel::Property<float> rangeLow{25.0f};
+    jewel::Property<float> rangeHigh{75.0f};
     /// 切换按钮的勾选状态：双向绑定，点一下就写回模型。
     jewel::Property<bool> favorite{false};
     /// 重复器的数据：行就是这些字符串，集合自己通知结构变更。
@@ -110,6 +114,7 @@ struct State {
     std::function<void()> onToggle;
     std::function<void()> onDensity;
     std::function<void()> onVolume;
+    std::function<void()> onRange;
     std::function<void()> onSelect;
     std::function<void()> onMenuAction;
     std::function<void()> onComboPick;
@@ -685,6 +690,25 @@ inline jewel::Element buildPage(State& state) {
                         }
                     })),
                 text("音量：" + std::to_string(static_cast<int>(state.volume.get())),
+                     jewel::style::TypeScale::BodyMedium),
+            }),
+
+            // 范围滑杆：两个拇指夹出一段区间。两拇指之间是主色，焦点环跟着活动拇指；
+            // 指针拖动离得近的拇指，Tab 在两只拇指之间漫游，方向键只动活动拇指。
+            jewel::Row().spacing(16.0f).children({
+                jewel::Element(jewel::RangeSlider())
+                    .withProperty(jewel::Widget::MinWidthKey, 240.0f)
+                    .withProperty(jewel::Widget::MaxWidthKey, 240.0f)
+                    .withBinding(jewel::RangeSlider::LowKey, jewel::bindTwoWay(state.rangeLow))
+                    .withBinding(jewel::RangeSlider::HighKey,
+                                 jewel::bindTwoWay(state.rangeHigh))
+                    .withCommand(jewel::Command([&state] {
+                        if (state.onRange) {
+                            state.onRange();
+                        }
+                    })),
+                text("区间：" + std::to_string(static_cast<int>(state.rangeLow.get())) + "–" +
+                         std::to_string(static_cast<int>(state.rangeHigh.get())),
                      jewel::style::TypeScale::BodyMedium),
             }),
 

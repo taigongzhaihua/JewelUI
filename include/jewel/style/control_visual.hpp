@@ -644,6 +644,77 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<SliderVisual> createSliderVisual(VisualHost& host);
 
+/// @brief 范围滑杆的三块几何。
+///
+/// 与 `SliderGeometry` 同一口径：拇指能走多远、轨道在哪儿由外观实现决定，控件按
+/// `track` 把指针位置换算成取值，因此"拖到哪儿就是哪个值"与画面永远一致。
+struct RangeSliderGeometry {
+    Rect track;     ///< 轨道；两个拇指的中心沿它的水平中线移动，空表示还没量出来。
+    Rect lowThumb;  ///< 下界拇指的矩形。
+    Rect highThumb; ///< 上界拇指的矩形；与下界取值相同时与它重合。
+};
+
+/// @brief 范围滑杆交给自己外观实现的输入快照。
+///
+/// 取值范围与步长留在控件；轨道多厚、拇指多大、怎么起状态层都在包里。两个拇指
+/// 用下标表达：`0` 下界、`1` 上界、`-1` 无（与 `SegmentedButtonView` 同一个思路）。
+struct RangeSliderView {
+    /// @brief 下界拇指下标。
+    static constexpr int kLowThumb = 0;
+    /// @brief 上界拇指下标。
+    static constexpr int kHighThumb = 1;
+    /// @brief 不在任何拇指上的取值。
+    static constexpr int kNoThumb = -1;
+
+    const Theme& theme;        ///< 当前主题。
+    Rect bounds;               ///< 控件本地坐标下的边界；轨道与拇指都画在里面。
+    float dpiScale = 1.0f;     ///< 设备像素比。
+    bool enabled = true;       ///< 是否可用。
+    bool focused = false;      ///< 是否持有键盘焦点：整只控件只有一个焦点停靠点。
+    float lowProgress = 0.0f;  ///< 下界归一化比例 0..1。
+    float highProgress = 1.0f; ///< 上界归一化比例 0..1。
+    int hoveredThumb = kNoThumb; ///< 指针悬停的拇指；不在任何拇指上时为 `-1`。
+    int pressedThumb = kNoThumb; ///< 正在按下的拇指；没有按下时为 `-1`。
+    int activeThumb = kLowThumb; ///< 键盘与焦点环当前作用的拇指。
+};
+
+/// @brief 范围滑杆的外观实现：轨道、两拇指之间选中一段、两个拇指与状态层。
+///
+/// 与 `SliderVisual` 同一套分工：值随指针 1:1 跟随，因此没有"值过渡"；实现只需要
+/// 按快照给几何与画法。每个拇指有自己的悬停 / 按下 / 焦点状态层，焦点环跟随活动拇指。
+class RangeSliderVisual {
+public:
+    /// @brief 析构；实现可以在这里释放自己的动画状态。
+    virtual ~RangeSliderVisual() = default;
+
+    /// @brief 测量范围滑杆期望的尺寸。
+    /// @param[in] view 输入快照。
+    /// @param[in] available 可用尺寸，宽高可能为无穷。
+    /// @return 期望尺寸。
+    virtual Size measure(const RangeSliderView& view, Size available) = 0;
+
+    /// @brief 当前几何：轨道与两个拇指。
+    ///
+    /// 控件用它在指针位置与取值之间换算，因此必须与 `paint()` 画出来的完全一致。
+    /// @param[in] view 输入快照。
+    /// @return 轨道与两个拇指。
+    virtual RangeSliderGeometry geometry(const RangeSliderView& view) const = 0;
+
+    /// @brief 交互状态变化：实现在这里起自己的过渡。重复调用必须幂等。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const RangeSliderView& view) = 0;
+
+    /// @brief 绘制轨道、选中段、两个拇指与焦点环。实现只读状态，动画由 `stateChanged()` 推进。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const RangeSliderView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的范围滑杆外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<RangeSliderVisual> createRangeSliderVisual(VisualHost& host);
+
 /// @brief 圆环进度交给自己外观实现的输入快照。
 ///
 /// 与进度条同一套：范围与取值归控件，圆环多粗、弧怎么走、不定态怎么转都在包里。
