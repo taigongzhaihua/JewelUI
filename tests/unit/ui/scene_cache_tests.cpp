@@ -230,6 +230,31 @@ void layoutTree(Tree& tree) {
     jewel::detail::arrangeWidget(*tree.root, Rect{0.0f, 0.0f, kViewport.width, kViewport.height});
 }
 
+// 同一个控件的显示列表里先画容器、再画文字：片段缓存要连同字形绘制位置一起复用。
+class Tag : public Widget {
+public:
+    Tag(Dispatcher& dispatcher, const TextStyle& style) : Widget(dispatcher), style_(style) {
+        layout_ = TextLayout::create("标签", style, 120.0f, 1.0f);
+    }
+
+    static jewel::TypeId typeTag() noexcept { return typeIdOf<Tag>(); }
+
+    jewel::TypeId typeId() const noexcept override { return typeTag(); }
+
+protected:
+    Size measure(Size) override { return Size{120.0f, 30.0f}; }
+
+    void paint(jewel::PaintContext& context) override {
+        context.drawShape(rectShape(Rect{0.0f, 0.0f, 120.0f, 30.0f}),
+                          SolidBrush{Color::fromHex(0xFFE8DEF8)});
+        context.drawText(layout_, jewel::Point{4.0f, 4.0f}, style_.foreground);
+    }
+
+private:
+    TextStyle style_;
+    TextLayout layout_;
+};
+
 } // namespace
 
 TEST_CASE("A cached scene matches a fresh build after a repaint", "[scenecache]") {
@@ -378,4 +403,66 @@ TEST_CASE("Incremental damage covers what changed and what disappeared", "[scene
     REQUIRE_FALSE(removed.damage.bounds.isEmpty());
     CHECK(removed.damage.bounds.y <= removedBounds.y);
     CHECK(removed.damage.bounds.bottom() >= removedBounds.bottom());
+}
+
+TEST_CASE("Glyph paint positions follow widget order across cache reuse", "[scenecache]") {
+    if (jewel::test::testFontPath().empty()) {
+        WARN("the test font is missing; skipping");
+        return;
+    }
+    Dispatcher dispatcher;
+    Tree tree(dispatcher, textStyle());
+    layoutTree(tree);
+
+    SceneComposer incremental;
+    const jewel::render::SceneSnapshot first = incremental.build(*tree.root, options());
+    REQUIRE(first.glyphs.size() == 1);
+    REQUIRE(first.glyphPositions.size() == first.glyphs.size());
+    // 文字画在 6 个盒子（6 个形状条目）之后。
+    CHECK(first.glyphPositions[0] == 6);
+
+    // 改中间一行的颜色：其它盒子走片段拼接，文字位置仍是它前面那几个形状。
+    tree.boxes[2]->recolor(SolidBrush{Color::fromHex(0xFFFF0000)});
+    const jewel::render::SceneSnapshot second = incremental.build(*tree.root, options());
+    REQUIRE(second.glyphPositions.size() == second.glyphs.size());
+    CHECK(second.glyphPositions[0] == 6);
+
+    SceneComposer fresh;
+    const jewel::render::SceneSnapshot expected = fresh.build(*tree.root, options());
+    CHECK(second.glyphPositions == expected.glyphPositions);
+}
+
+TEST_CASE("A cached subtree keeps its glyph paint positions when spliced", "[scenecache]") {
+    if (jewel::test::testFontPath().empty()) {
+        WARN("the test font is missing; skipping");
+        return;
+    }
+    Dispatcher dispatcher;
+    Ref<Column> root(new Column(dispatcher));
+    Ref<Box> lead(new Box(dispatcher, Size{100.0f, 20.0f}, SolidBrush{Color::fromHex(0xFF6750A4)}));
+    Ref<Tag> tag(new Tag(dispatcher, textStyle()));
+    Ref<Box> cover(new Box(dispatcher, Size{100.0f, 20.0f}, SolidBrush{Color::fromHex(0xFF333333)}));
+    root->add(lead);
+    root->add(Ref<Widget>(tag));
+    root->add(Ref<Widget>(cover));
+    jewel::detail::measureWidget(*root, kViewport);
+    jewel::detail::arrangeWidget(*root, Rect{0.0f, 0.0f, kViewport.width, kViewport.height});
+
+    SceneComposer incremental;
+    const jewel::render::SceneSnapshot first = incremental.build(*root, options());
+    REQUIRE(first.glyphPositions.size() == first.glyphs.size());
+    REQUIRE(first.glyphPositions.size() == 1);
+    // Tag 的容器形状（第 2 个形状条目）之后画它的文字。
+    CHECK(first.glyphPositions[0] == 2);
+
+    // 只改首尾两个盒子：Tag 的片段整段拼接进来，字形位置仍按拼接点算对。
+    lead->recolor(SolidBrush{Color::fromHex(0xFF000001)});
+    cover->recolor(SolidBrush{Color::fromHex(0xFF000002)});
+    const jewel::render::SceneSnapshot second = incremental.build(*root, options());
+    REQUIRE(second.glyphPositions.size() == second.glyphs.size());
+    CHECK(second.glyphPositions[0] == 2);
+
+    SceneComposer fresh;
+    const jewel::render::SceneSnapshot expected = fresh.build(*root, options());
+    CHECK(second.glyphPositions == expected.glyphPositions);
 }

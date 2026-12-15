@@ -923,6 +923,18 @@ void appendSceneItems(const SceneSnapshot& scene, const FlattenContext& context,
     flattenRange(tail.data(), tail.size());
 }
 
+// @brief 把一批绘制并进输出；与上一批同键且实例下标连续时合并
+// @param[in,out] output 批次列表。
+// @param[in] batch 待追加的批次。
+void mergeBatch(std::vector<DrawBatch>& output, DrawBatch batch) {
+    if (!output.empty() && output.back().key == batch.key &&
+        output.back().firstInstance + output.back().instanceCount == batch.firstInstance) {
+        output.back().instanceCount += batch.instanceCount;
+        return;
+    }
+    output.push_back(batch);
+}
+
 // @brief 追加字形并换算图层跨度
 // @param[in] scene 场景快照。
 // @param[in] context 压平上下文。
@@ -1006,7 +1018,25 @@ void finishScene(const SceneSnapshot& scene, const FlattenContext& context,
         built.layers.push_back(span);
     }
 
+    // 字形批次带着"画在多少个形状实例之后"的边界：没有合成组时按边界把它们插进
+    // 形状批次之间（后画的形状因此能盖住先画的文字）；有合成组时仍按旧规矩全部
+    // 追加在末尾（合成组只覆盖形状条目）。
+    struct GlyphBatchEntry {
+        std::uint32_t boundary = 0;
+        DrawBatch batch;
+    };
+    std::vector<GlyphBatchEntry> glyphBatches;
+    std::size_t glyphRun = 0;
     for (const GlyphItem& item : scene.glyphs) {
+        std::uint32_t boundary = totalInstances;
+        if (scene.layers.empty()) {
+            const std::size_t mark =
+                glyphRun < scene.glyphPositions.size()
+                    ? static_cast<std::size_t>(scene.glyphPositions[glyphRun])
+                    : scene.items.size();
+            boundary = instancesBefore(runs, mark, totalInstances);
+        }
+        ++glyphRun;
         for (const GlyphQuad& quad : item.glyphs) {
             if (quad.bounds.width <= 0.0f || quad.bounds.height <= 0.0f) {
                 ++built.stats.glyphsDropped;
@@ -1069,16 +1099,63 @@ void finishScene(const SceneSnapshot& scene, const FlattenContext& context,
             built.glyphInstances.push_back(instance);
             ++built.stats.glyphs;
 
-            if (!built.batches.empty() && built.batches.back().key == key) {
-                ++built.batches.back().instanceCount;
+            if (!glyphBatches.empty() && glyphBatches.back().boundary == boundary &&
+                glyphBatches.back().batch.key == key) {
+                ++glyphBatches.back().batch.instanceCount;
             } else {
                 DrawBatch batch;
                 batch.key = key;
                 batch.firstInstance = index;
                 batch.instanceCount = 1;
-                built.batches.push_back(batch);
+                glyphBatches.push_back(GlyphBatchEntry{boundary, batch});
             }
         }
+    }
+
+    if (glyphBatches.empty()) {
+        return;
+    }
+    if (!scene.layers.empty()) {
+        // 合成组只覆盖形状条目：字形仍随根收尾绘制，不参与批次交错。
+        for (const GlyphBatchEntry& entry : glyphBatches) {
+            mergeBatch(built.batches, entry.batch);
+        }
+        return;
+    }
+    // 把字形批次按边界插进形状批次之间；边界落在某个形状批次中间时把它切成两段。
+    std::vector<DrawBatch> shapes = std::move(built.batches);
+    built.batches.clear();
+    built.batches.reserve(shapes.size() + glyphBatches.size());
+    std::size_t glyphCursor = 0;
+    std::size_t shapeCursor = 0;
+    while (shapeCursor < shapes.size()) {
+        const DrawBatch shape = shapes[shapeCursor];
+        const std::uint32_t shapeEnd = shape.firstInstance + shape.instanceCount;
+        while (glyphCursor < glyphBatches.size() &&
+               glyphBatches[glyphCursor].boundary <= shape.firstInstance) {
+            mergeBatch(built.batches, glyphBatches[glyphCursor].batch);
+            ++glyphCursor;
+        }
+        if (glyphCursor < glyphBatches.size() && glyphBatches[glyphCursor].boundary < shapeEnd) {
+            const std::uint32_t boundary = glyphBatches[glyphCursor].boundary;
+            DrawBatch prefix = shape;
+            prefix.instanceCount = boundary - shape.firstInstance;
+            mergeBatch(built.batches, prefix);
+            shapes[shapeCursor].firstInstance = boundary;
+            shapes[shapeCursor].instanceCount = shapeEnd - boundary;
+            while (glyphCursor < glyphBatches.size() &&
+                   glyphBatches[glyphCursor].boundary <= boundary) {
+                mergeBatch(built.batches, glyphBatches[glyphCursor].batch);
+                ++glyphCursor;
+            }
+            continue;
+        }
+        mergeBatch(built.batches, shape);
+        ++shapeCursor;
+    }
+    while (glyphCursor < glyphBatches.size()) {
+        mergeBatch(built.batches, glyphBatches[glyphCursor].batch);
+        ++glyphCursor;
     }
 }
 

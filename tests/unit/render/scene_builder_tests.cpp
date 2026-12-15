@@ -47,6 +47,9 @@ using jewel::Transform2D;
 using jewel::render::BatchKey;
 using jewel::render::buildScene;
 using jewel::render::BuiltScene;
+using jewel::render::DrawKind;
+using jewel::render::GlyphItem;
+using jewel::render::GlyphQuad;
 using jewel::render::kMaxPolygonEdges;
 using jewel::render::SceneSnapshot;
 using jewel::render::ShapeItem;
@@ -1095,6 +1098,103 @@ TEST_CASE("A layer spanning cached blocks keeps its instance range", "[scenebuil
     jewel::render::SceneFlattenCache cache;
     BuiltScene built;
     cache.build(scene, built);
+    CHECK(sameScene(built, expected));
+    BuiltScene again;
+    cache.build(scene, again);
+    CHECK(cache.reusedBlocks() == 3);
+    CHECK(sameScene(again, expected));
+}
+
+namespace {
+
+// 一段只有一个字形的字形运行，用来核对字形与形状批次的先后。
+GlyphItem glyphRun() {
+    GlyphItem run;
+    run.format = jewel::GlyphFormat::Alpha8;
+    GlyphQuad quad;
+    quad.bounds = Rect{0.0f, 0.0f, 8.0f, 8.0f};
+    quad.uv = Rect{0.0f, 0.0f, 0.1f, 0.1f};
+    quad.transform = Transform2D::translation(Point{10.0f, 10.0f});
+    run.glyphs.push_back(quad);
+    return run;
+}
+
+} // namespace
+
+TEST_CASE("Glyph batches are interleaved by their paint position", "[scenebuilder]") {
+    SceneSnapshot scene = sceneOf(200.0f, 100.0f);
+    const Color color{0.5f, 0.5f, 0.5f, 1.0f};
+    const Shape block = jewel::rectShape(Rect{0.0f, 0.0f, 20.0f, 20.0f});
+    // 三个同键形状压平后本是一批；两段文字分别画在第 1、2 个形状之后，压平时必须把
+    // 形状批次切开，把字形批次插在中间，后画的形状才能盖住先画的文字。
+    scene.items.push_back(solidItem(block, color));
+    scene.items.push_back(solidItem(block, color));
+    scene.items.push_back(solidItem(block, color));
+    scene.glyphs.push_back(glyphRun());
+    scene.glyphs.push_back(glyphRun());
+    scene.glyphPositions = {1, 2};
+
+    const BuiltScene built = buildScene(scene);
+    REQUIRE(built.batches.size() == 5);
+    CHECK(built.batches[0].key.kind == DrawKind::Shape);
+    CHECK(built.batches[0].firstInstance == 0);
+    CHECK(built.batches[0].instanceCount == 1);
+    CHECK(built.batches[1].key.kind == DrawKind::Glyph);
+    CHECK(built.batches[1].firstInstance == 0);
+    CHECK(built.batches[1].instanceCount == 1);
+    CHECK(built.batches[2].key.kind == DrawKind::Shape);
+    CHECK(built.batches[2].firstInstance == 1);
+    CHECK(built.batches[2].instanceCount == 1);
+    CHECK(built.batches[3].key.kind == DrawKind::Glyph);
+    CHECK(built.batches[3].firstInstance == 1);
+    CHECK(built.batches[3].instanceCount == 1);
+    CHECK(built.batches[4].key.kind == DrawKind::Shape);
+    CHECK(built.batches[4].firstInstance == 2);
+    CHECK(built.batches[4].instanceCount == 1);
+
+    // 没有位置记录的字形按旧规矩排在所有形状之后。
+    SceneSnapshot legacy = scene;
+    legacy.glyphPositions.clear();
+    const BuiltScene tailOnly = buildScene(legacy);
+    REQUIRE(tailOnly.batches.size() == 2);
+    CHECK(tailOnly.batches[0].key.kind == DrawKind::Shape);
+    CHECK(tailOnly.batches[0].instanceCount == 3);
+    CHECK(tailOnly.batches[1].key.kind == DrawKind::Glyph);
+    CHECK(tailOnly.batches[1].instanceCount == 2);
+}
+
+TEST_CASE("The flatten cache interleaves glyphs like a full flatten", "[scenebuilder][flattencache]") {
+    SceneSnapshot scene = blockedScene(400, 3, 400);
+    scene.glyphs.push_back(glyphRun());
+    scene.glyphs.push_back(glyphRun());
+    scene.glyphPositions = {250, 1200};
+
+    const BuiltScene expected = buildScene(scene);
+    // 字形批次落在形状批次之间：它之前的形状实例数等于它的位置。
+    std::uint32_t shapesBeforeGlyph = 0;
+    std::size_t glyphBatches = 0;
+    std::uint32_t firstGlyphBoundary = 0;
+    std::uint32_t secondGlyphBoundary = 0;
+    for (const jewel::render::DrawBatch& batch : expected.batches) {
+        if (batch.key.kind == DrawKind::Glyph) {
+            if (glyphBatches == 0) {
+                firstGlyphBoundary = shapesBeforeGlyph;
+            } else if (glyphBatches == 1) {
+                secondGlyphBoundary = shapesBeforeGlyph;
+            }
+            ++glyphBatches;
+        } else {
+            shapesBeforeGlyph += batch.instanceCount;
+        }
+    }
+    CHECK(glyphBatches == 2);
+    CHECK(firstGlyphBoundary == 250);
+    CHECK(secondGlyphBoundary == 1200);
+
+    jewel::render::SceneFlattenCache cache;
+    BuiltScene built;
+    cache.build(scene, built);
+    CHECK(cache.rebuiltBlocks() == 3);
     CHECK(sameScene(built, expected));
     BuiltScene again;
     cache.build(scene, again);

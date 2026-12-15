@@ -15,6 +15,7 @@ add_executable(jewel_golden_tests
     ui/basic_paint.cpp
     ui/control_states.cpp
     ui/controls_md3.cpp
+    ui/in_window_dialog.cpp
     ui/custom_template.cpp
     ui/image_brush.cpp
     ui/layout_controls.cpp

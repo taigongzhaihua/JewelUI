@@ -417,9 +417,15 @@ struct SceneSnapshot {
     std::vector<SceneLayer> layers; ///< 合成组，每组覆盖 `items` 的一段连续区间。
     /// @brief 字形运行
     ///
-    /// 字形在 `items` 之后绘制；形状与文本交错需要合成器的统一条目流（M5），在
-    /// 此之前文本总是位于最上层。
+    /// 字形与形状的先后由 `glyphPositions` 决定；没有位置记录（数组比 `glyphs` 短）的
+    /// 运行按过去的规矩排在所有形状之后。
     BlockList<GlyphItem> glyphs;
+    /// @brief 每条字形运行的绘制位置：与 `glyphs` 的运行一一对应
+    ///
+    /// 值是"画在第几个形状条目之后"：0 表示所有形状之前，等于 `items.size()` 表示所有
+    /// 形状之后。场景构建期按画笔顺序记录，渲染压平时据此把字形批次插进形状批次之间；
+    /// 合成组（`layers`）内的文字仍随根收尾绘制（图层只覆盖形状条目）。
+    std::vector<std::uint32_t> glyphPositions;
     /// @brief `glyphs` 引用的图集页面
     ///
     /// 以页面标识关联，同一页面在一帧内只需出现一次。

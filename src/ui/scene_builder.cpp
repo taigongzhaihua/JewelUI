@@ -435,6 +435,9 @@ private:
         bool hasClip = false;      // `clip` 是否有效。
         render::BlockList<render::ShapeItem>::Block items;   // 该子树的形状条目。
         render::BlockList<render::GlyphItem>::Block glyphs;  // 该子树的字形 run。
+        // 该子树产出的每条字形运行相对段首条目的绘制位置（画在段内第几个形状条目
+        // 之后）：复用片段时整体按拼接点平移，字形仍落在正确的绘制位置。
+        std::vector<std::uint32_t> glyphPositions;
         std::vector<render::AtlasPageSnapshot> pages;  // 字形 run 采样到的图集页。
         PaintStats stats; // 该子树的统计增量。
     };
@@ -615,10 +618,24 @@ private:
 
         void play(const DisplayList& list) override {
             for (const PaintCommand& command : list.commands()) {
+                const std::size_t glyphsBefore = scene_.glyphs.size();
                 PaintCommand copy = command;
                 copy.transform = current().then(command.transform);
                 apply_(copy);
                 ++commands_;
+                // 新压进来的字形运行：记下它们画在多少个形状条目之后（相对每层正在
+                // 记录的子树起点），供片段复用与渲染压平排序。
+                const std::size_t added = scene_.glyphs.size() - glyphsBefore;
+                if (added == 0) {
+                    continue;
+                }
+                const std::uint32_t position = static_cast<std::uint32_t>(scene_.items.size());
+                for (std::size_t index = 0; index < added; ++index) {
+                    for (Frame& frame : frames_) {
+                        frame.glyphPositions.push_back(
+                            position - static_cast<std::uint32_t>(frame.firstItem));
+                    }
+                }
             }
         }
 
@@ -658,7 +675,17 @@ private:
                     return false;
                 }
             }
+            const std::uint32_t baseItems = static_cast<std::uint32_t>(scene_.items.size());
             owner_.spliceSegment(segment, scene_);
+            // 拼接进来的字形保持原来的相对绘制位置：按当前形状条目数整体平移。
+            for (const std::uint32_t relative : segment.glyphPositions) {
+                const std::uint32_t position = baseItems + relative;
+                scene_.glyphPositions.push_back(position);
+                for (Frame& frame : frames_) {
+                    frame.glyphPositions.push_back(position -
+                                                   static_cast<std::uint32_t>(frame.firstItem));
+                }
+            }
             // 拼接进来的内容同样占着像素：祖先片段的范围要把它算上。
             owner_.paintOpenSegments(segment.paintedBounds);
             segment.visitedFrame = owner_.frame_;
@@ -678,6 +705,7 @@ private:
             segment.stamp = 0;
             segment.items = nullptr;
             segment.glyphs = nullptr;
+            segment.glyphPositions.clear();
             segment.pages.clear();
             segment.stats = PaintStats{};
             owner_.openSegments_.push_back(&segment);
@@ -726,6 +754,7 @@ private:
             segment.clip = clips_.empty() ? Rect{} : clips_.back();
             segment.stats = difference(owner_.stats_, frame.stats);
             segment.visitedFrame = owner_.frame_;
+            segment.glyphPositions = std::move(frame.glyphPositions);
         }
 
     private:
@@ -736,6 +765,8 @@ private:
             std::size_t firstItem = 0;  // 该子树首个形状条目的下标。
             std::size_t firstGlyph = 0; // 该子树首个字形 run 的下标。
             PaintStats stats;           // 进入该子树之前的统计。
+            // 子树内每条字形运行相对 `firstItem` 的绘制位置。
+            std::vector<std::uint32_t> glyphPositions;
         };
 
         // 当前累计变换
@@ -811,20 +842,26 @@ private:
                     const Transform2D& transform,
                     float opacity,
                     bool mergeWithPrevious) {
+        // 这一段文字画在"当前已有多少个形状条目"之后：渲染压平据此把字形批次插进
+        // 形状批次之间，后画的形状才能盖住先画的文字。
+        const std::uint32_t position = static_cast<std::uint32_t>(scene.items.size());
         for (render::GlyphItem& run : text.items) {
             for (render::GlyphQuad& quad : run.glyphs) {
                 quad.transform = quad.transform.then(transform);
                 quad.color.a *= opacity;
             }
             if (mergeWithPrevious && scene.glyphs.tailMutable() &&
+                !scene.glyphPositions.empty() && scene.glyphPositions.back() == position &&
                 sameGlyphRun(scene.glyphs.back(), run.format, run.clip)) {
-                // 尾部块是可写的，合并只会改动这一帧自己的 run。
+                // 尾部块是可写的，合并只会改动这一帧自己的 run（位置相同才合并，
+                // 否则合并后的 run 会跑到它不该在的绘制位置）。
                 std::vector<render::GlyphQuad>& target = scene.glyphs.tailBack().glyphs;
                 target.insert(target.end(),
                               std::make_move_iterator(run.glyphs.begin()),
                               std::make_move_iterator(run.glyphs.end()));
             } else {
                 scene.glyphs.push_back(std::move(run));
+                scene.glyphPositions.push_back(position);
             }
         }
         for (render::AtlasPageSnapshot& page : text.pages) {

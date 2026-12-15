@@ -2769,6 +2769,16 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
   `IsWindowEnabled(owner)` 在开着时为假且点它不触发、关闭后恢复、Tab+Enter→OK、Esc→Cancel、
   `WM_CLOSE`→Cancel）。单测组 `[dialog]`（9 例 / 109 断言），全量 ctest 91/91。
 
+**形状与文字的交错绘制（2026-12）**：渲染快照此前把形状条目 `items` 与字形 `glyphs` 分成两套列表，
+压平时先画完所有形状、再画所有文字——窗口内对话框的卡片盖不住下面页面的文字（文字永远在最上层）。
+现在场景快照按画笔顺序记下每条字形运行的绘制位置（`SceneSnapshot::glyphPositions`：画在第几个形状
+条目之后；UI 侧的片段缓存连同相对位置一起复用，拼接时按当前形状数平移），`finishScene` 压平时把
+字形批次插进形状批次之间（必要时把一个形状批次切成两段）；有合成组时字形仍随根收尾绘制（合成组
+只覆盖形状条目）。新增渲染单测（`[scenebuilder]`：字形批次按位置与形状批次交错、缓存路径与全量
+压平一致）与 UI 片段缓存单测（`[scenecache]`：字形位置随片段复用平移），以及像素级黄金用例
+"An in-window dialog covers the page text below it"（`golden.ui`：卡片内与"只有对话框"逐像素一致，
+卡片外页面文字仍被遮罩压暗可见）。
+
 **目标**：Normal/TitleBarless/Borderless/Popup/ToolWindow 与 Win11 DWM 能力。
 
 **新增/修改文件**
