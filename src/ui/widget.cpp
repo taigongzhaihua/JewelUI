@@ -322,10 +322,14 @@ void Widget::writeFlyout(Ref<Widget> value) { flyout_ = std::move(value); }
 void Widget::writeContextMenu(Ref<Widget> value) { contextMenu_ = std::move(value); }
 
 void Widget::onActivated() {
-    if (flyout_ != nullptr) {
+    if (flyoutForOpening() != nullptr) {
         showFlyout();
     }
 }
+
+Ref<Widget> Widget::flyoutForOpening() { return flyout_; }
+
+void Widget::onFlyoutChanged(bool open) { (void)open; }
 
 Ref<Widget> Widget::contextMenuForOpening() { return contextMenu_; }
 

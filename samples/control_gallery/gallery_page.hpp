@@ -22,6 +22,7 @@
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/card.hpp>
 #include <jewel/ui/controls/chip.hpp>
+#include <jewel/ui/controls/combo_box.hpp>
 #include <jewel/ui/controls/divider.hpp>
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/image.hpp>
@@ -102,13 +103,30 @@ struct State {
     bool showRuler = true;
     /// 菜单最近一次动作的名字：页面把它显示出来，让"菜单真的操作了页面"一眼可见。
     std::string menuAction{std::string("无")};
+    /// 下拉选择框选中的下标：双向绑定写回，右侧标签据此说明选中的是哪一项。
+    jewel::Property<int> comboIndex{-1};
     std::function<void()> onClick;
     std::function<void()> onToggle;
     std::function<void()> onDensity;
     std::function<void()> onVolume;
     std::function<void()> onSelect;
     std::function<void()> onMenuAction;
+    std::function<void()> onComboPick;
 };
+
+/// 下拉选择框演示的选项，按从上到下排列。
+inline std::vector<std::string> comboOptions() {
+    return {"列表", "网格", "紧凑"};
+}
+
+/// 下拉选择框选中项的文字：没有选中时是"未选择"，与占位文本呼应。
+inline std::string comboLabel(int index) {
+    const std::vector<std::string> options = comboOptions();
+    if (index < 0 || index >= static_cast<int>(options.size())) {
+        return "未选择";
+    }
+    return options[static_cast<std::size_t>(index)];
+}
 
 /// Text at one type scale, left aligned so a Column does not stretch it.
 inline jewel::Element text(std::string value, jewel::style::TypeScale scale) {
@@ -540,6 +558,26 @@ inline jewel::Element buildPage(State& state) {
                 .withProperty(jewel::Widget::HorizontalAlignmentKey,
                               jewel::HorizontalAlignment::Left)
                 .withBinding(jewel::TextBlock::TextKey, jewel::bind(state.typed)),
+
+            // 下拉选择框：展开的是一份菜单浮层（不抢激活、键盘由窗口转交），当前选中项带
+            // 单选标记。右侧标签读双向绑定写回的下标，说明选中的是哪一项。
+            jewel::Row().spacing(12.0f).children({
+                jewel::Element(jewel::ComboBox())
+                    .withProperty(jewel::ComboBox::ItemsKey, comboOptions())
+                    .withProperty(jewel::ComboBox::PlaceholderKey, std::string("请选择…"))
+                    .withProperty(jewel::Widget::MaxWidthKey, 200.0f)
+                    .withProperty(jewel::Widget::HorizontalAlignmentKey,
+                                  jewel::HorizontalAlignment::Left)
+                    .withBinding(jewel::ComboBox::SelectedIndexKey,
+                                 jewel::bindTwoWay(state.comboIndex))
+                    .withCommand(jewel::Command([&state] {
+                        if (state.onComboPick) {
+                            state.onComboPick();
+                        }
+                    })),
+                text("下拉选择：" + comboLabel(state.comboIndex.get()),
+                     jewel::style::TypeScale::BodyMedium),
+            }),
 
             // Toggle state lives in "on"; the command rebuilds so the label follows.
             jewel::Row().spacing(12.0f).children({

@@ -647,6 +647,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | FAB | Small / Regular / Large / Extended | Large 形状、Elevation 3、PrimaryContainer |
 | Card | Elevated / Filled / Outlined | Medium 形状、SurfaceContainer、Elevation 1 |
 | TextField | Filled / Outlined | Small 形状、BodyLarge、Outline |
+| ComboBox | Filled / Outlined（Exposed dropdown） | 与 TextField 同一外壳、BodyLarge、Outline / OnSurfaceVariant 箭头 |
 | Checkbox / Radio | 标准 | ExtraSmall/Full、Primary、状态层 |
 | Switch | 标准 | Full、Primary、Outline |
 | Slider | 标准 | Full、Primary、状态层 |

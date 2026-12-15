@@ -397,6 +397,10 @@ public:
     void hideSubmenu();
     // 浮层因为失焦而收起了：宿主记住时刻，同一次点击里的激活只算"收起"。
     void overlayDismissed(const Window& overlay);
+    // 归属自己的浮层窗口自己收起来了（选完一项、`Esc`、失焦）：告诉挂着的宿主。
+    void overlayHidden(const Window& overlay);
+    // 浮层开合时告诉宿主一声：控件据此反映"展开态"（下拉选择框把箭头翻上去）。
+    void notifyFlyoutChanged(const Ref<Widget>& host, bool open);
     // 菜单链上还开着的最里面那一层（没有菜单开着时返回 `nullptr`）：它才是接键盘的那一个
     // 窗口。菜单浮层不抢激活，键盘留在宿主手里，由宿主转交给它。
     Impl* deepestMenuWindow();
@@ -624,6 +628,10 @@ void Window::Impl::hide() {
         native_->hide();
     }
     visible_ = false;
+    // 自己是别的窗口的浮层时告诉归属窗口：挂在那里的浮层已经收起（宿主据此更新展开态）。
+    if (options_.owner != nullptr) {
+        options_.owner->impl_->overlayHidden(*owner_);
+    }
 }
 
 void Window::Impl::close() {
@@ -864,20 +872,30 @@ void Window::Impl::presentAttached(Widget& host, const Ref<Widget>& content, Poi
         // 用户已经在看菜单了。
         menuPopup_->gap(4.0f).transparent();
     }
+    // 换了宿主：前一个宿主身上的浮层已经在屏幕上消失了，它也该知道（同一个宿主走到这里
+    // 说明浮层本来就关着，不需要再通知一次）。
+    if (openHost != nullptr && !sameHost) {
+        notifyFlyoutChanged(openHost, false);
+    }
     tooltipDue_.reset();
     hideTooltip();
     menuPopup_->placement(PopupPlacement::Below);
     menuPopup_->content(content);
     menuPopup_->showAt(Rect{anchor.x, anchor.y, 0.0f, 0.0f});
     menuHost_ = WeakRef<Widget>(detail::acquireWidget(&host));
+    notifyFlyoutChanged(menuHost_.lock(), true);
     focusMenuContent();
 }
 
 void Window::Impl::presentFlyout(Widget& host) {
+    const Ref<Widget> content = detail::WidgetAccess::flyoutForOpening(host);
+    if (content == nullptr) {
+        return;
+    }
     const Rect box = host.boundsInRoot();
     // 下拉菜单从控件的**左下角**长出来：与触发器左对齐、贴在它下面。锚点取右下角会让
     // 菜单整个跑到触发器右边去，看起来像是开在了别处。
-    presentAttached(host, host.flyout(), Point{box.x, box.bottom()});
+    presentAttached(host, content, Point{box.x, box.bottom()});
 }
 
 void Window::Impl::presentContextMenu(Widget& host, const Ref<Widget>& menu) {
@@ -908,7 +926,12 @@ void Window::Impl::showSubmenu(Widget& host, const Ref<Widget>& content, Rect an
     menuPopup_->placement(PopupPlacement::Right);
     menuPopup_->content(content);
     menuPopup_->showAt(anchor);
+    if (const Ref<Widget> openHost = menuHost_.lock();
+        openHost != nullptr && openHost.get() != &host) {
+        notifyFlyoutChanged(openHost, false);
+    }
     menuHost_ = WeakRef<Widget>(detail::acquireWidget(&host));
+    notifyFlyoutChanged(menuHost_.lock(), true);
     focusMenuContent();
 }
 
@@ -952,6 +975,9 @@ void Window::Impl::focusMenuContent() {
     if (const Widget* root = detail::contentRoot(*popup); root != nullptr) {
         (void)popup->impl_->router_.focus().focus(*const_cast<Widget*>(root));
     }
+    // 焦点落到菜单上会改写"当前行"（`initialHighlight` 指定的那一行，或首行），那是画面上
+    // 的一层高亮：首帧在焦点之前就已经呈出去了，得再产一帧才看得见，否则要等第一次按键。
+    popup->impl_->present();
 }
 
 void Window::Impl::hideSubmenu() {
@@ -964,6 +990,19 @@ void Window::Impl::hideSubmenu() {
 void Window::Impl::overlayDismissed(const Window& overlay) {
     if (menuPopup_ != nullptr && menuPopup_->window() == &overlay) {
         menuDismissedAt_ = std::chrono::steady_clock::now();
+    }
+}
+
+void Window::Impl::overlayHidden(const Window& overlay) {
+    if (menuPopup_ != nullptr && menuPopup_->window() == &overlay) {
+        // `menuHost_` 留着：同一次点击的"收起"语义（`presentAttached` 的宽限期）还要靠它。
+        notifyFlyoutChanged(menuHost_.lock(), false);
+    }
+}
+
+void Window::Impl::notifyFlyoutChanged(const Ref<Widget>& host, bool open) {
+    if (host != nullptr) {
+        detail::WidgetAccess::flyoutChanged(*host, open);
     }
 }
 

@@ -87,6 +87,21 @@ public:
         return widget.contextMenuForOpening();
     }
 
+    /// @brief 问控件此刻要打开的点击浮层
+    ///
+    /// 控件被激活或 `showFlyout()` 时窗口问这一句（见 `Widget::flyoutForOpening`）：
+    /// 控件在这里按当前状态准备浮层，返回空表示此刻没有浮层可开。
+    /// @param[in,out] widget 目标控件。
+    /// @return 浮层内容控件；此刻没有浮层时为空。
+    static Ref<Widget> flyoutForOpening(Widget& widget) {
+        return widget.flyoutForOpening();
+    }
+
+    /// @brief 通知控件挂在自己身上的浮层开合了
+    /// @param[in,out] widget 宿主控件。
+    /// @param[in] open 浮层刚打开为 `true`，刚收起为 `false`。
+    static void flyoutChanged(Widget& widget, bool open) { widget.onFlyoutChanged(open); }
+
     /// @brief 替换控件的子控件
     /// @param[in,out] widget 目标控件。
     /// @param[in] children 新的子控件，所有权转交控件。

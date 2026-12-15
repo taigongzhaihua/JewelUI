@@ -11,6 +11,7 @@
 
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/chip.hpp>
+#include <jewel/ui/controls/combo_box.hpp>
 #include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
 #include <jewel/ui/controls/segmented_button.hpp>
@@ -79,6 +80,12 @@ struct IconButtonPayload : ButtonPayload {
 /// @brief 分段按钮控件的声明式载荷，承载选中变化回调
 struct SegmentedButtonPayload : ElementPayload {
     /// @brief 用户换段后调用的回调，由元素持有。
+    std::function<void(int)> onSelectionChanged;
+};
+
+/// @brief 下拉选择框控件的声明式载荷，承载选中变化回调
+struct ComboBoxPayload : ElementPayload {
+    /// @brief 用户换项后调用的回调，由元素持有。
     std::function<void(int)> onSelectionChanged;
 };
 

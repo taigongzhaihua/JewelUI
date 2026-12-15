@@ -22,6 +22,7 @@ Menu& Menu::items(std::vector<MenuEntry> value) {
     items_ = std::move(value);
     // 行换了，旧下标可能已经指到别人身上：高亮、展开与滚动都归零，等焦点或指针重新给。
     highlighted_ = kNoEntry;
+    initialHighlight_ = kNoEntry;
     expandedRow_ = kNoEntry;
     scrollOffset_ = 0.0f;
     typed_.clear();
@@ -37,6 +38,11 @@ Menu& Menu::onActivate(ActivateHandler handler) {
 
 Menu& Menu::onDismiss(DismissHandler handler) {
     dismiss_ = std::move(handler);
+    return *this;
+}
+
+Menu& Menu::initialHighlight(std::size_t index) {
+    initialHighlight_ = index < items_.size() ? index : kNoEntry;
     return *this;
 }
 
@@ -369,7 +375,12 @@ void Menu::onFocusChanged(FocusEventArgs& args) {
     expandedRow_ = kNoEntry;
     highlighted_ = kNoEntry;
     typed_.clear();
-    // 键盘一进来就该有一行是"当前行"，否则第一下方向键没有参照。
+    // 指定过"打开时落在哪一行"（下拉框落在当前选中项上）且那一行可选就听它的；否则键盘
+    // 一进来就该有一行是"当前行"，否则第一下方向键没有参照。
+    if (initialHighlight_ < items_.size() && selectable(items_[initialHighlight_])) {
+        setHighlighted(initialHighlight_);
+        return;
+    }
     highlightFirst();
 }
 

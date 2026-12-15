@@ -2595,6 +2595,42 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
   位图资源，也没有字符图标那种"随字体变形"的问题。
 - 绘制列表是缓存的，`toShapes()` 只在菜单重画时跑一次；一行一个图标，菜单行数本来就是个位数。
 
+**下拉选择框 `ComboBox`（2026-12）**：设计 05 §7.1 的"选择"一类里最常用的一个（MD3 的 Exposed
+dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里，因此非激活、键盘转交、点外面与
+`Esc` 收起这些弹出语义一行都不用重写。
+
+- 控件（`include/jewel/ui/controls/combo_box.hpp`）：`items()` / `selectedIndex()`（夹到
+  `[-1, 选项数 - 1]`，`-1` 清掉选中、显示占位文本）/ `placeholder()` / `variant()` / `selectedText()`，四个
+  属性键（`ItemsKey`、`SelectedIndexKey`、`PlaceholderKey`、`VariantKey`，前三个触发重测，样式名只重绘）。
+  `onSelectionChanged()` 与声明式 `.withCommand()` 只在**用户操作**换项时触发（点菜单行、上下键、
+  `Home`/`End`）；用户换项走属性通道（`selectedIndex(index)`），双向绑定因此收得到写回。
+- 菜单在 `flyoutForOpening()` 里现配：每行一个选项、选中项带 `MenuMark::Radio`，`minWidth` 设成
+  "字段宽 + 两侧阴影留白"让卡片与字段等宽；命令拿控件的弱引用（浮层可能比控件活得久）。菜单
+  **不进** `flyout()` 属性——那个属性随元素快照走，会把指向本控件的命令复制到别的实例上。
+- 展开态：`Widget::flyoutForOpening()`（虚函数，基类返回 `flyout()`）与 `Widget::onFlyoutChanged(bool)`
+  是这次给 `Widget` 补的两个口子，和 `contextMenuForOpening()` 同一个套路。窗口在浮层开合时通知宿主
+  （包括浮层窗口自己收起：`Window::Impl::hide()` 通过归属窗口回调 `overlayHidden()`），选择框据此
+  把 `open` 交给外观。`Window::Impl::presentFlyout` 改走 `flyoutForOpening()`。
+- MD3 外观（`src/style/md3/visuals/combo_box_visual.cpp`）：与文本框同一套字段外壳（同样的内边距、
+  40 DIP 最小高度、填充式只圆上角；`"filled"` / `"outlined"`），右侧 24 DIP 的箭头槽里画实心三角，
+  按展开进度绕中心翻半圈（`StandardDecelerate` / `StandardAccelerate`）。悬停 8% 状态层、聚焦指示条/轮廓
+  2 DIP `primary`、禁用 4% / 38% 都沿用文本框的取值。
+- `Menu::initialHighlight()`：菜单打开（拿到焦点）时先落到指定行；下拉框用它停在当前选中项上。
+  `items()` 换行时一并清掉。`onFocusChanged` 仍然每次复位高亮与展开记号。
+- 键盘：未展开时 `Enter`/空格/`F4`/`Alt+↓` 展开或收起，`↓`/`↑` 换选中（夹住不回绕），`Home`/`End`
+  跳首尾；展开后按键归菜单。焦点按输入型控件处理（`focusOnPress`）：点一下就拿到焦点，选完一项
+  键盘还在它身上。
+- 演示与验证：画廊页加了一行"下拉选择框 + 右侧标签（双向绑定写回）"；`control_gallery --combobox`
+  只放一个选择框，选中项一变写日志 `combobox selection: N`。单测组 `[combobox]`（10 例）：选中
+  夹取与清空、菜单标记与打开时高亮、点菜单行/键盘换项与回调、按下/取消/焦点状态组、空/禁用不弹、
+  控件销毁后残留命令是空操作、声明式命令、双向绑定写回先于命令、尺寸不变时换文字也要重画、MD3
+  字段与箭头翻转（场景几何）。
+- 真机核验时补上的三处：换项经 `setProperty(SelectedIndexKey, …)` 写入（直接写成员绕过了观察者，
+  双向绑定收不到写回、命令里读到旧下标）；换文字时同时 `invalidatePaint()`（录制的显示列表按
+  `paintVersion_` / 尺寸缓存，尺寸被拉满时只标测量会继续画旧字形——键盘换项不重绘）；窗口在
+  `focusMenuContent()` 之后再 `present()` 一次浮层（焦点落到菜单才改写"当前行"，首帧在焦点之前
+  已经呈出去，打开时的初始高亮此前要等第一次按键才出现，菜单与子菜单同样受益）。
+
 **松手在窗口外也能结束按下（2026-12）**：Win32 窗口从来不做 `SetCapture`，鼠标按着拖出窗口、在外面松开时，
 `WM_LBUTTONUP` 送不到窗口，路由器的指针捕获也没人释放——按钮（以及其它靠"按下 / 抬起"切换状态的控件）
 就一直停在按下态。这次补上平台层的系统鼠标捕获与"取消"：

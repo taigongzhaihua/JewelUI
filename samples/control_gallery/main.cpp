@@ -59,6 +59,10 @@ public:
             refreshViewMenu();
             setState([] {});
         };
+        state_.onComboPick = [this] {
+            // 下拉框刚把新下标写进双向绑定；重建会刷新右边那行标签。
+            setState([] {});
+        };
     }
 
     jewel::TypeId typeId() const noexcept override { return typeIdOf<GalleryPage>(); }
@@ -87,11 +91,14 @@ protected:
             {.name = "--attach", .help = "只放一个挂了浮层的按钮，核对三条触发路径"});
         cli.addOption({.name = "--textbox",
                        .help = "只放一个预填文字的文本框，核对默认右键菜单"});
+        cli.addOption({.name = "--combobox",
+                       .help = "只放一个下拉选择框，核对展开、选择与键盘"});
         dark_ = cli.has("--dark");
         tooltipDemo_ = cli.has("--tooltip");
         menuDemo_ = cli.has("--menu");
         attachDemo_ = cli.has("--attach");
         textBoxDemo_ = cli.has("--textbox");
+        comboBoxDemo_ = cli.has("--combobox");
         options.appName = "control_gallery";
     }
 
@@ -105,6 +112,10 @@ protected:
         }
         if (textBoxDemo_) {
             showTextBoxDemo();
+            return;
+        }
+        if (comboBoxDemo_) {
+            showComboBoxDemo();
             return;
         }
 
@@ -219,11 +230,43 @@ private:
         jewel::log(jewel::LogLevel::Info, "textbox demo shown; close it to exit");
     }
 
+    // 下拉选择框的核对页：一个字段，选中项一变就写一行日志——脚本点开菜单、选一行、
+    // 再按方向键，拿日志核对选中项真的换了。
+    void showComboBoxDemo() {
+        window_ = jewel::Ref<jewel::Window>(
+            new jewel::Window(jewel::WindowOptions{.title = "JewelUI 下拉选择框",
+                                                   .width = 360.0f,
+                                                   .height = 96.0f}));
+        window_->content(jewel::Element(
+            jewel::Column().padding(jewel::Thickness::all(24.0f)).children({
+                jewel::Element(jewel::ComboBox())
+                    .withProperty(jewel::ComboBox::ItemsKey,
+                                  std::vector<std::string>{"列表", "网格", "紧凑"})
+                    .withProperty(jewel::ComboBox::PlaceholderKey, std::string("请选择…"))
+                    .withProperty(jewel::Widget::MaxWidthKey, 240.0f)
+                    .withProperty(jewel::Widget::MaxHeightKey, 40.0f)
+                    .withProperty(jewel::Widget::HorizontalAlignmentKey,
+                                  jewel::HorizontalAlignment::Left)
+                    .withBinding(jewel::ComboBox::SelectedIndexKey,
+                                 jewel::bindTwoWay(comboIndex_))
+                    .withCommand(jewel::Command([this] {
+                        jewel::log(jewel::LogLevel::Info,
+                                   "combobox selection: " +
+                                       std::to_string(comboIndex_.get()));
+                    })),
+            })));
+        window_->show();
+        jewel::log(jewel::LogLevel::Info, "combobox demo shown; close it to exit");
+    }
+
     bool dark_ = false;
     bool tooltipDemo_ = false;
     bool menuDemo_ = false;
     bool attachDemo_ = false;
     bool textBoxDemo_ = false;
+    bool comboBoxDemo_ = false;
+    // 下拉选择框演示绑定的下标：命令里读它写日志（双向绑定先写、命令后跑）。
+    jewel::Property<int> comboIndex_{-1};
     jewel::Ref<jewel::Window> window_;
     jewel::Ref<GalleryPage> page_;
     jewel::Ref<jewel::Popup> popup_;

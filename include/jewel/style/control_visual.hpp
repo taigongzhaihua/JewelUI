@@ -766,6 +766,59 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<TextBoxVisual> createTextBoxVisual(VisualHost& host);
 
+/// @brief 下拉选择框交给自己外观实现的输入快照。
+///
+/// 选中项、展开态与焦点在控件里，快照只把"要画什么"带过来：文字是选中项的文字（没有
+/// 选中项时是占位文本），`open` 告诉实现要不要把尾部箭头翻上去。
+struct ComboBoxView {
+    const Theme& theme;       ///< 当前主题。
+    std::string_view text;    ///< 显示的文字：选中项的文字，没有选中项时是占位文本或空。
+    Rect bounds;              ///< 控件本地坐标下的边界。
+    float dpiScale = 1.0f;    ///< 设备像素比。
+    std::string_view variant; ///< 外观样式名；空表示用包的默认样式。
+    bool enabled = true;      ///< 是否可用。
+    bool hovered = false;     ///< 指针是否悬停。
+    bool pressed = false;     ///< 指针是否按下。
+    bool focused = false;     ///< 是否持有键盘焦点。
+    bool placeholder = false; ///< `text` 是占位文本（没有选中项）。
+    bool open = false;        ///< 下拉菜单是否展开。
+};
+
+/// @brief 下拉选择框的外观实现：容器、指示条/轮廓、文字、尾部箭头与焦点都在这里画。
+///
+/// 弹出与收起、键盘漫游、选中回调这些语义留在控件；实现只管把当前状态画出来，外加悬停、
+/// 聚焦与展开三条过渡。
+class ComboBoxVisual {
+public:
+    /// @brief 析构；实现可以在这里释放自己的动画状态。
+    virtual ~ComboBoxVisual() = default;
+
+    /// @brief 测量下拉选择框期望的尺寸。
+    /// @param[in] view 输入快照。
+    /// @param[in] available 可用尺寸，宽高可能为无穷。
+    /// @return 期望尺寸，含尾部箭头的空间。
+    virtual Size measure(const ComboBoxView& view, Size available) = 0;
+
+    /// @brief 容器轮廓：绘制与命中共用。
+    /// @param[in] view 输入快照。
+    /// @return 容器形状。
+    virtual Shape surface(const ComboBoxView& view) const = 0;
+
+    /// @brief 交互状态变化：实现在这里起自己的过渡。重复调用必须幂等。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const ComboBoxView& view) = 0;
+
+    /// @brief 绘制下拉选择框。实现只读状态，动画由 `stateChanged()` 推进。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const ComboBoxView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的下拉选择框外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<ComboBoxVisual> createComboBoxVisual(VisualHost& host);
+
 /// @brief 文本块交给自己外观实现的输入快照。
 struct TextBlockView {
     const Theme& theme;      ///< 当前主题。

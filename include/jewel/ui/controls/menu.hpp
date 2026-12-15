@@ -81,6 +81,19 @@ public:
     /// @return 自身引用，便于链式调用。
     Menu& onDismiss(DismissHandler handler);
 
+    /// @brief 菜单打开时先高亮哪一行。
+    ///
+    /// 默认 `kNoEntry`：拿到焦点时落到第一行可选的行上。下拉选择框用它让菜单一打开就停在
+    /// 当前选中项上。下标指向不可选的行（分隔线、分组标题、禁用）或越界时按默认处理。
+    /// `items()` 换行时一并清掉——旧下标可能已经指到别人身上。
+    /// @param index 行下标；`kNoEntry` 表示不指定。
+    /// @return 自身引用，便于链式调用。
+    Menu& initialHighlight(std::size_t index);
+
+    /// @brief 菜单打开时先高亮的行。
+    /// @return 行下标；没有指定时为 `kNoEntry`。
+    std::size_t initialHighlight() const noexcept { return initialHighlight_; }
+
     /// @brief 当前高亮的行。
     /// @return 行下标；没有高亮时为 `kNoEntry`。
     std::size_t highlighted() const noexcept { return highlighted_; }
@@ -150,6 +163,8 @@ private:
 
     std::vector<MenuEntry> items_;
     std::size_t highlighted_ = kNoEntry;
+    // 打开时先落在哪一行（下拉框用当前选中项）；`kNoEntry` 表示落到第一行可选的行。
+    std::size_t initialHighlight_ = kNoEntry;
     // 当前展开着子菜单的行；`kNoEntry` 表示没有。指针悬停据此判断要不要重新展开，
     // 焦点回到本菜单时清空——那一刻说明下一级已经收起了。
     std::size_t expandedRow_ = kNoEntry;
