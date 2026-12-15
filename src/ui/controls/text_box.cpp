@@ -6,8 +6,8 @@
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/graphics/stroke_style.hpp>
-#include <jewel/graphics/svg_document.hpp>
 #include <jewel/style/color_role.hpp>
+#include <jewel/style/control_visual.hpp>
 #include <jewel/ui/control_paint.hpp>
 #include <platform/api/display.hpp>
 #include <platform/api/system.hpp>
@@ -38,51 +38,6 @@ const char* nameOf(TextBox::CommonState state) noexcept {
 
 const char* nameOf(TextBox::FocusState state) noexcept {
     return state == TextBox::FocusState::Focused ? "Focused" : "Unfocused";
-}
-
-// 默认右键菜单的行首图标：24×24 用户坐标、2 DIP 圆头描边，`currentColor` 交给菜单按行的
-// 文字色解析（禁用时随整体不透明度一起变淡）。只在首次用到时解析一次：每次右键都要重建
-// 菜单行，不该每行都重新解析同一段 SVG。
-SvgDocument parseMenuIcon(std::string_view svg) {
-    const Result<SvgDocument> parsed = SvgDocument::parse(svg);
-    // 解析失败返回空文档：没有图标的菜单仍然可用，不该因为一条坏路径连菜单都开不出来。
-    return parsed.hasValue() ? parsed.value() : SvgDocument{};
-}
-
-const SvgDocument& undoIcon() {
-    static const SvgDocument icon = parseMenuIcon(
-        R"svg(<svg viewBox="0 0 24 24"><path d="M9 4L4 9l5 5M20 20v-7a4 4 0 0 0-4-4H4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>)svg");
-    return icon;
-}
-
-const SvgDocument& redoIcon() {
-    static const SvgDocument icon = parseMenuIcon(
-        R"svg(<svg viewBox="0 0 24 24"><path d="M15 4l5 5-5 5M4 20v-7a4 4 0 0 1 4-4h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>)svg");
-    return icon;
-}
-
-const SvgDocument& cutIcon() {
-    static const SvgDocument icon = parseMenuIcon(
-        R"svg(<svg viewBox="0 0 24 24"><path d="M6 3a3 3 0 1 0 0 6a3 3 0 1 0 0-6M6 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6M20 4L8.12 15.88M14.47 14.48L20 20M8.12 8.12L12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>)svg");
-    return icon;
-}
-
-const SvgDocument& copyIcon() {
-    static const SvgDocument icon = parseMenuIcon(
-        R"svg(<svg viewBox="0 0 24 24"><path d="M11 9h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>)svg");
-    return icon;
-}
-
-const SvgDocument& pasteIcon() {
-    static const SvgDocument icon = parseMenuIcon(
-        R"svg(<svg viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>)svg");
-    return icon;
-}
-
-const SvgDocument& selectAllIcon() {
-    static const SvgDocument icon = parseMenuIcon(
-        R"svg(<svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>)svg");
-    return icon;
 }
 
 // 从 `offset` 的首字节开始的 UTF-8 序列字节长度。
@@ -205,34 +160,34 @@ void TextBox::buildDefaultContextMenu() {
         MenuEntry{.label = "撤销",
                   .shortcut = "Ctrl+Z",
                   .enabled = editable && !undoStack_.empty(),
-                  .icon = undoIcon(),
+                  .icon = style::standardIcon(style::StandardIcon::Undo),
                   .command = menuCommand([](TextBox& box) { box.undo(); })},
         MenuEntry{.label = "重做",
                   .shortcut = "Ctrl+Y",
                   .enabled = editable && !redoStack_.empty(),
-                  .icon = redoIcon(),
+                  .icon = style::standardIcon(style::StandardIcon::Redo),
                   .command = menuCommand([](TextBox& box) { box.redo(); })},
         MenuEntry{.separator = true},
         MenuEntry{.label = "剪切",
                   .shortcut = "Ctrl+X",
                   .enabled = editable && hasSelection,
-                  .icon = cutIcon(),
+                  .icon = style::standardIcon(style::StandardIcon::Cut),
                   .command = menuCommand([](TextBox& box) { box.cutSelection(); })},
         MenuEntry{.label = "复制",
                   .shortcut = "Ctrl+C",
                   .enabled = editable && hasSelection,
-                  .icon = copyIcon(),
+                  .icon = style::standardIcon(style::StandardIcon::Copy),
                   .command = menuCommand([](TextBox& box) { (void)box.copySelection(); })},
         MenuEntry{.label = "粘贴",
                   .shortcut = "Ctrl+V",
                   .enabled = canPaste,
-                  .icon = pasteIcon(),
+                  .icon = style::standardIcon(style::StandardIcon::Paste),
                   .command = menuCommand([](TextBox& box) { box.paste(); })},
         MenuEntry{.separator = true},
         MenuEntry{.label = "全选",
                   .shortcut = "Ctrl+A",
                   .enabled = editable && hasText && !allSelected,
-                  .icon = selectAllIcon(),
+                  .icon = style::standardIcon(style::StandardIcon::SelectAll),
                   .command = menuCommand([](TextBox& box) { box.selectAll(); })},
     });
 }

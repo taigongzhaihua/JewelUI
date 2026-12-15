@@ -537,6 +537,33 @@ TEST_CASE("Cutting keeps the text when the clipboard refuses it", "[textbox]") {
     CHECK(clipboard.text == "previous");
 }
 
+TEST_CASE("The design package supplies the standard text editing icons", "[textbox]") {
+    // 默认右键菜单的行首图标归设计包：控件只按语义要图，当前包（MD3）给出 24×24、
+    // 2 DIP 圆头描边、`currentColor` 的单条描边路径；不提供的包返回空文档。
+    using jewel::style::kStandardIconCount;
+    using jewel::style::StandardIcon;
+    using jewel::style::standardIcon;
+    for (std::size_t index = 0; index < kStandardIconCount; ++index) {
+        const jewel::SvgDocument icon = standardIcon(static_cast<StandardIcon>(index));
+        REQUIRE_FALSE(icon.isEmpty());
+        const std::vector<jewel::SvgShape> shapes = icon.toShapes(
+            jewel::SvgPalette{.currentColor = jewel::Color::fromArgb(0xFF6750A4)});
+        REQUIRE(shapes.size() == 1);
+        CHECK(shapes[0].fill.isNone());
+        CHECK_FALSE(shapes[0].stroke.isEmpty());
+        CHECK(shapes[0].stroke.width == Catch::Approx(2.0f));
+        const jewel::Rect bounds = shapes[0].shape.bounds();
+        CHECK(bounds.width > 10.0f);
+        CHECK(bounds.height > 10.0f);
+        CHECK(bounds.x >= 0.0f);
+        CHECK(bounds.y >= 0.0f);
+        CHECK(bounds.right() <= 24.0f);
+        CHECK(bounds.bottom() <= 24.0f);
+    }
+    // 越出枚举范围的取值不会崩，返回空文档。
+    CHECK(standardIcon(static_cast<StandardIcon>(kStandardIconCount)).isEmpty());
+}
+
 TEST_CASE("A text box brings a default context menu that follows its state", "[textbox]") {
     // 输入框自带一份文字处理菜单：每项是否可点取决于此刻的选区、剪贴板与撤销栈，动作走的是
     // 与快捷键完全相同的那几条编辑操作。窗口右键时问的就是 `contextMenuForOpening()`。
@@ -582,27 +609,9 @@ TEST_CASE("A text box brings a default context menu that follows its state", "[t
     CHECK(menu->items()[6].separator);
     CHECK(menu->items()[7].label == "全选");
 
-    // 每一行文字处理命令都配行首图标（分隔线没有）：24×24 用户坐标、2 DIP 圆头描边的
-    // 矢量路径，`currentColor` 留给菜单按行的文字色解析，禁用行随整体不透明度变淡。
+    // 每一行文字处理命令都带行首图标（分隔线没有）：图标向设计包要，具体形状归包。
     for (const jewel::MenuEntry& entry : menu->items()) {
-        if (entry.separator) {
-            CHECK(entry.icon.isEmpty());
-            continue;
-        }
-        REQUIRE_FALSE(entry.icon.isEmpty());
-        const std::vector<jewel::SvgShape> shapes = entry.icon.toShapes(
-            jewel::SvgPalette{.currentColor = jewel::Color::fromArgb(0xFF6750A4)});
-        REQUIRE(shapes.size() == 1);
-        CHECK(shapes[0].fill.isNone());
-        CHECK_FALSE(shapes[0].stroke.isEmpty());
-        CHECK(shapes[0].stroke.width == Catch::Approx(2.0f));
-        const jewel::Rect bounds = shapes[0].shape.bounds();
-        CHECK(bounds.width > 10.0f);
-        CHECK(bounds.height > 10.0f);
-        CHECK(bounds.x >= 0.0f);
-        CHECK(bounds.y >= 0.0f);
-        CHECK(bounds.right() <= 24.0f);
-        CHECK(bounds.bottom() <= 24.0f);
+        CHECK(entry.icon.isEmpty() == entry.separator);
     }
 
     // 空文本框、没有选区、撤销栈为空：除了粘贴（剪贴板里有外来文字）都不可点。

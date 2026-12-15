@@ -170,6 +170,7 @@ add_library(jewel_style_md3_visuals STATIC
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/radio_button_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/segmented_button_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/split_button_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/standard_icons.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/progress_bar_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/slider_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/progress_ring_visual.cpp")

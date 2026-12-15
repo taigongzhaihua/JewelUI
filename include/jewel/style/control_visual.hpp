@@ -25,6 +25,7 @@
 #include <jewel/ui/paint_context.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -1092,6 +1093,31 @@ public:
 /// @param[in] host 控件提供的运行环境。
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<MenuVisual> createMenuVisual(VisualHost& host);
+
+/// @brief 框架内置的标准图标。
+///
+/// 默认文字处理菜单等框架控件用它们当行首图标：控件只按**语义**要图，画成什么样
+/// （形状、线宽、圆头还是方头）归设计语言包，换包就换一套图标、或者干脆没有图标。
+enum class StandardIcon : std::uint8_t {
+    Undo,      ///< 撤销。
+    Redo,      ///< 重做。
+    Cut,       ///< 剪切。
+    Copy,      ///< 复制。
+    Paste,     ///< 粘贴。
+    SelectAll, ///< 全选。
+};
+
+/// @brief 标准图标数量。
+inline constexpr std::size_t kStandardIconCount = 6;
+
+/// @brief 当前设计语言包提供的标准图标。
+///
+/// 返回 24×24 用户坐标的矢量文档，`currentColor` 由使用处（菜单按行的文字色）解析，
+/// 字段与 `MenuEntry::icon` 完全同一口径。包不提供这枚图标时返回空文档，使用处退回
+/// 只有文字的菜单行；实现可以把解析结果缓存起来，重复调用只拷贝共享句柄。
+/// @param[in] icon 标准图标。
+/// @return 图标文档；不提供时为空。
+SvgDocument standardIcon(StandardIcon icon);
 
 /// @brief 分隔线交给自己外观实现的输入快照。
 ///

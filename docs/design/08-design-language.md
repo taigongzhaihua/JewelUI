@@ -625,6 +625,12 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
   `background()` 等显式外观属性）。合并规则只有一处实现（`Control` 自己实现这个接口，因此
   每个控件都自动具备），实现不会因为"读不到属性"而让覆盖失效。
 - 选择在编译期：这些工厂函数都由选中的视觉实现目标提供，`jewel_ui` 只链接选中的那一个。
+- **标准图标也归包**：框架内置语义图标（`style::StandardIcon`：撤销/重做/剪切/复制/粘贴/全选）
+  由设计包通过 `style::standardIcon(StandardIcon)` 给出 24×24 的 `SvgDocument`（`currentColor`
+  由使用处按行的文字色解析）；MD3 包在 `src/style/md3/visuals/standard_icons.cpp` 给出 2 DIP
+  圆头描边的描边路径并缓存解析结果。控件（如文本框默认右键菜单）只认语义、不内嵌 SVG；包
+  不提供某枚图标时返回空文档，使用处退回只有文字的菜单行。这回答了开放问题里"是否随框架
+  提供图标集"的一半：不绑定某套开源图标资源，只定义设计包可提供的标准语义槽。
 
 ### 5.6 动效
 
