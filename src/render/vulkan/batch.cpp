@@ -113,6 +113,10 @@ Result<void> VulkanDevice::recordBatches(VkCommandBuffer commandBuffer,
                                           &set,
                                           0,
                                           nullptr);
+            // 换布局或描述符集时这条分支已经吃掉了本次批次，后面按纹理槽切换的
+            // `else if` 不会再跑：纹理槽必须在这里按当前批次重设，否则字形批次之后
+            // 的第一批 SDF 路径（菜单图标、无容器的图标按钮）会沿用上一张纹理。
+            push.imageSlot = samplesTexture ? batch.key.imageSlot : 0;
             api_->vkCmdPushConstants(commandBuffer,
                                      boundLayout,
                                      VK_SHADER_STAGE_VERTEX_BIT,
