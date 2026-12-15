@@ -839,6 +839,80 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<TextBoxVisual> createTextBoxVisual(VisualHost& host);
 
+/// @brief 步进列交给自己外观实现的输入快照。
+///
+/// 数字输入框把文本编辑交给内部子文本框（它自带整套 `TextBoxVisual` 外观），这一份
+/// 契约只管**步进列**：上下两个按钮的几何、状态层与箭头。两个按钮用下标表达：`0` 上、
+/// `1` 下、`-1` 无。
+struct NumberBoxView {
+    /// @brief 上步进按钮的下标。
+    static constexpr int kUpSpin = 0;
+    /// @brief 下步进按钮的下标。
+    static constexpr int kDownSpin = 1;
+    /// @brief 不在任何按钮上的取值。
+    static constexpr int kNoSpin = -1;
+
+    const Theme& theme;       ///< 当前主题（配色、字号、形状、动效）。
+    Rect bounds;              ///< 整个数字输入框的本地矩形（文本框 + 间隙 + 步进列）。
+    float dpiScale = 1.0f;    ///< 设备像素比。
+    std::string_view variant; ///< 外观样式名；与文本字段一致（空 / `"filled"` / `"outlined"`）。
+    bool enabled = true;      ///< 是否可用。
+    int hoveredSpin = kNoSpin; ///< 指针悬停的步进按钮；不在任何按钮上时为 `-1`。
+    int pressedSpin = kNoSpin; ///< 正在按下的步进按钮；没有按下时为 `-1`。
+};
+
+/// @brief 数字输入框步进列的外观实现：两个箭头按钮、状态层与轮廓。
+///
+/// 分工与 `SegmentedButtonVisual` 同一套：控件决定按钮在哪、指针悬停/按着哪一个，
+/// 包决定步进列多宽、与文本框隔多远、箭头怎么画、状态层与禁用怎么褪色。文本框本身
+/// 由子控件绘制（`createTextBoxVisual()`），这里不重复它的外观。
+class NumberBoxVisual {
+public:
+    /// @brief 析构；实现可以在析构时释放自己的动画状态。
+    virtual ~NumberBoxVisual() = default;
+
+    /// @brief 步进列连同它与文本框之间间隙的总宽度，单位 DIP。
+    ///
+    /// 控件按它从可用宽度里给子文本框留出空间，因此必须与 `fieldBounds()` 一致。
+    /// @param[in] view 输入快照。
+    /// @return 尾部占用的宽度。
+    virtual float trailingInset(const NumberBoxView& view) const = 0;
+
+    /// @brief 组合后的期望尺寸：文本框期望尺寸 + 尾部步进列。
+    /// @param[in] view 输入快照。
+    /// @param[in] available 可用尺寸，宽高可能为无穷。
+    /// @param[in] field 已测量的子文本框期望尺寸。
+    /// @return 期望尺寸。
+    virtual Size measure(const NumberBoxView& view, Size available, Size field) = 0;
+
+    /// @brief 子文本框应占的矩形（控件本地坐标）。
+    /// @param[in] view 输入快照。
+    /// @return 文本框矩形；剩余部分归步进列。
+    virtual Rect fieldBounds(const NumberBoxView& view) const = 0;
+
+    /// @brief 本地坐标落在哪个步进按钮上。
+    ///
+    /// 命中与悬停都靠它，因此必须与 `paint()` 画出来的完全一致。
+    /// @param[in] view 输入快照。
+    /// @param[in] position 查询点，控件本地坐标。
+    /// @return 按钮下标；落在步进列之外时返回 `kNoSpin`。
+    virtual int spinAt(const NumberBoxView& view, Point position) const = 0;
+
+    /// @brief 交互状态变化：实现在这里起自己的过渡。重复调用必须幂等。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const NumberBoxView& view) = 0;
+
+    /// @brief 绘制步进列。实现只读状态，动画由 `stateChanged()` 推进。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const NumberBoxView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的数字输入框步进列外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<NumberBoxVisual> createNumberBoxVisual(VisualHost& host);
+
 /// @brief 下拉选择框交给自己外观实现的输入快照。
 ///
 /// 选中项、展开态与焦点在控件里，快照只把"要画什么"带过来：文字是选中项的文字（没有

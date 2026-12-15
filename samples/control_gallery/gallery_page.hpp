@@ -31,6 +31,7 @@
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/list.hpp>
 #include <jewel/ui/controls/menu.hpp>
+#include <jewel/ui/controls/number_box.hpp>
 #include <jewel/ui/controls/repeat.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
@@ -45,6 +46,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -53,6 +55,12 @@ namespace gallery {
 
 inline jewel::Color color(std::uint32_t argb) {
     return jewel::Color::fromArgb(argb);
+}
+
+inline std::string numberText(double value) {
+    std::ostringstream out;
+    out << value;
+    return out.str();
 }
 
 /// State the page binds to and the commands it raises. The host owns it; the tree only
@@ -90,6 +98,8 @@ struct State {
     /// 范围滑杆的两个值：同样走双向绑定，命令只负责刷新右侧标签。
     jewel::Property<float> rangeLow{25.0f};
     jewel::Property<float> rangeHigh{75.0f};
+    /// 数字输入框的值：双向绑定写回，命令只负责刷新右侧标签。
+    jewel::Property<double> count{3.0};
     /// 切换按钮的勾选状态：双向绑定，点一下就写回模型。
     jewel::Property<bool> favorite{false};
     /// 重复器的数据：行就是这些字符串，集合自己通知结构变更。
@@ -115,6 +125,7 @@ struct State {
     std::function<void()> onDensity;
     std::function<void()> onVolume;
     std::function<void()> onRange;
+    std::function<void()> onCount;
     std::function<void()> onSelect;
     std::function<void()> onMenuAction;
     std::function<void()> onComboPick;
@@ -710,6 +721,31 @@ inline jewel::Element buildPage(State& state) {
                 text("区间：" + std::to_string(static_cast<int>(state.rangeLow.get())) + "–" +
                          std::to_string(static_cast<int>(state.rangeHigh.get())),
                      jewel::style::TypeScale::BodyMedium),
+            }),
+
+            // 数字输入框：右边一列上下步进按钮。键入只改文本，Enter 或失焦才提交并
+            // 夹进范围；上/下按步长走、PageUp/PageDown 按大步走；指针点步进按钮或
+            // 键盘步进都会把新值写回双向绑定并刷新右侧标签。
+            jewel::Row().spacing(16.0f).children({
+                jewel::Element(jewel::NumberBox())
+                    .withProperty(jewel::Widget::MinWidthKey, 160.0f)
+                    .withProperty(jewel::Widget::MaxWidthKey, 160.0f)
+                    .withProperty(jewel::NumberBox::MinimumKey, 0.0)
+                    .withProperty(jewel::NumberBox::MaximumKey, 10.0)
+                    .withProperty(jewel::NumberBox::StepKey, 1.0)
+                    .withBinding(jewel::NumberBox::ValueKey, jewel::bindTwoWay(state.count))
+                    .withCommand(jewel::Command([&state] {
+                        if (state.onCount) {
+                            state.onCount();
+                        }
+                    })),
+                jewel::Element(jewel::NumberBox())
+                    .withProperty(jewel::Widget::MinWidthKey, 160.0f)
+                    .withProperty(jewel::Widget::MaxWidthKey, 160.0f)
+                    .withProperty(jewel::NumberBox::VariantKey, std::string("outlined"))
+                    .withProperty(jewel::NumberBox::ValueKey, 2.5)
+                    .withProperty(jewel::NumberBox::PlaceholderKey, std::string("数量")),
+                text("数量：" + numberText(state.count.get()), jewel::style::TypeScale::BodyMedium),
             }),
 
             text("TitleLarge", jewel::style::TypeScale::TitleLarge),

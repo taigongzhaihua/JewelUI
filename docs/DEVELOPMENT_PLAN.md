@@ -2779,6 +2779,24 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
 "An in-window dialog covers the page text below it"（`golden.ui`：卡片内与"只有对话框"逐像素一致，
 卡片外页面文字仍被遮罩压暗可见）。
 
+**数字输入框 `NumberBox`（2026-12）**：`NumberBox`（`include/jewel/ui/controls/number_box.hpp`）是只收数字的
+单行输入框，文本编辑整份交给内部子 `TextBox`（光标、选区、撤销、剪贴板、输入法、默认右键菜单与
+`TextBox` 同一套手感），控件只负责数值：`value()` 在 `minimum()`..`maximum()` 里（范围永不倒挂，
+默认 double 最小/最大有限值，初始 0、`step()` 1、`largeStep()` 10）；键入只改草稿，`Enter` / 失焦 /
+`commit()` 才用 `std::from_chars` 解析（允许首尾空格、拒绝 `nan`/`inf`/尾部垃圾），合法就夹进范围并
+按最短往返格式化回文本，非法退回当前取值；程序化写入不回调，`onValueChanged(double)` 只在用户操作
+（步进按钮、键盘步进、提交文本）真的改值后调用一次，`.withCommand()` 接到它上面。键盘在捕获阶段由
+`NumberBox` 拦截 `↑`/`↓`（`step`）、`PageUp`/`PageDown`（`largeStep`）、`Enter`/小键盘 `Enter`（提交）、
+`Esc`（丢弃草稿），其余归文本框；焦点落在子文本框（整只控件唯一停靠点）。右侧步进列由设计包画
+（新增 `NumberBoxView` / `NumberBoxVisual` / `createNumberBoxVisual` 契约，`number_box_visual.cpp`）：
+32 DIP 宽 + 2 DIP 缝、与文本框同高同圆角，filled 用 `SurfaceContainerHighest`、outlined 透明 + 1 DIP
+`Outline`，1 DIP `OutlineVariant` 分隔线、2 DIP 圆头折线箭头（`OnSurfaceVariant`，禁用 38%），每半格
+各有悬停 8% / 按下 12% 状态层，几何（`trailingInset`/`measure`/`fieldBounds`/`spinAt`）全在包里；按下
+与松开落在同一按钮才算一步（跨按钮/缝/`Cancel` 不算），点按钮先让文本框失焦提交草稿再步进。`Control`
+新增 protected `onEnabledChanged(bool)` 钩子，`NumberBox` 用它把禁用同步给内部文本框；内部子文本框
+是私有 `NumberBoxField`（不向元素快照报告属性），元素快照重建不会把父控件刚转发的值/占位/样式
+盖回默认值。画廊页加填充式（双向绑定 + 标签）与描边式两只演示；单测组 `[numberbox]`（6 例 / 193 断言）。
+
 **范围滑杆 `RangeSlider`（2026-12）**：`RangeSlider`（`include/jewel/ui/controls/range_slider.hpp`）
 在 `minimum()`..`maximum()` 之间用 `low()` / `high()` 夹出一段区间（始终 `low <= high`，程序化写入
 不回调，用户操作最多回调一次 `onValueChanged(low, high)`，`.withCommand()` 接到它上面）。指针按下

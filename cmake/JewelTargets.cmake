@@ -89,6 +89,7 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/controls/segmented_button.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/split_button.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/range_slider.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/controls/number_box.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/progress_bar.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/slider.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/progress_ring.cpp"
@@ -173,6 +174,7 @@ add_library(jewel_style_md3_visuals STATIC
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/split_button_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/standard_icons.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/range_slider_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/number_box_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/progress_bar_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/slider_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/progress_ring_visual.cpp")

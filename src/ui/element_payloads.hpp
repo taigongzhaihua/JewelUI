@@ -55,6 +55,12 @@ struct RangeSliderPayload : ElementPayload {
     std::function<void(float, float)> onValueChanged;
 };
 
+/// @brief 数字输入框控件的声明式载荷，承载值变化回调
+struct NumberBoxPayload : ElementPayload {
+    /// @brief 用户改变取值后调用的回调，参数是新的取值。
+    std::function<void(double)> onValueChanged;
+};
+
 /// @brief 按钮控件的声明式载荷，承载点击回调
 struct ButtonPayload : ElementPayload {
     std::function<void(const RoutedEventArgs&)> onClick; ///< 点击后的回调，由元素持有。

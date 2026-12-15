@@ -510,6 +510,13 @@ protected:
     /// @return 表面形状。
     virtual Shape surfaceGeometry() const { return {}; }
 
+    /// @brief 可用状态变化之后的回调。
+    ///
+    /// 组合型控件（例如内部挂着文本框的数字输入框）在这里把可用状态同步给子控件；
+    /// 普通控件不需要覆盖。默认什么也不做。
+    /// @param[in] enabled 新的可用状态。
+    virtual void onEnabledChanged(bool enabled) { (void)enabled; }
+
     /// @brief 在 `Widget` 属性之上追加控件属性（设计 05 §3.4）。
     /// @param[out] properties 追加属性的列表。
     void collectProperties(std::vector<PropertyEntry>& properties) const override;

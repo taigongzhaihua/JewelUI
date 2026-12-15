@@ -430,6 +430,13 @@ struct Theme {
   - `RangeSlider`（`range_slider_visual.cpp`）与 `Slider` 共用同一组度量与令牌：两拇指之间是
     `Primary` 选中段，每个拇指各有一份状态层（重合时合成取较强者），焦点环跟随活动拇指；
     `geometry()` 同时供绘制与控件的指针换算，命中与画面不会脱节。
+  - `NumberBox`（`number_box_visual.cpp`）只画右侧的步进列（32 DIP 宽 + 2 DIP 缝），左边的文本框
+    由子 `TextBox` 自己画、自己管编辑。步进列与文本框同高同圆角（`corner-extra-small`），填充式
+    容器 `SurfaceContainerHighest`、描边式透明 + 1 DIP `Outline`，与文本框同组令牌；中间 1 DIP
+    `OutlineVariant` 分隔线，上下箭头是 2 DIP 圆头描边折线（`OnSurfaceVariant`，禁用 38%）。每半格
+    各有悬停 8% / 按下 12% 的状态层（裁在各自半格的圆角轮廓里），淡入减速、淡出加速。几何
+    （`trailingInset()` / `measure()` / `fieldBounds()` / `spinAt()`）全在包里，控件的测量、子文本框
+    排布、命中与绘制共用同一份。
   - `IconButton`（`icon_button_visual.cpp`）**自己画**容器、轮廓、状态层、水波纹与焦点环，
     图标是挂载的子元素、由子元素自己画。它因此多一条契约：`iconColor()` 给出图标实际该
     用的颜色，控件在绘制前把它写进 `VectorImage` 的 `currentColor`——图标不必自带颜色，
@@ -665,6 +672,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | Switch | 标准 | Full、Primary、Outline |
 | Slider | 标准 | Full、Primary、状态层 |
 | RangeSlider | 双拇指范围 | 与 Slider 同度量；两拇指之间 `Primary`、其余 `SecondaryContainer`、逐拇指状态层、焦点环跟随活动拇指 |
+| NumberBox | Filled / Outlined：文本框 + 右侧步进列 | 与 TextField 同外壳与令牌；步进列 32 DIP + 2 DIP 缝、ExtraSmall 形状、`OutlineVariant` 分隔线、`OnSurfaceVariant` 2 DIP 折线箭头、逐半状态层 |
 | Progress | Linear / Circular | Primary、SurfaceContainerHighest |
 | Dialog | Basic / Full-screen | ExtraLarge 形状、SurfaceContainerHigh、Elevation 3 |
 | Snackbar | 标准 | ExtraSmall 形状、InverseSurface |

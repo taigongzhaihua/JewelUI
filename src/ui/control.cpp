@@ -102,6 +102,7 @@ void Control::writeEnabled(bool value) {
     // A disabled control is not interactive and its visuals depend on the flag, so
     // the recording moves; hit testing and focus skip it from here on.
     invalidatePaint();
+    onEnabledChanged(enabled_);
 }
 
 Control& Control::tabIndex(int value) {
