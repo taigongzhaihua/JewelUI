@@ -28,9 +28,10 @@ namespace jewel {
 
 /// @brief 菜单里的一个原子行控件（设计 05 §12.2.5）。
 ///
-/// `MenuItem` 自己承载一行菜单的全部内容与外观：文字、右侧快捷键、行首标记或图标、
-/// 行尾子菜单箭头、可用状态与选中动作。普通行可在 `Menu` 里获得焦点并被激活；分组
-/// 标题、分隔线与分组间隙是同一控件的另外几种行类型，不可聚焦也不可激活。
+/// `MenuItem` 自己承载一行菜单的全部内容与外观：行文字、标签下的辅助文本、右侧快捷键、
+/// 行首标记或图标、行尾徽标/图标、行尾子菜单箭头、可用状态与选中动作。普通行可在 `Menu`
+/// 里获得焦点并被激活；分组标题、分隔线与分组间隙是同一控件的另外几种行类型，不可聚焦
+/// 也不可激活。
 ///
 /// 文字如何排版、行多高、标记/图标怎么画，都由设计包的 `MenuItemVisual` 决定；焦点漫游、
 /// 键盘/指针分发、子菜单浮层与整条菜单链的收尾由组合它们的 `Menu` 负责。
@@ -73,7 +74,7 @@ public:
     /// @return 行文字的引用。
     const std::string& label() const noexcept { return label_; }
 
-    /// @brief 设置右侧快捷键提示。
+    /// @brief 设置右侧快捷键提示（M3 的 trailing text 槽）。
     /// @param[in] value 快捷键文字；空表示不显示。
     /// @return 自身引用，便于链式调用。
     MenuItem& shortcut(std::string value);
@@ -81,6 +82,33 @@ public:
     /// @brief 当前快捷键提示。
     /// @return 快捷键文字的引用；未设置时为空。
     const std::string& shortcut() const noexcept { return shortcut_; }
+
+    /// @brief 设置标签下方的辅助说明文字。
+    /// @param[in] value 辅助文本（`BodySmall`）；空表示单行菜单项。
+    /// @return 自身引用，便于链式调用。
+    MenuItem& supportingText(std::string value);
+
+    /// @brief 当前辅助说明文字。
+    /// @return 辅助文本的引用；未设置时为空。
+    const std::string& supportingText() const noexcept { return supportingText_; }
+
+    /// @brief 设置行尾徽标文字。
+    /// @param[in] value 徽标文字（`LabelSmall`）；空表示没有徽标。
+    /// @return 自身引用，便于链式调用。
+    MenuItem& badge(std::string value);
+
+    /// @brief 当前行尾徽标文字。
+    /// @return 徽标文字的引用；未设置时为空。
+    const std::string& badge() const noexcept { return badge_; }
+
+    /// @brief 设置行尾图标。
+    /// @param[in] value 24×24 的 SVG 文档；空文档表示没有行尾图标。
+    /// @return 自身引用，便于链式调用。
+    MenuItem& trailingIcon(SvgDocument value);
+
+    /// @brief 当前行尾图标。
+    /// @return 图标文档的引用；未设置时为空文档。
+    const SvgDocument& trailingIcon() const noexcept { return trailingIcon_; }
 
     /// @brief 设置行首标记。
     /// @param[in] value 标记种类；`MenuMark::None` 表示不画标记。
@@ -153,6 +181,12 @@ private:
     std::string labelValue() const { return label_; }
     void writeShortcut(std::string value);
     std::string shortcutValue() const { return shortcut_; }
+    void writeSupportingText(std::string value);
+    std::string supportingTextValue() const { return supportingText_; }
+    void writeBadge(std::string value);
+    std::string badgeValue() const { return badge_; }
+    void writeTrailingIcon(SvgDocument value);
+    SvgDocument trailingIconValue() const { return trailingIcon_; }
     void writeMark(MenuMark value);
     MenuMark markValue() const noexcept { return mark_; }
     void writeIcon(SvgDocument value);
@@ -163,7 +197,7 @@ private:
     Ref<Widget> submenuValue() const { return submenu_; }
 
     // 由 `Menu` 按整列内容设置：决定哪一条行首/行尾槽需要留出来。
-    void setMenuPresentation(bool icons, bool marks, bool submenus);
+    void setMenuPresentation(bool icons, bool marks, bool submenus, bool trailingIcons);
     void setGroupPlacement(bool first, bool last);
     void setActive(bool value);
     void setFocusVisible(bool value);
@@ -186,6 +220,33 @@ public:
         detail::makeProperty<std::string, MenuItem, &MenuItem::writeShortcut,
                              &MenuItem::shortcutValue>("MenuItem.Shortcut",
                                                        Invalidation::Measure);
+
+    /// @brief 属性标识：标签下方的辅助文本。
+    /// @param SupportingText 名称实参，仅参与标识比较。
+    /// @param Measure 失效实参，写入后重新测量。
+    /// @return 以 `"MenuItem.SupportingText"` 为名的属性标识。
+    static inline const PropertyKey<std::string> SupportingTextKey =
+        detail::makeProperty<std::string, MenuItem, &MenuItem::writeSupportingText,
+                             &MenuItem::supportingTextValue>("MenuItem.SupportingText",
+                                                             Invalidation::Measure);
+
+    /// @brief 属性标识：行尾徽标文字。
+    /// @param Badge 名称实参，仅参与标识比较。
+    /// @param Measure 失效实参，写入后重新测量。
+    /// @return 以 `"MenuItem.Badge"` 为名的属性标识。
+    static inline const PropertyKey<std::string> BadgeKey =
+        detail::makeProperty<std::string, MenuItem, &MenuItem::writeBadge,
+                             &MenuItem::badgeValue>("MenuItem.Badge",
+                                                    Invalidation::Measure);
+
+    /// @brief 属性标识：行尾图标。
+    /// @param TrailingIcon 名称实参，仅参与标识比较。
+    /// @param Measure 失效实参，写入后重新测量。
+    /// @return 以 `"MenuItem.TrailingIcon"` 为名的属性标识。
+    static inline const PropertyKey<SvgDocument> TrailingIconKey =
+        detail::makeProperty<SvgDocument, MenuItem, &MenuItem::writeTrailingIcon,
+                             &MenuItem::trailingIconValue>("MenuItem.TrailingIcon",
+                                                           Invalidation::Measure);
 
     /// @brief 属性标识：行首标记。
     /// @param Mark 名称实参，仅参与标识比较。
@@ -249,8 +310,11 @@ protected:
 private:
     std::string label_;
     std::string shortcut_;
+    std::string supportingText_;
+    std::string badge_;
     MenuMark mark_ = MenuMark::None;
     SvgDocument icon_;
+    SvgDocument trailingIcon_;
     MenuItemKind kind_ = MenuItemKind::Item;
     Ref<Widget> submenu_;
     Command command_;
@@ -261,6 +325,7 @@ private:
     bool iconsPresent_ = false;
     bool marksPresent_ = false;
     bool submenusPresent_ = false;
+    bool trailingIconsPresent_ = false;
     std::unique_ptr<style::MenuItemVisual> visual_ =
         style::createMenuItemVisual(visualHost());
 };

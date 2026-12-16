@@ -2812,6 +2812,52 @@ TEST_CASE("A menu draws a leading icon unless the row carries a mark", "[control
     CHECK(size.width > plainSize.width);
 }
 
+TEST_CASE("A menu item lays out supporting text, badge and trailing icon", "[controls]") {
+    // 官方竖向菜单 Anatomy 的其余槽：supporting text 是标签下的第二行（BodySmall），
+    // 徽标是 16 DIP 的大徽标，行尾图标占 20 DIP 槽；它们都留在 44 DIP 的行形状里，
+    // 不把行槽从 48 DIP 撑高。
+    Dispatcher dispatcher;
+    const jewel::SvgDocument icon = iconDocument();
+    Ref<Menu> plain(new Menu(dispatcher));
+    Ref<MenuItem> plainItem = menuItem(dispatcher, "收件箱");
+    plain->items({plainItem});
+
+    Ref<Menu> rich(new Menu(dispatcher));
+    Ref<MenuItem> item = menuItem(dispatcher, "收件箱");
+    item->supportingText("12 封未读消息");
+    item->badge("New");
+    item->shortcut("Ctrl+I");
+    item->trailingIcon(icon);
+    rich->items({item});
+
+    constexpr float kUnbounded = std::numeric_limits<float>::infinity();
+    const jewel::Thickness inset = rich->visualInset();
+    const jewel::Size plainSize =
+        jewel::detail::measureWidget(*plain, jewel::Size{kUnbounded, kUnbounded});
+    const jewel::Size richSize =
+        jewel::detail::measureWidget(*rich, jewel::Size{kUnbounded, kUnbounded});
+    CHECK(richSize.height == Catch::Approx(48.0f + 4.0f + 2.0f * inset.top));
+    CHECK(richSize.width > plainSize.width);
+
+    jewel::detail::arrangeWidget(*rich, jewel::Rect{0.0f, 0.0f, richSize.width, richSize.height});
+    jewel::PaintContext context{richSize};
+    jewel::detail::paintWidget(*rich, context);
+    const jewel::DisplayList list = context.finish();
+    std::size_t shapes = 0;
+    std::size_t texts = 0;
+    for (std::size_t index = 0; index < list.size(); ++index) {
+        if (list[index].kind == jewel::PaintCommandKind::Shape) {
+            ++shapes;
+        } else if (list[index].kind == jewel::PaintCommandKind::Text) {
+            ++texts;
+        }
+    }
+    // 容器 + 徽标药丸 + 行尾图标（一条填充路径）＝ 3；标签、辅助文本、徽标文字、
+    // 快捷键共 4 条文本。
+    CHECK(shapes == 3);
+    CHECK(texts == 4);
+}
+
 TEST_CASE("A row with a submenu keeps room for its chevron", "[controls]") {
     // 行尾的箭头是画出来的（与对勾一样是描边路径），并且要占一条槽：不占的话长标签会
     // 顶到箭头上，快捷键也会跟它叠在一起。

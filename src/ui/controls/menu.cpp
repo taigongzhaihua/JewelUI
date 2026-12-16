@@ -254,6 +254,7 @@ void Menu::updatePresentation() {
     bool icons = false;
     bool marks = false;
     bool submenus = false;
+    bool trailingIcons = false;
     for (const Ref<MenuItem>& item : impl_->items) {
         if (item == nullptr || item->kind() != MenuItemKind::Item) {
             continue;
@@ -266,6 +267,9 @@ void Menu::updatePresentation() {
         }
         if (item->submenu() != nullptr) {
             submenus = true;
+        }
+        if (!item->trailingIcon().isEmpty()) {
+            trailingIcons = true;
         }
     }
     std::vector<std::pair<std::size_t, std::size_t>> groupItems;
@@ -287,17 +291,17 @@ void Menu::updatePresentation() {
             flushGroup();
             continue;
         }
-        if (item->kind() == MenuItemKind::Item) {
-            if (firstItem == kNoEntry) {
-                firstItem = index;
-            }
-            lastItem = index;
+        // 分组标题、分隔线与普通选项一样占据行位置：顶部已有标题/分隔线时，下面的
+        // 第一个可交互选项并不贴着容器上缘，因此不能算分组的 First。
+        if (firstItem == kNoEntry) {
+            firstItem = index;
         }
+        lastItem = index;
     }
     flushGroup();
     for (const Ref<MenuItem>& item : impl_->items) {
         if (item != nullptr) {
-            item->setMenuPresentation(icons, marks, submenus);
+            item->setMenuPresentation(icons, marks, submenus, trailingIcons);
             item->setGroupPlacement(false, false);
         }
     }

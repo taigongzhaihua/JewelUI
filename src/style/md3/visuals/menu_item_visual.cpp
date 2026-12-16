@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <string>
 
 #include "check_mark.hpp"
@@ -33,6 +34,10 @@ constexpr float kLeadingSlot = 20.0f;
 constexpr float kTrailingSlot = 20.0f;
 constexpr float kElementGap = 12.0f;
 constexpr float kIconSize = 20.0f;
+// 徽标是 16 DIP 高的大徽标：最小宽 16 DIP、文字左右各 4 DIP 内边距、两端全圆角。
+constexpr float kBadgeHeight = 16.0f;
+constexpr float kBadgePaddingX = 4.0f;
+constexpr float kBadgeMinWidth = 16.0f;
 // 对勾与单选点的尺寸：都在 20 DIP 的标记槽里居中。
 constexpr float kCheckSize = 16.0f;
 constexpr float kCheckStroke = 2.0f;
@@ -64,10 +69,6 @@ float leadingSlot(const MenuItemView& view) {
         return kLeadingSlot + kElementGap;
     }
     return 0.0f;
-}
-
-float trailingSlot(const MenuItemView& view) {
-    return view.submenusPresent ? kElementGap + kTrailingSlot : 0.0f;
 }
 
 bool isSelected(const MenuItemView& view) { return view.mark != MenuMark::None; }
@@ -142,8 +143,13 @@ private:
     TextLayout layout(const MenuItemView& view, std::string_view text, TypeScale scale,
                       float width, ColorRole role = ColorRole::OnSurface) const;
     Brush textBrush(const MenuItemView& view, ColorRole role) const;
+    float badgeWidth(const MenuItemView& view) const;
+    float trailingWidth(const MenuItemView& view) const;
     void paintMark(PaintContext& context, const MenuItemView& view, const Rect& slot) const;
-    void paintIcon(PaintContext& context, const MenuItemView& view, const Rect& slot) const;
+    void paintSvgIcon(PaintContext& context, const MenuItemView& view, const SvgDocument& icon,
+                      const Rect& slot, ColorRole role) const;
+    void paintBadge(PaintContext& context, const MenuItemView& view, float centreY, float x,
+                    float width) const;
     void paintFocusRing(PaintContext& context, const MenuItemView& view, const Rect& shape,
                         CornerRadii corners) const;
 
@@ -171,6 +177,41 @@ TextLayout Md3MenuItemVisual::layout(const MenuItemView& view, std::string_view 
     return TextLayout::create(text, style, width, view.dpiScale);
 }
 
+float Md3MenuItemVisual::badgeWidth(const MenuItemView& view) const {
+    if (view.badge.empty()) {
+        return 0.0f;
+    }
+    const float text = layout(view, view.badge, TypeScale::LabelSmall, 0.0f,
+                              ColorRole::OnPrimaryContainer)
+                           .width();
+    return (std::max)(kBadgeMinWidth, text + 2.0f * kBadgePaddingX);
+}
+
+float Md3MenuItemVisual::trailingWidth(const MenuItemView& view) const {
+    float total = 0.0f;
+    int count = 0;
+    if (!view.badge.empty()) {
+        total += badgeWidth(view);
+        ++count;
+    }
+    if (!view.shortcut.empty()) {
+        total += layout(view, view.shortcut, TypeScale::LabelLarge, 0.0f,
+                        contentRole(view, ColorRole::OnSurfaceVariant))
+                     .width();
+        ++count;
+    }
+    if (view.trailingIconsPresent || !view.trailingIcon.isEmpty()) {
+        total += kTrailingSlot;
+        ++count;
+    }
+    if (view.submenusPresent || view.submenu) {
+        total += kTrailingSlot;
+        ++count;
+    }
+    // 尾部每个元素与左侧内容之间都留一个同样的间隔（标签→徽标→快捷键→图标→箭头）。
+    return total + static_cast<float>(count) * kElementGap;
+}
+
 Size Md3MenuItemVisual::measure(const MenuItemView& view, Size available) {
     (void)available;
     const float height = blockExtent(view.kind);
@@ -185,13 +226,18 @@ Size Md3MenuItemVisual::measure(const MenuItemView& view, Size available) {
                 .width();
         return Size{line, height};
     }
-    float line = 2.0f * kItemShapeInset + 2.0f * kItemPaddingX + leadingSlot(view) +
-                 layout(view, view.label, TypeScale::LabelLarge, 0.0f).width();
-    if (!view.shortcut.empty()) {
-        line += kElementGap +
-                layout(view, view.shortcut, TypeScale::LabelLarge, 0.0f).width();
+    const ColorRole labelRole = contentRole(view, ColorRole::OnSurface);
+    float block = layout(view, view.label, TypeScale::LabelLarge, 0.0f, labelRole).width();
+    if (!view.supportingText.empty()) {
+        const float supporting =
+            layout(view, view.supportingText, TypeScale::BodySmall, 0.0f,
+                   contentRole(view, ColorRole::OnSurfaceVariant))
+                .width();
+        block = (std::max)(block, supporting);
     }
-    return Size{line + trailingSlot(view), height};
+    const float line = 2.0f * kItemShapeInset + 2.0f * kItemPaddingX + leadingSlot(view) + block +
+                       trailingWidth(view);
+    return Size{line, height};
 }
 
 void Md3MenuItemVisual::paint(PaintContext& context, const MenuItemView& view) {
@@ -254,6 +300,7 @@ void Md3MenuItemVisual::paint(PaintContext& context, const MenuItemView& view) {
         context.drawShape(stateShape, host_.resolveVisualBackground(SolidBrush{overlay}));
     }
 
+    const ColorRole trailingRole = contentRole(view, ColorRole::OnSurfaceVariant);
     const float leading = leadingSlot(view);
     if (leading > 0.0f) {
         // 同一条行首槽只画一样：标记（状态）优先于图标（装饰）。
@@ -262,48 +309,77 @@ void Md3MenuItemVisual::paint(PaintContext& context, const MenuItemView& view) {
         if (selected) {
             paintMark(context, view, slot);
         } else {
-            paintIcon(context, view, slot);
+            paintSvgIcon(context, view, view.icon, slot, trailingRole);
         }
     }
 
-    const float trailing = trailingSlot(view);
-    const float shortcutWidth =
-        view.shortcut.empty()
-            ? 0.0f
-            : layout(view, view.shortcut, TypeScale::LabelLarge, 0.0f,
-                     contentRole(view, ColorRole::OnSurfaceVariant))
-                  .width();
-    const float shortcutReserve =
-        view.shortcut.empty() ? 0.0f : kElementGap + shortcutWidth;
-    const float width = (std::max)(
-        shape.width - 2.0f * kItemPaddingX - leading - trailing - shortcutReserve, 1.0f);
+    const float trailing = trailingWidth(view);
+    const float width = (std::max)(shape.width - 2.0f * kItemPaddingX - leading - trailing, 1.0f);
     const ColorRole labelRole = contentRole(view, ColorRole::OnSurface);
-    const TextLayout label =
-        layout(view, view.label, TypeScale::LabelLarge, width, labelRole);
+    const ColorRole supportingRole = contentRole(view, ColorRole::OnSurfaceVariant);
+    const TextLayout label = layout(view, view.label, TypeScale::LabelLarge, width, labelRole);
+    std::optional<TextLayout> supporting;
+    float supportingHeight = 0.0f;
+    if (!view.supportingText.empty()) {
+        supporting = layout(view, view.supportingText, TypeScale::BodySmall, width,
+                            supportingRole);
+        supportingHeight = supporting->height();
+    }
+    const float blockHeight = label.height() + supportingHeight;
+    const float blockY = shape.y + (shape.height - blockHeight) * 0.5f;
     const float centreY = shape.y + shape.height * 0.5f;
-    context.drawText(label,
-                     Point{shape.x + kItemPaddingX + leading,
-                           shape.y + (shape.height - label.height()) * 0.5f},
-                     textBrush(view, labelRole));
+    const float textX = shape.x + kItemPaddingX + leading;
+    context.drawText(label, Point{textX, blockY}, textBrush(view, labelRole));
+    if (supporting.has_value()) {
+        context.drawText(*supporting, Point{textX, blockY + label.height()},
+                         textBrush(view, supportingRole));
+    }
+
+    const bool reserveChevron = view.submenusPresent || view.submenu;
+    const bool reserveTrailingIcon = view.trailingIconsPresent || !view.trailingIcon.isEmpty();
+    float cursor = shape.x + shape.width - kItemPaddingX;
+    float chevronX = 0.0f;
+    float trailingIconX = 0.0f;
+    if (reserveChevron) {
+        cursor -= kTrailingSlot;
+        chevronX = cursor;
+        cursor -= kElementGap;
+    }
+    if (reserveTrailingIcon) {
+        cursor -= kTrailingSlot;
+        trailingIconX = cursor;
+        cursor -= kElementGap;
+    }
+    float shortcutX = 0.0f;
     if (!view.shortcut.empty()) {
-        const ColorRole shortcutRole = contentRole(view, ColorRole::OnSurfaceVariant);
         const TextLayout shortcut =
-            layout(view, view.shortcut, TypeScale::LabelLarge, 0.0f, shortcutRole);
-        const float right = shape.x + shape.width - kItemPaddingX - trailing;
+            layout(view, view.shortcut, TypeScale::LabelLarge, 0.0f, trailingRole);
+        cursor -= shortcut.width();
+        shortcutX = cursor;
+        cursor -= kElementGap;
         context.drawText(shortcut,
-                         Point{right - shortcut.width(),
-                               shape.y + (shape.height - shortcut.height()) * 0.5f},
-                         textBrush(view, shortcutRole));
+                         Point{shortcutX, shape.y + (shape.height - shortcut.height()) * 0.5f},
+                         textBrush(view, trailingRole));
+    }
+    if (!view.badge.empty()) {
+        const float widthValue = badgeWidth(view);
+        cursor -= widthValue;
+        paintBadge(context, view, centreY, cursor, widthValue);
+        cursor -= kElementGap;
+    }
+    (void)cursor;
+    if (reserveTrailingIcon && !view.trailingIcon.isEmpty()) {
+        const Rect slot{trailingIconX, shape.y + (shape.height - kTrailingSlot) * 0.5f,
+                        kTrailingSlot, kTrailingSlot};
+        paintSvgIcon(context, view, view.trailingIcon, slot, trailingRole);
     }
     if (view.submenu) {
-        const ColorRole chevronRole = contentRole(view, ColorRole::OnSurfaceVariant);
         StrokeStyle stroke;
         stroke.width = kChevronStroke;
         stroke.cap = LineCap::Round;
         stroke.join = LineJoin::Round;
-        stroke.brush = textBrush(view, chevronRole);
-        const float slotX = shape.x + shape.width - kItemPaddingX - kTrailingSlot;
-        const Point tip{slotX + (kTrailingSlot - kChevronWidth) * 0.5f,
+        stroke.brush = textBrush(view, trailingRole);
+        const Point tip{chevronX + (kTrailingSlot - kChevronWidth) * 0.5f,
                         centreY - kChevronHeight * 0.5f};
         context.drawShape(chevronShape(tip), Brush::none(), stroke);
     }
@@ -336,21 +412,22 @@ void Md3MenuItemVisual::paintMark(PaintContext& context, const MenuItemView& vie
     context.drawShape(circleShape(centrePoint, kRadioDot * 0.5f), brush);
 }
 
-void Md3MenuItemVisual::paintIcon(PaintContext& context, const MenuItemView& view,
-                                  const Rect& slot) const {
-    if (view.icon.isEmpty()) {
+void Md3MenuItemVisual::paintSvgIcon(PaintContext& context, const MenuItemView& view,
+                                     const SvgDocument& icon, const Rect& slot,
+                                     ColorRole role) const {
+    if (icon.isEmpty()) {
         return;
     }
     // `currentColor` 跟着行的文字色走；禁用态由下面的整体不透明度压下去，这里不再改
     // 颜色（两处都压一次会淡到看不清）。
-    const Color tint = view.theme.color(ColorRole::OnSurfaceVariant);
+    const Color tint = view.theme.color(role);
     const float box = (std::min)(kIconSize, (std::min)(slot.width, slot.height));
     const Rect target{slot.x + (slot.width - box) * 0.5f,
                       slot.y + (slot.height - box) * 0.5f, box, box};
     const Transform2D transform =
-        view.icon.placement(Size{box, box}, SvgAspectRatio{SvgAlign::MidMid, false})
+        icon.placement(Size{box, box}, SvgAspectRatio{SvgAlign::MidMid, false})
             .then(Transform2D::translation(Point{target.x, target.y}));
-    for (const SvgShape& shape : view.icon.toShapes(SvgPalette{.currentColor = tint})) {
+    for (const SvgShape& shape : icon.toShapes(SvgPalette{.currentColor = tint})) {
         const Shape geometry = shape.shape.transformed(transform);
         if (geometry.isEmpty()) {
             continue;
@@ -374,6 +451,26 @@ void Md3MenuItemVisual::paintIcon(PaintContext& context, const MenuItemView& vie
             context.popClip();
         }
     }
+}
+
+void Md3MenuItemVisual::paintBadge(PaintContext& context, const MenuItemView& view,
+                                   float centreY, float x, float width) const {
+    const Rect badge{x, centreY - kBadgeHeight * 0.5f, width, kBadgeHeight};
+    const float radius = view.theme.cornerRadius(ShapeScale::Full, kBadgeHeight);
+    const Shape pill =
+        rectShape(badge, host_.resolveVisualCorners(CornerRadii::uniform(radius)),
+                  host_.resolveVisualSmoothing(CornerSmoothing{}));
+    Color background = view.theme.color(ColorRole::PrimaryContainer);
+    if (!view.enabled) {
+        background = background.withAlpha(kDisabledAlpha);
+    }
+    context.drawShape(pill, host_.resolveVisualBackground(SolidBrush{background}));
+    const TextLayout text =
+        layout(view, view.badge, TypeScale::LabelSmall, 0.0f, ColorRole::OnPrimaryContainer);
+    context.drawText(text,
+                     Point{badge.x + (badge.width - text.width()) * 0.5f,
+                           badge.y + (badge.height - text.height()) * 0.5f},
+                     textBrush(view, ColorRole::OnPrimaryContainer));
 }
 
 void Md3MenuItemVisual::paintFocusRing(PaintContext& context, const MenuItemView& view,

@@ -1947,6 +1947,21 @@ JewelUI/
 - 补齐 `[controls]` 用例覆盖“悬停不显示焦点环且不夺焦、键盘后出现焦点环”；文档记录官方面板
   trailing icon / badge / supporting text 尚未落入 `MenuItem` 的缺口。
 
+**MenuItem Anatomy 补齐（2026-12）**：
+
+- `MenuItem` 新增 `supportingText()`（标签下第二行 `BodySmall`）、`badge()`（16 DIP 大徽标：
+  `LabelSmall`、左右 4 DIP 内边距、最小宽 16 DIP、`PrimaryContainer` / `OnPrimaryContainer`、
+  Full 圆角）与 `trailingIcon()`（20 DIP SVG，与行首图标共用绘制逻辑），并增加对应属性键
+  `SupportingTextKey` / `BadgeKey` / `TrailingIconKey` 与声明式快照字段；`shortcut()` 明确对应
+  M3 的 trailing text 槽。
+- `MenuItemVisual` 按官方 Anatomy 排布：44 DIP 行形状内容纳 20 行高的标签与 16 行高的辅助
+  文本（上下各 4 DIP，48 DIP 行槽不变）；尾部元素按“标签 → 徽标 → 快捷键 → 行尾图标 →
+  子菜单箭头”右对齐，元素间距 12 DIP；行尾图标槽由 `trailingIconsPresent` 共享预留。
+- 修正组边缘判定：`Menu` 的 `firstInGroup` / `lastInGroup` 按整组行序计算，Heading、Separator
+  等非 Gap 行同样占行位置；顶部有标题/分隔线时首个可交互项不再误判为 First，尾部同理。
+- 新增 `[controls]` 用例覆盖辅助文本、徽标与行尾图标的测量和绘制；文档同步 05-ui §12.2.5、
+  08-design-language 与控件头文件注释。
+
 **补做：动画帧驱动与控件过渡值**
 
 - **时钟落在窗口上**：`Window::Impl` 拥有一个 `anim::AnimationScheduler`，`produceFrame()`

@@ -33,6 +33,21 @@ MenuItem& MenuItem::shortcut(std::string value) {
     return *this;
 }
 
+MenuItem& MenuItem::supportingText(std::string value) {
+    setProperty(SupportingTextKey, std::move(value));
+    return *this;
+}
+
+MenuItem& MenuItem::badge(std::string value) {
+    setProperty(BadgeKey, std::move(value));
+    return *this;
+}
+
+MenuItem& MenuItem::trailingIcon(SvgDocument value) {
+    setProperty(TrailingIconKey, std::move(value));
+    return *this;
+}
+
 MenuItem& MenuItem::mark(MenuMark value) {
     setProperty(MarkKey, value);
     return *this;
@@ -90,6 +105,33 @@ void MenuItem::writeShortcut(std::string value) {
     invalidatePaint();
 }
 
+void MenuItem::writeSupportingText(std::string value) {
+    if (supportingText_ == value) {
+        return;
+    }
+    supportingText_ = std::move(value);
+    invalidateMeasure();
+    invalidatePaint();
+}
+
+void MenuItem::writeBadge(std::string value) {
+    if (badge_ == value) {
+        return;
+    }
+    badge_ = std::move(value);
+    invalidateMeasure();
+    invalidatePaint();
+}
+
+void MenuItem::writeTrailingIcon(SvgDocument value) {
+    if (trailingIcon_ == value) {
+        return;
+    }
+    trailingIcon_ = std::move(value);
+    invalidateMeasure();
+    invalidatePaint();
+}
+
 void MenuItem::writeMark(MenuMark value) {
     if (mark_ == value) {
         return;
@@ -132,13 +174,15 @@ void MenuItem::writeSubmenu(Ref<Widget> value) {
     invalidatePaint();
 }
 
-void MenuItem::setMenuPresentation(bool icons, bool marks, bool submenus) {
-    if (iconsPresent_ == icons && marksPresent_ == marks && submenusPresent_ == submenus) {
+void MenuItem::setMenuPresentation(bool icons, bool marks, bool submenus, bool trailingIcons) {
+    if (iconsPresent_ == icons && marksPresent_ == marks && submenusPresent_ == submenus &&
+        trailingIconsPresent_ == trailingIcons) {
         return;
     }
     iconsPresent_ = icons;
     marksPresent_ = marks;
     submenusPresent_ = submenus;
+    trailingIconsPresent_ = trailingIcons;
     invalidateMeasure();
     invalidatePaint();
 }
@@ -175,6 +219,9 @@ style::MenuItemView MenuItem::view() const {
         .kind = kind_,
         .label = label_,
         .shortcut = shortcut_,
+        .supportingText = supportingText_,
+        .badge = badge_,
+        .trailingIcon = trailingIcon_,
         .enabled = isEnabled(),
         .mark = mark_,
         .icon = icon_,
@@ -187,6 +234,7 @@ style::MenuItemView MenuItem::view() const {
         .iconsPresent = iconsPresent_,
         .marksPresent = marksPresent_,
         .submenusPresent = submenusPresent_,
+        .trailingIconsPresent = trailingIconsPresent_,
         .dpiScale = dpiScale(),
     };
 }
@@ -220,6 +268,9 @@ void MenuItem::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
     addProperty(properties, LabelKey, label_);
     addProperty(properties, ShortcutKey, shortcut_);
+    addProperty(properties, SupportingTextKey, supportingText_);
+    addProperty(properties, BadgeKey, badge_);
+    addProperty(properties, TrailingIconKey, trailingIcon_);
     addProperty(properties, MarkKey, mark_);
     addProperty(properties, IconKey, icon_);
     addProperty(properties, KindKey, kind_);

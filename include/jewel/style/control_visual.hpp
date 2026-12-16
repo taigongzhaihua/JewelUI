@@ -1250,17 +1250,21 @@ std::unique_ptr<TooltipVisual> createTooltipVisual(VisualHost& host);
 
 /// @brief 菜单项交给自己外观实现的输入快照。
 ///
-/// 菜单项是原子控件：文字、快捷键、标记、图标、子菜单箭头与选中/高亮/焦点状态都在控件
-/// 里，快照把它们交给包。三个 `Present` 标志由 `Menu` 按整列内容算好：只要菜单里有一行
-/// 带图标，整列都留图标槽；否则有一行带标记就都留标记槽；有一行带子菜单就都留箭头槽，
-/// 各行文字因此始终对齐。`bounds` 是行槽（含行与行、行与容器边的间隔留白），可视化实现
-/// 在槽内画自己的容器形状。
+/// 菜单项是原子控件：文字、辅助文本、徽标、快捷键、标记/图标、行尾图标、子菜单箭头与
+/// 选中/高亮/焦点状态都在控件里，快照把它们交给包。四个 `Present` 标志由 `Menu` 按整列
+/// 内容算好：只要菜单里有一行带行首图标，整列都留行首图标槽；否则有一行带标记就都留
+/// 标记槽；有一行带子菜单就都留箭头槽；有一行带行尾图标就都留行尾图标槽，各行因此始终
+/// 对齐。`bounds` 是行槽（含行与行、行与容器边的间隔留白），可视化实现在槽内画自己的
+/// 容器形状。
 struct MenuItemView {
     const Theme& theme;           ///< 当前主题（配色、字号、形状、动效）。
     Rect bounds;                  ///< 控件本地坐标下的整行矩形。
     MenuItemKind kind = MenuItemKind::Item; ///< 行的类型。
     std::string_view label;       ///< 行文字，UTF-8 编码。
-    std::string_view shortcut;    ///< 右侧快捷键提示；空表示没有。
+    std::string_view shortcut;    ///< 右侧快捷键/尾部文本；空表示没有。
+    std::string_view supportingText; ///< 标签下方辅助文本；空表示单行项。
+    std::string_view badge;       ///< 行尾徽标文字；空表示没有。
+    SvgDocument trailingIcon;     ///< 行尾图标；空表示没有。
     bool enabled = true;          ///< 是否可用。
     MenuMark mark = MenuMark::None; ///< 行首标记。
     SvgDocument icon;             ///< 行首图标；空表示没有。
@@ -1270,13 +1274,14 @@ struct MenuItemView {
     bool focusVisible = false;    ///< 是否显示键盘焦点环（悬停不显示）。
     bool firstInGroup = false;    ///< 是否是所在分组最上一项（外侧上圆角更大）。
     bool lastInGroup = false;     ///< 是否是所在分组最下一项（外侧下圆角更大）。
-    bool iconsPresent = false;    ///< 整列里是否有行带图标。
+    bool iconsPresent = false;    ///< 整列里是否有行带行首图标。
     bool marksPresent = false;    ///< 整列里是否有行带标记。
     bool submenusPresent = false; ///< 整列里是否有行带子菜单。
+    bool trailingIconsPresent = false; ///< 整列里是否有行带行尾图标。
     float dpiScale = 1.0f;        ///< 设备像素比。
 };
 
-/// @brief 菜单项的外观实现：一行菜单的文字、标记/图标、快捷键与箭头。
+/// @brief 菜单项的外观实现：一行菜单的文字、辅助文本、标记/图标、徽标、尾部文本与箭头。
 ///
 /// 行高与内边距也归实现：`Menu` 用 `measure()` 得到每行高度与自然宽度，再按整列对齐。
 /// 没有 `stateChanged()`：菜单的行高亮、选中与焦点指示都是即时的，不做过场动画。
@@ -1291,7 +1296,7 @@ public:
     /// @return 期望尺寸，单位 DIP。
     virtual Size measure(const MenuItemView& view, Size available) = 0;
 
-    /// @brief 绘制这一行：状态层、标记/图标、文字、快捷键与箭头。
+    /// @brief 绘制这一行：状态层、标记/图标、文字、辅助文本、徽标、尾部文本与箭头。
     /// @param[in,out] context 绘制上下文。
     /// @param[in] view 输入快照。
     virtual void paint(PaintContext& context, const MenuItemView& view) = 0;
