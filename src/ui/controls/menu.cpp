@@ -150,6 +150,7 @@ Menu& Menu::items(std::vector<Ref<MenuItem>> value) {
             continue;
         }
         item->setActive(false);
+        item->setFocusVisible(false);
         if (item->isFocusable()) {
             item->focusable(false);
         }
@@ -267,9 +268,48 @@ void Menu::updatePresentation() {
             submenus = true;
         }
     }
+    std::vector<std::pair<std::size_t, std::size_t>> groupItems;
+    std::size_t firstItem = kNoEntry;
+    std::size_t lastItem = kNoEntry;
+    const auto flushGroup = [&]() {
+        if (firstItem != kNoEntry) {
+            groupItems.emplace_back(firstItem, lastItem);
+            firstItem = kNoEntry;
+            lastItem = kNoEntry;
+        }
+    };
+    for (std::size_t index = 0; index < impl_->items.size(); ++index) {
+        const MenuItem* item = impl_->items[index].get();
+        if (item == nullptr) {
+            continue;
+        }
+        if (item->kind() == MenuItemKind::Gap) {
+            flushGroup();
+            continue;
+        }
+        if (item->kind() == MenuItemKind::Item) {
+            if (firstItem == kNoEntry) {
+                firstItem = index;
+            }
+            lastItem = index;
+        }
+    }
+    flushGroup();
     for (const Ref<MenuItem>& item : impl_->items) {
         if (item != nullptr) {
             item->setMenuPresentation(icons, marks, submenus);
+            item->setGroupPlacement(false, false);
+        }
+    }
+    for (const auto& [first, last] : groupItems) {
+        const bool single = first == last;
+        if (MenuItem* item = impl_->items[first].get(); item != nullptr) {
+            item->setGroupPlacement(true, single);
+        }
+        if (!single) {
+            if (MenuItem* item = impl_->items[last].get(); item != nullptr) {
+                item->setGroupPlacement(false, true);
+            }
         }
     }
 }
@@ -299,7 +339,7 @@ bool Menu::menuHasFocus() const {
     return false;
 }
 
-void Menu::applyRovingFocus() {
+void Menu::applyRovingFocus(bool focusVisible) {
     const bool hasActive = impl_->highlighted < impl_->items.size() &&
                            selectableItem(impl_->items[impl_->highlighted]);
     for (std::size_t index = 0; index < impl_->items.size(); ++index) {
@@ -309,9 +349,36 @@ void Menu::applyRovingFocus() {
         }
         const bool active = hasActive && index == impl_->highlighted;
         item->setActive(active);
+        item->setFocusVisible(active && focusVisible);
         if (item->isFocusable() != active) {
             item->focusable(active);
         }
+    }
+}
+
+void Menu::applyActiveHighlight() {
+    const bool hasActive = impl_->highlighted < impl_->items.size() &&
+                           selectableItem(impl_->items[impl_->highlighted]);
+    for (std::size_t index = 0; index < impl_->items.size(); ++index) {
+        MenuItem* item = impl_->items[index].get();
+        if (item == nullptr) {
+            continue;
+        }
+        item->setActive(hasActive && index == impl_->highlighted);
+        item->setFocusVisible(false);
+    }
+}
+
+void Menu::highlightFromPointer(std::size_t index) {
+    if (index >= impl_->items.size() || !selectableItem(impl_->items[index])) {
+        index = kNoEntry;
+    }
+    const bool changed = impl_->highlighted != index;
+    impl_->highlighted = index;
+    applyActiveHighlight();
+    if (changed) {
+        ensureVisible(index);
+        invalidatePaint();
     }
 }
 
@@ -330,18 +397,26 @@ void Menu::focusActiveItem() {
     (void)router->focus().focus(*item);
 }
 
-void Menu::setHighlighted(std::size_t index, bool moveFocus) {
+void Menu::setHighlighted(std::size_t index, bool moveFocus, bool focusVisible) {
     if (index >= impl_->items.size() || !selectableItem(impl_->items[index])) {
         index = kNoEntry;
     }
     if (impl_->highlighted == index) {
         if (moveFocus) {
+            applyRovingFocus(focusVisible);
             focusActiveItem();
+        } else {
+            applyActiveHighlight();
         }
+        invalidatePaint();
         return;
     }
     impl_->highlighted = index;
-    applyRovingFocus();
+    if (moveFocus) {
+        applyRovingFocus(focusVisible);
+    } else {
+        applyActiveHighlight();
+    }
     ensureVisible(index);
     if (moveFocus) {
         focusActiveItem();
@@ -453,7 +528,7 @@ bool Menu::jumpToPrefix() {
     for (std::size_t step = 0; step < count; ++step) {
         const std::size_t index = (start + step) % count;
         if (impl_->items[index] != nullptr && matches(*impl_->items[index])) {
-            setHighlighted(index, true);
+            setHighlighted(index, true, true);
             return true;
         }
     }
@@ -489,7 +564,7 @@ void Menu::moveHighlight(int step) {
     for (int guard = 0; guard < total; ++guard) {
         cursor = (cursor + step + total) % total;
         if (selectableItem(impl_->items[static_cast<std::size_t>(cursor)])) {
-            setHighlighted(static_cast<std::size_t>(cursor), true);
+            setHighlighted(static_cast<std::size_t>(cursor), true, true);
             return;
         }
     }
@@ -498,7 +573,7 @@ void Menu::moveHighlight(int step) {
 void Menu::highlightFirst() {
     for (std::size_t index = 0; index < impl_->items.size(); ++index) {
         if (selectableItem(impl_->items[index])) {
-            setHighlighted(index, true);
+            setHighlighted(index, true, true);
             return;
         }
     }
@@ -507,7 +582,7 @@ void Menu::highlightFirst() {
 void Menu::highlightLast() {
     for (std::size_t index = impl_->items.size(); index > 0; --index) {
         if (selectableItem(impl_->items[index - 1])) {
-            setHighlighted(index - 1, true);
+            setHighlighted(index - 1, true, true);
             return;
         }
     }
@@ -632,6 +707,7 @@ void Menu::onKeyEvent(KeyEventArgs& args) {
     case KeyCode::Right:
         // 右方向键 = “进下一级”，与鼠标点在带箭头的行上等价。
         if (impl_->highlighted != kNoEntry) {
+            setHighlighted(impl_->highlighted, true, true);
             expand(impl_->highlighted);
         }
         break;
@@ -648,6 +724,7 @@ void Menu::onKeyEvent(KeyEventArgs& args) {
     case KeyCode::Enter:
     case KeyCode::Space:
         if (impl_->highlighted != kNoEntry) {
+            setHighlighted(impl_->highlighted, true, true);
             activate(impl_->highlighted);
         }
         break;
@@ -683,7 +760,7 @@ void Menu::onPointerEvent(PointerEventArgs& args) {
             index = indexOf(source);
         }
         const bool changed = impl_->highlighted != index;
-        setHighlighted(index, true);
+        highlightFromPointer(index);
         const bool wantsSubmenu =
             index != kNoEntry && impl_->items[index] != nullptr &&
             impl_->items[index]->submenu() != nullptr && impl_->items[index]->isEnabled();
@@ -703,7 +780,7 @@ void Menu::onPointerEvent(PointerEventArgs& args) {
         if (source != nullptr && source->isSelectable()) {
             const std::size_t index = indexOf(source);
             if (index != kNoEntry) {
-                setHighlighted(index, false);
+                highlightFromPointer(index);
                 activate(index);
             }
         }
@@ -743,10 +820,15 @@ void Menu::onFocusChanged(FocusEventArgs& args) {
             }
         }
     }
+    for (const Ref<MenuItem>& item : impl_->items) {
+        if (item != nullptr) {
+            item->setFocusVisible(false);
+        }
+    }
     if (target != kNoEntry) {
-        setHighlighted(target, true);
+        setHighlighted(target, true, false);
     } else {
-        applyRovingFocus();
+        applyRovingFocus(false);
     }
 }
 

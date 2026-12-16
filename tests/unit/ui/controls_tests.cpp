@@ -2480,6 +2480,64 @@ TEST_CASE("A menu gives its current row real roving focus", "[controls]") {
     CHECK(activated[0] == 0);
 }
 
+TEST_CASE("Mouse hover does not show a focus ring or steal keyboard focus", "[controls]") {
+    // 菜单打开后真实焦点仍按 roving focus 落在当前行，但焦点环只在键盘操作后显示；
+    // 鼠标悬停只换高亮行与悬停状态层，不移动真实焦点，也不画焦点环。
+    Dispatcher dispatcher;
+    Ref<Menu> menu(new Menu(dispatcher));
+    Ref<MenuItem> first = menuItem(dispatcher, "复制");
+    Ref<MenuItem> second = menuItem(dispatcher, "粘贴");
+    menu->items({first, second});
+
+    constexpr float kUnbounded = std::numeric_limits<float>::infinity();
+    const jewel::Thickness inset = menu->visualInset();
+    const jewel::Size size =
+        jewel::detail::measureWidget(*menu, jewel::Size{kUnbounded, kUnbounded});
+    jewel::detail::arrangeWidget(*menu, jewel::Rect{0.0f, 0.0f, size.width, size.height});
+    const auto ringCount = [&menu, &size]() {
+        jewel::PaintContext context{size};
+        jewel::detail::paintWidget(*menu, context);
+        const jewel::DisplayList list = context.finish();
+        std::size_t rings = 0;
+        for (std::size_t index = 0; index < list.size(); ++index) {
+            const jewel::PaintCommand& command = list[index];
+            if (command.kind == jewel::PaintCommandKind::Shape && command.stroked &&
+                command.stroke.width == Catch::Approx(3.0f)) {
+                ++rings;
+            }
+        }
+        return rings;
+    };
+
+    InputRouter router(*menu);
+    REQUIRE(router.focus().focus(*menu));
+    CHECK(menu->highlighted() == 0);
+    CHECK(router.focus().focused() == first.get());
+    CHECK_FALSE(first->isFocusVisible());
+    CHECK(ringCount() == 0);
+
+    // 键盘操作立刻获得焦点环，真实焦点随当前行转移。
+    router.keyDown(jewel::KeyCode::Down, jewel::Modifier::None, false);
+    CHECK(menu->highlighted() == 1);
+    CHECK(router.focus().focused() == second.get());
+    CHECK(second->isFocusVisible());
+    CHECK(ringCount() == 1);
+
+    // 鼠标悬停到第一行：高亮跟着鼠标，但真实焦点留在第二行，焦点环隐藏。
+    router.pointerMove(jewel::Point{inset.left + 20.0f, inset.top + 2.0f + 24.0f});
+    CHECK(menu->highlighted() == 0);
+    CHECK(router.focus().focused() == second.get());
+    CHECK_FALSE(first->isFocusVisible());
+    CHECK(ringCount() == 0);
+
+    // 再次键盘操作（Home 落到当前高亮的第一行）才重新出现焦点环。
+    router.keyDown(jewel::KeyCode::Home, jewel::Modifier::None, false);
+    CHECK(menu->highlighted() == 0);
+    CHECK(router.focus().focused() == first.get());
+    CHECK(first->isFocusVisible());
+    CHECK(ringCount() == 1);
+}
+
 TEST_CASE("A submenu row expands instead of activating", "[controls]") {
     // 有下一级的行不是叶子：激活它只展开，菜单的选择落在叶子行上。键盘与指针走同一条
     // 规则——`Right` 更是只表达"进下一级"，不该被当成选中。

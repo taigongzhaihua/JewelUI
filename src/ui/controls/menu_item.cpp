@@ -115,6 +115,7 @@ void MenuItem::writeKind(MenuItemKind value) {
     kind_ = value;
     if (kind_ != MenuItemKind::Item) {
         active_ = false;
+        focusVisible_ = false;
         focusable(false);
     }
     hitTestVisible(kind_ == MenuItemKind::Item);
@@ -142,11 +143,28 @@ void MenuItem::setMenuPresentation(bool icons, bool marks, bool submenus) {
     invalidatePaint();
 }
 
+void MenuItem::setGroupPlacement(bool first, bool last) {
+    if (firstInGroup_ == first && lastInGroup_ == last) {
+        return;
+    }
+    firstInGroup_ = first;
+    lastInGroup_ = last;
+    invalidatePaint();
+}
+
 void MenuItem::setActive(bool value) {
     if (active_ == value) {
         return;
     }
     active_ = value;
+    invalidatePaint();
+}
+
+void MenuItem::setFocusVisible(bool value) {
+    if (focusVisible_ == value) {
+        return;
+    }
+    focusVisible_ = value;
     invalidatePaint();
 }
 
@@ -163,6 +181,9 @@ style::MenuItemView MenuItem::view() const {
         .submenu = submenu_ != nullptr,
         .active = active_,
         .focused = isFocused(),
+        .focusVisible = focusVisible_,
+        .firstInGroup = firstInGroup_,
+        .lastInGroup = lastInGroup_,
         .iconsPresent = iconsPresent_,
         .marksPresent = marksPresent_,
         .submenusPresent = submenusPresent_,

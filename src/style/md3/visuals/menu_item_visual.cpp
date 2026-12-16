@@ -46,6 +46,8 @@ constexpr float kStateAlpha = 0.08f;
 constexpr float kFocusStateAlpha = 0.10f;
 constexpr float kDisabledAlpha = 0.38f;
 constexpr float kFocusRingWidth = 3.0f;
+// 焦点环沿行形状外扩 1 DIP 留白再描 3 DIP：外缘正好贴到卡片边（行形状本身已内缩 4 DIP）。
+constexpr float kFocusRingGap = 1.0f;
 
 float blockExtent(MenuItemKind kind) {
     if (kind == MenuItemKind::Separator) {
@@ -72,6 +74,25 @@ bool isSelected(const MenuItemView& view) { return view.mark != MenuMark::None; 
 
 ColorRole contentRole(const MenuItemView& view, ColorRole unselected) {
     return isSelected(view) ? ColorRole::OnTertiaryContainer : unselected;
+}
+
+CornerRadii itemCorners(const MenuItemView& view) {
+    const float outer = view.theme.cornerRadius(ShapeScale::Medium);
+    if (isSelected(view)) {
+        return CornerRadii::uniform(outer);
+    }
+    const float inner = view.theme.cornerRadius(ShapeScale::ExtraSmall);
+    CornerRadii corners = CornerRadii::uniform(inner);
+    // 组内首尾项贴近容器外圆角，外角按“容器圆角 - 内缩 4 DIP”同心放大。
+    if (view.firstInGroup) {
+        corners.topLeft = outer;
+        corners.topRight = outer;
+    }
+    if (view.lastInGroup) {
+        corners.bottomLeft = outer;
+        corners.bottomRight = outer;
+    }
+    return corners;
 }
 
 PathShape circleShape(Point centre, float radius) {
@@ -123,7 +144,8 @@ private:
     Brush textBrush(const MenuItemView& view, ColorRole role) const;
     void paintMark(PaintContext& context, const MenuItemView& view, const Rect& slot) const;
     void paintIcon(PaintContext& context, const MenuItemView& view, const Rect& slot) const;
-    void paintFocusRing(PaintContext& context, const MenuItemView& view, const Rect& row) const;
+    void paintFocusRing(PaintContext& context, const MenuItemView& view, const Rect& shape,
+                        CornerRadii corners) const;
 
     VisualHost& host_;
 };
@@ -211,26 +233,24 @@ void Md3MenuItemVisual::paint(PaintContext& context, const MenuItemView& view) {
         return;
     }
     const bool selected = isSelected(view);
-    // 选中行是 12 DIP 药丸；普通状态层用 4 DIP 小圆角。形状先铺在下面，内容随后画。
+    const CornerRadii corners = itemCorners(view);
+    const CornerSmoothing smoothing = host_.resolveVisualSmoothing(CornerSmoothing{});
+    // 选中行是 12 DIP 药丸；普通状态层用 4 DIP 小圆角，组内首尾项的外侧角同心放大。
     if (selected) {
-        const float radius = view.theme.cornerRadius(ShapeScale::Medium);
         const Shape selectedShape =
-            rectShape(shape, host_.resolveVisualCorners(CornerRadii::uniform(radius)),
-                      host_.resolveVisualSmoothing(CornerSmoothing{}));
+            rectShape(shape, host_.resolveVisualCorners(corners), smoothing);
         context.drawShape(
             selectedShape,
             host_.resolveVisualBackground(view.theme.brush(ColorRole::TertiaryContainer)));
     }
+    const bool keyboardFocused = view.focused && view.focusVisible;
     if ((view.active || view.focused) && view.enabled) {
-        const float radius =
-            view.theme.cornerRadius(selected ? ShapeScale::Medium : ShapeScale::ExtraSmall);
         const Shape stateShape =
-            rectShape(shape, host_.resolveVisualCorners(CornerRadii::uniform(radius)),
-                      host_.resolveVisualSmoothing(CornerSmoothing{}));
+            rectShape(shape, host_.resolveVisualCorners(corners), smoothing);
         const ColorRole overlayRole =
             selected ? ColorRole::OnTertiaryContainer : ColorRole::OnSurface;
         const Color overlay = view.theme.color(overlayRole)
-                                  .withAlpha(view.focused ? kFocusStateAlpha : kStateAlpha);
+                                  .withAlpha(keyboardFocused ? kFocusStateAlpha : kStateAlpha);
         context.drawShape(stateShape, host_.resolveVisualBackground(SolidBrush{overlay}));
     }
 
@@ -287,8 +307,8 @@ void Md3MenuItemVisual::paint(PaintContext& context, const MenuItemView& view) {
                         centreY - kChevronHeight * 0.5f};
         context.drawShape(chevronShape(tip), Brush::none(), stroke);
     }
-    if (view.focused && view.enabled) {
-        paintFocusRing(context, view, row);
+    if (keyboardFocused && view.enabled) {
+        paintFocusRing(context, view, shape, corners);
     }
 }
 
@@ -357,16 +377,21 @@ void Md3MenuItemVisual::paintIcon(PaintContext& context, const MenuItemView& vie
 }
 
 void Md3MenuItemVisual::paintFocusRing(PaintContext& context, const MenuItemView& view,
-                                       const Rect& row) const {
-    // 焦点环画在行槽内缩 1 DIP 的轮廓上：3 DIP 居中描边仍落在卡片裁剪区内，同时
-    // 保持 MD3 的 3 DIP 线与 `Secondary` 颜色令牌。
-    const Rect ring = Thickness::all(1.0f).deflate(row);
+                                       const Rect& shape, CornerRadii corners) const {
+    // 焦点环沿菜单项自身轮廓外扩，而不是套一个固定的圆角矩形；外扩量包含 1 DIP
+    // 留白与 3 DIP 描边（描边居中，所以几何扩 `留白 + 半个线宽`），外缘正好贴到卡片边。
+    const float expansion = kFocusRingGap + kFocusRingWidth * 0.5f;
+    const Rect ring{shape.x - expansion, shape.y - expansion, shape.width + 2.0f * expansion,
+                    shape.height + 2.0f * expansion};
     if (!(ring.width > 0.0f) || !(ring.height > 0.0f)) {
         return;
     }
-    const float radius = view.theme.cornerRadius(ShapeScale::Small);
+    corners.topLeft += expansion;
+    corners.topRight += expansion;
+    corners.bottomRight += expansion;
+    corners.bottomLeft += expansion;
     const Shape outline =
-        rectShape(ring, host_.resolveVisualCorners(CornerRadii::uniform(radius)),
+        rectShape(ring, host_.resolveVisualCorners(corners),
                   host_.resolveVisualSmoothing(CornerSmoothing{}));
     StrokeStyle stroke;
     stroke.width = kFocusRingWidth;

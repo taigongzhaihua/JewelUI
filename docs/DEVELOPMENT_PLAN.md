@@ -1935,6 +1935,18 @@ JewelUI/
   位置（2 DIP 间隙）、文本与阴影数量以及键盘跳过 Gap。
 - 文档同步 05-ui §12.2.5、08-design-language 与控件头文件注释。
 
+**菜单焦点环、悬停与组边缘圆角校准（2026-12）**：
+
+- 焦点环与悬停分离：`MenuItemView` 增加 `focusVisible`；菜单打开时只交真实 roving focus、不画
+  焦点环，键盘导航/激活/打字跳转才把当前行标记为焦点可见；鼠标悬停走 `highlightFromPointer`，
+  只换高亮/悬停状态层，不移动真实焦点（`focusable` 不变）并清除焦点环。
+- 焦点环改为沿 `MenuItem` 自身圆角形状外扩 1 DIP 留白后描 3 DIP `Secondary`，圆角随行形状
+  同心放大（外缘贴卡片边），不再画固定在行槽上的 8 DIP 圆角矩形。
+- `MenuItemView` 增加 `firstInGroup` / `lastInGroup`：`Menu` 在每个分组内标出首尾选项，MD3
+  行视觉把它们贴近容器外缘的圆角同心放大到 12 DIP（容器 16 − 内缩 4），其余内角保持 4 DIP。
+- 补齐 `[controls]` 用例覆盖“悬停不显示焦点环且不夺焦、键盘后出现焦点环”；文档记录官方面板
+  trailing icon / badge / supporting text 尚未落入 `MenuItem` 的缺口。
+
 **补做：动画帧驱动与控件过渡值**
 
 - **时钟落在窗口上**：`Window::Impl` 拥有一个 `anim::AnimationScheduler`，`produceFrame()`

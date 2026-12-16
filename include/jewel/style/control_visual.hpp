@@ -1267,6 +1267,9 @@ struct MenuItemView {
     bool submenu = false;         ///< 是否有下一级菜单（行尾画箭头）。
     bool active = false;          ///< 是否是当前高亮/悬停行。
     bool focused = false;         ///< 是否持有键盘焦点。
+    bool focusVisible = false;    ///< 是否显示键盘焦点环（悬停不显示）。
+    bool firstInGroup = false;    ///< 是否是所在分组最上一项（外侧上圆角更大）。
+    bool lastInGroup = false;     ///< 是否是所在分组最下一项（外侧下圆角更大）。
     bool iconsPresent = false;    ///< 整列里是否有行带图标。
     bool marksPresent = false;    ///< 整列里是否有行带标记。
     bool submenusPresent = false; ///< 整列里是否有行带子菜单。

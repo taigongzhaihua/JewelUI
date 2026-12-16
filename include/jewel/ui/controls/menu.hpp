@@ -175,13 +175,16 @@ private:
     void updateGroupBounds();
     // 按整列内容更新每个菜单项的共享槽标志。
     void updatePresentation();
-    // 让当前项成为唯一可聚焦的行，并把焦点转移给它（若焦点在菜单内）。
-    void applyRovingFocus();
+    // 让当前项成为唯一可聚焦的行，并决定是否显示键盘焦点环。
+    void applyRovingFocus(bool focusVisible);
+    // 鼠标悬停只更新当前行的视觉高亮，不移动真实焦点、不显示焦点环。
+    void applyActiveHighlight();
+    void highlightFromPointer(std::size_t index);
     void focusActiveItem();
     bool menuHasFocus() const;
     std::size_t indexOf(const MenuItem* item) const noexcept;
-    // 把当前行挪到 `index`（可附带把真实焦点交给它）。
-    void setHighlighted(std::size_t index, bool moveFocus);
+    // 把当前行挪到 `index`（可附带把真实焦点交给它，并控制焦点环可见性）。
+    void setHighlighted(std::size_t index, bool moveFocus, bool focusVisible);
     // 把当前行挪到 `from` 之后（`step` 为 +1/-1）的第一个可用行，到头则回绕。
     void moveHighlight(int step);
     // 落到第一行/最后一行可用的行。

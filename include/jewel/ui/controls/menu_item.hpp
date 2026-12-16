@@ -137,6 +137,10 @@ public:
     /// @return 当前行为 `true`。
     bool isActive() const noexcept { return active_; }
 
+    /// @brief 是否显示键盘焦点环（由 `Menu` 写入）。
+    /// @return 键盘操作后为 `true`，鼠标悬停时为 `false`。
+    bool isFocusVisible() const noexcept { return focusVisible_; }
+
     /// @brief 执行这一行的动作命令（叶子行才有动作）。
     ///
     /// 分组标题、分隔线、分组间隙、禁用的行与带子菜单的行都不会执行命令。
@@ -160,7 +164,9 @@ private:
 
     // 由 `Menu` 按整列内容设置：决定哪一条行首/行尾槽需要留出来。
     void setMenuPresentation(bool icons, bool marks, bool submenus);
+    void setGroupPlacement(bool first, bool last);
     void setActive(bool value);
+    void setFocusVisible(bool value);
     style::MenuItemView view() const;
 
 public:
@@ -249,6 +255,9 @@ private:
     Ref<Widget> submenu_;
     Command command_;
     bool active_ = false;
+    bool focusVisible_ = false;
+    bool firstInGroup_ = false;
+    bool lastInGroup_ = false;
     bool iconsPresent_ = false;
     bool marksPresent_ = false;
     bool submenusPresent_ = false;
