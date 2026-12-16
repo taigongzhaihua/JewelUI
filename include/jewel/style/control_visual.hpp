@@ -1250,10 +1250,11 @@ std::unique_ptr<TooltipVisual> createTooltipVisual(VisualHost& host);
 
 /// @brief 菜单项交给自己外观实现的输入快照。
 ///
-/// 菜单项是原子控件：文字、快捷键、标记、图标、子菜单箭头与高亮/焦点状态都在控件里，
-/// 快照把它们交给包。三个 `Present` 标志由 `Menu` 按整列内容算好：只要菜单里有一行带
-/// 图标，整列都留图标槽；否则有一行带标记就都留标记槽；有一行带子菜单就都留箭头槽，
-/// 各行文字因此始终对齐。
+/// 菜单项是原子控件：文字、快捷键、标记、图标、子菜单箭头与选中/高亮/焦点状态都在控件
+/// 里，快照把它们交给包。三个 `Present` 标志由 `Menu` 按整列内容算好：只要菜单里有一行
+/// 带图标，整列都留图标槽；否则有一行带标记就都留标记槽；有一行带子菜单就都留箭头槽，
+/// 各行文字因此始终对齐。`bounds` 是行槽（含行与行、行与容器边的间隔留白），可视化实现
+/// 在槽内画自己的容器形状。
 struct MenuItemView {
     const Theme& theme;           ///< 当前主题（配色、字号、形状、动效）。
     Rect bounds;                  ///< 控件本地坐标下的整行矩形。
@@ -1264,7 +1265,7 @@ struct MenuItemView {
     MenuMark mark = MenuMark::None; ///< 行首标记。
     SvgDocument icon;             ///< 行首图标；空表示没有。
     bool submenu = false;         ///< 是否有下一级菜单（行尾画箭头）。
-    bool active = false;          ///< 是否是当前高亮/当前行。
+    bool active = false;          ///< 是否是当前高亮/悬停行。
     bool focused = false;         ///< 是否持有键盘焦点。
     bool iconsPresent = false;    ///< 整列里是否有行带图标。
     bool marksPresent = false;    ///< 整列里是否有行带标记。
@@ -1275,7 +1276,7 @@ struct MenuItemView {
 /// @brief 菜单项的外观实现：一行菜单的文字、标记/图标、快捷键与箭头。
 ///
 /// 行高与内边距也归实现：`Menu` 用 `measure()` 得到每行高度与自然宽度，再按整列对齐。
-/// 没有 `stateChanged()`：菜单的行高亮是即时的，不做过场动画。
+/// 没有 `stateChanged()`：菜单的行高亮、选中与焦点指示都是即时的，不做过场动画。
 class MenuItemVisual {
 public:
     /// @brief 析构；实现不持有动画状态。
@@ -1307,6 +1308,7 @@ struct MenuView {
     const Theme& theme; ///< 当前主题（配色、形状、动效）。
     Rect bounds;        ///< 控件本地坐标下的整块矩形（含阴影留白）。
     Size contentSize;   ///< 菜单项内容的自然尺寸，单位 DIP。
+    bool active = true; ///< 是否是当前活跃的一层；打开子菜单后父菜单回落为非活跃。
     float dpiScale = 1.0f; ///< 设备像素比。
 };
 

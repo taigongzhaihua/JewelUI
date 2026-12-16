@@ -15,53 +15,58 @@
 namespace jewel::style::md3 {
 namespace {
 
-// MD3 菜单项（m3.material.io）：普通行高 48、分组标题 32、分隔线 9。
-constexpr float kItemHeight = 48.0f;
-constexpr float kSeparatorExtent = 9.0f;
+// M3 Expressive 竖向菜单项：行槽 48 DIP（内部形状高 44 DIP，上下各留 2 DIP）、
+// 分组标题 32 DIP、分隔槽 8 DIP（中间画 1 DIP 线）。
+constexpr float kItemSlotHeight = 48.0f;
+constexpr float kItemShapeInset = 2.0f;
+constexpr float kHeadingHeight = 32.0f;
+constexpr float kHeadingPaddingX = 14.0f;
+constexpr float kSeparatorHeight = 8.0f;
 constexpr float kSeparatorThickness = 1.0f;
-constexpr float kHeadingExtent = 32.0f;
-// 行内左右各 12 DIP：行比卡片内缩 8 DIP，文字因此离容器边 20 DIP。
+constexpr float kSeparatorInset = 12.0f;
+// 形状内左右各 12 DIP：形状本身离卡片边 4 DIP，文字因此离卡片边 16 DIP。
 constexpr float kItemPaddingX = 12.0f;
-// 标记槽：只要菜单里有带标记的行，所有行都留出同样宽的一条，文字才不会一行一个缩进。
-constexpr float kMarkSlot = 20.0f;
-constexpr float kMarkGap = 4.0f;
-// 行首图标槽：与标记共用同一条槽（一行画得下一样）。图标本身画成 20 DIP，在 24 DIP
-// 的槽里居中——再大就会顶到行高，再小就跟 16 DIP 的对勾不成比例。
-constexpr float kIconSlot = 24.0f;
-constexpr float kIconGap = 8.0f;
+// 行首图标/标记与行尾箭头都占 20 DIP，元素之间留 12 DIP。
+constexpr float kLeadingSlot = 20.0f;
+constexpr float kTrailingSlot = 20.0f;
+constexpr float kElementGap = 12.0f;
 constexpr float kIconSize = 20.0f;
-// 对勾与单选点的尺寸：都在标记槽里居中。
+// 对勾与单选点的尺寸：都在 20 DIP 的标记槽里居中。
 constexpr float kCheckSize = 16.0f;
 constexpr float kCheckStroke = 2.0f;
 constexpr float kRadioDot = 8.0f;
-// 文字与右侧快捷键之间的最小间隙。
-constexpr float kShortcutGap = 24.0f;
-// 子菜单箭头：一个朝右的折线，画在行尾。带箭头的行多了这条槽，快捷键因此整体左移，
-// 各行才对得齐（与标记槽同一个道理）。
+// 子菜单箭头：一个朝右的折线，画在行尾 20 DIP 的槽里。
 constexpr float kChevronWidth = 5.0f;
 constexpr float kChevronHeight = 10.0f;
 constexpr float kChevronStroke = 2.0f;
-constexpr float kChevronGap = 8.0f;
-// 高亮行的状态层强度（MD3 的悬停蒙版）与禁用行的内容透明度（38%）。
-constexpr float kHighlightAlpha = 0.08f;
+// 悬停/当前行 8% 状态层、焦点行 10% 状态层，禁用内容 38% 透明度；焦点环 3 DIP。
+constexpr float kStateAlpha = 0.08f;
+constexpr float kFocusStateAlpha = 0.10f;
 constexpr float kDisabledAlpha = 0.38f;
+constexpr float kFocusRingWidth = 3.0f;
 
 float blockExtent(MenuItemKind kind) {
     if (kind == MenuItemKind::Separator) {
-        return kSeparatorExtent;
+        return kSeparatorHeight;
     }
-    return kind == MenuItemKind::Heading ? kHeadingExtent : kItemHeight;
+    return kind == MenuItemKind::Heading ? kHeadingHeight : kItemSlotHeight;
 }
 
 float leadingSlot(const MenuItemView& view) {
-    if (view.iconsPresent) {
-        return kIconSlot + kIconGap;
+    if (view.iconsPresent || view.marksPresent) {
+        return kLeadingSlot + kElementGap;
     }
-    return view.marksPresent ? kMarkSlot + kMarkGap : 0.0f;
+    return 0.0f;
 }
 
-float chevronSlot(const MenuItemView& view) {
-    return view.submenusPresent ? kChevronWidth + kChevronGap : 0.0f;
+float trailingSlot(const MenuItemView& view) {
+    return view.submenusPresent ? kElementGap + kTrailingSlot : 0.0f;
+}
+
+bool isSelected(const MenuItemView& view) { return view.mark != MenuMark::None; }
+
+ColorRole contentRole(const MenuItemView& view, ColorRole unselected) {
+    return isSelected(view) ? ColorRole::OnTertiaryContainer : unselected;
 }
 
 PathShape circleShape(Point centre, float radius) {
@@ -111,10 +116,9 @@ private:
     TextLayout layout(const MenuItemView& view, std::string_view text, TypeScale scale,
                       float width, ColorRole role = ColorRole::OnSurface) const;
     Brush textBrush(const MenuItemView& view, ColorRole role) const;
-    void paintMark(PaintContext& context, const MenuItemView& view, const Rect& row,
-                   float slot) const;
-    void paintIcon(PaintContext& context, const MenuItemView& view, const Rect& row,
-                   float slot) const;
+    void paintMark(PaintContext& context, const MenuItemView& view, const Rect& slot) const;
+    void paintIcon(PaintContext& context, const MenuItemView& view, const Rect& slot) const;
+    void paintFocusRing(PaintContext& context, const MenuItemView& view, const Rect& row) const;
 
     VisualHost& host_;
 };
@@ -147,20 +151,20 @@ Size Md3MenuItemVisual::measure(const MenuItemView& view, Size available) {
         return Size{0.0f, height};
     }
     if (view.kind == MenuItemKind::Heading) {
-        // 分组标题不占行首/行尾槽：它只有一行字，与图标/标记的左边对齐。
+        // 分组标题与普通行的文字左缘对齐（行槽比卡片内缩 2 DIP，再留 14 DIP）。
         const float line =
-            2.0f * kItemPaddingX + layout(view, view.label, TypeScale::LabelMedium, 0.0f,
-                                          ColorRole::OnSurfaceVariant)
-                                       .width();
+            2.0f * kHeadingPaddingX +
+            layout(view, view.label, TypeScale::LabelLarge, 0.0f, ColorRole::OnSurfaceVariant)
+                .width();
         return Size{line, height};
     }
-    const float leading = 2.0f * kItemPaddingX + leadingSlot(view);
-    float line = leading + layout(view, view.label, TypeScale::BodyLarge, 0.0f).width();
+    float line = 2.0f * kItemShapeInset + 2.0f * kItemPaddingX + leadingSlot(view) +
+                 layout(view, view.label, TypeScale::LabelLarge, 0.0f).width();
     if (!view.shortcut.empty()) {
-        line += kShortcutGap +
-                layout(view, view.shortcut, TypeScale::BodySmall, 0.0f).width();
+        line += kElementGap +
+                layout(view, view.shortcut, TypeScale::LabelLarge, 0.0f).width();
     }
-    return Size{line + chevronSlot(view), height};
+    return Size{line + trailingSlot(view), height};
 }
 
 void Md3MenuItemVisual::paint(PaintContext& context, const MenuItemView& view) {
@@ -169,82 +173,121 @@ void Md3MenuItemVisual::paint(PaintContext& context, const MenuItemView& view) {
         return;
     }
     if (view.kind == MenuItemKind::Separator) {
-        // 分隔线贯穿整个容器（MD3 的菜单就是这样），不像行那样缩进。
-        const Rect line{row.x, row.y + (row.height - kSeparatorThickness) * 0.5f, row.width,
+        const float width = (std::max)(row.width - 2.0f * kSeparatorInset, 0.0f);
+        const Rect line{row.x + kSeparatorInset,
+                        row.y + (row.height - kSeparatorThickness) * 0.5f, width,
                         kSeparatorThickness};
-        context.drawShape(
-            rectShape(line, host_.resolveVisualCorners(CornerRadii{}),
-                      host_.resolveVisualSmoothing(CornerSmoothing{})),
-            host_.resolveVisualBackground(view.theme.brush(ColorRole::OutlineVariant)));
+        if (line.width > 0.0f) {
+            context.drawShape(
+                rectShape(line, host_.resolveVisualCorners(CornerRadii{}),
+                          host_.resolveVisualSmoothing(CornerSmoothing{})),
+                host_.resolveVisualBackground(view.theme.brush(ColorRole::OutlineVariant)));
+        }
         return;
     }
     if (view.kind == MenuItemKind::Heading) {
-        // 分组标题：只有一行 label-medium 的字，与图标/标记的左边缘对齐，不占行首/行尾
-        // 槽、不吃高亮（它压根高亮不了）。
-        const float width = (std::max)(row.width - 2.0f * kItemPaddingX, 1.0f);
+        const float width = (std::max)(row.width - 2.0f * kHeadingPaddingX, 1.0f);
         const TextLayout title =
-            layout(view, view.label, TypeScale::LabelMedium, width, ColorRole::OnSurfaceVariant);
+            layout(view, view.label, TypeScale::LabelLarge, width, ColorRole::OnSurfaceVariant);
         context.drawText(
-            title, Point{row.x + kItemPaddingX, row.y + (row.height - title.height()) * 0.5f},
-            view.theme.brush(ColorRole::OnSurfaceVariant));
+            title,
+            Point{row.x + kHeadingPaddingX, row.y + (row.height - title.height()) * 0.5f},
+            textBrush(view, ColorRole::OnSurfaceVariant));
         return;
     }
-    const float radius = view.theme.cornerRadius(ShapeScale::ExtraSmall);
-    // 高亮行先铺状态层再画文字：反过来的话文字会被蒙版压暗。
-    if ((view.active || view.focused) && view.enabled) {
-        const Shape rowShape =
-            rectShape(row, host_.resolveVisualCorners(CornerRadii::uniform(radius)),
-                      host_.resolveVisualSmoothing(CornerSmoothing{}));
-        const Color overlay = view.theme.color(ColorRole::OnSurface).withAlpha(kHighlightAlpha);
-        context.drawShape(rowShape, host_.resolveVisualBackground(SolidBrush{overlay}));
+
+    const Rect shape = Rect{row.x + kItemShapeInset, row.y + kItemShapeInset,
+                            (std::max)(row.width - 2.0f * kItemShapeInset, 0.0f),
+                            (std::max)(row.height - 2.0f * kItemShapeInset, 0.0f)};
+    if (!(shape.width > 0.0f) || !(shape.height > 0.0f)) {
+        return;
     }
+    const bool selected = isSelected(view);
+    // 选中行是 12 DIP 药丸；普通状态层用 4 DIP 小圆角。形状先铺在下面，内容随后画。
+    if (selected) {
+        const float radius = view.theme.cornerRadius(ShapeScale::Medium);
+        const Shape selectedShape =
+            rectShape(shape, host_.resolveVisualCorners(CornerRadii::uniform(radius)),
+                      host_.resolveVisualSmoothing(CornerSmoothing{}));
+        context.drawShape(
+            selectedShape,
+            host_.resolveVisualBackground(view.theme.brush(ColorRole::TertiaryContainer)));
+    }
+    if ((view.active || view.focused) && view.enabled) {
+        const float radius =
+            view.theme.cornerRadius(selected ? ShapeScale::Medium : ShapeScale::ExtraSmall);
+        const Shape stateShape =
+            rectShape(shape, host_.resolveVisualCorners(CornerRadii::uniform(radius)),
+                      host_.resolveVisualSmoothing(CornerSmoothing{}));
+        const ColorRole overlayRole =
+            selected ? ColorRole::OnTertiaryContainer : ColorRole::OnSurface;
+        const Color overlay = view.theme.color(overlayRole)
+                                  .withAlpha(view.focused ? kFocusStateAlpha : kStateAlpha);
+        context.drawShape(stateShape, host_.resolveVisualBackground(SolidBrush{overlay}));
+    }
+
     const float leading = leadingSlot(view);
     if (leading > 0.0f) {
         // 同一条行首槽只画一样：标记（状态）优先于图标（装饰）。
-        const float glyphSlot = view.iconsPresent ? kIconSlot : kMarkSlot;
-        if (view.mark != MenuMark::None) {
-            paintMark(context, view, row, glyphSlot);
+        const Rect slot{shape.x + kItemPaddingX, shape.y + (shape.height - kLeadingSlot) * 0.5f,
+                        kLeadingSlot, kLeadingSlot};
+        if (selected) {
+            paintMark(context, view, slot);
         } else {
-            paintIcon(context, view, row, glyphSlot);
+            paintIcon(context, view, slot);
         }
     }
-    const float trailing = chevronSlot(view);
-    const float width =
-        (std::max)(row.width - (2.0f * kItemPaddingX + leading) - trailing, 1.0f);
-    const float textInset = kItemPaddingX + leading;
-    const TextLayout label = layout(view, view.label, TypeScale::BodyLarge, width);
+
+    const float trailing = trailingSlot(view);
+    const float shortcutWidth =
+        view.shortcut.empty()
+            ? 0.0f
+            : layout(view, view.shortcut, TypeScale::LabelLarge, 0.0f,
+                     contentRole(view, ColorRole::OnSurfaceVariant))
+                  .width();
+    const float shortcutReserve =
+        view.shortcut.empty() ? 0.0f : kElementGap + shortcutWidth;
+    const float width = (std::max)(
+        shape.width - 2.0f * kItemPaddingX - leading - trailing - shortcutReserve, 1.0f);
+    const ColorRole labelRole = contentRole(view, ColorRole::OnSurface);
+    const TextLayout label =
+        layout(view, view.label, TypeScale::LabelLarge, width, labelRole);
+    const float centreY = shape.y + shape.height * 0.5f;
     context.drawText(label,
-                     Point{row.x + textInset, row.y + (row.height - label.height()) * 0.5f},
-                     textBrush(view, ColorRole::OnSurface));
+                     Point{shape.x + kItemPaddingX + leading,
+                           shape.y + (shape.height - label.height()) * 0.5f},
+                     textBrush(view, labelRole));
     if (!view.shortcut.empty()) {
-        // 快捷键按自然宽度排：排版把给定宽度当布局宽度回报，传行宽会让它以为自己是一整行
-        // 宽，右对齐就跑到行首去了。
+        const ColorRole shortcutRole = contentRole(view, ColorRole::OnSurfaceVariant);
         const TextLayout shortcut =
-            layout(view, view.shortcut, TypeScale::BodySmall, 0.0f);
-        context.drawText(
-            shortcut,
-            Point{row.x + row.width - kItemPaddingX - trailing - shortcut.width(),
-                  row.y + (row.height - shortcut.height()) * 0.5f},
-            textBrush(view, ColorRole::OnSurfaceVariant));
+            layout(view, view.shortcut, TypeScale::LabelLarge, 0.0f, shortcutRole);
+        const float right = shape.x + shape.width - kItemPaddingX - trailing;
+        context.drawText(shortcut,
+                         Point{right - shortcut.width(),
+                               shape.y + (shape.height - shortcut.height()) * 0.5f},
+                         textBrush(view, shortcutRole));
     }
     if (view.submenu) {
-        // 行尾的箭头：与对勾一样是描边路径，字符会随字体变形而形状属于设计语言。
+        const ColorRole chevronRole = contentRole(view, ColorRole::OnSurfaceVariant);
         StrokeStyle stroke;
         stroke.width = kChevronStroke;
         stroke.cap = LineCap::Round;
         stroke.join = LineJoin::Round;
-        stroke.brush = textBrush(view, ColorRole::OnSurfaceVariant);
-        const Point tip{row.x + row.width - kItemPaddingX - kChevronWidth,
-                        row.y + (row.height - kChevronHeight) * 0.5f};
+        stroke.brush = textBrush(view, chevronRole);
+        const float slotX = shape.x + shape.width - kItemPaddingX - kTrailingSlot;
+        const Point tip{slotX + (kTrailingSlot - kChevronWidth) * 0.5f,
+                        centreY - kChevronHeight * 0.5f};
         context.drawShape(chevronShape(tip), Brush::none(), stroke);
+    }
+    if (view.focused && view.enabled) {
+        paintFocusRing(context, view, row);
     }
 }
 
 void Md3MenuItemVisual::paintMark(PaintContext& context, const MenuItemView& view,
-                                  const Rect& row, float slot) const {
-    const float centre = row.y + row.height * 0.5f;
-    const float slotX = row.x + kItemPaddingX;
-    const Brush brush = textBrush(view, ColorRole::OnSurface);
+                                  const Rect& slot) const {
+    const float centre = slot.y + slot.height * 0.5f;
+    const Brush brush = textBrush(view, ColorRole::OnTertiaryContainer);
     if (view.mark == MenuMark::Check) {
         // 对勾是路径（与芯片、复选框同一份 `checkMarkPath`），不是字符：字形会随字体
         // 变形，而这条线的形状属于设计语言。
@@ -253,28 +296,29 @@ void Md3MenuItemVisual::paintMark(PaintContext& context, const MenuItemView& vie
         stroke.cap = LineCap::Round;
         stroke.join = LineJoin::Round;
         stroke.brush = brush;
-        const float top = centre - kCheckSize * 0.5f;
         context.drawShape(
-            checkMarkPath(Point{slotX + (slot - kCheckSize) * 0.5f, top}, kCheckSize),
+            checkMarkPath(Point{slot.x + (slot.width - kCheckSize) * 0.5f,
+                                centre - kCheckSize * 0.5f},
+                          kCheckSize),
             Brush::none(), stroke);
         return;
     }
     // 单选点：两段半圆弧拼成的整圆，实心填充，画在标记槽里居中。
-    const Point centrePoint{slotX + slot * 0.5f, centre};
+    const Point centrePoint{slot.x + slot.width * 0.5f, centre};
     context.drawShape(circleShape(centrePoint, kRadioDot * 0.5f), brush);
 }
 
 void Md3MenuItemVisual::paintIcon(PaintContext& context, const MenuItemView& view,
-                                  const Rect& row, float slot) const {
+                                  const Rect& slot) const {
     if (view.icon.isEmpty()) {
         return;
     }
     // `currentColor` 跟着行的文字色走；禁用态由下面的整体不透明度压下去，这里不再改
     // 颜色（两处都压一次会淡到看不清）。
     const Color tint = view.theme.color(ColorRole::OnSurfaceVariant);
-    const float box = (std::min)(kIconSize, slot);
-    const Rect target{row.x + kItemPaddingX + (slot - box) * 0.5f,
-                      row.y + (row.height - box) * 0.5f, box, box};
+    const float box = (std::min)(kIconSize, (std::min)(slot.width, slot.height));
+    const Rect target{slot.x + (slot.width - box) * 0.5f,
+                      slot.y + (slot.height - box) * 0.5f, box, box};
     const Transform2D transform =
         view.icon.placement(Size{box, box}, SvgAspectRatio{SvgAlign::MidMid, false})
             .then(Transform2D::translation(Point{target.x, target.y}));
@@ -302,6 +346,24 @@ void Md3MenuItemVisual::paintIcon(PaintContext& context, const MenuItemView& vie
             context.popClip();
         }
     }
+}
+
+void Md3MenuItemVisual::paintFocusRing(PaintContext& context, const MenuItemView& view,
+                                       const Rect& row) const {
+    // 焦点环画在行槽内缩 1 DIP 的轮廓上：3 DIP 居中描边仍落在卡片裁剪区内，同时
+    // 保持 MD3 的 3 DIP 线与 `Secondary` 颜色令牌。
+    const Rect ring = Thickness::all(1.0f).deflate(row);
+    if (!(ring.width > 0.0f) || !(ring.height > 0.0f)) {
+        return;
+    }
+    const float radius = view.theme.cornerRadius(ShapeScale::Small);
+    const Shape outline =
+        rectShape(ring, host_.resolveVisualCorners(CornerRadii::uniform(radius)),
+                  host_.resolveVisualSmoothing(CornerSmoothing{}));
+    StrokeStyle stroke;
+    stroke.width = kFocusRingWidth;
+    stroke.brush = view.theme.brush(ColorRole::Secondary);
+    context.drawShape(outline, Brush::none(), stroke);
 }
 
 } // namespace jewel::style::md3

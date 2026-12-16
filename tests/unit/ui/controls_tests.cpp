@@ -2345,17 +2345,17 @@ TEST_CASE("A menu highlights, activates and cancels from the keyboard", "[contro
     menu->onActivate([&activated](std::size_t index) { activated = index; });
     menu->onDismiss([&dismissed] { dismissed = true; });
 
-    // 行高由设计包决定（MD3 是 48 DIP），控件只把测量结果交出去：5 行里 4 个普通行、
-    // 1 条分隔线，加上上下各 8 DIP 内边距与阴影留白。
+    // 行槽由设计包决定（M3 竖向菜单普通行槽 48 DIP、分组标题 32 DIP、分隔槽 8 DIP），
+    // 控件只把测量结果交出去：5 行里 4 个普通行、1 条分隔槽，加上容器内边距与阴影留白。
     constexpr float kUnbounded = std::numeric_limits<float>::infinity();
     const jewel::Thickness inset = menu->visualInset();
     const jewel::Size size =
         jewel::detail::measureWidget(*menu, jewel::Size{kUnbounded, kUnbounded});
-    CHECK(size.height == Catch::Approx(4.0f * 48.0f + 9.0f + 16.0f + 2.0f * inset.top));
+    CHECK(size.height == Catch::Approx(4.0f * 48.0f + 8.0f + 4.0f + 2.0f * inset.top));
     CHECK(size.width >= 112.0f + 2.0f * inset.left);
     jewel::detail::arrangeWidget(*menu, jewel::Rect{0.0f, 0.0f, size.width, size.height});
 
-    // 画出来的东西：容器 + 阴影 + 每行文字 + 高亮 + 对勾。
+    // 画出来的东西：容器 + 选中行药丸 + 每行文字 + 分隔线 + 对勾。
     jewel::PaintContext context{size};
     jewel::detail::paintWidget(*menu, context);
     const jewel::DisplayList list = context.finish();
@@ -2372,8 +2372,8 @@ TEST_CASE("A menu highlights, activates and cancels from the keyboard", "[contro
         }
     }
     CHECK(shadow);
-    // 容器 + 分隔线 + 对勾（路径描边，不是文字）。
-    CHECK(shapes == 3);
+    // 容器 + 选中行容器 + 分隔线 + 对勾（路径描边，不是文字）。
+    CHECK(shapes == 4);
     // 4 行文字 + 2 条快捷键。
     CHECK(texts == 6);
 
@@ -2396,7 +2396,7 @@ TEST_CASE("A menu highlights, activates and cancels from the keyboard", "[contro
     // 指针直接点在第二行（数据下标 2，跳过上面的分隔线）上：按下即激活。
     activated = Menu::kNoEntry;
     const jewel::Point point{inset.left + 20.0f,
-                             inset.top + 8.0f + 48.0f + 9.0f + 24.0f};
+                             inset.top + 2.0f + 48.0f + 8.0f + 24.0f};
     router.pointerDown(point);
     CHECK(activated == 2);
 
@@ -2414,7 +2414,8 @@ TEST_CASE("A menu highlights, activates and cancels from the keyboard", "[contro
     router.textInput("z");
     CHECK(menu->highlighted() == before);
 
-    // 高亮行必须真的画出来：容器 + 分隔线 + 对勾 + 高亮的状态层 = 4 个形状。
+    // 高亮行必须真的画出来：容器 + 选中行容器 + 分隔线 + 对勾 + 焦点行状态层 + 焦点环
+    // = 6 个形状。
     jewel::PaintContext highlightContext{size};
     jewel::detail::paintWidget(*menu, highlightContext);
     const jewel::DisplayList highlighted = highlightContext.finish();
@@ -2424,7 +2425,7 @@ TEST_CASE("A menu highlights, activates and cancels from the keyboard", "[contro
             ++shapeCount;
         }
     }
-    CHECK(shapeCount == 4);
+    CHECK(shapeCount == 6);
     CHECK(menu->highlighted() != Menu::kNoEntry);
 }
 
@@ -2509,7 +2510,7 @@ TEST_CASE("A submenu row expands instead of activating", "[controls]") {
     const jewel::Size size =
         jewel::detail::measureWidget(*menu, jewel::Size{kUnbounded, kUnbounded});
     jewel::detail::arrangeWidget(*menu, jewel::Rect{0.0f, 0.0f, size.width, size.height});
-    router.pointerDown(jewel::Point{inset.left + 20.0f, inset.top + 8.0f + 24.0f});
+    router.pointerDown(jewel::Point{inset.left + 20.0f, inset.top + 2.0f + 24.0f});
     CHECK(activated.size() == 1);
 }
 
@@ -2528,12 +2529,12 @@ TEST_CASE("A group heading is skipped by the keyboard and never activates", "[co
     });
     menu->onActivate([&activated](std::size_t index) { activated.push_back(index); });
 
-    // 尺寸：3 个普通行 × 48 + 2 个标题 × 32 + 上下各 8 内边距（外加阴影留白）。
+    // 尺寸：3 个普通行 × 48 + 2 个标题 × 32 + 容器上下各 2 内边距（外加阴影留白）。
     constexpr float kUnbounded = std::numeric_limits<float>::infinity();
     const jewel::Thickness inset = menu->visualInset();
     const jewel::Size size =
         jewel::detail::measureWidget(*menu, jewel::Size{kUnbounded, kUnbounded});
-    CHECK(size.height == Catch::Approx(3.0f * 48.0f + 2.0f * 32.0f + 16.0f + 2.0f * inset.top));
+    CHECK(size.height == Catch::Approx(3.0f * 48.0f + 2.0f * 32.0f + 4.0f + 2.0f * inset.top));
     jewel::detail::arrangeWidget(*menu, jewel::Rect{0.0f, 0.0f, size.width, size.height});
 
     // 键盘：拿到焦点（菜单刚打开）时当前行落在标题之下的"复制"（下标 1），往上走到头
@@ -2557,13 +2558,13 @@ TEST_CASE("A group heading is skipped by the keyboard and never activates", "[co
     router.textInput("编");
     CHECK(menu->highlighted() == 4);
 
-    // 指针点在标题上（第一行，容器顶 + 8 + 16）什么都不发生。
-    router.pointerDown(jewel::Point{inset.left + 20.0f, inset.top + 8.0f + 16.0f});
+    // 指针点在标题上（第一行，容器顶 + 2 + 16）什么都不发生。
+    router.pointerDown(jewel::Point{inset.left + 20.0f, inset.top + 2.0f + 16.0f});
     CHECK(activated.empty());
     CHECK(menu->highlighted() == 4);
 
-    // 点在标题之下的"复制"（容器顶 + 8 + 32 + 24）照常激活。
-    router.pointerDown(jewel::Point{inset.left + 20.0f, inset.top + 8.0f + 32.0f + 24.0f});
+    // 点在标题之下的"复制"（容器顶 + 2 + 32 + 24）照常激活。
+    router.pointerDown(jewel::Point{inset.left + 20.0f, inset.top + 2.0f + 32.0f + 24.0f});
     REQUIRE(activated.size() == 1);
     CHECK(activated.back() == 1);
 }
@@ -2623,7 +2624,7 @@ TEST_CASE("A row's command runs when that row is activated", "[controls]") {
         jewel::detail::measureWidget(*menu, jewel::Size{kUnbounded, kUnbounded});
     jewel::detail::arrangeWidget(*menu, jewel::Rect{0.0f, 0.0f, size.width, size.height});
     router.pointerDown(jewel::Point{inset.left + 20.0f,
-                                    inset.top + 8.0f + 32.0f + 48.0f + 48.0f + 24.0f});
+                                    inset.top + 2.0f + 32.0f + 48.0f + 48.0f + 24.0f});
     CHECK(events.empty());
 
     // 命令里改写菜单项（勾选态跟着状态走，正是画廊视图菜单的写法）：激活照常收尾，
@@ -2682,8 +2683,9 @@ TEST_CASE("A menu draws a leading icon unless the row carries a mark", "[control
             ++shapes;
         }
     }
-    // 容器 + 第一行的图标（一条填充路径）+ 第二行的对勾（描边）＝ 3；第三行两样都没有。
-    CHECK(shapes == 3);
+    // 容器 + 选中行容器 + 第一行的图标（一条填充路径）+ 第二行的对勾（描边）＝ 4；
+    // 第三行两样都没有。
+    CHECK(shapes == 4);
 
     // 行首槽按图标的宽度留：同样的文字，有图标的菜单比没图标的宽。
     Ref<Menu> plain(new Menu(dispatcher));
@@ -2847,7 +2849,7 @@ TEST_CASE("A menu taller than its window scrolls with the highlight", "[controls
     CHECK(menu->highlighted() == 19);
     const float cardHeight = size.height - 2.0f * inset.top;
     CHECK(menu->scrollOffset() > 0.0f);
-    CHECK(menu->scrollOffset() <= Catch::Approx(20.0f * 48.0f + 16.0f - cardHeight));
+    CHECK(menu->scrollOffset() <= Catch::Approx(20.0f * 48.0f + 4.0f - cardHeight));
 
     // 走回第一行：偏移回到 0。
     router.keyDown(jewel::KeyCode::Home, jewel::Modifier::None, false);

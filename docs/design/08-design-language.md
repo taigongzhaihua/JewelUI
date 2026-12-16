@@ -437,11 +437,15 @@ struct Theme {
     各有悬停 8% / 按下 12% 的状态层（裁在各自半格的圆角轮廓里），淡入减速、淡出加速。几何
     （`trailingInset()` / `measure()` / `fieldBounds()` / `spinAt()`）全在包里，控件的测量、子文本框
     排布、命中与绘制共用同一份。
-  - `Menu` 与 `MenuItem`（`menu_visual.cpp` + `menu_item_visual.cpp`）分成容器视觉与行视觉：
-    `MenuVisual` 只画 `SurfaceContainer` 卡片、ExtraSmall 圆角与两层柔和阴影，并提供内容内边距、
-    宽度 112..280 的夹紧与子菜单锚点；每一行由 `MenuItemVisual` 自己画——行高 48（分组标题 32、
-    分隔线 9）、BodyLarge 文字、BodySmall 快捷键、路径对勾/单选点、20 DIP 图标、行尾箭头与 8%
-    `OnSurface` 高亮状态层，整列行首/行尾槽由 `Menu` 的共享标志统一决定。
+  - `Menu` 与 `MenuItem`（`menu_visual.cpp` + `menu_item_visual.cpp`）按 M3 Expressive 竖向菜单
+    分成容器视觉与行视觉：`MenuVisual` 画 `SurfaceContainerLow` 卡片、活跃 16 DIP（`corner-large`）
+    / 打开子菜单后回落 12 DIP（`corner-medium`）圆角与 elevation 2 两层阴影，并提供 2 DIP 内容
+    内边距、宽度 112..280 的夹紧与子菜单锚点；`MenuItemVisual` 画 48 DIP 行槽里的 44 DIP 行形状
+    （槽内缩 2 DIP、形状内左右 12 DIP）、`LabelLarge` 文字、`OnSurfaceVariant` 图标/快捷键
+    （`LabelLarge`）与箭头、20 DIP 行首/行尾槽；选中行是 12 DIP `TertiaryContainer` 药丸并改用
+    `OnTertiaryContainer`，悬停/当前行叠 8% / 焦点 10% 状态层与 3 DIP `Secondary` 焦点环；
+    分组标题 32 DIP、分隔槽 8 DIP 里画 1 DIP `OutlineVariant` 线，整列行首/行尾槽由 `Menu` 的
+    共享标志统一决定。
   - `TabItem`（`tab_item_visual.cpp`）画一个标签头：高 48 DIP、最小宽 90 DIP、水平内边距 16 DIP，
     `LabelLarge` 文字（选中 `Primary`、未选中 `OnSurfaceVariant`、禁用 `OnSurface` 38%）；顶部圆角
     8 DIP 的状态层与焦点环复用 `interaction_feedback.{hpp,cpp}`（悬停 8%、焦点 12%、按下 12% 与
@@ -692,7 +696,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | Snackbar | 标准 | ExtraSmall 形状、InverseSurface |
 | NavigationBar / Rail / Drawer | 标准 | SurfaceContainer、SecondaryContainer |
 | TopAppBar | Small / Medium / Large | Surface、OnSurface、TitleLarge |
-| Menu / MenuItem / Tooltip | 标准 | 卡片 ExtraSmall 形状、SurfaceContainer / InverseSurface、两层 SDF 阴影（不取 elevation 档位，见 05-ui §12.2.4）；菜单项由 `MenuItemVisual` 画行高 48/32/9、BodyLarge/LabelMedium、8% 高亮层与路径标记/箭头 |
+| Menu / MenuItem / Tooltip | Vertical（标准） | 菜单卡片 Large 16 / Medium 12 形状、SurfaceContainerLow、elevation 2；菜单项 LabelLarge、20 DIP 图标槽、TertiaryContainer 选中药丸、3 DIP Secondary 焦点环；Tooltip 仍用 InverseSurface 与两层 SDF 阴影（见 05-ui §12.2.4） |
 | Chip | Assist / Filter | Small 形状、OutlineVariant、Surface、SecondaryContainer |
 | SegmentedButton | Single-select | Full 形状（仅外沿）、Outline、Surface、SecondaryContainer |
 | SplitButton | Filled / Tonal / Outlined / Elevated | Full 外角 + ExtraSmall↔Medium 内角、2 DIP 缝、48 DIP 下拉段、LabelLarge、与 Button 同组令牌 |

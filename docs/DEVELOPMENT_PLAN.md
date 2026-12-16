@@ -1908,6 +1908,21 @@ JewelUI/
   `[combobox]`、`[textbox]`、`[splitbutton]` 与 `MenuItem` 公共控件挂载表；文档同步更新 05-ui
   §12.2.5、08-design-language 与画廊注释。
 
+**菜单外观对照 M3 Expressive 竖向菜单校准（2026-12）**：按官方 Menus specs 的 Vertical menus
+重做 MD3 菜单容器与行视觉，修正此前按旧 baseline 数值绘制的外观偏差。
+
+- 容器 `menu_visual.cpp`：改用 `SurfaceContainerLow`；活跃圆角 `corner-large`（16 DIP），打开子菜单后
+  父菜单回落 `corner-medium`（12 DIP，新增 `MenuView::active`）；内容内边距 2 DIP；阴影改取 elevation 2
+  的接触层（模糊 2 / 下移 1 / 12%）与环境层（模糊 8 / 下移 2 / 14%），留白 10 DIP；宽 112..280 与
+  子菜单锚点不变。
+- 行视觉 `menu_item_visual.cpp`：行槽 48 DIP 内缩 2 DIP 画 44 DIP 行形状（形状间 4 DIP、距卡片边
+  4 DIP）、形状内左右 12 DIP；行文字与快捷键改用 `LabelLarge`；行首/行尾图标与标记槽 20 DIP、元素间
+  12 DIP；选中行改用 12 DIP `TertiaryContainer` 药丸与 `OnTertiaryContainer` 前景，悬停/当前行 8%
+  状态层、焦点行 10% 状态层与 3 DIP `Secondary` 焦点环（状态层普通圆角 4 DIP）；禁用内容 38%；
+  分组标题改 `LabelLarge` / `OnSurfaceVariant`；分隔槽改 8 DIP，线宽 1 DIP 且左右各缩进 12 DIP。
+- 测试同步更新菜单测量/滚动/绘制形状计数断言，并保持 roving focus、子菜单与各消费者行为不变；
+  文档同步更新 05-ui §12.2.4/§12.2.5 与 08-design-language 的菜单令牌。
+
 **补做：动画帧驱动与控件过渡值**
 
 - **时钟落在窗口上**：`Window::Impl` 拥有一个 `anim::AnimationScheduler`，`produceFrame()`

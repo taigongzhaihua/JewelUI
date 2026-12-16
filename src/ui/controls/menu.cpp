@@ -193,6 +193,7 @@ style::MenuView Menu::view() const {
         .theme = theme(),
         .bounds = localBounds(),
         .contentSize = impl_->contentSize,
+        .active = impl_->expandedRow == kNoEntry,
         .dpiScale = dpiScale(),
     };
 }
@@ -498,6 +499,7 @@ void Menu::expand(std::size_t index) {
                         Rect{box.x + localAnchor.x, box.y + localAnchor.y,
                              localAnchor.width, localAnchor.height});
     impl_->expandedRow = index;
+    invalidatePaint();
 }
 
 void Menu::collapseSubmenu() {
@@ -505,6 +507,7 @@ void Menu::collapseSubmenu() {
         window->hideSubmenu();
     }
     impl_->expandedRow = kNoEntry;
+    invalidatePaint();
 }
 
 void Menu::closeOverlay() {
@@ -675,6 +678,7 @@ void Menu::onFocusChanged(FocusEventArgs& args) {
     impl_->expandedRow = kNoEntry;
     impl_->highlighted = kNoEntry;
     impl_->typed.clear();
+    invalidatePaint();
     std::size_t target = kNoEntry;
     if (impl_->initialHighlight < impl_->items.size() &&
         selectableItem(impl_->items[impl_->initialHighlight])) {
