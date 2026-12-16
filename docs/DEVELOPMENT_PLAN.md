@@ -1962,6 +1962,10 @@ JewelUI/
 - 新增 `[controls]` 用例覆盖辅助文本、徽标与行尾图标的测量和绘制；文档同步 05-ui §12.2.5、
   08-design-language 与控件头文件注释。
 
+**TextBox 右键菜单改用 Gap 分组（2026-12）**：默认文字处理菜单的三组命令改用两道
+`MenuItemKind::Gap` 分隔，呈现为三张带 2 DIP 间隙的独立圆角卡片（原先是同一卡片里的
+`Separator` 分隔线）；`[textbox]` 用例同步断言 Gap 类型与 8 行结构，文档 05-ui §9.4.1 同步。
+
 **补做：动画帧驱动与控件过渡值**
 
 - **时钟落在窗口上**：`Window::Impl` 拥有一个 `anim::AnimationScheduler`，`produceFrame()`

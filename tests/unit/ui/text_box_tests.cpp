@@ -600,7 +600,7 @@ TEST_CASE("A text box brings a default context menu that follows its state", "[t
 
     jewel::Menu* menu = openMenu();
     REQUIRE(menu != nullptr);
-    // 行的顺序：撤销/重做 · 剪切/复制/粘贴 · 全选，中间两道分隔线。
+    // 行的顺序：撤销/重做 · 剪切/复制/粘贴 · 全选，中间两道 Gap 把菜单分成三张卡片。
     REQUIRE(menu->items().size() == 8);
     REQUIRE(menu->items()[0] != nullptr);
     REQUIRE(menu->items()[2] != nullptr);
@@ -609,16 +609,16 @@ TEST_CASE("A text box brings a default context menu that follows its state", "[t
     REQUIRE(menu->items()[6] != nullptr);
     REQUIRE(menu->items()[7] != nullptr);
     CHECK(menu->items()[0]->label() == "撤销");
-    CHECK(menu->items()[2]->kind() == jewel::MenuItemKind::Separator);
+    CHECK(menu->items()[2]->kind() == jewel::MenuItemKind::Gap);
     CHECK(menu->items()[3]->label() == "剪切");
     CHECK(menu->items()[5]->label() == "粘贴");
-    CHECK(menu->items()[6]->kind() == jewel::MenuItemKind::Separator);
+    CHECK(menu->items()[6]->kind() == jewel::MenuItemKind::Gap);
     CHECK(menu->items()[7]->label() == "全选");
 
-    // 每一行文字处理命令都带行首图标（分隔线没有）：图标向设计包要，具体形状归包。
+    // 每一行文字处理命令都带行首图标（Gap 没有）：图标向设计包要，具体形状归包。
     for (const Ref<jewel::MenuItem>& item : menu->items()) {
         REQUIRE(item != nullptr);
-        CHECK(item->icon().isEmpty() == (item->kind() == jewel::MenuItemKind::Separator));
+        CHECK(item->icon().isEmpty() == (item->kind() == jewel::MenuItemKind::Gap));
     }
 
     // 空文本框、没有选区、撤销栈为空：除了粘贴（剪贴板里有外来文字）都不可点。

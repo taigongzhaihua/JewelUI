@@ -170,10 +170,10 @@ void TextBox::buildDefaultContextMenu() {
         item->command(menuCommand(std::move(operation)));
         items.push_back(std::move(item));
     };
-    const auto addSeparator = [this](std::vector<Ref<MenuItem>>& items) {
+    const auto addGap = [this](std::vector<Ref<MenuItem>>& items) {
         Ref<MenuItem> item = isAttached() ? Ref<MenuItem>(new MenuItem(dispatcher()))
                                           : Ref<MenuItem>(new MenuItem());
-        item->kind(MenuItemKind::Separator);
+        item->kind(MenuItemKind::Gap);
         items.push_back(std::move(item));
     };
     std::vector<Ref<MenuItem>> items;
@@ -184,7 +184,7 @@ void TextBox::buildDefaultContextMenu() {
     addItem(items, "重做", "Ctrl+Y", editable && !redoStack_.empty(),
             style::standardIcon(style::StandardIcon::Redo),
             [](TextBox& box) { box.redo(); });
-    addSeparator(items);
+    addGap(items);
     addItem(items, "剪切", "Ctrl+X", editable && hasSelection,
             style::standardIcon(style::StandardIcon::Cut),
             [](TextBox& box) { box.cutSelection(); });
@@ -194,7 +194,7 @@ void TextBox::buildDefaultContextMenu() {
     addItem(items, "粘贴", "Ctrl+V", canPaste,
             style::standardIcon(style::StandardIcon::Paste),
             [](TextBox& box) { box.paste(); });
-    addSeparator(items);
+    addGap(items);
     addItem(items, "全选", "Ctrl+A", editable && hasText && !allSelected,
             style::standardIcon(style::StandardIcon::SelectAll),
             [](TextBox& box) { box.selectAll(); });
