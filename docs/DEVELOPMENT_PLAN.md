@@ -2797,8 +2797,12 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
 选中标签进入页面内容、每页首次选中懒挂载后保活、页面元素变化就地协调。新增 `TabItemView` /
 `TabItemVisual` / `createTabItemVisual` 契约与 MD3 `tab_item_visual.cpp`（48 高、最小宽 90、LabelLarge、
 选中 Primary / 未选中 OnSurfaceVariant / 禁用 38%、顶部圆角状态层与 `InteractionFeedback` 水波纹/
-焦点环）；选中指示条由 TabControl 模板第一行 `Stack` 里的 `TabIndicatorLayer`（`PART_TabIndicator`）
-统一绘制，切换选中时按 `EmphasizedDecelerate` 对 x 与宽度做平滑滑动/伸缩，首次布局直接落位。
+焦点环）；新增 `TabBackgroundView` / `TabBackgroundVisual` / `createTabBackgroundVisual` 契约与
+页签区背景层原子控件 `TabBackground`（`PART_TabBackground`，模板第一行 `Stack` 的底层，标签条
+`PART_Items` 在上）；控件只把选中标签相对背景层的矩形与是否有选中交给包；指示条是背景层在包里
+的内部实现（MD3 在 `tab_background_visual.cpp` 里画 3 DIP 高、底部对齐、`Primary`、圆角 1.5 DIP
+的指示条，并在选中矩形变化时于包内按 `EmphasizedDecelerate` 对 x 与宽度做平滑滑动/伸缩，首次
+布局直接落位），不需要指示条设计的包 `paint()` 留空即可。
 画廊页加三标签演示（`SelectedIndexKey` 双向绑定 + 当前标签刷新）；单测组 `[page]`（2 例/19 断言）、
 `[frame]`（3 例/86 断言）、`[tabcontrol]`（4 例/112 断言）、`[tabitem]`（1 例/7 断言）。
 

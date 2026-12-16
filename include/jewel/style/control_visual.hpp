@@ -967,6 +967,43 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<TabItemVisual> createTabItemVisual(VisualHost& host);
 
+/// @brief 页签区背景层交给自己外观实现的输入快照。
+///
+/// 背景层与标签条同大小，控件只告诉包选中标签的矩形（相对背景层）与有没有选中。
+/// 选中指示条是不是存在、多高、什么形状、要不要滑动，都是包在这个原子控件里的内部
+/// 实现；不画指示条设计的包在 `paint()` 里什么都不画即可。
+struct TabBackgroundView {
+    const Theme& theme;        ///< 当前主题（配色、字号、形状、动效）。
+    Rect bounds;               ///< 背景层在控件本地坐标下的整块矩形。
+    Rect selected;             ///< 选中标签相对背景层的矩形；没有选中时为空矩形。
+    bool hasSelection = false; ///< 是否有选中的标签。
+    float dpiScale = 1.0f;     ///< 设备像素比。
+};
+
+/// @brief 页签区背景层的外观实现：包可以画选中指示条或其它选中装饰。
+///
+/// 选中变化由控件经 `stateChanged()` 通知；包可以在自己的锚定变量里做滑动过渡，
+/// 也可以不画指示条（例如用 `TabItemVisual` 的选中态表达选中）。
+class TabBackgroundVisual {
+public:
+    /// @brief 析构；实现可以在这里释放自己的动画状态。
+    virtual ~TabBackgroundVisual() = default;
+
+    /// @brief 选中标签或页签几何变化：实现在这里决定要不要起滑动过渡。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const TabBackgroundView& view) = 0;
+
+    /// @brief 绘制背景层（选中指示条等）。实现只读状态，动画由 `stateChanged()` 推进。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const TabBackgroundView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的页签区背景层外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空；不需要选中装饰时返回只做空操作/不绘制的实现。
+std::unique_ptr<TabBackgroundVisual> createTabBackgroundVisual(VisualHost& host);
+
 /// @brief 下拉选择框交给自己外观实现的输入快照。
 ///
 /// 选中项、展开态与焦点在控件里，快照只把"要画什么"带过来：文字是选中项的文字（没有

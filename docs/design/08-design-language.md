@@ -441,9 +441,10 @@ struct Theme {
     `LabelLarge` 文字（选中 `Primary`、未选中 `OnSurfaceVariant`、禁用 `OnSurface` 38%）；顶部圆角
     8 DIP 的状态层与焦点环复用 `interaction_feedback.{hpp,cpp}`（悬停 8%、焦点 12%、按下 12% 与
     水波纹），焦点环内缩在标签头内。标签条与页面区的布局由 `TabControl` 的默认模板负责，
-    `TabItem` 不是页面控件的视觉父级。选中指示条（底部 3 DIP `Primary`）由 `TabControl` 模板里的
-    `TabIndicatorLayer` 单独画在标签条上层，切换时按 `EmphasizedDecelerate` 对 x 与宽度平滑
-    过渡。
+    `TabItem` 不是页面控件的视觉父级。页签区背景层 `TabBackground` 走 `TabBackgroundVisual`
+    契约（`TabControl` 只给选中标签的矩形）；MD3 在自己的 `tab_background_visual.cpp` 里把选中
+    指示条当作内部实现（底部 3 DIP、`Primary`、圆角 1.5 DIP，切换时用 `EmphasizedDecelerate`
+    滑动/伸缩），没有指示条设计的主题包在 `paint()` 里不画即可。
   - `IconButton`（`icon_button_visual.cpp`）**自己画**容器、轮廓、状态层、水波纹与焦点环，
     图标是挂载的子元素、由子元素自己画。它因此多一条契约：`iconColor()` 给出图标实际该
     用的颜色，控件在绘制前把它写进 `VectorImage` 的 `currentColor`——图标不必自带颜色，
