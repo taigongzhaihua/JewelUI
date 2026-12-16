@@ -198,7 +198,7 @@ private:
 
     // 由 `Menu` 按整列内容设置：决定哪一条行首/行尾槽需要留出来。
     void setMenuPresentation(bool icons, bool marks, bool submenus, bool trailingIcons);
-    void setGroupPlacement(bool first, bool last);
+    void setMenuEdges(bool first, bool last);
     void setActive(bool value);
     void setFocusVisible(bool value);
     style::MenuItemView view() const;
@@ -320,8 +320,8 @@ private:
     Command command_;
     bool active_ = false;
     bool focusVisible_ = false;
-    bool firstInGroup_ = false;
-    bool lastInGroup_ = false;
+    bool firstInMenu_ = false;
+    bool lastInMenu_ = false;
     bool iconsPresent_ = false;
     bool marksPresent_ = false;
     bool submenusPresent_ = false;

@@ -272,47 +272,33 @@ void Menu::updatePresentation() {
             trailingIcons = true;
         }
     }
-    std::vector<std::pair<std::size_t, std::size_t>> groupItems;
+    // 只有整列首尾行才贴菜单外圆角；标题、分隔线与 Gap 同样是行，只是形式不同，
+    // 因此它们占据首尾位置时，里面的可交互项不会误拿大圆角。Gap 两侧属于内部边界。
     std::size_t firstItem = kNoEntry;
     std::size_t lastItem = kNoEntry;
-    const auto flushGroup = [&]() {
-        if (firstItem != kNoEntry) {
-            groupItems.emplace_back(firstItem, lastItem);
-            firstItem = kNoEntry;
-            lastItem = kNoEntry;
-        }
-    };
     for (std::size_t index = 0; index < impl_->items.size(); ++index) {
-        const MenuItem* item = impl_->items[index].get();
-        if (item == nullptr) {
+        if (impl_->items[index] == nullptr) {
             continue;
         }
-        if (item->kind() == MenuItemKind::Gap) {
-            flushGroup();
-            continue;
-        }
-        // 分组标题、分隔线与普通选项一样占据行位置：顶部已有标题/分隔线时，下面的
-        // 第一个可交互选项并不贴着容器上缘，因此不能算分组的 First。
         if (firstItem == kNoEntry) {
             firstItem = index;
         }
         lastItem = index;
     }
-    flushGroup();
     for (const Ref<MenuItem>& item : impl_->items) {
         if (item != nullptr) {
             item->setMenuPresentation(icons, marks, submenus, trailingIcons);
-            item->setGroupPlacement(false, false);
+            item->setMenuEdges(false, false);
         }
     }
-    for (const auto& [first, last] : groupItems) {
-        const bool single = first == last;
-        if (MenuItem* item = impl_->items[first].get(); item != nullptr) {
-            item->setGroupPlacement(true, single);
+    if (firstItem != kNoEntry) {
+        const bool single = firstItem == lastItem;
+        if (MenuItem* item = impl_->items[firstItem].get(); item != nullptr) {
+            item->setMenuEdges(true, single);
         }
         if (!single) {
-            if (MenuItem* item = impl_->items[last].get(); item != nullptr) {
-                item->setGroupPlacement(false, true);
+            if (MenuItem* item = impl_->items[lastItem].get(); item != nullptr) {
+                item->setMenuEdges(false, true);
             }
         }
     }

@@ -84,12 +84,12 @@ CornerRadii itemCorners(const MenuItemView& view) {
     }
     const float inner = view.theme.cornerRadius(ShapeScale::ExtraSmall);
     CornerRadii corners = CornerRadii::uniform(inner);
-    // 组内首尾项贴近容器外圆角，外角按“容器圆角 - 内缩 4 DIP”同心放大。
-    if (view.firstInGroup) {
+    // 只有整列最上/最下项贴近菜单外圆角；Gap 侧边是内部边界，保持小圆角与容器间隙一致。
+    if (view.firstInMenu) {
         corners.topLeft = outer;
         corners.topRight = outer;
     }
-    if (view.lastInGroup) {
+    if (view.lastInMenu) {
         corners.bottomLeft = outer;
         corners.bottomRight = outer;
     }

@@ -187,12 +187,12 @@ void MenuItem::setMenuPresentation(bool icons, bool marks, bool submenus, bool t
     invalidatePaint();
 }
 
-void MenuItem::setGroupPlacement(bool first, bool last) {
-    if (firstInGroup_ == first && lastInGroup_ == last) {
+void MenuItem::setMenuEdges(bool first, bool last) {
+    if (firstInMenu_ == first && lastInMenu_ == last) {
         return;
     }
-    firstInGroup_ = first;
-    lastInGroup_ = last;
+    firstInMenu_ = first;
+    lastInMenu_ = last;
     invalidatePaint();
 }
 
@@ -229,8 +229,8 @@ style::MenuItemView MenuItem::view() const {
         .active = active_,
         .focused = isFocused(),
         .focusVisible = focusVisible_,
-        .firstInGroup = firstInGroup_,
-        .lastInGroup = lastInGroup_,
+        .firstInMenu = firstInMenu_,
+        .lastInMenu = lastInMenu_,
         .iconsPresent = iconsPresent_,
         .marksPresent = marksPresent_,
         .submenusPresent = submenusPresent_,

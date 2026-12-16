@@ -444,12 +444,13 @@ struct Theme {
     （槽内缩 2 DIP、形状内左右 12 DIP）、`LabelLarge` 文字、`OnSurfaceVariant` 图标/快捷键
     （`LabelLarge`）与箭头、20 DIP 行首/行尾槽；选中行是 12 DIP `TertiaryContainer` 药丸并改用
     `OnTertiaryContainer`，悬停/当前行叠 8% / 焦点 10% 状态层与沿行形状外扩的 3 DIP
-    `Secondary` 焦点环（悬停不显示，键盘操作后才出现）；组内首尾项按整组行序（含标题、
-    分隔线）判断，外角同心放大到 12 DIP；支持 `supportingText`（`BodySmall` 第二行）、
-    `badge`（16 DIP `PrimaryContainer` 药丸 + `LabelSmall`）、`trailingIcon`（20 DIP）；
-    分组标题 32 DIP、分隔槽 8 DIP 里画 1 DIP `OutlineVariant` 线；`MenuItemKind::Gap` 作为
-    组边界标记把菜单分成多张独立圆角卡片（组间 2 DIP，`MenuView::groups` 给出每组矩形），
-    整列行首/行尾槽由 `Menu` 的共享标志统一决定。
+    `Secondary` 焦点环（悬停不显示，键盘操作后才出现）；只有整列首尾行（按整列行序，含
+    标题、分隔线、Gap）外角同心放大到 12 DIP，Gap 两侧保持 4 DIP 小圆角；支持
+    `supportingText`（`BodySmall` 第二行）、`badge`（16 DIP `PrimaryContainer` 药丸 +
+    `LabelSmall`）、`trailingIcon`（20 DIP）；分组标题 32 DIP、分隔槽 8 DIP 里画 1 DIP
+    `OutlineVariant` 线；`MenuItemKind::Gap` 作为组边界标记把菜单分成多张独立圆角卡片
+    （组间 2 DIP，`MenuView::groups` 给出每组矩形），只有首组上外角与末组下外角是 16 DIP
+    大圆角，朝向 Gap 的组边缘为 8 DIP 小圆角；整列行首/行尾槽由 `Menu` 的共享标志统一决定。
   - `TabItem`（`tab_item_visual.cpp`）画一个标签头：高 48 DIP、最小宽 90 DIP、水平内边距 16 DIP，
     `LabelLarge` 文字（选中 `Primary`、未选中 `OnSurfaceVariant`、禁用 `OnSurface` 38%）；顶部圆角
     8 DIP 的状态层与焦点环复用 `interaction_feedback.{hpp,cpp}`（悬停 8%、焦点 12%、按下 12% 与

@@ -1957,8 +1957,10 @@ JewelUI/
 - `MenuItemVisual` 按官方 Anatomy 排布：44 DIP 行形状内容纳 20 行高的标签与 16 行高的辅助
   文本（上下各 4 DIP，48 DIP 行槽不变）；尾部元素按“标签 → 徽标 → 快捷键 → 行尾图标 →
   子菜单箭头”右对齐，元素间距 12 DIP；行尾图标槽由 `trailingIconsPresent` 共享预留。
-- 修正组边缘判定：`Menu` 的 `firstInGroup` / `lastInGroup` 按整组行序计算，Heading、Separator
-  等非 Gap 行同样占行位置；顶部有标题/分隔线时首个可交互项不再误判为 First，尾部同理。
+- 修正首尾边缘判定：`MenuItemView` 的 `firstInMenu` / `lastInMenu` 按整列行序计算，Heading、
+  Separator 与 Gap 等行同样占行位置；只有整列首尾行放大外角，Gap 两侧保持 4 DIP 小圆角。
+- MD3 菜单容器的 Gap 分组：首组只保留上外角大圆角（16 DIP），末组只保留下外角大圆角，
+  朝向 Gap 的组边缘用 `corner-small`（8 DIP），与行形状保持 4 DIP 同心差。
 - 新增 `[controls]` 用例覆盖辅助文本、徽标与行尾图标的测量和绘制；文档同步 05-ui §12.2.5、
   08-design-language 与控件头文件注释。
 

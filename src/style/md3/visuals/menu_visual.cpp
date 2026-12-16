@@ -84,11 +84,28 @@ public:
             return;
         }
         // 活跃菜单是 16 DIP 大圆角；打开子菜单后父菜单回落到 12 DIP，用形状变化标出
-        // 当前键盘焦点在哪一层。
-        const float radius = view.theme.cornerRadius(
+        // 当前键盘焦点在哪一层。Gap 把菜单切组后，只有整列首组的上外角与末组的下外角
+        // 保留大圆角，朝向间隙的组边缘用小圆角（8 DIP），与行形状之间仍保持 4 DIP 同心差。
+        const float outerRadius = view.theme.cornerRadius(
             view.active ? ShapeScale::Large : ShapeScale::Medium);
-        const auto surfaceFor = [this, radius](const Rect& rect) {
-            return rectShape(rect, host_.resolveVisualCorners(CornerRadii::uniform(radius)),
+        const float gapRadius = view.theme.cornerRadius(ShapeScale::Small);
+        const auto cornersFor = [outerRadius, gapRadius](std::size_t index, std::size_t count) {
+            if (count <= 1) {
+                return CornerRadii::uniform(outerRadius);
+            }
+            CornerRadii corners = CornerRadii::uniform(gapRadius);
+            if (index == 0) {
+                corners.topLeft = outerRadius;
+                corners.topRight = outerRadius;
+            }
+            if (index + 1 == count) {
+                corners.bottomLeft = outerRadius;
+                corners.bottomRight = outerRadius;
+            }
+            return corners;
+        };
+        const auto surfaceFor = [this](const Rect& rect, const CornerRadii& corners) {
+            return rectShape(rect, host_.resolveVisualCorners(corners),
                              host_.resolveVisualSmoothing(CornerSmoothing{}));
         };
         const auto paintShadows = [this, &context, &view](const Shape& surface) {
@@ -104,21 +121,24 @@ public:
         const Brush background =
             host_.resolveVisualBackground(view.theme.brush(ColorRole::SurfaceContainerLow));
         if (view.groups.empty()) {
-            const Shape surface = surfaceFor(card);
+            const Shape surface = surfaceFor(card, CornerRadii::uniform(outerRadius));
             paintShadows(surface);
             context.drawShape(surface, background);
             return;
         }
         // 分组间隙变体：每组是一张独立卡片。先把所有阴影画完再铺表面，后一组的阴影
         // 才不会压到前一组卡片上。
-        for (const Rect& group : view.groups) {
+        for (std::size_t index = 0; index < view.groups.size(); ++index) {
+            const Rect& group = view.groups[index];
             if (group.width > 0.0f && group.height > 0.0f) {
-                paintShadows(surfaceFor(group));
+                paintShadows(surfaceFor(group, cornersFor(index, view.groups.size())));
             }
         }
-        for (const Rect& group : view.groups) {
+        for (std::size_t index = 0; index < view.groups.size(); ++index) {
+            const Rect& group = view.groups[index];
             if (group.width > 0.0f && group.height > 0.0f) {
-                context.drawShape(surfaceFor(group), background);
+                context.drawShape(surfaceFor(group, cornersFor(index, view.groups.size())),
+                                  background);
             }
         }
     }
