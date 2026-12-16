@@ -87,20 +87,40 @@ public:
         // 当前键盘焦点在哪一层。
         const float radius = view.theme.cornerRadius(
             view.active ? ShapeScale::Large : ShapeScale::Medium);
-        const Shape surface =
-            rectShape(card, host_.resolveVisualCorners(CornerRadii::uniform(radius)),
-                      host_.resolveVisualSmoothing(CornerSmoothing{}));
-        for (const ShadowStyle& token :
-             {shadowLayer(view.theme, kAmbientBlur, kAmbientOffsetY, kAmbientAlpha),
-              shadowLayer(view.theme, kContactBlur, kContactOffsetY, kContactAlpha)}) {
-            const ShadowStyle shadow = host_.resolveVisualShadow(token);
-            if (!shadow.isEmpty()) {
-                context.drawShadow(surface, shadow);
+        const auto surfaceFor = [this, radius](const Rect& rect) {
+            return rectShape(rect, host_.resolveVisualCorners(CornerRadii::uniform(radius)),
+                             host_.resolveVisualSmoothing(CornerSmoothing{}));
+        };
+        const auto paintShadows = [this, &context, &view](const Shape& surface) {
+            for (const ShadowStyle& token :
+                 {shadowLayer(view.theme, kAmbientBlur, kAmbientOffsetY, kAmbientAlpha),
+                  shadowLayer(view.theme, kContactBlur, kContactOffsetY, kContactAlpha)}) {
+                const ShadowStyle shadow = host_.resolveVisualShadow(token);
+                if (!shadow.isEmpty()) {
+                    context.drawShadow(surface, shadow);
+                }
+            }
+        };
+        const Brush background =
+            host_.resolveVisualBackground(view.theme.brush(ColorRole::SurfaceContainerLow));
+        if (view.groups.empty()) {
+            const Shape surface = surfaceFor(card);
+            paintShadows(surface);
+            context.drawShape(surface, background);
+            return;
+        }
+        // 分组间隙变体：每组是一张独立卡片。先把所有阴影画完再铺表面，后一组的阴影
+        // 才不会压到前一组卡片上。
+        for (const Rect& group : view.groups) {
+            if (group.width > 0.0f && group.height > 0.0f) {
+                paintShadows(surfaceFor(group));
             }
         }
-        context.drawShape(
-            surface,
-            host_.resolveVisualBackground(view.theme.brush(ColorRole::SurfaceContainerLow)));
+        for (const Rect& group : view.groups) {
+            if (group.width > 0.0f && group.height > 0.0f) {
+                context.drawShape(surfaceFor(group), background);
+            }
+        }
     }
 
 private:

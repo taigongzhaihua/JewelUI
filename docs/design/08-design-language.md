@@ -444,8 +444,9 @@ struct Theme {
     （槽内缩 2 DIP、形状内左右 12 DIP）、`LabelLarge` 文字、`OnSurfaceVariant` 图标/快捷键
     （`LabelLarge`）与箭头、20 DIP 行首/行尾槽；选中行是 12 DIP `TertiaryContainer` 药丸并改用
     `OnTertiaryContainer`，悬停/当前行叠 8% / 焦点 10% 状态层与 3 DIP `Secondary` 焦点环；
-    分组标题 32 DIP、分隔槽 8 DIP 里画 1 DIP `OutlineVariant` 线，整列行首/行尾槽由 `Menu` 的
-    共享标志统一决定。
+    分组标题 32 DIP、分隔槽 8 DIP 里画 1 DIP `OutlineVariant` 线；`MenuItemKind::Gap` 作为
+    组边界标记把菜单分成多张独立圆角卡片（组间 2 DIP，`MenuView::groups` 给出每组矩形），
+    整列行首/行尾槽由 `Menu` 的共享标志统一决定。
   - `TabItem`（`tab_item_visual.cpp`）画一个标签头：高 48 DIP、最小宽 90 DIP、水平内边距 16 DIP，
     `LabelLarge` 文字（选中 `Primary`、未选中 `OnSurfaceVariant`、禁用 `OnSurface` 38%）；顶部圆角
     8 DIP 的状态层与焦点环复用 `interaction_feedback.{hpp,cpp}`（悬停 8%、焦点 12%、按下 12% 与
@@ -696,7 +697,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | Snackbar | 标准 | ExtraSmall 形状、InverseSurface |
 | NavigationBar / Rail / Drawer | 标准 | SurfaceContainer、SecondaryContainer |
 | TopAppBar | Small / Medium / Large | Surface、OnSurface、TitleLarge |
-| Menu / MenuItem / Tooltip | Vertical（标准） | 菜单卡片 Large 16 / Medium 12 形状、SurfaceContainerLow、elevation 2；菜单项 LabelLarge、20 DIP 图标槽、TertiaryContainer 选中药丸、3 DIP Secondary 焦点环；Tooltip 仍用 InverseSurface 与两层 SDF 阴影（见 05-ui §12.2.4） |
+| Menu / MenuItem / Tooltip | Vertical（标准） | 菜单卡片 Large 16 / Medium 12 形状、SurfaceContainerLow、elevation 2；菜单项 LabelLarge、20 DIP 图标槽、TertiaryContainer 选中药丸、3 DIP Secondary 焦点环；`Gap` 分组为多张独立卡片、组间 2 DIP；Tooltip 仍用 InverseSurface 与两层 SDF 阴影（见 05-ui §12.2.4） |
 | Chip | Assist / Filter | Small 形状、OutlineVariant、Surface、SecondaryContainer |
 | SegmentedButton | Single-select | Full 形状（仅外沿）、Outline、Surface、SecondaryContainer |
 | SplitButton | Filled / Tonal / Outlined / Elevated | Full 外角 + ExtraSmall↔Medium 内角、2 DIP 缝、48 DIP 下拉段、LabelLarge、与 Button 同组令牌 |

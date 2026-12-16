@@ -1923,6 +1923,18 @@ JewelUI/
 - 测试同步更新菜单测量/滚动/绘制形状计数断言，并保持 roving focus、子菜单与各消费者行为不变；
   文档同步更新 05-ui §12.2.4/§12.2.5 与 08-design-language 的菜单令牌。
 
+**菜单 Gap 分组补齐（2026-12）**：加入官方 M3 竖向菜单的 gap 布局变体。
+
+- `MenuItemKind` 新增 `Gap`：不可见、不可命中、不可聚焦的分组边界标记；它占 6 DIP 布局槽
+  （前组底部 2 + 组间 2 + 后组顶部 2），使相邻组容器之间正好留 MD3 的 2 DIP。
+- `Menu::updateGroupBounds()` 按当前滚动偏移计算每个非空分组卡片的本地矩形并写进
+  `MenuView::groups`；单一分组仍保留固定大卡片（滚动只移动行），多组时每组一张独立卡片。
+- `Md3MenuVisual` 按 `groups` 为每组画 `SurfaceContainerLow` 圆角容器与 elevation 2 阴影
+  （先画全部阴影再铺表面）；`Md3MenuItemVisual` 为 `Gap` 返回 6 DIP 的不可见槽。
+- `Separator` 仍是同一卡片内的 divider 变体；新增 `[controls]` 用例覆盖 Gap 高度、两张卡片
+  位置（2 DIP 间隙）、文本与阴影数量以及键盘跳过 Gap。
+- 文档同步 05-ui §12.2.5、08-design-language 与控件头文件注释。
+
 **补做：动画帧驱动与控件过渡值**
 
 - **时钟落在窗口上**：`Window::Impl` 拥有一个 `anim::AnimationScheduler`，`produceFrame()`

@@ -1308,6 +1308,7 @@ struct MenuView {
     const Theme& theme; ///< 当前主题（配色、形状、动效）。
     Rect bounds;        ///< 控件本地坐标下的整块矩形（含阴影留白）。
     Size contentSize;   ///< 菜单项内容的自然尺寸，单位 DIP。
+    std::span<const Rect> groups; ///< 分组容器矩形（本地坐标，已含滚动偏移）；空表示整块卡片。
     bool active = true; ///< 是否是当前活跃的一层；打开子菜单后父菜单回落为非活跃。
     float dpiScale = 1.0f; ///< 设备像素比。
 };

@@ -30,7 +30,7 @@ namespace jewel {
 ///
 /// `MenuItem` 自己承载一行菜单的全部内容与外观：文字、右侧快捷键、行首标记或图标、
 /// 行尾子菜单箭头、可用状态与选中动作。普通行可在 `Menu` 里获得焦点并被激活；分组
-/// 标题与分隔线是同一控件的另外两种行类型，不可聚焦也不可激活。
+/// 标题、分隔线与分组间隙是同一控件的另外几种行类型，不可聚焦也不可激活。
 ///
 /// 文字如何排版、行多高、标记/图标怎么画，都由设计包的 `MenuItemVisual` 决定；焦点漫游、
 /// 键盘/指针分发、子菜单浮层与整条菜单链的收尾由组合它们的 `Menu` 负责。
@@ -65,7 +65,7 @@ public:
     JEWEL_INSTANCE_FACTORY(MenuItem)
 
     /// @brief 设置行文字。
-    /// @param[in] value 行文字，UTF-8 编码；分隔线忽略。
+    /// @param[in] value 行文字，UTF-8 编码；分隔线与分组间隙忽略。
     /// @return 自身引用，便于链式调用。
     MenuItem& label(std::string value);
 
@@ -101,7 +101,7 @@ public:
     const SvgDocument& icon() const noexcept { return icon_; }
 
     /// @brief 设置行的类型。
-    /// @param[in] value `Item`、`Heading` 或 `Separator`。
+    /// @param[in] value `Item`、`Heading`、`Separator` 或 `Gap`。
     /// @return 自身引用，便于链式调用。
     MenuItem& kind(MenuItemKind value);
 
@@ -129,7 +129,7 @@ public:
 
     /// @brief 这一行能否获得当前行高亮与焦点。
     ///
-    /// 只有普通行（`Item`）且可用时才可选；分组标题与分隔线永远不可选。
+    /// 只有普通行（`Item`）且可用时才可选；分组标题、分隔线与分组间隙永远不可选。
     /// @return 可选中时为 `true`。
     bool isSelectable() const noexcept;
 
@@ -139,7 +139,7 @@ public:
 
     /// @brief 执行这一行的动作命令（叶子行才有动作）。
     ///
-    /// 分组标题、分隔线、禁用的行与带子菜单的行都不会执行命令。
+    /// 分组标题、分隔线、分组间隙、禁用的行与带子菜单的行都不会执行命令。
     void performClick();
 
 private:

@@ -72,9 +72,10 @@ public:
 
     /// @brief 设置菜单项控件。
     ///
-    /// 行序即子控件顺序：键盘漫游、滚动与视觉顺序都按同一份顺序。分组标题与分隔线也
-    /// 是 `MenuItem`（不同的 `kind()`），同样各占一行但不可选中。写入后高亮回到“无”，
-    /// 旧下标不会再指向新的一行。
+    /// 行序即子控件顺序：键盘漫游、滚动与视觉顺序都按同一份顺序。分组标题、分隔线与
+    /// 分组间隙也是 `MenuItem`（不同的 `kind()`），同样参与测量但不可选中；`Gap` 把
+    /// 菜单切成多个独立圆角容器，组间留 2 DIP。写入后高亮回到“无”，旧下标不会再指向
+    /// 新的一行。
     /// @param[in] value 菜单项控件列表。
     /// @return 自身引用，便于链式调用。
     Menu& items(std::vector<Ref<MenuItem>> value);
@@ -84,7 +85,7 @@ public:
     const std::vector<Ref<MenuItem>>& items() const noexcept;
 
     /// @brief 菜单项数量。
-    /// @return 行数（含分组标题与分隔线）。
+    /// @return 行数（含分组标题、分隔线与分组间隙）。
     std::size_t itemCount() const noexcept;
 
     /// @brief 按下标取菜单项。
@@ -169,7 +170,9 @@ private:
 
     void initialize(Dispatcher* dispatcher);
     // 交给容器外观实现的输入快照；每次需要时按当前状态现做。
-    style::MenuView view() const;
+    style::MenuView view();
+    // 按当前滚动位置算出每个分组容器的矩形（没有有效 Gap 时为空）。
+    void updateGroupBounds();
     // 按整列内容更新每个菜单项的共享槽标志。
     void updatePresentation();
     // 让当前项成为唯一可聚焦的行，并把焦点转移给它（若焦点在菜单内）。

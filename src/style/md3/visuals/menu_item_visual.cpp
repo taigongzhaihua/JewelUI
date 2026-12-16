@@ -16,7 +16,8 @@ namespace jewel::style::md3 {
 namespace {
 
 // M3 Expressive 竖向菜单项：行槽 48 DIP（内部形状高 44 DIP，上下各留 2 DIP）、
-// 分组标题 32 DIP、分隔槽 8 DIP（中间画 1 DIP 线）。
+// 分组标题 32 DIP、分隔槽 8 DIP（中间画 1 DIP 线）；分组间隙槽把前一组底部 2 DIP
+// 内边距、组间 2 DIP 间隙与后一组顶部 2 DIP 内边距一起算进来。
 constexpr float kItemSlotHeight = 48.0f;
 constexpr float kItemShapeInset = 2.0f;
 constexpr float kHeadingHeight = 32.0f;
@@ -24,6 +25,7 @@ constexpr float kHeadingPaddingX = 14.0f;
 constexpr float kSeparatorHeight = 8.0f;
 constexpr float kSeparatorThickness = 1.0f;
 constexpr float kSeparatorInset = 12.0f;
+constexpr float kGapHeight = 6.0f;
 // 形状内左右各 12 DIP：形状本身离卡片边 4 DIP，文字因此离卡片边 16 DIP。
 constexpr float kItemPaddingX = 12.0f;
 // 行首图标/标记与行尾箭头都占 20 DIP，元素之间留 12 DIP。
@@ -48,6 +50,9 @@ constexpr float kFocusRingWidth = 3.0f;
 float blockExtent(MenuItemKind kind) {
     if (kind == MenuItemKind::Separator) {
         return kSeparatorHeight;
+    }
+    if (kind == MenuItemKind::Gap) {
+        return kGapHeight;
     }
     return kind == MenuItemKind::Heading ? kHeadingHeight : kItemSlotHeight;
 }
@@ -147,7 +152,7 @@ TextLayout Md3MenuItemVisual::layout(const MenuItemView& view, std::string_view 
 Size Md3MenuItemVisual::measure(const MenuItemView& view, Size available) {
     (void)available;
     const float height = blockExtent(view.kind);
-    if (view.kind == MenuItemKind::Separator) {
+    if (view.kind == MenuItemKind::Separator || view.kind == MenuItemKind::Gap) {
         return Size{0.0f, height};
     }
     if (view.kind == MenuItemKind::Heading) {
@@ -170,6 +175,9 @@ Size Md3MenuItemVisual::measure(const MenuItemView& view, Size available) {
 void Md3MenuItemVisual::paint(PaintContext& context, const MenuItemView& view) {
     const Rect row = view.bounds;
     if (!(row.width > 0.0f) || !(row.height > 0.0f)) {
+        return;
+    }
+    if (view.kind == MenuItemKind::Gap) {
         return;
     }
     if (view.kind == MenuItemKind::Separator) {

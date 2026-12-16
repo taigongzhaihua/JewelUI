@@ -82,7 +82,9 @@ public:
                 }
                 const Size outer = child->margin().grow(child->desiredSize());
                 const auto* item = dynamic_cast<const MenuItem*>(child.get());
-                const bool fullWidth = item != nullptr && item->kind() == MenuItemKind::Separator;
+                const bool fullWidth =
+                    item != nullptr && (item->kind() == MenuItemKind::Separator ||
+                                        item->kind() == MenuItemKind::Gap);
                 const float x = fullWidth ? local.x : local.x + padding_.left;
                 const float width =
                     fullWidth ? local.width
@@ -112,6 +114,7 @@ public:
     Menu::ActivateHandler activate;
     Menu::DismissHandler dismiss;
     Size contentSize;
+    std::vector<Rect> groups;
 };
 
 Menu::Menu() { initialize(nullptr); }
@@ -188,14 +191,62 @@ float Menu::scrollOffset() const noexcept { return impl_->scrollOffset; }
 
 Thickness Menu::visualInset() const { return Thickness::all(visual_->shadowBleed()); }
 
-style::MenuView Menu::view() const {
+style::MenuView Menu::view() {
+    updateGroupBounds();
     return style::MenuView{
         .theme = theme(),
         .bounds = localBounds(),
         .contentSize = impl_->contentSize,
+        .groups = impl_->groups,
         .active = impl_->expandedRow == kNoEntry,
         .dpiScale = dpiScale(),
     };
+}
+
+void Menu::updateGroupBounds() {
+    impl_->groups.clear();
+    const Rect card = visualInset().deflate(localBounds());
+    if (!(card.width > 0.0f) || !(card.height > 0.0f) || impl_->items.empty()) {
+        return;
+    }
+    const Thickness padding = visual_->contentPadding();
+    const auto appendGroup = [this, &card, &padding](float firstSlotTop, float lastSlotBottom) {
+        const float top = firstSlotTop - padding.top;
+        impl_->groups.push_back(Rect{card.x, top, card.width,
+                                     lastSlotBottom + padding.bottom - top});
+    };
+    float y = card.y + padding.top - impl_->scrollOffset;
+    bool hasContent = false;
+    float groupTop = 0.0f;
+    float groupBottom = 0.0f;
+    for (std::size_t index = 0; index < impl_->items.size(); ++index) {
+        const MenuItem* item = impl_->items[index].get();
+        if (item == nullptr || !item->participatesInLayout()) {
+            continue;
+        }
+        const float extent = itemExtent(index);
+        if (item->kind() == MenuItemKind::Gap) {
+            if (hasContent) {
+                appendGroup(groupTop, groupBottom);
+                hasContent = false;
+            }
+            y += extent;
+            continue;
+        }
+        if (!hasContent) {
+            groupTop = y;
+            hasContent = true;
+        }
+        groupBottom = y + extent;
+        y += extent;
+    }
+    if (hasContent) {
+        appendGroup(groupTop, groupBottom);
+    }
+    // 单组菜单（含只有首尾 Gap 的边缘情况）沿用一张固定卡片：滚动只挪里面行。
+    if (impl_->groups.size() <= 1) {
+        impl_->groups.clear();
+    }
 }
 
 void Menu::updatePresentation() {
@@ -327,7 +378,8 @@ Rect Menu::itemRectInMenu(std::size_t index) const {
         y += itemExtent(cursor);
     }
     const MenuItem& item = *impl_->items[index];
-    const bool fullWidth = item.kind() == MenuItemKind::Separator;
+    const bool fullWidth =
+        item.kind() == MenuItemKind::Separator || item.kind() == MenuItemKind::Gap;
     const float x = fullWidth ? card.x : card.x + padding.left;
     const float width =
         fullWidth ? card.width : (std::max)(card.width - padding.left - padding.right, 0.0f);

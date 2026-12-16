@@ -165,6 +165,12 @@ Ref<MenuItem> menuSeparator(Dispatcher& dispatcher) {
     return item;
 }
 
+Ref<MenuItem> menuGap(Dispatcher& dispatcher) {
+    Ref<MenuItem> item(new MenuItem(dispatcher));
+    item->kind(MenuItemKind::Gap);
+    return item;
+}
+
 Element iconButtonElement(std::string variant, bool checked, bool enabled = true) {
     jewel::IconButton button;
     button.variant(std::move(variant));
@@ -2567,6 +2573,58 @@ TEST_CASE("A group heading is skipped by the keyboard and never activates", "[co
     router.pointerDown(jewel::Point{inset.left + 20.0f, inset.top + 2.0f + 32.0f + 24.0f});
     REQUIRE(activated.size() == 1);
     CHECK(activated.back() == 1);
+}
+
+TEST_CASE("A menu gap splits the card into separate group containers", "[controls]") {
+    // 官方 M3 竖向菜单的 gap 变体：组间留 2 DIP，每组是一张独立的圆角容器。Gap 行是
+    // 不可见的组边界标记，既参与布局也不可聚焦；它占据的 6 DIP 包含前组底部内边距 2、
+    // 组间间隙 2 与后组顶部内边距 2。
+    Dispatcher dispatcher;
+    Ref<Menu> menu(new Menu(dispatcher));
+    Ref<MenuItem> first = menuItem(dispatcher, "复制");
+    Ref<MenuItem> second = menuItem(dispatcher, "粘贴");
+    Ref<MenuItem> third = menuItem(dispatcher, "显示网格");
+    Ref<MenuItem> fourth = menuItem(dispatcher, "属性");
+    menu->items({first, second, menuGap(dispatcher), third, fourth});
+
+    constexpr float kUnbounded = std::numeric_limits<float>::infinity();
+    const jewel::Thickness inset = menu->visualInset();
+    const jewel::Size size =
+        jewel::detail::measureWidget(*menu, jewel::Size{kUnbounded, kUnbounded});
+    CHECK(size.height == Catch::Approx(4.0f * 48.0f + 6.0f + 4.0f + 2.0f * inset.top));
+    jewel::detail::arrangeWidget(*menu, jewel::Rect{0.0f, 0.0f, size.width, size.height});
+
+    jewel::PaintContext context{size};
+    jewel::detail::paintWidget(*menu, context);
+    const jewel::DisplayList list = context.finish();
+    std::vector<jewel::Rect> cards;
+    std::size_t texts = 0;
+    std::size_t shadows = 0;
+    for (std::size_t index = 0; index < list.size(); ++index) {
+        if (list[index].kind == jewel::PaintCommandKind::Shape) {
+            cards.push_back(list[index].shape.bounds());
+        } else if (list[index].kind == jewel::PaintCommandKind::Text) {
+            ++texts;
+        } else if (list[index].kind == jewel::PaintCommandKind::Shadow) {
+            ++shadows;
+        }
+    }
+    REQUIRE(cards.size() == 2);
+    CHECK(cards[0].height == Catch::Approx(2.0f * 48.0f + 4.0f));
+    CHECK(cards[1].height == Catch::Approx(2.0f * 48.0f + 4.0f));
+    CHECK(cards[0].y == Catch::Approx(inset.top));
+    CHECK(cards[1].y == Catch::Approx(cards[0].y + cards[0].height + 2.0f));
+    CHECK(texts == 4);
+    CHECK(shadows > 0);
+
+    // Gap 不参与键盘漫游：第二行按 Down 直接落到第二组的第一行。
+    InputRouter router(*menu);
+    REQUIRE(router.focus().focus(*menu));
+    CHECK(menu->highlighted() == 0);
+    router.keyDown(jewel::KeyCode::Down, jewel::Modifier::None, false);
+    CHECK(menu->highlighted() == 1);
+    router.keyDown(jewel::KeyCode::Down, jewel::Modifier::None, false);
+    CHECK(menu->highlighted() == 3);
 }
 
 TEST_CASE("A row's command runs when that row is activated", "[controls]") {
