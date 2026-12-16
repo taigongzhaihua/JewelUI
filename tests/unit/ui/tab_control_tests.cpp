@@ -285,11 +285,12 @@ TEST_CASE("Clicking and arrow keys move selection and real focus between tabs",
     tabs.onSelectionChanged([&changes](int index) { changes.push_back(index); });
 
     InputRouter router(*page.root);
-    // 指针点第三个标签：按下即选中并拿到焦点。
+    // 指针点第三个标签：按下即选中，但不把键盘焦点交给标签（不出现焦点环）。
     router.pointerDown(centreOf(*third));
     CHECK(tabs.selectedIndex() == 2);
     CHECK(tabs.selectedItem() == third);
-    CHECK(router.focus().focused() == third);
+    CHECK(router.focus().focused() == nullptr);
+    CHECK_FALSE(third->isFocused());
     REQUIRE(changes.size() == 1);
     CHECK(changes[0] == 2);
     router.pointerUp(centreOf(*third));
@@ -301,7 +302,7 @@ TEST_CASE("Clicking and arrow keys move selection and real focus between tabs",
     router.pointerUp(centreOf(*disabled));
     CHECK(tabs.selectedIndex() == 2);
     CHECK(changes.size() == 1);
-    // 点在不可交互的标签上会让路由器清掉焦点；重新聚焦当前标签再测键盘。
+    // 键盘进入标签条后才会有焦点；重新聚焦当前标签再测键盘。
     REQUIRE(router.focus().focus(*third));
 
     // 方向键：跳过禁用项、到头回绕，焦点跟着选中项走。
@@ -361,7 +362,7 @@ TEST_CASE("Tab pages stay alive across switches and update in place", "[tabcontr
     reflow(*page.root);
     CHECK(tabs.selectedIndex() == 1);
     CHECK(visiblePage(tabs)->title() == "其它页");
-    CHECK(router.focus().focused() == second);
+    CHECK(router.focus().focused() == nullptr);
     CHECK_FALSE(effectivelyVisible(*field));
     CHECK(field->text() == "abc");
 

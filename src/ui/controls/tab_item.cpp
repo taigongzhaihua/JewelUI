@@ -7,18 +7,19 @@
 namespace jewel {
 
 TabItem::TabItem() noexcept {
+    // 标签可以用键盘走到，但鼠标点击不抢键盘焦点（不出现焦点环）。
     focusable(true);
-    focusOnPress(true);
+    focusOnPress(false);
 }
 
 TabItem::TabItem(Dispatcher& dispatcher) : Control(dispatcher) {
     focusable(true);
-    focusOnPress(true);
+    focusOnPress(false);
 }
 
 TabItem::TabItem(std::string header) : header_(std::move(header)) {
     focusable(true);
-    focusOnPress(true);
+    focusOnPress(false);
 }
 
 TabItem::~TabItem() = default;

@@ -2792,12 +2792,13 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
 `SelectedKey` / `PageKey`，携带页面元素但不是页面的视觉父控件，自身不可聚焦时由 TabControl 设
 当前标签可聚焦）。`TabControl` 单选（`SelectedIndexKey`，声明式写入先在挂载前记成待定请求；程序化
 不回调，用户切换触发 `onSelectionChanged` / 命令并通知属性绑定）、默认第一个可用标签、禁用跳过与
-越界落最近可用项、指针按下选中并聚焦、`←/→/↑/↓/Home/End` 在标签间真实转移焦点并切换、`Tab` 从
+越界落最近可用项、指针按下只选中不抢焦点（`focusOnPress(false)`）、`Tab` 进入选中标签后
+`←/→/↑/↓/Home/End` 在标签间真实转移焦点并切换、`Tab` 从
 选中标签进入页面内容、每页首次选中懒挂载后保活、页面元素变化就地协调。新增 `TabItemView` /
 `TabItemVisual` / `createTabItemVisual` 契约与 MD3 `tab_item_visual.cpp`（48 高、最小宽 90、LabelLarge、
 选中 Primary / 未选中 OnSurfaceVariant / 禁用 38%、底部 3 DIP Primary 指示条、顶部圆角状态层与
 `InteractionFeedback` 水波纹/焦点环）。画廊页加三标签演示（`SelectedIndexKey` 双向绑定 + 当前标签
-刷新）；单测组 `[page]`（2 例/19 断言）、`[frame]`（3 例/86 断言）、`[tabcontrol]`（4 例/108 断言）、
+刷新）；单测组 `[page]`（2 例/19 断言）、`[frame]`（3 例/86 断言）、`[tabcontrol]`（4 例/109 断言）、
 `[tabitem]`（1 例/8 断言）。
 
 **数字输入框 `NumberBox`（2026-12）**：`NumberBox`（`include/jewel/ui/controls/number_box.hpp`）是只收数字的

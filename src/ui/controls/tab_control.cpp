@@ -369,7 +369,8 @@ void TabControl::onPointerEvent(PointerEventArgs& args) {
         return;
     }
     args.handled = true;
-    impl_->selectUser(*this, index, true);
+    // 指针切换只改选中，不把键盘焦点交给标签（键盘用 Tab 进来才有焦点环）。
+    impl_->selectUser(*this, index, /*moveFocus=*/false);
 }
 
 Size TabControl::measure(Size availableSize) {
