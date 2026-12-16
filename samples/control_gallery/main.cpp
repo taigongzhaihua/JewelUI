@@ -27,8 +27,8 @@ public:
         // "布局"那一行的下一级：子菜单是另一个 `Menu`，展开时是浮层里的浮层（父菜单不会
         // 因为焦点交给子菜单而消失，选中叶子项之后整条链一起收起）。
         state_.viewSubmenu = jewel::Ref<jewel::Menu>(new jewel::Menu(dispatcher));
-        // 行由 `State` 声明：勾选/单选标记跟着状态走，每一行选中之后做什么写在它自己的
-        // `MenuEntry::command` 上。菜单不是在放样子——选一项就改一次状态。
+        // 行由 `State` 声明成 `MenuItem` 控件：勾选/单选标记跟着状态走，每一行选中之后做什么
+        // 写在它自己的 `command()` 上。菜单不是在放样子——选一项就改一次状态。
         refreshViewMenu();
         state_.viewSubmenu->onActivate([](std::size_t index) {
             jewel::log(jewel::LogLevel::Info, "view submenu: " + std::to_string(index));
@@ -68,8 +68,8 @@ public:
             setState([] {});
         };
         state_.onMenuAction = [this] {
-            // 菜单刚把状态写掉：菜单自己的勾选标记重新声明一遍（`Menu::items()` 会重排
-            // 尺寸与绘制，下一次打开就是新的标记），页面也按新状态重建一次。
+            // 菜单刚把状态写掉：菜单自己的 `MenuItem` 勾选标记重新声明一遍（`Menu::items()`
+            // 会重排尺寸与绘制，下一次打开就是新的标记），页面也按新状态重建一次。
             refreshViewMenu();
             setState([] {});
         };
@@ -104,6 +104,22 @@ private:
 };
 
 namespace {
+
+jewel::Ref<jewel::MenuItem> makeMenuItem(std::string label) {
+    return jewel::Ref<jewel::MenuItem>(new jewel::MenuItem(std::move(label)));
+}
+
+jewel::Ref<jewel::MenuItem> makeMenuHeading(std::string label) {
+    jewel::Ref<jewel::MenuItem> item = makeMenuItem(std::move(label));
+    item->kind(jewel::MenuItemKind::Heading);
+    return item;
+}
+
+jewel::Ref<jewel::MenuItem> makeMenuSeparator() {
+    jewel::Ref<jewel::MenuItem> item(new jewel::MenuItem());
+    item->kind(jewel::MenuItemKind::Separator);
+    return item;
+}
 
 // 对话框结果的名字：演示页的日志与探针核对都认这几个词。
 const char* dialogResultName(jewel::DialogResult result) noexcept {
@@ -200,23 +216,32 @@ protected:
         if (menuDemo_) {
             // 菜单要键盘：浮层必须抢焦点（`activates()`），否则方向键到不了它手上。
             menu_ = jewel::Ref<jewel::Menu>(new jewel::Menu(jewel::Dispatcher::current()));
-            menu_->items({
-                jewel::MenuEntry{.label = "编辑", .heading = true},
-                jewel::MenuEntry{.label = "复制", .shortcut = "Ctrl+C"},
-                jewel::MenuEntry{.label = "粘贴", .shortcut = "Ctrl+V", .icon = gallery::listIcon()},
-                jewel::MenuEntry{.separator = true},
-                jewel::MenuEntry{.label = "显示网格", .mark = jewel::MenuMark::Check},
-                jewel::MenuEntry{.label = "侧栏", .mark = jewel::MenuMark::Radio},
-                jewel::MenuEntry{.label = "删除", .enabled = false, .icon = gallery::infoIcon()},
-                jewel::MenuEntry{.label = "属性", .icon = gallery::infoIcon()},
-            });
+            jewel::Ref<jewel::MenuItem> copy(new jewel::MenuItem("复制"));
+            copy->shortcut("Ctrl+C");
+            jewel::Ref<jewel::MenuItem> paste(new jewel::MenuItem("粘贴"));
+            paste->shortcut("Ctrl+V");
+            paste->icon(gallery::listIcon());
+            jewel::Ref<jewel::MenuItem> grid(new jewel::MenuItem("显示网格"));
+            grid->mark(jewel::MenuMark::Check);
+            jewel::Ref<jewel::MenuItem> sidebar(new jewel::MenuItem("侧栏"));
+            sidebar->mark(jewel::MenuMark::Radio);
+            jewel::Ref<jewel::MenuItem> remove(new jewel::MenuItem("删除"));
+            remove->enabled(false);
+            remove->icon(gallery::infoIcon());
+            jewel::Ref<jewel::MenuItem> properties(new jewel::MenuItem("属性"));
+            properties->icon(gallery::infoIcon());
+            menu_->items({makeMenuHeading("编辑"), copy, paste, makeMenuSeparator(), grid,
+                          sidebar, remove, properties});
             menuPopup_ = jewel::Ref<jewel::Popup>(new jewel::Popup(*window_));
             // 回调里只留浮层的裸指针：否则"浮层 → 菜单 → 回调 → 浮层"绕成一个环。
             jewel::Popup* popup = menuPopup_.get();
             jewel::Menu* menu = menu_.get();
             menu_->onActivate([popup, menu](std::size_t index) {
-                jewel::log(jewel::LogLevel::Info,
-                           "menu: " + menu->items()[index].label);
+                const auto& items = menu->items();
+                const std::string label = index < items.size() && items[index] != nullptr
+                                              ? items[index]->label()
+                                              : std::string{};
+                jewel::log(jewel::LogLevel::Info, "menu: " + label);
                 popup->hide();
             });
             menu_->onDismiss([popup] { popup->hide(); });
@@ -238,27 +263,39 @@ private:
         // 菜单以分组标题开头，标题之下第一行带下一级：核对"子菜单"这条链（展开、Esc 回
         // 上一级、选中收整条），顺带核对标题不会被高亮与激活。
         attachSubmenu_ = jewel::Ref<jewel::Menu>(new jewel::Menu(jewel::Dispatcher::current()));
-        attachSubmenu_->items({
-            jewel::MenuEntry{.label = "列表", .mark = jewel::MenuMark::Radio},
-            jewel::MenuEntry{.label = "网格", .mark = jewel::MenuMark::Check},
-            jewel::MenuEntry{.label = "紧凑"},
-        });
+        jewel::Ref<jewel::MenuItem> list(new jewel::MenuItem("列表"));
+        list->mark(jewel::MenuMark::Radio);
+        jewel::Ref<jewel::MenuItem> grid(new jewel::MenuItem("网格"));
+        grid->mark(jewel::MenuMark::Check);
+        jewel::Ref<jewel::MenuItem> compact(new jewel::MenuItem("紧凑"));
+        attachSubmenu_->items({list, grid, compact});
         jewel::Menu* submenu = attachSubmenu_.get();
         attachSubmenu_->onActivate([submenu](std::size_t index) {
-            jewel::log(jewel::LogLevel::Info,
-                       "attach submenu: " + submenu->items()[index].label);
+            const auto& items = submenu->items();
+            const std::string label = index < items.size() && items[index] != nullptr
+                                          ? items[index]->label()
+                                          : std::string{};
+            jewel::log(jewel::LogLevel::Info, "attach submenu: " + label);
         });
-        attachMenu_->items({
-            jewel::MenuEntry{.label = "视图", .heading = true},
-            jewel::MenuEntry{.label = "布局", .icon = gallery::listIcon(), .submenu = attachSubmenu_},
-            jewel::MenuEntry{.label = "列表", .mark = jewel::MenuMark::Radio},
-            jewel::MenuEntry{.label = "网格", .mark = jewel::MenuMark::Check},
-            jewel::MenuEntry{.label = "其他", .heading = true},
-            jewel::MenuEntry{.label = "属性", .shortcut = "Alt+Enter", .icon = gallery::infoIcon()},
-        });
+        jewel::Ref<jewel::MenuItem> layout(new jewel::MenuItem("布局"));
+        layout->icon(gallery::listIcon());
+        layout->submenu(jewel::Ref<jewel::Widget>(attachSubmenu_));
+        jewel::Ref<jewel::MenuItem> listEntry(new jewel::MenuItem("列表"));
+        listEntry->mark(jewel::MenuMark::Radio);
+        jewel::Ref<jewel::MenuItem> gridEntry(new jewel::MenuItem("网格"));
+        gridEntry->mark(jewel::MenuMark::Check);
+        jewel::Ref<jewel::MenuItem> info(new jewel::MenuItem("属性"));
+        info->shortcut("Alt+Enter");
+        info->icon(gallery::infoIcon());
+        attachMenu_->items({makeMenuHeading("视图"), layout, listEntry, gridEntry,
+                            makeMenuHeading("其他"), info});
         jewel::Menu* menu = attachMenu_.get();
         attachMenu_->onActivate([menu](std::size_t index) {
-            jewel::log(jewel::LogLevel::Info, "attach menu: " + menu->items()[index].label);
+            const auto& items = menu->items();
+            const std::string label = index < items.size() && items[index] != nullptr
+                                          ? items[index]->label()
+                                          : std::string{};
+            jewel::log(jewel::LogLevel::Info, "attach menu: " + label);
         });
         attachButton_ = jewel::Ref<jewel::Button>(new jewel::Button("菜单"));
         attachButton_->flyout(attachMenu_).contextMenu(attachMenu_);

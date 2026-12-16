@@ -84,7 +84,8 @@ using jewel::Thickness;
 using jewel::ToggleButton;
 using jewel::ToggleSwitch;
 using jewel::Menu;
-using jewel::MenuEntry;
+using jewel::MenuItem;
+using jewel::MenuItemKind;
 using jewel::Tooltip;
 using jewel::Widget;
 using jewel::detail::Reconciler;
@@ -144,6 +145,24 @@ jewel::SvgDocument iconDocument() {
         R"svg(<svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" fill="currentColor"/></svg>)svg");
     REQUIRE(parsed.hasValue());
     return parsed.value();
+}
+
+Ref<MenuItem> menuItem(Dispatcher& dispatcher, std::string label) {
+    Ref<MenuItem> item(new MenuItem(dispatcher));
+    item->label(std::move(label));
+    return item;
+}
+
+Ref<MenuItem> menuHeading(Dispatcher& dispatcher, std::string label) {
+    Ref<MenuItem> item = menuItem(dispatcher, std::move(label));
+    item->kind(MenuItemKind::Heading);
+    return item;
+}
+
+Ref<MenuItem> menuSeparator(Dispatcher& dispatcher) {
+    Ref<MenuItem> item(new MenuItem(dispatcher));
+    item->kind(MenuItemKind::Separator);
+    return item;
 }
 
 Element iconButtonElement(std::string variant, bool checked, bool enabled = true) {
@@ -279,6 +298,7 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         {"ScrollViewer", Element(jewel::ScrollViewer())},
         {"ScrollContentPresenter", Element(jewel::ScrollContentPresenter())},
         {"ScrollBar", Element(jewel::ScrollBar())},
+        {"MenuItem", Element(MenuItem())},
     };
 
     Dispatcher dispatcher;
@@ -2314,13 +2334,14 @@ TEST_CASE("A menu highlights, activates and cancels from the keyboard", "[contro
     Ref<Menu> menu(new Menu(dispatcher));
     std::size_t activated = Menu::kNoEntry;
     bool dismissed = false;
-    menu->items({
-        MenuEntry{.label = "复制", .shortcut = "Ctrl+C"},
-        MenuEntry{.separator = true},
-        MenuEntry{.label = "粘贴", .shortcut = "Ctrl+V", .mark = jewel::MenuMark::Check},
-        MenuEntry{.label = "删除", .enabled = false},
-        MenuEntry{.label = "属性"},
-    });
+    Ref<MenuItem> copy = menuItem(dispatcher, "复制");
+    copy->shortcut("Ctrl+C");
+    Ref<MenuItem> paste = menuItem(dispatcher, "粘贴");
+    paste->shortcut("Ctrl+V");
+    paste->mark(jewel::MenuMark::Check);
+    Ref<MenuItem> remove = menuItem(dispatcher, "删除");
+    remove->enabled(false);
+    menu->items({copy, menuSeparator(dispatcher), paste, remove, menuItem(dispatcher, "属性")});
     menu->onActivate([&activated](std::size_t index) { activated = index; });
     menu->onDismiss([&dismissed] { dismissed = true; });
 
@@ -2407,18 +2428,62 @@ TEST_CASE("A menu highlights, activates and cancels from the keyboard", "[contro
     CHECK(menu->highlighted() != Menu::kNoEntry);
 }
 
+TEST_CASE("A menu gives its current row real roving focus", "[controls]") {
+    // 每一行都是真正的控件：菜单只有一个 Tab 停靠点，当前行持有真实键盘焦点；方向键移动
+    // 当前行时焦点逐行转移，禁用行与分组标题始终不是焦点目标。
+    Dispatcher dispatcher;
+    Ref<Menu> menu(new Menu(dispatcher));
+    Ref<MenuItem> first = menuItem(dispatcher, "复制");
+    Ref<MenuItem> disabled = menuItem(dispatcher, "删除");
+    disabled->enabled(false);
+    Ref<MenuItem> heading = menuHeading(dispatcher, "视图");
+    Ref<MenuItem> last = menuItem(dispatcher, "属性");
+    std::vector<int> activated;
+    first->command(jewel::Command([&activated] { activated.push_back(0); }));
+    last->command(jewel::Command([&activated] { activated.push_back(3); }));
+    menu->items({first, disabled, heading, last});
+    menu->initialHighlight(3);
+
+    InputRouter router(*menu);
+    // 菜单本身拿到焦点（浮层打开时的路径）：焦点立刻交给初始行。
+    REQUIRE(router.focus().focus(*menu));
+    CHECK(menu->itemCount() == 4);
+    CHECK(menu->itemAt(0) == first.get());
+    CHECK(menu->highlighted() == 3);
+    CHECK(router.focus().focused() == last.get());
+    CHECK(last->isFocused());
+    CHECK_FALSE(first->isFocused());
+    CHECK(last->isFocusable());
+    CHECK_FALSE(first->isFocusable());
+    CHECK_FALSE(disabled->isFocusable());
+    CHECK_FALSE(heading->isFocusable());
+
+    // 方向键移动当前行：焦点跟着走，并跳过禁用行与标题。
+    router.keyDown(jewel::KeyCode::Up, jewel::Modifier::None, false);
+    CHECK(menu->highlighted() == 0);
+    CHECK(router.focus().focused() == first.get());
+    CHECK(first->isFocused());
+    CHECK_FALSE(last->isFocused());
+    CHECK(first->isFocusable());
+    CHECK_FALSE(last->isFocusable());
+
+    // 焦点在菜单项上时，Enter 由冒泡到菜单的键盘处理激活当前项并执行它的命令。
+    router.keyDown(jewel::KeyCode::Enter, jewel::Modifier::None, false);
+    REQUIRE(activated.size() == 1);
+    CHECK(activated[0] == 0);
+}
+
 TEST_CASE("A submenu row expands instead of activating", "[controls]") {
     // 有下一级的行不是叶子：激活它只展开，菜单的选择落在叶子行上。键盘与指针走同一条
     // 规则——`Right` 更是只表达"进下一级"，不该被当成选中。
     Dispatcher dispatcher;
     Ref<Menu> submenu(new Menu(dispatcher));
-    submenu->items({MenuEntry{.label = "列表"}, MenuEntry{.label = "网格"}});
+    submenu->items({menuItem(dispatcher, "列表"), menuItem(dispatcher, "网格")});
     Ref<Menu> menu(new Menu(dispatcher));
-    menu->items({
-        MenuEntry{.label = "视图", .submenu = submenu},
-        MenuEntry{.label = "属性"},
-    });
-    REQUIRE(menu->items()[0].submenu.get() == submenu.get());
+    Ref<MenuItem> viewItem = menuItem(dispatcher, "视图");
+    viewItem->submenu(jewel::Ref<jewel::Widget>(submenu));
+    menu->items({viewItem, menuItem(dispatcher, "属性")});
+    REQUIRE(menu->items()[0]->submenu().get() == submenu.get());
 
     std::vector<std::size_t> activated;
     menu->onActivate([&activated](std::size_t index) { activated.push_back(index); });
@@ -2455,11 +2520,11 @@ TEST_CASE("A group heading is skipped by the keyboard and never activates", "[co
     Ref<Menu> menu(new Menu(dispatcher));
     std::vector<std::size_t> activated;
     menu->items({
-        MenuEntry{.label = "编辑", .heading = true},
-        MenuEntry{.label = "复制"},
-        MenuEntry{.label = "粘贴"},
-        MenuEntry{.label = "视图", .heading = true},
-        MenuEntry{.label = "属性"},
+        menuHeading(dispatcher, "编辑"),
+        menuItem(dispatcher, "复制"),
+        menuItem(dispatcher, "粘贴"),
+        menuHeading(dispatcher, "视图"),
+        menuItem(dispatcher, "属性"),
     });
     menu->onActivate([&activated](std::size_t index) { activated.push_back(index); });
 
@@ -2508,25 +2573,23 @@ TEST_CASE("A row's command runs when that row is activated", "[controls]") {
     // 不到、分组标题走不到、有下一级的行只展开也不跑——菜单因此不是纯外观。
     Dispatcher dispatcher;
     Ref<Menu> submenu(new Menu(dispatcher));
-    submenu->items({MenuEntry{.label = "列表"}});
+    submenu->items({menuItem(dispatcher, "列表")});
 
     std::vector<std::string> events;
     Ref<Menu> menu(new Menu(dispatcher));
-    menu->items({
-        MenuEntry{.label = "编辑",
-                  .heading = true,
-                  .command = jewel::Command([&events] { events.push_back("heading"); })},
-        MenuEntry{.label = "复制",
-                  .command = jewel::Command([&events] { events.push_back("copy"); })},
-        MenuEntry{.label = "删除",
-                  .enabled = false,
-                  .command = jewel::Command([&events] { events.push_back("delete"); })},
-        MenuEntry{.label = "视图",
-                  .submenu = submenu,
-                  .command = jewel::Command([&events] { events.push_back("view"); })},
-        MenuEntry{.label = "属性",
-                  .command = jewel::Command([&events] { events.push_back("info"); })},
-    });
+    Ref<MenuItem> heading = menuHeading(dispatcher, "编辑");
+    heading->command(jewel::Command([&events] { events.push_back("heading"); }));
+    Ref<MenuItem> copy = menuItem(dispatcher, "复制");
+    copy->command(jewel::Command([&events] { events.push_back("copy"); }));
+    Ref<MenuItem> remove = menuItem(dispatcher, "删除");
+    remove->enabled(false);
+    remove->command(jewel::Command([&events] { events.push_back("delete"); }));
+    Ref<MenuItem> view = menuItem(dispatcher, "视图");
+    view->submenu(jewel::Ref<jewel::Widget>(submenu));
+    view->command(jewel::Command([&events] { events.push_back("view"); }));
+    Ref<MenuItem> info = menuItem(dispatcher, "属性");
+    info->command(jewel::Command([&events] { events.push_back("info"); }));
+    menu->items({heading, copy, remove, view, info});
     menu->onActivate([&events](std::size_t index) {
         events.push_back("activate " + std::to_string(index));
     });
@@ -2566,24 +2629,23 @@ TEST_CASE("A row's command runs when that row is activated", "[controls]") {
     // 命令里改写菜单项（勾选态跟着状态走，正是画廊视图菜单的写法）：激活照常收尾，
     // 不回读已经被换掉的旧行。
     events.clear();
-    menu->items({
-        MenuEntry{.label = "显示网格",
-                  .mark = jewel::MenuMark::None,
-                  .command = jewel::Command([&menu, &events] {
-                      events.push_back("toggle");
-                      menu->items({MenuEntry{
-                          .label = "显示网格",
-                          .mark = jewel::MenuMark::Check,
-                          .command = jewel::Command([&events] { events.push_back("again"); })}});
-                  })},
-    });
+    Ref<MenuItem> grid = menuItem(dispatcher, "显示网格");
+    // 命令里改写菜单项：用当前菜单指针替换整列，旧行随即被换掉。
+    grid->command(jewel::Command([&menu, &events, &dispatcher] {
+        events.push_back("toggle");
+        Ref<MenuItem> next = menuItem(dispatcher, "显示网格");
+        next->mark(jewel::MenuMark::Check);
+        next->command(jewel::Command([&events] { events.push_back("again"); }));
+        menu->items({next});
+    }));
+    menu->items({grid});
     REQUIRE(router.focus().focus(*menu));
     REQUIRE(menu->highlighted() == 0);
     router.keyDown(jewel::KeyCode::Enter, jewel::Modifier::None, false);
     REQUIRE(events.size() == 2);
     CHECK(events[0] == "toggle");
     CHECK(events[1] == "activate 0");
-    CHECK(menu->items()[0].mark == jewel::MenuMark::Check);
+    CHECK(menu->items()[0]->mark() == jewel::MenuMark::Check);
     // 换过之后的新行照样能激活。
     events.clear();
     router.keyDown(jewel::KeyCode::Down, jewel::Modifier::None, false);
@@ -2600,11 +2662,12 @@ TEST_CASE("A menu draws a leading icon unless the row carries a mark", "[control
     Dispatcher dispatcher;
     const jewel::SvgDocument icon = iconDocument();
     Ref<Menu> menu(new Menu(dispatcher));
-    menu->items({
-        MenuEntry{.label = "复制这一整段文字", .icon = icon},
-        MenuEntry{.label = "粘贴", .mark = jewel::MenuMark::Check, .icon = icon},
-        MenuEntry{.label = "属性"},
-    });
+    Ref<MenuItem> copy = menuItem(dispatcher, "复制这一整段文字");
+    copy->icon(icon);
+    Ref<MenuItem> paste = menuItem(dispatcher, "粘贴");
+    paste->mark(jewel::MenuMark::Check);
+    paste->icon(icon);
+    menu->items({copy, paste, menuItem(dispatcher, "属性")});
 
     constexpr float kUnbounded = std::numeric_limits<float>::infinity();
     const jewel::Size size =
@@ -2624,8 +2687,8 @@ TEST_CASE("A menu draws a leading icon unless the row carries a mark", "[control
 
     // 行首槽按图标的宽度留：同样的文字，有图标的菜单比没图标的宽。
     Ref<Menu> plain(new Menu(dispatcher));
-    plain->items({MenuEntry{.label = "复制这一整段文字"}, MenuEntry{.label = "粘贴"},
-                  MenuEntry{.label = "属性"}});
+    plain->items({menuItem(dispatcher, "复制这一整段文字"), menuItem(dispatcher, "粘贴"),
+                  menuItem(dispatcher, "属性")});
     const jewel::Size plainSize =
         jewel::detail::measureWidget(*plain, jewel::Size{kUnbounded, kUnbounded});
     CHECK(size.width > plainSize.width);
@@ -2636,13 +2699,17 @@ TEST_CASE("A row with a submenu keeps room for its chevron", "[controls]") {
     // 顶到箭头上，快捷键也会跟它叠在一起。
     Dispatcher dispatcher;
     Ref<Menu> submenu(new Menu(dispatcher));
-    submenu->items({MenuEntry{.label = "列表"}});
+    submenu->items({menuItem(dispatcher, "列表")});
 
     Ref<Menu> withSubmenu(new Menu(dispatcher));
-    withSubmenu->items({MenuEntry{.label = "显示网格与标尺", .shortcut = "Ctrl+G",
-                                  .submenu = submenu}});
+    Ref<MenuItem> view = menuItem(dispatcher, "显示网格与标尺");
+    view->shortcut("Ctrl+G");
+    view->submenu(jewel::Ref<jewel::Widget>(submenu));
+    withSubmenu->items({view});
     Ref<Menu> plain(new Menu(dispatcher));
-    plain->items({MenuEntry{.label = "显示网格与标尺", .shortcut = "Ctrl+G"}});
+    Ref<MenuItem> plainView = menuItem(dispatcher, "显示网格与标尺");
+    plainView->shortcut("Ctrl+G");
+    plain->items({plainView});
 
     constexpr float kUnbounded = std::numeric_limits<float>::infinity();
     const jewel::Size wide =
@@ -2669,7 +2736,7 @@ TEST_CASE("A flyout attached to a button survives the element snapshot", "[contr
     // 浮层内容与提示文字都得是属性：元素快照只带属性，普通成员重建一次就丢了。
     Dispatcher dispatcher;
     Ref<Menu> menu(new Menu(dispatcher));
-    menu->items({MenuEntry{.label = "属性"}, MenuEntry{.label = "网格"}});
+    menu->items({menuItem(dispatcher, "属性"), menuItem(dispatcher, "网格")});
 
     Element withTooltip = Element(Button("悬停").tooltip("点我"));
     Element withFlyout = Element(Button("菜单").flyout(menu).contextMenu(menu));
@@ -2759,9 +2826,9 @@ TEST_CASE("A menu taller than its window scrolls with the highlight", "[controls
     // 视口就跟到哪。
     Dispatcher dispatcher;
     Ref<Menu> menu(new Menu(dispatcher));
-    std::vector<MenuEntry> entries;
+    std::vector<Ref<MenuItem>> entries;
     for (int index = 0; index < 20; ++index) {
-        entries.push_back(MenuEntry{.label = "第 " + std::to_string(index) + " 项"});
+        entries.push_back(menuItem(dispatcher, "第 " + std::to_string(index) + " 项"));
     }
     menu->items(std::move(entries));
 

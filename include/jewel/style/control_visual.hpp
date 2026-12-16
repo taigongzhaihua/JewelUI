@@ -18,10 +18,11 @@
 #include <jewel/graphics/brush.hpp>
 #include <jewel/graphics/shadow_style.hpp>
 #include <jewel/graphics/shape.hpp>
+#include <jewel/graphics/svg_document.hpp>
 #include <jewel/style/theme.hpp>
 #include <jewel/text/text_layout.hpp>
 #include <jewel/ui/controls/dialog_action.hpp>
-#include <jewel/ui/controls/menu_entry.hpp>
+#include <jewel/ui/controls/menu_types.hpp>
 #include <jewel/ui/paint_context.hpp>
 
 #include <cstddef>
@@ -1247,35 +1248,72 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<TooltipVisual> createTooltipVisual(VisualHost& host);
 
-/// @brief 菜单交给自己外观实现的输入快照。
+/// @brief 菜单项交给自己外观实现的输入快照。
 ///
-/// 菜单的布局（行高、内边距、分隔线占多高）也归实现：因此"指针落在第几行"由实现回答
-/// （`entryAt()`），控件只负责把高亮下标存下来。`bounds` 同样包含阴影留白，卡片本体
-/// 由实现在 `bounds` 内缩出 `shadowBleed()` 得到。
-struct MenuView {
-    const Theme& theme;                 ///< 当前主题。
-    Rect bounds;                        ///< 控件本地坐标下的整块矩形（含阴影留白）。
-    std::span<const MenuEntry> entries; ///< 菜单项，顺序即屏幕上从上到下的顺序。
-    /// @brief 高亮的行下标。
-    ///
-    /// 键盘漫游与指针悬停共用这一个下标：菜单同一时刻只有一行是"焦点行"。
-    std::size_t highlighted = kNoEntry;
-    /// @brief 内容相对容器的纵向滚动量。
-    ///
-    /// 菜单比可用高度还高时（长菜单、小屏），只有一部分行看得见；键盘把高亮推出去时由
-    /// 控件调整这个偏移。0 表示从第一行开始。
-    float scrollOffset = 0.0f;
-    float dpiScale = 1.0f; ///< 每 DIP 的设备像素数。
-
-    /// @brief "没有高亮行"的取值。
-    static constexpr std::size_t kNoEntry = static_cast<std::size_t>(-1);
+/// 菜单项是原子控件：文字、快捷键、标记、图标、子菜单箭头与高亮/焦点状态都在控件里，
+/// 快照把它们交给包。三个 `Present` 标志由 `Menu` 按整列内容算好：只要菜单里有一行带
+/// 图标，整列都留图标槽；否则有一行带标记就都留标记槽；有一行带子菜单就都留箭头槽，
+/// 各行文字因此始终对齐。
+struct MenuItemView {
+    const Theme& theme;           ///< 当前主题（配色、字号、形状、动效）。
+    Rect bounds;                  ///< 控件本地坐标下的整行矩形。
+    MenuItemKind kind = MenuItemKind::Item; ///< 行的类型。
+    std::string_view label;       ///< 行文字，UTF-8 编码。
+    std::string_view shortcut;    ///< 右侧快捷键提示；空表示没有。
+    bool enabled = true;          ///< 是否可用。
+    MenuMark mark = MenuMark::None; ///< 行首标记。
+    SvgDocument icon;             ///< 行首图标；空表示没有。
+    bool submenu = false;         ///< 是否有下一级菜单（行尾画箭头）。
+    bool active = false;          ///< 是否是当前高亮/当前行。
+    bool focused = false;         ///< 是否持有键盘焦点。
+    bool iconsPresent = false;    ///< 整列里是否有行带图标。
+    bool marksPresent = false;    ///< 整列里是否有行带标记。
+    bool submenusPresent = false; ///< 整列里是否有行带子菜单。
+    float dpiScale = 1.0f;        ///< 设备像素比。
 };
 
-/// @brief 菜单的外观实现：一块圆角容器 + 若干行文字。
+/// @brief 菜单项的外观实现：一行菜单的文字、标记/图标、快捷键与箭头。
 ///
-/// 与 `TooltipVisual` 一样自带留白与宽度公式，另外多三条布局查询：菜单要知道每一行占
-/// 多高、整列内容多高、某一行落在哪——键盘漫游、指针命中与滚动共用同一份计算，而这份
-/// 计算只在实现里有一份。
+/// 行高与内边距也归实现：`Menu` 用 `measure()` 得到每行高度与自然宽度，再按整列对齐。
+/// 没有 `stateChanged()`：菜单的行高亮是即时的，不做过场动画。
+class MenuItemVisual {
+public:
+    /// @brief 析构；实现不持有动画状态。
+    virtual ~MenuItemVisual() = default;
+
+    /// @brief 测量这一行的期望尺寸。
+    /// @param[in] view 输入快照。
+    /// @param[in] available 可用尺寸，宽高可能为无穷。
+    /// @return 期望尺寸，单位 DIP。
+    virtual Size measure(const MenuItemView& view, Size available) = 0;
+
+    /// @brief 绘制这一行：状态层、标记/图标、文字、快捷键与箭头。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const MenuItemView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的菜单项外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<MenuItemVisual> createMenuItemVisual(VisualHost& host);
+
+/// @brief 菜单容器交给自己外观实现的输入快照。
+///
+/// 菜单容器只画卡片与阴影：每一行由 `MenuItem` 子控件自己画。`bounds` 包含阴影留白，
+/// 卡片本体由实现在 `bounds` 内缩出 `shadowBleed()` 得到；`contentSize` 是所有菜单项
+/// 的自然内容尺寸，作为包计算卡片宽高（最小/最大宽度、可用高度夹紧）的输入。
+struct MenuView {
+    const Theme& theme; ///< 当前主题（配色、形状、动效）。
+    Rect bounds;        ///< 控件本地坐标下的整块矩形（含阴影留白）。
+    Size contentSize;   ///< 菜单项内容的自然尺寸，单位 DIP。
+    float dpiScale = 1.0f; ///< 设备像素比。
+};
+
+/// @brief 菜单容器的外观实现：一块圆角卡片与阴影。
+///
+/// 菜单项怎么画归 `MenuItemVisual`；这里只管容器：阴影留白、卡片内边距、整块菜单的
+/// 宽度/高度约束，以及子菜单从哪条边长出来。
 class MenuVisual {
 public:
     /// @brief 析构；实现不持有动画状态。
@@ -1285,47 +1323,35 @@ public:
     /// @return 留白宽度，单位 DIP；0 表示这个包不用自绘阴影。
     virtual float shadowBleed() const = 0;
 
-    /// @brief 按菜单项测量整块浮层的期望尺寸
+    /// @brief 卡片内侧四周留给菜单项的内边距。
+    /// @return 内边距。
+    virtual Thickness contentPadding() const = 0;
+
+    /// @brief 按内容尺寸测量整块浮层的期望尺寸。
     /// @param[in] view 输入快照。
     /// @param[in] available 可用尺寸，宽高可能为无穷。
     /// @return 期望尺寸，含内边距与阴影留白。
     virtual Size measure(const MenuView& view, Size available) = 0;
 
-    /// @brief 所有行加内边距的总高度（不含阴影留白）。
-    /// @param[in] view 输入快照。
-    /// @return 内容高度，单位 DIP。
-    virtual float contentHeight(const MenuView& view) = 0;
-
-    /// @brief 某一行在控件本地坐标里的矩形（已含滚动偏移）。
-    /// @param[in] view 输入快照。
-    /// @param[in] index 行下标。
-    /// @return 行的矩形；下标越界时为空矩形。
-    virtual Rect entryBounds(const MenuView& view, std::size_t index) = 0;
-
-    /// @brief 菜单本地坐标下的行下标
-    /// @param[in] view 输入快照（几何以 `view.bounds` 为准）。
-    /// @param[in] point 控件本地坐标。
-    /// @return 命中的行；落在行外、分隔线或分组标题上时返回 `MenuView::kNoEntry`。
-    virtual std::size_t entryAt(const MenuView& view, Point point) const = 0;
-
     /// @brief 某一行的子菜单锚点，本控件本地坐标。
     ///
-    /// 下一级从这条边"长出来"，因此它不一定等于行矩形：行通常比容器内缩了一圈内边距，
+    /// 下一级从这条边“长出来”，因此它不一定等于行矩形：行通常比容器内缩了一圈内边距，
     /// 照着行摆会让子菜单压进卡片里。默认就取行矩形，设计语言可以把它推到容器边上。
     /// @param[in] view 输入快照。
-    /// @param[in] index 行下标。
-    /// @return 锚点矩形；下标越界时为空矩形。
-    virtual Rect submenuAnchor(const MenuView& view, std::size_t index) {
-        return entryBounds(view, index);
+    /// @param[in] row 行在菜单本地坐标中的矩形。
+    /// @return 锚点矩形。
+    virtual Rect submenuAnchor(const MenuView& view, Rect row) {
+        (void)view;
+        return Rect{row.x + row.width, row.y, 0.0f, row.height};
     }
 
-    /// @brief 绘制菜单：阴影、容器、每一行与高亮都归实现。
+    /// @brief 绘制容器：阴影与卡片都归实现，菜单项由控件树随后绘制在它上面。
     /// @param[in,out] context 绘制上下文。
     /// @param[in] view 输入快照。
     virtual void paint(PaintContext& context, const MenuView& view) = 0;
 };
 
-/// @brief 当前设计语言包提供的菜单外观实现。
+/// @brief 当前设计语言包提供的菜单容器外观实现。
 /// @param[in] host 控件提供的运行环境。
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<MenuVisual> createMenuVisual(VisualHost& host);
@@ -1349,7 +1375,7 @@ inline constexpr std::size_t kStandardIconCount = 6;
 /// @brief 当前设计语言包提供的标准图标。
 ///
 /// 返回 24×24 用户坐标的矢量文档，`currentColor` 由使用处（菜单按行的文字色）解析，
-/// 字段与 `MenuEntry::icon` 完全同一口径。包不提供这枚图标时返回空文档，使用处退回
+/// 字段与 `MenuItem::icon()` 完全同一口径。包不提供这枚图标时返回空文档，使用处退回
 /// 只有文字的菜单行；实现可以把解析结果缓存起来，重复调用只拷贝共享句柄。
 /// @param[in] icon 标准图标。
 /// @return 图标文档；不提供时为空。

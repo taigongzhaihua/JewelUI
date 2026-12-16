@@ -288,13 +288,17 @@ Ref<Widget> ComboBox::buildMenu() {
         // 第一次要展开时才建：选择框是廉价对象，没有菜单就不该为它分配一棵控件树。
         menu_ = isAttached() ? Ref<Menu>(new Menu(dispatcher())) : Ref<Menu>(new Menu());
     }
-    std::vector<MenuEntry> entries;
+    std::vector<Ref<MenuItem>> entries;
     entries.reserve(items_.size());
     for (std::size_t index = 0; index < items_.size(); ++index) {
-        const bool selected = static_cast<int>(index) == selectedIndex_;
-        entries.push_back(MenuEntry{.label = items_[index],
-                                    .mark = selected ? MenuMark::Radio : MenuMark::None,
-                                    .command = selectCommand(static_cast<int>(index))});
+        Ref<MenuItem> item = isAttached() ? Ref<MenuItem>(new MenuItem(dispatcher()))
+                                          : Ref<MenuItem>(new MenuItem());
+        item->label(items_[index]);
+        if (static_cast<int>(index) == selectedIndex_) {
+            item->mark(MenuMark::Radio);
+        }
+        item->command(selectCommand(static_cast<int>(index)));
+        entries.push_back(std::move(item));
     }
     menu_->items(std::move(entries));
     // 当前选中项就是"打开时的那一行"：一展开就停在它上面，与系统组合框一致。

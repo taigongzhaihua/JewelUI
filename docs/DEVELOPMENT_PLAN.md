@@ -1884,6 +1884,30 @@ JewelUI/
 - 没有视觉变化的输入不产生新的帧。
 - 帧节拍不依赖任何写死的刷新率。
 
+**菜单项原子化重构（2026-12）**：把 `Menu` 从“数据行 + 单个大绘制器”改成“`MenuItem` 原子控件 + `Menu` 组合容器”。
+
+- 新增 `include/jewel/ui/controls/menu_types.hpp`（`MenuMark`、`MenuItemKind`）与
+  `include/jewel/ui/controls/menu_item.hpp` / `src/ui/controls/menu_item.cpp`：`MenuItem : Control`
+  携带 `label` / `shortcut` / `mark` / `icon` / `kind` / `submenu` / `command`，有独立的
+  `MenuItemView` / `MenuItemVisual` / `createMenuItemVisual` 外观契约（MD3 实现在
+  `src/style/md3/visuals/menu_item_visual.cpp`）；分组标题与分隔线是 `kind()` 不同的同一原子控件，
+  不可聚焦、不可命中、不可激活。旧的 `menu_entry.hpp` 数据行删除。
+- `Menu`（`menu.hpp/.cpp`）改为持有 `std::vector<Ref<MenuItem>>`，内部用可裁剪的 `MenuViewport`
+  组合并滚动子控件；`MenuVisual` 收缩为容器契约（`shadowBleed()`、`contentPadding()`、
+  `measure()`、`submenuAnchor(view, row)`、卡片/阴影 `paint()`），MD3 实现在 `menu_visual.cpp`。
+  `Menu` 按整列内容向各 `MenuItem` 下发 `iconsPresent` / `marksPresent` / `submenusPresent`，
+  让行首/行尾槽保持一致；测量、滚动与子菜单锚点按控件几何计算，不再需要 `MenuVisual::entryAt()`
+  等行布局查询。
+- roving focus：菜单只有一个 Tab 停靠点（当前行），`Menu` 拿到内容根焦点时按 `initialHighlight()`
+  或第一行可选行确定当前项，把真实键盘焦点交给对应 `MenuItem`；方向键/`Home`/`End`/打字跳转
+  移动当前行时焦点逐行转移，其余项 `focusable(false)`。菜单项上的按键冒泡给 `Menu` 统一处理，
+  文本输入由获得焦点的 `MenuItem` 转发给 `Menu`；指针命中由真实 `MenuItem` 子控件完成。
+- `ComboBox`、`TextBox` 默认右键菜单、`SplitButton` 浮层与画廊菜单全部改为构造 `MenuItem` 控件；
+  画廊 `viewMenuEntries()` / `viewSubmenuEntries()` 返回 `std::vector<Ref<MenuItem>>`。
+- 测试：更新 `[controls]` 菜单用例（含新增 “A menu gives its current row real roving focus”）、
+  `[combobox]`、`[textbox]`、`[splitbutton]` 与 `MenuItem` 公共控件挂载表；文档同步更新 05-ui
+  §12.2.5、08-design-language 与画廊注释。
+
 **补做：动画帧驱动与控件过渡值**
 
 - **时钟落在窗口上**：`Window::Impl` 拥有一个 `anim::AnimationScheduler`，`produceFrame()`

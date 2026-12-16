@@ -156,40 +156,49 @@ void TextBox::buildDefaultContextMenu() {
         hasText && selectionStart() == 0 && selectionLength() == text_.size();
     // 粘贴看的是剪贴板里此刻有没有文字：没有就不给点（点了也是白点）。
     const bool canPaste = editable && !detail::clipboardText().empty();
-    defaultMenu_->items({
-        MenuEntry{.label = "撤销",
-                  .shortcut = "Ctrl+Z",
-                  .enabled = editable && !undoStack_.empty(),
-                  .icon = style::standardIcon(style::StandardIcon::Undo),
-                  .command = menuCommand([](TextBox& box) { box.undo(); })},
-        MenuEntry{.label = "重做",
-                  .shortcut = "Ctrl+Y",
-                  .enabled = editable && !redoStack_.empty(),
-                  .icon = style::standardIcon(style::StandardIcon::Redo),
-                  .command = menuCommand([](TextBox& box) { box.redo(); })},
-        MenuEntry{.separator = true},
-        MenuEntry{.label = "剪切",
-                  .shortcut = "Ctrl+X",
-                  .enabled = editable && hasSelection,
-                  .icon = style::standardIcon(style::StandardIcon::Cut),
-                  .command = menuCommand([](TextBox& box) { box.cutSelection(); })},
-        MenuEntry{.label = "复制",
-                  .shortcut = "Ctrl+C",
-                  .enabled = editable && hasSelection,
-                  .icon = style::standardIcon(style::StandardIcon::Copy),
-                  .command = menuCommand([](TextBox& box) { (void)box.copySelection(); })},
-        MenuEntry{.label = "粘贴",
-                  .shortcut = "Ctrl+V",
-                  .enabled = canPaste,
-                  .icon = style::standardIcon(style::StandardIcon::Paste),
-                  .command = menuCommand([](TextBox& box) { box.paste(); })},
-        MenuEntry{.separator = true},
-        MenuEntry{.label = "全选",
-                  .shortcut = "Ctrl+A",
-                  .enabled = editable && hasText && !allSelected,
-                  .icon = style::standardIcon(style::StandardIcon::SelectAll),
-                  .command = menuCommand([](TextBox& box) { box.selectAll(); })},
-    });
+    const auto addItem = [this](std::vector<Ref<MenuItem>>& items, std::string label,
+                                std::string shortcut, bool enabled, SvgDocument icon,
+                                std::function<void(TextBox&)> operation) {
+        Ref<MenuItem> item = isAttached() ? Ref<MenuItem>(new MenuItem(dispatcher()))
+                                          : Ref<MenuItem>(new MenuItem());
+        item->label(std::move(label));
+        if (!shortcut.empty()) {
+            item->shortcut(std::move(shortcut));
+        }
+        item->enabled(enabled);
+        item->icon(std::move(icon));
+        item->command(menuCommand(std::move(operation)));
+        items.push_back(std::move(item));
+    };
+    const auto addSeparator = [this](std::vector<Ref<MenuItem>>& items) {
+        Ref<MenuItem> item = isAttached() ? Ref<MenuItem>(new MenuItem(dispatcher()))
+                                          : Ref<MenuItem>(new MenuItem());
+        item->kind(MenuItemKind::Separator);
+        items.push_back(std::move(item));
+    };
+    std::vector<Ref<MenuItem>> items;
+    items.reserve(8);
+    addItem(items, "撤销", "Ctrl+Z", editable && !undoStack_.empty(),
+            style::standardIcon(style::StandardIcon::Undo),
+            [](TextBox& box) { box.undo(); });
+    addItem(items, "重做", "Ctrl+Y", editable && !redoStack_.empty(),
+            style::standardIcon(style::StandardIcon::Redo),
+            [](TextBox& box) { box.redo(); });
+    addSeparator(items);
+    addItem(items, "剪切", "Ctrl+X", editable && hasSelection,
+            style::standardIcon(style::StandardIcon::Cut),
+            [](TextBox& box) { box.cutSelection(); });
+    addItem(items, "复制", "Ctrl+C", editable && hasSelection,
+            style::standardIcon(style::StandardIcon::Copy),
+            [](TextBox& box) { (void)box.copySelection(); });
+    addItem(items, "粘贴", "Ctrl+V", canPaste,
+            style::standardIcon(style::StandardIcon::Paste),
+            [](TextBox& box) { box.paste(); });
+    addSeparator(items);
+    addItem(items, "全选", "Ctrl+A", editable && hasText && !allSelected,
+            style::standardIcon(style::StandardIcon::SelectAll),
+            [](TextBox& box) { box.selectAll(); });
+    defaultMenu_->items(std::move(items));
 }
 
 VisualStateManager TextBox::buildStates() {

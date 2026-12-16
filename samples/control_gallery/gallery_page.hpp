@@ -234,39 +234,43 @@ inline jewel::SvgDocument infoIcon() {
     return parsed.hasValue() ? parsed.value() : jewel::SvgDocument{};
 }
 
+inline jewel::Ref<jewel::MenuItem> menuHeading(std::string label) {
+    jewel::Ref<jewel::MenuItem> item(new jewel::MenuItem(std::move(label)));
+    item->kind(jewel::MenuItemKind::Heading);
+    return item;
+}
+
 /// 视图菜单里的一项布局（子菜单里的单选）：勾选的正是当前模式，选中就把模式写进去、
-/// 把"最近一次菜单动作"记下来，再请宿主重建——菜单的勾选标记与页面上的状态行都跟着变。
-inline jewel::MenuEntry viewModeEntry(State& state, std::string label) {
-    return jewel::MenuEntry{
-        .label = label,
-        .mark = state.viewMode == label ? jewel::MenuMark::Radio : jewel::MenuMark::None,
-        .command = jewel::Command([&state, label] {
-            state.viewMode = label;
-            state.menuAction = label;
-            if (state.onMenuAction) {
-                state.onMenuAction();
-            }
-        }),
-    };
+/// 把“最近一次菜单动作”记下来，再请宿主重建——菜单的勾选标记与页面上的状态行都跟着变。
+inline jewel::Ref<jewel::MenuItem> viewModeEntry(State& state, std::string label) {
+    jewel::Ref<jewel::MenuItem> item(new jewel::MenuItem(label));
+    item->mark(state.viewMode == label ? jewel::MenuMark::Radio : jewel::MenuMark::None);
+    item->command(jewel::Command([&state, label] {
+        state.viewMode = label;
+        state.menuAction = label;
+        if (state.onMenuAction) {
+            state.onMenuAction();
+        }
+    }));
+    return item;
 }
 
 /// 视图菜单里的一项开关：勾选就是当前值，点一下取反。
-inline jewel::MenuEntry switchEntry(State& state, std::string label, bool& value) {
-    return jewel::MenuEntry{
-        .label = label,
-        .mark = value ? jewel::MenuMark::Check : jewel::MenuMark::None,
-        .command = jewel::Command([&state, &value, label] {
-            value = !value;
-            state.menuAction = label;
-            if (state.onMenuAction) {
-                state.onMenuAction();
-            }
-        }),
-    };
+inline jewel::Ref<jewel::MenuItem> switchEntry(State& state, std::string label, bool& value) {
+    jewel::Ref<jewel::MenuItem> item(new jewel::MenuItem(label));
+    item->mark(value ? jewel::MenuMark::Check : jewel::MenuMark::None);
+    item->command(jewel::Command([&state, &value, label] {
+        value = !value;
+        state.menuAction = label;
+        if (state.onMenuAction) {
+            state.onMenuAction();
+        }
+    }));
+    return item;
 }
 
-/// "布局"子菜单的行：列表/网格是单选的一对，紧凑是开关。
-inline std::vector<jewel::MenuEntry> viewSubmenuEntries(State& state) {
+/// “布局”子菜单的行：列表/网格是单选的一对，紧凑是开关。
+inline std::vector<jewel::Ref<jewel::MenuItem>> viewSubmenuEntries(State& state) {
     return {
         viewModeEntry(state, "列表"),
         viewModeEntry(state, "网格"),
@@ -275,26 +279,28 @@ inline std::vector<jewel::MenuEntry> viewSubmenuEntries(State& state) {
 }
 
 /// 按钮上那份视图菜单的行：勾选标记跟着 `State` 走，每一行选中之后做什么写在自己的
-/// `command` 上——菜单不是纯外观，选一项就真的改一次状态。
-inline std::vector<jewel::MenuEntry> viewMenuEntries(State& state) {
+/// `command()` 上——菜单不是纯外观，选一项就真的改一次状态。
+inline std::vector<jewel::Ref<jewel::MenuItem>> viewMenuEntries(State& state) {
+    jewel::Ref<jewel::MenuItem> layout(new jewel::MenuItem("布局"));
+    layout->shortcut("Alt+V");
+    layout->icon(listIcon());
+    layout->submenu(jewel::Ref<jewel::Widget>(state.viewSubmenu));
+    jewel::Ref<jewel::MenuItem> properties(new jewel::MenuItem("属性"));
+    properties->shortcut("Alt+Enter");
+    properties->icon(infoIcon());
+    properties->command(jewel::Command([&state] {
+        state.menuAction = "属性";
+        if (state.onMenuAction) {
+            state.onMenuAction();
+        }
+    }));
     return {
-        jewel::MenuEntry{.label = "视图", .heading = true},
-        jewel::MenuEntry{.label = "布局",
-                         .shortcut = "Alt+V",
-                         .icon = listIcon(),
-                         .submenu = state.viewSubmenu},
-        jewel::MenuEntry{.label = "其他", .heading = true},
+        menuHeading("视图"),
+        layout,
+        menuHeading("其他"),
         switchEntry(state, "显示侧栏", state.showSidebar),
         switchEntry(state, "显示标尺", state.showRuler),
-        jewel::MenuEntry{.label = "属性",
-                         .shortcut = "Alt+Enter",
-                         .icon = infoIcon(),
-                         .command = jewel::Command([&state] {
-                             state.menuAction = "属性";
-                             if (state.onMenuAction) {
-                                 state.onMenuAction();
-                             }
-                         })},
+        properties,
     };
 }
 

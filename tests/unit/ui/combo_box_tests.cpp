@@ -145,10 +145,13 @@ TEST_CASE("The dropdown menu marks the selected row and reports a pick", "[combo
     Menu* menu = menuOf(combo);
     REQUIRE(menu != nullptr);
     REQUIRE(menu->items().size() == 3);
-    CHECK(menu->items()[0].label == "列表");
-    CHECK(menu->items()[0].mark == jewel::MenuMark::None);
-    CHECK(menu->items()[1].mark == jewel::MenuMark::Radio);
-    CHECK(menu->items()[2].mark == jewel::MenuMark::None);
+    REQUIRE(menu->items()[0] != nullptr);
+    REQUIRE(menu->items()[1] != nullptr);
+    REQUIRE(menu->items()[2] != nullptr);
+    CHECK(menu->items()[0]->label() == "列表");
+    CHECK(menu->items()[0]->mark() == jewel::MenuMark::None);
+    CHECK(menu->items()[1]->mark() == jewel::MenuMark::Radio);
+    CHECK(menu->items()[2]->mark() == jewel::MenuMark::None);
     // 打开时落在当前选中项上，而不是第一行。
     CHECK(menu->initialHighlight() == 1);
     // 菜单卡片至少与字段一样宽（两侧阴影留白不算在卡片里）。
@@ -173,8 +176,11 @@ TEST_CASE("The dropdown menu marks the selected row and reports a pick", "[combo
     // 再要一次菜单：单选标记与"打开时的那一行"都跟着新的选中项挪到第三行。
     menu = menuOf(combo);
     REQUIRE(menu != nullptr);
-    CHECK(menu->items()[1].mark == jewel::MenuMark::None);
-    CHECK(menu->items()[2].mark == jewel::MenuMark::Radio);
+    REQUIRE(menu->items().size() == 3);
+    REQUIRE(menu->items()[1] != nullptr);
+    REQUIRE(menu->items()[2] != nullptr);
+    CHECK(menu->items()[1]->mark() == jewel::MenuMark::None);
+    CHECK(menu->items()[2]->mark() == jewel::MenuMark::Radio);
     CHECK(menu->initialHighlight() == 2);
     layoutMenu(*menu);
     InputRouter again(*menu);

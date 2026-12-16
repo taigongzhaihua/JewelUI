@@ -33,7 +33,7 @@ using jewel::Element;
 using jewel::InputRouter;
 using jewel::KeyCode;
 using jewel::Menu;
-using jewel::MenuEntry;
+using jewel::MenuItem;
 using jewel::Modifier;
 using jewel::Point;
 using jewel::Ref;
@@ -294,7 +294,9 @@ TEST_CASE("A disabled split button fades both segments and ignores input", "[spl
 
     // 禁用的分裂按钮不提供下拉浮层。
     Ref<Menu> menu(new Menu(dispatcher));
-    menu->items({MenuEntry{.label = "另存为"}});
+    Ref<MenuItem> saveAs(new MenuItem(dispatcher));
+    saveAs->label("另存为");
+    menu->items({saveAs});
     button.flyout(menu);
     CHECK(jewel::detail::WidgetAccess::flyoutForOpening(button) == nullptr);
 }
@@ -400,7 +402,11 @@ TEST_CASE("A split button keyboard activates the main segment and opens the drop
 TEST_CASE("A split button exposes its flyout and survives the element snapshot", "[splitbutton]") {
     Dispatcher dispatcher;
     Ref<Menu> menu(new Menu(dispatcher));
-    menu->items({MenuEntry{.label = "另存为"}, MenuEntry{.label = "导出 PDF"}});
+    Ref<MenuItem> saveAs(new MenuItem(dispatcher));
+    saveAs->label("另存为");
+    Ref<MenuItem> exportPdf(new MenuItem(dispatcher));
+    exportPdf->label("导出 PDF");
+    menu->items({saveAs, exportPdf});
 
     SplitButtonProbe button("保存");
     layout(button);

@@ -581,17 +581,17 @@ TEST_CASE("A text box brings a default context menu that follows its state", "[t
         return dynamic_cast<jewel::Menu*>(menu.get());
     };
     const auto enabled = [](jewel::Menu* candidate, std::string_view label) {
-        for (const jewel::MenuEntry& entry : candidate->items()) {
-            if (entry.label == label) {
-                return entry.enabled;
+        for (const Ref<jewel::MenuItem>& item : candidate->items()) {
+            if (item != nullptr && item->label() == label) {
+                return item->isEnabled();
             }
         }
         return false;
     };
     const auto pick = [](jewel::Menu* candidate, std::string_view label) {
-        for (const jewel::MenuEntry& entry : candidate->items()) {
-            if (entry.label == label) {
-                entry.command();
+        for (const Ref<jewel::MenuItem>& item : candidate->items()) {
+            if (item != nullptr && item->label() == label) {
+                item->performClick();
                 return true;
             }
         }
@@ -602,16 +602,23 @@ TEST_CASE("A text box brings a default context menu that follows its state", "[t
     REQUIRE(menu != nullptr);
     // 行的顺序：撤销/重做 · 剪切/复制/粘贴 · 全选，中间两道分隔线。
     REQUIRE(menu->items().size() == 8);
-    CHECK(menu->items()[0].label == "撤销");
-    CHECK(menu->items()[2].separator);
-    CHECK(menu->items()[3].label == "剪切");
-    CHECK(menu->items()[5].label == "粘贴");
-    CHECK(menu->items()[6].separator);
-    CHECK(menu->items()[7].label == "全选");
+    REQUIRE(menu->items()[0] != nullptr);
+    REQUIRE(menu->items()[2] != nullptr);
+    REQUIRE(menu->items()[3] != nullptr);
+    REQUIRE(menu->items()[5] != nullptr);
+    REQUIRE(menu->items()[6] != nullptr);
+    REQUIRE(menu->items()[7] != nullptr);
+    CHECK(menu->items()[0]->label() == "撤销");
+    CHECK(menu->items()[2]->kind() == jewel::MenuItemKind::Separator);
+    CHECK(menu->items()[3]->label() == "剪切");
+    CHECK(menu->items()[5]->label() == "粘贴");
+    CHECK(menu->items()[6]->kind() == jewel::MenuItemKind::Separator);
+    CHECK(menu->items()[7]->label() == "全选");
 
     // 每一行文字处理命令都带行首图标（分隔线没有）：图标向设计包要，具体形状归包。
-    for (const jewel::MenuEntry& entry : menu->items()) {
-        CHECK(entry.icon.isEmpty() == entry.separator);
+    for (const Ref<jewel::MenuItem>& item : menu->items()) {
+        REQUIRE(item != nullptr);
+        CHECK(item->icon().isEmpty() == (item->kind() == jewel::MenuItemKind::Separator));
     }
 
     // 空文本框、没有选区、撤销栈为空：除了粘贴（剪贴板里有外来文字）都不可点。
@@ -681,7 +688,9 @@ TEST_CASE("A text box brings a default context menu that follows its state", "[t
     // 用户用 `contextMenu(...)` 声明了自己的菜单：窗口给的就是那一份，默认菜单不插手；
     // 摘掉它（`contextMenu(nullptr)`）之后又回到默认菜单。
     Ref<jewel::Menu> custom(new jewel::Menu(dispatcher));
-    custom->items({jewel::MenuEntry{.label = "自定义"}});
+    Ref<jewel::MenuItem> customItem(new jewel::MenuItem(dispatcher));
+    customItem->label("自定义");
+    custom->items({customItem});
     page.box->contextMenu(custom);
     CHECK(openMenu() == custom.get());
     CHECK(custom->items().size() == 1);
@@ -702,9 +711,9 @@ TEST_CASE("A text box brings a default context menu that follows its state", "[t
             jewel::detail::WidgetAccess::contextMenuForOpening(*temp);
         auto* tempMenu = dynamic_cast<jewel::Menu*>(tempMenuWidget.get());
         REQUIRE(tempMenu != nullptr);
-        for (const jewel::MenuEntry& entry : tempMenu->items()) {
-            if (entry.label == "复制") {
-                orphan = entry.command;
+        for (const Ref<jewel::MenuItem>& item : tempMenu->items()) {
+            if (item != nullptr && item->label() == "复制") {
+                orphan = item->command();
             }
         }
     }

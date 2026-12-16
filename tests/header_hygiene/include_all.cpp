@@ -128,7 +128,8 @@
 #include <jewel/ui/controls/toggle_button.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
 #include <jewel/ui/controls/menu.hpp>
-#include <jewel/ui/controls/menu_entry.hpp>
+#include <jewel/ui/controls/menu_item.hpp>
+#include <jewel/ui/controls/menu_types.hpp>
 #include <jewel/ui/controls/tooltip.hpp>
 #include <jewel/ui/controls/vector_image.hpp>
 #include <jewel/ui/controls/wrap.hpp>
