@@ -85,10 +85,11 @@ public:
         }
         // 活跃菜单是 16 DIP 大圆角；打开子菜单后父菜单回落到 12 DIP，用形状变化标出
         // 当前键盘焦点在哪一层。Gap 把菜单切组后，只有整列首组的上外角与末组的下外角
-        // 保留大圆角，朝向间隙的组边缘用小圆角（8 DIP），与行形状之间仍保持 4 DIP 同心差。
+        // 保留大圆角；朝向间隙的组边缘用次级圆角（12 DIP），与行形状仍保持 4 DIP 同心差。
+        // 8 DIP 的 Small 圆角在 1x DPI 下弧高不足 3 像素，视觉上会退化成直切角。
         const float outerRadius = view.theme.cornerRadius(
             view.active ? ShapeScale::Large : ShapeScale::Medium);
-        const float gapRadius = view.theme.cornerRadius(ShapeScale::Small);
+        const float gapRadius = view.theme.cornerRadius(ShapeScale::Medium);
         const auto cornersFor = [outerRadius, gapRadius](std::size_t index, std::size_t count) {
             if (count <= 1) {
                 return CornerRadii::uniform(outerRadius);

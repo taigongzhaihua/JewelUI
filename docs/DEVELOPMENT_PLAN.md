@@ -1918,7 +1918,7 @@ JewelUI/
 - 行视觉 `menu_item_visual.cpp`：行槽 48 DIP 内缩 2 DIP 画 44 DIP 行形状（形状间 4 DIP、距卡片边
   4 DIP）、形状内左右 12 DIP；行文字与快捷键改用 `LabelLarge`；行首/行尾图标与标记槽 20 DIP、元素间
   12 DIP；选中行改用 12 DIP `TertiaryContainer` 药丸与 `OnTertiaryContainer` 前景，悬停/当前行 8%
-  状态层、焦点行 10% 状态层与 3 DIP `Secondary` 焦点环（状态层普通圆角 4 DIP）；禁用内容 38%；
+  状态层、焦点行 10% 状态层与 3 DIP `Secondary` 焦点环（状态层普通圆角 8 DIP）；禁用内容 38%；
   分组标题改 `LabelLarge` / `OnSurfaceVariant`；分隔槽改 8 DIP，线宽 1 DIP 且左右各缩进 12 DIP。
 - 测试同步更新菜单测量/滚动/绘制形状计数断言，并保持 roving focus、子菜单与各消费者行为不变；
   文档同步更新 05-ui §12.2.4/§12.2.5 与 08-design-language 的菜单令牌。
@@ -1943,7 +1943,7 @@ JewelUI/
 - 焦点环改为沿 `MenuItem` 自身圆角形状外扩 1 DIP 留白后描 3 DIP `Secondary`，圆角随行形状
   同心放大（外缘贴卡片边），不再画固定在行槽上的 8 DIP 圆角矩形。
 - `MenuItemView` 增加 `firstInGroup` / `lastInGroup`：`Menu` 在每个分组内标出首尾选项，MD3
-  行视觉把它们贴近容器外缘的圆角同心放大到 12 DIP（容器 16 − 内缩 4），其余内角保持 4 DIP。
+  行视觉把它们贴近容器外缘的圆角同心放大到 12 DIP（容器 16 − 内缩 4），其余内角保持 8 DIP。
 - 补齐 `[controls]` 用例覆盖“悬停不显示焦点环且不夺焦、键盘后出现焦点环”；文档记录官方面板
   trailing icon / badge / supporting text 尚未落入 `MenuItem` 的缺口。
 
@@ -1958,15 +1958,24 @@ JewelUI/
   文本（上下各 4 DIP，48 DIP 行槽不变）；尾部元素按“标签 → 徽标 → 快捷键 → 行尾图标 →
   子菜单箭头”右对齐，元素间距 12 DIP；行尾图标槽由 `trailingIconsPresent` 共享预留。
 - 修正首尾边缘判定：`MenuItemView` 的 `firstInMenu` / `lastInMenu` 按整列行序计算，Heading、
-  Separator 与 Gap 等行同样占行位置；只有整列首尾行放大外角，Gap 两侧保持 4 DIP 小圆角。
+  Separator 与 Gap 等行同样占行位置；只有整列首尾行放大外角，Gap 两侧保持 8 DIP 小圆角。
 - MD3 菜单容器的 Gap 分组：首组只保留上外角大圆角（16 DIP），末组只保留下外角大圆角，
-  朝向 Gap 的组边缘用 `corner-small`（8 DIP），与行形状保持 4 DIP 同心差。
+  朝向 Gap 的组边缘用 `corner-medium`（12 DIP），Gap 侧行形状同步用 `corner-small`（8 DIP），
+  两者保持 4 DIP 同心差；外侧 16 DIP 与首尾行 12 DIP 也保持同心。
 - 新增 `[controls]` 用例覆盖辅助文本、徽标与行尾图标的测量和绘制；文档同步 05-ui §12.2.5、
   08-design-language 与控件头文件注释。
 
 **TextBox 右键菜单改用 Gap 分组（2026-12）**：默认文字处理菜单的三组命令改用两道
 `MenuItemKind::Gap` 分隔，呈现为三张带 2 DIP 间隙的独立圆角卡片（原先是同一卡片里的
 `Separator` 分隔线）；`[textbox]` 用例同步断言 Gap 类型与 8 行结构，文档 05-ui §9.4.1 同步。
+
+**菜单 Gap 圆角可读性修正（2026-12）**：1x DPI 下 8 DIP 的组间隙圆角只有约 2.3 px 弧高，
+视觉上退化成斜直切角，4 DIP 的行状态层圆角更几乎是直角；同时 2 DIP 的 Gap 缝在浅色主题下被
+相邻两组阴影压成深色细线，进一步削弱了圆角的可读性。调整 `MenuVisual` 的 Gap 内角为
+`corner-medium`（12 DIP），`MenuItemVisual` 的普通/悬停/焦点状态层圆角为 `corner-small`
+（8 DIP），首尾行外角仍为 12 DIP、容器外角仍为 16 DIP，保持 4 DIP 同心差；选中行仍用 12 DIP
+药丸。视觉核对 `control_gallery --textbox` 的默认右键菜单，Gap 两侧圆弧和悬停行圆角在 1x 下
+均清晰可辨，外层大圆角与小圆角的层级不变。
 
 **补做：动画帧驱动与控件过渡值**
 

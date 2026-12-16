@@ -2508,6 +2508,23 @@ TEST_CASE("Mouse hover does not show a focus ring or steal keyboard focus", "[co
         }
         return rings;
     };
+    const auto hoveredStateCorners = [&menu, &size]() {
+        jewel::PaintContext context{size};
+        jewel::detail::paintWidget(*menu, context);
+        const jewel::DisplayList list = context.finish();
+        for (std::size_t index = 0; index < list.size(); ++index) {
+            const jewel::PaintCommand& command = list[index];
+            if (command.kind != jewel::PaintCommandKind::Shape || command.stroked) {
+                continue;
+            }
+            const jewel::detail::ShapeDescription shape =
+                jewel::detail::describeShape(command.shape);
+            if (shape.localBounds.height == Catch::Approx(44.0f)) {
+                return shape.radii;
+            }
+        }
+        return CornerRadii{};
+    };
 
     InputRouter router(*menu);
     REQUIRE(router.focus().focus(*menu));
@@ -2529,6 +2546,12 @@ TEST_CASE("Mouse hover does not show a focus ring or steal keyboard focus", "[co
     CHECK(router.focus().focused() == second.get());
     CHECK_FALSE(first->isFocusVisible());
     CHECK(ringCount() == 0);
+    // 状态层内角用小圆角 8 DIP；整列首行靠外侧的上两角同心放大到 12 DIP。
+    const CornerRadii hoveredCorners = hoveredStateCorners();
+    CHECK(hoveredCorners.topLeft == Catch::Approx(12.0f));
+    CHECK(hoveredCorners.topRight == Catch::Approx(12.0f));
+    CHECK(hoveredCorners.bottomRight == Catch::Approx(8.0f));
+    CHECK(hoveredCorners.bottomLeft == Catch::Approx(8.0f));
 
     // 再次键盘操作（Home 落到当前高亮的第一行）才重新出现焦点环。
     router.keyDown(jewel::KeyCode::Home, jewel::Modifier::None, false);
@@ -2656,11 +2679,13 @@ TEST_CASE("A menu gap splits the card into separate group containers", "[control
     jewel::detail::paintWidget(*menu, context);
     const jewel::DisplayList list = context.finish();
     std::vector<jewel::Rect> cards;
+    std::vector<CornerRadii> cardCorners;
     std::size_t texts = 0;
     std::size_t shadows = 0;
     for (std::size_t index = 0; index < list.size(); ++index) {
         if (list[index].kind == jewel::PaintCommandKind::Shape) {
             cards.push_back(list[index].shape.bounds());
+            cardCorners.push_back(jewel::detail::describeShape(list[index].shape).radii);
         } else if (list[index].kind == jewel::PaintCommandKind::Text) {
             ++texts;
         } else if (list[index].kind == jewel::PaintCommandKind::Shadow) {
@@ -2672,6 +2697,15 @@ TEST_CASE("A menu gap splits the card into separate group containers", "[control
     CHECK(cards[1].height == Catch::Approx(2.0f * 48.0f + 4.0f));
     CHECK(cards[0].y == Catch::Approx(inset.top));
     CHECK(cards[1].y == Catch::Approx(cards[0].y + cards[0].height + 2.0f));
+    // 首组上外角 16、朝 Gap 的下内角 12；末组朝 Gap 的上内角 12、下外角 16。
+    CHECK(cardCorners[0].topLeft == Catch::Approx(16.0f));
+    CHECK(cardCorners[0].topRight == Catch::Approx(16.0f));
+    CHECK(cardCorners[0].bottomRight == Catch::Approx(12.0f));
+    CHECK(cardCorners[0].bottomLeft == Catch::Approx(12.0f));
+    CHECK(cardCorners[1].topLeft == Catch::Approx(12.0f));
+    CHECK(cardCorners[1].topRight == Catch::Approx(12.0f));
+    CHECK(cardCorners[1].bottomRight == Catch::Approx(16.0f));
+    CHECK(cardCorners[1].bottomLeft == Catch::Approx(16.0f));
     CHECK(texts == 4);
     CHECK(shadows > 0);
 
