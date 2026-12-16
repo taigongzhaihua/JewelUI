@@ -2779,6 +2779,27 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
 "An in-window dialog covers the page text below it"（`golden.ui`：卡片内与"只有对话框"逐像素一致，
 卡片外页面文字仍被遮罩压暗可见）。
 
+**页面与导航控件套件（2026-12）**：新增 `Page`、`Frame`、`TabItem`、`TabControl` 与共享内部件
+`PageHost`（`src/ui/page_host.{hpp,cpp}`）。`Page : ContentControl` 是纯页面容器（`TitleKey`、
+继承的背景/内边距/内容，不聚焦、默认透明）；`PageHost` 为每个页面槽持有 `PageSlot`，懒挂载、
+切换时折叠保活（`Visibility::Collapsed`）、`updateSlot()` 就地协调、`releaseSlot()` 才卸载，
+活动槽切换时清掉旧槽里的焦点。`Frame`（默认模板只有一个 `PART_PageHost`）提供 `navigateTo`/
+`goBack`/`goForward`/`clearHistory`/`canGoBack`/`canGoForward`/`backDepth`/`forwardDepth` 与可取消的
+`onNavigating` + `onNavigated`；新导航清空前进栈并释放前进页面，历史项保留页面槽以保存页内状态。
+模板系统新增 `PART_Items` 部件（`kItemsPart`、`TemplateAccess::itemsHost()`，`Reconciler::childHost()`
+优先于 `PART_Content`），`TabControl` 的默认模板是 `Grid` 三行（`Row` 标签条 `PART_Items` + 1 DIP
+`Divider` + `PageHost` `PART_PageHost`），元素子节点就是原子控件 `TabItem`（`HeaderKey` /
+`SelectedKey` / `PageKey`，携带页面元素但不是页面的视觉父控件，自身不可聚焦时由 TabControl 设
+当前标签可聚焦）。`TabControl` 单选（`SelectedIndexKey`，声明式写入先在挂载前记成待定请求；程序化
+不回调，用户切换触发 `onSelectionChanged` / 命令并通知属性绑定）、默认第一个可用标签、禁用跳过与
+越界落最近可用项、指针按下选中并聚焦、`←/→/↑/↓/Home/End` 在标签间真实转移焦点并切换、`Tab` 从
+选中标签进入页面内容、每页首次选中懒挂载后保活、页面元素变化就地协调。新增 `TabItemView` /
+`TabItemVisual` / `createTabItemVisual` 契约与 MD3 `tab_item_visual.cpp`（48 高、最小宽 90、LabelLarge、
+选中 Primary / 未选中 OnSurfaceVariant / 禁用 38%、底部 3 DIP Primary 指示条、顶部圆角状态层与
+`InteractionFeedback` 水波纹/焦点环）。画廊页加三标签演示（`SelectedIndexKey` 双向绑定 + 当前标签
+刷新）；单测组 `[page]`（2 例/19 断言）、`[frame]`（3 例/86 断言）、`[tabcontrol]`（4 例/108 断言）、
+`[tabitem]`（1 例/8 断言）。
+
 **数字输入框 `NumberBox`（2026-12）**：`NumberBox`（`include/jewel/ui/controls/number_box.hpp`）是只收数字的
 单行输入框，文本编辑整份交给内部子 `TextBox`（光标、选区、撤销、剪贴板、输入法、默认右键菜单与
 `TextBox` 同一套手感），控件只负责数值：`value()` 在 `minimum()`..`maximum()` 里（范围永不倒挂，

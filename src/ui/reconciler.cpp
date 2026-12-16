@@ -91,14 +91,17 @@ std::size_t countMoves(std::span<const std::size_t> previousPositions) {
     return retained - tails.size();
 }
 
-// 模板变化时应用控件模板，并回答元素子节点应归属何处：控件自己的子列表、
-// 模板实例的 PART_Content 部件，或模板拥有整棵树时的“无处”（设计 05 §7.3）。
+// 模板变化时应用控件模板，并回答元素子节点应归属何处：项宿主 PART_Items、
+// 内容宿主 PART_Content、控件自己的子列表，或模板拥有整棵树时的“无处”（设计 05 §7.3）。
 Widget* childHost(Widget& widget) {
     auto* control = dynamic_cast<Control*>(&widget);
     if (control == nullptr) {
         return &widget;
     }
     TemplateAccess::applyTemplate(*control);
+    if (Widget* host = TemplateAccess::itemsHost(*control); host != nullptr) {
+        return host;
+    }
     if (Widget* host = TemplateAccess::contentHost(*control); host != nullptr) {
         return host;
     }

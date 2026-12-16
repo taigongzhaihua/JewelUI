@@ -114,6 +114,15 @@ Widget* TemplateAccess::contentHost(Control& control) {
     return nullptr;
 }
 
+Widget* TemplateAccess::itemsHost(Control& control) {
+    for (const Control::TemplatePartEntry& entry : control.templateParts_) {
+        if (entry.name == kItemsPart) {
+            return entry.widget;
+        }
+    }
+    return nullptr;
+}
+
 const ControlTemplate& TemplateAccess::appliedTemplate(const Control& control) {
     return control.appliedTemplate_;
 }

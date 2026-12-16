@@ -44,6 +44,11 @@ public:
     /// 返回 `nullptr`。
     static Widget* contentHost(Control& control);
 
+    /// @brief 模板控件的元素子项应挂载到的宿主
+    /// @param[in,out] control 目标控件。
+    /// @return `PART_Items` 部件对应的控件；没有模板或未声明该部件时返回 `nullptr`。
+    static Widget* itemsHost(Control& control);
+
     /// @brief 控件当前绘制使用的模板
     /// @param[in] control 目标控件。
     /// @return 已解析的模板；没有解析结果时返回无效模板。

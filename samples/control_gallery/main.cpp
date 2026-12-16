@@ -59,6 +59,10 @@ public:
             // 数字输入框的值已由双向绑定写入；重建会刷新读取它的标签。
             setState([] {});
         };
+        state_.onTab = [this] {
+            // 标签控件的选中下标已由双向绑定写入；重建会刷新读取它的标签。
+            setState([] {});
+        };
         state_.onSelect = [this] {
             // 列表项的选中态写进页面状态；重建后各行的 `SelectedKey` 才跟着变。
             setState([] {});

@@ -32,7 +32,10 @@
 #include <jewel/ui/controls/list.hpp>
 #include <jewel/ui/controls/menu.hpp>
 #include <jewel/ui/controls/number_box.hpp>
+#include <jewel/ui/controls/page.hpp>
 #include <jewel/ui/controls/repeat.hpp>
+#include <jewel/ui/controls/tab_control.hpp>
+#include <jewel/ui/controls/tab_item.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
@@ -100,6 +103,8 @@ struct State {
     jewel::Property<float> rangeHigh{75.0f};
     /// 数字输入框的值：双向绑定写回，命令只负责刷新右侧标签。
     jewel::Property<double> count{3.0};
+    /// 标签控件当前选中的下标：双向绑定写回，命令负责刷新下方标签。
+    jewel::Property<int> tabIndex{0};
     /// 切换按钮的勾选状态：双向绑定，点一下就写回模型。
     jewel::Property<bool> favorite{false};
     /// 重复器的数据：行就是这些字符串，集合自己通知结构变更。
@@ -126,6 +131,7 @@ struct State {
     std::function<void()> onVolume;
     std::function<void()> onRange;
     std::function<void()> onCount;
+    std::function<void()> onTab;
     std::function<void()> onSelect;
     std::function<void()> onMenuAction;
     std::function<void()> onComboPick;
@@ -152,6 +158,23 @@ inline jewel::Element text(std::string value, jewel::style::TypeScale scale) {
     return jewel::Element(jewel::TextBlock(std::move(value)))
         .withProperty(jewel::TextBlock::TypeScaleKey, scale)
         .withProperty(jewel::Widget::HorizontalAlignmentKey, jewel::HorizontalAlignment::Left);
+}
+
+/// 标签页演示用页面：纯内容容器（背景、内边距、标题与一段说明）。
+inline jewel::Element demoPage(std::string title, std::string body) {
+    jewel::Page page;
+    page.title(std::move(title));
+    page.padding(jewel::Thickness::all(16.0f));
+    page.children({text(std::move(body), jewel::style::TypeScale::BodyMedium)});
+    return jewel::Element(page);
+}
+
+/// 标签页演示用标签项：标签头 + 携带的页面。
+inline jewel::Element demoTab(std::string header, jewel::Element page) {
+    jewel::TabItem item;
+    item.header(std::move(header));
+    item.page(std::move(page));
+    return jewel::Element(item);
 }
 
 /// One option of the density group: the value that matches `label` is the checked one, and
@@ -747,6 +770,23 @@ inline jewel::Element buildPage(State& state) {
                     .withProperty(jewel::NumberBox::PlaceholderKey, std::string("数量")),
                 text("数量：" + numberText(state.count.get()), jewel::style::TypeScale::BodyMedium),
             }),
+
+            // 标签控件：元素子项是 TabItem 原子控件，每个标签携带一个 Page。点击标签或
+            // 方向键切换选中与页面；选中的下标走双向绑定，右侧标签靠命令重建刷新。
+            jewel::Element(jewel::TabControl().children({
+                demoTab("常规", demoPage("常规设置", "这是第一个标签页的 Page 内容。")),
+                demoTab("外观", demoPage("外观设置", "这是第二个标签页的 Page 内容。")),
+                demoTab("关于", demoPage("关于", "这是第三个标签页的 Page 内容。")),
+            }))
+                .withProperty(jewel::Widget::MinHeightKey, 160.0f)
+                .withBinding(jewel::TabControl::SelectedIndexKey, jewel::bindTwoWay(state.tabIndex))
+                .withCommand(jewel::Command([&state] {
+                    if (state.onTab) {
+                        state.onTab();
+                    }
+                })),
+            text("当前标签：" + std::to_string(state.tabIndex.get()),
+                 jewel::style::TypeScale::BodyMedium),
 
             text("TitleLarge", jewel::style::TypeScale::TitleLarge),
             text("BodyMedium — 行高与字距来自主题", jewel::style::TypeScale::BodyMedium),

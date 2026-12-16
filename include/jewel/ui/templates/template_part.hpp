@@ -36,4 +36,7 @@ struct JEWEL_API TemplatePart {
 /// @brief 内容控件的正文所在部件名（设计 05 §7.5）。
 inline constexpr std::string_view kContentPart = "PART_Content";
 
+/// @brief 项宿主的部件名：模板用它接收控件的元素子项（如 `TabControl` 的标签条）。
+inline constexpr std::string_view kItemsPart = "PART_Items";
+
 } // namespace jewel
