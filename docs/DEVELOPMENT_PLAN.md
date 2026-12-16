@@ -1977,6 +1977,15 @@ JewelUI/
 药丸。视觉核对 `control_gallery --textbox` 的默认右键菜单，Gap 两侧圆弧和悬停行圆角在 1x 下
 均清晰可辨，外层大圆角与小圆角的层级不变。
 
+**分层窗口边缘 sRGB 预乘修正（2026-12）**：窗口内/离屏直出时圆角平滑，实机分层浮层上却出现
+发白的锯齿边。排查读回的 BGRA 像素发现：离屏目标 `R8G8B8A8_SRGB` 在线性空间混合后写回的是
+`sRGB(linear(C) × alpha)`；分层窗口按 sRGB 字节空间解释预乘色，直接合成会对背景做
+`P_stored + bg × (1 - a)`，白色半透明边缘因此被抬亮（alpha 128 的白色边缘存 188 而非 128）。
+`RenderService::renderLayer()` 现在逐通道经 `premultipliedSrgbChannel()`：alpha 0/255 直接返回，
+其余按 alpha 反预乘回线性直通色、编码回 sRGB、再按原始 alpha 预乘，最后交换 R/B；`[window]`
+新增 "Layered window edges are premultiplied in sRGB byte space" 覆盖白边与任意半透明色的量化
+误差。实机 `control_gallery --textbox` 右键菜单外缘不再发白，圆角轮廓与窗口内一致。
+
 **补做：动画帧驱动与控件过渡值**
 
 - **时钟落在窗口上**：`Window::Impl` 拥有一个 `anim::AnimationScheduler`，`produceFrame()`
@@ -2596,10 +2605,14 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
 `createLayer/destroyLayer/renderLayer`。经验：
 
 - 管线的混合状态本来就是 `SRC_ALPHA/ONE_MINUS_SRC_ALPHA` + alpha `ONE/ONE_MINUS_SRC_ALPHA`，
-  所以**只有把离屏目标清成全零**，读回来的颜色才天然是预乘的，只需要把 RGBA 换成 BGRA。用
-  主题表面色当底色、只把 alpha 清零会得到非预乘像素（RGB 有值、alpha 为 0），系统按预乘合成
-  时把它**加**到底下窗口上：提示条外围多出一圈发白的光晕，看着像窗口自带的边框，内容里的
-  阴影也变成亮的。这条规则现在只在 `detail::clearColorFor()` 里写一遍。
+  所以**只有把离屏目标清成全零**，读回来的颜色才天然是线性预乘的。用主题表面色当底色、只把
+  alpha 清零会得到非预乘像素（RGB 有值、alpha 为 0），系统按预乘合成时把它**加**到底下窗口上：
+  提示条外围多出一圈发白的光晕，看着像窗口自带的边框，内容里的阴影也变成亮的。这条规则现在
+  只在 `detail::clearColorFor()` 里写一遍。
+- 离屏目标带 sRGB 编码，线性预乘写回后是 `sRGB(linear(C) × alpha)`；`UpdateLayeredWindowIndirect`
+  的 `AC_SRC_ALPHA` 按 sRGB 字节空间解释预乘色，直接交出会让半透明边缘偏亮（窗口内直出看不到
+  的桌面锯齿边）。`renderLayer()` 读回后必须经 `detail::premultipliedSrgbChannel()` 反预乘回线性
+  直通色、编码回 sRGB 再按原 alpha 预乘，然后才换 RGBA→BGRA。
 - 普通 HWND 的交换链会忽略 alpha（即使 `VK_COMPOSITE_ALPHA_PRE_MULTIPLIED` 也不会合成），
   逐像素透明必须走分层窗口或 DComp。
 - 透明窗口没有交换链，`present()` 的守卫必须同时接受"有 surface"和"有 layer"两种窗口。

@@ -12,6 +12,7 @@
 #include <jewel/ui/window.hpp>
 
 #include <catch_amalgamated.hpp>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -21,6 +22,7 @@
 #include "ui/element_internal.hpp"
 #include "ui/internal.hpp"
 #include "ui/reconciler.hpp"
+#include "ui/render_service.hpp"
 #include "ui/widget_factory.hpp"
 #include "ui/widget_internal.hpp"
 
@@ -225,6 +227,26 @@ TEST_CASE("A transparent window clears to nothing at all", "[window]") {
     CHECK(clear.g == 0.0f);
     CHECK(clear.b == 0.0f);
     CHECK(clear.a == 0.0f);
+}
+
+TEST_CASE("Layered window edges are premultiplied in sRGB byte space", "[window]") {
+    // 离屏目标写回的是线性预乘色的 sRGB 编码；系统分层窗口按 sRGB 字节解释预乘色。
+    // 白色半透明边缘的存储值约 188（sRGB(0.5)），直接交出会形成发白亮边；换算后应
+    // 回到 128（255 × 0.5），与常规 sRGB 抗锯齿边缘一致。
+    CHECK(jewel::detail::premultipliedSrgbChannel(0, 0) == 0);
+    CHECK(jewel::detail::premultipliedSrgbChannel(247, 255) == 247);
+    CHECK(jewel::detail::premultipliedSrgbChannel(188, 128) == 128);
+
+    // 任意直通 sRGB 颜色与覆盖率：先按线性空间预乘再编码成 sRGB，是渲染器的真实输出；
+    // 换算后应回到 sRGB 字节空间的预乘值（允许 1 个字节的量化误差）。
+    const float straightSrgb = 128.0f / 255.0f;
+    for (const std::uint8_t alpha : {std::uint8_t{64}, std::uint8_t{128}, std::uint8_t{192}}) {
+        const float coverage = static_cast<float>(alpha) / 255.0f;
+        const std::uint8_t encoded = static_cast<std::uint8_t>(std::lround(
+            jewel::srgbFromLinear(jewel::linearFromSrgb(straightSrgb) * coverage) * 255.0f));
+        CHECK(jewel::detail::premultipliedSrgbChannel(encoded, alpha) ==
+              Catch::Approx(straightSrgb * coverage * 255.0f).margin(1.0));
+    }
 }
 
 TEST_CASE("Widget bounds add up to window coordinates", "[window]") {

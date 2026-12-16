@@ -29,6 +29,16 @@ namespace detail {
 /// @brief 字形缓存，定义在 `text` 模块
 class GlyphCache;
 
+/// @brief 把线性预乘色的 sRGB 编码换算为分层窗口的 sRGB 预乘通道
+///
+/// 离屏目标按 sRGB 编码写回 GPU 在线性空间合成的预乘色；系统分层窗口（`AC_SRC_ALPHA`）
+/// 却按 sRGB 字节空间解释预乘色。直接交出会让半透明边缘比正确值更亮，在桌面上形成发白
+/// 的锯齿边；这里按 alpha 还原线性直通色，编码回 sRGB 后再按原 alpha 预乘。
+/// @param[in] encoded sRGB 编码的线性预乘通道值。
+/// @param[in] alpha 该像素的原始 alpha。
+/// @return 分层窗口期望的 sRGB 预乘通道值。
+std::uint8_t premultipliedSrgbChannel(std::uint8_t encoded, std::uint8_t alpha);
+
 /// @brief 拥有渲染线程的服务：设备创建、每窗口一条交换链与帧循环
 ///
 /// 方法都从 UI 线程调用；返回值的方法会阻塞到渲染线程应答。

@@ -1,13 +1,17 @@
 #include "ui/render_service.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <deque>
 #include <map>
 #include <mutex>
 #include <platform/api/window.hpp>
 #include <thread>
+
+#include <jewel/graphics/color.hpp>
 
 #include "text/glyph_cache.hpp"
 
@@ -35,6 +39,22 @@ render::SceneSnapshot frameScene(const render::SceneSnapshot& latest,
 }
 
 } // namespace
+
+std::uint8_t premultipliedSrgbChannel(std::uint8_t encoded, std::uint8_t alpha) {
+    if (alpha == 0) {
+        return 0;
+    }
+    if (alpha == 255) {
+        return encoded;
+    }
+    const float coverage = static_cast<float>(alpha) / 255.0f;
+    const float linearPremultiplied =
+        linearFromSrgb(static_cast<float>(encoded) / 255.0f);
+    const float linearStraight = std::clamp(linearPremultiplied / coverage, 0.0f, 1.0f);
+    const float srgbStraight = srgbFromLinear(linearStraight);
+    return static_cast<std::uint8_t>(
+        std::lround(std::clamp(srgbStraight * coverage, 0.0f, 1.0f) * 255.0f));
+}
 
 class RenderService::Impl {
 public:
@@ -410,10 +430,13 @@ void RenderService::Impl::handle(render::IRenderDevice& device, Command& command
             complete(command, false, read.error().message);
             return;
         }
-        // RGBA → BGRA 并保持预乘：分层窗口要的是 32 位预乘 BGRA，渲染管线本来就是
-        // `SRC_ALPHA/ONE_MINUS_SRC_ALPHA` + alpha 通道 `ONE/ONE_MINUS_SRC_ALPHA`，
-        // 因此读回来的颜色天然就是"相对累积 alpha 预乘"的。
+        // RGBA → BGRA：离屏读回的是线性预乘色的 sRGB 编码，先换算成 sRGB 字节空间的
+        // 预乘色（见 premultipliedSrgbChannel），再交换红蓝通道交给分层窗口。
         for (std::size_t index = 0; index + 3 < pixels.size(); index += 4) {
+            const std::uint8_t alpha = pixels[index + 3];
+            pixels[index] = premultipliedSrgbChannel(pixels[index], alpha);
+            pixels[index + 1] = premultipliedSrgbChannel(pixels[index + 1], alpha);
+            pixels[index + 2] = premultipliedSrgbChannel(pixels[index + 2], alpha);
             std::swap(pixels[index], pixels[index + 2]);
         }
         {
