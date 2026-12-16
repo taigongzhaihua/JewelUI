@@ -1,5 +1,11 @@
 #include <jewel/ui/controls/tab_control.hpp>
 
+#include <jewel/animation/animated_value.hpp>
+#include <jewel/animation/tween.hpp>
+#include <jewel/graphics/box_shape.hpp>
+#include <jewel/graphics/solid_brush.hpp>
+#include <jewel/style/color_role.hpp>
+#include <jewel/ui/control_paint.hpp>
 #include <jewel/ui/controls/divider.hpp>
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/stack.hpp>
@@ -18,6 +24,79 @@
 #include "ui/widget_internal.hpp"
 
 namespace jewel {
+namespace {
+
+constexpr std::string_view kIndicatorPart = "PART_TabIndicator";
+
+// 标签条上的选中指示条：由 TabControl 单独持有，从当前标签的矩形平滑滑到新标签的
+// 矩形（x 与宽度一起过渡），而不是每个 TabItem 自己画一条瞬间出现/消失的线。
+class TabIndicatorLayer final : public Control {
+public:
+    TabIndicatorLayer() { init(); }
+    explicit TabIndicatorLayer(Dispatcher& dispatcher) : Control(dispatcher) { init(); }
+
+    static TypeId typeTag() noexcept { return typeIdOf<TabIndicatorLayer>(); }
+    TypeId typeId() const noexcept override { return typeTag(); }
+    JEWEL_INSTANCE_FACTORY(TabIndicatorLayer)
+
+    void setTarget(float x, float width) {
+        if (!(width > 0.0f)) {
+            targetX_ = 0.0f;
+            targetWidth_ = 0.0f;
+            initialized_ = false;
+            x_.set(0.0f);
+            width_.set(0.0f);
+            return;
+        }
+        if (!initialized_) {
+            initialized_ = true;
+            targetX_ = x;
+            targetWidth_ = width;
+            x_.set(x);
+            width_.set(width);
+            return;
+        }
+        if (x == targetX_ && width == targetWidth_) {
+            return;
+        }
+        targetX_ = x;
+        targetWidth_ = width;
+        const detail::AnimMotion motion =
+            detail::motionOf(theme(), style::MotionToken::EmphasizedDecelerate);
+        visualHost().animateVisual(anim::tween(x_, x, motion.duration, motion.easing));
+        visualHost().animateVisual(anim::tween(width_, width, motion.duration, motion.easing));
+    }
+
+protected:
+    void paint(PaintContext& context) override {
+        const float width = width_.get();
+        if (!(width > 0.0f) || localBounds().height <= 0.0f) {
+            return;
+        }
+        const Rect bounds = localBounds();
+        const float height = (std::min)(kIndicatorHeight, bounds.height);
+        const Rect bar{x_.get(), bounds.y + bounds.height - height, width, height};
+        context.drawShape(
+            rectShape(bar, CornerRadii::uniform(1.5f), CornerSmoothing{}),
+            SolidBrush{theme().color(style::ColorRole::Primary)});
+    }
+
+private:
+    static constexpr float kIndicatorHeight = 3.0f;
+
+    void init() {
+        focusable(false);
+        hitTestVisible(false);
+    }
+
+    anim::AnimatedValue<float> x_ = visualHost().createAnimatedValue(0.0f);
+    anim::AnimatedValue<float> width_ = visualHost().createAnimatedValue(0.0f);
+    float targetX_ = 0.0f;
+    float targetWidth_ = 0.0f;
+    bool initialized_ = false;
+};
+
+} // namespace
 
 class TabControl::Impl {
 public:
@@ -193,6 +272,7 @@ public:
 
     Widget* itemsHost = nullptr;
     PageHost* pageHost = nullptr;
+    TabIndicatorLayer* indicator = nullptr;
     std::vector<ItemSlot> slots;
     std::optional<int> pending;
 };
@@ -207,7 +287,11 @@ TabControl::TabControl(Dispatcher& dispatcher)
 TabControl::~TabControl() = default;
 
 ControlTemplate TabControl::buildDefaultTemplate() const {
+    // 标签条与指示条叠在同一个 Stack 里：Row 承载 TabItem 子项，指示条在上层平滑滑动。
     Element strip = Element(Row()).withPart(std::string(kItemsPart));
+    Element indicator = Element(TabIndicatorLayer()).withPart(std::string(kIndicatorPart));
+    Stack header;
+    header.children({std::move(strip), std::move(indicator)});
     Element divider = Element(Divider());
     Element host = Element(PageHost()).withPart(std::string(kPageHostPart));
 
@@ -215,13 +299,14 @@ ControlTemplate TabControl::buildDefaultTemplate() const {
     grid.columns({GridLength::star()});
     grid.rows({GridLength::automatic(), GridLength::automatic(), GridLength::star()});
     grid.children({
-        Grid::cell(std::move(strip), 0, 0),
+        Grid::cell(Element(header), 0, 0),
         Grid::cell(std::move(divider), 1, 0),
         Grid::cell(std::move(host), 2, 0),
     });
 
     ControlTemplate tmpl{Element(grid)};
     tmpl.part(std::string(kItemsPart), Row::typeTag());
+    tmpl.part(std::string(kIndicatorPart), TabIndicatorLayer::typeTag(), /*required=*/false);
     tmpl.part(std::string(kPageHostPart), PageHost::typeTag());
     return tmpl;
 }
@@ -229,6 +314,7 @@ ControlTemplate TabControl::buildDefaultTemplate() const {
 void TabControl::onApplyTemplate() {
     impl_->itemsHost = part<Widget>(kItemsPart);
     impl_->pageHost = part<PageHost>(kPageHostPart);
+    impl_->indicator = part<TabIndicatorLayer>(kIndicatorPart);
     // 新模板带来新的部件：旧槽随旧页面承载件销毁，重新扫描标签项再建槽。
     impl_->slots.clear();
 }
@@ -391,6 +477,16 @@ void TabControl::arrange(Rect finalRect) {
     const Rect content = contentSlot();
     for (const Ref<Widget>& child : children()) {
         detail::arrangeWidget(*child, content);
+    }
+    if (impl_->indicator != nullptr) {
+        if (selectedIndex_ >= 0 && selectedIndex_ < static_cast<int>(impl_->slots.size())) {
+            TabItem* item = impl_->slots[static_cast<std::size_t>(selectedIndex_)].item;
+            const Rect itemRect = item->boundsInRoot();
+            const Rect layerRect = impl_->indicator->boundsInRoot();
+            impl_->indicator->setTarget(itemRect.x - layerRect.x, itemRect.width);
+        } else {
+            impl_->indicator->setTarget(0.0f, 0.0f);
+        }
     }
 }
 

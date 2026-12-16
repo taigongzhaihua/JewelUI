@@ -16,7 +16,6 @@ namespace {
 constexpr float kHeight = 48.0f;
 constexpr float kMinWidth = 90.0f;
 constexpr float kHorizontalPadding = 16.0f;
-constexpr float kIndicatorHeight = 3.0f;
 constexpr float kDisabledAlpha = 0.38f;
 constexpr float kCornerRadius = 8.0f;
 
@@ -93,18 +92,6 @@ void Md3TabItemVisual::paint(PaintContext& context, const TabItemView& view) {
     const Color tint = labelColor(view);
     feedback_.paintStateLayers(context, surface, tint);
     feedback_.paintRipple(context, surface, view.bounds, tint);
-
-    if (view.selected) {
-        const float indicatorHeight = (std::min)(kIndicatorHeight, view.bounds.height);
-        const Rect indicator{view.bounds.x,
-                             view.bounds.y + view.bounds.height - indicatorHeight,
-                             view.bounds.width, indicatorHeight};
-        context.drawShape(
-            rectShape(indicator, host_.resolveVisualCorners(CornerRadii::uniform(1.5f)),
-                      host_.resolveVisualSmoothing(CornerSmoothing{})),
-            SolidBrush{view.enabled ? view.theme.color(ColorRole::Primary)
-                                    : view.theme.color(ColorRole::OnSurface).withAlpha(0.38f)});
-    }
 
     if (!view.header.empty()) {
         const float innerWidth =

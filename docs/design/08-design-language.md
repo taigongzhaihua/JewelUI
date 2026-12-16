@@ -438,10 +438,12 @@ struct Theme {
     （`trailingInset()` / `measure()` / `fieldBounds()` / `spinAt()`）全在包里，控件的测量、子文本框
     排布、命中与绘制共用同一份。
   - `TabItem`（`tab_item_visual.cpp`）画一个标签头：高 48 DIP、最小宽 90 DIP、水平内边距 16 DIP，
-    `LabelLarge` 文字（选中 `Primary`、未选中 `OnSurfaceVariant`、禁用 `OnSurface` 38%），选中时
-    底部 3 DIP `Primary` 指示条；顶部圆角 8 DIP 的状态层与焦点环复用 `interaction_feedback.{hpp,cpp}`
-    （悬停 8%、焦点 12%、按下 12% 与水波纹），焦点环内缩在标签头内。标签条与页面区的布局由
-    `TabControl` 的默认模板负责，`TabItem` 不是页面控件的视觉父级。
+    `LabelLarge` 文字（选中 `Primary`、未选中 `OnSurfaceVariant`、禁用 `OnSurface` 38%）；顶部圆角
+    8 DIP 的状态层与焦点环复用 `interaction_feedback.{hpp,cpp}`（悬停 8%、焦点 12%、按下 12% 与
+    水波纹），焦点环内缩在标签头内。标签条与页面区的布局由 `TabControl` 的默认模板负责，
+    `TabItem` 不是页面控件的视觉父级。选中指示条（底部 3 DIP `Primary`）由 `TabControl` 模板里的
+    `TabIndicatorLayer` 单独画在标签条上层，切换时按 `EmphasizedDecelerate` 对 x 与宽度平滑
+    过渡。
   - `IconButton`（`icon_button_visual.cpp`）**自己画**容器、轮廓、状态层、水波纹与焦点环，
     图标是挂载的子元素、由子元素自己画。它因此多一条契约：`iconColor()` 给出图标实际该
     用的颜色，控件在绘制前把它写进 `VectorImage` 的 `currentColor`——图标不必自带颜色，
@@ -678,7 +680,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | Slider | 标准 | Full、Primary、状态层 |
 | RangeSlider | 双拇指范围 | 与 Slider 同度量；两拇指之间 `Primary`、其余 `SecondaryContainer`、逐拇指状态层、焦点环跟随活动拇指 |
 | NumberBox | Filled / Outlined：文本框 + 右侧步进列 | 与 TextField 同外壳与令牌；步进列 32 DIP + 2 DIP 缝、ExtraSmall 形状、`OutlineVariant` 分隔线、`OnSurfaceVariant` 2 DIP 折线箭头、逐半状态层 |
-| TabControl / TabItem | Primary tabs：标签条 + 1 DIP 分隔线 + 页面区 | 标签高 48、最小宽 90；LabelLarge、选中 Primary / 未选中 OnSurfaceVariant、底部 3 DIP 指示条、ExtraSmall/Small 状态层与焦点环 |
+| TabControl / TabItem | Primary tabs：标签条 + 1 DIP 分隔线 + 页面区 | 标签高 48、最小宽 90；LabelLarge、选中 Primary / 未选中 OnSurfaceVariant、底部 3 DIP 指示条（切换滑动）、ExtraSmall/Small 状态层与焦点环 |
 | Progress | Linear / Circular | Primary、SurfaceContainerHighest |
 | Dialog | Basic / Full-screen | ExtraLarge 形状、SurfaceContainerHigh、Elevation 3 |
 | Snackbar | 标准 | ExtraSmall 形状、InverseSurface |

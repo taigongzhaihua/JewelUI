@@ -223,6 +223,11 @@ TEST_CASE("A tab control selects the first enabled tab and lays out tabs and pag
     CHECK(third->layoutBounds().x ==
           first->layoutBounds().width + second->layoutBounds().width);
 
+    // 选中指示条由 TabControl 单独绘制在第一个标签底部（3 DIP 高）。
+    std::vector<Rect> painted = fills(*page.root);
+    CHECK(hasFill(painted, Rect{first->layoutBounds().x, 45.0f,
+                                first->layoutBounds().width, 3.0f}));
+
     Page* shown = visiblePage(tabs);
     REQUIRE(shown != nullptr);
     CHECK(shown->title() == "第一页");
@@ -245,6 +250,12 @@ TEST_CASE("A tab control selects the first enabled tab and lays out tabs and pag
     CHECK(second->isSelected());
     CHECK(second->isFocusable());
     CHECK_FALSE(first->isFocusable());
+    // 切换后指示条滑到新标签的矩形（测试宿主没有时钟，动画落到终点）。
+    painted = fills(*page.root);
+    CHECK_FALSE(hasFill(painted, Rect{first->layoutBounds().x, 45.0f,
+                                      first->layoutBounds().width, 3.0f}));
+    CHECK(hasFill(painted, Rect{second->layoutBounds().x, 45.0f,
+                                second->layoutBounds().width, 3.0f}));
     shown = visiblePage(tabs);
     REQUIRE(shown != nullptr);
     CHECK(shown->title() == "第二页");
@@ -452,7 +463,7 @@ TEST_CASE("A tab control element carries selected index, binding and command",
     CHECK(fired == 1);
 }
 
-TEST_CASE("A tab item measures its label and paints selection, hover and press",
+TEST_CASE("A tab item measures its label and paints its hover state",
           "[tabitem]") {
     Dispatcher dispatcher;
     Reconciler reconciler;
@@ -468,19 +479,14 @@ TEST_CASE("A tab item measures its label and paints selection, hover and press",
     CHECK(item->layoutBounds().width == 200.0f);
     CHECK(item->layoutBounds().height == 48.0f);
 
-    // 选中指示条画在底部（3 DIP 高、铺满标签宽）。
-    std::vector<Rect> painted = fills(*root);
-    CHECK(hasFill(painted, Rect{0.0f, 45.0f, 200.0f, 3.0f}));
-
     // 悬停状态层盖住标签本体。
     InputRouter router(*root);
     router.pointerMove(Point{100.0f, 24.0f});
-    painted = fills(*root);
+    std::vector<Rect> painted = fills(*root);
     CHECK(hasFill(painted, Rect{0.0f, 0.0f, 200.0f, 48.0f}));
     router.pointerLeave();
     CHECK_FALSE(hasFill(fills(*root), Rect{0.0f, 0.0f, 200.0f, 48.0f}));
 
-    // 没有选中时没有指示条。
-    item->selected(false);
+    // TabItem 本身不画选中指示条：那由 TabControl 的指示条层统一绘制。
     CHECK_FALSE(hasFill(fills(*root), Rect{0.0f, 45.0f, 200.0f, 3.0f}));
 }

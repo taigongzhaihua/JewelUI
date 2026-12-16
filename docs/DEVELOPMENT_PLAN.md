@@ -2796,10 +2796,11 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
 `←/→/↑/↓/Home/End` 在标签间真实转移焦点并切换、`Tab` 从
 选中标签进入页面内容、每页首次选中懒挂载后保活、页面元素变化就地协调。新增 `TabItemView` /
 `TabItemVisual` / `createTabItemVisual` 契约与 MD3 `tab_item_visual.cpp`（48 高、最小宽 90、LabelLarge、
-选中 Primary / 未选中 OnSurfaceVariant / 禁用 38%、底部 3 DIP Primary 指示条、顶部圆角状态层与
-`InteractionFeedback` 水波纹/焦点环）。画廊页加三标签演示（`SelectedIndexKey` 双向绑定 + 当前标签
-刷新）；单测组 `[page]`（2 例/19 断言）、`[frame]`（3 例/86 断言）、`[tabcontrol]`（4 例/109 断言）、
-`[tabitem]`（1 例/8 断言）。
+选中 Primary / 未选中 OnSurfaceVariant / 禁用 38%、顶部圆角状态层与 `InteractionFeedback` 水波纹/
+焦点环）；选中指示条由 TabControl 模板第一行 `Stack` 里的 `TabIndicatorLayer`（`PART_TabIndicator`）
+统一绘制，切换选中时按 `EmphasizedDecelerate` 对 x 与宽度做平滑滑动/伸缩，首次布局直接落位。
+画廊页加三标签演示（`SelectedIndexKey` 双向绑定 + 当前标签刷新）；单测组 `[page]`（2 例/19 断言）、
+`[frame]`（3 例/86 断言）、`[tabcontrol]`（4 例/112 断言）、`[tabitem]`（1 例/7 断言）。
 
 **数字输入框 `NumberBox`（2026-12）**：`NumberBox`（`include/jewel/ui/controls/number_box.hpp`）是只收数字的
 单行输入框，文本编辑整份交给内部子 `TextBox`（光标、选区、撤销、剪贴板、输入法、默认右键菜单与
