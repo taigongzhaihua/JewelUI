@@ -1344,6 +1344,13 @@ public:
     /// @return 期望尺寸，含内边距与阴影留白。
     virtual Size measure(const MenuView& view, Size available) = 0;
 
+    /// @brief 输入状态变化后通知实现起过渡。
+    ///
+    /// 菜单的活跃层状态（是否展开子菜单）改变时调用；实现据此平滑过渡容器形状，
+    /// 默认什么也不做。
+    /// @param[in] view 当前输入快照。
+    virtual void stateChanged(const MenuView& view) { (void)view; }
+
     /// @brief 某一行的子菜单锚点，本控件本地坐标。
     ///
     /// 下一级从这条边“长出来”，因此它不一定等于行矩形：行通常比容器内缩了一圈内边距，

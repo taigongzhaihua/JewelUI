@@ -156,6 +156,7 @@ Menu& Menu::items(std::vector<Ref<MenuItem>> value) {
         }
     }
     updatePresentation();
+    visual_->stateChanged(view());
     invalidateMeasure();
     invalidatePaint();
     return *this;
@@ -616,6 +617,7 @@ void Menu::expand(std::size_t index) {
                         Rect{box.x + localAnchor.x, box.y + localAnchor.y,
                              localAnchor.width, localAnchor.height});
     impl_->expandedRow = index;
+    visual_->stateChanged(view());
     invalidatePaint();
 }
 
@@ -624,6 +626,7 @@ void Menu::collapseSubmenu() {
         window->hideSubmenu();
     }
     impl_->expandedRow = kNoEntry;
+    visual_->stateChanged(view());
     invalidatePaint();
 }
 
@@ -797,6 +800,7 @@ void Menu::onFocusChanged(FocusEventArgs& args) {
     impl_->expandedRow = kNoEntry;
     impl_->highlighted = kNoEntry;
     impl_->typed.clear();
+    visual_->stateChanged(view());
     invalidatePaint();
     std::size_t target = kNoEntry;
     if (impl_->initialHighlight < impl_->items.size() &&

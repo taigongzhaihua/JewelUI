@@ -1986,6 +1986,16 @@ JewelUI/
 新增 "Layered window edges are premultiplied in sRGB byte space" 覆盖白边与任意半透明色的量化
 误差。实机 `control_gallery --textbox` 右键菜单外缘不再发白，圆角轮廓与窗口内一致。
 
+**菜单容器圆角平滑过渡（2026-12）**：打开子菜单时父菜单从 `corner-large`（16 DIP）回落到
+`corner-medium`（12 DIP），原本在 `MenuVisual::paint()` 里按 `MenuView::active` 直接二选一导致
+跳变。`MenuVisual` 新增 `stateChanged(MenuView)` 钩子，`Md3MenuVisual` 用 `activeProgress_`
+锚定变量（1=活跃、0=回落）在两条 `MenuView` 状态变化时启动 `anim::tween`：展开子菜单用
+`StandardAccelerate`、关闭恢复用 `StandardDecelerate`，`paint()` 用进度在 12..16 DIP 间插值
+外角（Gap 内角仍固定 12 DIP）；`Menu` 在 `items()` 重置、`expand()`、`collapseSubmenu()` 与
+重新聚焦重置展开行时调用 `visual_->stateChanged()`。新增 `[controls]` 用例
+"A menu container animates its outer corners when a submenu opens"，核对展开/恢复的起点、
+中间值与终点并非跳变；文档 05-ui §12.2.5 与 08-design-language 同步。
+
 **补做：动画帧驱动与控件过渡值**
 
 - **时钟落在窗口上**：`Window::Impl` 拥有一个 `anim::AnimationScheduler`，`produceFrame()`

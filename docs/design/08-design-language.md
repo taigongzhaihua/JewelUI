@@ -439,7 +439,8 @@ struct Theme {
     排布、命中与绘制共用同一份。
   - `Menu` 与 `MenuItem`（`menu_visual.cpp` + `menu_item_visual.cpp`）按 M3 Expressive 竖向菜单
     分成容器视觉与行视觉：`MenuVisual` 画 `SurfaceContainerLow` 卡片、活跃 16 DIP（`corner-large`）
-    / 打开子菜单后回落 12 DIP（`corner-medium`）圆角与 elevation 2 两层阴影，并提供 2 DIP 内容
+    / 打开子菜单后平滑回落 12 DIP（`corner-medium`，由 `MenuVisual::stateChanged()` 按
+    `StandardAccelerate` / `StandardDecelerate` 驱动，不跳变）圆角与 elevation 2 两层阴影，并提供 2 DIP 内容
     内边距、宽度 112..280 的夹紧与子菜单锚点；`MenuItemVisual` 画 48 DIP 行槽里的 44 DIP 行形状
     （槽内缩 2 DIP、形状内左右 12 DIP）、`LabelLarge` 文字、`OnSurfaceVariant` 图标/快捷键
     （`LabelLarge`）与箭头、20 DIP 行首/行尾槽；选中行是 12 DIP `TertiaryContainer` 药丸并改用

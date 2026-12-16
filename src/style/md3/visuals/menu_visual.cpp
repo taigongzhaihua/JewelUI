@@ -1,8 +1,10 @@
 #include <jewel/style/control_visual.hpp>
 
+#include <jewel/animation/tween.hpp>
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/style/color_role.hpp>
+#include <jewel/ui/control_paint.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -45,11 +47,24 @@ ShadowStyle shadowLayer(const Theme& theme, float blur, float offsetY, float alp
 // 子控件，由 `MenuItemVisual` 绘制；容器不参与行内容排版。
 class Md3MenuVisual final : public MenuVisual {
 public:
-    explicit Md3MenuVisual(VisualHost& host) : host_(host) {}
+    explicit Md3MenuVisual(VisualHost& host)
+        : host_(host), activeProgress_(host.createAnimatedValue(1.0f)) {}
 
     float shadowBleed() const override { return kShadowBleed; }
 
     Thickness contentPadding() const override { return Thickness::all(kPadding); }
+
+    void stateChanged(const MenuView& view) override {
+        if (view.active == active_) {
+            return;
+        }
+        active_ = view.active;
+        const MotionToken token = view.active ? MotionToken::StandardDecelerate
+                                              : MotionToken::StandardAccelerate;
+        const detail::AnimMotion motion = detail::motionOf(view.theme, token);
+        host_.animateVisual(anim::tween(activeProgress_, view.active ? 1.0f : 0.0f,
+                                        motion.duration, motion.easing));
+    }
 
     Size measure(const MenuView& view, Size available) override {
         float cardWidth =
@@ -83,13 +98,15 @@ public:
         if (!(card.width > 0.0f) || !(card.height > 0.0f)) {
             return;
         }
-        // 活跃菜单是 16 DIP 大圆角；打开子菜单后父菜单回落到 12 DIP，用形状变化标出
+        // 活跃菜单是 16 DIP 大圆角；打开子菜单后父菜单平滑回落到 12 DIP，用形状变化标出
         // 当前键盘焦点在哪一层。Gap 把菜单切组后，只有整列首组的上外角与末组的下外角
-        // 保留大圆角；朝向间隙的组边缘用次级圆角（12 DIP），与行形状仍保持 4 DIP 同心差。
-        // 8 DIP 的 Small 圆角在 1x DPI 下弧高不足 3 像素，视觉上会退化成直切角。
-        const float outerRadius = view.theme.cornerRadius(
-            view.active ? ShapeScale::Large : ShapeScale::Medium);
-        const float gapRadius = view.theme.cornerRadius(ShapeScale::Medium);
+        // 保留可变的大圆角；朝向间隙的组边缘用次级圆角（12 DIP），与行形状仍保持 4 DIP
+        // 同心差。8 DIP 的 Small 圆角在 1x DPI 下弧高不足 3 像素，视觉上会退化成直切角。
+        const float inactiveRadius = view.theme.cornerRadius(ShapeScale::Medium);
+        const float activeRadius = view.theme.cornerRadius(ShapeScale::Large);
+        const float progress = std::clamp(activeProgress_.get(), 0.0f, 1.0f);
+        const float outerRadius = inactiveRadius + (activeRadius - inactiveRadius) * progress;
+        const float gapRadius = inactiveRadius;
         const auto cornersFor = [outerRadius, gapRadius](std::size_t index, std::size_t count) {
             if (count <= 1) {
                 return CornerRadii::uniform(outerRadius);
@@ -146,6 +163,9 @@ public:
 
 private:
     VisualHost& host_;
+    // 活跃层进度：1 = 完整大圆角（16 DIP），0 = 子菜单展开后回落的次级圆角（12 DIP）。
+    anim::AnimatedValue<float> activeProgress_;
+    bool active_ = true;
 };
 
 } // namespace

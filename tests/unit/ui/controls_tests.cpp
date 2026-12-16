@@ -171,6 +171,44 @@ Ref<MenuItem> menuGap(Dispatcher& dispatcher) {
     return item;
 }
 
+// 只回答"令牌原样返回"的菜单视觉宿主：把动画交到测试调度器上，直接核对容器圆角过渡。
+class MenuVisualHost final : public jewel::style::VisualHost {
+public:
+    explicit MenuVisualHost(jewel::anim::AnimationScheduler* scheduler = nullptr)
+        : scheduler_(scheduler) {}
+
+    jewel::anim::AnimationHandle animateVisual(jewel::anim::Animation animation) override {
+        if (scheduler_ == nullptr) {
+            animation.sampleFinal(animation.duration());
+            return {};
+        }
+        handles_.push_back(scheduler_->start(std::move(animation)));
+        return handles_.back();
+    }
+    jewel::anim::AnimatedValue<float> createAnimatedValue(float initial) override {
+        return jewel::anim::AnimatedValue<float>(initial);
+    }
+    jewel::Brush resolveVisualBackground(const jewel::Brush& token) const override { return token; }
+    jewel::Brush resolveVisualForeground(const jewel::Brush& token) const override { return token; }
+    jewel::BorderStyle resolveVisualBorder(const jewel::BorderStyle& token) const override {
+        return token;
+    }
+    jewel::ShadowStyle resolveVisualShadow(const jewel::ShadowStyle& token) const override {
+        return token;
+    }
+    jewel::CornerRadii resolveVisualCorners(const jewel::CornerRadii& token) const override {
+        return token;
+    }
+    jewel::CornerSmoothing resolveVisualSmoothing(const jewel::CornerSmoothing& token) const override {
+        return token;
+    }
+    jewel::Font resolveVisualFont(const jewel::Font& token) const override { return token; }
+
+private:
+    jewel::anim::AnimationScheduler* scheduler_ = nullptr;
+    std::vector<jewel::anim::AnimationHandle> handles_;
+};
+
 Element iconButtonElement(std::string variant, bool checked, bool enabled = true) {
     jewel::IconButton button;
     button.variant(std::move(variant));
@@ -2717,6 +2755,76 @@ TEST_CASE("A menu gap splits the card into separate group containers", "[control
     CHECK(menu->highlighted() == 1);
     router.keyDown(jewel::KeyCode::Down, jewel::Modifier::None, false);
     CHECK(menu->highlighted() == 3);
+}
+
+TEST_CASE("A menu container animates its outer corners when a submenu opens", "[controls]") {
+    jewel::anim::AnimationScheduler scheduler;
+    MenuVisualHost host(&scheduler);
+    std::unique_ptr<jewel::style::MenuVisual> visual = jewel::style::createMenuVisual(host);
+    const jewel::Theme theme = jewel::Theme::light();
+    const jewel::Rect bounds{0.0f, 0.0f, 180.0f, 142.0f};
+    const std::vector<jewel::Rect> groups{jewel::Rect{10.0f, 10.0f, 160.0f, 60.0f},
+                                          jewel::Rect{10.0f, 72.0f, 160.0f, 60.0f}};
+
+    const auto makeView = [&](bool active) {
+        return jewel::style::MenuView{theme,
+                                      bounds,
+                                      jewel::Size{160.0f, 120.0f},
+                                      std::span<const jewel::Rect>(groups),
+                                      active,
+                                      1.0f};
+    };
+    const auto corners = [&](bool active) {
+        jewel::PaintContext context{jewel::Size{bounds.width, bounds.height}};
+        visual->paint(context, makeView(active));
+        const jewel::DisplayList list = context.finish();
+        std::vector<CornerRadii> cards;
+        for (std::size_t index = 0; index < list.size(); ++index) {
+            if (list[index].kind == jewel::PaintCommandKind::Shape) {
+                cards.push_back(jewel::detail::describeShape(list[index].shape).radii);
+            }
+        }
+        return cards;
+    };
+
+    const std::vector<CornerRadii> active = corners(true);
+    REQUIRE(active.size() == 2);
+    CHECK(active[0].topLeft == Catch::Approx(16.0f));
+    CHECK(active[0].bottomRight == Catch::Approx(12.0f));
+    CHECK(active[1].bottomRight == Catch::Approx(16.0f));
+    CHECK(active[1].topLeft == Catch::Approx(12.0f));
+
+    // 打开子菜单：父菜单外角从 16 DIP 开始平滑回落到 12 DIP，而不是瞬间跳变。
+    visual->stateChanged(makeView(false));
+    const std::vector<CornerRadii> immediate = corners(false);
+    CHECK(immediate[0].topLeft == Catch::Approx(16.0f));
+    CHECK(immediate[1].bottomRight == Catch::Approx(16.0f));
+    CHECK(immediate[0].bottomRight == Catch::Approx(12.0f));
+    CHECK(immediate[1].topLeft == Catch::Approx(12.0f));
+
+    scheduler.advance(std::chrono::milliseconds(60));
+    const std::vector<CornerRadii> middle = corners(false);
+    CHECK(middle[0].topLeft < 16.0f);
+    CHECK(middle[0].topLeft > 12.0f);
+    CHECK(middle[1].bottomRight == Catch::Approx(middle[0].topLeft));
+    CHECK(middle[0].bottomRight == Catch::Approx(12.0f));
+    CHECK(middle[1].topLeft == Catch::Approx(12.0f));
+
+    scheduler.advance(std::chrono::milliseconds(500));
+    const std::vector<CornerRadii> collapsed = corners(false);
+    CHECK(collapsed[0].topLeft == Catch::Approx(12.0f));
+    CHECK(collapsed[1].bottomRight == Catch::Approx(12.0f));
+
+    // 关闭子菜单：反向从 12 DIP 平滑展开回 16 DIP。
+    visual->stateChanged(makeView(true));
+    CHECK(corners(true)[0].topLeft == Catch::Approx(12.0f));
+    scheduler.advance(std::chrono::milliseconds(60));
+    const std::vector<CornerRadii> reopening = corners(true);
+    CHECK(reopening[0].topLeft > 12.0f);
+    CHECK(reopening[0].topLeft < 16.0f);
+    scheduler.advance(std::chrono::milliseconds(500));
+    CHECK(corners(true)[0].topLeft == Catch::Approx(16.0f));
+    CHECK(corners(true)[1].bottomRight == Catch::Approx(16.0f));
 }
 
 TEST_CASE("A row's command runs when that row is activated", "[controls]") {
