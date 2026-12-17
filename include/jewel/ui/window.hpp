@@ -40,6 +40,18 @@ class Snackbar;
 /// @brief 前向声明消息条服务；服务接管窗口的消息条队列。
 class SnackbarService;
 
+/// @brief 前向声明提示条配置；窗口的展示接口只按引用接收。
+struct TooltipOptions;
+
+/// @brief 前向声明控件类型；提示条挂在锚点控件上。
+class Widget;
+
+/// @brief 前向声明内部访问入口；提示条服务经它调用窗口的展示与叫醒方法。
+namespace detail {
+/// @brief 提示条服务与窗口之间的内部友元访问入口。
+class TooltipAccess;
+} // namespace detail
+
 /// @brief 模态对话框窗口的结果（设计 05 §12.1）。
 ///
 /// `Window::showDialogAsync()` 返回的 `Task<DialogOutcome>` 以它收尾：`result` 是窗口
@@ -352,6 +364,7 @@ public:
 private:
     friend class Snackbar;
     friend class SnackbarService;
+    friend class detail::TooltipAccess;
 
     // 消息条收起过渡归零后由控件回调：把已经结束的消息条从窗口摘除。
     // `snackbar` 必须正是当前挂着的那一条；其它指针无操作。
@@ -363,6 +376,11 @@ private:
     void closeSnackbarService();
     void requestSnackbarFrame(std::chrono::milliseconds delay);
     std::optional<std::chrono::milliseconds> snackbarWakeDelay() const;
+
+    // 提示条服务的内部接线：展示/收起提示条浮层，并把下一个计时截止并入叫醒。
+    void showTooltipPresentation(const Widget& anchor, const TooltipOptions& options);
+    void hideTooltipPresentation();
+    void scheduleTooltipWake();
 
     // 键依赖的原始写入/读取函数。`Impl` 只在这里完整，因此只能在此声明。
     void writeTitle(std::string value);

@@ -1068,8 +1068,10 @@ private:
 
     // 把带类型的附加属性值映射为可比较的存储形式。
     template <class T>
-    static AttachedValue toAttached(T value) noexcept {
-        if constexpr (std::is_enum_v<T>) {
+    static AttachedValue toAttached(T value) {
+        if constexpr (std::is_same_v<T, std::string>) {
+            return AttachedValue(static_cast<std::string&&>(value));
+        } else if constexpr (std::is_enum_v<T>) {
             return AttachedValue(
                 static_cast<std::int64_t>(static_cast<std::underlying_type_t<T>>(value)));
         } else if constexpr (std::is_floating_point_v<T>) {
@@ -1081,12 +1083,15 @@ private:
 
     // 把附加属性值读回为 `T`；未设置或种类不符时返回 `fallback`。
     template <class T>
-    T fromAttached(TypeId property, const T& fallback) const noexcept {
+    T fromAttached(TypeId property, const T& fallback) const {
         const AttachedValue stored = storedAttached(property);
         if (stored.isEmpty()) {
             return fallback;
         }
-        if constexpr (std::is_enum_v<T>) {
+        if constexpr (std::is_same_v<T, std::string>) {
+            const std::string_view value = stored.asString();
+            return stored.isString() ? std::string(value) : fallback;
+        } else if constexpr (std::is_enum_v<T>) {
             using Underlying = std::underlying_type_t<T>;
             const auto fallbackValue = static_cast<std::int64_t>(static_cast<Underlying>(fallback));
             return static_cast<T>(static_cast<Underlying>(stored.asInteger(fallbackValue)));

@@ -2050,6 +2050,31 @@ JewelUI/
   优先级与队列上限、悬停/焦点暂停恢复、`dismissAll`、窗口关闭 `Cancelled`；更新 `[snackbar]` 替换
   结果断言。文档 05-ui §7.1.16/§7.1.17、08-design-language 同步。
 
+**TooltipService：提示条服务与附加属性（2026-12）**：把悬停提示条从窗口里的私有计时器提升为
+UI 线程级服务，配置以附加属性写在控件上。
+
+- `AttachedValue` 扩展字符串形态（`isString()` / `asString()`，共享不可变字符串、保持相等比较），
+  `Widget::attachedOr<std::string>()` 与 `Element::withAttached()` 因此可承载文本配置；整数/实数
+  布局附加属性行为不变。
+- 新增 `include/jewel/ui/tooltip_service.hpp` / `src/ui/tooltip_service.cpp`：
+  `TooltipTrigger { Hover, Focus, HoverOrFocus }`、`TooltipOptions`（`text`、`placement`、
+  `trigger`、`showDelay` 默认 600 ms、`duration` 默认 0 = 一直显示、`gap` 默认 6 DIP）；
+  六把附加属性标识 `textProperty()` / `placementProperty()` / `triggerProperty()` /
+  `showDelayProperty()` / `durationProperty()` / `gapProperty()`；`attach(Element/Widget, options)`、
+  `optionsOf()`、`show()` / `hide()` / `hideAll()` / `dismiss()`、`isShowing()` /
+  `currentOptions()`、`tick()`；`Application::tooltipService()` 提供应用级实例。
+- 触发与计时：从悬停/焦点控件沿父链找最近一个带非空提示文字的祖先，按 `trigger` 过滤；
+  `showDelay` 到点显示，同一时刻只显示一条（跨窗口亦然，悬停优先于焦点）；`duration > 0` 时
+  到点自动收起。`dismiss()` 抑制当前锚点直到悬停/焦点离开；指针按下、滚轮、按键、菜单/对话框
+  弹出、窗口失去激活与隐藏/关闭都会立即收起。窗口把悬停、焦点、指针移动与输入事件转交服务，
+  `FocusManager` 新增 `onFocusChanged()` 回调；服务经宿主服务表（`HostServices::tooltips`）接线，
+  窗口把提示条截止时间与动画节拍、消息条叫醒合并为同一个平台定时器。
+- 测试：新增 `tests/unit/ui/tooltip_service_tests.cpp`（`[tooltipservice]`）覆盖附加属性往返
+  （字符串/枚举/毫秒/间距）、兼容 `Widget::tooltip()` 回退、悬停延迟与移开收起、焦点/悬停触发
+  条件、驻留时间自动收起、`dismiss` 抑制与离开恢复、跨窗口唯一性、手动显示与窗口隐藏/关闭清理、
+  祖先提示解析；`control_gallery --tooltips` 增加实机演示。文档 05-ui §7.1.18/§12.2.4、
+  §13.1、08-design-language 同步。
+
 **补做：动画帧驱动与控件过渡值**
 
 - **时钟落在窗口上**：`Window::Impl` 拥有一个 `anim::AnimationScheduler`，`produceFrame()`

@@ -8,6 +8,7 @@
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/popup.hpp>
 #include <jewel/ui/snackbar_service.hpp>
+#include <jewel/ui/tooltip_service.hpp>
 #include <jewel/ui/window.hpp>
 
 #include <algorithm>
@@ -23,6 +24,7 @@
 #include "ui/reconciler.hpp"
 #include "ui/render_service.hpp"
 #include "ui/scene_builder.hpp"
+#include "ui/tooltip_internal.hpp"
 #include "ui/widget_internal.hpp"
 
 namespace jewel {
@@ -43,9 +45,6 @@ constexpr double kLiveRelayoutMs = 15.0;
 
 // 无界约束：按内容定尺寸时用它表示"这一轴不限"。
 constexpr float kUnbounded = std::numeric_limits<float>::infinity();
-
-// 指针在一个控件上停留多久才弹出工具提示，单位毫秒。
-constexpr std::uint32_t kTooltipDelayMs = 600;
 
 // 附着菜单因失焦收起后多久之内的宿主激活算"同一下点击"。点击宿主时菜单先失焦收起、
 // 控件随后才被激活，两者相隔只有几毫秒；用户隔一会儿再点则远超这个窗口。
@@ -261,8 +260,10 @@ public:
                 native_->requestFrameAfter(kAnimationTickMs);
             }
         });
-        // 悬停是工具提示唯一的入口：路由器知道指针进了哪个控件，窗口决定要不要弹提示。
+        // 悬停与焦点是提示条服务的两个触发入口：路由器知道指针/焦点进了哪个控件，
+        // 窗口把变化转交给服务，由服务决定何时弹出。
         router_.onHoverChanged([this](Widget* hovered) { hoverChanged(hovered); });
+        router_.focus().onFocusChanged([this](Widget* focused) { focusChanged(focused); });
     }
 
     // 把平台事件转换为 Window/注册表/渲染器动作。与所属窗口一起位于 UI 线程。
@@ -275,8 +276,7 @@ public:
             switch (event.action) {
             case PointerAction::Down: {
                 // 按下就是"我知道这是什么了"，提示条该让位。
-                owner_.tooltipDue_.reset();
-                owner_.hideTooltip();
+                owner_.dismissTooltip();
                 // 菜单开着的时候在它外面按下：整条链收起。这一下仍照常交给控件树——与系统
                 // 菜单一样，点别处既关菜单也点到那里去；点回宿主自己时，随后那次激活由
                 // `kMenuDismissGrace` 拦下，不会"刚关又开"。
@@ -304,11 +304,10 @@ public:
                 break;
             case PointerAction::Move:
                 owner_.router_.pointerMove(event.position, event.modifiers);
-                owner_.afterPointerMove();
+                owner_.pointerMoved();
                 break;
             case PointerAction::Wheel:
-                owner_.tooltipDue_.reset();
-                owner_.hideTooltip();
+                owner_.dismissTooltip();
                 owner_.router_.pointerWheel(event.position, event.wheelDelta, event.modifiers);
                 break;
             case PointerAction::Leave:
@@ -328,8 +327,7 @@ public:
 
         void onKeyEvent(const platform::KeyEvent& event) override {
             const DispatchScope dispatch;
-            owner_.tooltipDue_.reset();
-            owner_.hideTooltip();
+            owner_.dismissTooltip();
             // 菜单浮层不抢激活（抢了宿主窗口的标题栏就变灰、焦点也跑了），键盘因此一直留在
             // 这里：菜单开着的时候按键先给菜单，由链上最里面那一层接（Esc 收这一级、方向
             // 键换行、Enter 选中、左右展开或回上一级）。这一段时间下面的控件树收不到键盘，
@@ -433,6 +431,7 @@ public:
                 // 用户切到了别的窗口：挂在它上面的菜单没有理由留在屏幕上——菜单自己不抢
                 // 激活，没人会替它收。
                 owner_.hideAttached();
+                owner_.dismissTooltip();
             }
             // 抢过焦点的浮层：一失焦就消失。用户点到别处、切到别的应用都算——菜单还留在
             // 屏幕上、焦点却在别处，是最容易让人点错的状态。
@@ -518,14 +517,23 @@ public:
     void applyLayout();
     // 把悬停控件的指针形状交给平台；形状没变时不做任何事。
     void updateCursor();
-    // 悬停控件变了：收起旧提示条，为新控件重新计时。
+    // 悬停控件变了：把新的悬停控件转交给提示条服务。
     void hoverChanged(Widget* hovered);
-    // 指针动过之后检查提示条还该不该留着。
-    void afterPointerMove();
-    // 到点弹出提示条（浮层窗口，不抢焦点）。
-    void showTooltip();
-    // 收起提示条；没有显示时什么也不做。
-    void hideTooltip();
+    // 焦点控件变了：把新的焦点控件转交给提示条服务。
+    void focusChanged(Widget* focused);
+    // 指针动过：让提示条服务核对悬停触发的提示条是否还该留着。
+    void pointerMoved();
+    // 显式收起提示条并抑制当前锚点再次弹出。
+    void dismissTooltip();
+    // 展示/收起提示条浮层；展示由 `TooltipService` 决定时机后调用。
+    void showTooltipPresentation(const Widget& anchor, const TooltipOptions& options);
+    void hideTooltipPresentation();
+    // 提示条服务：由宿主服务表提供，未运行在 `Application` 下时为空。
+    TooltipService* tooltipService() const noexcept;
+    // 把全部待处理计时（动画节拍、消息条、提示条）中最早的一个交给平台叫醒。
+    void scheduleWake();
+    // 窗口关闭：通知服务清理状态并释放提示条浮层。
+    void closeTooltipService();
     // 打开/收起某个控件上附着的菜单浮层。
     //
     // 三处入口共用一套开合语义：控件被激活（点击、`Enter`、`Space`）开点击浮层；右键
@@ -620,8 +628,9 @@ public:
     FrameTimePoint lastLiveLayout_{};
     bool visible_ = false;
     bool closed_ = false;
-    // 工具提示：悬停一小会儿才弹，移开、按下、滚轮、失焦都收起。目标是弱引用，因为
-    // 虚拟化会把滚出窗口的行销毁。
+    // 正在从析构函数关闭：引用计数已为零，关闭流程不得再派发会产生自身临时引用的路由事件。
+    bool destroying_ = false;
+    // 提示条浮层：由 `TooltipService` 决定显示内容、时机与位置，窗口只负责展示。
     Ref<Popup> tooltip_;
     // 附在控件上的菜单（点击菜单与右键菜单共用一个浮层）：同一时刻只可能有一个菜单
     // 是开着的，所以只留一份，换内容比重建窗口划算。
@@ -632,10 +641,6 @@ public:
     // 附着菜单最近一次被指针按下的那一刻收起的时刻（抢焦点的浮层则是因失焦收起的时刻）。
     // 点击宿主时菜单先收起、控件随后才被激活，若不认这一下，菜单会刚关掉又原地打开。
     std::chrono::steady_clock::time_point menuDismissedAt_{};
-    WeakRef<Widget> tooltipTarget_;
-    // 触发提示条的悬停控件：指针在它范围内移动时提示条不该收起。
-    WeakRef<Widget> tooltipHovered_;
-    std::optional<FrameTimePoint> tooltipDue_;
     // 正在把平台报告的尺寸写进属性：写入器不要回写平台。
     bool applyingPlatformSize_ = false;
     // 窗口内对话框（同一时刻只开一个）：挂在窗口最上层、铺满客户区。窗口持有强引用。
@@ -941,8 +946,7 @@ void Window::Impl::presentDialog(Ref<Dialog> dialog) {
     finishDialog(DialogResult::None);
     // 对话框是模态的：菜单、提示条这些浮层该让位了。
     hideAttached();
-    tooltipDue_.reset();
-    hideTooltip();
+    dismissTooltip();
     dialog_ = std::move(dialog);
     attachDialogChild(dialog_);
     if (Widget* focused = router_.focus().focused();
@@ -1067,8 +1071,10 @@ void Window::Impl::hide() {
     }
     menuHost_.reset();
     // 窗口藏起来了，贴在它上面的提示条没有理由留着。
-    tooltipDue_.reset();
-    hideTooltip();
+    if (TooltipService* service = tooltipService(); service != nullptr) {
+        detail::TooltipAccess::windowHidden(*service, *owner_);
+    }
+    hideTooltipPresentation();
     if (native_ != nullptr) {
         native_->hide();
     }
@@ -1114,6 +1120,7 @@ void Window::Impl::closeNow(DialogResult result) {
     // 才算得对。
     detail::closeOwnedWindows(*owner_);
     detail::unregisterWindow(*owner_);
+    closeTooltipService();
     if (surface_ != 0) {
         if (services_ != nullptr && services_->render != nullptr) {
             services_->render->destroySurface(surface_);
@@ -1133,7 +1140,11 @@ void Window::Impl::closeNow(DialogResult result) {
     }
     events_.reset();
     services_ = nullptr;
-    router_.reset();
+    // 从析构进来的窗口已没有强引用：派发 Leave/Focus 事件会为根控件创建临时
+    // `Ref<Widget>`，在引用计数为零时释放等于再次 `delete this`。析构路径只需清空状态。
+    if (!destroying_) {
+        router_.reset();
+    }
     composer_.reset();
     // Closing unmounts the content, so no widget keeps a loaded flag it can no
     // longer honour.
@@ -1218,6 +1229,7 @@ void Window::Impl::handleCloseRequested() {
     visible_ = false;
     detail::closeOwnedWindows(*owner_);
     detail::unregisterWindow(*owner_);
+    closeTooltipService();
     if (surface_ != 0) {
         if (services_ != nullptr && services_->render != nullptr) {
             services_->render->destroySurface(surface_);
@@ -1339,70 +1351,74 @@ void Window::Impl::updateCursor() {
 }
 
 void Window::Impl::hoverChanged(Widget* hovered) {
+    if (closed_ || destroying_) {
+        return;
+    }
     // 菜单开着的时候用户在看菜单：底下控件再弹提示条只会挡住它。
     if (menuPopup_ != nullptr && menuPopup_->isOpen()) {
-        tooltipDue_.reset();
+        dismissTooltip();
         return;
     }
-    if (hovered == nullptr) {
-        // 指针"离开"未必是真的走了：浮层窗口出现、窗口切换都会送来一次离开。这里只
-        // 取消计时，已经在屏幕上的提示条等下一次真实移动再决定去留（`afterPointerMove`）。
-        tooltipDue_.reset();
-        return;
-    }
-    // 换了目标就收起旧提示：用户已经在看别的东西了。
-    hideTooltip();
-    tooltipDue_.reset();
-    tooltipTarget_.reset();
-    tooltipHovered_.reset();
-    // 提示文字可能写在祖先上（整行、整块按钮组）：取最近的一条。
-    for (Widget* node = hovered; node != nullptr; node = node->parent()) {
-        if (!node->tooltip().empty()) {
-            tooltipTarget_ = WeakRef<Widget>(detail::acquireWidget(node));
-            tooltipHovered_ = WeakRef<Widget>(detail::acquireWidget(hovered));
-            tooltipDue_ = FrameClock::now() + std::chrono::milliseconds(kTooltipDelayMs);
-            // 提示条到点才出现，而泵空闲时不产帧：先排一次定时器把自己叫醒。
-            if (native_ != nullptr) {
-                native_->requestFrameAfter(kTooltipDelayMs);
-            }
-            return;
-        }
-        if (node->parent() == nullptr) {
-            break;
-        }
+    if (TooltipService* service = tooltipService(); service != nullptr) {
+        detail::TooltipAccess::hoverChanged(*service, *owner_, hovered);
     }
 }
 
-void Window::Impl::afterPointerMove() {
-    if (tooltip_ == nullptr || !tooltip_->isOpen()) {
+void Window::Impl::focusChanged(Widget* focused) {
+    if (closed_ || destroying_) {
         return;
     }
-    // 只要指针还停在当初触发提示条的那个控件上就留着；换了控件或者离开了窗口就收起。
-    Widget* hovered = router_.hovered();
-    const Widget* expected = tooltipHovered_.expired() ? nullptr : tooltipHovered_.lock().get();
-    if (hovered == nullptr || hovered != expected) {
-        hideTooltip();
+    if (menuPopup_ != nullptr && menuPopup_->isOpen()) {
+        dismissTooltip();
+        return;
+    }
+    if (TooltipService* service = tooltipService(); service != nullptr) {
+        detail::TooltipAccess::focusChanged(*service, *owner_, focused);
     }
 }
-void Window::Impl::showTooltip() {
-    if (tooltipTarget_.expired()) {
+
+void Window::Impl::pointerMoved() {
+    if (closed_ || destroying_) {
         return;
     }
-    const Ref<Widget> target = tooltipTarget_.lock();
-    if (target == nullptr || target->tooltip().empty()) {
+    if (TooltipService* service = tooltipService(); service != nullptr) {
+        detail::TooltipAccess::pointerMoved(*service, *owner_, router_.hovered());
+    }
+}
+
+TooltipService* Window::Impl::tooltipService() const noexcept {
+    detail::HostServices* host = detail::hostServices();
+    return host != nullptr ? host->tooltips : nullptr;
+}
+
+void Window::Impl::dismissTooltip() {
+    if (TooltipService* service = tooltipService(); service != nullptr) {
+        service->dismiss(*owner_);
+    }
+    hideTooltipPresentation();
+}
+
+void Window::Impl::showTooltipPresentation(const Widget& anchor, const TooltipOptions& options) {
+    if (closed_ || native_ == nullptr || !visible_) {
         return;
     }
     if (tooltip_ == nullptr) {
         tooltip_ = Ref<Popup>(new Popup(*owner_));
-        // 贴在锚点下方，留一点间隙；它不吃鼠标——否则指针"进入"提示条，下面的控件收到
-        // 离开事件，刚弹出来的提示条会立刻被收起。
-        // 逐像素透明：圆角、底色与阴影都由设计包的 `TooltipVisual` 画，窗口只负责合成。
-        tooltip_->placement(PopupPlacement::Below).gap(6.0f).ignoresPointer().transparent();
+        // 它不吃鼠标——否则指针"进入"提示条，下面的控件收到离开事件，刚弹出来的提示条会
+        // 立刻被收起。逐像素透明：圆角、底色与阴影都由设计包的 `TooltipVisual` 画。
+        tooltip_->ignoresPointer().transparent();
     }
+    tooltip_->placement(options.placement).gap(options.gap);
     // 提示条的外观全在包里：这里只给一段文字，容器、阴影、字色与留白都由 `TooltipVisual`
     // 决定，`src/ui` 因此一个颜色令牌都不碰。
-    tooltip_->content(Element(Tooltip(target->tooltip())));
-    tooltip_->showAt(target->boundsInRoot());
+    tooltip_->content(Element(Tooltip(options.text)));
+    tooltip_->showAt(anchor.boundsInRoot());
+}
+
+void Window::Impl::hideTooltipPresentation() {
+    if (tooltip_ != nullptr && tooltip_->isOpen()) {
+        tooltip_->hide();
+    }
 }
 
 void Window::Impl::presentAttached(Widget& host, const Ref<Widget>& content, Point anchor) {
@@ -1437,8 +1453,7 @@ void Window::Impl::presentAttached(Widget& host, const Ref<Widget>& content, Poi
     if (openHost != nullptr && !sameHost) {
         notifyFlyoutChanged(openHost, false);
     }
-    tooltipDue_.reset();
-    hideTooltip();
+    dismissTooltip();
     menuPopup_->placement(PopupPlacement::Below);
     menuPopup_->content(content);
     menuPopup_->showAt(Rect{anchor.x, anchor.y, 0.0f, 0.0f});
@@ -1589,12 +1604,6 @@ bool Window::Impl::openAttached(Point point) {
     return menuPopup_ != nullptr && menuPopup_->isOpen();
 }
 
-void Window::Impl::hideTooltip() {
-    if (tooltip_ != nullptr && tooltip_->isOpen()) {
-        tooltip_->hide();
-    }
-}
-
 void Window::Impl::applyLayout() {
     if (native_ == nullptr) {
         return;
@@ -1624,10 +1633,9 @@ void Window::Impl::produceFrame() {
         snackbarDue_.reset();
         dismissSnackbar(SnackbarResult::TimedOut);
     }
-    // 提示条到点了：它有自己的窗口，不参与本窗口的布局，先弹出来再说。
-    if (tooltipDue_.has_value() && FrameClock::now() >= *tooltipDue_) {
-        tooltipDue_.reset();
-        showTooltip();
+    // 提示条服务到点了：它有自己的窗口，不参与本窗口的布局，先弹出来再说。
+    if (TooltipService* service = tooltipService(); service != nullptr) {
+        detail::TooltipAccess::tickWindow(*service, *owner_, FrameClock::now());
     }
     // 拖动窗口期间重排要限频：一帧布局 + 场景重建约 15–30 ms，逐封 WM_SIZE 都做等于
     // 把 UI 线程钉死。节流到大约每 `kLiveRelayoutMs` 一次，永远用最新尺寸（latest-wins），
@@ -1678,26 +1686,50 @@ void Window::Impl::produceFrame() {
                        std::to_string(client.width) + "x" + std::to_string(client.height));
     }
     present();
-    // 动画还没播完就再排一次节拍；消息条服务有存留截止时也把它并进同一次叫醒
-    // （取更早的那个），否则后一次 `requestFrameAfter` 会把服务的超时叫醒覆盖掉。
-    std::optional<std::uint32_t> wakeDelay;
-    if (animations_.activeCount() > 0) {
-        wakeDelay = kAnimationTickMs;
+    scheduleWake();
+}
+
+void Window::Impl::scheduleWake() {
+    if (native_ == nullptr) {
+        return;
     }
-    if (const std::optional<std::chrono::milliseconds> snackbarWake =
-            owner_->snackbarWakeDelay();
-        snackbarWake.has_value()) {
-        const auto count =
-            static_cast<std::uint64_t>((std::max)(snackbarWake->count(), std::int64_t{1}));
+    // 动画节拍、消息条存留与提示条计时共用同一个平台定时器：取最早的那个，否则后一次
+    // `requestFrameAfter` 会把更早的叫醒覆盖掉。
+    std::optional<std::uint32_t> wakeDelay;
+    const auto merge = [&wakeDelay](std::chrono::milliseconds delay) {
+        const auto count = static_cast<std::uint64_t>((std::max)(delay.count(), std::int64_t{1}));
         const auto clamped = static_cast<std::uint32_t>((std::min)(
             count, static_cast<std::uint64_t>((std::numeric_limits<std::uint32_t>::max)())));
         if (!wakeDelay.has_value() || clamped < *wakeDelay) {
             wakeDelay = clamped;
         }
+    };
+    if (animations_.activeCount() > 0) {
+        merge(std::chrono::milliseconds(kAnimationTickMs));
     }
-    if (wakeDelay.has_value() && native_ != nullptr) {
+    if (const std::optional<std::chrono::milliseconds> snackbarWake =
+            owner_->snackbarWakeDelay();
+        snackbarWake.has_value()) {
+        merge(*snackbarWake);
+    }
+    if (TooltipService* service = tooltipService(); service != nullptr) {
+        if (const std::optional<std::chrono::milliseconds> tooltipWake =
+                detail::TooltipAccess::nextWake(*service, *owner_);
+            tooltipWake.has_value()) {
+            merge(*tooltipWake);
+        }
+    }
+    if (wakeDelay.has_value()) {
         native_->requestFrameAfter(*wakeDelay);
     }
+}
+
+void Window::Impl::closeTooltipService() {
+    if (TooltipService* service = tooltipService(); service != nullptr) {
+        detail::TooltipAccess::windowClosing(*service, *owner_);
+    }
+    hideTooltipPresentation();
+    tooltip_.reset();
 }
 
 void Window::Impl::present(bool waitForFrame) {
@@ -1828,6 +1860,9 @@ Window::Window(WindowOptions options, Dispatcher& dispatcher)
 
 Window::~Window() {
     if (impl_ != nullptr && !impl_->closed_) {
+        // 引用计数已经归零：销毁过程中的路由/通知不能再创建指向自身的 `Ref<Window>`
+        // （否则 `addRef()` 后释放会再次触发析构）。
+        impl_->destroying_ = true;
         impl_->closeNow(DialogResult::None);
     }
 }
@@ -1939,6 +1974,14 @@ std::optional<std::chrono::milliseconds> Window::snackbarWakeDelay() const {
     }
     return service->nextWake(*this);
 }
+
+void Window::showTooltipPresentation(const Widget& anchor, const TooltipOptions& options) {
+    impl_->showTooltipPresentation(anchor, options);
+}
+
+void Window::hideTooltipPresentation() { impl_->hideTooltipPresentation(); }
+
+void Window::scheduleTooltipWake() { impl_->scheduleWake(); }
 
 const WindowOptions& Window::options() const noexcept {
     return impl_->options_;

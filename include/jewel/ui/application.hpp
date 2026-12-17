@@ -32,6 +32,9 @@ class Window;
 /// @brief 前向声明消息条服务。
 class SnackbarService;
 
+/// @brief 前向声明提示条服务。
+class TooltipService;
+
 /// @brief 渲染后端种类。
 enum class RenderBackend {
     Vulkan ///< Vulkan 图形后端。
@@ -141,6 +144,13 @@ public:
     /// 自动推进它，调用方只需 `show()` / `dismiss()`。
     /// @return 消息条服务的引用。
     SnackbarService& snackbarService();
+
+    /// @brief 应用级的提示条服务。
+    ///
+    /// 整个应用共用一个服务实例，按控件上的附加属性（`TooltipService::attach()`）
+    /// 响应悬停与焦点触发，统一管理显示延迟、驻留与浮层；窗口自动把输入事件转交给它。
+    /// @return 提示条服务的引用。
+    TooltipService& tooltipService();
 
     /// @brief 请求消息循环退出；也可在 `onStart()` 中调用。
     /// @param[in] exitCode 进程退出码。

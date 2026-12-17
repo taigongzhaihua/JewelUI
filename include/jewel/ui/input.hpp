@@ -316,6 +316,13 @@ public:
     /// @brief 移除当前控件的焦点。
     void clear();
 
+    /// @brief 设置“焦点控件变了”的回调。
+    ///
+    /// 焦点在控件之间移动或清空时调用，参数是新的焦点控件（没有焦点时为空）。提示条
+    /// 服务借它处理焦点触发的显示与收起。传入空的 `std::function` 取消回调。
+    /// @param[in] handler 回调；为空表示取消。
+    void onFocusChanged(std::function<void(Widget*)> handler);
+
 private:
     class Impl;
     std::unique_ptr<Impl> impl_;

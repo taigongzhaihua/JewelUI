@@ -15,6 +15,7 @@
 #include <jewel/ui/controls/snackbar.hpp>
 #include <jewel/ui/controls/tooltip.hpp>
 #include <jewel/ui/snackbar_service.hpp>
+#include <jewel/ui/tooltip_service.hpp>
 #include <jewel/ui/popup.hpp>
 
 #include <chrono>
@@ -172,6 +173,7 @@ protected:
         cli.setUsage("[选项]");
         cli.addOption({.name = "--dark", .help = "深色主题"});
         cli.addOption({.name = "--tooltip", .help = "启动时在固定锚点打开一个透明提示条"});
+        cli.addOption({.name = "--tooltips", .help = "放两个带附加提示条的按钮，悬停/聚焦查看"});
         cli.addOption({.name = "--menu", .help = "启动时在固定锚点打开一个键盘可操作的菜单"});
         cli.addOption(
             {.name = "--attach", .help = "只放一个挂了浮层的按钮，核对三条触发路径"});
@@ -187,6 +189,7 @@ protected:
                        .help = "显示底部消息条，核对动作、关闭、自动收起与外观"});
         dark_ = cli.has("--dark");
         tooltipDemo_ = cli.has("--tooltip");
+        tooltipServiceDemo_ = cli.has("--tooltips");
         menuDemo_ = cli.has("--menu");
         attachDemo_ = cli.has("--attach");
         textBoxDemo_ = cli.has("--textbox");
@@ -223,6 +226,10 @@ protected:
         }
         if (snackbarDemo_) {
             showSnackbarDemo();
+            return;
+        }
+        if (tooltipServiceDemo_) {
+            showTooltipServiceDemo();
             return;
         }
 
@@ -533,6 +540,33 @@ private:
         jewel::Application::current().snackbarService().show(std::move(request), window_.get());
     }
 
+    // 提示条服务的核对页：两只按钮分别用悬停与焦点触发附加提示条。
+    void showTooltipServiceDemo() {
+        window_ = jewel::Ref<jewel::Window>(
+            new jewel::Window(jewel::WindowOptions{.title = "JewelUI 提示条服务",
+                                                   .width = 480.0f,
+                                                   .height = 240.0f}));
+        window_->content(jewel::Element(
+            jewel::Column().padding(jewel::Thickness::all(24.0f)).children({
+                jewel::TooltipService::attach(
+                    jewel::Element(jewel::Button("悬停查看提示")),
+                    jewel::TooltipOptions{.text = "保存文件（悬停触发）",
+                                          .placement = jewel::PopupPlacement::Above,
+                                          .trigger = jewel::TooltipTrigger::Hover,
+                                          .showDelay = std::chrono::milliseconds(400)}),
+                jewel::TooltipService::attach(
+                    jewel::Element(jewel::Button("聚焦查看提示")),
+                    jewel::TooltipOptions{
+                        .text = "键盘焦点提示（2 秒后自动收起）",
+                        .placement = jewel::PopupPlacement::Right,
+                        .trigger = jewel::TooltipTrigger::HoverOrFocus,
+                        .showDelay = std::chrono::milliseconds(200),
+                        .duration = std::chrono::milliseconds(2000)}),
+            })));
+        window_->show();
+        jewel::log(jewel::LogLevel::Info, "tooltip demo shown; close it to exit");
+    }
+
     // 打开模态对话框窗口并等待结果：协程里的局部 `Ref` 让对话框窗口活到关闭为止。
     jewel::Task<void> openModalDialogWindow() {
         jewel::Ref<jewel::Window> dialog(new jewel::Window(
@@ -565,6 +599,7 @@ private:
 
     bool dark_ = false;
     bool tooltipDemo_ = false;
+    bool tooltipServiceDemo_ = false;
     bool menuDemo_ = false;
     bool attachDemo_ = false;
     bool textBoxDemo_ = false;

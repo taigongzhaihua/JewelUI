@@ -126,6 +126,7 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/scene_builder.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/snackbar_service.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/state_machine.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/tooltip_service.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/visual_states.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/popup.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/templates/template_instantiation.cpp"

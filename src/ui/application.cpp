@@ -4,6 +4,7 @@
 #include "ui/render_service.hpp"
 
 #include <jewel/ui/snackbar_service.hpp>
+#include <jewel/ui/tooltip_service.hpp>
 #include <jewel/ui/window.hpp>
 
 #include <jewel/core/version.hpp>
@@ -81,6 +82,8 @@ public:
     detail::HostServices services;
     // 应用级消息条服务：在窗口之后构造、窗口关闭之后析构；窗口注册与帧循环自动推进它。
     SnackbarService snackbar;
+    // 应用级提示条服务：窗口把悬停、焦点与输入事件转交过来。
+    TooltipService tooltip;
     bool exitRequested = false;
     int exitCode = 0;
 };
@@ -109,6 +112,8 @@ std::span<Window* const> Application::windows() const { return detail::openWindo
 Window* Application::activeWindow() const { return detail::activeWindow(); }
 
 SnackbarService& Application::snackbarService() { return impl_->snackbar; }
+
+TooltipService& Application::tooltipService() { return impl_->tooltip; }
 
 void Application::setTheme(Theme theme) {
     impl_->theme = std::move(theme);
@@ -270,6 +275,7 @@ int Application::execute(int argc, char** argv, ApplicationOptions options) {
 
     impl_->services.platform = impl_->platform.get();
     impl_->services.render = &impl_->render;
+    impl_->services.tooltips = &impl_->tooltip;
     detail::setHostServices(&impl_->services);
 
     log(LogLevel::Info, std::string("JewelUI ") + std::string(versionString()) + " started");

@@ -41,8 +41,8 @@ class Binding;
 
 /// @brief 附加布局属性携带的值（`Grid::row`、`Canvas::left` 等）。
 ///
-/// 只包含内置容器需要的两种形态：整数（轨道下标、跨度或枚举底层值）与实数
-/// （DIP 偏移）。值保持可比较，使携带相同附加属性的重建声明不会造成失效。
+/// 可承载整数（轨道下标、跨度或枚举底层值）、实数（DIP 偏移与毫秒数）与字符串
+/// （提示文字一类文本配置）。值保持可比较，使携带相同附加属性的重建声明不会造成失效。
 class AttachedValue {
 public:
     /// @brief 构造空值。
@@ -57,6 +57,11 @@ public:
     /// @param[in] value 实数值，通常为 DIP 偏移。
     constexpr explicit AttachedValue(float value) noexcept : real_(value), kind_(Kind::Real) {}
 
+    /// @brief 构造字符串值。
+    /// @param[in] value 字符串值。
+    explicit AttachedValue(std::string value)
+        : text_(std::make_shared<const std::string>(std::move(value))), kind_(Kind::String) {}
+
     /// @brief 判断是否为空值。
     /// @return 未携带值时为 `true`。
     bool isEmpty() const noexcept { return kind_ == Kind::Empty; }
@@ -68,6 +73,10 @@ public:
     /// @brief 判断是否携带实数。
     /// @return 类型为实数时为 `true`。
     bool isReal() const noexcept { return kind_ == Kind::Real; }
+
+    /// @brief 判断是否携带字符串。
+    /// @return 类型为字符串时为 `true`。
+    bool isString() const noexcept { return kind_ == Kind::String; }
 
     /// @brief 读取整数值。
     /// @param[in] fallback 不是整数时返回的回退值。
@@ -83,17 +92,42 @@ public:
         return kind_ == Kind::Real ? static_cast<float>(real_) : fallback;
     }
 
+    /// @brief 读取字符串值。
+    /// @param[in] fallback 不是字符串时返回的回退值。
+    /// @return 字符串视图或回退值。
+    std::string_view asString(std::string_view fallback = {}) const noexcept {
+        return kind_ == Kind::String && text_ != nullptr ? std::string_view(*text_) : fallback;
+    }
+
     /// @brief 比较两个附加值的类型与内容。
-    /// @param[in] other 待比较的值。
+    /// @param[in] lhs 左值。
+    /// @param[in] rhs 右值。
     /// @return 类型与内容都相同为 `true`。
-    friend bool operator==(const AttachedValue&, const AttachedValue&) noexcept = default;
+    friend bool operator==(const AttachedValue& lhs, const AttachedValue& rhs) {
+        if (lhs.kind_ != rhs.kind_) {
+            return false;
+        }
+        switch (lhs.kind_) {
+        case Kind::Empty:
+            return true;
+        case Kind::Integer:
+            return lhs.integer_ == rhs.integer_;
+        case Kind::Real:
+            return lhs.real_ == rhs.real_;
+        case Kind::String:
+            return lhs.text_ == rhs.text_ ||
+                   (lhs.text_ != nullptr && rhs.text_ != nullptr && *lhs.text_ == *rhs.text_);
+        }
+        return false;
+    }
 
 private:
-    enum class Kind : std::uint8_t { Empty, Integer, Real };
+    enum class Kind : std::uint8_t { Empty, Integer, Real, String };
 
     Kind kind_ = Kind::Empty;
     std::int64_t integer_ = 0;
     double real_ = 0.0;
+    std::shared_ptr<const std::string> text_;
 };
 
 /// @brief 声明式控件树中一个控件的不可变描述。

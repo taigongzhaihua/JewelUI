@@ -19,6 +19,9 @@ namespace jewel {
 /// @brief 顶层窗口，定义在公开的 `ui` 模块
 class Window;
 
+/// @brief 提示条服务，定义在公开的 `ui` 模块
+class TooltipService;
+
 /// @brief 平台后端抽象层
 namespace platform {
 /// @brief 平台后端，进程内只有一个实例
@@ -40,6 +43,7 @@ class RenderService;
 struct HostServices {
     platform::IPlatform* platform = nullptr; ///< 平台后端；由应用拥有，可为 `nullptr`。
     RenderService* render = nullptr; ///< 渲染服务；由应用拥有，可为 `nullptr`。
+    TooltipService* tooltips = nullptr; ///< 提示条服务；由应用拥有，可为 `nullptr`。
 };
 
 /// @brief 当前宿主服务

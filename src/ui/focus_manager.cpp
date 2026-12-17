@@ -69,9 +69,16 @@ public:
             setFlag(*target, true);
             notify(*target, true);
         }
+        if (focusHandler_) {
+            focusHandler_(target.get());
+        }
     }
 
     Widget& root() const noexcept { return *root_; }
+
+    void setFocusHandler(std::function<void(Widget*)> handler) {
+        focusHandler_ = std::move(handler);
+    }
 
 private:
     static void setFlag(Widget& widget, bool focused) {
@@ -94,6 +101,8 @@ private:
     Widget* root_ = nullptr;
     WeakRef<Widget> focused_;
     Widget* focusedRaw_ = nullptr;
+    // “焦点控件变了”的回调，由窗口设置（见 `FocusManager::onFocusChanged`）。
+    std::function<void(Widget*)> focusHandler_;
 };
 
 FocusManager::FocusManager(Widget& root) : impl_(std::make_unique<Impl>(root)) {}
@@ -166,6 +175,10 @@ bool FocusManager::focusPrevious() {
 
 void FocusManager::clear() {
     impl_->set(nullptr);
+}
+
+void FocusManager::onFocusChanged(std::function<void(Widget*)> handler) {
+    impl_->setFocusHandler(std::move(handler));
 }
 
 } // namespace jewel
