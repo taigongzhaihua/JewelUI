@@ -34,6 +34,12 @@ class Repeat;
 /// 父控件 `Repeat` 那边，面板通过 `parent()` 问它要一段行元素。这也让面板在同一份
 /// 实现上同时服务 `Repeat` 与 `List`。
 ///
+/// @par 固定行高与变高
+/// `itemExtent > 0` 时走固定行高：窗口与偏移都用行距算术算出。否则走变高模式：每行
+/// 按实测高度排列并缓存，没测过的行先用 `Repeat::estimatedItemExtent()`（未设时
+/// 56 DIP）估计；可见窗口按前缀和与滚动偏移算出，测量后若实测高度让窗口偏移或覆盖
+/// 不足，同一趟测量里会迭代调整窗口。
+///
 /// @par 行的复用
 /// 窗口平移时重叠的行按**数据下标**复用同一个控件（不是重建），滚出去的进回收池，
 /// 滚进来的优先从池里取同类型控件重新绑定。因此滚动不会每秒创建上千个控件。
@@ -79,7 +85,7 @@ public:
 protected:
     /// @brief 算出可见窗口、实例化其中的行，并测量它们。
     /// @param[in] availableSize 可用尺寸（可滚轴上可能是无界的）。
-    /// @return 期望尺寸：宽度跟随视口，高度是全量高度。
+    /// @return 期望尺寸：宽度跟随视口，高度是全量高度（变高模式为前缀和）。
     Size measure(Size availableSize) override;
 
     /// @brief 把实例化的行按各自的数据下标绝对定位。
@@ -109,6 +115,17 @@ private:
     std::size_t requestedLast_ = 0;
     // 已绑定内容的代数；与属性对不上就说明数据变了，哪怕窗口没动也要重新绑定。
     std::uint64_t generation_ = 0;
+    // 数据变了但还没重新绑定窗口（内容脏标记）。
+    bool contentDirty_ = false;
+    // 变高虚拟化状态。
+    bool variableMode_ = false;
+    float estimate_ = 56.0f;
+    bool hasMeasuredWidth_ = false;
+    float measuredWidth_ = 0.0f;
+    // 每项实测高度；`< 0` 表示还没测过（用估计行高）。
+    std::vector<float> heights_;
+    // 每项前缀和：`offsets_[i]` 是第 i 项顶部，`offsets_[total]` 是总高度。
+    std::vector<float> offsets_;
     std::vector<Ref<Widget>> pool_;
 
 public:

@@ -87,8 +87,10 @@ private:
 /// - **方向键漫游**：`↑`/`↓`/`Home`/`End` 在行之间移交键盘焦点。
 ///
 /// 与 `Repeat` 一样，行由 `ItemsSource` 生产；想摆静态的几行用 `rowsSource({...})`。
-/// 行元素必须是 `ListItem`（或它的子类），否则 `List` 无法把选中态写进去——它们会被
-/// 当作普通行排开，只是不参与选中。
+/// 行元素可以是 `ListItem`（或它的子类），也可以是任意其它元素：非 `ListItem` 的行会被
+/// 包进一个使用整行自定义正文的 `ListItem` 里，因此同样参与选中、激活、键盘漫游与
+/// 分隔线。工厂可以为不同条目返回不同控件与不同高度，配合
+/// `source(items, factory)` 的模板重载使用。
 ///
 /// @par 行上注入了什么
 /// `List` 给每一行注入两样东西：`ListItem::SelectedKey`（当前是否选中）与一条激活命令。
@@ -101,7 +103,8 @@ private:
 ///
 /// @par 虚拟化
 /// 完全继承 `Repeat`：设了 `itemExtent` 又挂在可滚动视口里就只实例化可视范围，选中态与
-/// 分隔线对新滚进来的行同样成立。
+/// 分隔线对新滚进来的行同样成立；不设 `itemExtent` 时可用 `estimatedItemExtent` 启用
+/// 变高虚拟化，包装后的任意行按实测高度排列。
 ///
 /// @par 线程安全
 /// 仅限 UI 线程。
@@ -184,6 +187,21 @@ public:
     /// @return 自身引用，便于链式调用。
     List& source(ItemsSource value);
 
+    /// @brief 从可观察集合同步设置数据源，并用工厂函数为每项生成行元素。
+    ///
+    /// 工厂可返回任意 `Element`（不同条目甚至可以是不同类型/不同高度）；`List` 会为
+    /// 非 `ListItem` 的行套上整行自定义正文的列表项外壳，使它们照常选中、激活与漫游。
+    /// @tparam T 元素类型。
+    /// @tparam Factory 行构建函数：`Element(const T&, std::size_t)`。
+    /// @param[in] items 数据集合；必须比列表活得久。
+    /// @param[in] factory 行构建函数。
+    /// @return 自身引用，便于链式调用。
+    template <class T, class Factory>
+    List& source(ObservableCollection<T>& items, Factory factory) {
+        Repeat::source(itemsSource(items, std::move(factory)));
+        return *this;
+    }
+
     /// @brief 链式设置项布局（写在 `List` 上，返回类型因此是 `List&`）。
     /// @param value 布局。
     /// @return 自身引用，便于链式调用。
@@ -203,6 +221,11 @@ public:
     /// @param value 行距，DIP；`0` 表示未知。
     /// @return 自身引用，便于链式调用。
     List& itemExtent(float value);
+
+    /// @brief 链式设置变高虚拟化的估计行高（写在 `List` 上，返回类型因此是 `List&`）。
+    /// @param value 估计高度，DIP；`<= 0` 表示未设置。
+    /// @return 自身引用，便于链式调用。
+    List& estimatedItemExtent(float value);
 
     /// @brief 链式设置窗口外多建几行（写在 `List` 上，返回类型因此是 `List&`）。
     /// @param value 行数。
@@ -226,6 +249,9 @@ public:
     /// @brief 当前行距。
     /// @return 行距，DIP；`0` 表示未知。
     float itemExtent() const noexcept { return Repeat::itemExtent(); }
+    /// @brief 当前变高虚拟化的估计行高。
+    /// @return 高度，DIP；`0` 表示未设置。
+    float estimatedItemExtent() const noexcept { return Repeat::estimatedItemExtent(); }
     /// @brief 当前窗口外的缓存行数。
     /// @return 行数。
     std::size_t overscan() const noexcept { return Repeat::overscan(); }
@@ -256,6 +282,8 @@ public:
 
 protected:
     /// @brief 把选中态、分隔线与激活命令写进行元素。
+    ///
+    /// 非 `ListItem` 行先包进一个 `body()` 为原行的 `ListItem`（保留原键）。
     /// @param[in] row 数据源产出的行元素。
     /// @param[in] index 行在数据里的下标。
     /// @return 装饰后的行元素。

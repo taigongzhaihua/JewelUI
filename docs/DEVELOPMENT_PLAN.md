@@ -2587,13 +2587,13 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
 四个决定值得记下来：
 
 1. **`itemsLayout` 有一档 `Auto`**。默认值不是"永远虚拟化"，而是"信息够了就虚拟化"：
-   有行距（`itemExtent > 0`）且能找到宿主视口 → `Virtual`，否则 `Stack`。于是页面写
-   `.itemExtent(56.0f)` 就白拿虚拟化，不写就老老实实全量摆开；显式要求 `Virtual` 却没给
-   行距时降级为 `Stack`——宁可全量画出来，也别静默画空。
-2. **窗口靠算术算，不靠测量**。`firstVisible = floor(offset / itemExtent)`，窗口是
-   一屏 + 半行 + 上下 overscan。因此 `itemExtent` 是**行距**而不是提示：行自己量得更高
-   就会压到下一行。这是 Flutter `itemExtent` 的同一句话，也是"变高行"必须另做一套的
-   原因（估高 + 实测缓存 + 前缀和二分）。
+   有固定行距（`itemExtent > 0`）或估计行高（`estimatedItemExtent > 0`）且能找到宿主
+   视口 → `Virtual`，否则 `Stack`。于是页面写 `.itemExtent(56.0f)` 就白拿虚拟化，不写
+   就老老实实全量摆开；显式要求 `Virtual` 时进入虚拟化，没给行距则走变高模式（见下）。
+2. **固定行高模式的窗口靠算术算，不靠测量**。`firstVisible = floor(offset / itemExtent)`，
+   窗口是一屏 + 半行 + 上下 overscan。因此 `itemExtent` 是**行距**而不是提示：行自己量得
+   更高就会压到下一行。这是 Flutter `itemExtent` 的同一句话；变高行则另有一套估高 +
+   实测缓存 + 前缀和定位（后来补齐，见下）。
 3. **画布撑到全量高度**。行绝对定位在 `index * itemExtent` 上，画布 `minHeight = total *
    itemExtent`。于是滚动范围、滚动条长度、`scrollTo` 的语义与"全都建了"一模一样——虚拟化
    只省实例化，不改可见几何。这条让测试能直接断言 `scrollExtent == count * extent`。
@@ -2615,9 +2615,9 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
 "列表项不撑满列表"。视口宽度变化同样进窗口的比较，因此滚动条出现或消失、窗口缩放之后
 下一趟重建就带上新宽度。
 
-还没做：变高行、粘性分组头、焦点走到窗口外时的自动滚动。前两个是估高体系的一部分，
-第三个要和 `List` 的漫游合起来设计——`ScrollViewer` 的 bring-into-view 目前只负责"把焦点行
-滚进视口"，不负责"没了就建"。
+还没做：粘性分组头、焦点走到窗口外时的自动滚动（变高行后来已补，见下）。第三个要和
+`List` 的漫游合起来设计——`ScrollViewer` 的 bring-into-view 目前只负责"把焦点行滚进视口"，
+不负责"没了就建"。
 
 **后来补的三件事（现有实现以 `VirtualRowsPanel` 为准）**
 
@@ -2638,6 +2638,36 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
    定位手法也很有效：先把 `takeFromPool()` 改成永远返回空（等于关掉回收），画面立刻正常，
    就能确认"问题在复用路径"而不是数据/布局；再逐层加日志确定是模型错还是画错——模型
    （`children()` 里的 key/文本/坐标）全对、屏幕却是旧行，就只剩绘制缓存一条路。
+
+**ItemTemplate、自定义 ListItem 与变高虚拟化（后续）**
+
+`NavigationView` 之前需要先把列表基础打牢，这一轮补了四件事：
+
+1. **ListItem 的整行自定义正文**：`body(Element)`（以及 `CustomBodyKey`）把默认的前置槽 +
+   三段文字换成任意子元素；`ListItemView` 增加 `customBody`，MD3 实现只在自定义模式画容器、
+   状态层、水波纹、焦点层与分隔线，正文由子控件自己画，行高为 `max(56, 正文高)`。正文子树
+   不参与命中与焦点（整行仍是一个按钮，Tab 只有一个停靠点）。列表项因此既保留默认 MD3 外观，
+   又可以完全自定义内容。
+2. **List 的任意行包装**：`decorateRow()` 遇到非 `ListItem` 行时先套一层 `ListItem` 外壳
+   （`body(原行)`，保留原 `withKey()`），再注入选中态、分隔线与激活命令。`TextBlock`、
+   `Card`、不同条目返回不同类型 Element 都能统一选中、激活、漫游并画分隔线；直接返回
+   `ListItem().body(...)` 则省掉外壳。
+3. **模板式数据源接口**：`Repeat`/`List` 增加 `source(ObservableCollection<T>&, Factory)`
+   重载，等价于 `source(itemsSource(items, factory))`，作为 WPF `ItemTemplate` 风格入口；
+   工厂返回任意 `Element`，因此异构类型与不等高行是同一套机制。
+4. **变高虚拟化**：`itemExtent > 0` 保持固定行高算术（既有几何与测试不变）；没有 `itemExtent`
+   时 `VirtualRowsPanel` 走变高模式：`heights[]` 缓存实测高度（未知项用
+   `estimatedItemExtent`，默认 56 DIP），`offsets[]` 维护前缀和，窗口用
+   `upper_bound`/`lower_bound` 定位；每趟 `measure()` 按 `Size{width, infinity}` 实测当前
+   窗口并更新缓存，若实测比估计矮/高导致窗口偏移或覆盖不足，同一趟测量里迭代调整（有界
+   轮数 + 倍增扩窗）。`Repeat::resolvedLayout()` 不再把显式 `Virtual` 因缺 `itemExtent`
+   降级为 `Stack`；`Auto` 则在 `itemExtent > 0` 或 `estimatedItemExtent > 0` 且有视口时
+   选 `Virtual`。顺手修了面板内容代数的老问题：`writeGeneration()` 现在会置 `contentDirty_`
+   并清空实测缓存，源结构变化即使窗口不变也会重新绑定并重测。
+
+配套测试在新文件 `tests/unit/ui/list_template_tests.cpp`（组 `[listtemplate]`），覆盖
+ListItem 自定义正文、List 包装任意行后的选中/激活/高度、模板重载的异构不等高摆放、
+变高虚拟化的按需测量/滚动/选中保持，以及显式 `Virtual` 无行距时的默认估计。
 
 
 **内置控件不再有中央注册表（裁剪）**：原来的 `kBuiltins` 把 18 个控件全部引用一遍，等于让

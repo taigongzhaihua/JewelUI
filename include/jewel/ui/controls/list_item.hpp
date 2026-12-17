@@ -56,6 +56,10 @@ public:
     /// @param text 标题文本，按 UTF-8 保存。
     explicit ListItem(std::string text);
 
+    /// @brief 以整行自定义内容构造列表项。
+    /// @param body 任意子元素；铺满整行，见 `body()`。
+    explicit ListItem(Element body);
+
     /// @brief 在指定调度器上构造空的单行列表项。
     /// @param[in] dispatcher 绑定到 UI 线程的调度器。
     explicit ListItem(Dispatcher& dispatcher);
@@ -114,15 +118,31 @@ public:
     /// @return 画线时为 `true`。
     bool showsDivider() const noexcept { return showDivider_; }
 
+    /// @brief 设置整行自定义内容。
+    ///
+    /// 列表项默认负责排版前置槽、标题、辅助文本与尾部文本；调用 `body()` 后改为把任意
+    /// 子元素铺满整行，外观实现只画行容器、选中底色、悬停/按下/焦点反馈与分隔线。
+    /// 列表项本身仍是一个按钮：点击、空格/回车、命令、焦点与选中态照常工作；自定义内容
+    /// 不参与命中与焦点（整行的交互归列表项）。行高至少 56 DIP，内容更高时随内容撑高。
+    /// @param value 任意子元素；空元素回到没有正文的空白行。
+    /// @return 自身引用，便于链式调用。
+    ListItem& body(Element value);
+
+    /// @brief 是否处于整行自定义内容模式。
+    /// @return 调过 `body()` 或打开过 `CustomBodyKey` 时为 `true`。
+    bool hasCustomBody() const noexcept { return customBody_; }
+
 private:
     // 属性键要求读取函数按值返回，因此每个属性都有一个按值返回的姊妹函数。
     std::string supportingValue() const { return supporting_; }
     std::string trailingValue() const { return trailing_; }
     bool showDividerValue() const noexcept { return showDivider_; }
+    bool customBodyValue() const noexcept { return customBody_; }
     void writeSupportingText(std::string value);
     void writeTrailingText(std::string value);
     void writeSelected(bool value);
     void writeShowDivider(bool value);
+    void writeCustomBody(bool value);
 
 public:
     /// @brief 属性标识：辅助文本。
@@ -147,6 +167,15 @@ public:
         detail::makeProperty<bool, ListItem, &ListItem::writeShowDivider,
                              &ListItem::showDividerValue>("ListItem.ShowDivider",
                                                           Invalidation::Paint);
+
+    /// @brief 属性标识：是否使用整行自定义内容。
+    ///
+    /// 一般通过 `body()` 打开；单独声明时与 `Element` 的子节点配合，把唯一子元素当作
+    /// 整行正文。
+    static inline const PropertyKey<bool> CustomBodyKey =
+        detail::makeProperty<bool, ListItem, &ListItem::writeCustomBody,
+                             &ListItem::customBodyValue>("ListItem.CustomBody",
+                                                        Invalidation::Measure);
 
 protected:
     /// @brief 按外观实现给出的行高测量这一行。
@@ -191,6 +220,7 @@ private:
     std::string trailing_;
     bool selected_ = false;
     bool showDivider_ = false;
+    bool customBody_ = false;
 };
 
 } // namespace jewel

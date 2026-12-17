@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <string_view>
 #include <utility>
 
@@ -22,6 +23,71 @@ constexpr std::size_t kPoolLimit = 64;
 // 视口无界（或还没有视口）时先建多少行：够盖住一屏半，绝不"全部行一起建"。
 constexpr std::size_t kUnboundedRows = 48;
 
+// 变高虚拟化默认估计行高：一行列表项的最小高度，也是常见的单行高度。
+constexpr float kDefaultVariableExtent = 56.0f;
+
+// 变高模式下同一趟测量里最多调整几次窗口。实测高度与估计值差别很大时，窗口可能需要
+// 逐步扩大；用倍增收敛，同时给一个有界的趟数，避免病态数据把测量拖死。
+constexpr int kMaxWindowPasses = 8;
+
+// 按实测高度（未知项用估计值）重建前缀和。
+void rebuildOffsets(const std::vector<float>& heights,
+                    std::size_t total,
+                    float estimate,
+                    std::vector<float>& offsets) {
+    offsets.assign(total + 1u, 0.0f);
+    float running = 0.0f;
+    for (std::size_t index = 0; index < total; ++index) {
+        offsets[index] = running;
+        const float measured = index < heights.size() ? heights[index] : -1.0f;
+        running += measured >= 0.0f ? measured : estimate;
+    }
+    offsets[total] = running;
+}
+
+// 按前缀和与滚动窗口算出要实例化的 `[first, last)`，并加上上下 overscan。
+void visibleWindowFromOffsets(const std::vector<float>& offsets,
+                              std::size_t total,
+                              float scrollOffset,
+                              float viewport,
+                              std::size_t overscan,
+                              std::size_t& first,
+                              std::size_t& last) {
+    if (total == 0u || offsets.size() < total + 1u) {
+        first = 0u;
+        last = 0u;
+        return;
+    }
+    if (!(viewport > 0.0f)) {
+        first = 0u;
+        last = total;
+        return;
+    }
+    const float totalHeight = offsets[total];
+    const float top = (std::clamp)(scrollOffset, 0.0f, totalHeight);
+    const float bottom = top + viewport;
+    const auto begin = offsets.begin();
+    const auto firstIt =
+        std::upper_bound(begin, begin + static_cast<std::ptrdiff_t>(total), top);
+    const std::size_t firstVisible =
+        firstIt == begin
+            ? 0u
+            : static_cast<std::size_t>(firstIt - begin - 1);
+    const auto endIt = std::lower_bound(begin + 1, begin + static_cast<std::ptrdiff_t>(total + 1u),
+                                        bottom);
+    const std::size_t endVisible =
+        endIt == begin + static_cast<std::ptrdiff_t>(total + 1u)
+            ? total
+            : static_cast<std::size_t>(endIt - begin);
+    const std::size_t clampedFirst = (std::min)(firstVisible, total - 1u);
+    const std::size_t clampedEnd = (std::max)(endVisible, clampedFirst + 1u);
+    first = clampedFirst > overscan ? clampedFirst - overscan : 0u;
+    last = (std::min)(total, clampedEnd + overscan);
+    if (last < first) {
+        last = first;
+    }
+}
+
 } // namespace
 
 VirtualRowsPanel::VirtualRowsPanel(Dispatcher& dispatcher) : Panel(dispatcher) {}
@@ -31,7 +97,10 @@ void VirtualRowsPanel::writeGeneration(std::uint64_t value) {
         return;
     }
     generation_ = value;
-    // 窗口没变、内容是新的：下一趟测量要重新绑定每一行。
+    // 窗口没变、内容是新的：下一趟测量要重新绑定每一行，变高缓存也随内容作废。
+    contentDirty_ = true;
+    heights_.clear();
+    offsets_.clear();
     invalidateRealization();
 }
 
@@ -159,10 +228,15 @@ Size VirtualRowsPanel::measure(Size availableSize) {
     const std::size_t total = host->source().count();
     const float extent = host->itemExtent();
     extent_ = extent;
-    if (total == 0 || !(extent > 0.0f)) {
+    const bool variable = !(extent > 0.0f);
+    if (total == 0u) {
+        variableMode_ = variable;
         first_ = 0;
         last_ = 0;
         requestedLast_ = 0;
+        contentDirty_ = false;
+        heights_.clear();
+        offsets_.clear();
         releaseAll();
         return Size{};
     }
@@ -176,43 +250,189 @@ Size VirtualRowsPanel::measure(Size availableSize) {
         host->logUnboundedViewport();
     }
     const float viewport = usable ? view.height : 0.0f;
-    const float offset = usable ? (std::max)(view.offset, 0.0f) : 0.0f;
+    const float scrollOffset = usable ? (std::max)(view.offset, 0.0f) : 0.0f;
+
+    if (!variable) {
+        variableMode_ = false;
+        heights_.clear();
+        offsets_.clear();
+        std::size_t first = 0;
+        std::size_t last = usable ? total : (std::min)(total, kUnboundedRows);
+        if (viewport > 0.0f) {
+            const auto firstVisible = static_cast<std::size_t>(scrollOffset / extent);
+            const auto visibleRows =
+                (std::min)(static_cast<std::size_t>(std::ceil(viewport / extent)) + 1u, total);
+            const std::size_t overscan = host->overscan();
+            first = firstVisible > overscan ? firstVisible - overscan : 0u;
+            last = (std::min)(total, firstVisible + visibleRows + overscan);
+            if (last < first) {
+                last = first;
+            }
+        }
+
+        // 窗口或内容变了才动子控件：滚动一格之内通常只有边界那一行进或出。重建也算"内容
+        // 变了"——协调器会把元素里没声明的子节点清掉，而虚拟化的行正是测量时自己产的
+        // （`Repeat::build()` 只声明面板本身），于是面板可能带着旧窗口标记、行却已经没了。
+        const bool rowsLost = children().empty() && last_ > first_;
+        if (first != first_ || last != requestedLast_ || contentDirty_ || rowsLost) {
+            realize(first, last);
+            requestedLast_ = last;
+            contentDirty_ = false;
+            generation_ = generationValue();
+        }
+
+        float cross = 0.0f;
+        for (const Ref<Widget>& row : children()) {
+            if (!row->participatesInLayout()) {
+                continue;
+            }
+            const Size rowSize = detail::measureWidget(*row, Size{inner.width, extent});
+            cross = detail::finiteMax(cross, rowSize.width);
+        }
+        // 宽度跟着视口走（内容不因为行而变宽），高度是全量高度：滚动范围与"全都建了"一致。
+        const float width = std::isfinite(inner.width) ? inner.width : cross;
+        return Size{width, static_cast<float>(total) * extent};
+    }
+
+    // 变高模式：行按实测高度排列；未知项先用估计行高，前缀和同时决定可见窗口与总高度。
+    const bool modeChanged = !variableMode_;
+    variableMode_ = true;
+    bool offsetsStale = modeChanged;
+    if (modeChanged) {
+        heights_.clear();
+        offsets_.clear();
+    }
+    if (!hasMeasuredWidth_ || measuredWidth_ != inner.width) {
+        if (hasMeasuredWidth_) {
+            heights_.assign(total, -1.0f);
+            offsetsStale = true;
+        }
+        hasMeasuredWidth_ = true;
+        measuredWidth_ = inner.width;
+    }
+    float estimate = host->estimatedItemExtent();
+    if (!(estimate > 0.0f) || !std::isfinite(estimate)) {
+        estimate = kDefaultVariableExtent;
+    }
+    if (estimate != estimate_) {
+        estimate_ = estimate;
+        offsetsStale = true;
+    }
+    if (heights_.size() != total) {
+        heights_.assign(total, -1.0f);
+        offsetsStale = true;
+    }
+    if (offsetsStale || offsets_.size() != total + 1u) {
+        rebuildOffsets(heights_, total, estimate_, offsets_);
+    }
+
     std::size_t first = 0;
     std::size_t last = usable ? total : (std::min)(total, kUnboundedRows);
     if (viewport > 0.0f) {
-        const auto firstVisible = static_cast<std::size_t>(offset / extent);
-        const auto visibleRows =
-            (std::min)(static_cast<std::size_t>(std::ceil(viewport / extent)) + 1u, total);
-        const std::size_t overscan = host->overscan();
-        first = firstVisible > overscan ? firstVisible - overscan : 0u;
-        last = (std::min)(total, firstVisible + visibleRows + overscan);
-        if (last < first) {
-            last = first;
-        }
-    }
-
-    // 窗口或内容变了才动子控件：滚动一格之内通常只有边界那一行进或出。重建也算"内容
-    // 变了"——协调器会把元素里没声明的子节点清掉，而虚拟化的行正是测量时自己产的
-    // （`Repeat::build()` 只声明面板本身），于是面板可能带着旧窗口标记、行却已经没了。
-    const bool rowsLost = children().empty() && last_ > first_;
-    if (first != first_ || last != requestedLast_ || generation_ != generationValue() ||
-        rowsLost) {
-        realize(first, last);
-        requestedLast_ = last;
-        generation_ = generationValue();
+        visibleWindowFromOffsets(offsets_, total, scrollOffset, viewport, host->overscan(), first,
+                                 last);
     }
 
     float cross = 0.0f;
-    for (const Ref<Widget>& row : children()) {
-        if (!row->participatesInLayout()) {
-            continue;
+    const Size rowAvailable{inner.width, std::numeric_limits<float>::infinity()};
+    for (int pass = 0; pass < kMaxWindowPasses; ++pass) {
+        const bool rowsLost = children().empty() && last_ > first_;
+        if (first != first_ || last != requestedLast_ || contentDirty_ || rowsLost) {
+            realize(first, last);
+            requestedLast_ = last;
+            contentDirty_ = false;
+            generation_ = generationValue();
         }
-        const Size rowSize = detail::measureWidget(*row, Size{inner.width, extent});
-        cross = detail::finiteMax(cross, rowSize.width);
+
+        cross = 0.0f;
+        bool heightsChanged = false;
+        for (std::size_t offset = 0; offset < children().size(); ++offset) {
+            const Ref<Widget>& row = children()[offset];
+            if (!row->participatesInLayout()) {
+                continue;
+            }
+            const Size rowSize = detail::measureWidget(*row, rowAvailable);
+            cross = detail::finiteMax(cross, rowSize.width);
+            const std::size_t index = first_ + offset;
+            if (index >= total) {
+                continue;
+            }
+            const float measured = std::isfinite(rowSize.height)
+                                       ? (std::max)(rowSize.height, 0.0f)
+                                       : estimate_;
+            const bool unknown = heights_[index] < 0.0f;
+            if (unknown || std::abs(heights_[index] - measured) > 0.01f) {
+                heights_[index] = measured;
+                heightsChanged = true;
+            }
+        }
+        if (heightsChanged) {
+            rebuildOffsets(heights_, total, estimate_, offsets_);
+        }
+
+        if (!(viewport > 0.0f)) {
+            break;
+        }
+        std::size_t desiredFirst = 0;
+        std::size_t desiredLast = 0;
+        visibleWindowFromOffsets(offsets_, total, scrollOffset, viewport, host->overscan(),
+                                 desiredFirst, desiredLast);
+        if (desiredFirst == first && desiredLast == last) {
+            break;
+        }
+        std::size_t nextFirst = desiredFirst;
+        std::size_t nextLast = desiredLast;
+        if (nextLast > last) {
+            // 实测比估计矮时窗口会变大；每轮至少多实例化当前窗口那么多行，避免一轮只
+            // 挤进几行。正常尺寸数据通常一两轮就收敛。
+            const std::size_t count = last > first ? last - first : 0u;
+            const std::size_t grown =
+                (std::min)(total, last + (std::max)(count, std::size_t{1}));
+            nextLast = (std::max)(nextLast, grown);
+        }
+        first = nextFirst;
+        last = nextLast;
+        if (pass + 1 == kMaxWindowPasses) {
+            break;
+        }
     }
-    // 宽度跟着视口走（内容不因为行而变宽），高度是全量高度：滚动范围与"全都建了"一致。
+
+    // 最后一轮若收敛前就撞上趟数上限，至少把最终窗口实例化并测完，绝不留下空窗口。
+    const bool pendingRowsLost = children().empty() && last_ > first_;
+    if (first != first_ || last != requestedLast_ || contentDirty_ || pendingRowsLost) {
+        realize(first, last);
+        requestedLast_ = last;
+        contentDirty_ = false;
+        generation_ = generationValue();
+        bool heightsChanged = false;
+        cross = 0.0f;
+        for (std::size_t offset = 0; offset < children().size(); ++offset) {
+            const Ref<Widget>& row = children()[offset];
+            if (!row->participatesInLayout()) {
+                continue;
+            }
+            const Size rowSize = detail::measureWidget(*row, rowAvailable);
+            cross = detail::finiteMax(cross, rowSize.width);
+            const std::size_t index = first_ + offset;
+            if (index >= total) {
+                continue;
+            }
+            const float measured = std::isfinite(rowSize.height)
+                                       ? (std::max)(rowSize.height, 0.0f)
+                                       : estimate_;
+            if (heights_[index] < 0.0f || std::abs(heights_[index] - measured) > 0.01f) {
+                heights_[index] = measured;
+                heightsChanged = true;
+            }
+        }
+        if (heightsChanged) {
+            rebuildOffsets(heights_, total, estimate_, offsets_);
+        }
+    }
+
+    const float totalHeight = offsets_.size() == total + 1u ? offsets_[total] : 0.0f;
     const float width = std::isfinite(inner.width) ? inner.width : cross;
-    return Size{width, static_cast<float>(total) * extent};
+    return Size{width, totalHeight};
 }
 
 void VirtualRowsPanel::arrange(Rect finalRect) {
@@ -224,8 +444,22 @@ void VirtualRowsPanel::arrange(Rect finalRect) {
         if (!row->participatesInLayout()) {
             continue;
         }
-        const float top = static_cast<float>(first_ + offset) * extent_;
-        detail::arrangeWidget(*row, Rect{content.x, content.y + top, width, extent_});
+        const std::size_t index = first_ + offset;
+        float top = extent_ > 0.0f ? static_cast<float>(index) * extent_ : 0.0f;
+        float height = extent_;
+        if (!variableMode_) {
+            top = static_cast<float>(index) * extent_;
+        } else if (index + 1 < offsets_.size()) {
+            top = offsets_[index];
+            height = offsets_[index + 1] - offsets_[index];
+        } else if (index < heights_.size() && heights_[index] >= 0.0f) {
+            top = static_cast<float>(index) * estimate_;
+            height = heights_[index];
+        } else {
+            top = static_cast<float>(index) * estimate_;
+            height = estimate_;
+        }
+        detail::arrangeWidget(*row, Rect{content.x, content.y + top, width, height});
     }
 }
 

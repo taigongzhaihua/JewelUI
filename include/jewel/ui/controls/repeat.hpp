@@ -164,7 +164,10 @@ enum class ItemsLayout : std::uint8_t {
     Stack,
     /// @brief 折行排列：全部行都实例化，因此不可能虚拟化。
     Wrap,
-    /// @brief 只实例化可见窗口内的行；需要 `itemExtent`，且必须挂在可滚动视口里。
+    /// @brief 只实例化可见窗口内的行；必须挂在可滚动视口里。
+    ///
+    /// 设了 `itemExtent`（现性固定行高）时窗口按算术算；没设时行高按实测值缓存，
+    /// 未知行先用 `estimatedItemExtent`（未设则 56 DIP）估计。
     Virtual,
 };
 
@@ -178,9 +181,11 @@ enum class ItemsLayout : std::uint8_t {
 /// `Element` 快照只携带属性，所以数据源必须是 `PropertyKey<ItemsSource>`；比较的是身份，
 /// 因此"同一份声明的副本"不会每帧重建行。
 ///
-/// @par 虚拟化布局的要求
-/// 行距必须事先知道（`itemExtent`）：窗口靠算术算出来，不是量出来。行自己量得更高会与
-/// 下一行重叠——`itemExtent` 是行距，不是"行高上限的提示"。
+/// @par 虚拟化布局
+/// - 设了 `itemExtent`：固定行高。窗口靠算术算出来，行自己量得更高会与下一行重叠——
+///   `itemExtent` 是行距，不是"行高上限的提示"。
+/// - 没设 `itemExtent`：变高虚拟化。行按实际测量高度排（支持不等高、不同类型），测过
+///   的高度会缓存，未测过的行先用 `estimatedItemExtent`（默认 56 DIP）估计。
 ///
 /// @par 什么时候重算窗口
 /// 数据源结构变更、`itemsLayout`/`itemExtent`/`axis`/`spacing`/`overscan` 的写入、以及宿主
@@ -213,6 +218,20 @@ public:
     /// @param value 数据源；空表示不画任何行。
     /// @return 自身引用，便于链式调用。
     Repeat& source(ItemsSource value);
+
+    /// @brief 从可观察集合同步设置数据源，并用工厂函数为每项生成行元素。
+    ///
+    /// 这是 `Repeat`/`List` 的 ItemTemplate 入口：工厂可对同一集合里的不同类型返回
+    /// 不同控件、任意高度，从而得到异构或不等高的行。
+    /// @tparam T 元素类型。
+    /// @tparam Factory 行构建函数：`Element(const T&, std::size_t)`。
+    /// @param[in] items 数据集合；必须比重复器活得久。
+    /// @param[in] factory 行构建函数。
+    /// @return 自身引用，便于链式调用。
+    template <class T, class Factory>
+    Repeat& source(ObservableCollection<T>& items, Factory factory) {
+        return source(itemsSource(items, std::move(factory)));
+    }
 
     /// @brief 当前数据源。
     /// @return 数据源。
@@ -259,8 +278,22 @@ public:
     Repeat& itemExtent(float value);
 
     /// @brief 当前行距。
-    /// @return 高度，单位 DIP。
+    /// @return 高度，单位 DIP；`0` 表示固定行距未知。
     float itemExtent() const noexcept { return itemExtent_; }
+
+    /// @brief 设置变高虚拟化的估计行高。
+    ///
+    /// 只在没有 `itemExtent` 的虚拟化布局里使用：还没实测过的行按这个高度估计滚动范围
+    /// 与可见窗口，实测后换成真实高度。`Auto` 布局下设置它（大于 0）也会在挂进可滚动
+    /// 视口时选择虚拟化。
+    /// @param value 估计高度，单位 DIP；`<= 0` 表示不启用变高虚拟化（`Auto` 退回堆叠，
+    /// 显式 `Virtual` 仍使用默认 56 DIP 估计）。
+    /// @return 自身引用，便于链式调用。
+    Repeat& estimatedItemExtent(float value);
+
+    /// @brief 当前估计行高。
+    /// @return 高度，单位 DIP；`0` 表示未设置。
+    float estimatedItemExtent() const noexcept { return estimatedItemExtent_; }
 
     /// @brief 设置可见窗口上下各多实例化几行（只对虚拟化布局生效）。
     /// @param value 行数；0 表示不留缓存。
@@ -294,6 +327,7 @@ public:
 
 private:
     float itemExtentValue() const noexcept { return itemExtent_; }
+    float estimatedItemExtentValue() const noexcept { return estimatedItemExtent_; }
     std::uint64_t generationValue() const noexcept { return realizeGeneration_; }
     void writeGeneration(std::uint64_t value);
     std::size_t overscanValue() const noexcept { return overscan_; }
@@ -306,6 +340,7 @@ private:
     void writeAxis(StackAxis value);
     void writeSpacing(float value);
     void writeItemExtent(float value);
+    void writeEstimatedItemExtent(float value);
     void writeOverscan(std::size_t value);
 
 public:
@@ -333,6 +368,12 @@ public:
     static inline const PropertyKey<float> ItemExtentKey =
         detail::makeProperty<float, Repeat, &Repeat::writeItemExtent, &Repeat::itemExtentValue>(
             "Repeat.ItemExtent", Invalidation::Measure);
+
+    /// @brief 属性标识：变高虚拟化的估计行高。
+    static inline const PropertyKey<float> EstimatedItemExtentKey =
+        detail::makeProperty<float, Repeat, &Repeat::writeEstimatedItemExtent,
+                             &Repeat::estimatedItemExtentValue>("Repeat.EstimatedItemExtent",
+                                                                Invalidation::Measure);
 
     /// @brief 属性标识：缓存行数。
     static inline const PropertyKey<std::size_t> OverscanKey =
@@ -386,6 +427,7 @@ private:
     StackAxis axis_ = StackAxis::Vertical;
     float spacing_ = 0.0f;
     float itemExtent_ = 0.0f;
+    float estimatedItemExtent_ = 0.0f;
     std::size_t overscan_ = 2;
     // 内容代数：数据源每次结构变更加一，行面板据此知道"窗口没变、内容变了"。
     std::uint64_t realizeGeneration_ = 0;

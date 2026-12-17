@@ -13,6 +13,7 @@ add_executable(jewel_ui_tests
     input_tests.cpp
     layout_controls_tests.cpp
     layout_tests.cpp
+    list_template_tests.cpp
     number_box_tests.cpp
     page_tests.cpp
     paint_tests.cpp
@@ -49,7 +50,7 @@ target_link_libraries(jewel_ui_tests PRIVATE
 jewel_apply_ipo(jewel_ui_tests)
 
 foreach(group application badge behavior commandline combobox controls controlstate dialog elementbuild fab frame input layout
-        layoutcontrols numberbox page paint property rangeslider reconciler scenecache snackbar snackbarservice
+        layoutcontrols listtemplate numberbox page paint property rangeslider reconciler scenecache snackbar snackbarservice
         splitbutton statemachine tabcontrol tabitem template textbox titlebar tooltipservice visualstates widget
         window)
     add_test(NAME "ui.${group}" COMMAND jewel_ui_tests "[${group}]")

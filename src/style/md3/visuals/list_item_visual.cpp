@@ -48,7 +48,7 @@ public:
 
     Size measure(const ListItemView& view,
                  Size available,
-                 std::optional<Size> leading) override;
+                 std::optional<Size> content) override;
     Shape surface(const ListItemView& view) const override;
     void stateChanged(const ListItemView& view) override;
     void paint(PaintContext& context, const ListItemView& view) override;
@@ -173,7 +173,17 @@ Shape Md3ListItemVisual::surface(const ListItemView& view) const {
 
 Size Md3ListItemVisual::measure(const ListItemView& view,
                                 Size available,
-                                std::optional<Size> leading) {
+                                std::optional<Size> content) {
+    if (view.customBody) {
+        // 自定义正文：行高由正文决定，同时保留 MD3 单行项的最小触控高度。
+        const float bodyWidth = content.has_value() ? content->width : 0.0f;
+        const float bodyHeight = content.has_value() ? content->height : 0.0f;
+        const float limitedWidth =
+            std::isfinite(available.width)
+                ? (std::min)((std::max)(bodyWidth, 0.0f), (std::max)(available.width, 0.0f))
+                : (std::max)(bodyWidth, 0.0f);
+        return Size{limitedWidth, (std::max)(kOneLineHeight, bodyHeight)};
+    }
     // 自然宽度：两段文字各按自然宽度排一遍，取较宽的那个。
     const TextLayout headline =
         textLayout(view, view.text, kHeadlineScale, resolvedText(view, ColorRole::OnSurface),
@@ -195,9 +205,9 @@ Size Md3ListItemVisual::measure(const ListItemView& view,
 
     float height = view.supportingText.empty() ? kOneLineHeight : kTwoLineHeight;
     height = (std::max)(height, blockHeight + 2.0f * kVerticalInset);
-    if (leading.has_value()) {
+    if (content.has_value()) {
         // 前置内容比规范高度还高（头像、缩略图）时把这一行撑高。
-        height = (std::max)(height, leading->height + 2.0f * kVerticalInset);
+        height = (std::max)(height, content->height + 2.0f * kVerticalInset);
     }
     return Size{insets + textWidth, height};
 }
@@ -230,38 +240,40 @@ void Md3ListItemVisual::paint(PaintContext& context, const ListItemView& view) {
         feedback_.paintRipple(context, shape, view.bounds, overlay);
     }
 
-    const float textX = view.bounds.x + textStartOffset(view);
-    const float textWidth =
-        (std::max)(view.bounds.width - textStartOffset(view) - textEndOffset(view), 0.0f);
-    if (textWidth > 0.0f) {
-        const Brush headlineBrush = resolvedText(view, ColorRole::OnSurface);
-        const TextLayout headline =
-            textLayout(view, view.text, kHeadlineScale, headlineBrush, textWidth);
-        float blockHeight = headline.height();
-        std::optional<TextLayout> supporting;
-        const Brush supportingBrush = resolvedText(view, ColorRole::OnSurfaceVariant);
-        if (!view.supportingText.empty()) {
-            supporting = textLayout(view, view.supportingText, kSupportingScale, supportingBrush,
-                                    textWidth);
-            blockHeight += supporting->height();
+    if (!view.customBody) {
+        const float textX = view.bounds.x + textStartOffset(view);
+        const float textWidth =
+            (std::max)(view.bounds.width - textStartOffset(view) - textEndOffset(view), 0.0f);
+        if (textWidth > 0.0f) {
+            const Brush headlineBrush = resolvedText(view, ColorRole::OnSurface);
+            const TextLayout headline =
+                textLayout(view, view.text, kHeadlineScale, headlineBrush, textWidth);
+            float blockHeight = headline.height();
+            std::optional<TextLayout> supporting;
+            const Brush supportingBrush = resolvedText(view, ColorRole::OnSurfaceVariant);
+            if (!view.supportingText.empty()) {
+                supporting = textLayout(view, view.supportingText, kSupportingScale,
+                                        supportingBrush, textWidth);
+                blockHeight += supporting->height();
+            }
+            // 文字块整块竖直居中：单行项就是标题居中，两行项是"标题 + 辅助"这一组居中，
+            // 两条基线因此只差一个行高，而不是各行居中挤在一起。
+            const float blockY = view.bounds.y + (view.bounds.height - blockHeight) * 0.5f;
+            context.drawText(headline, Point{textX, blockY}, headlineBrush);
+            if (supporting.has_value()) {
+                context.drawText(*supporting, Point{textX, blockY + headline.height()},
+                                 supportingBrush);
+            }
         }
-        // 文字块整块竖直居中：单行项就是标题居中，两行项是"标题 + 辅助"这一组居中，
-        // 两条基线因此只差一个行高，而不是各行居中挤在一起。
-        const float blockY = view.bounds.y + (view.bounds.height - blockHeight) * 0.5f;
-        context.drawText(headline, Point{textX, blockY}, headlineBrush);
-        if (supporting.has_value()) {
-            context.drawText(*supporting, Point{textX, blockY + headline.height()},
-                             supportingBrush);
-        }
-    }
 
-    if (!view.trailingText.empty()) {
-        const Brush trailingBrush = resolvedText(view, ColorRole::OnSurfaceVariant);
-        const TextLayout trailing =
-            textLayout(view, view.trailingText, kTrailingScale, trailingBrush, 0.0f);
-        const Point origin{view.bounds.right() - kHorizontalInset - trailing.width(),
-                           view.bounds.y + (view.bounds.height - trailing.height()) * 0.5f};
-        context.drawText(trailing, origin, trailingBrush);
+        if (!view.trailingText.empty()) {
+            const Brush trailingBrush = resolvedText(view, ColorRole::OnSurfaceVariant);
+            const TextLayout trailing =
+                textLayout(view, view.trailingText, kTrailingScale, trailingBrush, 0.0f);
+            const Point origin{view.bounds.right() - kHorizontalInset - trailing.width(),
+                               view.bounds.y + (view.bounds.height - trailing.height()) * 0.5f};
+            context.drawText(trailing, origin, trailingBrush);
+        }
     }
 
     if (view.showDivider) {

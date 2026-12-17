@@ -126,6 +126,20 @@ void Repeat::writeItemExtent(float value) {
     invalidate();
 }
 
+Repeat& Repeat::estimatedItemExtent(float value) {
+    return static_cast<Repeat&>(
+        setProperty(EstimatedItemExtentKey, (std::max)(value, 0.0f)));
+}
+
+void Repeat::writeEstimatedItemExtent(float value) {
+    if (estimatedItemExtent_ == value) {
+        return;
+    }
+    estimatedItemExtent_ = value;
+    // 估计行高决定未知行的位置与滚动范围，改它要重算窗口与偏移。
+    invalidate();
+}
+
 Repeat& Repeat::overscan(std::size_t value) {
     return static_cast<Repeat&>(setProperty(OverscanKey, value));
 }
@@ -212,13 +226,10 @@ void Repeat::writeGeneration(std::uint64_t value) {
 
 ItemsLayout Repeat::resolvedLayout() const {
     if (itemsLayout_ != ItemsLayout::Auto) {
-        // 显式要求虚拟化但没有行距，就等于"没法算窗口"——按堆叠处理，别静默画空。
-        if (itemsLayout_ == ItemsLayout::Virtual && !(itemExtent_ > 0.0f)) {
-            return ItemsLayout::Stack;
-        }
         return itemsLayout_;
     }
-    if (itemExtent_ > 0.0f && viewportInfo().known) {
+    // 固定行距与估计行高都能支撑虚拟化；两者都没有时保持堆叠，全部行实例化。
+    if ((itemExtent_ > 0.0f || estimatedItemExtent_ > 0.0f) && viewportInfo().known) {
         return ItemsLayout::Virtual;
     }
     return ItemsLayout::Stack;
@@ -267,7 +278,8 @@ void Repeat::onViewportChanged() {
             }
         }
     }
-    if (!realized && itemsLayout_ == ItemsLayout::Auto && itemExtent_ > 0.0f) {
+    if (!realized && itemsLayout_ == ItemsLayout::Auto &&
+        (itemExtent_ > 0.0f || estimatedItemExtent_ > 0.0f)) {
         // 还没有行面板：挂载那一刻控件还没有父节点，`build()` 只看到"没有视口"，于是
         // 走了堆叠。现在视口有了，重建一次换成虚拟化布局。
         invalidate();
@@ -281,6 +293,7 @@ void Repeat::collectProperties(std::vector<PropertyEntry>& properties) const {
     addProperty(properties, AxisKey, axis_);
     addProperty(properties, SpacingKey, spacing_);
     addProperty(properties, ItemExtentKey, itemExtent_);
+    addProperty(properties, EstimatedItemExtentKey, estimatedItemExtent_);
     addProperty(properties, OverscanKey, overscan_);
 }
 

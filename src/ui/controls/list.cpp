@@ -153,15 +153,29 @@ List& List::itemExtent(float value) {
     return *this;
 }
 
+List& List::estimatedItemExtent(float value) {
+    Repeat::estimatedItemExtent(value);
+    return *this;
+}
+
 List& List::overscan(std::size_t value) {
     Repeat::overscan(value);
     return *this;
 }
 
 Element List::decorateRow(Element row, std::size_t index) {
-    // 只会装饰列表项：其它类型的行照样排开，只是没有选中态与分隔线。
-    if (row.type() != ListItem::typeTag()) {
+    if (!row.isValid()) {
         return row;
+    }
+    if (row.type() != ListItem::typeTag()) {
+        // 任意元素都能当列表行：套上整行自定义正文的列表项外壳，选中、激活、漫游与
+        // 分隔线因此对所有行类型一视同仁。原行的键留给外壳，协调器仍能按 key 复用。
+        const std::string key(row.key());
+        ListItem wrapper;
+        row = Element(wrapper.body(std::move(row)));
+        if (!key.empty()) {
+            row = row.withKey(key);
+        }
     }
     const bool hasNext = index + 1 < source().count();
     row = row.withProperty(ListItem::ShowDividerKey, hasNext)

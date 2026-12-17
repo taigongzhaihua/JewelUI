@@ -1706,6 +1706,11 @@ struct ListItemView {
     bool focused = false;            ///< 是否持有键盘焦点。
     bool selected = false;           ///< 是否选中：容器换 `secondary-container`。
     bool showDivider = false;        ///< 是否在行底部画一条分隔线（画在行内部，不占高度）。
+    /// @brief 是否使用整行自定义内容（`ListItem::body()`）。
+    ///
+    /// 为 `true` 时实现只画行容器、状态层、水波纹与分隔线，不画标题/辅助/尾部文字，
+    /// 也不使用前置槽；挂在行里的子控件由控件自己铺满整行。
+    bool customBody = false;
 };
 
 /// @brief 列表项的外观实现：一行容器、两段文本与一个前置内容盒。
@@ -1726,11 +1731,12 @@ public:
     /// 比这两者都高时（例如 40 DIP 的头像加留白）以它为准。
     /// @param[in] view 输入快照；测量阶段 `bounds` 还是上一次排列的结果，不得依赖。
     /// @param[in] available 可用尺寸，宽高可能为无穷。
-    /// @param[in] leading 已测量的前置内容尺寸；没有前置内容时为空。
+    /// @param[in] content 已测量的子内容尺寸：默认模式是前置内容，`customBody` 模式是
+    /// 整行正文内容；没有子内容时为空。
     /// @return 期望尺寸。
     virtual Size measure(const ListItemView& view,
                          Size available,
-                         std::optional<Size> leading) = 0;
+                         std::optional<Size> content) = 0;
 
     /// @brief 容器轮廓：命中范围、状态层与水波纹都沿它。
     /// @param[in] view 输入快照。
