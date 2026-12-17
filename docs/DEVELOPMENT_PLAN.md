@@ -2075,6 +2075,27 @@ UI 线程级服务，配置以附加属性写在控件上。
   祖先提示解析；`control_gallery --tooltips` 增加实机演示。文档 05-ui §7.1.18/§12.2.4、
   §13.1、08-design-language 同步。
 
+**FAB 控件（2026-12）**：按官方 MD3 FAB / Extended FAB specs 落地悬浮操作按钮。
+
+- 新增 `include/jewel/ui/controls/fab.hpp` / `src/ui/controls/fab.cpp`：`Fab : Button` 继承点击、
+  空格/回车、焦点、禁用与命令；图标是子元素（`ContentControl` 内容，按图标槽等比缩放并把
+  `currentColor` 写成内容色），标签复用 `Button::TextKey`（`label()`）。尺寸枚举
+  `style::FabSize { Small, Regular, Large, Extended }` 与 `Fab::SizeKey`（`"Fab.Size"`，重测）；
+  `variant()` 支持 `"primary"`（默认）、`"secondary"`、`"tertiary"`、`"surface"`。标签非空或
+  `size(Extended)` 时按扩展形态排版。
+- 外观契约追加 `FabView` / `FabVisual` / `createFabVisual()`，MD3 实现
+  `src/style/md3/visuals/fab_visual.cpp`：Small 40×40 / 圆角 12 / 图标 24；Regular 56×56 /
+  圆角 16 / 图标 24；Large 96×96 / 圆角 28 / 图标 36；Extended 高 56、最小宽 80、圆角 16、
+  leading 16 / trailing 20 / 间距 12、`LabelLarge` 标签。elevation 3 阴影（悬停 level4、按下
+  回落 level3）、状态层/水波纹/3.5 DIP 焦点环复用 `InteractionFeedback`；四种配色分别取
+  PrimaryContainer / SecondaryContainer / TertiaryContainer / SurfaceContainerHigh 及对应内容色，
+  禁用态容器 12%、内容 38%、无阴影；`iconBounds()` 给出图标槽并由控件排布。
+- 测试：新增 `tests/unit/ui/fab_tests.cpp`（`[fab]` 4 例）覆盖四种尺寸与扩展标签测量、图标槽
+  位置与缩放、点击/键盘/禁用/命令、声明式属性与工厂类型、四种配色与禁用绘制、悬停层/水波纹/
+  悬停高度/焦点环；`controls_tests.cpp` 公共控件挂载表与 `header_hygiene/include_all.cpp` 纳入
+  新头；`control_gallery --fab` 增加实机演示。
+- 文档：05-ui §7.1.19、08-design-language FAB 映射同步。
+
 **补做：动画帧驱动与控件过渡值**
 
 - **时钟落在窗口上**：`Window::Impl` 拥有一个 `anim::AnimationScheduler`，`produceFrame()`

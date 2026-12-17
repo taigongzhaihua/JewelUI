@@ -1952,4 +1952,86 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<SnackbarVisual> createSnackbarVisual(VisualHost& host);
 
+/// @brief FAB 的尺寸与形态（设计 05 §7.1.19）。
+enum class FabSize : std::uint8_t {
+    Small,    ///< 40×40，圆角 12，图标 24。
+    Regular,  ///< 56×56，圆角 16，图标 24；默认形态。
+    Large,    ///< 96×96，圆角 28，图标 36。
+    Extended, ///< 高 56、最小宽 80，圆角 16，带标签（可带图标）。
+};
+
+/// @brief FAB 交给自己外观实现的输入快照。
+struct FabView {
+    const Theme& theme;              ///< 当前主题（配色、字号、形状、动效）。
+    std::string_view label;          ///< 扩展 FAB 的标签；非空时按扩展形态排版。
+    Rect bounds;                     ///< 控件本地坐标下的容器矩形。
+    float dpiScale = 1.0f;           ///< 设备像素比，用于排版与像素对齐。
+    FabSize size = FabSize::Regular; ///< 尺寸与形态。
+    std::string_view variant;        ///< 配色样式名；空表示 primary。
+    bool hasIcon = false;            ///< 是否挂着图标子元素。
+    bool enabled = true;             ///< 是否可用。
+    bool hovered = false;            ///< 指针是否悬停。
+    bool pressed = false;            ///< 是否被按下。
+    bool focused = false;            ///< 是否持有键盘焦点。
+};
+
+/// @brief FAB 的外观实现：容器、阴影、状态层、水波纹、焦点环与标签都归它画。
+///
+/// 图标是挂载的子元素，由控件按 `iconBounds()` 摆放并写入 `currentColor`；其余绘制
+/// 全部归实现，控件只负责转发状态。
+class FabVisual {
+public:
+    /// @brief 析构；实现可以在析构时释放自己的动画状态。
+    virtual ~FabVisual() = default;
+
+    /// @brief 测量 FAB 期望的尺寸（含实现自己的内边距与最小尺寸）。
+    /// @param[in] view 输入快照。
+    /// @param[in] available 内边距盒的可用尺寸，宽高可能为无穷。
+    /// @param[in] content 已测量的图标子元素尺寸；没有挂载图标时为空。
+    /// @return 期望尺寸。
+    virtual Size measure(const FabView& view,
+                         Size available,
+                         std::optional<Size> content) = 0;
+
+    /// @brief 图标槽在本控件本地坐标里的矩形。
+    /// @param[in] view 输入快照。
+    /// @return 图标槽矩形；没有图标时为空矩形。
+    virtual Rect iconBounds(const FabView& view) const = 0;
+
+    /// @brief 容器轮廓：命中范围与祖先裁剪要用它。
+    /// @param[in] view 输入快照。
+    /// @return 容器形状；空形状表示整块矩形。
+    virtual Shape surface(const FabView& view) const = 0;
+
+    /// @brief 交互状态变化：实现在这里决定"该动到哪儿、用多长"。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const FabView& view) = 0;
+
+    /// @brief 指针在控件上按下。
+    /// @param[in] view 输入快照。
+    /// @param[in] position 按压点，控件本地坐标。
+    virtual void pressed(const FabView& view, Point position) = 0;
+
+    /// @brief 指针在控件上抬起或按下被取消。
+    /// @param[in] view 输入快照。
+    virtual void released(const FabView& view) = 0;
+
+    /// @brief 当前状态下的内容颜色。
+    ///
+    /// 控件把它写进图标子元素的 `currentColor`；标签文字与状态层也用同一颜色。
+    /// @param[in] view 输入快照。
+    /// @return 图标与标签颜色。
+    virtual Color contentColor(const FabView& view) const = 0;
+
+    /// @brief 绘制 FAB：阴影、容器、状态层、水波纹、焦点环与标签都归实现。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const FabView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的 FAB 外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<FabVisual> createFabVisual(VisualHost& host);
+
 } // namespace jewel::style

@@ -688,7 +688,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | Button | Filled / Tonal / Outlined / Text / Elevated | Full 形状、LabelLarge、Primary 角色、状态层 |
 | ToggleButton | 转发给按钮的 Outlined / Tonal 两个样式名 | Full 形状、LabelLarge、SecondaryContainer、Outline |
 | IconButton | Standard / Filled / Tonal / Outlined（可选中） | Full / Medium 形状、24 DIP 图标、Primary、SecondaryContainer、Outline |
-| FAB | Small / Regular / Large / Extended | Large 形状、Elevation 3、PrimaryContainer |
+| FAB | Small / Regular / Large / Extended | Small 40×40 圆角 12 / 图标 24；Regular 56×56 圆角 16 / 图标 24；Large 96×96 圆角 28 / 图标 36；Extended 高 56、最小宽 80、圆角 16、leading 16 / trailing 20 / 间距 12、LabelLarge；默认 PrimaryContainer + OnPrimaryContainer，另有 SecondaryContainer / TertiaryContainer / SurfaceContainerHigh；Elevation 3（悬停 4、按下 3）、状态层 8/12/12%、3.5 DIP 焦点环（见 05-ui §7.1.19） |
 | Card | Elevated / Filled / Outlined | Medium 形状、SurfaceContainer、Elevation 1 |
 | TextField | Filled / Outlined | Small 形状、BodyLarge、Outline |
 | ComboBox | Filled / Outlined（Exposed dropdown） | 与 TextField 同一外壳、BodyLarge、Outline / OnSurfaceVariant 箭头 |

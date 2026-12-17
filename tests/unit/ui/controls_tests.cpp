@@ -18,6 +18,7 @@
 #include <jewel/ui/controls/card.hpp>
 #include <jewel/ui/controls/chip.hpp>
 #include <jewel/ui/controls/divider.hpp>
+#include <jewel/ui/controls/fab.hpp>
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/list.hpp>
 #include <jewel/ui/controls/menu.hpp>
@@ -70,6 +71,7 @@ using jewel::CheckBox;
 using jewel::CornerRadii;
 using jewel::Dispatcher;
 using jewel::Element;
+using jewel::Fab;
 using jewel::IconButton;
 using jewel::InputRouter;
 using jewel::ProgressBar;
@@ -326,6 +328,7 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         {"ListItem", Element(jewel::ListItem())},
         {"List", Element(jewel::List())},
         {"Repeat", Element(jewel::Repeat())},
+        {"Fab", Element(jewel::Fab())},
         {"IconButton", Element(jewel::IconButton())},
         {"Image", Element(jewel::Image())},
         {"VectorImage", Element(jewel::VectorImage())},

@@ -11,6 +11,7 @@
 #include <jewel/jewel.hpp>
 #include <jewel/ui/component.hpp>
 #include <jewel/ui/controls/dialog.hpp>
+#include <jewel/ui/controls/fab.hpp>
 #include <jewel/ui/controls/menu.hpp>
 #include <jewel/ui/controls/snackbar.hpp>
 #include <jewel/ui/controls/tooltip.hpp>
@@ -187,6 +188,8 @@ protected:
                        .help = "放一个按钮，点开独立的模态对话框窗口，核对模态与结果"});
         cli.addOption({.name = "--snackbar",
                        .help = "显示底部消息条，核对动作、关闭、自动收起与外观"});
+        cli.addOption({.name = "--fab",
+                       .help = "展示四种尺寸与配色变体的 FAB，核对形状、阴影与状态层"});
         dark_ = cli.has("--dark");
         tooltipDemo_ = cli.has("--tooltip");
         tooltipServiceDemo_ = cli.has("--tooltips");
@@ -197,6 +200,7 @@ protected:
         dialogDemo_ = cli.has("--dialog");
         modalDialogDemo_ = cli.has("--modal-dialog");
         snackbarDemo_ = cli.has("--snackbar");
+        fabDemo_ = cli.has("--fab");
         options.appName = "control_gallery";
     }
 
@@ -226,6 +230,10 @@ protected:
         }
         if (snackbarDemo_) {
             showSnackbarDemo();
+            return;
+        }
+        if (fabDemo_) {
+            showFabDemo();
             return;
         }
         if (tooltipServiceDemo_) {
@@ -540,6 +548,61 @@ private:
         jewel::Application::current().snackbarService().show(std::move(request), window_.get());
     }
 
+    // FAB 核对页：四种尺寸/形态与四种配色各放一只，另放一只禁用态。
+    void showFabDemo() {
+        window_ = jewel::Ref<jewel::Window>(
+            new jewel::Window(jewel::WindowOptions{.title = "JewelUI FAB",
+                                                   .width = 640.0f,
+                                                   .height = 360.0f}));
+        const jewel::SvgDocument icon = gallery::iconDocument();
+        const jewel::Element iconElement = jewel::Element(jewel::VectorImage(icon));
+        const auto place = [](jewel::Element element) {
+            return element
+                .withProperty(jewel::Widget::HorizontalAlignmentKey,
+                              jewel::HorizontalAlignment::Left)
+                .withProperty(jewel::Widget::VerticalAlignmentKey,
+                              jewel::VerticalAlignment::Center);
+        };
+        const auto logClick = [](std::string name) {
+            return [name = std::move(name)](const jewel::RoutedEventArgs&) {
+                jewel::log(jewel::LogLevel::Info, "fab clicked: " + name);
+            };
+        };
+        jewel::Fab small(iconElement);
+        small.size(jewel::style::FabSize::Small)
+            .variant("primary")
+            .onClick(logClick("small"));
+        jewel::Fab regular(iconElement);
+        regular.size(jewel::style::FabSize::Regular)
+            .variant("secondary")
+            .onClick(logClick("regular"));
+        jewel::Fab large(iconElement);
+        large.size(jewel::style::FabSize::Large)
+            .variant("tertiary")
+            .onClick(logClick("large"));
+        jewel::Fab extended(iconElement, "Compose");
+        extended.variant("primary").onClick(logClick("extended"));
+        jewel::Fab labelOnly("Reroute");
+        labelOnly.variant("surface").onClick(logClick("label-only"));
+        jewel::Fab disabled(iconElement, "Disabled");
+        disabled.variant("primary").enabled(false);
+        window_->content(jewel::Element(
+            jewel::Column().spacing(24.0f).padding(jewel::Thickness::all(24.0f)).children({
+                jewel::Row().spacing(24.0f).children({
+                    place(jewel::Element(std::move(small))),
+                    place(jewel::Element(std::move(regular))),
+                    place(jewel::Element(std::move(large))),
+                }),
+                jewel::Row().spacing(24.0f).children({
+                    place(jewel::Element(std::move(extended))),
+                    place(jewel::Element(std::move(labelOnly))),
+                    place(jewel::Element(std::move(disabled))),
+                }),
+            })));
+        window_->show();
+        jewel::log(jewel::LogLevel::Info, "fab demo shown; close it to exit");
+    }
+
     // 提示条服务的核对页：两只按钮分别用悬停与焦点触发附加提示条。
     void showTooltipServiceDemo() {
         window_ = jewel::Ref<jewel::Window>(
@@ -607,6 +670,7 @@ private:
     bool dialogDemo_ = false;
     bool modalDialogDemo_ = false;
     bool snackbarDemo_ = false;
+    bool fabDemo_ = false;
     // 模态对话框窗口的等待任务：必须活过它的挂起点，因此留到应用结束。
     std::optional<jewel::Task<void>> modalTask_;
     // 下拉选择框演示绑定的下标：命令里读它写日志（双向绑定先写、命令后跑）。

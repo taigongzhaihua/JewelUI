@@ -98,6 +98,7 @@
 #include <jewel/ui/controls/dialog.hpp>
 #include <jewel/ui/controls/dialog_action.hpp>
 #include <jewel/ui/controls/dock.hpp>
+#include <jewel/ui/controls/fab.hpp>
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/image.hpp>

@@ -7,6 +7,7 @@ add_executable(jewel_ui_tests
     command_line_tests.cpp
     control_state_tests.cpp
     element_build_tests.cpp
+    fab_tests.cpp
     frame_tests.cpp
     input_tests.cpp
     layout_controls_tests.cpp
@@ -45,7 +46,7 @@ target_link_libraries(jewel_ui_tests PRIVATE
 
 jewel_apply_ipo(jewel_ui_tests)
 
-foreach(group application behavior commandline combobox controls controlstate dialog elementbuild frame input layout
+foreach(group application behavior commandline combobox controls controlstate dialog elementbuild fab frame input layout
         layoutcontrols numberbox page paint property rangeslider reconciler scenecache snackbar snackbarservice
         splitbutton statemachine tabcontrol tabitem template textbox tooltipservice visualstates widget
         window)
