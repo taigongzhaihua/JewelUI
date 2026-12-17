@@ -18,11 +18,24 @@ namespace jewel::detail {
 namespace {
 
 // 把元素携带的附加布局属性写入为它创建或匹配的控件。控件会忽略未变化的值，
-// 因此重复声明相同内容不会造成失效。
+// 因此重复声明相同内容不会造成失效；上一次由元素声明、这次删掉的项会被清除。
 void applyAttachments(Widget& widget, const Element& element) {
-    for (const auto& entry : ElementAccess::attachments(element)) {
+    const auto attachments = ElementAccess::attachments(element);
+    std::vector<TypeId> declared;
+    declared.reserve(attachments.size());
+    for (const auto& entry : attachments) {
+        declared.push_back(entry.first);
+    }
+    const std::vector<TypeId>& previous = WidgetAccess::declaredAttachments(widget);
+    for (TypeId property : previous) {
+        if (std::find(declared.begin(), declared.end(), property) == declared.end()) {
+            widget.clearAttached(property);
+        }
+    }
+    for (const auto& entry : attachments) {
         WidgetAccess::applyAttachment(widget, entry.first, entry.second);
     }
+    WidgetAccess::setDeclaredAttachments(widget, std::move(declared));
 }
 
 // 该键上一次应用的声明取值是否与这次相同；同一键出现两次时以后出现的为准。

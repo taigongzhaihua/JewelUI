@@ -164,6 +164,20 @@ public:
         widget.declaredProperties_.assign(properties.begin(), properties.end());
     }
 
+    /// @brief 上一次应用的元素附加属性声明
+    /// @param[in] widget 目标控件。
+    /// @return 附加属性标识列表；从未应用过时为空。
+    static const std::vector<TypeId>& declaredAttachments(const Widget& widget) noexcept {
+        return widget.declaredAttachments_;
+    }
+
+    /// @brief 记下这次应用的元素附加属性声明
+    /// @param[in,out] widget 目标控件。
+    /// @param[in] properties 附加属性标识列表。
+    static void setDeclaredAttachments(Widget& widget, std::vector<TypeId> properties) {
+        widget.declaredAttachments_ = std::move(properties);
+    }
+
     /// @brief 应用元素命令
     /// @param[in,out] widget 目标控件。
     /// @param[in] command 命令。

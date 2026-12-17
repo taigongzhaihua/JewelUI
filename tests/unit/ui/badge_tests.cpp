@@ -28,6 +28,7 @@
 #include "ui/scene_builder.hpp"
 
 using jewel::Badge;
+using jewel::BadgeOptions;
 using jewel::Color;
 using jewel::Column;
 using jewel::Dispatcher;
@@ -357,7 +358,7 @@ TEST_CASE("A standalone badge overlays an icon button without intercepting click
     CHECK(clicks == 1);
 }
 
-TEST_CASE("A badge attaches to an anchor and paints above it with an offset", "[badge]") {
+TEST_CASE("A badge attaches through attached properties and paints above the anchor", "[badge]") {
     using jewel::detail::RenderableShapeKind;
 
     const jewel::Theme theme = jewel::Theme::light();
@@ -369,18 +370,22 @@ TEST_CASE("A badge attaches to an anchor and paints above it with an offset", "[
     button.content(Element(jewel::VectorImage(iconDocument())));
     button.onClick([&clicks](const jewel::RoutedEventArgs&) { ++clicks; });
 
-    Ref<Widget> root = mountBadge(Badge::attach(Element(std::move(button)), "3"),
-                                  dispatcher, reconciler);
-    Badge* badge = badgeOf(root);
-    REQUIRE(badge != nullptr);
-    REQUIRE(badge->children().size() == 1);
-    auto* anchor = dynamic_cast<jewel::IconButton*>(badge->children().front().get());
+    Ref<Widget> root = mountBadge(
+        Badge::attach(Element(std::move(button)), BadgeOptions{.text = "3"}),
+        dispatcher, reconciler);
+    REQUIRE(root->children().size() == 1);
+    // 附着不改锚点控件类型，只写入附加属性。
+    auto* anchor = dynamic_cast<jewel::IconButton*>(root->children().front().get());
     REQUIRE(anchor != nullptr);
-    CHECK(badge->text() == "3");
+    const std::optional<BadgeOptions> options = Badge::optionsOf(*anchor);
+    REQUIRE(options.has_value());
+    CHECK(options->text == "3");
+    CHECK(options->offset.x == Catch::Approx(0.0f));
+    CHECK(options->offset.y == Catch::Approx(0.0f));
 
-    // 附着模式：容器尺寸就是锚点尺寸，徽标溢出但不占布局空间。
-    CHECK(badge->desiredSize().width == Catch::Approx(40.0f));
-    CHECK(badge->desiredSize().height == Catch::Approx(40.0f));
+    // 徽标不占布局空间：锚点保持 40×40。
+    CHECK(anchor->desiredSize().width == Catch::Approx(40.0f));
+    CHECK(anchor->desiredSize().height == Catch::Approx(40.0f));
     CHECK(anchor->layoutBounds().x == Catch::Approx(0.0f));
     CHECK(anchor->layoutBounds().y == Catch::Approx(0.0f));
     CHECK(anchor->layoutBounds().width == Catch::Approx(40.0f));
@@ -431,11 +436,28 @@ TEST_CASE("A badge attaches to an anchor and paints above it with an offset", "[
     router.pointerUp(Point{31.0f, 9.0f});
     CHECK(clicks == 1);
 
-    // offset 只平移徽标，不改变锚点布局尺寸。
-    badge->offset(Point{-4.0f, 4.0f});
+    // 改写附加文字：前景层按新文字重录，锚点尺寸不变。
+    Badge::attach(*anchor, BadgeOptions{.text = "99+"});
     relayout(*root);
-    CHECK(badge->desiredSize().width == Catch::Approx(40.0f));
-    CHECK(badge->desiredSize().height == Catch::Approx(40.0f));
+    const std::optional<BadgeOptions> wideOptions = Badge::optionsOf(*anchor);
+    REQUIRE(wideOptions.has_value());
+    CHECK(wideOptions->text == "99+");
+    const std::optional<ShapeItem> wideItem = errorBadge(buildScene(*root));
+    REQUIRE(wideItem.has_value());
+    CHECK(wideItem->shape.transformed(wideItem->transform).bounds().width > 16.0f);
+    Badge::attach(*anchor, BadgeOptions{.text = "3"});
+    relayout(*root);
+
+    // 逐项写偏移附加属性：只平移徽标，不改变锚点布局尺寸。
+    anchor->attached(Badge::offsetXProperty(), -4.0f);
+    anchor->attached(Badge::offsetYProperty(), 4.0f);
+    relayout(*root);
+    CHECK(anchor->desiredSize().width == Catch::Approx(40.0f));
+    CHECK(anchor->desiredSize().height == Catch::Approx(40.0f));
+    const std::optional<BadgeOptions> movedOptions = Badge::optionsOf(*anchor);
+    REQUIRE(movedOptions.has_value());
+    CHECK(movedOptions->offset.x == Catch::Approx(-4.0f));
+    CHECK(movedOptions->offset.y == Catch::Approx(4.0f));
     const std::optional<ShapeItem> movedItem = errorBadge(buildScene(*root));
     REQUIRE(movedItem.has_value());
     const Rect moved = movedItem->shape.transformed(movedItem->transform).bounds();
@@ -445,4 +467,47 @@ TEST_CASE("A badge attaches to an anchor and paints above it with an offset", "[
     router.pointerDown(Point{31.0f, 9.0f});
     router.pointerUp(Point{31.0f, 9.0f});
     CHECK(clicks == 2);
+
+    // detach 移除附加徽标；锚点本身保持原样。
+    Badge::detach(*anchor);
+    relayout(*root);
+    CHECK_FALSE(Badge::optionsOf(*anchor).has_value());
+    CHECK_FALSE(errorBadge(buildScene(*root)).has_value());
+    CHECK(anchor->desiredSize().width == Catch::Approx(40.0f));
+
+    // 直接逐项附加空字符串也能得到小徽标圆点：6×6 落在右上角 (34, 0)。
+    Ref<Widget> dotRoot = mountBadge(
+        Element(jewel::IconButton())
+            .withAttached(Badge::textProperty(), jewel::AttachedValue(std::string{})),
+        dispatcher, reconciler);
+    REQUIRE(dotRoot->children().size() == 1);
+    auto* dotAnchor = dynamic_cast<jewel::IconButton*>(dotRoot->children().front().get());
+    REQUIRE(dotAnchor != nullptr);
+    const std::optional<BadgeOptions> dotOptions = Badge::optionsOf(*dotAnchor);
+    REQUIRE(dotOptions.has_value());
+    CHECK(dotOptions->text.empty());
+    const std::optional<ShapeItem> dotItem = errorBadge(buildScene(*dotRoot));
+    REQUIRE(dotItem.has_value());
+    const Rect dotBounds = dotItem->shape.transformed(dotItem->transform).bounds();
+    CHECK(dotBounds.x == Catch::Approx(34.0f));
+    CHECK(dotBounds.y == Catch::Approx(0.0f));
+    CHECK(dotBounds.width == Catch::Approx(6.0f));
+    CHECK(dotBounds.height == Catch::Approx(6.0f));
+
+    // 声明式重建去掉附加属性时，协调器清除旧徽标，不会残留。
+    Ref<Widget> rebuilt = mountBadge(
+        Badge::attach(Element(jewel::Button("Action")), BadgeOptions{.text = "5"}),
+        dispatcher, reconciler);
+    REQUIRE(rebuilt->children().size() == 1);
+    auto* action = dynamic_cast<jewel::Button*>(rebuilt->children().front().get());
+    REQUIRE(action != nullptr);
+    CHECK(Badge::optionsOf(*action).has_value());
+    REQUIRE(errorBadge(buildScene(*rebuilt)).has_value());
+
+    reconciler.reconcile(Column().children({Element(jewel::Button("Action"))}), *rebuilt);
+    relayout(*rebuilt);
+    auto* rebuiltAction = dynamic_cast<jewel::Button*>(rebuilt->children().front().get());
+    REQUIRE(rebuiltAction != nullptr);
+    CHECK_FALSE(Badge::optionsOf(*rebuiltAction).has_value());
+    CHECK_FALSE(errorBadge(buildScene(*rebuilt)).has_value());
 }

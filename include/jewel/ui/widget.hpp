@@ -477,6 +477,23 @@ public:
         return *this;
     }
 
+    /// @brief 是否设置过某个附加属性。
+    ///
+    /// 空字符串与 0 也是已设置的有效取值，与"从未设置"不同；徽标等附着控件用它区分
+    /// "空标签大徽标/小徽标"与"没有附着"。
+    /// @param[in] property 属性标识。
+    /// @return 已设置时为 `true`。
+    bool hasAttached(TypeId property) const noexcept {
+        return !storedAttached(property).isEmpty();
+    }
+
+    /// @brief 移除一个附加属性并安排一次布局。
+    ///
+    /// 属性本来就不存在时不做任何事。
+    /// @param[in] property 属性标识。
+    /// @return 控件自身，便于链式调用。
+    Widget& clearAttached(TypeId property);
+
     // 标识与登记。
     /// @brief 设置兄弟之间的稳定标识，供协调器使用（M3-S3.2）。
     /// @param value 标识；空串表示不参与标识匹配。
@@ -1188,6 +1205,8 @@ private:
     // 协调器最后应用的元素属性声明：重建时只写入真正变了的声明，控件自己
     // 因用户交互产生的取值（例如输入框里的文本）因此不会被清掉。
     std::vector<PropertyEntry> declaredProperties_;
+    // 上一次由元素声明并应用到本控件的附加属性；协调器据此清除已从声明中删掉的项。
+    std::vector<TypeId> declaredAttachments_;
 
     // 本控件所在窗口的路由器；只有根控件持有，
     // 子控件通过 `parent()` 取得。

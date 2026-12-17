@@ -1,34 +1,67 @@
 #include <jewel/ui/controls/badge.hpp>
 
+#include <jewel/animation/animated_value.hpp>
+#include <jewel/ui/paint_context.hpp>
+#include <jewel/ui/widget.hpp>
+
 #include <limits>
+#include <memory>
+#include <optional>
 #include <utility>
+
+#include "ui/badge_internal.hpp"
 
 namespace jewel {
 
-Badge::Badge() { configure(); }
+namespace detail {
+inline const char kBadgeTextTag = 0;
+inline const char kBadgeOffsetXTag = 0;
+inline const char kBadgeOffsetYTag = 0;
+} // namespace detail
 
-Badge::Badge(std::string text) : text_(std::move(text)) { configure(); }
+Badge::Badge() { focusable(false); }
 
-Badge::Badge(Element anchor) {
-    configure();
-    content(std::move(anchor));
+Badge::Badge(std::string text) : text_(std::move(text)) { focusable(false); }
+
+Badge::Badge(Dispatcher& dispatcher) : Control(dispatcher) { focusable(false); }
+
+TypeId Badge::textProperty() noexcept { return TypeId{&detail::kBadgeTextTag}; }
+
+TypeId Badge::offsetXProperty() noexcept { return TypeId{&detail::kBadgeOffsetXTag}; }
+
+TypeId Badge::offsetYProperty() noexcept { return TypeId{&detail::kBadgeOffsetYTag}; }
+
+Element Badge::attach(Element child, const BadgeOptions& options) {
+    if (!child.isValid()) {
+        return child;
+    }
+    child = child.withAttached(textProperty(), AttachedValue(options.text));
+    child = child.withAttached(offsetXProperty(), AttachedValue(options.offset.x));
+    child = child.withAttached(offsetYProperty(), AttachedValue(options.offset.y));
+    return child;
 }
 
-Badge::Badge(Element anchor, std::string text) : text_(std::move(text)) {
-    configure();
-    content(std::move(anchor));
+void Badge::attach(Widget& widget, const BadgeOptions& options) {
+    widget.attached(textProperty(), options.text);
+    widget.attached(offsetXProperty(), options.offset.x);
+    widget.attached(offsetYProperty(), options.offset.y);
 }
 
-Badge::Badge(Dispatcher& dispatcher) : ContentControl(dispatcher) { configure(); }
-
-void Badge::configure() noexcept {
-    // 徽标本体不抢焦点；命中另由 `hitTestCore()` 拒绝，锚点子树因此仍可点击。
-    focusable(false);
+void Badge::detach(Widget& widget) {
+    widget.clearAttached(textProperty());
+    widget.clearAttached(offsetXProperty());
+    widget.clearAttached(offsetYProperty());
 }
 
-Element Badge::attach(Element anchor, std::string text) {
-    Badge badge(std::move(anchor), std::move(text));
-    return Element(std::move(badge));
+std::optional<BadgeOptions> Badge::optionsOf(const Widget& widget) {
+    if (!widget.hasAttached(textProperty())) {
+        return std::nullopt;
+    }
+    BadgeOptions options;
+    options.text = widget.attachedOr<std::string>(textProperty(), std::string{});
+    options.offset.x = widget.attachedOr<float>(offsetXProperty(), 0.0f);
+    options.offset.y = widget.attachedOr<float>(offsetYProperty(), 0.0f);
+    return options;
 }
 
 Badge& Badge::text(std::string value) {
@@ -46,66 +79,18 @@ void Badge::writeText(std::string value) {
     invalidatePaint();
 }
 
-Badge& Badge::offset(Point value) {
-    setProperty(OffsetKey, value);
-    return *this;
-}
-
-void Badge::writeOffset(Point value) {
-    if (offset_ == value) {
-        return;
-    }
-    offset_ = value;
-    // 偏移只改变前景层里徽标的位置，不动布局。
-    invalidatePaint();
-}
-
-style::BadgeView Badge::view(Rect bounds) const {
+style::BadgeView Badge::view() const {
     return style::BadgeView{
         .theme = theme(),
         .text = text_,
-        .bounds = bounds,
+        .bounds = localBounds(),
         .dpiScale = dpiScale(),
     };
 }
 
-Size Badge::measure(Size availableSize) {
-    if (hasAnchor()) {
-        return ContentControl::measure(availableSize);
-    }
-    return visual_->measure(view(localBounds()), availableSize);
-}
+Size Badge::measure(Size availableSize) { return visual_->measure(view(), availableSize); }
 
-void Badge::arrange(Rect finalRect) {
-    if (hasAnchor()) {
-        ContentControl::arrange(finalRect);
-    }
-}
-
-void Badge::paint(PaintContext& context) {
-    if (!hasAnchor()) {
-        visual_->paint(context, view(localBounds()));
-    }
-}
-
-bool Badge::paintsOverChildren() const { return hasAnchor(); }
-
-void Badge::paintOverChildren(PaintContext& context) {
-    if (!hasAnchor()) {
-        return;
-    }
-    constexpr float kUnbounded = std::numeric_limits<float>::infinity();
-    const Size badgeSize = visual_->measure(view(Rect{}), Size{kUnbounded, kUnbounded});
-    if (!(badgeSize.width > 0.0f) || !(badgeSize.height > 0.0f)) {
-        return;
-    }
-    const Rect anchor = localBounds();
-    const Rect bounds{anchor.x + anchor.width - badgeSize.width + offset_.x,
-                      anchor.y + offset_.y,
-                      badgeSize.width,
-                      badgeSize.height};
-    visual_->paint(context, view(bounds));
-}
+void Badge::paint(PaintContext& context) { visual_->paint(context, view()); }
 
 bool Badge::hitTestCore(Point localPoint,
                         const HitTestOptions& options,
@@ -113,14 +98,74 @@ bool Badge::hitTestCore(Point localPoint,
     (void)localPoint;
     (void)options;
     (void)result;
-    // 自己永不成为命中目标：独立摆放时不挡事件，附着时不拦截锚点之外的区域。
+    // 独立徽标只是状态标记，永不成为命中目标，叠在可交互控件上时不挡点击。
     return false;
 }
 
 void Badge::collectProperties(std::vector<PropertyEntry>& properties) const {
-    ContentControl::collectProperties(properties);
+    Control::collectProperties(properties);
     addProperty(properties, TextKey, text_);
-    addProperty(properties, OffsetKey, offset_);
 }
+
+namespace detail {
+namespace {
+
+// 附着徽标只吃主题令牌：锚点控件上的背景/前景/字体覆盖（例如按钮的配色）不应
+// 染到徽标上，因此这里提供一个原样返回令牌的 VisualHost。
+class AttachedBadgeHost final : public style::VisualHost {
+public:
+    anim::AnimationHandle animateVisual(anim::Animation) override { return {}; }
+
+    anim::AnimatedValue<float> createAnimatedValue(float initial) override {
+        return anim::AnimatedValue<float>(initial);
+    }
+
+    Brush resolveVisualBackground(const Brush& token) const override { return token; }
+
+    Brush resolveVisualForeground(const Brush& token) const override { return token; }
+
+    BorderStyle resolveVisualBorder(const BorderStyle& token) const override { return token; }
+
+    ShadowStyle resolveVisualShadow(const ShadowStyle& token) const override { return token; }
+
+    CornerRadii resolveVisualCorners(const CornerRadii& token) const override { return token; }
+
+    CornerSmoothing resolveVisualSmoothing(const CornerSmoothing& token) const override {
+        return token;
+    }
+
+    Font resolveVisualFont(const Font& token) const override { return token; }
+};
+
+} // namespace
+
+bool hasAttachedBadge(const Widget& widget) { return Badge::optionsOf(widget).has_value(); }
+
+void paintAttachedBadge(PaintContext& context, const Widget& widget) {
+    const std::optional<BadgeOptions> options = Badge::optionsOf(widget);
+    if (!options.has_value()) {
+        return;
+    }
+    AttachedBadgeHost host;
+    const std::unique_ptr<style::BadgeVisual> visual = style::createBadgeVisual(host);
+    if (!visual) {
+        return;
+    }
+    const Rect anchor = widget.localBounds();
+    const style::BadgeView measureView{widget.theme(), options->text, Rect{}, widget.dpiScale()};
+    constexpr float kUnbounded = std::numeric_limits<float>::infinity();
+    const Size badgeSize = visual->measure(measureView, Size{kUnbounded, kUnbounded});
+    if (!(badgeSize.width > 0.0f) || !(badgeSize.height > 0.0f)) {
+        return;
+    }
+    const Rect bounds{anchor.x + anchor.width - badgeSize.width + options->offset.x,
+                      anchor.y + options->offset.y,
+                      badgeSize.width,
+                      badgeSize.height};
+    const style::BadgeView view{widget.theme(), options->text, bounds, widget.dpiScale()};
+    visual->paint(context, view);
+}
+
+} // namespace detail
 
 } // namespace jewel

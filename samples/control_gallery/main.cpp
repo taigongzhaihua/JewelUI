@@ -633,7 +633,8 @@ private:
             button.onClick([](const jewel::RoutedEventArgs&) {
                 jewel::log(jewel::LogLevel::Info, "badged icon clicked");
             });
-            return jewel::Badge::attach(jewel::Element(std::move(button)), std::move(text));
+            return jewel::Badge::attach(jewel::Element(std::move(button)),
+                                        jewel::BadgeOptions{.text = std::move(text)});
         };
         jewel::Badge small;
         jewel::Badge digit("3");

@@ -471,11 +471,13 @@ void Widget::storeAttachedValue(TypeId property, AttachedValue value) {
             }
             entry.second = value;
             invalidateMeasure();
+            invalidatePaint();
             return;
         }
     }
     attached_.emplace_back(property, value);
     invalidateMeasure();
+    invalidatePaint();
 }
 
 AttachedValue Widget::storedAttached(TypeId property) const noexcept {
@@ -485,6 +487,18 @@ AttachedValue Widget::storedAttached(TypeId property) const noexcept {
         }
     }
     return AttachedValue{};
+}
+
+Widget& Widget::clearAttached(TypeId property) {
+    for (auto entry = attached_.begin(); entry != attached_.end(); ++entry) {
+        if (entry->first == property) {
+            attached_.erase(entry);
+            invalidateMeasure();
+            invalidatePaint();
+            break;
+        }
+    }
+    return *this;
 }
 
 void Widget::setChildren(std::vector<Ref<Widget>> children) {
