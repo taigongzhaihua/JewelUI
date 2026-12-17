@@ -274,6 +274,27 @@ public:
     /// @brief 让系统把接下来的鼠标事件当作拖动标题栏
     void beginDrag() override;
 
+    /// @brief 最小化窗口
+    void minimize() override;
+
+    /// @brief 最大化窗口
+    void maximize() override;
+
+    /// @brief 还原窗口
+    void restore() override;
+
+    /// @brief 窗口当前是否最大化
+    /// @return 已最大化时为 `true`。
+    bool isMaximized() const override;
+
+    /// @brief 窗口当前是否最小化
+    /// @return 已最小化时为 `true`。
+    bool isMinimized() const override;
+
+    /// @brief 在屏幕位置弹出系统菜单
+    /// @param[in] screenPosition 屏幕坐标，单位 DIP。
+    void showSystemMenu(Point screenPosition) override;
+
     /// @brief 系统支持哪些较新的窗口外观能力
     /// @return 能力集合，按系统版本探测并缓存。
     WindowCapabilities capabilities() const override;

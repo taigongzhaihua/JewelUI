@@ -198,6 +198,12 @@ UI 线程：
 - 系统按钮（最小化/最大化/关闭）使用 `WM_SYSCOMMAND`。
 - 最大化时客户区需补偿边框厚度（`WM_GETMINMAXINFO` + `DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS)`）。
 - 高 DPI 下非客户区按 `WM_DPICHANGED` 建议矩形调整。
+- 自绘标题栏的窗口操作（`TitleBar` 控件经 `Window` 调用）：`IWindow` 提供
+  `minimize()`/`maximize()`/`restore()`/`isMaximized()`/`isMinimized()`/`showSystemMenu(Point)`；
+  Win32 用 `ShowWindow(SW_MINIMIZE/SW_MAXIMIZE/SW_RESTORE)`、`IsZoomed`/`IsIconic` 与
+  `GetSystemMenu` + `TrackPopupMenu(TPM_RETURNCMD)`（再 `PostMessage(WM_SYSCOMMAND)`）实现。
+  `Window::drag()` 沿用 `WM_NCLBUTTONDOWN` + `HTCAPTION` 的系统移动循环；`WM_SIZE` 把平台状态
+  同步回 `Window` 并让内容重绘。Snap Layouts 的 `WM_NCHITTEST` → `HTMAXBUTTON` 区域尚未接入。
 
 边框/背景能力：
 

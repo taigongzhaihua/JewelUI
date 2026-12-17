@@ -252,6 +252,36 @@ public:
     /// 系统的非客户区行为，因此同样有效。
     virtual void beginDrag() {}
 
+    /// @brief 最小化窗口
+    ///
+    /// 自绘标题栏的最小化按钮调用；等价于系统标题栏的最小化命令。
+    virtual void minimize() {}
+
+    /// @brief 最大化窗口
+    ///
+    /// 自绘标题栏的最大化按钮调用；已经最大化的窗口保持最大化。
+    virtual void maximize() {}
+
+    /// @brief 还原窗口
+    ///
+    /// 从最小化或最大化恢复到普通状态；平台按用户先前的操作恢复。
+    virtual void restore() {}
+
+    /// @brief 窗口是否处于最大化状态
+    /// @return 最大化时为 `true`；没有原生窗口或已关闭时为 `false`。
+    virtual bool isMaximized() const { return false; }
+
+    /// @brief 窗口是否处于最小化状态
+    /// @return 最小化时为 `true`；没有原生窗口或已关闭时为 `false`。
+    virtual bool isMinimized() const { return false; }
+
+    /// @brief 在屏幕位置弹出窗口的系统菜单
+    ///
+    /// 自绘标题栏在右键标题区时调用：菜单项（还原、移动、大小、最小化、最大化、关闭）
+    /// 由平台提供并执行，应用不需要自己复刻一份。
+    /// @param[in] screenPosition 屏幕坐标，单位 DIP。
+    virtual void showSystemMenu(Point screenPosition) { (void)screenPosition; }
+
     /// @brief 设置指针停在客户区时的形状
     ///
     /// 只影响形状：颜色、大小与动画跟随系统指针方案。非客户区（边框拖动、标题栏）

@@ -537,14 +537,15 @@ TEST_CASE("Cutting keeps the text when the clipboard refuses it", "[textbox]") {
     CHECK(clipboard.text == "previous");
 }
 
-TEST_CASE("The design package supplies the standard text editing icons", "[textbox]") {
-    // 默认右键菜单的行首图标归设计包：控件只按语义要图，当前包（MD3）给出 24×24、
-    // 2 DIP 圆头描边、`currentColor` 的单条描边路径；不提供的包返回空文档。
+TEST_CASE("The design package supplies the standard icons", "[textbox]") {
+    // 默认右键菜单的行首图标与标题栏的系统按钮图标归设计包：控件只按语义要图，当前包
+    // （MD3）给出 24×24、2 DIP 圆头描边、`currentColor` 的单条描边路径；不提供的包返回空文档。
     using jewel::style::kStandardIconCount;
     using jewel::style::StandardIcon;
     using jewel::style::standardIcon;
     for (std::size_t index = 0; index < kStandardIconCount; ++index) {
-        const jewel::SvgDocument icon = standardIcon(static_cast<StandardIcon>(index));
+        const auto standard = static_cast<StandardIcon>(index);
+        const jewel::SvgDocument icon = standardIcon(standard);
         REQUIRE_FALSE(icon.isEmpty());
         const std::vector<jewel::SvgShape> shapes = icon.toShapes(
             jewel::SvgPalette{.currentColor = jewel::Color::fromArgb(0xFF6750A4)});
@@ -554,7 +555,12 @@ TEST_CASE("The design package supplies the standard text editing icons", "[textb
         CHECK(shapes[0].stroke.width == Catch::Approx(2.0f));
         const jewel::Rect bounds = shapes[0].shape.bounds();
         CHECK(bounds.width > 10.0f);
-        CHECK(bounds.height > 10.0f);
+        if (standard == StandardIcon::Minimize) {
+            // 最小化图标是一根水平短线：几何高度为零正是预期形态。
+            CHECK(bounds.height < 1.0f);
+        } else {
+            CHECK(bounds.height > 10.0f);
+        }
         CHECK(bounds.x >= 0.0f);
         CHECK(bounds.y >= 0.0f);
         CHECK(bounds.right() <= 24.0f);

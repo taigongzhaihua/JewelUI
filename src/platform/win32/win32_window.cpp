@@ -776,6 +776,51 @@ void Win32Window::beginDrag() {
     win32BeginDrag(handle_);
 }
 
+void Win32Window::minimize() {
+    if (handle_ != nullptr && !closed_) {
+        ::ShowWindow(handle_, SW_MINIMIZE);
+    }
+}
+
+void Win32Window::maximize() {
+    if (handle_ != nullptr && !closed_) {
+        ::ShowWindow(handle_, SW_MAXIMIZE);
+    }
+}
+
+void Win32Window::restore() {
+    if (handle_ != nullptr && !closed_) {
+        ::ShowWindow(handle_, SW_RESTORE);
+    }
+}
+
+bool Win32Window::isMaximized() const {
+    return handle_ != nullptr && !closed_ && ::IsZoomed(handle_) != FALSE;
+}
+
+bool Win32Window::isMinimized() const {
+    return handle_ != nullptr && !closed_ && ::IsIconic(handle_) != FALSE;
+}
+
+void Win32Window::showSystemMenu(Point screenPosition) {
+    if (handle_ == nullptr || closed_) {
+        return;
+    }
+    HMENU menu = ::GetSystemMenu(handle_, FALSE);
+    if (menu == nullptr) {
+        return;
+    }
+    // 菜单是系统提供的：条目启用/禁用由系统按当前窗口样式与状态更新，选中项也由
+    // 系统执行。`TPM_RETURNCMD` 让菜单阻塞到选中或取消，再把命令交回窗口过程。
+    POINT point{dipToPixels(screenPosition.x, dpiScale_),
+                dipToPixels(screenPosition.y, dpiScale_)};
+    const int command = ::TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, point.x, point.y,
+                                         0, handle_, nullptr);
+    if (command != 0) {
+        ::PostMessageW(handle_, WM_SYSCOMMAND, static_cast<WPARAM>(command), 0);
+    }
+}
+
 void Win32Window::setImeCaretRect(Rect rect) {
     if (handle_ == nullptr) {
         return;

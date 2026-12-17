@@ -21,6 +21,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 #include <any>
 #include <chrono>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -51,6 +52,13 @@ namespace detail {
 /// @brief 提示条服务与窗口之间的内部友元访问入口。
 class TooltipAccess;
 } // namespace detail
+
+/// @brief 窗口当前状态（普通、最小化或最大化）。
+enum class WindowState : std::uint8_t {
+    Normal,    ///< 普通状态：既未最小化也未最大化。
+    Minimized, ///< 已最小化到任务栏。
+    Maximized  ///< 已最大化。
+};
 
 /// @brief 模态对话框窗口的结果（设计 05 §12.1）。
 ///
@@ -310,6 +318,46 @@ public:
     ///
     /// 只应在指针按下之后、窗口显示期间调用；指针没有按下时调用没有任何效果。
     void drag();
+
+    /// @brief 最小化窗口。
+    ///
+    /// 窗口尚未显示时只记录状态，显示时应用。已经关闭时无操作。
+    void minimize();
+
+    /// @brief 最大化窗口。
+    ///
+    /// 窗口尚未显示时只记录状态，显示时应用。已经关闭时无操作。
+    void maximize();
+
+    /// @brief 还原窗口。
+    ///
+    /// 从最小化或最大化恢复到普通状态；窗口尚未显示时只记录状态。已经关闭时无操作。
+    void restore();
+
+    /// @brief 在最大化与还原之间切换。
+    ///
+    /// 普通或最小化状态调用会最大化；已经最大化时还原。自绘标题栏的双击与最大化
+    /// 按钮走这条路径。
+    void toggleMaximize();
+
+    /// @brief 当前窗口状态。
+    /// @return 窗口状态；尚未显示时返回最近一次记录的状态。
+    WindowState state() const noexcept;
+
+    /// @brief 窗口是否已最大化。
+    /// @return 最大化时为 `true`。
+    bool isMaximized() const noexcept;
+
+    /// @brief 窗口是否已最小化。
+    /// @return 最小化时为 `true`。
+    bool isMinimized() const noexcept;
+
+    /// @brief 在屏幕位置弹出窗口的系统菜单。
+    ///
+    /// 自绘标题栏右键标题区时调用：还原、移动、大小、最小化、最大化、关闭等条目
+    /// 由系统提供并执行。窗口尚未创建或已关闭时无操作。
+    /// @param[in] screenPosition 屏幕坐标，单位 DIP。
+    void showSystemMenu(Point screenPosition);
 
     /// @brief 是否存在尚未完成的布局
     ///

@@ -39,6 +39,7 @@
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/snackbar.hpp>
 #include <jewel/ui/controls/text_block.hpp>
+#include <jewel/ui/controls/title_bar.hpp>
 #include <jewel/ui/controls/tooltip.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/toggle_button.hpp>
@@ -331,6 +332,7 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         {"List", Element(jewel::List())},
         {"Repeat", Element(jewel::Repeat())},
         {"Fab", Element(jewel::Fab())},
+        {"TitleBar", Element(jewel::TitleBar())},
         {"IconButton", Element(jewel::IconButton())},
         {"Image", Element(jewel::Image())},
         {"VectorImage", Element(jewel::VectorImage())},

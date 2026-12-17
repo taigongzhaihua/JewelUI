@@ -1385,11 +1385,14 @@ enum class StandardIcon : std::uint8_t {
     Copy,      ///< 复制。
     Paste,     ///< 粘贴。
     SelectAll, ///< 全选。
-    Close,     ///< 关闭（Snackbar 的关闭按钮等）。
+    Close,     ///< 关闭（Snackbar 的关闭按钮、标题栏关闭按钮等）。
+    Minimize,  ///< 最小化（标题栏最小化按钮）。
+    Maximize,  ///< 最大化（标题栏最大化/还原按钮）。
+    Restore    ///< 还原（标题栏最大化/还原按钮的已最大化形态）。
 };
 
 /// @brief 标准图标数量。
-inline constexpr std::size_t kStandardIconCount = 7;
+inline constexpr std::size_t kStandardIconCount = 10;
 
 /// @brief 当前设计语言包提供的标准图标。
 ///
@@ -2068,5 +2071,86 @@ public:
 /// @param[in] host 控件提供的运行环境。
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<BadgeVisual> createBadgeVisual(VisualHost& host);
+
+/// @brief 标题栏上的系统按钮。
+enum class TitleBarButton : std::uint8_t {
+    None,     ///< 不在任何按钮上。
+    Minimize, ///< 最小化按钮。
+    Maximize, ///< 最大化/还原按钮；已最大化时显示还原图标。
+    Close     ///< 关闭按钮。
+};
+
+/// @brief 标题栏交给自己外观实现的输入快照。
+///
+/// 标题栏铺满窗口顶部整行：背景、标题文字、底部分隔线与右侧系统按钮都归实现画。
+/// 按钮矩形与命中（`buttonBounds()`/`buttonAt()`）由实现给出，控件据此派发点击与
+/// 悬停状态；按钮之外的整条区域是窗口拖拽区。
+struct TitleBarView {
+    const Theme& theme;           ///< 当前主题（配色、字号、形状、动效）。
+    std::string_view title;       ///< 标题文字；空表示不画标题。
+    Rect bounds;                  ///< 控件本地坐标下的整条标题栏。
+    float dpiScale = 1.0f;        ///< 设备像素比，用于排版与像素对齐。
+    bool maximized = false;       ///< 窗口是否已最大化（决定最大化/还原图标）。
+    bool showMinimize = true;     ///< 是否显示最小化按钮。
+    bool showMaximize = true;     ///< 是否显示最大化/还原按钮。
+    bool showClose = true;        ///< 是否显示关闭按钮。
+    bool enabled = true;          ///< 标题栏是否可用。
+    TitleBarButton hovered = TitleBarButton::None; ///< 指针悬停的按钮。
+    TitleBarButton pressed = TitleBarButton::None; ///< 指针按下中的按钮。
+};
+
+/// @brief 标题栏的外观实现：背景、标题、分隔线与系统按钮都归它画。
+///
+/// @par 线程安全
+/// 仅限 UI 线程。
+class TitleBarVisual {
+public:
+    /// @brief 析构；实现可以在这里释放自己的动画状态。
+    virtual ~TitleBarVisual() = default;
+
+    /// @brief 测量标题栏期望的尺寸。
+    /// @param[in] view 输入快照。
+    /// @param[in] available 可用尺寸，宽高可能为无穷。
+    /// @return 期望尺寸；宽度按标题与按钮自然宽度计算，高度为设计包规定的标题栏高度。
+    virtual Size measure(const TitleBarView& view, Size available) = 0;
+
+    /// @brief 某个系统按钮在本控件本地坐标里的矩形。
+    /// @param[in] view 输入快照。
+    /// @param[in] button 按钮种类；`TitleBarButton::None` 或未显示的按钮返回空矩形。
+    /// @return 按钮矩形；未显示时为空矩形。
+    virtual Rect buttonBounds(const TitleBarView& view, TitleBarButton button) const = 0;
+
+    /// @brief 本控件本地坐标下命中的系统按钮。
+    /// @param[in] view 输入快照（几何以 `view.bounds` 为准）。
+    /// @param[in] point 控件本地坐标。
+    /// @return 命中的按钮；落在按钮外（拖拽区）时返回 `TitleBarButton::None`。
+    virtual TitleBarButton buttonAt(const TitleBarView& view, Point point) const = 0;
+
+    /// @brief 交互状态变化：实现在这里起自己的过渡。重复调用必须幂等。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const TitleBarView& view) = 0;
+
+    /// @brief 指针在按钮上按下。
+    /// @param[in] view 输入快照。
+    /// @param[in] position 按压点，控件本地坐标。
+    virtual void pressed(const TitleBarView& view, Point position) {
+        (void)view;
+        (void)position;
+    }
+
+    /// @brief 指针抬起或按下被取消。
+    /// @param[in] view 输入快照。
+    virtual void released(const TitleBarView& view) { (void)view; }
+
+    /// @brief 绘制标题栏：背景、标题、分隔线与系统按钮都归实现。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const TitleBarView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的标题栏外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<TitleBarVisual> createTitleBarVisual(VisualHost& host);
 
 } // namespace jewel::style

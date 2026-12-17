@@ -46,6 +46,24 @@ constexpr double kLiveRelayoutMs = 15.0;
 // 无界约束：按内容定尺寸时用它表示"这一轴不限"。
 constexpr float kUnbounded = std::numeric_limits<float>::infinity();
 
+void invalidateSubtreePaint(Widget& widget) {
+    for (const Ref<Widget>& child : widget.children()) {
+        if (child != nullptr) {
+            child->invalidatePaint();
+            invalidateSubtreePaint(*child);
+        }
+    }
+}
+
+void invalidateSubtreeLayout(Widget& widget) {
+    for (const Ref<Widget>& child : widget.children()) {
+        if (child != nullptr) {
+            child->invalidateMeasure();
+            invalidateSubtreeLayout(*child);
+        }
+    }
+}
+
 // 附着菜单因失焦收起后多久之内的宿主激活算"同一下点击"。点击宿主时菜单先失焦收起、
 // 控件随后才被激活，两者相隔只有几毫秒；用户隔一会儿再点则远超这个窗口。
 constexpr std::chrono::milliseconds kMenuDismissGrace{300};
@@ -492,6 +510,13 @@ public:
     void finishModalDialog(DialogResult result);
     void handleCloseRequested();
     void publishViewport();
+    // 从平台同步真实窗口状态；变化时让内容重画（标题栏据此切换最大化/还原图标）。
+    void syncState();
+    // 设置窗口状态并按需驱动平台。
+    void setState(WindowState desired);
+    // 让窗口内容（含自绘标题栏）重新绘制 / 重新测量。
+    void invalidateContentPaint();
+    void invalidateContentLayout();
     // 交互式缩放的开始与结束：拖动期间布局按固定间隔节流，松手时补一次完整布局。
     void setResizeSession(bool active);
     // 产出一帧：先补上被合并的布局，再按脏标记决定要不要提交。
@@ -622,6 +647,8 @@ public:
     std::optional<render::ClearColor> clearColor_;
     // 客户区尺寸变了但还没重排：帧循环把期间的所有变化合成为一次布局。
     bool layoutPending_ = false;
+    // 上一次视口为空（窗口被最小化）：恢复时强制重录内容并请求一帧。
+    bool viewportEmpty_ = false;
     // 正在拖窗口边框：期间的布局按 `kLiveRelayoutMs` 节流。
     bool liveResize_ = false;
     // 拖动期间上一次真正重排的时刻。
@@ -630,6 +657,8 @@ public:
     bool closed_ = false;
     // 正在从析构函数关闭：引用计数已为零，关闭流程不得再派发会产生自身临时引用的路由事件。
     bool destroying_ = false;
+    // 最近一次同步到的窗口状态；尚未显示时保存最小化/最大化/还原请求。
+    WindowState state_ = WindowState::Normal;
     // 提示条浮层：由 `TooltipService` 决定显示内容、时机与位置，窗口只负责展示。
     Ref<Popup> tooltip_;
     // 附在控件上的菜单（点击菜单与右键菜单共用一个浮层）：同一时刻只可能有一个菜单
@@ -775,6 +804,9 @@ void Window::Impl::prepare() {
     }
 
     native_ = std::move(native);
+    if (state_ == WindowState::Maximized) {
+        native_->maximize();
+    }
     // 平台可能按 DPI 取整调整了请求尺寸：把真实客户区写进属性，但不回写平台。
     applyingPlatformSize_ = true;
     owner_->setProperty(Window::ClientSizeKey, native_->clientSize());
@@ -800,6 +832,9 @@ void Window::Impl::show() {
     // 这些消息的代码（例如宿主判断菜单是否已经开着）看到的状态必须已经是"开着的"。
     visible_ = true;
     native_->show();
+    if (state_ == WindowState::Minimized) {
+        native_->minimize();
+    }
     detail::registerWindow(*owner_);
     if (options_.activatesOnShow) {
         // 浮层不抢"活动窗口"：它出现时用户还在原来那个窗口里打字。
@@ -1274,16 +1309,23 @@ void Window::Impl::handleCloseRequested() {
 }
 
 void Window::Impl::publishViewport() {
+    if (native_ == nullptr) {
+        return;
+    }
+    // 最大化/还原/最小化都会带来尺寸消息；先同步状态，标题栏的还原图标才能跟着换。
+    syncState();
     // 分层窗口没有交换链，尺寸变化由下一次呈现自己重新建层（这里只需让布局失效）。
-    if (native_ == nullptr || services_ == nullptr || services_->render == nullptr ||
+    if (services_ == nullptr || services_->render == nullptr ||
         (surface_ == 0 && layer_ == 0)) {
         return;
     }
     const Size client = native_->clientSize();
     // 最小化时客户区是 0：交换链不接受零尺寸，等恢复时再来。
     if (!(client.width > 0.0f) || !(client.height > 0.0f)) {
+        viewportEmpty_ = true;
         return;
     }
+    const bool resumedFromEmpty = std::exchange(viewportEmpty_, false);
     // 平台改了客户区：把真实尺寸写进属性，观察者与双向绑定因此能跟上；这次写入
     // 不能再反过来调用平台，否则用户拖动窗口会和 `setSize` 打架。
     const bool wasApplying = applyingPlatformSize_;
@@ -1291,6 +1333,11 @@ void Window::Impl::publishViewport() {
     owner_->setProperty(Window::ClientSizeKey, client);
     applyingPlatformSize_ = wasApplying;
     detail::WidgetAccess::setDpiScale(*owner_, native_->dpiScale());
+    if (resumedFromEmpty) {
+        // 最小化期间不能提交新帧；恢复后即使客户区尺寸与最小化前相同，也要让内容
+        // 重新录制并请求一帧，否则内存里的旧场景可能是空的，窗口会停在黑屏。
+        invalidateContentPaint();
+    }
     if (surface_ != 0) {
         services_->render->resizeSurface(surface_,
                                          toPixels(client.width, native_->dpiScale()),
@@ -1320,6 +1367,62 @@ void Window::Impl::publishViewport() {
     const auto waitMs =
         static_cast<std::uint32_t>(sinceMs < kLiveRelayoutMs ? kLiveRelayoutMs - sinceMs : 0.0);
     native_->requestFrameAfter(waitMs);
+}
+
+void Window::Impl::syncState() {
+    if (native_ == nullptr) {
+        return;
+    }
+    WindowState next = state_;
+    if (native_->isMinimized()) {
+        next = WindowState::Minimized;
+    } else if (native_->isMaximized()) {
+        next = WindowState::Maximized;
+    } else {
+        next = WindowState::Normal;
+    }
+    if (next == state_) {
+        return;
+    }
+    state_ = next;
+    invalidateContentPaint();
+}
+
+void Window::Impl::setState(WindowState desired) {
+    if (closed_) {
+        return;
+    }
+    if (state_ != desired) {
+        state_ = desired;
+        invalidateContentPaint();
+    }
+    if (native_ == nullptr) {
+        return;
+    }
+    switch (desired) {
+    case WindowState::Minimized:
+        native_->minimize();
+        break;
+    case WindowState::Maximized:
+        native_->maximize();
+        break;
+    case WindowState::Normal:
+        native_->restore();
+        break;
+    }
+    syncState();
+}
+
+void Window::Impl::invalidateContentPaint() {
+    if (owner_ != nullptr) {
+        invalidateSubtreePaint(*owner_);
+    }
+}
+
+void Window::Impl::invalidateContentLayout() {
+    if (owner_ != nullptr) {
+        invalidateSubtreeLayout(*owner_);
+    }
 }
 
 void Window::Impl::setResizeSession(bool active) {
@@ -1672,8 +1775,14 @@ void Window::Impl::produceFrame() {
     // 服务托管的消息条把驻留计时放在出现过渡完成之后：动画推进完再问一次。
     owner_->tickSnackbarService();
     if (layoutPending_) {
+        const Size pendingClient = native_ != nullptr ? native_->clientSize() : Size{};
+        if (native_ != nullptr &&
+            (!(pendingClient.width > 0.0f) || !(pendingClient.height > 0.0f))) {
+            // 最小化期间不拿空视口布局；标记留着，恢复后的第一帧再重排。
+            return;
+        }
         layoutPending_ = false;
-        const Size client = native_ != nullptr ? native_->clientSize() : Size{};
+        const Size client = pendingClient;
         const FrameTimePoint layoutStart = FrameClock::now();
         layout_.layout(*owner_, Size{client.width, client.height}, native_->dpiScale());
         const double layoutMs =
@@ -1738,13 +1847,18 @@ void Window::Impl::present(bool waitForFrame) {
         services_ == nullptr || services_->render == nullptr) {
         return;
     }
+    const Size client = native_->clientSize();
+    // 最小化时客户区为空：此时既不能布局也不能提交空视口的场景，等恢复后的帧再来。
+    // 必须在取走脏标记之前返回，恢复时那一帧才会继续产出内容。
+    if (!(client.width > 0.0f) || !(client.height > 0.0f)) {
+        return;
+    }
     // 控件树自上次呈现以来没有任何变化时不产出新帧：鼠标在控件内移动这类事件因此
     // 不会去抢动画的帧。
     const bool dirty = detail::WidgetAccess::takeFrameRequest(*owner_);
     if (!dirty && !waitForFrame) {
         return;
     }
-    const Size client = native_->clientSize();
     // A component that asked for a rebuild (a command or a state change) produces a new
     // subtree here; the layout has to run again before the frame is composed. A control
     // that changed its own desired size (text, font, spacing) only sets the dirty flag,
@@ -2037,6 +2151,30 @@ void Window::drag() {
     }
 }
 
+void Window::minimize() { impl_->setState(WindowState::Minimized); }
+
+void Window::maximize() { impl_->setState(WindowState::Maximized); }
+
+void Window::restore() { impl_->setState(WindowState::Normal); }
+
+void Window::toggleMaximize() {
+    impl_->syncState();
+    impl_->setState(impl_->state_ == WindowState::Maximized ? WindowState::Normal
+                                                            : WindowState::Maximized);
+}
+
+WindowState Window::state() const noexcept { return impl_->state_; }
+
+bool Window::isMaximized() const noexcept { return impl_->state_ == WindowState::Maximized; }
+
+bool Window::isMinimized() const noexcept { return impl_->state_ == WindowState::Minimized; }
+
+void Window::showSystemMenu(Point screenPosition) {
+    if (impl_->native_ != nullptr && !impl_->closed_) {
+        impl_->native_->showSystemMenu(screenPosition);
+    }
+}
+
 bool Window::layoutPending() const {
     return impl_->layoutPending_;
 }
@@ -2089,6 +2227,8 @@ void Window::writeTitle(std::string value) {
     if (impl_->native_ != nullptr) {
         impl_->native_->setTitle(impl_->options_.title);
     }
+    // 自绘标题栏在自身标题为空时跟随窗口标题：标题变了要让它们重新测量与绘制。
+    impl_->invalidateContentLayout();
 }
 
 std::string Window::titleValue() const {

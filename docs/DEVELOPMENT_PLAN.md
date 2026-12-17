@@ -2121,6 +2121,35 @@ UI 线程级服务，配置以附加属性写在控件上。
   `header_hygiene/include_all.cpp` 纳入新头；`control_gallery --badge` 增加实机演示。
 - 文档：05-ui §7.1.20、08-design-language Badge 映射同步。
 
+**TitleBar 控件与窗口状态操作（2026-12）**：为 `WindowMode::TitleBarless` 落地自绘标题栏与
+窗口级最小化/最大化/还原/系统菜单能力。
+
+- 新增 `include/jewel/ui/controls/title_bar.hpp` / `src/ui/controls/title_bar.cpp`：
+  `TitleBar : Control`（不可聚焦，不进 Tab 链），`title()` / `TitleKey`（为空跟随所在窗口
+  `Window::title()`，非空以自身为准）、`showMinimize()` / `showMaximize()` / `showClose()` 与
+  对应属性键、`hoveredButton()` / `pressedButton()`。标题区左键按下调用 `Window::drag()`，
+  500 ms 内同位置第二次按下调用 `Window::toggleMaximize()`；右键按指针屏幕位置调用
+  `Window::showSystemMenu()`；系统按钮分别调用 `minimize()` / `toggleMaximize()` / `close()`。
+  按钮悬停/按下/取消与禁用状态完整清理，隐藏按钮后命中区自动重排。
+- 窗口与平台：公开 `WindowState { Normal, Minimized, Maximized }` 及 `Window::minimize()` /
+  `maximize()` / `restore()` / `toggleMaximize()` / `state()` / `isMaximized()` /
+  `isMinimized()` / `showSystemMenu(Point)`（尚未显示时记录状态，显示时应用；窗口标题变化与
+  平台尺寸消息带来的状态变化递归使内容测量/绘制失效）；`IWindow` / `Win32Window` 补齐
+  `minimize`/`maximize`/`restore`/`isMaximized`/`isMinimized`/`showSystemMenu`，Win32 使用
+  `ShowWindow`、`IsZoomed`/`IsIconic` 与 `GetSystemMenu` + `TrackPopupMenu` +
+  `WM_SYSCOMMAND`。同时修复最小化恢复黑屏：最小化时 `present()` 不再提交空视口场景（避免
+  交换链被按 0 尺寸重建），`publishViewport()` 记录空视口并在恢复时重新录制内容、请求一帧。
+- 外观契约追加 `TitleBarButton` / `TitleBarView` / `TitleBarVisual` /
+  `createTitleBarVisual()`；`StandardIcon` 增加 `Minimize` / `Maximize` / `Restore`（共 10 枚）。
+  MD3 实现 `src/style/md3/visuals/title_bar_visual.cpp`：高 48 DIP、`SurfaceContainer` 底、
+  1 DIP `OutlineVariant` 分隔线、`TitleMedium` 单行省略标题、右侧 46×48 三按钮（16 DIP 图标），
+  非关闭按钮悬停 8% 状态层 + 按下水波纹，关闭按钮悬停/按下 Error/OnError，禁用层 38%。
+- 测试：新增 `tests/unit/ui/title_bar_tests.cpp`（`[titlebar]` 5 例）覆盖自然宽度与按钮档位、
+  标题跟随与自身覆盖、悬停/按下/关闭 Error/禁用绘制、窗口状态转发、单击/双击标题区、
+  隐藏关闭按钮重排与关闭窗口；`controls_tests.cpp` 公共控件表、`header_hygiene/include_all.cpp`
+  与 `tests/unit/ui/CMakeLists.txt` 纳入；`control_gallery --titlebar` 增加实机演示。
+- 文档：05-ui §7.1.21/§12.2.1/§12.3.1、08-design-language TitleBar 映射同步。
+
 **补做：动画帧驱动与控件过渡值**
 
 - **时钟落在窗口上**：`Window::Impl` 拥有一个 `anim::AnimationScheduler`，`produceFrame()`

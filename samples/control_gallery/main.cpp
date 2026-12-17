@@ -12,10 +12,12 @@
 #include <jewel/ui/component.hpp>
 #include <jewel/ui/controls/badge.hpp>
 #include <jewel/ui/controls/dialog.hpp>
+#include <jewel/ui/controls/dock.hpp>
 #include <jewel/ui/controls/fab.hpp>
 #include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/menu.hpp>
 #include <jewel/ui/controls/snackbar.hpp>
+#include <jewel/ui/controls/title_bar.hpp>
 #include <jewel/ui/controls/tooltip.hpp>
 #include <jewel/ui/snackbar_service.hpp>
 #include <jewel/ui/tooltip_service.hpp>
@@ -194,6 +196,8 @@ protected:
                        .help = "展示四种尺寸与配色变体的 FAB，核对形状、阴影与状态层"});
         cli.addOption({.name = "--badge",
                        .help = "展示小徽标、大徽标与叠在图标按钮上的徽标"});
+        cli.addOption({.name = "--titlebar",
+                       .help = "无系统标题栏窗口，展示自绘标题栏与窗口按钮"});
         dark_ = cli.has("--dark");
         tooltipDemo_ = cli.has("--tooltip");
         tooltipServiceDemo_ = cli.has("--tooltips");
@@ -206,6 +210,7 @@ protected:
         snackbarDemo_ = cli.has("--snackbar");
         fabDemo_ = cli.has("--fab");
         badgeDemo_ = cli.has("--badge");
+        titleBarDemo_ = cli.has("--titlebar");
         options.appName = "control_gallery";
     }
 
@@ -243,6 +248,10 @@ protected:
         }
         if (badgeDemo_) {
             showBadgeDemo();
+            return;
+        }
+        if (titleBarDemo_) {
+            showTitleBarDemo();
             return;
         }
         if (tooltipServiceDemo_) {
@@ -660,6 +669,30 @@ private:
         jewel::log(jewel::LogLevel::Info, "badge demo shown; close it to exit");
     }
 
+    // 标题栏核对页：无系统标题栏窗口，顶部是自绘 TitleBar，其余区域是内容。
+    void showTitleBarDemo() {
+        jewel::WindowOptions options;
+        options.title = "JewelUI 标题栏";
+        options.width = 640.0f;
+        options.height = 420.0f;
+        options.mode = jewel::WindowMode::TitleBarless;
+        window_ = jewel::Ref<jewel::Window>(new jewel::Window(options));
+
+        jewel::TitleBar titleBar(jewel::Dispatcher::current());
+        jewel::Element body = jewel::Element(
+            jewel::Column().spacing(12.0f).padding(jewel::Thickness::all(24.0f)).children({
+                jewel::Element(jewel::TextBlock("拖动标题栏移动窗口，双击最大化/还原，右键打开系统菜单。")),
+                jewel::Element(jewel::TextBlock("右上角依次是最小化、最大化/还原与关闭按钮。")),
+            }));
+        window_->content(jewel::Element(
+            jewel::Dock().children({
+                jewel::Dock::dock(jewel::Element(std::move(titleBar)), jewel::DockSide::Top),
+                jewel::Dock::dock(std::move(body), jewel::DockSide::Fill),
+            })));
+        window_->show();
+        jewel::log(jewel::LogLevel::Info, "title bar demo shown; close it to exit");
+    }
+
     // 提示条服务的核对页：两只按钮分别用悬停与焦点触发附加提示条。
     void showTooltipServiceDemo() {
         window_ = jewel::Ref<jewel::Window>(
@@ -729,6 +762,7 @@ private:
     bool snackbarDemo_ = false;
     bool fabDemo_ = false;
     bool badgeDemo_ = false;
+    bool titleBarDemo_ = false;
     // 模态对话框窗口的等待任务：必须活过它的挂起点，因此留到应用结束。
     std::optional<jewel::Task<void>> modalTask_;
     // 下拉选择框演示绑定的下标：命令里读它写日志（双向绑定先写、命令后跑）。
