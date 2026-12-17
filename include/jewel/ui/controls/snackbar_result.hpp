@@ -20,8 +20,11 @@ namespace jewel {
 /// `Snackbar` 与宿主窗口共用同一套结果。
 enum class SnackbarResult : std::uint8_t {
     None,      ///< 尚未结束。
-    Dismissed, ///< 自动超时、关闭按钮、`Esc` 或程序化收起。
-    Action     ///< 用户激活了动作按钮。
+    Dismissed, ///< 关闭按钮、`Esc` 或程序化收起。
+    Action,    ///< 用户激活了动作按钮。
+    TimedOut,  ///< 自动收起时间到。
+    Replaced,  ///< 被新的消息条替换或合并。
+    Cancelled  ///< 宿主窗口关闭，或请求被取消/丢弃。
 };
 
 } // namespace jewel

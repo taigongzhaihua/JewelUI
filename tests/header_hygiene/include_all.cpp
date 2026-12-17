@@ -142,6 +142,7 @@
 #include <jewel/ui/panel.hpp>
 #include <jewel/ui/popup.hpp>
 #include <jewel/ui/property_key.hpp>
+#include <jewel/ui/snackbar_service.hpp>
 #include <jewel/ui/state_machine.hpp>
 #include <jewel/ui/templates/control_template.hpp>
 #include <jewel/ui/templates/template_binding.hpp>

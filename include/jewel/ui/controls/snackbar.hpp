@@ -38,8 +38,9 @@ namespace jewel {
 ///
 /// @par 交互
 /// 动作按钮与关闭按钮共用一套指针/键盘语义：悬停/按下高亮、按下抬起同一目标才算点击；
-/// 动作按钮可用时激活会以 `SnackbarResult::Action` 结束，关闭按钮、`Esc` 与自动超时以
-/// `SnackbarResult::Dismissed` 结束。结束回调只调用一次。
+/// 动作按钮可用时激活会以 `SnackbarResult::Action` 结束，关闭按钮与 `Esc` 以
+/// `SnackbarResult::Dismissed` 结束；宿主窗口超时、替换与关闭分别以 `TimedOut`、`Replaced`、
+/// `Cancelled` 结束。结束回调只调用一次。
 ///
 /// @par 生命周期
 /// 由 `Ref<T>` 持有；关闭回调在控件存活期间有效。
@@ -252,6 +253,10 @@ protected:
 
 private:
     friend class Window;
+    friend class SnackbarService;
+
+    // 出现进度：服务据此把驻留计时放在出现过渡完成之后才开始。
+    float revealProgress() const noexcept { return reveal_.get(); }
 
     // 交给外观实现的输入快照；每次需要时按当前状态现做。
     style::SnackbarView view() const;

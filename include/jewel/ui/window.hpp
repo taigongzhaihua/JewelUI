@@ -20,6 +20,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/window_options.hpp>
 
 #include <any>
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <string>
@@ -35,6 +36,9 @@ class Dialog;
 
 /// @brief 前向声明消息条控件；窗口内消息条用 `Ref<Snackbar>` 交给窗口持有。
 class Snackbar;
+
+/// @brief 前向声明消息条服务；服务接管窗口的消息条队列。
+class SnackbarService;
 
 /// @brief 模态对话框窗口的结果（设计 05 §12.1）。
 ///
@@ -205,9 +209,11 @@ public:
     /// @brief 在窗口内显示一条消息条（非模态浮层）。
     ///
     /// 消息条挂在窗口最上层、位于对话框之下：只有容器本体吃指针，不遮罩内容也不抢
-    /// 焦点；宿主窗口按它的 `duration()` 自动收起（0 表示一直保留）。已经有一条消息条
-    /// 时，旧的以 `SnackbarResult::Dismissed` 结束并被替换。窗口尚未显示时也能调用，
-    /// 消息条随窗口一起出现。
+    /// 焦点；宿主窗口按它的 `duration()` 自动收起（0 表示一直保留，超时以
+    /// `SnackbarResult::TimedOut` 结束）。已经有一条消息条时，旧的以
+    /// `SnackbarResult::Replaced` 结束并被替换。窗口尚未显示时也能调用，消息条随窗口
+    /// 一起出现。需要排队、存留策略与结果通知时优先用 `SnackbarService`
+    /// （`Application::snackbarService()`），这条接口仍是底层逃生口。
     /// @param[in] snackbar 消息条控件；空引用无操作。
     void showSnackbar(Ref<Snackbar> snackbar);
 
@@ -219,6 +225,8 @@ public:
     void dismissSnackbar(SnackbarResult result = SnackbarResult::Dismissed);
 
     /// @brief 这个窗口是否显示着消息条。
+    ///
+    /// 由 `SnackbarService` 管理的消息条同样经由这一层展示，因此这里同时反映它。
     /// @return 有消息条且尚未开始收起时为 `true`。
     bool isSnackbarOpen() const noexcept;
 
@@ -343,10 +351,18 @@ public:
 
 private:
     friend class Snackbar;
+    friend class SnackbarService;
 
     // 消息条收起过渡归零后由控件回调：把已经结束的消息条从窗口摘除。
     // `snackbar` 必须正是当前挂着的那一条；其它指针无操作。
     void detachSnackbarNow(Snackbar* snackbar);
+
+    // 消息条服务的内部接线：绑定/解绑、帧循环里的存留计时推进与延时叫醒。
+    void bindSnackbarService(SnackbarService* service);
+    void tickSnackbarService();
+    void closeSnackbarService();
+    void requestSnackbarFrame(std::chrono::milliseconds delay);
+    std::optional<std::chrono::milliseconds> snackbarWakeDelay() const;
 
     // 键依赖的原始写入/读取函数。`Impl` 只在这里完整，因此只能在此声明。
     void writeTitle(std::string value);

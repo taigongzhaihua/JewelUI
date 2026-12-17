@@ -7,6 +7,7 @@
 #include <jewel/ui/controls/tooltip.hpp>
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/popup.hpp>
+#include <jewel/ui/snackbar_service.hpp>
 #include <jewel/ui/window.hpp>
 
 #include <algorithm>
@@ -318,6 +319,8 @@ public:
             case PointerAction::Enter:
                 return;
             }
+            // 悬停/焦点可能换了：消息条的驻留计时在交互期间暂停或恢复。
+            owner_.refreshSnackbarService();
             // 悬停控件可能换了，因此指针形状跟着走（平台只认形状，颜色与大小归系统）。
             owner_.updateCursor();
             owner_.present();
@@ -384,6 +387,7 @@ public:
             } else {
                 owner_.router_.keyUp(event.code, event.modifiers);
             }
+            owner_.refreshSnackbarService();
             owner_.present();
         }
 
@@ -493,6 +497,10 @@ public:
     void setResizeSession(bool active);
     // 产出一帧：先补上被合并的布局，再按脏标记决定要不要提交。
     void produceFrame();
+    // 让原生窗口在 `delay` 后叫醒一次（产一帧）；服务用它在存留时间到点时收起消息条。
+    void requestFrameAfter(std::chrono::milliseconds delay);
+    SnackbarService* snackbarService() const noexcept { return snackbarService_; }
+    void setSnackbarService(SnackbarService* service) noexcept { snackbarService_ = service; }
     // 绘制控件树并交给渲染线程。
     //
     // 默认只提交就返回（渲染线程按 vsync 呈现，UI 线程不被阻塞）；`waitForFrame`
@@ -558,6 +566,12 @@ public:
     void attachSnackbarChild(const Ref<Snackbar>& snackbar);
     // 把消息条从窗口的子控件里摘掉。
     void detachSnackbarChild(const Ref<Snackbar>& snackbar);
+    // 输入事件改变了悬停/焦点：让消息条服务重新评估存留计时，并在恢复时排一次叫醒。
+    void refreshSnackbarService() {
+        if (snackbarService_ != nullptr) {
+            owner_->tickSnackbarService();
+        }
+    }
     // 菜单开着的时候在宿主上按下：整条链收起，但把宿主与时刻留着——同一次点击随后触发的
     // 激活得被认成"就是这一下把菜单关掉的"。
     void dismissAttachedByPointer();
@@ -632,6 +646,8 @@ public:
     Ref<Snackbar> snackbar_;
     // 消息条自动收起的截止时刻；没有限时或尚未显示时为空。
     std::optional<FrameTimePoint> snackbarDue_;
+    // 正在管理本窗口消息条队列的服务；由 `SnackbarService::show()` 接管时绑定。
+    SnackbarService* snackbarService_ = nullptr;
     // 模态对话框：本窗口正以 `showDialogAsync()` 打开着（在等结果）。
     bool modal_ = false;
     // 等待本窗口关闭的协程信号：`showDialogAsync()` 的协程挂在这里。
@@ -784,6 +800,8 @@ void Window::Impl::show() {
         // 浮层不抢"活动窗口"：它出现时用户还在原来那个窗口里打字。
         detail::setActiveWindow(owner_);
     }
+    // 窗口显示前就挂上的服务消息条此时才有原生窗口可叫醒：补一次推进让驻留计时起步。
+    refreshSnackbarService();
 }
 
 void Window::Impl::mountContent() {
@@ -980,7 +998,7 @@ void Window::Impl::showSnackbar(Ref<Snackbar> snackbar) {
             router_.focus().clear();
         }
         detachSnackbarChild(previous);
-        previous->complete(SnackbarResult::Dismissed);
+        previous->complete(SnackbarResult::Replaced);
         if (snackbar_ != nullptr) {
             return;
         }
@@ -1121,6 +1139,13 @@ void Window::Impl::closeNow(DialogResult result) {
     // longer honour.
     dialog_.reset();
     dialogReturnFocus_.reset();
+    // 先让服务清理队列并回调以 `Cancelled` 结束；再静默摘掉窗口持有的消息条。
+    owner_->closeSnackbarService();
+    if (snackbar_ != nullptr) {
+        const Ref<Snackbar> finished = std::move(snackbar_);
+        snackbarDue_.reset();
+        finished->complete(SnackbarResult::Cancelled);
+    }
     snackbar_.reset();
     snackbarDue_.reset();
     detail::WidgetAccess::setChildren(*owner_, {});
@@ -1207,6 +1232,12 @@ void Window::Impl::handleCloseRequested() {
     }
     dialog_.reset();
     dialogReturnFocus_.reset();
+    owner_->closeSnackbarService();
+    if (snackbar_ != nullptr) {
+        const Ref<Snackbar> finished = std::move(snackbar_);
+        snackbarDue_.reset();
+        finished->complete(SnackbarResult::Cancelled);
+    }
     snackbar_.reset();
     snackbarDue_.reset();
     detail::WidgetAccess::setChildren(*owner_, {});
@@ -1575,6 +1606,15 @@ void Window::Impl::applyLayout() {
     present(true);
 }
 
+void Window::Impl::requestFrameAfter(std::chrono::milliseconds delay) {
+    if (native_ == nullptr || delay <= std::chrono::milliseconds::zero()) {
+        return;
+    }
+    const auto count = static_cast<std::uint64_t>(delay.count());
+    native_->requestFrameAfter(static_cast<std::uint32_t>((std::min)(
+        count, static_cast<std::uint64_t>((std::numeric_limits<std::uint32_t>::max)()))));
+}
+
 void Window::Impl::produceFrame() {
     if (closed_) {
         return;
@@ -1582,7 +1622,7 @@ void Window::Impl::produceFrame() {
     // 消息条到点了：先开始收起过渡，过渡归零后由 Snackbar 回调摘除。
     if (snackbarDue_.has_value() && FrameClock::now() >= *snackbarDue_) {
         snackbarDue_.reset();
-        dismissSnackbar(SnackbarResult::Dismissed);
+        dismissSnackbar(SnackbarResult::TimedOut);
     }
     // 提示条到点了：它有自己的窗口，不参与本窗口的布局，先弹出来再说。
     if (tooltipDue_.has_value() && FrameClock::now() >= *tooltipDue_) {
@@ -1621,6 +1661,8 @@ void Window::Impl::produceFrame() {
         step = kMaxAnimationStep;
     }
     animations_.advance(step);
+    // 服务托管的消息条把驻留计时放在出现过渡完成之后：动画推进完再问一次。
+    owner_->tickSnackbarService();
     if (layoutPending_) {
         layoutPending_ = false;
         const Size client = native_ != nullptr ? native_->clientSize() : Size{};
@@ -1636,9 +1678,25 @@ void Window::Impl::produceFrame() {
                        std::to_string(client.width) + "x" + std::to_string(client.height));
     }
     present();
-    // 动画还没播完就再排一次节拍；播完就自然停下，不留任何定时器。
-    if (animations_.activeCount() > 0 && native_ != nullptr) {
-        native_->requestFrameAfter(kAnimationTickMs);
+    // 动画还没播完就再排一次节拍；消息条服务有存留截止时也把它并进同一次叫醒
+    // （取更早的那个），否则后一次 `requestFrameAfter` 会把服务的超时叫醒覆盖掉。
+    std::optional<std::uint32_t> wakeDelay;
+    if (animations_.activeCount() > 0) {
+        wakeDelay = kAnimationTickMs;
+    }
+    if (const std::optional<std::chrono::milliseconds> snackbarWake =
+            owner_->snackbarWakeDelay();
+        snackbarWake.has_value()) {
+        const auto count =
+            static_cast<std::uint64_t>((std::max)(snackbarWake->count(), std::int64_t{1}));
+        const auto clamped = static_cast<std::uint32_t>((std::min)(
+            count, static_cast<std::uint64_t>((std::numeric_limits<std::uint32_t>::max)())));
+        if (!wakeDelay.has_value() || clamped < *wakeDelay) {
+            wakeDelay = clamped;
+        }
+    }
+    if (wakeDelay.has_value() && native_ != nullptr) {
+        native_->requestFrameAfter(*wakeDelay);
     }
 }
 
@@ -1850,6 +1908,37 @@ bool Window::isSnackbarOpen() const noexcept { return impl_->isSnackbarOpen(); }
 Snackbar* Window::currentSnackbar() const noexcept { return impl_->currentSnackbar(); }
 
 void Window::detachSnackbarNow(Snackbar* snackbar) { impl_->detachSnackbarNow(snackbar); }
+
+void Window::bindSnackbarService(SnackbarService* service) {
+    impl_->setSnackbarService(service);
+}
+
+void Window::tickSnackbarService() {
+    SnackbarService* service = impl_->snackbarService();
+    if (service != nullptr) {
+        service->tickWindow(*this, FrameClock::now());
+    }
+}
+
+void Window::closeSnackbarService() {
+    SnackbarService* service = impl_->snackbarService();
+    if (service != nullptr) {
+        impl_->setSnackbarService(nullptr);
+        service->windowClosing(*this);
+    }
+}
+
+void Window::requestSnackbarFrame(std::chrono::milliseconds delay) {
+    impl_->requestFrameAfter(delay);
+}
+
+std::optional<std::chrono::milliseconds> Window::snackbarWakeDelay() const {
+    SnackbarService* service = impl_->snackbarService();
+    if (service == nullptr) {
+        return std::nullopt;
+    }
+    return service->nextWake(*this);
+}
 
 const WindowOptions& Window::options() const noexcept {
     return impl_->options_;

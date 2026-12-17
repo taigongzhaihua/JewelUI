@@ -418,7 +418,7 @@ TEST_CASE("A window hosts a snackbar as a bottom overlay without eating clicks o
     window->showSnackbar(second);
     CHECK(window->currentSnackbar() == second.get());
     CHECK(first->isClosed());
-    CHECK(first->result() == SnackbarResult::Dismissed);
+    CHECK(first->result() == SnackbarResult::Replaced);
     CHECK(window->children().size() == 1);
     CHECK(window->children().back().get() == second.get());
 

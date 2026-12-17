@@ -14,6 +14,7 @@
 #include <jewel/ui/controls/menu.hpp>
 #include <jewel/ui/controls/snackbar.hpp>
 #include <jewel/ui/controls/tooltip.hpp>
+#include <jewel/ui/snackbar_service.hpp>
 #include <jewel/ui/popup.hpp>
 
 #include <chrono>
@@ -153,6 +154,12 @@ const char* snackbarResultName(jewel::SnackbarResult result) noexcept {
         return "Dismissed";
     case jewel::SnackbarResult::Action:
         return "Action";
+    case jewel::SnackbarResult::TimedOut:
+        return "TimedOut";
+    case jewel::SnackbarResult::Replaced:
+        return "Replaced";
+    case jewel::SnackbarResult::Cancelled:
+        return "Cancelled";
     }
     return "None";
 }
@@ -455,8 +462,8 @@ private:
         jewel::log(jewel::LogLevel::Info, "modal dialog demo shown; close it to exit");
     }
 
-    // 消息条的核对页：启动即显示一条带动作与关闭按钮的消息条，页面上的两个按钮可再触发
-    // 单行 / 双行消息条；结果与自动收起都写日志。
+    // 消息条的核对页：启动即显示一条定时消息，页面上的按钮可再触发短消息、手动关闭
+    // 的长消息与连续排队的三条消息；结果与自动收起都写日志。
     void showSnackbarDemo() {
         window_ = jewel::Ref<jewel::Window>(
             new jewel::Window(jewel::WindowOptions{.title = "JewelUI 消息条",
@@ -482,24 +489,48 @@ private:
                             "这是一条较长的消息文字，用来在消息条里折成两行并保持动作按钮在右侧居中",
                             true);
                     })),
+                jewel::Element(jewel::Button("连续三条消息"))
+                    .withProperty(jewel::Widget::MaxWidthKey, 180.0f)
+                    .withProperty(jewel::Widget::MaxHeightKey, 40.0f)
+                    .withProperty(jewel::Widget::HorizontalAlignmentKey,
+                                  jewel::HorizontalAlignment::Left)
+                    .withCommand(jewel::Command([this] {
+                        for (int index = 1; index <= 3; ++index) {
+                            jewel::SnackbarRequest request;
+                            request.message = "排队消息 " + std::to_string(index);
+                            request.duration = std::chrono::milliseconds(1200);
+                            request.onClosed = [index](jewel::SnackbarResult result) {
+                                jewel::log(jewel::LogLevel::Info,
+                                           "snackbar queue " + std::to_string(index) +
+                                               " result: " + snackbarResultName(result));
+                            };
+                            jewel::Application::current().snackbarService().show(
+                                std::move(request), window_.get());
+                        }
+                    })),
             })));
         window_->show();
         showSnackbarDemoMessage("已保存更改", false);
         jewel::log(jewel::LogLevel::Info, "snackbar demo shown; close it to exit");
     }
 
-    void showSnackbarDemoMessage(std::string text, bool withClose) {
-        jewel::Ref<jewel::Snackbar> snackbar(
-            new jewel::Snackbar(jewel::Dispatcher::current()));
-        snackbar->text(std::move(text));
-        snackbar->action("撤销");
-        snackbar->closeIcon(withClose);
-        snackbar->duration(std::chrono::milliseconds(6000));
-        snackbar->onClosed([](jewel::SnackbarResult result) {
+    void showSnackbarDemoMessage(std::string text, bool withAction) {
+        jewel::SnackbarRequest request;
+        request.message = std::move(text);
+        if (withAction) {
+            request.actionLabel = "撤销";
+            request.onAction = jewel::Command(
+                [] { jewel::log(jewel::LogLevel::Info, "snackbar action: undo"); });
+            request.closeIcon = true;
+            request.timeout = jewel::SnackbarTimeout::Indefinite;
+        } else {
+            request.duration = std::chrono::milliseconds(4000);
+        }
+        request.onClosed = [](jewel::SnackbarResult result) {
             jewel::log(jewel::LogLevel::Info,
                        std::string("snackbar result: ") + snackbarResultName(result));
-        });
-        window_->showSnackbar(snackbar);
+        };
+        jewel::Application::current().snackbarService().show(std::move(request), window_.get());
     }
 
     // 打开模态对话框窗口并等待结果：协程里的局部 `Ref` 让对话框窗口活到关闭为止。

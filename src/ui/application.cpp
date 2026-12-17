@@ -3,6 +3,7 @@
 #include "ui/internal.hpp"
 #include "ui/render_service.hpp"
 
+#include <jewel/ui/snackbar_service.hpp>
 #include <jewel/ui/window.hpp>
 
 #include <jewel/core/version.hpp>
@@ -78,6 +79,8 @@ public:
     std::unique_ptr<platform::IPlatform> platform;
     detail::RenderService render;
     detail::HostServices services;
+    // 应用级消息条服务：在窗口之后构造、窗口关闭之后析构；窗口注册与帧循环自动推进它。
+    SnackbarService snackbar;
     bool exitRequested = false;
     int exitCode = 0;
 };
@@ -104,6 +107,8 @@ TemplateRegistry& Application::templates() { return defaultTemplateRegistry(); }
 std::span<Window* const> Application::windows() const { return detail::openWindows(); }
 
 Window* Application::activeWindow() const { return detail::activeWindow(); }
+
+SnackbarService& Application::snackbarService() { return impl_->snackbar; }
 
 void Application::setTheme(Theme theme) {
     impl_->theme = std::move(theme);

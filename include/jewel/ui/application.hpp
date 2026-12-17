@@ -29,6 +29,9 @@ namespace jewel {
 /// @brief 前向声明窗口类型。
 class Window;
 
+/// @brief 前向声明消息条服务。
+class SnackbarService;
+
 /// @brief 渲染后端种类。
 enum class RenderBackend {
     Vulkan ///< Vulkan 图形后端。
@@ -131,6 +134,13 @@ public:
     /// @brief 当前活动窗口。
     /// @return 活动窗口指针；没有窗口时为 `nullptr`。
     Window* activeWindow() const;
+
+    /// @brief 应用级的消息条服务。
+    ///
+    /// 整个应用共用一个服务实例，按窗口维护各自的队列与存留计时；窗口的帧循环会
+    /// 自动推进它，调用方只需 `show()` / `dismiss()`。
+    /// @return 消息条服务的引用。
+    SnackbarService& snackbarService();
 
     /// @brief 请求消息循环退出；也可在 `onStart()` 中调用。
     /// @param[in] exitCode 进程退出码。

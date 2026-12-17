@@ -2024,6 +2024,32 @@ JewelUI/
   `header_hygiene/include_all.cpp` 纳入新头；`control_gallery --snackbar` 增加实机演示。
 - 文档：05-ui §7.1.16 与 §12.2.2、08-design-language 组件映射同步。
 
+**SnackbarService：消息条队列与存留策略（2026-12）**：把“连续多条消息 / 定时关闭 / 手动关闭”
+从单窗口逃生口提升为 UI 线程级服务。
+
+- 新增 `include/jewel/ui/snackbar_service.hpp` / `src/ui/snackbar_service.cpp`：
+  `SnackbarTimeout { Auto, Short, Long, Indefinite }`（`Short` 4 s、`Long` 10 s）、
+  `SnackbarPolicy { Queue, Replace, Coalesce }`、`SnackbarPriority { Low, Normal, High }`、
+  `SnackbarTicket` 与 `SnackbarRequest`（文字、动作、`onAction`、关闭按钮、存留策略、精确时长覆盖、
+  策略、优先级、`key`、`onClosed`）。`Application::snackbarService()` 提供应用级实例，按窗口维护
+  队列。
+- 存留解析：显式 `duration` 优先（≤0 不自动收起）；`Auto` 带动作时不自动收起（MD3 要求可操作的
+  消息条不自动关闭），多行或超过 60 个码点的长文本 10 s，其余 4 s；解析为不自动收起且无动作时
+  自动补关闭按钮。计时在出现过渡完成后开始；指针悬停或键盘焦点在消息条上时暂停、离开后按剩余
+  时间继续。到时以 `TimedOut` 结束。
+- 队列：同一窗口一次一条，退出过渡结束后显示下一条；`Queue` 按优先级与到达顺序排队，默认上限 16
+  （`maxQueued()` 可调），溢出丢弃最低优先级、最晚到达项并以 `Cancelled` 回调；`Replace` 清空
+  排队项并收起当前项后立即显示新消息；`Coalesce(key)` 合并排队同键项或原地刷新正在显示的同键项
+  并重置计时；`dismiss(ticket)` / `dismissCurrent()` / `dismissAll()` 提供手动关闭。
+- `SnackbarResult` 扩展 `TimedOut` / `Replaced` / `Cancelled`：窗口自身超时以 `TimedOut` 结束、
+  直接替换旧条以 `Replaced` 结束、窗口关闭时当前与排队请求以 `Cancelled` 结束；`Window` 在产帧与
+  输入事件时推进服务，输入事件负责暂停/恢复，服务通过窗口内部延时叫醒安排到点收帧；窗口关闭时
+  先通知服务清理队列再静默摘除控件。
+- 测试：新增 `tests/unit/ui/snackbar_service_tests.cpp`（`[snackbarservice]` 8 例 / 152 断言）覆盖
+  Auto/显式时长/负时长、定时关闭与动作手动关闭、队列顺序与结果、Replace、Coalesce（排队与原地刷新）、
+  优先级与队列上限、悬停/焦点暂停恢复、`dismissAll`、窗口关闭 `Cancelled`；更新 `[snackbar]` 替换
+  结果断言。文档 05-ui §7.1.16/§7.1.17、08-design-language 同步。
+
 **补做：动画帧驱动与控件过渡值**
 
 - **时钟落在窗口上**：`Window::Impl` 拥有一个 `anim::AnimationScheduler`，`produceFrame()`
