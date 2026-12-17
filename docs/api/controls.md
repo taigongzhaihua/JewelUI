@@ -58,14 +58,14 @@ jewel::Element formRow() {
 
 | 需求 | 控件和关键参数 | 回写与边界 |
 | --- | --- | --- |
-| 一次动作 | `Button`、`IconButton`、`SplitButton` | 图标按钮用于紧凑操作；主动作与更多选项并存时用分裂按钮 |
-| 持久开关与选择 | `ToggleButton`、`ToggleSwitch`、[CheckBox](controls/CheckBox.md)、[RadioButton](controls/RadioButton.md) | 区分独立开关、三态选择和互斥项；用 `Chip` 表示紧凑选项 |
+| 一次动作 | [Button](controls/Button.md)、`IconButton`、[SplitButton](controls/SplitButton.md) | 图标按钮用于紧凑操作；主动作与更多选项并存时用分裂按钮 |
+| 持久开关与选择 | [ToggleButton / ToggleSwitch](controls/ToggleControls.md)、[Chip](controls/Chip.md)、[CheckBox](controls/CheckBox.md)、[RadioButton](controls/RadioButton.md)、[SegmentedButton](controls/SegmentedButton.md) | 区分独立开关、三态选择、互斥项和少量并列选项 |
 | 展示或编辑文本 | [TextBlock](controls/TextBlock.md)、[TextBox](controls/TextBox.md) | `placeholder` 不是实际值；`wrapping` 控制换行，`acceptsReturn` 决定是否接受回车；双向绑定 `TextKey` |
-| 输入数字 | [NumberBox](../../include/jewel/ui/controls/number_box.hpp) | `minimum`、`maximum`、`step`、`largeStep`；非法提交恢复旧值，程序设置 `value(double)` 不触发用户回调 |
-| 连续值或区间 | `Slider`、[RangeSlider](../../include/jewel/ui/controls/range_slider.hpp) | 先设范围，再设 `low`、`high`；`activeThumb` 决定当前操作端点，`onValueChanged` 接收变化 |
-| 进度反馈 | `ProgressBar`、`ProgressRing` | 已知总量时显示确定进度，等待未知时长时用不确定模式，不用可拖动滑块代替 |
+| 输入数字 | [NumberBox](controls/NumberBox.md) | `minimum`、`maximum`、`step`、`largeStep`；非法提交恢复旧值，程序设置 `value(double)` 不触发用户回调 |
+| 连续值或区间 | [Slider](controls/Slider.md)、[RangeSlider](controls/RangeSlider.md) | 先设范围，再设 `low`、`high`；`activeThumb` 决定当前操作端点，`onValueChanged` 接收变化 |
+| 进度反馈 | [ProgressBar / ProgressRing](controls/Progress.md) | 已知总量时显示确定进度，等待未知时长时用不确定模式，不用可拖动滑块代替 |
 | 字符串单选 | [ComboBox](controls/ComboBox.md) | `items` 提供选项，`selectedIndex(-1)` 清空；空列表始终为 `-1`，程序设置不触发 `onSelectionChanged` |
-| 图片 | `Image`、`VectorImage` | 分别使用解码位图和 SVG 文档；[加载失败处理](drawing.md) |
+| 图片 | [Image](controls/Image.md)、[VectorImage](controls/VectorImage.md) | 分别使用解码位图和 SVG 文档；[加载失败处理](drawing.md) |
 
 ## 长列表
 
@@ -100,7 +100,7 @@ jewel::Element eventsView(jewel::ObservableCollection<int>& ids) {
 
 ## 菜单与导航
 
-[Menu::items](../../include/jewel/ui/controls/menu.hpp) 接受 `std::vector<Ref<MenuItem>>`。每个 [MenuItem](../../include/jewel/ui/controls/menu_item.hpp) 自行配置 `label`、`shortcut`、`icon`、`mark`、`command` 或 `submenu`。快捷键提示文本不能替代实际键盘事件处理。`MenuItemKind::Gap` 分隔组，不可选中；按下标处理时仍应对照完整 `items()` 顺序。常用操作绑定到行命令，避免菜单增删后旧下标触发错误动作。菜单显示方式见[窗口浮层](window.md)。
+[Menu](controls/Menu.md) 的 `items` 接受 `std::vector<Ref<MenuItem>>`。每个 [MenuItem](../../include/jewel/ui/controls/menu_item.hpp) 自行配置 `label`、`shortcut`、`icon`、`mark`、`command` 或 `submenu`。快捷键提示文本不能替代实际键盘事件处理。`MenuItemKind::Gap` 分隔组，不可选中；按下标处理时仍应对照完整 `items()` 顺序。常用操作绑定到行命令，避免菜单增删后旧下标触发错误动作。菜单显示方式见[窗口浮层](window.md)。
 
 - **有前后历史**：用 [Frame](../../include/jewel/ui/controls/frame.hpp) 承载 `Page`。`navigateTo(page)` 成功后旧页进后退栈、前进栈清空。`onNavigating` 可以取消，检查布尔返回值；完成后在 `onNavigated` 更新标题。`canGoBack()`、`canGoForward()` 决定导航按钮可用性，`clearHistory()` 保留当前页。
 - **并列页面**：向 [TabControl](../../include/jewel/ui/controls/tab_control.hpp) 直接添加 `TabItem`，用 `header` 和 `page` 区分标题和正文。没有可用项时下标为 `-1`；程序设定下标不触发用户变化回调。键盘可用左右键、Home、End 移动，Enter 或空格选中。

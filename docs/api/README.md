@@ -34,10 +34,13 @@
 | [Row / Column / Stack](controls/Stack.md) · [Grid](controls/Grid.md) | 线性排列、叠放、轨道分配与跨列 |
 | [InputRouter](ui/InputRouter.md) · [FocusManager](ui/FocusManager.md) | 输入路由、指针捕获、Tab 顺序与焦点恢复 |
 | [不打开窗口测试控件树](guides/ui-tree.md) | 通过公开接口验证布局、输入、键盘导航与取消 |
-| [Button](controls/Button.md) · [Dialog](controls/Dialog.md) | 点击、键盘激活、禁用、确认和取消 |
+| [Button](controls/Button.md) · [SplitButton](controls/SplitButton.md) · [Menu](controls/Menu.md) · [Dialog](controls/Dialog.md) | 点击、分段动作、菜单漫游、确认和取消 |
 | [Snackbar](controls/Snackbar.md) · [SnackbarService](ui/SnackbarService.md) | 动作、计时、队列优先级、替换和合并 |
 | [TextBlock](controls/TextBlock.md) · [TextBox](controls/TextBox.md) | 文本布局、占位符、光标、IME、撤销及双向绑定 |
-| [CheckBox](controls/CheckBox.md) · [RadioButton](controls/RadioButton.md) | 三态切换、用户通知、互斥分组与键盘导航 |
+| [CheckBox](controls/CheckBox.md) · [RadioButton](controls/RadioButton.md) · [ToggleButton / ToggleSwitch](controls/ToggleControls.md) · [SegmentedButton](controls/SegmentedButton.md) | 三态切换、开关、互斥分组与分段选择 |
+| [NumberBox](controls/NumberBox.md) · [Slider](controls/Slider.md) · [RangeSlider](controls/RangeSlider.md) | 数值提交、连续取值和有序区间 |
+| [Chip](controls/Chip.md) · [ProgressBar / ProgressRing](controls/Progress.md) | 紧凑过滤项与确定 / 不确定进度 |
+| [Image](controls/Image.md) · [VectorImage](controls/VectorImage.md) | 位图画刷、SVG 文档和拉伸策略 |
 | [ComboBox](controls/ComboBox.md) · [List](controls/List.md) | 单项选择、用户回调、动态数据源和虚拟列表 |
 | [ScrollViewer](controls/ScrollViewer.md) · [TabControl](controls/TabControl.md) | 内容视口、滚动偏移、页面缓存与标签焦点 |
 | [从输入到确认的完整应用](guides/editor.md) | 把绑定、命令、对话框和反馈串起来 |
