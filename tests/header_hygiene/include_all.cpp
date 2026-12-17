@@ -89,6 +89,7 @@
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/cursor.hpp>
 #include <jewel/ui/control_paint.hpp>
+#include <jewel/ui/controls/badge.hpp>
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/card.hpp>

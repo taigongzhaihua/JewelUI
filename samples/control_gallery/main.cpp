@@ -10,8 +10,10 @@
 
 #include <jewel/jewel.hpp>
 #include <jewel/ui/component.hpp>
+#include <jewel/ui/controls/badge.hpp>
 #include <jewel/ui/controls/dialog.hpp>
 #include <jewel/ui/controls/fab.hpp>
+#include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/menu.hpp>
 #include <jewel/ui/controls/snackbar.hpp>
 #include <jewel/ui/controls/tooltip.hpp>
@@ -190,6 +192,8 @@ protected:
                        .help = "显示底部消息条，核对动作、关闭、自动收起与外观"});
         cli.addOption({.name = "--fab",
                        .help = "展示四种尺寸与配色变体的 FAB，核对形状、阴影与状态层"});
+        cli.addOption({.name = "--badge",
+                       .help = "展示小徽标、大徽标与叠在图标按钮上的徽标"});
         dark_ = cli.has("--dark");
         tooltipDemo_ = cli.has("--tooltip");
         tooltipServiceDemo_ = cli.has("--tooltips");
@@ -201,6 +205,7 @@ protected:
         modalDialogDemo_ = cli.has("--modal-dialog");
         snackbarDemo_ = cli.has("--snackbar");
         fabDemo_ = cli.has("--fab");
+        badgeDemo_ = cli.has("--badge");
         options.appName = "control_gallery";
     }
 
@@ -234,6 +239,10 @@ protected:
         }
         if (fabDemo_) {
             showFabDemo();
+            return;
+        }
+        if (badgeDemo_) {
+            showBadgeDemo();
             return;
         }
         if (tooltipServiceDemo_) {
@@ -603,6 +612,53 @@ private:
         jewel::log(jewel::LogLevel::Info, "fab demo shown; close it to exit");
     }
 
+    // 徽标核对页：上排独立小徽标/大徽标，下排叠在图标按钮右上角的徽标。
+    void showBadgeDemo() {
+        window_ = jewel::Ref<jewel::Window>(
+            new jewel::Window(jewel::WindowOptions{.title = "JewelUI Badge",
+                                                   .width = 520.0f,
+                                                   .height = 240.0f}));
+        const jewel::Element iconElement =
+            jewel::Element(jewel::VectorImage(gallery::iconDocument()));
+        const auto place = [](jewel::Element element) {
+            return element
+                .withProperty(jewel::Widget::HorizontalAlignmentKey,
+                              jewel::HorizontalAlignment::Left)
+                .withProperty(jewel::Widget::VerticalAlignmentKey,
+                              jewel::VerticalAlignment::Center);
+        };
+        const auto badgedIcon = [&iconElement](std::string text) {
+            jewel::IconButton button;
+            button.content(iconElement);
+            button.onClick([](const jewel::RoutedEventArgs&) {
+                jewel::log(jewel::LogLevel::Info, "badged icon clicked");
+            });
+            return jewel::Badge::attach(jewel::Element(std::move(button)), std::move(text));
+        };
+        jewel::Badge small;
+        jewel::Badge digit("3");
+        jewel::Badge twoDigits("12");
+        jewel::Badge overflow("99+");
+        jewel::Badge maxOverflow("999+");
+        window_->content(jewel::Element(
+            jewel::Column().spacing(24.0f).padding(jewel::Thickness::all(24.0f)).children({
+                jewel::Row().spacing(20.0f).children({
+                    place(jewel::Element(std::move(small))),
+                    place(jewel::Element(std::move(digit))),
+                    place(jewel::Element(std::move(twoDigits))),
+                    place(jewel::Element(std::move(overflow))),
+                    place(jewel::Element(std::move(maxOverflow))),
+                }),
+                jewel::Row().spacing(24.0f).children({
+                    place(badgedIcon("3")),
+                    place(badgedIcon("")),
+                    place(badgedIcon("99+")),
+                }),
+            })));
+        window_->show();
+        jewel::log(jewel::LogLevel::Info, "badge demo shown; close it to exit");
+    }
+
     // 提示条服务的核对页：两只按钮分别用悬停与焦点触发附加提示条。
     void showTooltipServiceDemo() {
         window_ = jewel::Ref<jewel::Window>(
@@ -671,6 +727,7 @@ private:
     bool modalDialogDemo_ = false;
     bool snackbarDemo_ = false;
     bool fabDemo_ = false;
+    bool badgeDemo_ = false;
     // 模态对话框窗口的等待任务：必须活过它的挂起点，因此留到应用结束。
     std::optional<jewel::Task<void>> modalTask_;
     // 下拉选择框演示绑定的下标：命令里读它写日志（双向绑定先写、命令后跑）。

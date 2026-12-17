@@ -2034,4 +2034,39 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<FabVisual> createFabVisual(VisualHost& host);
 
+/// @brief 徽标交给自己外观实现的输入快照。
+struct BadgeView {
+    const Theme& theme;    ///< 当前主题（配色、字号、形状、动效）。
+    std::string_view text; ///< 徽标文字；空表示小徽标圆点。
+    Rect bounds;           ///< 控件本地坐标下的边界矩形。
+    float dpiScale = 1.0f; ///< 设备像素比，用于排版与像素对齐。
+};
+
+/// @brief 徽标的外观实现：容器形状与标签排版都归它画。
+///
+/// 徽标是纯状态显示：不参与命中与焦点，外观只随文字与主题变化。
+class BadgeVisual {
+public:
+    /// @brief 析构；实现可以在析构时释放自己的资源。
+    virtual ~BadgeVisual() = default;
+
+    /// @brief 测量徽标期望的尺寸。
+    ///
+    /// 文字为空时是小徽标圆点；非空时是大徽标，宽度随文字增长并受上限约束。
+    /// @param[in] view 输入快照。
+    /// @param[in] available 可用尺寸，单位 DIP；宽高可能为无穷。
+    /// @return 期望尺寸，单位 DIP。
+    virtual Size measure(const BadgeView& view, Size available) = 0;
+
+    /// @brief 绘制徽标：容器与标签都归实现。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const BadgeView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的徽标外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<BadgeVisual> createBadgeVisual(VisualHost& host);
+
 } // namespace jewel::style

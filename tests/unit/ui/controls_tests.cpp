@@ -8,6 +8,7 @@
 #include <jewel/graphics/bitmap.hpp>
 #include <jewel/graphics/gradient_brush.hpp>
 #include <jewel/ui/component.hpp>
+#include <jewel/ui/controls/badge.hpp>
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
@@ -314,6 +315,7 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         Element element;
     };
     const PublicControl controls[] = {
+        {"Badge", Element(jewel::Badge())},
         {"Column", Element(Column())},
         {"Row", Element(jewel::Row())},
         {"Stack", Element(jewel::Stack())},

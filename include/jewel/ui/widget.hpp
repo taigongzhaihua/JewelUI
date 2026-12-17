@@ -903,6 +903,21 @@ protected:
     /// @param[in,out] context 接收绘制指令的上下文。
     virtual void paint(PaintContext& context);
 
+    /// @brief 是否在子控件之后绘制前景层。
+    ///
+    /// 前景层用于必须压在子控件之上的装饰（例如附着在锚点上的徽标）。返回 `false`
+    /// 时框架不录制前景列表；返回 `true` 时框架在录制 `paint()` 的同时调用
+    /// `paintOverChildren()`。
+    /// @return 需要绘制前景层时为 `true`。
+    virtual bool paintsOverChildren() const { return false; }
+
+    /// @brief 在子控件之后输出前景绘制内容。
+    ///
+    /// 只有 `paintsOverChildren()` 返回 `true` 时才会被调用。坐标与 `paint()` 相同，
+    /// 都是控件本地坐标，并处在控件自身的裁剪与图层之内；可以超出本地边界。
+    /// @param[in,out] context 接收绘制指令的上下文。
+    virtual void paintOverChildren(PaintContext& context) { (void)context; }
+
     /// @brief 安装元素携带的命令（设计 05 §7.5）。
     ///
     /// 能对命令作出反应的控件重写它；默认实现忽略命令。
@@ -1185,6 +1200,10 @@ private:
     DisplayList ownDisplayList_;
     DisplayListKey ownDisplayListKey_;
     bool hasOwnDisplayList_ = false;
+    // 子控件之后绘制的前景层缓存（见 `paintsOverChildren()`）。
+    DisplayList overlayDisplayList_;
+    DisplayListKey overlayDisplayListKey_;
+    bool hasOverlayDisplayList_ = false;
 
     // 测量缓存：缓存 desiredSize_ 时使用的输入。
     Size measuredAvailableSize_;

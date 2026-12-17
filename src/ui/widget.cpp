@@ -837,6 +837,9 @@ void WidgetAccess::visitPaint(Widget& widget, PaintVisitor& visitor) {
     for (Widget* child : paintOrder(widget.children_)) {
         visitPaint(*child, visitor);
     }
+    if (widget.hasOverlayDisplayList_) {
+        visitor.play(widget.overlayDisplayList_);
+    }
     if (layered) {
         visitor.popLayer();
     }
@@ -863,6 +866,9 @@ std::size_t paintCommandEstimate(Widget& widget) {
     widget.ensureOwnDisplayList();
     // 每个控件最多附带两个裁剪与一个图层的标记指令，这份余量覆盖它们。
     std::size_t total = widget.ownDisplayList_.size() + 5;
+    if (widget.hasOverlayDisplayList_) {
+        total += widget.overlayDisplayList_.size();
+    }
     for (const Ref<Widget>& child : widget.children_) {
         total += paintCommandEstimate(*child);
     }
@@ -881,12 +887,25 @@ void Widget::recordOwnDisplayList() {
     ownDisplayList_ = context.finish();
     ownDisplayListKey_ = key;
     hasOwnDisplayList_ = true;
+    if (paintsOverChildren()) {
+        PaintContext overlay(Size{local.width, local.height}, dpiScale_, key);
+        paintOverChildren(overlay);
+        overlayDisplayList_ = overlay.finish();
+        overlayDisplayListKey_ = key;
+        hasOverlayDisplayList_ = true;
+    } else {
+        overlayDisplayList_ = DisplayList{};
+        hasOverlayDisplayList_ = false;
+    }
 }
 
 void Widget::ensureOwnDisplayList() {
     const Rect local = localBounds();
     const DisplayListKey key{paintVersion_, arrangeVersion_, dpiScale_, local.width, local.height};
-    if (hasOwnDisplayList_ && ownDisplayListKey_ == key) {
+    const bool wantsOverlay = paintsOverChildren();
+    if (hasOwnDisplayList_ && ownDisplayListKey_ == key &&
+        wantsOverlay == hasOverlayDisplayList_ &&
+        (!wantsOverlay || overlayDisplayListKey_ == key)) {
         return;
     }
     recordOwnDisplayList();

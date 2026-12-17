@@ -2096,6 +2096,29 @@ UI 线程级服务，配置以附加属性写在控件上。
   新头；`control_gallery --fab` 增加实机演示。
 - 文档：05-ui §7.1.19、08-design-language FAB 映射同步。
 
+**Badge 控件（2026-12）**：按官方 MD3 Badge specs 落地状态标记控件，支持附着到任意锚点。
+
+- 新增 `include/jewel/ui/controls/badge.hpp` / `src/ui/controls/badge.cpp`：
+  `Badge : ContentControl`，独立模式 `Badge()`（空文字小徽标）/ `Badge(std::string)`
+  （大徽标）；附着模式通过 `Badge::attach(anchor, text)`、`Badge(anchor, text)` 或继承的
+  `content(anchor)` 把锚点元素作为内容，附着时期望尺寸等于锚点，徽标不占布局空间；`text()`
+  与 `Badge::TextKey`（`"Badge.Text"`，重测）、`offset()` 与 `Badge::OffsetKey`
+  （`"Badge.Offset"`，重绘）。`focusable(false)` 且 `hitTestCore()` 恒返回 `false`，
+  不成为命中目标/焦点停靠点，锚点子树仍正常命中与聚焦。
+- 框架：`Widget` 新增 `paintsOverChildren()` / `paintOverChildren()` 前景层钩子，与
+  `paint()` 一同录制独立显示列表，在子控件之后、裁剪与图层之内播放并计入绘制估算，
+  使附着徽标可以压在锚点之上且可溢出边界。
+- 外观契约追加 `BadgeView` / `BadgeVisual` / `createBadgeVisual()`，MD3 实现
+  `src/style/md3/visuals/badge_visual.cpp`：小徽标 6×6 / Full 圆角 3；大徽标高 16、最小宽 16、
+  最大宽 34、左右各 4 DIP、`LabelSmall` 单行字符省略、Full 圆角 8；容器 `Error`、标签
+  `OnError`；`background()` / `foreground()` / `cornerRadius()` 覆盖经 `VisualHost` 生效。
+- 测试：新增 `tests/unit/ui/badge_tests.cpp`（`[badge]` 4 例）覆盖小徽标 6×6、大徽标 16×16 /
+  最大宽 34、动态与声明式 `TextKey`、不可聚焦、Error/OnError 与形状绘制、外观覆盖、独立徽标
+  点击穿透，以及 `Badge::attach` 的锚点尺寸、前景层次序、偏移与点击穿透；`controls_tests.cpp`
+  公共控件挂载表与 `header_hygiene/include_all.cpp` 纳入新头；`control_gallery --badge`
+  增加实机演示。
+- 文档：05-ui §7.1.20、08-design-language Badge 映射同步。
+
 **补做：动画帧驱动与控件过渡值**
 
 - **时钟落在窗口上**：`Window::Impl` 拥有一个 `anim::AnimationScheduler`，`produceFrame()`
