@@ -53,7 +53,6 @@ struct ColorScheme {
     Color& operator[](ColorRole role) noexcept { return roles[static_cast<std::size_t>(role)]; }
 
     /// @brief 比较两套配色方案。
-    /// @param[in] other 待比较的方案。
     /// @return 全部角色颜色相等时为 `true`。
     friend bool operator==(const ColorScheme&, const ColorScheme&) = default;
 };

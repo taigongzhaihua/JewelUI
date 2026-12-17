@@ -38,7 +38,6 @@ struct Easing {
     bool isLinear() const noexcept { return x1 == y1 && x2 == y2 && x1 == 0.0f && x2 == 1.0f; }
 
     /// @brief 比较两条缓动曲线。
-    /// @param[in] other 待比较的曲线。
     /// @return 四个控制分量都相等时为 `true`。
     friend bool operator==(const Easing&, const Easing&) = default;
 };
@@ -49,7 +48,6 @@ struct MotionSpec {
     Easing easing = Easing::linear(); ///< 缓动曲线。
 
     /// @brief 比较两个动效规格。
-    /// @param[in] other 待比较的规格。
     /// @return 时长与曲线都相等时为 `true`。
     friend bool operator==(const MotionSpec&, const MotionSpec&) = default;
 };

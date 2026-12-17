@@ -38,7 +38,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 /// @brief JewelUI 公开 API 的根命名空间。
 ///
-/// 各模块在其下划分子命名空间，例如 `jewel::ui` 与 `jewel::graphics`。
+/// 控件和绘图类型直接位于这里，动画与设计令牌分别位于 `jewel::anim` 与 `jewel::style`。
 namespace jewel {
 
 /// @brief 库版本号三元组。

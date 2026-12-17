@@ -66,7 +66,7 @@ public:
     /// @return 单调递增的重建版本号。
     std::uint64_t buildVersion() const noexcept { return buildVersion_; }
 
-    /// @brief 清除重建请求；由协调器在产出的子树挂载完成后调用。
+    /// @brief 由协调器在调用 `build()` 前清除本轮请求，以保留构建期间的新请求。
     void clearRebuildRequest() noexcept {
         rebuildRequested_ = false;
         built_ = true;

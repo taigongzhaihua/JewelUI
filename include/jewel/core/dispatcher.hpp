@@ -28,8 +28,8 @@ namespace jewel {
 /// @brief 管理 UI 对象的线程归属与工作队列。
 ///
 /// 调度器属于构造它的线程，并把自身注册为该线程的当前调度器。
-/// `post()`/`invokeAsync()` 排入的工作只有在该线程调用 `runPending()` 时
-/// 才执行，消息循环每帧执行一次。
+/// `post()` 与跨线程调用的 `invokeAsync()` 由所属线程的 `runPending()` 执行。
+/// 在所属线程调用 `invoke()` 或 `invokeAsync()` 时直接执行，不等待下一帧。
 ///
 /// @par 线程安全
 /// `post()`、`invoke()`、`invokeAsync()` 可在任意线程调用；其余成员仅限
@@ -86,18 +86,18 @@ public:
 
     /// @brief 在所属线程执行工作并等待完成。
     ///
-    /// 从所属线程调用时内联执行；跨线程等待超过默认超时按死锁处理。
+    /// 从所属线程调用时内联执行；跨线程默认最长等待 5 秒。超时不撤销已排队工作。
     /// @param[in] fn 要执行的工作；不得为空。
-    /// @throws LogicError 跨线程等待超时或当前线程没有消息循环时。
+    /// @throws LogicError 跨线程等待超时且断言处理返回时。工作自身的异常原样传播。
     void invoke(std::function<void()> fn);
 
     /// @brief 在所属线程执行工作并等待完成。
     /// @param[in] fn 要执行的工作；不得为空。
     /// @param[in] timeout 跨线程等待的最长时间。
-    /// @throws LogicError 跨线程等待超时或当前线程没有消息循环时。
+    /// @throws LogicError 跨线程等待超时且断言处理返回时。超时不会撤销已排队工作。
     void invoke(std::function<void()> fn, std::chrono::milliseconds timeout);
 
-    /// @brief 把工作排入所属线程并返回其结果任务。
+    /// @brief 在所属线程执行工作并返回其结果任务；同线程调用时立即执行。
     /// @tparam F 可调用对象类型。
     /// @param[in] fn 要执行的工作。
     /// @return 在所属线程执行完成后就绪的任务；工作异常通过任务传播。

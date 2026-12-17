@@ -71,7 +71,8 @@ struct DialogOutcome {
 /// `Widget::visibility()`（`Visible`/`Hidden`/`Collapsed`）控制，它只影响窗口内容。
 ///
 /// @par 生命周期
-/// 由 `Ref<Window>` 或调用方持有；`close()` 之后原生资源立即释放，无法再次显示。
+/// 由 `Ref<Window>` 或调用方持有。关闭后无法再次显示；在消息派发期间关闭时，
+/// 原生资源延后到本次派发返回后释放。
 /// @par 线程安全
 /// 仅限 UI 线程。
 class JEWEL_API Window : public ContentControl {
@@ -101,7 +102,7 @@ public:
     ///
     /// 以配置的尺寸打开；对已可见的窗口再次调用只是重新显示。
     /// @return 自身引用，便于链式调用。
-    /// @throws jewel::Error 平台或渲染器无法创建窗口时。
+    /// @throws jewel::Error 窗口已关闭、应用未运行或平台、渲染器创建资源失败时。
     Window& show();
 
     /// @brief 创建原生窗口、挂载内容并铺好第一帧，但先不显示。
@@ -110,7 +111,7 @@ public:
     /// 锚点旁边，再由 `show()` 只负责让它出现。因此不会先闪一下在错误的位置上。
     /// 已经准备好的窗口再次调用无操作。
     /// @return 自身引用，便于链式调用。
-    /// @throws jewel::Error 平台或渲染器无法创建窗口时。
+    /// @throws jewel::Error 窗口已关闭、应用未运行或平台、渲染器创建资源失败时。
     Window& prepare();
 
     /// @brief 以模态方式显示这个窗口作为对话框（设计 05 §12.1）。
@@ -143,7 +144,7 @@ public:
     bool isVisible() const;
 
     /// @brief 窗口是否已关闭。
-    /// @return 原生窗口已销毁时为 `true`。
+    /// @return 进入关闭状态时为 `true`，不保证原生资源已全部释放。
     bool isClosed() const;
 
     /// @brief 窗口是否为活动窗口。
@@ -202,6 +203,7 @@ public:
     /// 对话框开着时，旧对话框以 `DialogResult::None` 结束并被替换。窗口尚未显示时也能
     /// 调用，对话框随窗口一起出现。
     /// @param[in] dialog 对话框控件；空引用无操作。
+    /// @throws jewel::Error 向已关闭的窗口传入非空对话框时。
     void presentDialog(Ref<Dialog> dialog);
 
     /// @brief 关闭当前打开的对话框，把焦点还给打开前的控件。
@@ -227,6 +229,7 @@ public:
     /// 一起出现。需要排队、存留策略与结果通知时优先用 `SnackbarService`
     /// （`Application::snackbarService()`），这条接口仍是底层逃生口。
     /// @param[in] snackbar 消息条控件；空引用无操作。
+    /// @throws jewel::Error 向已关闭的窗口传入非空消息条时。
     void showSnackbar(Ref<Snackbar> snackbar);
 
     /// @brief 收起当前消息条。
@@ -296,7 +299,7 @@ public:
     /// @brief 窗口所在显示器的工作区。
     ///
     /// 浮层摆放用它判断"摆哪儿不会跑到屏幕外面"。
-    /// @return 工作区矩形，屏幕坐标，单位 DIP；窗口尚未创建时返回主显示器工作区。
+    /// @return 工作区矩形，屏幕坐标，单位 DIP；没有原生窗口时返回空矩形。
     Rect workArea() const;
 
     /// @brief 开始拖动窗口

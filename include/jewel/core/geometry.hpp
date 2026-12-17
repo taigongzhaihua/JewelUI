@@ -27,7 +27,6 @@ struct Point {
     float y = 0.0f; ///< 垂直坐标，单位 DIP。
 
     /// @brief 按坐标比较两个点。
-    /// @param[in] other 待比较的点。
     /// @return 坐标完全相等时为 `true`。
     friend bool operator==(const Point&, const Point&) = default;
 };
@@ -38,7 +37,6 @@ struct Size {
     float height = 0.0f; ///< 高度，单位 DIP。
 
     /// @brief 按宽高比较两个尺寸。
-    /// @param[in] other 待比较的尺寸。
     /// @return 宽高完全相等时为 `true`。
     friend bool operator==(const Size&, const Size&) = default;
 };
@@ -109,7 +107,6 @@ struct Rect {
     }
 
     /// @brief 按位置与尺寸比较两个矩形。
-    /// @param[in] other 待比较的矩形。
     /// @return 四个分量完全相等时为 `true`。
     friend bool operator==(const Rect&, const Rect&) = default;
 };
@@ -164,7 +161,6 @@ struct Thickness {
     }
 
     /// @brief 按四边宽度比较两个边宽。
-    /// @param[in] other 待比较的边宽。
     /// @return 四边完全相等时为 `true`。
     friend bool operator==(const Thickness&, const Thickness&) = default;
 };
@@ -184,7 +180,6 @@ struct CornerRadii {
     }
 
     /// @brief 按四角半径比较两个值。
-    /// @param[in] other 待比较的半径。
     /// @return 四角完全相等时为 `true`。
     friend bool operator==(const CornerRadii&, const CornerRadii&) = default;
 };
@@ -199,7 +194,6 @@ struct CornerSmoothing {
     float bottomLeft = 0.0f;  ///< 左下角平滑度，范围 0–1。
 
     /// @brief 按四角平滑度比较两个值。
-    /// @param[in] other 待比较的平滑度。
     /// @return 四角完全相等时为 `true`。
     friend bool operator==(const CornerSmoothing&, const CornerSmoothing&) = default;
 };

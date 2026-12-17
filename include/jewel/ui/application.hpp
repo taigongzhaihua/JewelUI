@@ -70,7 +70,8 @@ public:
     /// @param[in] argc 参数个数；0 表示由平台提供真实命令行。
     /// @param[in] argv 参数数组；`argc` 为 0 时忽略。
     /// @param[in] options 启动配置，`onConfigure()` 仍可修改。
-    /// @return 进程退出码。
+    /// @return 正常结束、帮助或版本查询返回 0；初始化或生命周期回调失败返回 1，
+    /// 命令行错误返回 2。应用也可用 `requestExit()` 指定退出码。
     template <class TApp>
     static int run(int argc = 0, char** argv = nullptr, ApplicationOptions options = {}) {
         static_assert(std::is_base_of_v<Application, TApp>,
@@ -153,7 +154,7 @@ public:
     TooltipService& tooltipService();
 
     /// @brief 请求消息循环退出；也可在 `onStart()` 中调用。
-    /// @param[in] exitCode 进程退出码。
+    /// @param[in] exitCode 进程退出码；多次请求时保留首个非零退出码。
     void requestExit(int exitCode = 0);
 
     /// @brief 是否已请求退出。

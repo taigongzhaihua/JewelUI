@@ -38,7 +38,6 @@ public:
     /// 控件决定“被触发”的含义：`Button` 在点击时调用，`ToggleSwitch` 在切换时调用。
     /// @tparam Fn 无参数的可调用类型，不能是 `Command` 自身。
     /// @param[in] handler 被调用的处理函数。
-    /// @return 无返回值；构造完成后命令即可调用。
     template <class Fn>
         requires(!std::is_same_v<std::decay_t<Fn>, Command>)
     Command(Fn&& handler) : handler_(std::forward<Fn>(handler)) {}

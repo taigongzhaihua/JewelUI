@@ -44,12 +44,12 @@ public:
     /// @brief 追加一个子控件。
     ///
     /// 追加顺序既是布局顺序，也是绘制顺序。
-    /// @param[in] child 要追加的子控件。
+    /// @param[in] child 非空子控件；不得重复加入、形成环或同时属于另一个父节点。
     /// @return 自身引用，便于链式调用。
     Panel& add(Ref<Widget> child);
 
     /// @brief 依次追加 `children` 中的每个子控件。
-    /// @param[in] children 子控件列表，按给定顺序追加。
+    /// @param[in] children 按给定顺序追加的非空子控件，每项须满足 `add()` 的要求。
     /// @return 自身引用，便于链式调用。
     Panel& addAll(std::vector<Ref<Widget>> children);
 

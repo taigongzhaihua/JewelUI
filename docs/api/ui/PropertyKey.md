@@ -1,0 +1,49 @@
+# PropertyKey\<T\>：控件属性的读写与通知
+
+[公开声明](../../../include/jewel/ui/property_key.hpp) · [Widget](Widget.md) · [模型绑定](../core/Binding.md)
+
+`Property<T>` 保存模型数据，`PropertyKey<T>` 标识控件上如何读写一个值。键不保存某个控件的当前值。同一个 `Widget::OpacityKey` 可以用于不同控件，各自拥有独立的不透明度。
+
+## 比较四条写入路径
+
+| 入口 | 作用对象 | 通知行为 |
+| --- | --- | --- |
+| `element.withProperty(key, value)` | 返回新的声明 | 不直接修改已存在的实例，等协调时应用 |
+| `widget.setProperty(key, value)` | 现有实例 | 键报告变化时触发属性观察者，返回 `Widget&` |
+| `widget.bindProperty(key, binding)` | 实例与模型 | 先读取并写入，再订阅；绑定可写时也观察控件侧变化 |
+| `widget[key]` 或 `propertyTarget(key)` | 动画目标 | 动画写入仍会失效，但绕过属性观察通知，避免逐帧写回模型 |
+
+```cpp
+#include <jewel/core/dispatcher.hpp>
+#include <jewel/ui/widget.hpp>
+#include <cassert>
+
+void checkPropertyKey() {
+    using namespace jewel;
+    Dispatcher ui;
+    Ref<Widget> tile(new Widget(ui));
+    int notifications = 0;
+    auto watch = tile->observeProperty(Widget::OpacityKey,
+        [&](float value) { ++notifications; assert(value == 0.5f); });
+    const auto measure = tile->measureVersion();
+    tile->setProperty(Widget::OpacityKey, 0.5f);
+    tile->opacity(0.5f);
+    assert(tile->getProperty(Widget::OpacityKey) == 0.5f);
+    assert(notifications == 1 && tile->measureVersion() == measure);
+    watch.unsubscribe();
+    tile->opacity(1.0f);
+    assert(notifications == 1);
+}
+```
+
+`observeProperty` 返回 [Subscription](../core/Subscription.md)，不是永久事件登记。观察者接收当前值，不需要从事件指针强制转换类型。对于模板参数推导，`0.5f` 是 `float`，`0.5` 则是 `double`；`PropertyKey<std::string>` 要传 `std::string` 而非字符串数组。
+
+## 键的元数据与使用边界
+
+`name()` 供诊断，`valueType()` 表示值的类型，不代表宿主控件类型。必须在声明该键的类型或兼容派生类上使用，不能因为两个键都是字符串类型就交换宿主。`invalidation()` 描述影响范围：`None`、`Visual`、`Paint`、`Measure`。排列失效另有 `Widget::invalidateArrange()`，不是这里的第五个枚举值。
+
+`read(widget)` 返回值副本，`write(widget, value)` 返回应用器的变化标记。应用代码优先用控件 setter 或 `setProperty`，避免跳过通知。`PropertyEntry` 和无类型的 `apply`、`applyBinding`、`equals` 供属性表装配使用，不要把任意地址传给它们。动画目标和观察登记会使用键的地址，使用框架提供的静态键，不要保存指向临时键的引用。
+
+## 绑定后谁拥有订阅
+
+控件持有该属性的绑定订阅，重新绑定同一键会替换原登记。后台源变化时，控件绑定通过所属调度器投递更新；直接订阅模型属性的普通回调则仍在写入线程执行。反向更新只在 `binding.canWrite()` 为真时安装。当前模式限制见 [Binding 的方向说明](../core/Binding.md)。

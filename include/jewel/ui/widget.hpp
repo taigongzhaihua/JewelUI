@@ -716,7 +716,7 @@ public:
     /// @return 浮层内容；未设置时为空引用。
     const Ref<Widget>& contextMenu() const noexcept { return contextMenu_; }
 
-    /// @brief 上一次测量得到的内容尺寸，不含外边距。
+    /// @brief 上一次测量得到的期望尺寸，包含内边距，不含外边距。
     /// @return 期望尺寸，单位 DIP。
     Size desiredSize() const noexcept { return desiredSize_; }
 
@@ -771,7 +771,7 @@ public:
     std::uint64_t measureCount() const noexcept { return measureCount_; }
 
     /// @brief 缓存 `desiredSize()` 时使用的约束。
-    /// @return 当时提供的可用尺寸，单位 DIP。
+    /// @return 父级提供的可用尺寸，尚未扣除本控件的外边距，单位 DIP。
     Size measuredAvailableSize() const noexcept { return measuredAvailableSize_; }
 
     /// @brief 本控件为自身录制的绘制内容，不含子控件（设计 05 §6.2）。
@@ -801,8 +801,7 @@ public:
 
     /// @brief 本控件的边界换算到根控件坐标。
     ///
-    /// 累加父链上的平移（`layoutBounds()` 是父坐标），因此结果可以直接和窗口客户区里的
-    /// 位置比较——浮层拿它当锚点，拖影拿它当起点。
+    /// 累加父链上的布局偏移，不应用渲染变换，也不转换为屏幕坐标。
     /// @return 边界矩形，根控件坐标系，单位 DIP。
     Rect boundsInRoot() const;
 

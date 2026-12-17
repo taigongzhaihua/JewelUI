@@ -45,7 +45,6 @@ struct NineSlice {
     Thickness insets; ///< 四边内缩，单位 DIP。
 
     /// @brief 比较两个九宫格设置。
-    /// @param[in] other 待比较的设置。
     /// @return 四边内缩相等时为 `true`。
     friend bool operator==(const NineSlice&, const NineSlice&) = default;
 };
@@ -73,7 +72,6 @@ struct ImageBrush {
     operator Brush() const;
 
     /// @brief 比较两个图像画刷的全部设置。
-    /// @param[in] other 待比较的画刷。
     /// @return 全部字段相等时为 `true`。
     friend bool operator==(const ImageBrush&, const ImageBrush&) = default;
 };

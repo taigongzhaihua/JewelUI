@@ -287,7 +287,6 @@ constexpr PropertyKey<T> makeProperty(std::string_view name, Invalidation invali
 /// @param[in,out] properties 属性表，取值追加到末尾。
 /// @param[in] key 属性键。
 /// @param[in] value 取值，按值复制进共享载荷。
-/// @return 无返回值；条目被追加到 `properties`。
 template <class T>
 void addProperty(std::vector<PropertyEntry>& properties, const PropertyKey<T>& key, T value) {
     properties.push_back(PropertyEntry{&key, std::make_shared<const T>(std::move(value)), nullptr});

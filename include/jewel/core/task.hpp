@@ -158,11 +158,11 @@ public:
         return *this;
     }
 
-    /// @brief 销毁协程帧；尚未完成的任务被直接丢弃。
+    /// @brief 销毁协程帧；必须先确保没有等待恢复的操作，析构不负责取消工作。
     ~Task() { destroy(); }
 
     /// @brief 任务是否已经结束。
-    /// @return 已结束、已销毁或处于移出状态时为 `true`。
+    /// @return 已结束或处于移出状态时为 `true`；不得等待移出的任务。
     bool done() const noexcept { return handle_ == nullptr || handle_.done(); }
 
     /// @brief 等待前判断任务是否已经结束。
@@ -251,11 +251,11 @@ public:
         return *this;
     }
 
-    /// @brief 销毁协程帧；尚未完成的任务被直接丢弃。
+    /// @brief 销毁协程帧；必须先确保没有等待恢复的操作，析构不负责取消工作。
     ~Task() { destroy(); }
 
     /// @brief 任务是否已经结束。
-    /// @return 已结束、已销毁或处于移出状态时为 `true`。
+    /// @return 已结束或处于移出状态时为 `true`；不得等待移出的任务。
     bool done() const noexcept { return handle_ == nullptr || handle_.done(); }
 
     /// @brief 等待前判断任务是否已经结束。

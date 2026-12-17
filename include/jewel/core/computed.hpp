@@ -360,9 +360,12 @@ public:
 
     /// @brief 读取当前值；自上次读取后依赖变化时重新计算。
     /// @return 当前值。
+    /// @throws LogicError 在当前求值链中检测到循环依赖时。
     T get() const { return core_->get(); }
 
     /// @brief 订阅值变更。
+    ///
+    /// 注册时读取一次以建立依赖，不向新订阅者推送初值。依赖变化后在通知线程求值。
     /// @param[in] handler 值处理函数。
     /// @return 订阅句柄，销毁即取消订阅。
     [[nodiscard]] Subscription subscribe(std::function<void(const T&)> handler) {

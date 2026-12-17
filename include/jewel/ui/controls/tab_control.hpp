@@ -29,8 +29,7 @@ class TabItem;
 /// 一个页面元素（通常是 `Page`）。控件负责单选、键盘漫游、指针切换与页面承载：
 ///
 /// - 程序化写入 `selectedIndex()` / `SelectedIndexKey` 只改选中，不回调；
-/// - 用户操作（点标签、方向键）切换成功后调用 `onSelectionChanged(index)`，`.withCommand()`
-///   接到它上面；
+/// - 用户切换标签后触发 `onSelectionChanged` 回调，也可通过 `Element::withCommand()` 处理；
 /// - 有任何可用标签时始终恰好选中一个；没有标签或全部禁用时选中为 `-1`；
 /// - 标签条只有一个 Tab 停靠点（当前选中的标签），`←`/`→`/`Home`/`End` 在可用标签之间
 ///   移动并切换选中，`Tab` 从选中的标签进入页面内容；

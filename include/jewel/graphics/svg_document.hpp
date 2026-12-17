@@ -250,7 +250,6 @@ public:
     /// @brief 判断两个句柄是否指向同一份解析结果。
     ///
     /// 按底层数据比较，因此同一个文档的副本相等；内容相同但分别解析的文档不等。
-    /// @param[in] other 待比较的文档。
     /// @return 共享同一份数据时为 `true`。
     friend bool operator==(const SvgDocument&, const SvgDocument&) noexcept = default;
 

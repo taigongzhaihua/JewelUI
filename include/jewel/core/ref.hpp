@@ -45,7 +45,7 @@ public:
     constexpr Ref() noexcept = default;
 
     /// @brief 构造空句柄。
-    /// @param[in] nullptr_t 未使用的空指针标记。
+    /// 传入 `nullptr` 不会分配对象或增加引用计数。
     constexpr Ref(std::nullptr_t) noexcept {}
 
     /// @brief 接管一个已有的引用。

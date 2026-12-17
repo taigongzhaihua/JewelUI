@@ -85,7 +85,6 @@ struct TextDecorationRect {
     std::size_t decoration = 0; ///< `TextStyle::decorations` 中的下标。
 
     /// @brief 比较两条装饰线矩形。
-    /// @param[in] other 待比较的矩形。
     /// @return 位置与下标完全相等时为 `true`。
     friend bool operator==(const TextDecorationRect&, const TextDecorationRect&) = default;
 };

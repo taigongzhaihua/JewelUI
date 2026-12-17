@@ -22,7 +22,7 @@ namespace jewel {
 ///
 /// 分离对象（`isAttached()` 为 `false`）没有所属线程：声明式构建器用该模式
 /// 在没有调度器时记录属性，协调后的控件则始终以附加状态创建。分离状态下
-/// 线程检查全部为空操作。
+/// `checkAccess()` 返回 `false`，`verifyAccess()` 不触发断言。
 ///
 /// @par 生命周期
 /// 由 `Ref<T>` 持有；销毁前必须保证 `Dispatcher` 仍然存活。
@@ -40,7 +40,7 @@ public:
     bool isAttached() const noexcept { return dispatcher_ != nullptr; }
 
     /// @brief 判断当前线程是否为所属线程。
-    /// @return 在所属线程或分离状态下返回 `true`。
+    /// @return 已附加且当前线程为所属线程时返回 `true`；分离对象返回 `false`。
     bool checkAccess() const noexcept;
 
     /// @brief 校验当前线程是否为所属线程。

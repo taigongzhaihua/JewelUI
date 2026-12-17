@@ -116,7 +116,7 @@ public:
     /// @brief 请求显示一条消息条。
     /// @param[in] request 消息内容、动作与存留策略。
     /// @param[in] target 目标窗口；传入 `nullptr` 时使用 `Application::activeWindow()`。
-    /// @return 这次请求的凭据；已结束或被丢弃时编号为 0。
+    /// @return 请求凭据。非零编号不保证请求仍在队列中；被淘汰时回调收到 `Cancelled`。
     /// @throws jewel::Error 目标窗口已关闭，或没有可用的窗口时。
     SnackbarTicket show(SnackbarRequest request, Window* target = nullptr);
 
@@ -154,7 +154,7 @@ public:
 
     /// @brief 某个窗口正在显示的消息条凭据。
     /// @param[in] window 目标窗口。
-    /// @return 凭据；没有显示时编号为 0。
+    /// @return 当前项的凭据，收起过渡期间仍可取得；没有当前项时编号为 0。
     SnackbarTicket currentTicket(const Window& window) const noexcept;
 
     /// @brief 单个窗口允许排队的最大条数。

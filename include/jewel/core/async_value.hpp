@@ -206,14 +206,14 @@ public:
     AsyncState state() const { return core_->snapshot().state; }
 
     /// @brief 当前成功值。
-    /// @return 成功时的值；其他状态为空。
+    /// @return 成功值的副本；重新加载期间保留上次成功值，失败或重置时为空。
     std::optional<T> value() const { return core_->snapshot().value; }
 
     /// @brief 当前错误描述。
-    /// @return 失败时的错误；其他状态为空字符串。
+    /// @return 失败时的错误；重新加载期间保留上次错误，成功或重置时清空。
     std::string error() const { return core_->snapshot().error; }
 
-    /// @brief 切换到加载中状态。
+    /// @brief 切换到加载中状态，不清除已有值或错误。
     void setLoading() const { core_->setLoading(*this); }
 
     /// @brief 切换到成功状态。
@@ -228,6 +228,8 @@ public:
     void reset() const { core_->reset(*this); }
 
     /// @brief 订阅状态变更，并立即收到一次当前状态。
+    ///
+    /// 首次回调在登记订阅之前同步执行，此时调用方还未收到订阅句柄。
     /// @param[in] handler 状态处理函数。
     /// @return 订阅句柄，销毁即取消订阅。
     [[nodiscard]] Subscription subscribe(std::function<void(const AsyncValue&)> handler) const {

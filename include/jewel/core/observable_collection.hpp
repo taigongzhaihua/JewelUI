@@ -312,27 +312,33 @@ public:
     /// @brief 在指定位置插入一个元素。
     /// @param[in] index 插入位置，取值范围 `[0, size()]`。
     /// @param[in] value 新元素。
+    /// @throws LogicError 插入位置大于 `size()` 时。
     void insert(std::size_t index, T value) { core_->insert(index, std::move(value)); }
 
     /// @brief 从指定位置移除若干元素。
     /// @param[in] index 起始下标。
-    /// @param[in] count 移除数量。
+    /// @param[in] count 移除数量；为 0 时不检查下标，也不发送通知。
+    /// @throws LogicError 非空移除范围超出集合时。
     void removeAt(std::size_t index, std::size_t count = 1) { core_->removeAt(index, count); }
 
     /// @brief 替换指定位置的元素。
     /// @param[in] index 目标下标。
     /// @param[in] value 新元素。
+    /// @throws LogicError 下标不小于 `size()` 时。
     void replace(std::size_t index, T value) { core_->replace(index, std::move(value)); }
 
     /// @brief 把元素移动到新位置。
     /// @param[in] from 源下标。
-    /// @param[in] to 目标下标。
+    /// @param[in] to 移动完成后的下标；与源下标相同时直接返回。
+    /// @throws LogicError 两下标不同且任一下标不小于 `size()` 时。
     void move(std::size_t from, std::size_t to) { core_->move(from, to); }
 
-    /// @brief 清空集合。
+    /// @brief 清空集合；仅在原集合非空时发送一次 `Reset` 通知。
     void clear() { core_->clear(); }
 
     /// @brief 当前元素数量。
+    ///
+    /// 单独调用不会登记计算依赖。需跟踪数量变化时，在计算函数中读取 `snapshot()`。
     /// @return 元素数量。
     std::size_t size() const noexcept { return core_->size(); }
 

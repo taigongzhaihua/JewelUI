@@ -28,7 +28,6 @@ struct TypeStyle {
     float letterSpacing = 0.0f;
 
     /// @brief 比较两个排版样式。
-    /// @param[in] other 待比较的样式。
     /// @return 全部字段相等时为 `true`。
     friend bool operator==(const TypeStyle&, const TypeStyle&) = default;
 };

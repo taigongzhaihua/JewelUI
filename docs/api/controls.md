@@ -1,0 +1,108 @@
+# 布局、输入与控件
+
+[使用手册](README.md) · [控件头文件](../../include/jewel/ui/controls) · [完整图库页面](../../samples/control_gallery/gallery_page.hpp)
+
+建议阅读顺序：[声明与复用](ui/Element.md) → [运行时节点](ui/Widget.md) → [布局](ui/LayoutEngine.md) → [输入路由](ui/InputRouter.md)。已有控件需要组合成新页面时，先看 [Component](ui/Component.md)；需要自定义外观或交互时看 [Control](ui/Control.md)。[完整测试示例](guides/ui-tree.md) 不需要打开原生窗口。
+
+## 先决定保存声明还是实例
+
+| 对象 | 适用场景 | 修改方式 |
+| --- | --- | --- |
+| [Element](../../include/jewel/ui/element.hpp) | 在函数中声明一棵可重建的子树 | `withKey`、`withProperty`、`withBinding`、`withCommand` 返回新的描述，必须使用返回值 |
+| [Widget](../../include/jewel/ui/widget.hpp) | 需要长期访问实例、读取布局或观察属性 | `getProperty`、`setProperty`、`bindProperty`、`observeProperty` 作用于当前节点；保存观察返回的订阅 |
+| [Component](../../include/jewel/ui/component.hpp) | 拥有局部状态并由状态生成子树 | 实现 `build()` 返回 `Element`；`setState(mutate)` 先改状态再请求重建 |
+| [Control](../../include/jewel/ui/control.hpp) | 自己实现交互、绘制、模板或行为 | 在控件实例处理输入，按需要请求重绘、重新排列或重新测量 |
+
+`Element(Button("保存"))` 中的临时按钮不是随后挂载的按钮实例。不要在回调中捕获这个临时对象。把状态放进寿命足够长的模型，通过[绑定](core.md)同步；需要保留同级节点身份时，给每项设置稳定且唯一的 `withKey`。可排序集合应使用业务 ID，而非排序后的下标。
+
+在 `Component::onMounted()` 建立依赖挂载状态的订阅，在 `onUnmounted()` 解除。`build()` 可能多次执行，不要在里面重复发请求或累加监听器。
+
+## 组织空间
+
+尺寸和间距按 DIP 传入。布局先测量期望尺寸，再由父节点分配位置。需要限制列表或文本的可用空间时，在父容器设置约束。
+
+| 容器 | 选择依据 | 关键调用 |
+| --- | --- | --- |
+| [Row / Column](../../include/jewel/ui/controls/stack.hpp) | 单行工具栏或纵向表单 | `spacing(gap).children({...})` 设置相邻项间距，不是外边距 |
+| [Grid](../../include/jewel/ui/controls/grid.hpp) | 表单对齐、固定标题与弹性内容 | `rows`、`columns` 定义轨道，`Grid::cell` 指定行列和跨度 |
+| [Wrap](../../include/jewel/ui/controls/wrap.hpp) | 标签随宽度折行 | 需要知道每项大小，不用于长列表虚拟化 |
+| [Dock](../../include/jewel/ui/controls/dock.hpp) / [Canvas](../../include/jewel/ui/controls/canvas.hpp) | 沿边分配区域 / 显式定位 | 前者适合工具区，后者适合有自身坐标的图面 |
+| [Border](../../include/jewel/ui/controls/border.hpp) / [Card](../../include/jewel/ui/controls/card.hpp) / `Divider` | 包裹、分组或分隔 | 卡片用 `content` 放正文，分隔线作为同级元素插入 |
+| [ScrollViewer](../../include/jewel/ui/controls/scroll_viewer.hpp) | 内容超过视口 | 通常仅设置 `content`；自定义滚动结构时再使用 `ScrollContentPresenter`、`ScrollBar` |
+
+```cpp
+#include <jewel/ui/controls/grid.hpp>
+#include <jewel/ui/controls/text_block.hpp>
+#include <jewel/ui/controls/text_box.hpp>
+
+jewel::Element formRow() {
+    using namespace jewel;
+    return Grid().columns({GridLength::automatic(), GridLength::star()})
+        .rows({GridLength::pixels(56.0f)})
+        .children({
+            Grid::cell(Element(TextBlock("姓名")), 0, 0),
+            Grid::cell(Element(TextBox().placeholder("请输入姓名")), 0, 1)
+        });
+}
+```
+
+`automatic()` 依内容定宽，`pixels(56)` 在这里是 **56 DIP**，`star(weight)` 按权重分享剩余空间。需要保留空位时用 `Visibility::Hidden`，需要让后续内容补位时用 `Collapsed`，恢复用 `Visible`。
+
+## 输入和命令
+
+通用操作用 `Element::withCommand(Command(...))`，需要新值或下标时用对应控件的变化回调。自定义控件在 `onPointerEvent`、`onKeyEvent` 等入口处理[路由事件](../../include/jewel/ui/input.hpp)。只有消费了事件才设 `args.handled = true`，否则父控件仍有机会处理，例如外层滚动容器。
+
+键盘导航需要可聚焦目标；用 `focusable(true)` 和 `tabIndex(...)` 设置。点击与取得键盘焦点是不同动作，不能用焦点状态代替按下状态。只变颜色用 `invalidatePaint()`，只变摆放用 `invalidateArrange()`，文本或内容使期望尺寸变化用 `invalidateMeasure()`。
+
+## 按业务数据选择控件
+
+| 需求 | 控件和关键参数 | 回写与边界 |
+| --- | --- | --- |
+| 一次动作 | `Button`、`IconButton`、`SplitButton` | 图标按钮用于紧凑操作；主动作与更多选项并存时用分裂按钮 |
+| 持久开关与选择 | `ToggleButton`、`ToggleSwitch`、[CheckBox](controls/CheckBox.md)、[RadioButton](controls/RadioButton.md) | 区分独立开关、三态选择和互斥项；用 `Chip` 表示紧凑选项 |
+| 展示或编辑文本 | [TextBlock](controls/TextBlock.md)、[TextBox](controls/TextBox.md) | `placeholder` 不是实际值；`wrapping` 控制换行，`acceptsReturn` 决定是否接受回车；双向绑定 `TextKey` |
+| 输入数字 | [NumberBox](../../include/jewel/ui/controls/number_box.hpp) | `minimum`、`maximum`、`step`、`largeStep`；非法提交恢复旧值，程序设置 `value(double)` 不触发用户回调 |
+| 连续值或区间 | `Slider`、[RangeSlider](../../include/jewel/ui/controls/range_slider.hpp) | 先设范围，再设 `low`、`high`；`activeThumb` 决定当前操作端点，`onValueChanged` 接收变化 |
+| 进度反馈 | `ProgressBar`、`ProgressRing` | 已知总量时显示确定进度，等待未知时长时用不确定模式，不用可拖动滑块代替 |
+| 字符串单选 | [ComboBox](controls/ComboBox.md) | `items` 提供选项，`selectedIndex(-1)` 清空；空列表始终为 `-1`，程序设置不触发 `onSelectionChanged` |
+| 图片 | `Image`、`VectorImage` | 分别使用解码位图和 SVG 文档；[加载失败处理](drawing.md) |
+
+## 长列表
+
+了解选择、激活和索引语义：[List 专题](controls/List.md)。
+
+只生成多行用 [Repeat](../../include/jewel/ui/controls/repeat.hpp)，需要选择、行激活和方向键导航用 [List](../../include/jewel/ui/controls/list.hpp)。固定少量条目用 `rowsSource({...})`；动态集合用 `itemsSource(collection, factory)`。工厂收到条目副本与下标，返回行元素。
+
+```cpp
+#include <jewel/ui/controls/grid.hpp>
+#include <jewel/ui/controls/list_item.hpp>
+#include <jewel/ui/controls/repeat.hpp>
+#include <jewel/ui/controls/scroll_viewer.hpp>
+
+jewel::Element eventsView(jewel::ObservableCollection<int>& ids) {
+    using namespace jewel;
+    auto rows = itemsSource(ids, [](int id, std::size_t) {
+        auto key = std::to_string(id);
+        return Element(ListItem("事件 " + key)).withKey(key);
+    });
+    auto content = Element(Repeat().source(rows).itemExtent(56.0f).overscan(2));
+    return Grid().rows({GridLength::pixels(240.0f)}).children({
+        Element(ScrollViewer().content(content))
+    });
+}
+```
+
+这里假定 ID 唯一、集合由页面持有。240 DIP 的视口最多完整显示 4 行 56 DIP 的条目，还可能显示部分行。`overscan(2)` 预留额外行，不能用它限制数据总量。
+
+- `ItemsLayout::Auto` 在已知正行距且有滚动视口时选择虚拟化，否则堆叠。`Virtual` 也需要这两个条件；`Stack` 和 `Wrap` 实例化全部行。
+- `itemExtent` 是相邻行起点之间的距离，不是高度上限。行文字变成两行后若重叠，应调整行距或改用非虚拟布局。自定义数据源只生成所请求的 `[first, last)`。
+- `List` 用 `selectionMode` 选择 `None`、`Single`、`Multiple`，分别考虑 `selectedIndex` 或 `selectedIndices`。`onActivated` 收到数据下标。行实例会复用，业务状态不要放在临时行指针里；排序后按业务 ID 重新计算选中下标。
+
+## 菜单与导航
+
+[Menu::items](../../include/jewel/ui/controls/menu.hpp) 接受 `std::vector<Ref<MenuItem>>`。每个 [MenuItem](../../include/jewel/ui/controls/menu_item.hpp) 自行配置 `label`、`shortcut`、`icon`、`mark`、`command` 或 `submenu`。快捷键提示文本不能替代实际键盘事件处理。`MenuItemKind::Gap` 分隔组，不可选中；按下标处理时仍应对照完整 `items()` 顺序。常用操作绑定到行命令，避免菜单增删后旧下标触发错误动作。菜单显示方式见[窗口浮层](window.md)。
+
+- **有前后历史**：用 [Frame](../../include/jewel/ui/controls/frame.hpp) 承载 `Page`。`navigateTo(page)` 成功后旧页进后退栈、前进栈清空。`onNavigating` 可以取消，检查布尔返回值；完成后在 `onNavigated` 更新标题。`canGoBack()`、`canGoForward()` 决定导航按钮可用性，`clearHistory()` 保留当前页。
+- **并列页面**：向 [TabControl](../../include/jewel/ui/controls/tab_control.hpp) 直接添加 `TabItem`，用 `header` 和 `page` 区分标题和正文。没有可用项时下标为 `-1`；程序设定下标不触发用户变化回调。键盘可用左右键、Home、End 移动，Enter 或空格选中。
+
+[TabControl 详细页面生命周期与键盘操作](controls/TabControl.md)。

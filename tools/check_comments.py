@@ -709,7 +709,7 @@ class Checker:
                 continue
             param = re.sub(r"\[\[.*?\]\]", " ", param)
             param = re.sub(r"=.*$", "", param, flags=re.S).strip()
-            if re.search(r"[&*]\s*$", param):
+            if re.search(r"[&*]\s*$|::\s*\w+$", param):
                 continue
             pointer = re.search(r"\(\s*[*&]\s*(\w+)\s*\)", param)
             if pointer:

@@ -72,7 +72,6 @@ struct StrokeStyle {
     bool isEmpty() const noexcept;
 
     /// @brief 比较两个描边样式。
-    /// @param[in] other 待比较的样式。
     /// @return 全部字段相等时为 `true`。
     friend bool operator==(const StrokeStyle&, const StrokeStyle&) = default;
 };

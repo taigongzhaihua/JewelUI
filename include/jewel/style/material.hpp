@@ -59,7 +59,6 @@ struct SurfaceMaterial {
     bool isBackdrop() const noexcept { return kind != MaterialKind::Solid; }
 
     /// @brief 比较两个材质配方。
-    /// @param[in] other 待比较的配方。
     /// @return 全部字段相等时为 `true`。
     friend bool operator==(const SurfaceMaterial&, const SurfaceMaterial&) = default;
 };
@@ -83,7 +82,6 @@ struct SurfaceMaterials {
     }
 
     /// @brief 比较两张材质表。
-    /// @param[in] other 待比较的表。
     /// @return 全部角色材质相等时为 `true`。
     friend bool operator==(const SurfaceMaterials&, const SurfaceMaterials&) = default;
 };

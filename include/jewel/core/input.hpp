@@ -74,7 +74,7 @@ constexpr Modifier operator|(Modifier lhs, Modifier rhs) noexcept {
 /// @brief 判断修饰键集合是否包含指定标志。
 /// @param[in] set 待查询的集合。
 /// @param[in] flag 目标标志。
-/// @return 包含该标志时为 `true`。
+/// @return 任一指定标志存在时为 `true`。要判断组合键全部按下，需分别检查各标志。
 constexpr bool hasModifier(Modifier set, Modifier flag) noexcept {
     return (static_cast<std::uint32_t>(set) & static_cast<std::uint32_t>(flag)) != 0;
 }

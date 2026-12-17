@@ -51,7 +51,6 @@ struct ElevationStyle {
     }
 
     /// @brief 比较两个高度样式的全部参数。
-    /// @param[in] other 待比较的样式。
     /// @return 全部参数相等时为 `true`。
     friend bool operator==(const ElevationStyle&, const ElevationStyle&) = default;
 };

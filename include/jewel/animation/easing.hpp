@@ -99,7 +99,6 @@ public:
     float operator()(float progress) const noexcept;
 
     /// @brief 比较两条曲线。
-    /// @param[in] other 待比较的曲线。
     /// @return 种类与全部参数都相同时为 `true`。
     friend constexpr bool operator==(const Easing&, const Easing&) = default;
 

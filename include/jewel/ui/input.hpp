@@ -192,7 +192,7 @@ public:
     /// @param[in] modifiers 按下的修饰键。
     /// @param[in] repeat 是否为按住不放产生的重复事件。
     /// @param[in] text 该键产生的 UTF-8 文本；仅在调用期间有效。
-    /// @return 有处理函数消费该事件时为 `true`。
+    /// @return 事件被消费或执行默认 Tab 导航时为 `true`；仅取消指针捕获不算消费。
     bool keyDown(KeyCode code,
                  Modifier modifiers = Modifier::None,
                  bool repeat = false,

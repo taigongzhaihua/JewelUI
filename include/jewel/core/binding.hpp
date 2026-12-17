@@ -31,8 +31,8 @@ namespace jewel {
 enum class BindingMode {
     OneWay,         ///< 源到目标，目标只读。
     TwoWay,         ///< 双向同步。
-    OneTime,        ///< 只在绑定时推送一次。
-    OneWayToSource  ///< 目标到源，源不推送更新。
+    OneTime,        ///< 期望只推送初值；当前控件绑定仍订阅源变化。
+    OneWayToSource  ///< 允许目标写回；当前控件绑定仍读取并订阅源。
 };
 
 /// @brief 绑定模式的可读名称。
@@ -383,14 +383,15 @@ public:
     }
 
     /// @brief 判断当前模式是否允许写回。
-    /// @return `TwoWay` 或 `OneWayToSource` 且数据源可写时为 `true`。
+    /// @return `TwoWay` 或 `OneWayToSource` 且数据源支持写入时为 `true`。
+    /// 这不保证源仍存活，连接状态另用 `isConnected()` 判断。
     bool canWrite() const noexcept {
         return source_ != nullptr && source_->writable() &&
                (mode_ == BindingMode::TwoWay || mode_ == BindingMode::OneWayToSource);
     }
 
     /// @brief 读取当前值。
-    /// @return 实时值、回退值或 `T{}`。
+    /// @return 优先返回实时值。普通属性断开后依次取显式回退值、最后读取的快照或 `T{}`。
     /// @par 线程安全
     /// 可在任意线程调用。
     T value() const requires std::default_initializable<T> {

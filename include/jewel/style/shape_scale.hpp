@@ -43,7 +43,6 @@ struct ShapeTokens {
     float radius(ShapeScale scale, float shorterSide) const noexcept;
 
     /// @brief 比较两组形状 token。
-    /// @param[in] other 待比较的 token。
     /// @return 全部字段相等时为 `true`。
     friend bool operator==(const ShapeTokens&, const ShapeTokens&) = default;
 };

@@ -27,7 +27,6 @@ struct SolidBrush {
     operator Brush() const;
 
     /// @brief 比较两个纯色画刷。
-    /// @param[in] other 待比较的画刷。
     /// @return 颜色相等时为 `true`。
     friend bool operator==(const SolidBrush&, const SolidBrush&) = default;
 };

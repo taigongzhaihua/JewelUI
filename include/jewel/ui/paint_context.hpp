@@ -194,11 +194,11 @@ public:
     ~PaintContext();
 
     /// @brief 移动构造：记录器随之转移，源上下文变为空。
-    /// @param[in] other 被移动的上下文。
+    /// 接管源上下文的绘制状态。
     PaintContext(PaintContext&&) noexcept;
 
     /// @brief 移动赋值：记录器随之转移，源上下文变为空。
-    /// @param[in] other 被移动的上下文。
+    /// 用源上下文的绘制状态替换当前状态。
     /// @return 自身引用。
     PaintContext& operator=(PaintContext&&) noexcept;
 

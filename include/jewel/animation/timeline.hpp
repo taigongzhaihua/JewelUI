@@ -82,7 +82,6 @@ public:
     constexpr bool isForever() const noexcept { return times_ < 0; }
 
     /// @brief 比较两个重复设置。
-    /// @param[in] other 待比较的设置。
     /// @return 迭代次数相同时为 `true`。
     friend constexpr bool operator==(const Repeat&, const Repeat&) = default;
 

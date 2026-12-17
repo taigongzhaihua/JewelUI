@@ -156,12 +156,13 @@ public:
     std::size_t hash() const noexcept;
 
     /// @brief 判断两条路径是否完全相同。
-    /// @param[in] other 待比较的路径。
+    /// 比较左右两个操作数，不依赖路径对象的身份。
     /// @return 填充规则、子路径与全部控制点都相同（按精确浮点比较）时为 `true`。
     friend bool operator==(const Path&, const Path&) noexcept;
 
     /// @brief 判断两条路径是否不同。
-    /// @param[in] other 待比较的路径。
+    /// @param[in] lhs 左侧路径。
+    /// @param[in] rhs 右侧路径。
     /// @return 不完全相同为 `true`。
     friend bool operator!=(const Path& lhs, const Path& rhs) noexcept { return !(lhs == rhs); }
 

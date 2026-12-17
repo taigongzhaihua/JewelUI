@@ -1,0 +1,57 @@
+# Control：交互状态、外观与模板
+
+[Widget](Widget.md) → `Control` · [公开声明](../../../include/jewel/ui/control.hpp) · [状态测试](../../../tests/unit/ui/control_state_tests.cpp)
+
+`jewel::Control` 为节点增加焦点、启用状态、模板外观和行为。它不自动实现“按下就执行业务命令”。需要普通按钮时直接用 [Button](../controls/Button.md)，要承载一个内容片段时派生 [ContentControl](ContentControl.md)。
+
+## 让自定义类型既能声明又能创建实例
+
+```cpp
+#include <jewel/core/dispatcher.hpp>
+#include <jewel/ui/control.hpp>
+#include <cassert>
+
+class Indicator final : public jewel::Control {
+public:
+    Indicator() = default;
+    explicit Indicator(jewel::Dispatcher& ui) : Control(ui) {}
+    jewel::TypeId typeId() const noexcept override { return typeIdOf<Indicator>(); }
+    JEWEL_INSTANCE_FACTORY(Indicator)
+protected:
+    jewel::Size measure(jewel::Size) override { return {16.0f, 16.0f}; }
+};
+
+void checkControl() {
+    jewel::Dispatcher ui;
+    Indicator declaration;
+    const auto factory = declaration.instanceFactory();
+    assert(factory.create && factory.type == declaration.typeId());
+    auto instance = factory.create(ui);
+    auto* dot = dynamic_cast<Indicator*>(instance.get());
+    assert(dot && dot->isEnabled());
+    dot->enabled(false);
+    assert(dot->controlState() == jewel::ControlState::Disabled);
+}
+```
+
+这是验证工厂的最小骨架，没有绘制指示点。无参构造用于临时描述，带调度器的构造用于挂载。宏只负责创建**空实例**，不会复制构建器里任意新增的成员。自定义属性也要纳入声明，例如用 [Element](Element.md) 的 `withProperty`。继承工厂但换了 `typeId()` 时，类型不一致的工厂会被丢弃；若注册表也找不到类型，协调器会警告并跳过它。
+
+## 交互状态不是互斥开关
+
+| 设置或查询 | 语义 |
+| --- | --- |
+| `enabled(bool)`、`isEnabled()` | 基类默认启用。改变时使绘制失效并调用 `onEnabledChanged`，组合控件可同步内部输入控件 |
+| `focusable(bool)`、`tabIndex(int)` | 控制是否可聚焦和遍历顺序，默认分别为真和 0；派生控件可改默认值 |
+| `focusOnPress(bool)` | 默认关闭。开启后，指针按下可选择它为焦点目标，仍要求它可聚焦 |
+| `isPointerOver()`、`isPressed()`、`isFocused()` | 分别查询悬停、按下、焦点，可同时成立 |
+| `controlState()` | 需要单个状态时按 `Disabled → Pressed → PointerOver → Focused → Normal` 取第一个成立项 |
+
+例如键盘已聚焦、鼠标又移入时，`controlState()` 可以是 `PointerOver`。绘制独立焦点环要看 `isFocused()`。自定义非矩形控件可覆盖 `surfaceGeometry()`；调用方显式指定的 `hitTestShape()` 优先。
+
+## 样式、模板和行为的生命周期
+
+`background`、`foreground`、`border`、`shadow` 等是控件级覆盖。自绘时使用对应的 `resolve…` 方法把设计包默认值与覆盖合并。`resolveFont(tokenFont)` 先取有效的完整 `font()` 或默认字体，再逐项应用 `fontFamily`、`fontSize`、`fontWeight`、`fontStyle`。将可选项设为 `std::nullopt` 可撤回该项，而非设置一个零值。
+
+`templateKey` 指定注册名称，`templateOverride` 提供实例模板。`hasTemplateInstance()` 为真时，框架跳过控件自身主体的 `paint()`。在 `onApplyTemplate()` 里重新查找 `part<T>("名称")`，名称缺失或类型不符会返回空指针。模板一旦替换，不能继续依赖旧部件地址。
+
+`attach<B>(args...)` 返回可移动的 [BehaviorHandle](../../../include/jewel/ui/behaviors/behavior_handle.hpp)。同类型重复附加返回空句柄。必须保存句柄，丢弃临时返回值会立即分离。提前结束用 `detach(std::move(handle))`；`release()` 则**放弃自动分离**并返回标识，之后可 `detachById(id)`。在控件所属 UI 线程管理这些关系。

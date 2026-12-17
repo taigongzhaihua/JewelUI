@@ -1,0 +1,24 @@
+# 从仓库根目录运行：doxygen docs\api\Doxyfile
+PROJECT_NAME           = "JewelUI"
+OUTPUT_DIRECTORY       = ../JewelUI-build/api
+OUTPUT_LANGUAGE        = Chinese
+INPUT_ENCODING         = UTF-8
+INPUT                  = include/jewel
+FILE_PATTERNS          = *.hpp
+RECURSIVE              = YES
+EXCLUDE_PATTERNS       = */detail/*
+EXCLUDE_SYMBOLS        = jewel::detail jewel::detail::* jewel::anim::detail jewel::anim::detail::*
+STRIP_FROM_PATH        = include
+STRIP_FROM_INC_PATH    = include
+EXTRACT_ALL            = YES
+EXTRACT_PRIVATE        = NO
+EXTRACT_STATIC         = YES
+MACRO_EXPANSION        = YES
+EXPAND_ONLY_PREDEF     = YES
+PREDEFINED             = JEWEL_API= "JEWEL_INSTANCE_FACTORY(Self)=" __cplusplus=202002L
+GENERATE_HTML          = YES
+GENERATE_XML           = YES
+XML_PROGRAMLISTING     = NO
+GENERATE_LATEX         = NO
+HAVE_DOT               = NO
+QUIET                  = YES

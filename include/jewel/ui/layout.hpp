@@ -51,10 +51,10 @@ struct LayoutNode {
     float minHeight = 0.0f; ///< 最小高度，单位 DIP。
     float maxHeight = 0.0f; ///< 最大高度，单位 DIP；0 表示不受限。
     Visibility visibility = Visibility::Visible; ///< 可见性三态；`Collapsed` 不参与布局。
-    Size availableSize; ///< 测量时使用的约束，已扣除外边距，单位 DIP。
+    Size availableSize; ///< 最近测量时父级提供的约束，尚未扣除外边距，单位 DIP。
     Size desiredSize; ///< 节点请求的尺寸，未含外边距，单位 DIP。
-    std::uint32_t firstChild = 0; ///< 子节点列表的起始索引。
-    std::uint32_t childCount = 0; ///< 连续子节点的数量。
+    std::uint32_t firstChild = 0; ///< 首个直接子节点的索引；没有子节点时不可解引用。
+    std::uint32_t childCount = 0; ///< 直接子节点数；前序存储下相邻兄弟之间可能有后代节点。
 };
 
 /// @brief 布局输入构成的不可变树。
@@ -107,7 +107,7 @@ struct LayoutNodeResult {
     Rect clip;
     /// @brief 内容在 `contentBounds` 内需要的范围。
     ///
-    /// 滚动容器落地之前等于内边距盒尺寸，单位 DIP。
+    /// 当前快照记录内容盒尺寸，单位 DIP，不代表滚动容器的完整可滚动范围。
     Size scrollExtent;
 };
 
@@ -145,13 +145,14 @@ private:
 
 /// @brief 一趟布局的统计。
 ///
-/// `measured` 统计真正执行了控件测量的节点数，`reused` 统计命中测量缓存的节点数。
+/// `measured` 根据树中累计测量次数的差值计算，`reused` 由节点数减去该差值估算。
+/// 仅在同一棵树且节点集合稳定时比较；增删或更换节点后不能据此判断缓存命中率。
 /// 相等比较逐字段进行。
 struct LayoutStats {
     std::size_t passes = 0; ///< 已执行的布局趟数。
     std::size_t nodes = 0; ///< 最近一趟的节点数。
-    std::size_t measured = 0; ///< 最近一趟真正测量的节点数。
-    std::size_t reused = 0; ///< 最近一趟命中缓存的节点数。
+    std::size_t measured = 0; ///< 本趟与上一趟的树测量计数之差。
+    std::size_t reused = 0; ///< 未重新测量的估计节点数，最小为 0。
 
     friend bool operator==(const LayoutStats&, const LayoutStats&) = default;
 };

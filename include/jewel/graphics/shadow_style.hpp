@@ -36,7 +36,6 @@ struct ShadowStyle {
     bool isEmpty() const noexcept { return !(color.a > 0.0f); }
 
     /// @brief 按全部字段比较两个样式。
-    /// @param[in] other 待比较的样式。
     /// @return 相等时为 `true`。
     friend bool operator==(const ShadowStyle&, const ShadowStyle&) = default;
 };

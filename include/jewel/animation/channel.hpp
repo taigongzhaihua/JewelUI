@@ -38,7 +38,6 @@ struct ChannelId {
     bool isValid() const noexcept { return property != nullptr; }
 
     /// @brief 比较两个通道身份。
-    /// @param[in] other 待比较的身份。
     /// @return 三部分都相同时为 `true`。
     friend bool operator==(const ChannelId&, const ChannelId&) = default;
 };

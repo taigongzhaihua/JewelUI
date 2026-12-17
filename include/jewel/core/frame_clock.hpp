@@ -26,7 +26,7 @@ using FrameDuration = std::chrono::steady_clock::duration;
 
 /// @brief 一帧的时间快照。
 struct FrameTime {
-    std::uint64_t frameIndex = 0;              ///< 已呈现的帧序号，从 0 开始。
+    std::uint64_t frameIndex = 0;              ///< 尚未推进时为 0，首帧为 1。
     FrameTimePoint presentationTime{};         ///< 帧呈现时间点。
     FrameDuration delta{};                     ///< 与上一帧的间隔；首帧为 0。
 };
@@ -49,7 +49,7 @@ public:
 
     /// @brief 推进一帧。
     /// @param[in] presentationTime 本帧的呈现时间点。
-    /// @return 推进后的帧快照。
+    /// @return 推进后的帧快照。若时间倒退，间隔按零处理，但保留传入的时间点。
     FrameTime tick(FrameTimePoint presentationTime) noexcept;
 
     /// @brief 以当前时间推进一帧。
