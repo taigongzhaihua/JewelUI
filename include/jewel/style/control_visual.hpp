@@ -1385,10 +1385,11 @@ enum class StandardIcon : std::uint8_t {
     Copy,      ///< 复制。
     Paste,     ///< 粘贴。
     SelectAll, ///< 全选。
+    Close,     ///< 关闭（Snackbar 的关闭按钮等）。
 };
 
 /// @brief 标准图标数量。
-inline constexpr std::size_t kStandardIconCount = 6;
+inline constexpr std::size_t kStandardIconCount = 7;
 
 /// @brief 当前设计语言包提供的标准图标。
 ///
@@ -1860,5 +1861,95 @@ public:
 /// @param[in] host 控件提供的运行环境。
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<DialogVisual> createDialogVisual(VisualHost& host);
+
+/// @brief Snackbar 交给自己外观实现的输入快照。
+///
+/// Snackbar 铺满整个宿主窗口：`bounds` 是控件本地坐标下的整块区域，容器本体由实现在
+/// 底部居中算出（`cardBounds()`）。动作按钮与关闭按钮的几何同样归实现：命中哪个目标
+/// （`targetAt()`）与绘制共用同一套布局；`kAction` / `kClose` 是目标下标。
+struct SnackbarView {
+    const Theme& theme;                 ///< 当前主题。
+    std::string_view text;              ///< 消息文字；空表示只有容器底板。
+    std::string_view action;            ///< 动作按钮文字；空表示没有动作按钮。
+    bool closeIcon = false;             ///< 是否显示关闭图标按钮。
+    Rect bounds;                        ///< 控件本地坐标下的整块区域（整窗浮层）。
+    std::size_t hovered = kNoAction;    ///< 指针悬停的目标下标。
+    std::size_t pressed = kNoAction;    ///< 指针按下中的目标下标。
+    std::size_t active = kNoAction;     ///< 键盘高亮的目标下标。
+    bool focused = false;               ///< Snackbar 是否持有键盘焦点。
+    float reveal = 1.0f;                ///< 出现进度：0 完全隐藏，1 完全显示。
+    float dpiScale = 1.0f;              ///< 每 DIP 的设备像素数。
+
+    /// @brief "没有目标"的取值。
+    static constexpr std::size_t kNoAction = static_cast<std::size_t>(-1);
+    /// @brief 动作按钮的目标下标。
+    static constexpr std::size_t kAction = 0;
+    /// @brief 关闭图标按钮的目标下标。
+    static constexpr std::size_t kClose = 1;
+};
+
+/// @brief Snackbar 的外观实现：底部居中的容器、消息文字、动作按钮与关闭按钮都归它画。
+///
+/// @par 线程安全
+/// 仅限 UI 线程。
+class SnackbarVisual {
+public:
+    /// @brief 析构；实现可以在这里释放自己的动画状态。
+    virtual ~SnackbarVisual() = default;
+
+    /// @brief 测量 Snackbar 期望的尺寸（容器本体的宽高）。
+    /// @param[in] view 输入快照。
+    /// @param[in] available 可用尺寸，宽高可能为无穷。
+    /// @return 容器期望尺寸；作为整窗浮层时由宿主窗口拉伸，这个值只影响按内容定尺寸的宿主。
+    virtual Size measure(const SnackbarView& view, Size available) = 0;
+
+    /// @brief 容器本体在本控件本地坐标里的矩形（靠底部居中）。
+    /// @param[in] view 输入快照。
+    /// @return 容器矩形；空间不足时为空矩形。
+    virtual Rect cardBounds(const SnackbarView& view) const = 0;
+
+    /// @brief 某个可交互目标在本控件本地坐标里的矩形。
+    /// @param[in] view 输入快照。
+    /// @param[in] target 目标下标：`SnackbarView::kAction` 或 `SnackbarView::kClose`。
+    /// @return 目标矩形；没有该目标时为空矩形。
+    virtual Rect targetBounds(const SnackbarView& view, std::size_t target) const = 0;
+
+    /// @brief 本控件本地坐标下的可交互目标。
+    /// @param[in] view 输入快照（几何以 `view.bounds` 为准）。
+    /// @param[in] point 控件本地坐标。
+    /// @return 命中的目标下标；落在目标外时返回 `SnackbarView::kNoAction`。
+    virtual std::size_t targetAt(const SnackbarView& view, Point point) const = 0;
+
+    /// @brief 容器表面形状，用于命中几何。
+    /// @param[in] view 输入快照。
+    /// @return 容器轮廓形状。
+    virtual Shape surface(const SnackbarView& view) const = 0;
+
+    /// @brief 交互状态变化：实现在这里起自己的过渡。重复调用必须幂等。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const SnackbarView& view) = 0;
+
+    /// @brief 指针在某个目标上按下。
+    /// @param[in] view 输入快照。
+    /// @param[in] position 按压点，控件本地坐标。
+    virtual void pressed(const SnackbarView& view, Point position) {
+        (void)view;
+        (void)position;
+    }
+
+    /// @brief 指针抬起或按下被取消。
+    /// @param[in] view 输入快照。
+    virtual void released(const SnackbarView& view) { (void)view; }
+
+    /// @brief 绘制 Snackbar：阴影、容器、消息文字、动作按钮与关闭按钮都归实现。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const SnackbarView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的 Snackbar 外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<SnackbarVisual> createSnackbarVisual(VisualHost& host);
 
 } // namespace jewel::style

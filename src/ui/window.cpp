@@ -3,11 +3,13 @@
 #include <jewel/style/theme.hpp>
 #include <jewel/ui/application.hpp>
 #include <jewel/ui/controls/dialog.hpp>
+#include <jewel/ui/controls/snackbar.hpp>
 #include <jewel/ui/controls/tooltip.hpp>
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/popup.hpp>
 #include <jewel/ui/window.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <coroutine>
 #include <functional>
@@ -542,6 +544,20 @@ public:
     Impl* deepestMenuWindow();
     bool isDialogOpen() const noexcept { return dialog_ != nullptr; }
     Dialog* currentDialog() const noexcept { return dialog_.get(); }
+    bool isSnackbarOpen() const noexcept {
+        return snackbar_ != nullptr && !snackbar_->isClosed() && !snackbar_->isClosing();
+    }
+    Snackbar* currentSnackbar() const noexcept { return snackbar_.get(); }
+    // 显示一条消息条：替换旧的、挂在对话框之下、不抢焦点。
+    void showSnackbar(Ref<Snackbar> snackbar);
+    // 收起当前消息条（播放收起过渡后摘除并回调）。
+    void dismissSnackbar(SnackbarResult result);
+    // 收起过渡归零后由 Snackbar 回调：把已经结束的消息条摘下来。
+    void detachSnackbarNow(Snackbar* snackbar);
+    // 把消息条挂到窗口的子控件里（在对话框之下、内容之上）。
+    void attachSnackbarChild(const Ref<Snackbar>& snackbar);
+    // 把消息条从窗口的子控件里摘掉。
+    void detachSnackbarChild(const Ref<Snackbar>& snackbar);
     // 菜单开着的时候在宿主上按下：整条链收起，但把宿主与时刻留着——同一次点击随后触发的
     // 激活得被认成"就是这一下把菜单关掉的"。
     void dismissAttachedByPointer();
@@ -612,6 +628,10 @@ public:
     Ref<Dialog> dialog_;
     // 打开对话框之前的焦点控件：关掉之后还给它。弱引用——它可能已经被重建或销毁。
     WeakRef<Widget> dialogReturnFocus_;
+    // 窗口内消息条（同一时刻只显示一条）：非模态，挂在对话框之下；窗口持有强引用。
+    Ref<Snackbar> snackbar_;
+    // 消息条自动收起的截止时刻；没有限时或尚未显示时为空。
+    std::optional<FrameTimePoint> snackbarDue_;
     // 模态对话框：本窗口正以 `showDialogAsync()` 打开着（在等结果）。
     bool modal_ = false;
     // 等待本窗口关闭的协程信号：`showDialogAsync()` 的协程挂在这里。
@@ -772,6 +792,11 @@ void Window::Impl::mountContent() {
         detail::WidgetAccess::setLoaded(*view, true);
         std::vector<Ref<Widget>> children;
         children.push_back(view);
+        if (snackbar_ != nullptr) {
+            // 消息条在内容之上、对话框之下：不遮罩内容，但绘制与命中都优先于正文。
+            detail::WidgetAccess::setLoaded(*snackbar_, true);
+            children.push_back(snackbar_);
+        }
         if (dialog_ != nullptr) {
             // 对话框永远在内容之上：排在子控件列表的最后，绘制最晚、命中最早。
             detail::WidgetAccess::setLoaded(*dialog_, true);
@@ -783,21 +808,28 @@ void Window::Impl::mountContent() {
         reconciler_.mountHosted(*view);
         return;
     }
-    // 协调器把窗口现有的子控件整份当成内容：先把对话框摘出来，等它把内容挂好再把对话框
-    // 接回最上层，否则对话框会被当成"已经不存在的内容"卸载掉。
-    if (dialog_ != nullptr) {
+    // 协调器把窗口现有的子控件整份当成内容：先把消息条与对话框摘出来，等它把内容挂好
+    // 再接回最上层，否则它们会被当成"已经不存在的内容"卸载掉。
+    if (dialog_ != nullptr || snackbar_ != nullptr) {
         std::vector<Ref<Widget>> content;
         for (const Ref<Widget>& child : owner_->children()) {
-            if (child.get() != dialog_.get()) {
+            if (child.get() != dialog_.get() && child.get() != snackbar_.get()) {
                 content.push_back(child);
             }
         }
         detail::WidgetAccess::setChildren(*owner_, std::move(content));
     }
     reconciler_.reconcileChild(owner_->content(), *owner_);
-    if (dialog_ != nullptr) {
+    if (snackbar_ != nullptr || dialog_ != nullptr) {
         std::vector<Ref<Widget>> children(owner_->children().begin(), owner_->children().end());
-        children.push_back(dialog_);
+        if (snackbar_ != nullptr) {
+            detail::WidgetAccess::setLoaded(*snackbar_, true);
+            children.push_back(snackbar_);
+        }
+        if (dialog_ != nullptr) {
+            detail::WidgetAccess::setLoaded(*dialog_, true);
+            children.push_back(dialog_);
+        }
         detail::WidgetAccess::setChildren(*owner_, std::move(children));
     }
 }
@@ -833,6 +865,49 @@ void Window::Impl::detachDialogChild(const Ref<Dialog>& dialog) {
         detail::WidgetAccess::setChildren(*owner_, std::move(children));
     }
     detail::WidgetAccess::setLoaded(*dialog, false);
+}
+
+void Window::Impl::attachSnackbarChild(const Ref<Snackbar>& snackbar) {
+    if (snackbar == nullptr) {
+        return;
+    }
+    const std::span<const Ref<Widget>> current = owner_->children();
+    if (std::any_of(current.begin(), current.end(), [&snackbar](const Ref<Widget>& child) {
+            return child.get() == snackbar.get();
+        })) {
+        return;
+    }
+    detail::WidgetAccess::setLoaded(*snackbar, true);
+    std::vector<Ref<Widget>> children(current.begin(), current.end());
+    // 对话框在最上层：消息条插在它前面，其余情况直接追加在内容之后。
+    if (dialog_ != nullptr) {
+        const auto found = std::find_if(children.begin(), children.end(),
+                                        [this](const Ref<Widget>& child) {
+                                            return child.get() == dialog_.get();
+                                        });
+        children.insert(found, snackbar);
+    } else {
+        children.push_back(snackbar);
+    }
+    detail::WidgetAccess::setChildren(*owner_, std::move(children));
+}
+
+void Window::Impl::detachSnackbarChild(const Ref<Snackbar>& snackbar) {
+    if (snackbar == nullptr) {
+        return;
+    }
+    const std::span<const Ref<Widget>> current = owner_->children();
+    std::vector<Ref<Widget>> children;
+    children.reserve(current.size());
+    for (const Ref<Widget>& child : current) {
+        if (child.get() != snackbar.get()) {
+            children.push_back(child);
+        }
+    }
+    if (children.size() != current.size()) {
+        detail::WidgetAccess::setChildren(*owner_, std::move(children));
+    }
+    detail::WidgetAccess::setLoaded(*snackbar, false);
 }
 
 void Window::Impl::presentDialog(Ref<Dialog> dialog) {
@@ -887,6 +962,84 @@ void Window::Impl::closeDialog(DialogResult result) {
     }
     finishDialog(result);
     present();
+}
+
+void Window::Impl::showSnackbar(Ref<Snackbar> snackbar) {
+    if (snackbar == nullptr) {
+        return;
+    }
+    if (closed_) {
+        throw Error{ErrorCode::InvalidHandle, "a closed window cannot show a snackbar"};
+    }
+    // 已经有一条：旧的立即以 `Dismissed` 结束并被新的一条替换。回调里若又显示了新的
+    // 消息条，那一份优先，本次调用让位。
+    if (snackbar_ != nullptr) {
+        const Ref<Snackbar> previous = std::move(snackbar_);
+        snackbarDue_.reset();
+        if (router_.focus().focused() == previous.get()) {
+            router_.focus().clear();
+        }
+        detachSnackbarChild(previous);
+        previous->complete(SnackbarResult::Dismissed);
+        if (snackbar_ != nullptr) {
+            return;
+        }
+    }
+    snackbar_ = std::move(snackbar);
+    attachSnackbarChild(snackbar_);
+    const bool animate = native_ != nullptr && visible_;
+    snackbar_->beginShow(animate);
+    const std::chrono::milliseconds duration = snackbar_->duration();
+    if (duration > std::chrono::milliseconds::zero()) {
+        snackbarDue_ = FrameClock::now() + duration;
+        if (native_ != nullptr) {
+            const auto count = static_cast<std::uint64_t>(duration.count());
+            native_->requestFrameAfter(static_cast<std::uint32_t>(
+                (std::min)(count, static_cast<std::uint64_t>(
+                                       (std::numeric_limits<std::uint32_t>::max)()))));
+        }
+    } else {
+        snackbarDue_.reset();
+    }
+    present();
+}
+
+void Window::Impl::dismissSnackbar(SnackbarResult result) {
+    if (snackbar_ == nullptr) {
+        return;
+    }
+    snackbarDue_.reset();
+    if (snackbar_->isClosed() || snackbar_->isClosing()) {
+        return;
+    }
+    const style::MotionSpec motion =
+        owner_->theme().motion(style::MotionToken::StandardAccelerate);
+    const bool animate =
+        native_ != nullptr && visible_ && motion.duration > style::Duration::zero();
+    if (!animate) {
+        const Ref<Snackbar> finished = std::move(snackbar_);
+        if (router_.focus().focused() == finished.get()) {
+            router_.focus().clear();
+        }
+        detachSnackbarChild(finished);
+        finished->complete(result);
+        present();
+        return;
+    }
+    snackbar_->beginClose(result);
+    present();
+}
+
+void Window::Impl::detachSnackbarNow(Snackbar* snackbar) {
+    if (snackbar == nullptr || snackbar_.get() != snackbar) {
+        return;
+    }
+    const Ref<Snackbar> finished = std::move(snackbar_);
+    snackbarDue_.reset();
+    if (router_.focus().focused() == finished.get()) {
+        router_.focus().clear();
+    }
+    detachSnackbarChild(finished);
 }
 
 void Window::Impl::hide() {
@@ -968,6 +1121,8 @@ void Window::Impl::closeNow(DialogResult result) {
     // longer honour.
     dialog_.reset();
     dialogReturnFocus_.reset();
+    snackbar_.reset();
+    snackbarDue_.reset();
     detail::WidgetAccess::setChildren(*owner_, {});
     detail::WidgetAccess::setLoaded(*owner_, false);
     detail::notifyWindowClosed();
@@ -1052,6 +1207,8 @@ void Window::Impl::handleCloseRequested() {
     }
     dialog_.reset();
     dialogReturnFocus_.reset();
+    snackbar_.reset();
+    snackbarDue_.reset();
     detail::WidgetAccess::setChildren(*owner_, {});
     detail::WidgetAccess::setLoaded(*owner_, false);
     router_.reset();
@@ -1422,6 +1579,11 @@ void Window::Impl::produceFrame() {
     if (closed_) {
         return;
     }
+    // 消息条到点了：先开始收起过渡，过渡归零后由 Snackbar 回调摘除。
+    if (snackbarDue_.has_value() && FrameClock::now() >= *snackbarDue_) {
+        snackbarDue_.reset();
+        dismissSnackbar(SnackbarResult::Dismissed);
+    }
     // 提示条到点了：它有自己的窗口，不参与本窗口的布局，先弹出来再说。
     if (tooltipDue_.has_value() && FrameClock::now() >= *tooltipDue_) {
         tooltipDue_.reset();
@@ -1678,6 +1840,16 @@ void Window::closeDialog(DialogResult result) { impl_->closeDialog(result); }
 bool Window::isDialogOpen() const noexcept { return impl_->isDialogOpen(); }
 
 Dialog* Window::currentDialog() const noexcept { return impl_->currentDialog(); }
+
+void Window::showSnackbar(Ref<Snackbar> snackbar) { impl_->showSnackbar(std::move(snackbar)); }
+
+void Window::dismissSnackbar(SnackbarResult result) { impl_->dismissSnackbar(result); }
+
+bool Window::isSnackbarOpen() const noexcept { return impl_->isSnackbarOpen(); }
+
+Snackbar* Window::currentSnackbar() const noexcept { return impl_->currentSnackbar(); }
+
+void Window::detachSnackbarNow(Snackbar* snackbar) { impl_->detachSnackbarNow(snackbar); }
 
 const WindowOptions& Window::options() const noexcept {
     return impl_->options_;

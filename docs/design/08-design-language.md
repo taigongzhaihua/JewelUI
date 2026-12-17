@@ -700,7 +700,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | TabControl / TabItem | Primary tabs：标签条 + 1 DIP 分隔线 + 页面区 | 标签高 48、最小宽 90；LabelLarge、选中 Primary / 未选中 OnSurfaceVariant、底部 3 DIP 指示条（切换滑动）、ExtraSmall/Small 状态层与焦点环 |
 | Progress | Linear / Circular | Primary、SurfaceContainerHighest |
 | Dialog | Basic / Full-screen | ExtraLarge 形状、SurfaceContainerHigh、Elevation 3 |
-| Snackbar | 标准 | ExtraSmall 形状、InverseSurface |
+| Snackbar | 标准（底部非模态 overlay） | ExtraSmall 4 DIP 形状、InverseSurface、elevation 3 阴影；BodyMedium InverseOnSurface（最多两行）、LabelLarge InversePrimary 动作、24 DIP InverseOnSurface 关闭图标；单行 48 / 双行 68 DIP、底距 16 DIP、宽 344..672 DIP（窄宿主铺满减 32）；状态层 hover 8% / focus 10% / pressed 10%、3.5 DIP 焦点环；`StandardDecelerate` 淡入上滑 / `StandardAccelerate` 淡出 |
 | NavigationBar / Rail / Drawer | 标准 | SurfaceContainer、SecondaryContainer |
 | TopAppBar | Small / Medium / Large | Surface、OnSurface、TitleLarge |
 | Menu / MenuItem / Tooltip | Vertical（标准） | 菜单卡片 Large 16 / Medium 12 形状、SurfaceContainerLow、elevation 2；菜单项 LabelLarge、20 DIP 图标槽、TertiaryContainer 选中药丸、3 DIP Secondary 焦点环；`Gap` 分组为多张独立卡片、组间 2 DIP；Tooltip 仍用 InverseSurface 与两层 SDF 阴影（见 05-ui §12.2.4） |

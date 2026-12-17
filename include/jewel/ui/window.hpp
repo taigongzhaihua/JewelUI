@@ -15,6 +15,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/task.hpp>
 #include <jewel/ui/content_control.hpp>
 #include <jewel/ui/controls/dialog_action.hpp>
+#include <jewel/ui/controls/snackbar_result.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/window_options.hpp>
 
@@ -31,6 +32,9 @@ class Application;
 
 /// @brief 前向声明对话框控件；窗口内对话框用 `Ref<Dialog>` 交给窗口持有。
 class Dialog;
+
+/// @brief 前向声明消息条控件；窗口内消息条用 `Ref<Snackbar>` 交给窗口持有。
+class Snackbar;
 
 /// @brief 模态对话框窗口的结果（设计 05 §12.1）。
 ///
@@ -198,6 +202,30 @@ public:
     /// @return 对话框控件；没有打开时为空，不持有所有权。
     Dialog* currentDialog() const noexcept;
 
+    /// @brief 在窗口内显示一条消息条（非模态浮层）。
+    ///
+    /// 消息条挂在窗口最上层、位于对话框之下：只有容器本体吃指针，不遮罩内容也不抢
+    /// 焦点；宿主窗口按它的 `duration()` 自动收起（0 表示一直保留）。已经有一条消息条
+    /// 时，旧的以 `SnackbarResult::Dismissed` 结束并被替换。窗口尚未显示时也能调用，
+    /// 消息条随窗口一起出现。
+    /// @param[in] snackbar 消息条控件；空引用无操作。
+    void showSnackbar(Ref<Snackbar> snackbar);
+
+    /// @brief 收起当前消息条。
+    ///
+    /// 消息条播放收起过渡后从窗口摘除，并以 `result` 结束、调用关闭回调（只回调一次）。
+    /// 没有消息条时无操作。
+    /// @param[in] result 结束结果；默认是 `SnackbarResult::Dismissed`。
+    void dismissSnackbar(SnackbarResult result = SnackbarResult::Dismissed);
+
+    /// @brief 这个窗口是否显示着消息条。
+    /// @return 有消息条且尚未开始收起时为 `true`。
+    bool isSnackbarOpen() const noexcept;
+
+    /// @brief 当前挂着的消息条（可能正在播放收起过渡）。
+    /// @return 消息条控件；没有时为空，不持有所有权。
+    Snackbar* currentSnackbar() const noexcept;
+
     /// @brief 构造时记录的配置。
     ///
     /// 只读：模式、归属窗口、显示时是否激活这些只有原生窗口创建那一刻才用得上，
@@ -314,6 +342,12 @@ public:
     void reportImeCaret(Rect rect) override;
 
 private:
+    friend class Snackbar;
+
+    // 消息条收起过渡归零后由控件回调：把已经结束的消息条从窗口摘除。
+    // `snackbar` 必须正是当前挂着的那一条；其它指针无操作。
+    void detachSnackbarNow(Snackbar* snackbar);
+
     // 键依赖的原始写入/读取函数。`Impl` 只在这里完整，因此只能在此声明。
     void writeTitle(std::string value);
     void writeClientSize(Size value);

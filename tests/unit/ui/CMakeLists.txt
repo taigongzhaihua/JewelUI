@@ -18,6 +18,7 @@ add_executable(jewel_ui_tests
     range_slider_tests.cpp
     reconciler_tests.cpp
     scene_cache_tests.cpp
+    snackbar_tests.cpp
     split_button_tests.cpp
     state_machine_tests.cpp
     tab_control_tests.cpp
@@ -43,7 +44,7 @@ target_link_libraries(jewel_ui_tests PRIVATE
 jewel_apply_ipo(jewel_ui_tests)
 
 foreach(group application behavior commandline combobox controls controlstate dialog elementbuild frame input layout
-        layoutcontrols numberbox page paint property rangeslider reconciler scenecache splitbutton statemachine
-        tabcontrol tabitem template textbox visualstates widget window)
+        layoutcontrols numberbox page paint property rangeslider reconciler scenecache snackbar splitbutton
+        statemachine tabcontrol tabitem template textbox visualstates widget window)
     add_test(NAME "ui.${group}" COMMAND jewel_ui_tests "[${group}]")
 endforeach()

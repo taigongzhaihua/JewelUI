@@ -12,11 +12,14 @@
 #include <jewel/ui/component.hpp>
 #include <jewel/ui/controls/dialog.hpp>
 #include <jewel/ui/controls/menu.hpp>
+#include <jewel/ui/controls/snackbar.hpp>
 #include <jewel/ui/controls/tooltip.hpp>
 #include <jewel/ui/popup.hpp>
 
+#include <chrono>
 #include <optional>
 #include <string>
+#include <utility>
 
 class GalleryPage final : public jewel::Component {
 public:
@@ -142,6 +145,18 @@ const char* dialogResultName(jewel::DialogResult result) noexcept {
     return "None";
 }
 
+const char* snackbarResultName(jewel::SnackbarResult result) noexcept {
+    switch (result) {
+    case jewel::SnackbarResult::None:
+        return "None";
+    case jewel::SnackbarResult::Dismissed:
+        return "Dismissed";
+    case jewel::SnackbarResult::Action:
+        return "Action";
+    }
+    return "None";
+}
+
 } // namespace
 
 class GalleryApp final : public jewel::Application {
@@ -161,6 +176,8 @@ protected:
                        .help = "只放一个按钮，点开窗口内对话框，核对动作、Esc 与遮罩"});
         cli.addOption({.name = "--modal-dialog",
                        .help = "放一个按钮，点开独立的模态对话框窗口，核对模态与结果"});
+        cli.addOption({.name = "--snackbar",
+                       .help = "显示底部消息条，核对动作、关闭、自动收起与外观"});
         dark_ = cli.has("--dark");
         tooltipDemo_ = cli.has("--tooltip");
         menuDemo_ = cli.has("--menu");
@@ -169,6 +186,7 @@ protected:
         comboBoxDemo_ = cli.has("--combobox");
         dialogDemo_ = cli.has("--dialog");
         modalDialogDemo_ = cli.has("--modal-dialog");
+        snackbarDemo_ = cli.has("--snackbar");
         options.appName = "control_gallery";
     }
 
@@ -194,6 +212,10 @@ protected:
         }
         if (modalDialogDemo_) {
             showModalDialogDemo();
+            return;
+        }
+        if (snackbarDemo_) {
+            showSnackbarDemo();
             return;
         }
 
@@ -433,6 +455,53 @@ private:
         jewel::log(jewel::LogLevel::Info, "modal dialog demo shown; close it to exit");
     }
 
+    // 消息条的核对页：启动即显示一条带动作与关闭按钮的消息条，页面上的两个按钮可再触发
+    // 单行 / 双行消息条；结果与自动收起都写日志。
+    void showSnackbarDemo() {
+        window_ = jewel::Ref<jewel::Window>(
+            new jewel::Window(jewel::WindowOptions{.title = "JewelUI 消息条",
+                                                   .width = 640.0f,
+                                                   .height = 400.0f}));
+        window_->content(jewel::Element(
+            jewel::Column().padding(jewel::Thickness::all(24.0f)).children({
+                jewel::Element(jewel::Button("显示消息条"))
+                    .withProperty(jewel::Widget::MaxWidthKey, 180.0f)
+                    .withProperty(jewel::Widget::MaxHeightKey, 40.0f)
+                    .withProperty(jewel::Widget::HorizontalAlignmentKey,
+                                  jewel::HorizontalAlignment::Left)
+                    .withCommand(jewel::Command([this] {
+                        showSnackbarDemoMessage("已保存更改", false);
+                    })),
+                jewel::Element(jewel::Button("显示双行消息条"))
+                    .withProperty(jewel::Widget::MaxWidthKey, 220.0f)
+                    .withProperty(jewel::Widget::MaxHeightKey, 40.0f)
+                    .withProperty(jewel::Widget::HorizontalAlignmentKey,
+                                  jewel::HorizontalAlignment::Left)
+                    .withCommand(jewel::Command([this] {
+                        showSnackbarDemoMessage(
+                            "这是一条较长的消息文字，用来在消息条里折成两行并保持动作按钮在右侧居中",
+                            true);
+                    })),
+            })));
+        window_->show();
+        showSnackbarDemoMessage("已保存更改", false);
+        jewel::log(jewel::LogLevel::Info, "snackbar demo shown; close it to exit");
+    }
+
+    void showSnackbarDemoMessage(std::string text, bool withClose) {
+        jewel::Ref<jewel::Snackbar> snackbar(
+            new jewel::Snackbar(jewel::Dispatcher::current()));
+        snackbar->text(std::move(text));
+        snackbar->action("撤销");
+        snackbar->closeIcon(withClose);
+        snackbar->duration(std::chrono::milliseconds(6000));
+        snackbar->onClosed([](jewel::SnackbarResult result) {
+            jewel::log(jewel::LogLevel::Info,
+                       std::string("snackbar result: ") + snackbarResultName(result));
+        });
+        window_->showSnackbar(snackbar);
+    }
+
     // 打开模态对话框窗口并等待结果：协程里的局部 `Ref` 让对话框窗口活到关闭为止。
     jewel::Task<void> openModalDialogWindow() {
         jewel::Ref<jewel::Window> dialog(new jewel::Window(
@@ -471,6 +540,7 @@ private:
     bool comboBoxDemo_ = false;
     bool dialogDemo_ = false;
     bool modalDialogDemo_ = false;
+    bool snackbarDemo_ = false;
     // 模态对话框窗口的等待任务：必须活过它的挂起点，因此留到应用结束。
     std::optional<jewel::Task<void>> modalTask_;
     // 下拉选择框演示绑定的下标：命令里读它写日志（双向绑定先写、命令后跑）。

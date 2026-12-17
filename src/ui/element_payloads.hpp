@@ -17,6 +17,7 @@
 #include <jewel/ui/controls/radio_button.hpp>
 #include <jewel/ui/controls/segmented_button.hpp>
 #include <jewel/ui/controls/slider.hpp>
+#include <jewel/ui/controls/snackbar.hpp>
 #include <jewel/ui/input.hpp>
 
 #include <functional>
@@ -106,6 +107,12 @@ struct ComboBoxPayload : ElementPayload {
 struct DialogPayload : ElementPayload {
     /// @brief 对话框结束之后调用的回调，由元素持有。
     Dialog::ClosedHandler onClosed;
+};
+
+/// @brief 消息条控件的声明式载荷，承载关闭回调
+struct SnackbarPayload : ElementPayload {
+    /// @brief 消息条结束之后调用的回调，由元素持有。
+    Snackbar::ClosedHandler onClosed;
 };
 
 } // namespace jewel::detail

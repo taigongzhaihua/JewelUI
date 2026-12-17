@@ -1996,6 +1996,34 @@ JewelUI/
 "A menu container animates its outer corners when a submenu opens"，核对展开/恢复的起点、
 中间值与终点并非跳变；文档 05-ui §12.2.5 与 08-design-language 同步。
 
+**Snackbar 控件与窗口浮层接入（2026-12）**：按官方 MD3 Snackbar specs 落地底部非模态消息条。
+
+- 新增 `include/jewel/ui/controls/snackbar_result.hpp`（`SnackbarResult { None, Dismissed, Action }`）与
+  `snackbar.hpp/.cpp`：`Snackbar : Control` 携带 `text()` / `action()` / `closeIcon()` / `duration()`
+  （默认 4000 ms，0 为常驻，负值归 0）/ `dismissOnEscape()`、结束回调 `onClosed()` 与声明式命令；
+  属性键 `TextKey` / `ActionKey` / `CloseIconKey`（重新测量）与 `DurationKey`（只写状态）。
+- 外观契约追加 `SnackbarView` / `SnackbarVisual` / `createSnackbarVisual()`，MD3 实现
+  `src/style/md3/visuals/snackbar_visual.cpp`：`InverseSurface` 容器、`corner-extra-small` 4 DIP、
+  elevation 3 风格柔和阴影；消息 `BodyMedium` `InverseOnSurface`（最多两行省略）、动作 `LabelLarge`
+  `InversePrimary`（高 40、左右 12、仅右侧 8）、关闭按钮 40×40（24 DIP `StandardIcon::Close`，新增
+  标准图标 Close，`kStandardIconCount` 6→7）；单行 48 / 双行 68 DIP、底距 16、宽
+  344..672（<600 DIP 宿主铺满可用宽），底部居中、动作与关闭右端垂直居中；按钮状态层 8/10/10%、
+  涟漪与 3.5 DIP 外扩焦点环复用 `InteractionFeedback`。
+- 交互：只有容器本体参与命中（`surfaceGeometry()`），容器外点击穿透到内容；动作与关闭按钮按下
+  抬起同目标才算点击，分别以 `Action` / `Dismissed` 结束；`←`/`→` 在可用目标间切换并回绕、
+  `Enter`/空格激活、`Esc` 关闭（可关）；`Tab` 不拦截。
+- 窗口：`Window::showSnackbar()` / `dismissSnackbar()` / `isSnackbarOpen()` / `currentSnackbar()`，
+  消息条挂在内容之上、对话框之下；`duration()` 由窗口计时并在到点时收起；替换旧条先以
+  `Dismissed` 结束旧条；无原生窗口或不可见时立即完成（有动画时按 `StandardAccelerate` 淡出下滑
+  8 DIP 后摘除再回调，检查自保防回调重入）；`mountContent()` 重新协调时按 content → snackbar →
+  dialog 顺序保留三层；`Snackbar` 自身用 `reveal_` 锚定变量在 `StandardDecelerate` 下淡入上滑
+  8 DIP，`reveal<1` 建立整层透明图层。
+- 测试：新增 `tests/unit/ui/snackbar_tests.cpp`（`[snackbar]` 7 例 / 107 断言）覆盖动作/关闭与
+  单次回调、非目标/错位抬起/取消、键盘与 `Esc`、底部居中/48/68/344..672/窄宿主几何、属性键与
+  元素载荷/命令、窗口挂载/替换/非容器穿透、`reveal` 淡入；`controls_tests.cpp` 公共控件挂载表与
+  `header_hygiene/include_all.cpp` 纳入新头；`control_gallery --snackbar` 增加实机演示。
+- 文档：05-ui §7.1.16 与 §12.2.2、08-design-language 组件映射同步。
+
 **补做：动画帧驱动与控件过渡值**
 
 - **时钟落在窗口上**：`Window::Impl` 拥有一个 `anim::AnimationScheduler`，`produceFrame()`

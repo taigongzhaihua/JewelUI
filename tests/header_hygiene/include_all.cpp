@@ -122,6 +122,8 @@
 #include <jewel/ui/controls/scroll_bar.hpp>
 #include <jewel/ui/controls/scroll_content_presenter.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
+#include <jewel/ui/controls/snackbar.hpp>
+#include <jewel/ui/controls/snackbar_result.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/text_box.hpp>
