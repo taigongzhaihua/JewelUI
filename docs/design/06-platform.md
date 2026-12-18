@@ -129,7 +129,7 @@ S0.5 只落地"窗口壳"所需的最小闭合回路：创建窗口、显示、�
 - `Size`/`Point`/`Rect` 暂定义在内部头 `src/platform/api/display.hpp`；S1.1 引入公开几何类型后统一，避免当下就固化错误的公开形态。
 - 消息循环当前为阻塞 `GetMessageW` + `Translate/DispatchMessageW`，`WM_QUIT` 或最后一个窗口销毁即返回；`MsgWaitForMultipleObjectsEx` 与 Dispatcher 唤醒事件在 S0.7 接入 `Application`（含帧驱动）时替换。
 - `quit()` 记录 `initialize()` 时的 UI 线程 ID 并 `PostThreadMessageW(uiThreadId, WM_QUIT, ...)`；`PostQuitMessage` 只对调用线程的队列生效，跨线程调用不会唤醒消息循环。
-- `WindowMode` 均按 §4.2 创建：`Normal`/`ToolWindow` 用 `WS_OVERLAPPEDWINDOW`，`TitleBarless` 用 `WS_POPUP | WS_THICKFRAME | WS_SYSMENU`，`Borderless` 用 `WS_POPUP`，`Popup` 额外加 `WS_EX_TOOLWINDOW`。自绘标题栏所需的 `WM_NCCALCSIZE`/`WM_NCHITTEST`/`WM_GETMINMAXINFO` 命中测试在 S0.7 随自定义标题栏实现。
+- `WindowMode` 均按 §4.2 创建：`Normal`/`ToolWindow` 和非透明 `TitleBarless` 用 `WS_OVERLAPPEDWINDOW`，`Borderless` 用 `WS_POPUP`，`Popup` 额外加 `WS_EX_TOOLWINDOW`。
 - 输入在 UI 线程翻译：鼠标消息 → `PointerEvent`（坐标为 DIP，滚轮按行折算），`WM_CHAR` 的 UTF-16 码元转 UTF-8 交给 `TextEvent`，`WM_SETFOCUS`/`WM_KILLFOCUS` → `FocusEvent`。`WM_DPICHANGED` 应用建议矩形并回传新的缩放比。
 - **剪贴板**（`src/platform/api/clipboard.hpp` + `win32_clipboard.cpp`）：只做纯文本，读写都从 `OpenClipboard` 开始——同一时刻只有一方能持有剪贴板，所以失败时按 8 ms 间隔重试 5 次再放弃，避免在按键处理里长时间阻塞。写入先 `EmptyClipboard` 再 `SetClipboardData(CF_UNICODETEXT)`（`GlobalAlloc` 的字节数含结尾 NUL，`SetClipboardData` 失败时要自己 `GlobalFree`）；读取优先 `CF_UNICODETEXT`，只有 `CF_TEXT` 的老程序按 `CP_ACP` 解码。UI 层通过 `src/ui/clipboard.hpp` 调它，那里留了一个测试用的替换接缝：单元测试不碰用户真正的剪贴板。
 - 平台层不缓存显示器与主题状态：`display()` 每次按 `MonitorFromWindow` 现查，避免多显示器热插拔后的陈旧数据。
@@ -177,7 +177,7 @@ UI 线程：
 | 能力 | 实现 |
 | --- | --- |
 | `Normal` | `WS_OVERLAPPEDWINDOW` + 系统非客户区 |
-| `TitleBarless` | `WS_THICKFRAME` + `WS_SYSMENU` 等（无 `WS_CAPTION`），或 `WS_OVERLAPPEDWINDOW` + `WM_NCCALCSIZE` 保留 frame insets；`WM_NCHITTEST` 返回 `HTCAPTION`/`HTCLIENT`；`WM_GETMINMAXINFO` 处理最大化边距 |
+| `TitleBarless` | 非透明窗口保留 `WS_OVERLAPPEDWINDOW`（含 `WS_CAPTION`）以使用系统最小化、最大化与还原动画。`WM_NCCALCSIZE` 只移除可见标题栏，最大化时保留工作区外的缩放边框；`WM_NCHITTEST` 补回顶边缩放。 |
 | `Borderless` | `WS_POPUP`；可选 `WS_EX_LAYERED`；自绘缩放/拖拽/阴影 |
 | `Popup` | `WS_POPUP` + `WS_EX_TOOLWINDOW`，owner/置顶，不进入任务栏 |
 | `ToolWindow` | `WS_EX_TOOLWINDOW`，保留系统标题栏，不进入任务栏 |

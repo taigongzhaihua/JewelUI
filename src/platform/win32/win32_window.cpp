@@ -103,6 +103,17 @@ const LOGFONTW& messageFont() {
 
 } // namespace
 
+void adjustClientRect(RECT& rect, WindowMode mode, DWORD style, DWORD exStyle, UINT dpi) {
+    if (mode == WindowMode::Popup) {
+        return;
+    }
+    const LONG top = rect.top;
+    ::AdjustWindowRectExForDpi(&rect, style, FALSE, exStyle, dpi);
+    if (mode == WindowMode::TitleBarless) {
+        rect.top = top;
+    }
+}
+
 Win32Window::Win32Window(HWND handle, float dpiScale, Size minSize, WindowMode mode,
                          bool activatesOnShow) noexcept
     : handle_(handle),
@@ -112,10 +123,8 @@ Win32Window::Win32Window(HWND handle, float dpiScale, Size minSize, WindowMode m
       activates_(activatesOnShow) {
     input_.setDpiScale(dpiScale_);
     ::SetWindowLongPtrW(handle_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
-    if (mode_ == WindowMode::Popup) {
-        // "客户区铺满整个窗口"这条规则靠 `WM_NCCALCSIZE` 落地，而创建窗口时这个实例还没挂上
-        // （窗口过程拿不到 `this`，只能走默认处理），客户区因此被画框缩进一圈。强制让系统
-        // 重算一次非客户区，这条规则才会生效。
+    if (mode_ == WindowMode::Popup || mode_ == WindowMode::TitleBarless) {
+        // 创建 HWND 时窗口过程还拿不到 this，挂接实例后重算自定义非客户区。
         ::SetWindowPos(handle_, nullptr, 0, 0, 0, 0,
                        SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
                            SWP_NOACTIVATE);
@@ -217,15 +226,14 @@ std::optional<LRESULT> Win32Window::handleMessage(UINT message, WPARAM wParam, L
             ::GetWindowRect(handle_, reinterpret_cast<RECT*>(lParam));
             return 0;
         }
-        // Win11 会给无标题栏窗口在顶部多留一条非客户区，看起来顶边明显比其余三边宽。
-        // 让系统照常算边框（左右与底部保留原生的缩放边框与阴影），只把客户区的上边界
-        // 收回到窗口边缘。最大化时窗口本身被系统外扩了一圈，保持系统的结果。
-        if (wParam != FALSE && mode_ == WindowMode::TitleBarless &&
-            (::GetWindowLongPtrW(handle_, GWL_STYLE) & WS_MAXIMIZE) == 0) {
-            auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lParam);
-            const LONG windowTop = params->rgrc[0].top;
+        if (mode_ == WindowMode::TitleBarless && !isMinimized()) {
+            RECT& client = wParam != FALSE
+                               ? reinterpret_cast<NCCALCSIZE_PARAMS*>(lParam)->rgrc[0]
+                               : *reinterpret_cast<RECT*>(lParam);
+            const RECT outer = client;
             ::DefWindowProcW(handle_, message, wParam, lParam);
-            params->rgrc[0].top = windowTop;
+            // 最大化的外框超出工作区，顶边保留与底边等厚的系统缩放边框，不留标题栏。
+            client.top = outer.top + (isMaximized() ? outer.bottom - client.bottom : 0);
             return 0;
         }
         return std::nullopt;
@@ -578,16 +586,9 @@ void Win32Window::setTitle(std::string_view title) {
 
 void Win32Window::setSize(Size size) {
     RECT rect{0, 0, dipToPixels(size.width, dpiScale_), dipToPixels(size.height, dpiScale_)};
-    if (mode_ != WindowMode::Popup) {
-        // 浮层的客户区等于窗口矩形（`WM_NCCALCSIZE` 铺满），不需要加非客户区；其余窗口
-        // 要把边框算进去，客户区才是要求的尺寸。
-        const UINT dpi = static_cast<UINT>(std::lround(dpiScale_ * kReferenceDpi));
-        ::AdjustWindowRectExForDpi(&rect,
-                                   static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_STYLE)),
-                                   FALSE,
-                                   static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_EXSTYLE)),
-                                   dpi);
-    }
+    adjustClientRect(rect, mode_, static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_STYLE)),
+                     static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_EXSTYLE)),
+                     static_cast<UINT>(std::lround(dpiScale_ * kReferenceDpi)));
     ::SetWindowPos(handle_,
                    nullptr,
                    0,
@@ -611,14 +612,9 @@ void Win32Window::moveClientTo(Point position) {
     // 客户区左上角对窗口矩形有偏移（有边框的窗口才有）。系统只能摆窗口矩形，因此
     // 先问一遍边框尺寸，再把客户区摆到要求的位置。浮层的客户区就是窗口矩形，没有偏移。
     RECT frame{0, 0, 0, 0};
-    if (mode_ != WindowMode::Popup) {
-        const UINT dpi = static_cast<UINT>(std::lround(dpiScale_ * kReferenceDpi));
-        ::AdjustWindowRectExForDpi(&frame,
-                                   static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_STYLE)),
-                                   FALSE,
-                                   static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_EXSTYLE)),
-                                   dpi);
-    }
+    adjustClientRect(frame, mode_, static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_STYLE)),
+                     static_cast<DWORD>(::GetWindowLongPtrW(handle_, GWL_EXSTYLE)),
+                     static_cast<UINT>(std::lround(dpiScale_ * kReferenceDpi)));
     ::SetWindowPos(handle_,
                    nullptr,
                    dipToPixels(position.x, dpiScale_) + frame.left,
@@ -912,7 +908,8 @@ std::optional<LRESULT> Win32Window::resizeHitTest(LPARAM lParam) const {
     }
     // 最大化时不能缩放；还原状态下的左右与底部仍是非客户区，由系统自己判定，这里只
     // 补顶部那条被收进客户区的边。
-    if ((::GetWindowLongPtrW(handle_, GWL_STYLE) & WS_MAXIMIZE) != 0) {
+    const LONG_PTR style = ::GetWindowLongPtrW(handle_, GWL_STYLE);
+    if ((style & WS_MAXIMIZE) != 0 || (style & WS_THICKFRAME) == 0) {
         return std::nullopt;
     }
     POINT point{static_cast<LONG>(static_cast<short>(LOWORD(lParam))),

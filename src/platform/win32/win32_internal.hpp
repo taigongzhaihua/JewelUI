@@ -57,6 +57,14 @@ float dpiScaleFromDpi(UINT dpi) noexcept;
 /// @return 设备像素与 DIP 的比值，恒为正。
 float windowDpiScale(HWND window) noexcept;
 
+/// @brief 按窗口模式将还原态客户区换算为窗口外框。
+/// @param[in,out] rect 客户区矩形，返回对应的窗口矩形，单位为像素。
+/// @param[in] mode 窗口模式。
+/// @param[in] style 窗口样式。
+/// @param[in] exStyle 扩展样式。
+/// @param[in] dpi 目标 DPI。
+void adjustClientRect(RECT& rect, WindowMode mode, DWORD style, DWORD exStyle, UINT dpi);
+
 /// @brief 查询窗口当前所在显示器的信息
 /// @param[in] window 目标窗口，必须非空。
 /// @return 显示器信息，工作区单位为 DIP。

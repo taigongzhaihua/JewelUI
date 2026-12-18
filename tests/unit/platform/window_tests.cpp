@@ -135,6 +135,53 @@ TEST_CASE("A window can be created, resized and closed", "[window]") {
     drainThreadMessages();
 }
 
+TEST_CASE("TitleBarless keeps native window transitions without reserving a caption", "[window]") {
+    PlatformFixture fixture;
+    REQUIRE(fixture.ready);
+    jewel::platform::WindowDesc desc;
+    desc.mode = jewel::platform::WindowMode::TitleBarless;
+    desc.size = {600.0f, 360.0f};
+    auto window = fixture.platform->createWindow(desc);
+    REQUIRE(window);
+    const HWND handle = handleOf(*window);
+    const auto style = ::GetWindowLongPtrW(handle, GWL_STYLE);
+    CHECK((style & WS_OVERLAPPEDWINDOW) == WS_OVERLAPPEDWINDOW);
+    CHECK((style & WS_POPUP) == 0);
+    CHECK(window->clientSize().height == Catch::Approx(360.0f).margin(1.0));
+
+    window->show();
+    window->setSize({640.0f, 400.0f});
+    RECT outer{};
+    REQUIRE(::GetWindowRect(handle, &outer));
+    POINT origin{};
+    REQUIRE(::ClientToScreen(handle, &origin));
+    CHECK(origin.y == outer.top);
+    CHECK(origin.x > outer.left);
+    CHECK(::SendMessageW(handle, WM_NCHITTEST, 0, MAKELPARAM(origin.x + 80, origin.y + 1)) ==
+          HTTOP);
+    CHECK(::SendMessageW(handle, WM_NCHITTEST, 0, MAKELPARAM(origin.x + 80, origin.y + 32)) ==
+          HTCLIENT);
+
+    window->maximize();
+    REQUIRE(window->isMaximized());
+    MONITORINFO monitor{};
+    monitor.cbSize = sizeof(monitor);
+    REQUIRE(::GetMonitorInfoW(::MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST), &monitor));
+    origin = {};
+    REQUIRE(::ClientToScreen(handle, &origin));
+    CHECK(origin.y == Catch::Approx(monitor.rcWork.top).margin(1.0));
+    window->restore();
+    CHECK_FALSE(window->isMaximized());
+    window->minimize();
+    CHECK(window->isMinimized());
+    window->restore();
+    CHECK_FALSE(window->isMinimized());
+    CHECK(window->clientSize().width == Catch::Approx(640.0f).margin(1.0));
+    CHECK(window->clientSize().height == Catch::Approx(400.0f).margin(1.0));
+    window->close();
+    drainThreadMessages();
+}
+
 TEST_CASE("Closing the window ends the message loop", "[window]") {
     PlatformFixture fixture;
     REQUIRE(fixture.ready);

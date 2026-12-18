@@ -51,11 +51,9 @@ bool ensureWindowClass(HINSTANCE instance) {
 DWORD styleFor(WindowMode mode) noexcept {
     switch (mode) {
     case WindowMode::Normal:
-        return WS_OVERLAPPEDWINDOW;
     case WindowMode::TitleBarless:
-        // 有边框、但没有系统标题栏：边框留在那里是给 DWM 用的——它靠"这是个有 frame 的
-        // 窗口"决定要不要给圆角与投影，而客户区由 `WM_NCCALCSIZE` 铺满整个窗口。
-        return WS_POPUP | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+        // 保留 WS_CAPTION 让系统接管窗口过渡动画；自绘标题栏只改变非客户区几何。
+        return WS_OVERLAPPEDWINDOW;
     case WindowMode::Borderless:
         return WS_POPUP;
     case WindowMode::Popup:
@@ -216,10 +214,7 @@ std::unique_ptr<IWindow> Win32Platform::createWindow(const WindowDesc& desc) {
 
     RECT rect{0, 0, dipToPixels(desc.size.width, systemScale),
               dipToPixels(desc.size.height, systemScale)};
-    if (!frameIsForDwm) {
-        // 浮层的客户区等于窗口矩形，尺寸就是尺寸；其余窗口要先加上非客户区。
-        ::AdjustWindowRectExForDpi(&rect, style, FALSE, exStyle, systemDpi);
-    }
+    adjustClientRect(rect, desc.mode, style, exStyle, systemDpi);
     const int width = rect.right - rect.left;
     const int height = rect.bottom - rect.top;
 
