@@ -2695,6 +2695,22 @@ WinUI 语义的 `SplitView`：`Overlay`/`Inline`/`CompactOverlay`/`CompactInline
 （现在按通用模板根布局），并让 `enabled(false)` 时遮罩不可命中、`Esc` 不收起；
 `control_gallery --splitview` 增加模式/贴靠/开合切换的手动核对页。
 
+**SearchBox（NavigationView 之前的输入控件）**：新增 `SearchBox`（`include/jewel/ui/controls/
+search_box.hpp` / `src/ui/controls/search_box.cpp`）：胶囊容器 + 单行文本编辑 + 前置搜索图标 +
+有文本时出现的清除按钮。文本编辑交给内部私有 `TextBox` 子类（`"bare"` 变体只画正文，不画
+容器/状态层/指示条）；`SearchBox` 自身 `focusable(false)`，焦点落在子文本框上，点击图标、
+清除按钮或留白会显式把焦点交给它。程序化 `text()`/`clear()` 走属性通道但不触发
+`onTextChanged`；用户键入/删除/撤销/输入法/清除按钮/Esc 清空触发 `onTextChanged`；Enter、
+小键盘 Enter、`applyCommand` 或 `submit()` 触发 `onSubmit`；回调经 `SearchBoxPayload`
+穿过 `Element` 快照。清除按钮按下并松开在同一按钮内才清空一次，拖出松开不清空且保留焦点；
+禁用时透传禁用子文本框并吞掉指针/键盘。契约追加 `SearchBoxView`/`SearchBoxVisual`/
+`createSearchBoxVisual()`，MD3 实现 `search_box_visual.cpp`：高 56、最小自然宽 240、胶囊
+`Full` 圆角、`SurfaceContainerHigh` 容器（描边变体透明 + 1 DIP `Outline`）、左右各 52 DIP
+留白、24 DIP `StandardIcon::Search`/`Close` 图标、40 DIP 清除圆钮，容器与清除按钮各用一份
+`InteractionFeedback`（悬停 8%、焦点 12%、水波纹、3.5 DIP 焦点环）；标准图标新增
+`StandardIcon::Search`（`kStandardIconCount` 变为 11）。测试 `tests/unit/ui/search_box_tests.cpp`
+（组 `[searchbox]`），`control_gallery --searchbox` 增加手动核对页。
+
 
 **内置控件不再有中央注册表（裁剪）**：原来的 `kBuiltins` 把 18 个控件全部引用一遍，等于让
 它们永远是链接期可达的——只用 `TextBlock` 的 app 也会链上整套控件与它们的视觉实现，

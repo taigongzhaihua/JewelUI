@@ -437,6 +437,12 @@ struct Theme {
     各有悬停 8% / 按下 12% 的状态层（裁在各自半格的圆角轮廓里），淡入减速、淡出加速。几何
     （`trailingInset()` / `measure()` / `fieldBounds()` / `spinAt()`）全在包里，控件的测量、子文本框
     排布、命中与绘制共用同一份。
+  - `SearchBox`（`search_box_visual.cpp`）画 56 DIP 高的胶囊容器（`SurfaceContainerHigh`，
+    描边变体透明 + 1 DIP `Outline`）、前置 24 DIP `StandardIcon::Search` 与尾部 40 DIP 清除圆钮
+    （`StandardIcon::Close`，仅 `hasText` 时出现）。文本框是子 `TextBox` 的 `"bare"` 变体（只画
+    正文与编辑反馈）；左右留白与清除按钮命中（`leadingInset()` / `trailingInset()` /
+    `fieldBounds()` / `clearButtonAt()`）全在包里，容器状态层与 3.5 DIP 焦点环、清除按钮状态层
+    与水波纹各用一份 `interaction_feedback.{hpp,cpp}`（见 05-ui §7.1.23）。
   - `Menu` 与 `MenuItem`（`menu_visual.cpp` + `menu_item_visual.cpp`）按 M3 Expressive 竖向菜单
     分成容器视觉与行视觉：`MenuVisual` 画 `SurfaceContainerLow` 卡片、活跃 16 DIP（`corner-large`）
     / 打开子菜单后平滑回落 12 DIP（`corner-medium`，由 `MenuVisual::stateChanged()` 按
@@ -693,6 +699,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | TitleBar | 自绘窗口标题栏（MD3 表面令牌） | 高 48 DIP、SurfaceContainer 底 + 1 DIP OutlineVariant 分隔线、TitleMedium OnSurface 标题（左 16 / 右 8、单行省略）；系统按钮 46×48、16 DIP 标准图标（Minimize / Maximize / Restore / Close）、悬停 8% 状态层 + 按下 12% 水波纹、关闭悬停 Error 容器 + OnError 图标；标题为空跟随 `Window::title()`，动作转给 `Window` 的拖动/最大化/最小化/关闭/系统菜单（见 05-ui §7.1.21） |
 | Card | Elevated / Filled / Outlined | Medium 形状、SurfaceContainer、Elevation 1 |
 | TextField | Filled / Outlined | Small 形状、BodyLarge、Outline |
+| SearchBox | Filled / Outlined：胶囊容器 + 前置搜索图标 + 尾部清除按钮 | 高 56 DIP、最小自然宽 240、Full 形状、SurfaceContainerHigh（描边变体透明 + 1 DIP Outline）；左右各 52 DIP 留白、24 DIP Search/Close 标准图标、40 DIP 清除圆钮；容器与清除按钮各自的状态层/水波纹与 3.5 DIP 焦点环；内嵌 `"bare"` TextBox 只画正文（见 05-ui §7.1.23） |
 | ComboBox | Filled / Outlined（Exposed dropdown） | 与 TextField 同一外壳、BodyLarge、Outline / OnSurfaceVariant 箭头 |
 | Checkbox / Radio | 标准 | ExtraSmall/Full、Primary、状态层 |
 | Switch | 标准 | Full、Primary、Outline |

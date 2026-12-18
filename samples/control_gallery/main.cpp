@@ -16,6 +16,7 @@
 #include <jewel/ui/controls/fab.hpp>
 #include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/menu.hpp>
+#include <jewel/ui/controls/search_box.hpp>
 #include <jewel/ui/controls/snackbar.hpp>
 #include <jewel/ui/controls/split_view.hpp>
 #include <jewel/ui/controls/title_bar.hpp>
@@ -201,6 +202,8 @@ protected:
                        .help = "无系统标题栏窗口，展示自绘标题栏与窗口按钮"});
         cli.addOption({.name = "--splitview",
                        .help = "展示 SplitView：四种模式、左右贴靠、遮罩与开合动画"});
+        cli.addOption({.name = "--searchbox",
+                       .help = "展示 SearchBox：填入/清除文本、提交回调与描边变体"});
         dark_ = cli.has("--dark");
         tooltipDemo_ = cli.has("--tooltip");
         tooltipServiceDemo_ = cli.has("--tooltips");
@@ -215,6 +218,7 @@ protected:
         badgeDemo_ = cli.has("--badge");
         titleBarDemo_ = cli.has("--titlebar");
         splitViewDemo_ = cli.has("--splitview");
+        searchBoxDemo_ = cli.has("--searchbox");
         options.appName = "control_gallery";
     }
 
@@ -260,6 +264,10 @@ protected:
         }
         if (splitViewDemo_) {
             showSplitViewDemo();
+            return;
+        }
+        if (searchBoxDemo_) {
+            showSearchBoxDemo();
             return;
         }
         if (tooltipServiceDemo_) {
@@ -781,6 +789,45 @@ private:
         jewel::log(jewel::LogLevel::Info, "split view demo shown; close it to exit");
     }
 
+    // SearchBox 核对页：填入文字看清除按钮出现，回车提交，Esc 清空。
+    void showSearchBoxDemo() {
+        window_ = jewel::Ref<jewel::Window>(
+            new jewel::Window(jewel::WindowOptions{.title = "JewelUI SearchBox",
+                                                   .width = 480.0f,
+                                                   .height = 280.0f}));
+        jewel::SearchBox filled;
+        filled.placeholder("输入关键词，回车提交").onSubmit([](const std::string& text) {
+            jewel::log(jewel::LogLevel::Info, "searchbox submitted: " + text);
+        });
+        jewel::SearchBox outlined;
+        outlined.placeholder("描边变体 Outlined").variant("outlined");
+        window_->content(jewel::Element(
+            jewel::Column().spacing(16.0f).padding(jewel::Thickness::all(24.0f)).children({
+                jewel::Element(jewel::TextBlock("SearchBox"))
+                    .withProperty(jewel::TextBlock::TypeScaleKey,
+                                  jewel::style::TypeScale::TitleLarge),
+                jewel::Element(std::move(filled))
+                    .withProperty(jewel::Widget::MinWidthKey, 360.0f)
+                    .withProperty(jewel::Widget::MaxWidthKey, 360.0f)
+                    .withProperty(jewel::Widget::HorizontalAlignmentKey,
+                                  jewel::HorizontalAlignment::Left)
+                    .withBinding(jewel::SearchBox::TextKey, jewel::bindTwoWay(searchQuery_)),
+                jewel::Element(std::move(outlined))
+                    .withProperty(jewel::Widget::MinWidthKey, 360.0f)
+                    .withProperty(jewel::Widget::MaxWidthKey, 360.0f)
+                    .withProperty(jewel::Widget::HorizontalAlignmentKey,
+                                  jewel::HorizontalAlignment::Left),
+                jewel::Element(jewel::TextBlock())
+                    .withProperty(jewel::TextBlock::TypeScaleKey,
+                                  jewel::style::TypeScale::BodyMedium)
+                    .withProperty(jewel::Widget::HorizontalAlignmentKey,
+                                  jewel::HorizontalAlignment::Left)
+                    .withBinding(jewel::TextBlock::TextKey, jewel::bind(searchQuery_)),
+            })));
+        window_->show();
+        jewel::log(jewel::LogLevel::Info, "search box demo shown; close it to exit");
+    }
+
     // 提示条服务的核对页：两只按钮分别用悬停与焦点触发附加提示条。
     void showTooltipServiceDemo() {
         window_ = jewel::Ref<jewel::Window>(
@@ -852,6 +899,9 @@ private:
     bool badgeDemo_ = false;
     bool titleBarDemo_ = false;
     bool splitViewDemo_ = false;
+    bool searchBoxDemo_ = false;
+    // SearchBox 演示的当前文本。
+    jewel::Property<std::string> searchQuery_{std::string{}};
     // SplitView 演示的状态：绑定到控件的模式、开合与贴靠侧属性。
     jewel::Property<bool> splitPaneOpen_{true};
     jewel::Property<jewel::SplitViewMode> splitMode_{jewel::SplitViewMode::Inline};

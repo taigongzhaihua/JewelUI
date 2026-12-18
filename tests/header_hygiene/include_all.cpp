@@ -111,6 +111,7 @@
 #include <jewel/ui/controls/radio_button.hpp>
 #include <jewel/ui/controls/range_slider.hpp>
 #include <jewel/ui/controls/number_box.hpp>
+#include <jewel/ui/controls/search_box.hpp>
 #include <jewel/ui/controls/frame.hpp>
 #include <jewel/ui/controls/page.hpp>
 #include <jewel/ui/controls/tab_item.hpp>

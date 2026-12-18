@@ -40,6 +40,8 @@ SvgDocument standardIcon(StandardIcon icon) {
             R"svg(<svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>)svg"),
         parseIcon(
             R"svg(<svg viewBox="0 0 24 24"><path d="M8 8V6a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-2M6 8h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>)svg"),
+        parseIcon(
+            R"svg(<svg viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M16.5 16.5L21 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>)svg"),
     };
     const auto index = static_cast<std::size_t>(icon);
     return index < icons.size() ? icons[index] : SvgDocument{};

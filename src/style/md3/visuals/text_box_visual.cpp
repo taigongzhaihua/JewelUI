@@ -25,13 +25,18 @@ constexpr float kHoverAlpha = 0.08f;
 constexpr float kIndicatorRest = 1.0f;
 constexpr float kIndicatorFocused = 2.0f;
 
-// MD3 的两个文本框样式名，由本包解释；框架不认识它们。
+// MD3 的两个文本框样式名，由本包解释；框架不认识它们。`"bare"` 供复合控件内嵌
+// （例如搜索框）：只画正文与编辑反馈，容器与状态层由外层控件负责。
 enum class Variant : int {
     Filled = 0,
     Outlined = 1,
+    Bare = 2,
 };
 
 Variant variantOf(const TextBoxView& view) noexcept {
+    if (view.variant == "bare") {
+        return Variant::Bare;
+    }
     return view.variant == "outlined" ? Variant::Outlined : Variant::Filled;
 }
 
@@ -69,6 +74,9 @@ private:
 
 Rect Md3TextBoxVisual::contentBox(const TextBoxView& view) const {
     const Rect bounds = view.bounds;
+    if (variantOf(view) == Variant::Bare) {
+        return bounds;
+    }
     return Rect{bounds.x + kHorizontalPadding,
                 bounds.y + kVerticalPadding,
                 (std::max)(bounds.width - 2.0f * kHorizontalPadding, 0.0f),
@@ -94,7 +102,11 @@ TextStyle Md3TextBoxVisual::textStyle(const TextBoxView& view, bool placeholder)
     return style;
 }
 
-Brush Md3TextBoxVisual::containerFill(const TextBoxView& view) const {    const Theme& theme = view.theme;
+Brush Md3TextBoxVisual::containerFill(const TextBoxView& view) const {
+    const Theme& theme = view.theme;
+    if (variantOf(view) == Variant::Bare) {
+        return Brush::none();
+    }
     if (!view.enabled) {
         // MD3 禁用容器：on-surface 的 4% 铺在下面，文字再降到 38%。
         return SolidBrush{theme.color(style::ColorRole::OnSurface).withAlpha(0.04f)};
@@ -122,6 +134,11 @@ style::ColorRole Md3TextBoxVisual::indicatorRole(const TextBoxView& view) const 
 Size Md3TextBoxVisual::measure(const TextBoxView& view, Size available) {
     const float bounded = std::isfinite(available.width) ? available.width : 0.0f;
     const float fieldWidth = bounded > 0.0f ? bounded : 0.0f;
+    if (variantOf(view) == Variant::Bare) {
+        const TextLayout& layout = view.layout(fieldWidth, !view.hasText);
+        const float width = std::isfinite(available.width) ? fieldWidth : layout.width();
+        return Size{width, (std::max)(layout.height(), 0.0f)};
+    }
     const float textWidth = (std::max)(fieldWidth - 2.0f * kHorizontalPadding, 0.0f);
     const TextLayout& layout = view.layout(textWidth, !view.hasText);
     const float width = (std::max)(fieldWidth, kMinWidth);
@@ -136,6 +153,9 @@ Size Md3TextBoxVisual::measure(const TextBoxView& view, Size available) {
 }
 
 Shape Md3TextBoxVisual::surface(const TextBoxView& view) const {
+    if (variantOf(view) == Variant::Bare) {
+        return rectShape(view.bounds);
+    }
     // 填充式只有上圆角（MD3 filled），描边式四角都圆。
     CornerRadii corners = host_.resolveVisualCorners(
         CornerRadii::uniform(view.theme.cornerRadius(style::ShapeScale::ExtraSmall)));
@@ -147,6 +167,9 @@ Shape Md3TextBoxVisual::surface(const TextBoxView& view) const {
 }
 
 void Md3TextBoxVisual::stateChanged(const TextBoxView& view) {
+    if (variantOf(view) == Variant::Bare) {
+        return;
+    }
     // 两组状态各自独立：只有本组真的变了才重起动画。
     if (view.hovered != hovered_) {
         hovered_ = view.hovered;
@@ -168,56 +191,64 @@ void Md3TextBoxVisual::stateChanged(const TextBoxView& view) {
 
 void Md3TextBoxVisual::paint(PaintContext& context, const TextBoxView& view) {
     const Theme& theme = view.theme;
-    const Shape background = surface(view);
     const Rect bounds = view.bounds;
+    const Variant variant = variantOf(view);
 
-    const Brush container = containerFill(view);
-    if (!container.isNone()) {
-        context.drawShape(background, container);
-    }
-    // 悬停状态层：同一轮廓上再叠一层半透明填充，不建图层、不改几何。
-    if (const float hover = hover_.get(); hover > 0.0f && view.enabled) {
-        context.drawShape(background, SolidBrush{theme.color(style::ColorRole::OnSurface)
-                                                     .withAlpha(kHoverAlpha * hover)});
-    }
+    if (variant != Variant::Bare) {
+        const Shape background = surface(view);
+        const Brush container = containerFill(view);
+        if (!container.isNone()) {
+            context.drawShape(background, container);
+        }
+        // 悬停状态层：同一轮廓上再叠一层半透明填充，不建图层、不改几何。
+        if (const float hover = hover_.get(); hover > 0.0f && view.enabled) {
+            context.drawShape(background, SolidBrush{theme.color(style::ColorRole::OnSurface)
+                                                         .withAlpha(kHoverAlpha * hover)});
+        }
 
-    // 轮廓与激活指示条：两者都从"静止"过渡到"聚焦"，因此用同一个进度画两层——
-    // 底层的弱色始终在，聚焦色按进度叠上去，颜色就不需要在两种画刷之间插值。
-    const float progress = focus_.get();
-    const style::ColorRole role = indicatorRole(view);
-    const Brush restBrush = SolidBrush{theme.color(role).withAlpha(view.enabled ? 1.0f : 0.38f)};
-    if (variantOf(view) == Variant::Filled) {
-        // 底部激活指示条：静止 1 DIP、聚焦 2 DIP，宽度铺满。
-        const float thickness = kIndicatorRest + (kIndicatorFocused - kIndicatorRest) * progress;
-        const Rect rule{bounds.x, bounds.bottom() - thickness, bounds.width, thickness};
-        context.drawShape(rectShape(rule), restBrush);
-        if (progress > 0.0f && view.enabled) {
-            context.drawShape(rectShape(rule), SolidBrush{theme.color(style::ColorRole::Primary)
-                                                              .withAlpha(progress)});
-        }
-    } else {
-        // 描边式：四周轮廓，宽度与颜色同样按聚焦进度过渡。
-        const float thickness = kIndicatorRest + (kIndicatorFocused - kIndicatorRest) * progress;
-        BorderStyle outline;
-        for (const BorderEdge edge : {BorderEdge::Top, BorderEdge::Right, BorderEdge::Bottom,
-                                      BorderEdge::Left}) {
-            outline.edge(edge).width = thickness;
-            outline.edge(edge).brush = restBrush;
-        }
-        const BorderStyle border = host_.resolveVisualBorder(outline);
-        if (!border.isEmpty()) {
-            context.drawBorder(background, border);
-        }
-        if (progress > 0.0f && view.enabled) {
-            BorderStyle focused;
+        // 轮廓与激活指示条：两者都从"静止"过渡到"聚焦"，因此用同一个进度画两层——
+        // 底层的弱色始终在，聚焦色按进度叠上去，颜色就不需要在两种画刷之间插值。
+        const float progress = focus_.get();
+        const style::ColorRole role = indicatorRole(view);
+        const Brush restBrush =
+            SolidBrush{theme.color(role).withAlpha(view.enabled ? 1.0f : 0.38f)};
+        if (variant == Variant::Filled) {
+            // 底部激活指示条：静止 1 DIP、聚焦 2 DIP，宽度铺满。
+            const float thickness =
+                kIndicatorRest + (kIndicatorFocused - kIndicatorRest) * progress;
+            const Rect rule{bounds.x, bounds.bottom() - thickness, bounds.width, thickness};
+            context.drawShape(rectShape(rule), restBrush);
+            if (progress > 0.0f && view.enabled) {
+                context.drawShape(rectShape(rule),
+                                  SolidBrush{theme.color(style::ColorRole::Primary)
+                                                 .withAlpha(progress)});
+            }
+        } else {
+            // 描边式：四周轮廓，宽度与颜色同样按聚焦进度过渡。
+            const float thickness =
+                kIndicatorRest + (kIndicatorFocused - kIndicatorRest) * progress;
+            BorderStyle outline;
             for (const BorderEdge edge : {BorderEdge::Top, BorderEdge::Right, BorderEdge::Bottom,
                                           BorderEdge::Left}) {
-                focused.edge(edge).width = thickness;
-                focused.edge(edge).brush = SolidBrush{theme.color(style::ColorRole::Primary)
-                                                          .withAlpha(progress)};
+                outline.edge(edge).width = thickness;
+                outline.edge(edge).brush = restBrush;
             }
-            if (const BorderStyle overlay = host_.resolveVisualBorder(focused); !overlay.isEmpty()) {
-                context.drawBorder(background, overlay);
+            const BorderStyle border = host_.resolveVisualBorder(outline);
+            if (!border.isEmpty()) {
+                context.drawBorder(background, border);
+            }
+            if (progress > 0.0f && view.enabled) {
+                BorderStyle focused;
+                for (const BorderEdge edge : {BorderEdge::Top, BorderEdge::Right,
+                                              BorderEdge::Bottom, BorderEdge::Left}) {
+                    focused.edge(edge).width = thickness;
+                    focused.edge(edge).brush =
+                        SolidBrush{theme.color(style::ColorRole::Primary).withAlpha(progress)};
+                }
+                if (const BorderStyle overlay = host_.resolveVisualBorder(focused);
+                    !overlay.isEmpty()) {
+                    context.drawBorder(background, overlay);
+                }
             }
         }
     }

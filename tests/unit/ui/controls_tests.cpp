@@ -42,6 +42,7 @@
 #include <jewel/ui/controls/split_view.hpp>
 #include <jewel/ui/controls/title_bar.hpp>
 #include <jewel/ui/controls/tooltip.hpp>
+#include <jewel/ui/controls/search_box.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/toggle_button.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
@@ -340,6 +341,7 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         {"VectorImage", Element(jewel::VectorImage())},
         {"TextBlock", Element(jewel::TextBlock())},
         {"TextBox", Element(jewel::TextBox())},
+        {"SearchBox", Element(jewel::SearchBox())},
         {"Button", Element(Button())},
         {"ToggleButton", Element(ToggleButton())},
         {"ToggleSwitch", Element(ToggleSwitch())},

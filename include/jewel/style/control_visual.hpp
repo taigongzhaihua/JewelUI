@@ -914,6 +914,95 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<NumberBoxVisual> createNumberBoxVisual(VisualHost& host);
 
+/// @brief 搜索框交给自己外观实现的输入快照。
+///
+/// 文本编辑交给内部子文本框（它用 `"bare"` 变体只画正文），这一份契约只管搜索框的
+/// 胶囊容器、前置搜索图标、清除按钮与交互反馈。
+struct SearchBoxView {
+    const Theme& theme;       ///< 当前主题（配色、字号、形状、动效）。
+    Rect bounds;              ///< 控件本地坐标下的边界。
+    float dpiScale = 1.0f;    ///< 设备像素比。
+    std::string_view variant; ///< 外观样式名：空/`"filled"` 为填充胶囊，`"outlined"` 为描边。
+    bool enabled = true;      ///< 是否可用。
+    bool hovered = false;     ///< 指针是否悬停在整条搜索框上。
+    bool focused = false;     ///< 内部文本框是否持有键盘焦点。
+    bool hasText = false;     ///< 是否有文本（决定清除按钮是否出现）。
+    bool clearHovered = false; ///< 指针是否悬停在清除按钮上。
+    bool clearPressed = false; ///< 清除按钮是否正被按下。
+};
+
+/// @brief 搜索框的外观实现：胶囊容器、搜索图标、清除按钮与状态层/焦点环。
+///
+/// 文本框本身由子控件绘制（`createTextBoxVisual()` 的 `"bare"` 变体），这里不重复它的
+/// 外观。
+class SearchBoxVisual {
+public:
+    /// @brief 析构；实现可以在这里释放自己的动画状态。
+    virtual ~SearchBoxVisual() = default;
+
+    /// @brief 前置图标连同它与文本之间间隔的总宽度，单位 DIP。
+    ///
+    /// 控件按它从可用宽度里给子文本框留出左侧空间，因此必须与 `fieldBounds()` 一致。
+    /// @param[in] view 输入快照。
+    /// @return 左侧占用的宽度。
+    virtual float leadingInset(const SearchBoxView& view) const = 0;
+
+    /// @brief 尾部清除按钮连同它与文本之间间隔的总宽度，单位 DIP。
+    ///
+    /// 控件按它从可用宽度里给子文本框留出右侧空间，因此必须与 `fieldBounds()` 一致。
+    /// @param[in] view 输入快照。
+    /// @return 右侧占用的宽度。
+    virtual float trailingInset(const SearchBoxView& view) const = 0;
+
+    /// @brief 组合后的期望尺寸：文本框期望尺寸 + 两侧留白，且至少为包的最小尺寸。
+    /// @param[in] view 输入快照。
+    /// @param[in] available 可用尺寸，宽高可能为无穷。
+    /// @param[in] field 已测量的子文本框期望尺寸。
+    /// @return 期望尺寸。
+    virtual Size measure(const SearchBoxView& view, Size available, Size field) = 0;
+
+    /// @brief 子文本框应占的矩形（控件本地坐标）。
+    /// @param[in] view 输入快照。
+    /// @return 文本框矩形；两侧留白归图标与清除按钮。
+    virtual Rect fieldBounds(const SearchBoxView& view) const = 0;
+
+    /// @brief 本地坐标是否落在清除按钮上。
+    ///
+    /// 命中与悬停都靠它，因此必须与 `paint()` 画出来的完全一致；没有文本时恒为否。
+    /// @param[in] view 输入快照。
+    /// @param[in] position 查询点，控件本地坐标。
+    /// @return 落在清除按钮上时为 `true`。
+    virtual bool clearButtonAt(const SearchBoxView& view, Point position) const = 0;
+
+    /// @brief 容器轮廓：绘制与命中共用。
+    /// @param[in] view 输入快照。
+    /// @return 容器形状。
+    virtual Shape surface(const SearchBoxView& view) const = 0;
+
+    /// @brief 交互状态变化：实现在这里起自己的过渡。重复调用必须幂等。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const SearchBoxView& view) = 0;
+
+    /// @brief 清除按钮按下：实现可以在这里记下与水波纹有关的按点。
+    /// @param[in] view 输入快照。
+    /// @param[in] position 按压点，控件本地坐标。
+    virtual void clearPressed(const SearchBoxView& view, Point position) = 0;
+
+    /// @brief 清除按钮松开或按下被取消：实现收掉按下反馈。
+    /// @param[in] view 输入快照。
+    virtual void clearReleased(const SearchBoxView& view) = 0;
+
+    /// @brief 绘制容器、搜索图标与清除按钮。实现只读状态，动画由 `stateChanged()` 推进。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const SearchBoxView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的搜索框外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<SearchBoxVisual> createSearchBoxVisual(VisualHost& host);
+
 /// @brief 标签项交给自己外观实现的输入快照。
 ///
 /// 标签项是标签条里的原子控件：选中、悬停、按下与焦点都在控件里，快照只把文字与
@@ -1388,11 +1477,12 @@ enum class StandardIcon : std::uint8_t {
     Close,     ///< 关闭（Snackbar 的关闭按钮、标题栏关闭按钮等）。
     Minimize,  ///< 最小化（标题栏最小化按钮）。
     Maximize,  ///< 最大化（标题栏最大化/还原按钮）。
-    Restore    ///< 还原（标题栏最大化/还原按钮的已最大化形态）。
+    Restore,   ///< 还原（标题栏最大化/还原按钮的已最大化形态）。
+    Search     ///< 搜索（搜索框的前置放大镜图标）。
 };
 
 /// @brief 标准图标数量。
-inline constexpr std::size_t kStandardIconCount = 10;
+inline constexpr std::size_t kStandardIconCount = 11;
 
 /// @brief 当前设计语言包提供的标准图标。
 ///

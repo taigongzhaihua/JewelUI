@@ -16,6 +16,7 @@
 #include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
+#include <jewel/ui/controls/search_box.hpp>
 #include <jewel/ui/controls/segmented_button.hpp>
 #include <jewel/ui/controls/slider.hpp>
 #include <jewel/ui/controls/snackbar.hpp>
@@ -126,6 +127,14 @@ struct SnackbarPayload : ElementPayload {
 struct SplitViewPayload : ElementPayload {
     /// @brief 用户收起面板后调用的回调，由元素持有。
     SplitView::PaneOpenHandler onPaneOpenChanged;
+};
+
+/// @brief 搜索框控件的声明式载荷，承载文本变化与提交回调
+struct SearchBoxPayload : ElementPayload {
+    /// @brief 用户改变文本后调用的回调，由元素持有。
+    SearchBox::TextHandler onTextChanged;
+    /// @brief 提交时调用的回调，由元素持有。
+    SearchBox::SubmitHandler onSubmit;
 };
 
 } // namespace jewel::detail
