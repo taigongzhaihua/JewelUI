@@ -3,6 +3,7 @@
 #include <catch_amalgamated.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/frame.hpp>
+#include <jewel/ui/controls/navigation_view.hpp>
 #include <jewel/ui/controls/page.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/element.hpp>
@@ -95,6 +96,44 @@ TextBox* visibleTextBox(Frame& frame) {
 }
 
 } // namespace
+
+TEST_CASE("NavigationView hosts an existing frame and keeps derived pages alive", "[frame][navigationview]") {
+    class EditorPage final : public Page {
+    public:
+        EditorPage(Dispatcher& dispatcher, std::string name) : Page(dispatcher) {
+            title(std::move(name));
+            content(Element(TextBox()));
+        }
+        int revision = 0;
+    };
+
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Frame> frame(new Frame(dispatcher));
+    Ref<Widget> root = reconciler.mount(jewel::NavigationView().content(frame), dispatcher);
+    auto* nav = dynamic_cast<jewel::NavigationView*>(root.get());
+    REQUIRE(nav);
+    REQUIRE(nav->contentView().get() == frame.get());
+    REQUIRE(frame->parent());
+    REQUIRE(frame->navigateTo<EditorPage>("draft"));
+    reflow(*root);
+    auto* editor = dynamic_cast<EditorPage*>(frame->currentPageView());
+    REQUIRE(editor);
+    CHECK(editor->frame() == frame.get());
+    CHECK(editor->title() == "draft");
+    REQUIRE(visibleTextBox(*frame));
+    editor->revision = 3;
+    REQUIRE(frame->navigateTo(makePage("other", "next")));
+    CHECK(frame->currentPageView() != editor);
+    REQUIRE(frame->goBack());
+    REQUIRE(frame->currentPageView() == editor);
+    CHECK(editor->revision == 3);
+    REQUIRE(frame->goForward());
+    CHECK(frame->currentPageView()->title() == "other");
+    nav->content(Element(Button("replace")));
+    CHECK_FALSE(nav->contentView());
+    CHECK_FALSE(frame->parent());
+}
 
 TEST_CASE("A frame keeps back and forward stacks", "[frame]") {
     Dispatcher dispatcher;

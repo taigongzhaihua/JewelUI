@@ -61,8 +61,9 @@ public:
 
     /// @brief 新建一个页面槽（不立即挂载页面）。
     /// @param[in] page 页面根元素；可以是空元素。
+    /// @param[in] instance 已构造的页面，提供时不再通过元素工厂重建。
     /// @return 槽标识。
-    std::size_t createSlot(Element page);
+    std::size_t createSlot(Element page, Ref<Widget> instance = {});
 
     /// @brief 更新槽的页面元素。
     ///
@@ -115,6 +116,7 @@ private:
     struct Slot {
         std::size_t id = kNoSlot;
         Element page;
+        Ref<Widget> instance;
         Ref<Widget> host;
         bool mounted = false;
     };

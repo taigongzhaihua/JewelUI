@@ -1,6 +1,7 @@
 #include <jewel/ui/controls/page.hpp>
 
 #include <jewel/graphics/box_shape.hpp>
+#include <jewel/ui/controls/frame.hpp>
 #include <jewel/ui/paint_context.hpp>
 
 #include <utility>
@@ -12,6 +13,15 @@ Page::Page() noexcept { focusable(false); }
 Page::Page(Dispatcher& dispatcher) : ContentControl(dispatcher) { focusable(false); }
 
 Page::~Page() = default;
+
+Frame* Page::frame() const noexcept {
+    for (Widget* node = parent(); node; node = node->parent()) {
+        if (auto* host = dynamic_cast<Frame*>(node)) {
+            return host;
+        }
+    }
+    return nullptr;
+}
 
 Page& Page::title(std::string value) {
     setProperty(TitleKey, std::move(value));

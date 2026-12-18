@@ -24,4 +24,6 @@ jewel::Element makeHelpPage() {
 
 页面继承 `ContentControl` 的内容管理能力，以及 `Widget` / `Control` 的布局、内边距、背景和可见性属性。内容按页面内容盒排列；未设置背景时透明，由宿主背景透出。设置显式背景后 Page 才绘制自己的背景。
 
+可以直接继承 `Page`，在构造函数里调用 `content()` 声明内容，由 `frame.navigateTo<DetailsPage>()` 构造并保留实例。页面挂载后，`frame()` 返回最近的导航宿主；未挂载或不在 `Frame` 内时返回空指针。示例见 [FramePage](../../../samples/control_gallery/pages/frame_page.hpp)。
+
 作为 Frame 或 TabControl 的页面时，页面描述由宿主管理，页面子树在首次显示时挂载。切换离开通常会隐藏并保留实例，而不是立即卸载；具体导航或标签生命周期见对应专题。页面属性和内容均在 UI 线程更新。

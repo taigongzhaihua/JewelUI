@@ -1,8 +1,4 @@
-// 控件画廊的黄金检查（设计 05 §7，里程碑 S4.7）：示例应用展示的页面原样通过
-// 协调器挂载，按窗口尺寸测量后离屏渲染，因此每个控件的外观都在像素上验证。
-//
-// 控件树来自 `samples/control_gallery/gallery_page.hpp`；示例展示的内容与测试
-// 验证的内容一旦分叉，就会编译失败。
+// 与图库共用页面目录，逐页验证挂载与布局，并对按钮页做离屏渲染检查。
 
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/graphics/svg_document.hpp>
@@ -18,7 +14,7 @@
 
 #include <catch_amalgamated.hpp>
 
-#include "gallery_page.hpp"
+#include "catalog.hpp"
 #include "support/golden_fixture.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
@@ -43,11 +39,60 @@ namespace {
 // 表面上的页面：窗口会绘制背景底色，离屏目标不会。
 constexpr std::uint32_t kSize = 700;
 
-Element themedPage(gallery::State& state, const Brush& surface) {
-    return Border().background(surface).children({gallery::buildPage(state)});
+bool hasPreview(const Widget& root) {
+    if (!root.isVisible()) {
+        return false;
+    }
+    if (dynamic_cast<const jewel::Card*>(&root) && !root.children().empty()) {
+        const auto bounds = root.children().front()->layoutBounds();
+        return bounds.width > 0 && bounds.height > 0;
+    }
+    for (const auto& child : root.children()) {
+        if (hasPreview(*child)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 } // namespace
+
+TEST_CASE("Gallery labels center vertically in a taller row", "[golden][ui]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    jewel::Property<std::string> value{std::string("42")};
+    auto row = reconciler.mount(jewel::Row().children({
+        gallery::text("音量", gallery::Scale::BodyMedium),
+        gallery::text(jewel::bind(value)),
+    }), dispatcher);
+    REQUIRE(row);
+    jewel::detail::measureWidget(*row, jewel::Size{240.0f, 64.0f});
+    jewel::detail::arrangeWidget(*row, jewel::Rect{0, 0, 240.0f, 64.0f});
+    REQUIRE(row->children().size() == 2);
+    for (const auto& label : row->children()) {
+        const auto bounds = label->layoutBounds();
+        CHECK(bounds.y > 0.0f);
+        CHECK(std::abs(bounds.y + bounds.height * 0.5f - 32.0f) < 0.01f);
+    }
+}
+
+TEST_CASE("Gallery entries navigate to distinct pages with visible previews", "[golden][ui]") {
+    Dispatcher dispatcher;
+    jewel::Frame frame(dispatcher);
+    for (const auto& entry : gallery::catalog) {
+        CAPTURE(entry.name);
+        REQUIRE(entry.navigate(frame));
+        REQUIRE(frame.currentPageView());
+        CHECK(frame.currentPageView()->key() == entry.name);
+        jewel::detail::measureWidget(frame, jewel::Size{900.0f, 680.0f});
+        jewel::detail::arrangeWidget(frame, jewel::Rect{0, 0, 900.0f, 680.0f});
+        CHECK(hasPreview(*frame.currentPageView()));
+    }
+    const auto* last = frame.currentPageView();
+    REQUIRE(frame.goBack());
+    REQUIRE(frame.goForward());
+    CHECK(frame.currentPageView() == last);
+}
 
 TEST_CASE("The control gallery renders with theme colors", "[golden][ui]") {
     jewel::golden::Fixture& fixture = jewel::golden::fixture();
@@ -58,11 +103,15 @@ TEST_CASE("The control gallery renders with theme colors", "[golden][ui]") {
     const jewel::Theme theme = jewel::Theme::light();
     const Brush surface = theme.brush(jewel::style::ColorRole::Surface);
 
-    gallery::State state;
     Dispatcher dispatcher;
     Reconciler reconciler;
-    Ref<Widget> root = reconciler.mount(themedPage(state, surface), dispatcher);
+    Ref<Widget> root = reconciler.mount(
+        Border().background(surface).children({jewel::Frame()}), dispatcher);
     REQUIRE(root);
+    REQUIRE_FALSE(root->children().empty());
+    auto* frame = dynamic_cast<jewel::Frame*>(root->children().front().get());
+    REQUIRE(frame);
+    REQUIRE(frame->navigateTo<gallery::ButtonPage>());
     // 窗口管线先按视口测量再排列；若只做排列，看到的是空的期望尺寸，每个子控件
     // 都会得到零高度的位置。
     jewel::detail::measureWidget(*root,

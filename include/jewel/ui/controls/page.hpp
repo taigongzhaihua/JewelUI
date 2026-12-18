@@ -18,6 +18,9 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 namespace jewel {
 
+/// @brief 持有页面和导航历史的宿主。
+class Frame;
+
 /// @brief 页面容器（设计 05 §7.2）：一个可设置标题的内容宿主。
 ///
 /// `Page` 只是内容容器：内容、内边距与背景由它自己的继承属性提供，标题供 `Frame`、
@@ -57,6 +60,10 @@ public:
     /// @brief 当前页面标题。
     /// @return 标题文本。
     const std::string& title() const noexcept { return title_; }
+
+    /// @brief 查询当前页面所属的导航宿主。
+    /// @return 最近一层 Frame；尚未挂载或不在 Frame 内时为空。
+    Frame* frame() const noexcept;
 
 private:
     void writeTitle(std::string value);

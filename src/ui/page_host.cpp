@@ -61,12 +61,13 @@ Ref<Widget> PageHost::slotView(std::size_t slot) const {
     return entry->host->children().front();
 }
 
-std::size_t PageHost::createSlot(Element page) {
+std::size_t PageHost::createSlot(Element page, Ref<Widget> instance) {
     // 槽标识只增不减：调用方可以安全地把旧标识当成"已释放"处理。
     static thread_local std::size_t nextId = 1;
     Slot slot;
     slot.id = nextId++;
     slot.page = std::move(page);
+    slot.instance = std::move(instance);
     slots_.push_back(std::move(slot));
     return slots_.back().id;
 }
@@ -86,7 +87,19 @@ void PageHost::mountIfNeeded(Slot& slot) {
     if (slot.mounted || slot.host == nullptr) {
         return;
     }
-    reconciler_.reconcileChild(slot.page, *slot.host);
+    if (slot.instance != nullptr) {
+        detail::WidgetAccess::setChildren(*slot.host, {slot.instance});
+        detail::WidgetAccess::setLoaded(*slot.instance, slot.host->isLoaded());
+        if (slot.page.isValid()) {
+            reconciler_.reconcile(slot.page, *slot.instance);
+        } else if (!slot.instance->declaredChildren().empty()) {
+            reconciler_.reconcile(Element(*slot.instance), *slot.instance);
+        } else {
+            reconciler_.mountHosted(*slot.instance);
+        }
+    } else {
+        reconciler_.reconcileChild(slot.page, *slot.host);
+    }
     slot.mounted = true;
 }
 

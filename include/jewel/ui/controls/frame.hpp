@@ -12,12 +12,15 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 #include <jewel/core/export.hpp>
 #include <jewel/ui/control.hpp>
+#include <jewel/ui/controls/page.hpp>
 #include <jewel/ui/element.hpp>
 
+#include <concepts>
 #include <cstddef>
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 
 namespace jewel {
 
@@ -77,6 +80,20 @@ public:
     /// @param[in] page 页面根元素（通常是 `Page`）；空元素直接返回 `false`。
     /// @return 导航已发生为 `true`；被 `onNavigating` 取消为 `false`。
     bool navigateTo(Element page);
+
+    /// @brief 在当前 Frame 的调度器上构造并导航到派生页面，历史记录保留原实例。
+    /// @tparam TPage 构造函数首个参数为 `Dispatcher&` 的 Page 派生类。
+    /// @tparam Args 页面构造函数其余参数的类型。
+    /// @param[in] args 转发给页面构造函数的其余参数。
+    /// @return 已导航为 `true`；导航被取消时为 `false`。
+    template <std::derived_from<Page> TPage, class... Args>
+    bool navigateTo(Args&&... args) {
+        return navigatePage(Ref<Page>(new TPage(pageDispatcher(), std::forward<Args>(args)...)));
+    }
+
+    /// @brief 当前已挂载的页面实例。
+    /// @return 由历史项持有的页面；尚未挂载或根控件不是 Page 时为空。
+    Page* currentPageView() const;
 
     /// @brief 是否可以后退。
     /// @return 后退栈非空时为 `true`。
@@ -142,6 +159,9 @@ protected:
 
 private:
     class Impl;
+    Dispatcher& pageDispatcher() const;
+    bool navigatePage(Ref<Page> page);
+    bool navigate(Element page, Ref<Page> instance);
 
     void ensureParts();
 

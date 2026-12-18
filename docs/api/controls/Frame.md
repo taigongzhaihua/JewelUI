@@ -27,6 +27,26 @@ void navigate(jewel::Frame& frame) {
 }
 ```
 
+## 导航到派生页面
+
+如果页面有自己的成员状态或回调，直接导航到页面类型，不要把临时派生对象转换成 `Element`。`Frame` 使用自己的调度器构造页面，后退和前进时恢复同一个实例。
+
+```cpp
+class DetailsPage final : public jewel::Page {
+public:
+    DetailsPage(jewel::Dispatcher& dispatcher, std::string message) : Page(dispatcher) {
+        title("详情");
+        content(jewel::TextBlock(std::move(message)));
+    }
+};
+
+void showDetails(jewel::Frame& frame) {
+    frame.navigateTo<DetailsPage>("已保存");
+}
+```
+
+此重载需要已经关联调度器的 `Frame`。构造发生在 `onNavigating` 之前，取消导航不会保留新页面。`currentPage()` 返回导航时的元素描述，`currentPageView()` 返回当前挂载的 `Page*`，未挂载或根不是 `Page` 时为空。不要在历史项释放后继续使用该指针。
+
 ## 导航与历史
 
 | 操作 | 历史变化 |

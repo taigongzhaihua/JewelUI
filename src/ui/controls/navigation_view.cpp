@@ -1,4 +1,5 @@
 #include <jewel/ui/controls/navigation_view.hpp>
+#include <jewel/core/result.hpp>
 
 #include <jewel/animation/tween.hpp>
 #include <jewel/graphics/box_shape.hpp>
@@ -710,7 +711,16 @@ void NavigationView::syncSlots() {
             host->activate(PageHost::kNoSlot);
         }
     };
-    sync(impl_->contentHost, impl_->contentSlot, content_);
+    if (contentView_ != nullptr && impl_->contentHost != nullptr) {
+        PageHost& host = *impl_->contentHost;
+        if (host.slotView(impl_->contentSlot) != contentView_) {
+            host.releaseSlot(impl_->contentSlot);
+            impl_->contentSlot = host.createSlot({}, contentView_);
+            host.activate(impl_->contentSlot);
+        }
+    } else {
+        sync(impl_->contentHost, impl_->contentSlot, content_);
+    }
     sync(impl_->headerHost, impl_->headerSlot, header_);
     sync(impl_->paneHeaderHost, impl_->paneHeaderSlot, paneHeader_);
     sync(impl_->paneFooterHost, impl_->paneFooterSlot, paneFooter_);
@@ -1021,10 +1031,38 @@ NavigationView& NavigationView::content(Element value) {
 }
 
 void NavigationView::writeContent(Element value) {
-    if (content_ == value) {
+    if (contentView_ == nullptr && content_ == value) {
         return;
     }
+    if (contentView_ != nullptr && impl_->contentHost != nullptr) {
+        impl_->contentHost->releaseSlot(impl_->contentSlot);
+        impl_->contentSlot = PageHost::kNoSlot;
+    }
+    contentView_.reset();
     content_ = std::move(value);
+    syncSlots();
+    invalidateMeasure();
+    invalidatePaint();
+}
+
+NavigationView& NavigationView::content(Ref<Widget> value) {
+    return static_cast<NavigationView&>(setProperty(ContentViewKey, std::move(value)));
+}
+
+void NavigationView::writeContentView(Ref<Widget> value) {
+    if (value == nullptr) {
+        writeContent({});
+        return;
+    }
+    if (value == contentView_) {
+        return;
+    }
+    if (!value->isAttached() || (isAttached() && (&value->dispatcher() != &dispatcher() ||
+        value->parent() != nullptr || value.get() == this))) {
+        throw LogicError("NavigationView content requires an unparented widget on the same dispatcher");
+    }
+    content_ = {};
+    contentView_ = std::move(value);
     syncSlots();
     invalidateMeasure();
     invalidatePaint();
@@ -1553,7 +1591,11 @@ void NavigationView::collectProperties(std::vector<PropertyEntry>& properties) c
     addProperty(properties, PaneHeaderKey, paneHeader_);
     addProperty(properties, PaneFooterKey, paneFooter_);
     addProperty(properties, HeaderKey, header_);
-    addProperty(properties, ContentKey, content_);
+    if (contentView_ != nullptr) {
+        addProperty(properties, ContentViewKey, contentView_);
+    } else {
+        addProperty(properties, ContentKey, content_);
+    }
     addProperty(properties, SearchVisibleKey, searchVisible_);
     addProperty(properties, SearchPlaceholderKey, searchPlaceholder_);
     addProperty(properties, SearchTextKey, searchText_);

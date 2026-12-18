@@ -4,7 +4,7 @@
 
 | 任务 | 阅读入口 | 对应示例 |
 | --- | --- | --- |
-| 管理对象、订阅状态、跨线程更新 UI | [核心与绑定](core.md) | [输入联动](../../samples/control_gallery/gallery_page.hpp) |
+| 管理对象、订阅状态、跨线程更新 UI | [核心与绑定](core.md) | [输入联动](../../samples/control_gallery/pages/text_box_page.hpp) |
 | 配置应用、管理窗口、等待对话框、显示提示 | [应用与窗口](window.md) | [窗口模式](../../samples/window_modes/main.cpp) |
 | 构建界面、处理输入、选择控件、虚拟化长列表 | [布局与控件](controls.md) | [控件库](../../samples/control_gallery/main.cpp) |
 | 自绘、命中测试、加载图像、布局文字 | [图形与文本](drawing.md) | [绘制示例](../../samples/hello_world/main.cpp) |

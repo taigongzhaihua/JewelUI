@@ -196,6 +196,15 @@ public:
     /// @return 自身引用，便于链式调用。
     NavigationView& content(Element value);
 
+    /// @brief 承载已有的控件实例（例如由窗口持有的 Frame），替换元素内容。
+    /// @param value 同一调度器上尚未挂到其他父节点的控件。
+    /// @return 自身引用。
+    NavigationView& content(Ref<Widget> value);
+
+    /// @brief 直接交给内容槽的控件。
+    /// @return 已提供的实例；使用元素内容时为空。
+    const Ref<Widget>& contentView() const noexcept { return contentView_; }
+
     /// @brief 当前主内容区元素。
     /// @return 元素引用。
     const Element& content() const noexcept { return content_; }
@@ -308,6 +317,7 @@ private:
     void writePaneFooter(Element value);
     void writeHeader(Element value);
     void writeContent(Element value);
+    void writeContentView(Ref<Widget> value);
     void writeSelectedIndex(int value);
     void writeSearchVisible(bool value);
     void writeSearchPlaceholder(std::string value);
@@ -324,6 +334,7 @@ private:
     Element paneFooterValue() const { return paneFooter_; }
     Element headerValue() const { return header_; }
     Element contentValue() const { return content_; }
+    Ref<Widget> contentViewValue() const { return contentView_; }
     int selectedIndexValue() const noexcept { return selectedIndex_; }
     bool searchVisibleValue() const noexcept { return searchVisible_; }
     std::string searchPlaceholderValue() const { return searchPlaceholder_; }
@@ -398,6 +409,12 @@ public:
         detail::makeProperty<Element, NavigationView, &NavigationView::writeContent,
                              &NavigationView::contentValue>("NavigationView.Content",
                                                             Invalidation::Measure);
+
+    /// @brief 主内容区的现有实例，与 ContentKey 互斥。
+    static inline const PropertyKey<Ref<Widget>> ContentViewKey =
+        detail::makeProperty<Ref<Widget>, NavigationView, &NavigationView::writeContentView,
+                             &NavigationView::contentViewValue>("NavigationView.ContentView",
+                                                                Invalidation::Measure);
 
     /// @brief 属性标识：选中的统一下标。
     static inline const PropertyKey<int> SelectedIndexKey =
@@ -476,6 +493,7 @@ private:
     Element paneFooter_;
     Element header_;
     Element content_;
+    Ref<Widget> contentView_;
     std::vector<Ref<ListItem>> items_;
     std::vector<Ref<ListItem>> footerItems_;
     int selectedIndex_ = -1;

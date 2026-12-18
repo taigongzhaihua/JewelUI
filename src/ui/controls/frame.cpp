@@ -1,4 +1,5 @@
 #include <jewel/ui/controls/frame.hpp>
+#include <jewel/core/result.hpp>
 
 #include <jewel/ui/templates/control_template.hpp>
 #include <jewel/ui/templates/template_part.hpp>
@@ -15,6 +16,7 @@ namespace {
 
 struct JournalEntry {
     Element page;
+    Ref<Page> instance;
     std::size_t slot = PageHost::kNoSlot;
 };
 
@@ -35,7 +37,7 @@ public:
         }
         const auto bind = [this](JournalEntry& entry) {
             if (entry.slot == PageHost::kNoSlot || !pageHost->hasSlot(entry.slot)) {
-                entry.slot = pageHost->createSlot(entry.page);
+                entry.slot = pageHost->createSlot(entry.page, entry.instance);
             }
         };
         for (JournalEntry& entry : back) {
@@ -116,6 +118,22 @@ void Frame::onApplyTemplate() {
 void Frame::ensureParts() { impl_->ensureParts(*this); }
 
 bool Frame::navigateTo(Element page) {
+    return navigate(std::move(page), {});
+}
+
+Dispatcher& Frame::pageDispatcher() const {
+    if (!isAttached()) {
+        throw LogicError("Frame::navigateTo<TPage>() requires a dispatcher");
+    }
+    return dispatcher();
+}
+
+bool Frame::navigatePage(Ref<Page> page) {
+    Element snapshot = *page;
+    return navigate(std::move(snapshot), std::move(page));
+}
+
+bool Frame::navigate(Element page, Ref<Page> instance) {
     if (!page.isValid()) {
         return false;
     }
@@ -140,8 +158,9 @@ bool Frame::navigateTo(Element page) {
 
     JournalEntry next;
     next.page = page;
+    next.instance = std::move(instance);
     if (impl_->pageHost != nullptr) {
-        next.slot = impl_->pageHost->createSlot(page);
+        next.slot = impl_->pageHost->createSlot(page, next.instance);
     }
     impl_->current = std::move(next);
     impl_->hasCurrent = true;
@@ -219,6 +238,13 @@ void Frame::clearHistory() {
 
 Element Frame::currentPage() const {
     return impl_->hasCurrent ? impl_->current.page : Element{};
+}
+
+Page* Frame::currentPageView() const {
+    if (!impl_->hasCurrent || impl_->pageHost == nullptr) {
+        return nullptr;
+    }
+    return dynamic_cast<Page*>(impl_->pageHost->slotView(impl_->current.slot).get());
 }
 
 bool Frame::hasPage() const { return impl_->hasCurrent; }
