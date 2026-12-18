@@ -2647,7 +2647,9 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
 `NavigationView` 之前需要先把列表基础打牢，这一轮补了四件事：
 
 1. **ListItem 改为继承 ContentControl，并支持整行自定义正文**：与 `RadioButton` 一样由控件
-   自己管理悬停/按下/焦点状态、点击、空格/回车、命令与 `onClick`（不再继承 `Button`）；
+   自己管理悬停/按下/焦点/选中状态、点击、空格/回车、命令与 `onClick`（不再继承 `Button`）；
+   选中作为独立的 `SelectionStates` 视觉状态组（`Unselected`/`Selected`），`selected()` 与
+   `List` 写入的 `SelectedKey` 都会通知 `ListItemVisual::stateChanged()`；
    `body(Element)`（以及 `CustomBodyKey`）把默认的前置槽 + 三段文字换成任意子元素；
    `ListItemView` 增加 `customBody`，MD3 实现只在自定义模式画容器、状态层、水波纹、焦点层与
    分隔线，正文由子控件自己画，行高为 `max(56, 正文高)`。正文子树不参与命中与焦点（整行仍

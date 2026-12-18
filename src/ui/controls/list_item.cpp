@@ -27,6 +27,10 @@ const char* nameOf(ListItem::FocusState state) noexcept {
     return state == ListItem::FocusState::Focused ? "Focused" : "Unfocused";
 }
 
+const char* nameOf(ListItem::SelectionState state) noexcept {
+    return state == ListItem::SelectionState::Selected ? "Selected" : "Unselected";
+}
+
 // 自定义正文只负责呈现：整行的命中与焦点归列表项，内层控件不能再抢走点击或 Tab。
 void disableBodyInteraction(Widget& widget) {
     widget.hitTestVisible(false);
@@ -49,13 +53,15 @@ ListItem::ListItem(Element body) : ContentControl() { this->body(std::move(body)
 ListItem::ListItem(Dispatcher& dispatcher) : ContentControl(dispatcher) {}
 
 VisualStateManager ListItem::buildStates() {
-    // 两组互不干扰：悬停/按下与焦点可以同时成立。状态名保留下来供模板分支与诊断，
+    // 三组互不干扰：悬停/按下、焦点与选中可以同时成立。状态名保留下来供模板分支与诊断，
     // "这个状态该长什么样"则交给外观实现。
     return VisualStateManager::builder("ListItem")
         .group(StateGroupDecl<CommonState>("CommonStates", CommonState::Normal)
                    .names([](CommonState state) { return std::string(nameOf(state)); }))
         .group(StateGroupDecl<FocusState>("FocusStates", FocusState::Unfocused)
                    .names([](FocusState state) { return std::string(nameOf(state)); }))
+        .group(StateGroupDecl<SelectionState>("SelectionStates", SelectionState::Unselected)
+                   .names([](SelectionState state) { return std::string(nameOf(state)); }))
         .onChange([this] {
             invalidatePaint();
             visual_->stateChanged(view());
@@ -159,6 +165,8 @@ void ListItem::writeSelected(bool value) {
         return;
     }
     selected_ = value;
+    // 选中走自己的状态组：外观实现因此能收到 stateChanged() 并在需要时起过渡。
+    states_.goToState(value ? SelectionState::Selected : SelectionState::Unselected);
     // 选中只换容器与文本令牌，不改几何。
     invalidatePaint();
 }

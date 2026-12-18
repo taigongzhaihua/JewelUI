@@ -74,6 +74,16 @@ public:
         Focused,   ///< 持有键盘焦点。
     };
 
+    /// @brief 选中状态组：与其它两组并行。
+    ///
+    /// `List` 通过写入 `SelectedKey` 驱动这一组状态；外观实现可以在 `stateChanged()` 里
+    /// 为选中/取消选中起过渡，MD3 直接把容器换成 `secondary-container`、文本换成
+    /// `on-secondary-container`。
+    enum class SelectionState : std::uint8_t {
+        Unselected, ///< 未选中。
+        Selected,   ///< 选中：列表选中了这一行。
+    };
+
     /// @brief 点击回调类型。
     using ClickHandler = std::function<void(const RoutedEventArgs&)>;
 
@@ -131,6 +141,10 @@ public:
     /// @return 组内当前状态；与主状态并行成立。
     FocusState focusState() const { return states_.currentState<FocusState>(); }
 
+    /// @brief 当前选中状态组的取值。
+    /// @return 与 `isSelected()` 同值，供状态组诊断与模板分支使用。
+    SelectionState selectionState() const { return states_.currentState<SelectionState>(); }
+
     /// @brief 设置辅助文本。
     ///
     /// 有辅助文本就是两行项（MD3 的最小高度随之从 56 DIP 变成 72 DIP），空字符串回到
@@ -156,6 +170,9 @@ public:
     const std::string& trailingText() const noexcept { return trailing_; }
 
     /// @brief 设置选中态。
+    ///
+    /// 写入会切换 `SelectionState` 状态组并通知外观实现；`List` 在装饰行时通过
+    /// `SelectedKey` 驱动同一个入口，因此程序化写入与列表选中走同一条路。
     /// @param value 选中时换容器与文本令牌。
     /// @return 自身引用，便于链式调用。
     ListItem& selected(bool value);

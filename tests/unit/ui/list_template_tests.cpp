@@ -102,6 +102,12 @@ TEST_CASE("ListItem is a content control with its own click and focus behavior",
     auto* item = dynamic_cast<jewel::ListItem*>(mounted.control.get());
     REQUIRE(item != nullptr);
     CHECK(item->text() == "标题");
+    CHECK(item->selectionState() == jewel::ListItem::SelectionState::Unselected);
+    item->selected(true);
+    CHECK(item->isSelected());
+    CHECK(item->selectionState() == jewel::ListItem::SelectionState::Selected);
+    item->selected(false);
+    CHECK(item->selectionState() == jewel::ListItem::SelectionState::Unselected);
 
     jewel::InputRouter router(*mounted.root);
     const jewel::Rect box = item->layoutBounds();
@@ -196,6 +202,31 @@ TEST_CASE("List source factory wraps returned elements as ListItem bodies", "[li
     REQUIRE(rows.size() == 2u);
     CHECK(rows[1]->isSelected());
     CHECK_FALSE(rows[0]->isSelected());
+    CHECK(rows[1]->selectionState() == jewel::ListItem::SelectionState::Selected);
+    CHECK(rows[0]->selectionState() == jewel::ListItem::SelectionState::Unselected);
+
+    // The selection also changes the rendered appearance: the selected wrapped row gets the
+    // MD3 SecondaryContainer fill.
+    const jewel::Theme theme = jewel::Theme::light();
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {size.width, size.height};
+    jewel::detail::SceneComposer composer;
+    const jewel::render::SceneSnapshot scene = composer.build(*root, options);
+    bool selectedFill = false;
+    for (const jewel::render::ShapeItem& shape : scene.items) {
+        if (shape.paint != jewel::render::ShapePaint::Fill ||
+            shape.brush.asRadialGradient() != nullptr) {
+            continue;
+        }
+        const jewel::Rect bounds = shape.shape.transformed(shape.transform).bounds();
+        if (shape.brush.flatColor() == theme.color(jewel::style::ColorRole::SecondaryContainer) &&
+            bounds.x == Catch::Approx(0.0f) && bounds.y == Catch::Approx(72.0f) &&
+            bounds.width == Catch::Approx(320.0f) &&
+            bounds.height == Catch::Approx(120.0f)) {
+            selectedFill = true;
+        }
+    }
+    CHECK(selectedFill);
 }
 
 TEST_CASE("A list item can host an arbitrary full-row body", "[listtemplate]") {
