@@ -2,11 +2,30 @@
 
 #include <jewel/ui/controls/vector_image.hpp>
 
+#include <string>
 #include <utility>
+
+#include "ui/element_payloads.hpp"
 
 namespace jewel {
 
 namespace {
+
+const char* nameOf(ListItem::CommonState state) noexcept {
+    switch (state) {
+    case ListItem::CommonState::Normal:
+        return "Normal";
+    case ListItem::CommonState::PointerOver:
+        return "PointerOver";
+    case ListItem::CommonState::Pressed:
+        return "Pressed";
+    }
+    return "Normal";
+}
+
+const char* nameOf(ListItem::FocusState state) noexcept {
+    return state == ListItem::FocusState::Focused ? "Focused" : "Unfocused";
+}
 
 // 自定义正文只负责呈现：整行的命中与焦点归列表项，内层控件不能再抢走点击或 Tab。
 void disableBodyInteraction(Widget& widget) {
@@ -23,11 +42,26 @@ void disableBodyInteraction(Widget& widget) {
 
 } // namespace
 
-ListItem::ListItem(std::string text) : Button(std::move(text)) {}
+ListItem::ListItem(std::string text) : text_(std::move(text)) {}
 
-ListItem::ListItem(Element body) : Button() { this->body(std::move(body)); }
+ListItem::ListItem(Element body) : ContentControl() { this->body(std::move(body)); }
 
-ListItem::ListItem(Dispatcher& dispatcher) : Button(dispatcher) {}
+ListItem::ListItem(Dispatcher& dispatcher) : ContentControl(dispatcher) {}
+
+VisualStateManager ListItem::buildStates() {
+    // 两组互不干扰：悬停/按下与焦点可以同时成立。状态名保留下来供模板分支与诊断，
+    // "这个状态该长什么样"则交给外观实现。
+    return VisualStateManager::builder("ListItem")
+        .group(StateGroupDecl<CommonState>("CommonStates", CommonState::Normal)
+                   .names([](CommonState state) { return std::string(nameOf(state)); }))
+        .group(StateGroupDecl<FocusState>("FocusStates", FocusState::Unfocused)
+                   .names([](FocusState state) { return std::string(nameOf(state)); }))
+        .onChange([this] {
+            invalidatePaint();
+            visual_->stateChanged(view());
+        })
+        .build();
+}
 
 style::ListItemView ListItem::view() const {
     const CommonState state = commonState();
@@ -50,6 +84,41 @@ style::ListItemView ListItem::view() const {
         .showDivider = showDivider_,
         .customBody = customBody_,
     };
+}
+
+ListItem& ListItem::text(std::string value) {
+    setProperty(TextKey, std::move(value));
+    return *this;
+}
+
+void ListItem::writeText(std::string value) {
+    if (text_ == value) {
+        return;
+    }
+    text_ = std::move(value);
+    // 标题参与排版，尺寸随之变化。
+    invalidateMeasure();
+    invalidatePaint();
+}
+
+ListItem& ListItem::onClick(ClickHandler handler) {
+    click_ = std::move(handler);
+    return *this;
+}
+
+void ListItem::performClick() {
+    if (!isEnabled()) {
+        return;
+    }
+    if (click_) {
+        RoutedEventArgs args;
+        args.source = this;
+        args.target = this;
+        args.phase = RoutingPhase::Target;
+        click_(args);
+    }
+    // 激活的统一出口：身上挂了浮层的列表项，鼠标点与 Space/Enter 走同一条路。
+    onActivated();
 }
 
 ListItem& ListItem::supportingText(std::string value) {
@@ -184,13 +253,95 @@ void ListItem::paint(PaintContext& context) {
     visual_->paint(context, view());
 }
 
+void ListItem::onPointerEvent(PointerEventArgs& args) {
+    if (!isEnabled() || args.phase != RoutingPhase::Target) {
+        return;
+    }
+    // 悬停是"指针在不在"的问题，按下是"捕获在谁手里"的问题，两者属于同一组互斥状态，
+    // 因此在这里翻译成组内状态；绘制那边只认状态。
+    if (args.action == PointerAction::Enter) {
+        states_.goToState(isPressed() ? CommonState::Pressed : CommonState::PointerOver);
+        return;
+    }
+    if (args.action == PointerAction::Leave) {
+        states_.goToState(CommonState::Normal);
+        return;
+    }
+    if (args.action == PointerAction::Cancel) {
+        // 按下被取消了（捕获被收走、Esc、窗口失活）：抬起不会再来，按下态收回去也不算点击。
+        states_.goToState(isPointerOver() ? CommonState::PointerOver : CommonState::Normal);
+        visual_->released(view());
+        args.handled = true;
+        return;
+    }
+    if (args.button != PointerButton::Left) {
+        return;
+    }
+    if (args.action == PointerAction::Down) {
+        // Consumed so an ancestor does not start a drag from a press on the item.
+        args.handled = true;
+        states_.goToState(CommonState::Pressed);
+        // 按压反馈从按点开始，因此把位置交给实现。
+        visual_->pressed(view(), args.position);
+        return;
+    }
+    if (args.action == PointerAction::Up) {
+        // The router sends the release to the capture target; the local point decides
+        // whether the press ended on the item.
+        const bool inside = localBounds().contains(args.position);
+        states_.goToState(inside ? CommonState::PointerOver : CommonState::Normal);
+        visual_->released(view());
+        if (inside) {
+            performClick();
+        }
+        args.handled = true;
+    }
+}
+
+void ListItem::onKeyEvent(KeyEventArgs& args) {
+    if (!isEnabled() || args.phase != RoutingPhase::Target || args.action != KeyAction::Down) {
+        return;
+    }
+    if (args.code == KeyCode::Space || args.code == KeyCode::Enter) {
+        performClick();
+        args.handled = true;
+    }
+}
+
+void ListItem::onFocusChanged(FocusEventArgs& args) {
+    ContentControl::onFocusChanged(args);
+    // 祖先也会收到这个事件，因此读自己的焦点标志而不是事件里的方向。
+    states_.goToState(isFocused() ? FocusState::Focused : FocusState::Unfocused);
+}
+
+void ListItem::applyCommand(const Command& command) {
+    if (!command) {
+        return;
+    }
+    // The control supplies the meaning of "acted on": a declared command is a click.
+    onClick([command](const RoutedEventArgs&) { command(); });
+}
+
 void ListItem::collectProperties(std::vector<PropertyEntry>& properties) const {
-    Button::collectProperties(properties);
+    ContentControl::collectProperties(properties);
+    addProperty(properties, TextKey, text_);
     addProperty(properties, SupportingTextKey, supporting_);
     addProperty(properties, TrailingTextKey, trailing_);
     addProperty(properties, SelectedKey, selected_);
     addProperty(properties, ShowDividerKey, showDivider_);
     addProperty(properties, CustomBodyKey, customBody_);
+}
+
+std::shared_ptr<const detail::ElementPayload> ListItem::snapshotPayload() const {
+    auto payload = std::make_shared<detail::ListItemPayload>();
+    payload->onClick = click_;
+    return payload;
+}
+
+void ListItem::applyElement(const detail::ElementPayload& payload) {
+    if (const auto* item = dynamic_cast<const detail::ListItemPayload*>(&payload)) {
+        onClick(item->onClick);
+    }
 }
 
 } // namespace jewel

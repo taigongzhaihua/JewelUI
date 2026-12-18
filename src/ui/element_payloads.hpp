@@ -14,6 +14,7 @@
 #include <jewel/ui/controls/combo_box.hpp>
 #include <jewel/ui/controls/dialog.hpp>
 #include <jewel/ui/controls/icon_button.hpp>
+#include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
 #include <jewel/ui/controls/segmented_button.hpp>
 #include <jewel/ui/controls/slider.hpp>
@@ -66,6 +67,11 @@ struct NumberBoxPayload : ElementPayload {
 /// @brief 按钮控件的声明式载荷，承载点击回调
 struct ButtonPayload : ElementPayload {
     std::function<void(const RoutedEventArgs&)> onClick; ///< 点击后的回调，由元素持有。
+};
+
+/// @brief 列表项控件的声明式载荷，承载点击回调
+struct ListItemPayload : ElementPayload {
+    ListItem::ClickHandler onClick; ///< 点击后的回调，由元素持有。
 };
 
 /// @brief 切换按钮控件的声明式载荷，承载切换回调

@@ -2521,9 +2521,12 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
 集合必须活得比重复器久；集合变更只请求重建、不驱动帧，所以在事件回调里改最省事（那一帧
 本来就要出）。
 
-`ListItem` 没有做成新的一类控件，而是**继承 `Button`**：列表项就是"一行按钮"。悬停、按下、
-点击、空格/回车、焦点停靠、命令、水波纹、焦点环这七件事按钮已经有一份，抄一遍就是七处会
-走偏的地方；继承之后控件只剩两段文本加一个选中态。两个归属决定值得记下来：
+`ListItem` 最初曾**继承 `Button`**，后来按评审纠正为**继承 `ContentControl`**（与
+`RadioButton` 同一路子）：列表项概念上不是按钮，继承 Button 会把按钮的 `text`/`variant`/
+按钮外观等表面 API 一并带进来，还会为每个列表项多建一份用不上的 `ButtonVisual`。现在
+悬停、按下、点击、空格/回车、焦点停靠、命令、水波纹行为由 `ListItem` 自己实现（两组
+状态 + `VisualStateManager`，只在状态变化时把快照交给 `ListItemVisual`），`body()` 直接
+走内容控件的子元素通道。两个归属决定值得记下来：
 
 1. **文字由外观实现排版，前置内容是挂载的子控件**。三档字号（`body-large`/`body-medium`/
    `body-small`）、行高与基线是成组绑定的，拆成三个 `TextBlock` 等于让页面自己拼行高；
@@ -2643,18 +2646,20 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
 
 `NavigationView` 之前需要先把列表基础打牢，这一轮补了四件事：
 
-1. **ListItem 的整行自定义正文**：`body(Element)`（以及 `CustomBodyKey`）把默认的前置槽 +
-   三段文字换成任意子元素；`ListItemView` 增加 `customBody`，MD3 实现只在自定义模式画容器、
-   状态层、水波纹、焦点层与分隔线，正文由子控件自己画，行高为 `max(56, 正文高)`。正文子树
-   不参与命中与焦点（整行仍是一个按钮，Tab 只有一个停靠点）。列表项因此既保留默认 MD3 外观，
-   又可以完全自定义内容。
+1. **ListItem 改为继承 ContentControl，并支持整行自定义正文**：与 `RadioButton` 一样由控件
+   自己管理悬停/按下/焦点状态、点击、空格/回车、命令与 `onClick`（不再继承 `Button`）；
+   `body(Element)`（以及 `CustomBodyKey`）把默认的前置槽 + 三段文字换成任意子元素；
+   `ListItemView` 增加 `customBody`，MD3 实现只在自定义模式画容器、状态层、水波纹、焦点层与
+   分隔线，正文由子控件自己画，行高为 `max(56, 正文高)`。正文子树不参与命中与焦点（整行仍
+   是一个可交互控件，Tab 只有一个停靠点）。列表项因此既保留默认 MD3 外观，又可以完全自定义。
 2. **List 的任意行包装**：`decorateRow()` 遇到非 `ListItem` 行时先套一层 `ListItem` 外壳
    （`body(原行)`，保留原 `withKey()`），再注入选中态、分隔线与激活命令。`TextBlock`、
    `Card`、不同条目返回不同类型 Element 都能统一选中、激活、漫游并画分隔线；直接返回
    `ListItem().body(...)` 则省掉外壳。
 3. **模板式数据源接口**：`Repeat`/`List` 增加 `source(ObservableCollection<T>&, Factory)`
    重载，等价于 `source(itemsSource(items, factory))`，作为 WPF `ItemTemplate` 风格入口；
-   工厂返回任意 `Element`，因此异构类型与不等高行是同一套机制。
+   对 `List` 而言，工厂返回的 `Element` 就是每一项 `ListItem` 的 `body`（列表负责建立
+   `ListItem`），工厂返回任意 `Element`，因此异构类型与不等高行是同一套机制。
 4. **变高虚拟化**：`itemExtent > 0` 保持固定行高算术（既有几何与测试不变）；没有 `itemExtent`
    时 `VirtualRowsPanel` 走变高模式：`heights[]` 缓存实测高度（未知项用
    `estimatedItemExtent`，默认 56 DIP），`offsets[]` 维护前缀和，窗口用

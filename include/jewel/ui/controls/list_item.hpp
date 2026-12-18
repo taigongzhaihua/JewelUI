@@ -11,9 +11,17 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #endif
 
 #include <jewel/core/export.hpp>
+#include <jewel/graphics/shape.hpp>
 #include <jewel/style/control_visual.hpp>
-#include <jewel/ui/controls/button.hpp>
+#include <jewel/ui/command.hpp>
+#include <jewel/ui/content_control.hpp>
+#include <jewel/ui/element.hpp>
+#include <jewel/ui/input.hpp>
+#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/visual_states.hpp>
 
+#include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -23,8 +31,9 @@ namespace jewel {
 
 /// @brief 列表项（设计 05 §7.1.9）。
 ///
-/// 列表项就是"一行按钮"：它继承 `Button`，因此悬停、按下、点击、空格与回车、焦点停靠、
-/// 命令、水波纹、焦点环全部与按钮共用同一份语义，控件只多三件事——两段文本与一个选中态。
+/// 列表项是列表里的一行容器：它继承 `ContentControl`，自己管理悬停、按下、点击、空格与
+/// 回车、焦点停靠、命令与选中态（与 `RadioButton` 同一路子，而不是继承按钮）。外观由
+/// 当前设计语言包的 `ListItemVisual` 决定，控件只报告状态。
 ///
 /// 一行里各部分的归属是刻意的：
 ///
@@ -33,10 +42,13 @@ namespace jewel {
 /// - **前置内容（图标、头像）是挂载的子控件**：`content()` 就是前置槽，页面放
 ///   `VectorImage` 或 `Image` 进去，控件负责把它摆到实现给出的盒子里，并把
 ///   `currentColor` 改成当前状态的前置色。
+/// - **整行自定义正文**：`body(Element)` 把任意子元素铺满整行，外观只画容器、状态反馈与
+///   分隔线。`List` 的元素模板工厂返回的非 `ListItem` 元素就是作为某一行的 `body()` 实例化的。
 ///
 /// @code{.cpp}
 /// ListItem("Wi-Fi").supportingText("已连接").selected(true);
 /// ListItem("相册").content(Element(VectorImage(icon)));
+/// ListItem().body(Element(myCustomRow));
 /// @endcode
 ///
 /// @par 选中态
@@ -47,8 +59,24 @@ namespace jewel {
 /// 由 `Ref<T>` 持有；点击回调在控件存活期间有效。
 /// @par 线程安全
 /// 仅限 UI 线程。
-class JEWEL_API ListItem : public Button {
+class JEWEL_API ListItem : public ContentControl {
 public:
+    /// @brief 主状态组：同一时刻只有一个是当前状态。
+    enum class CommonState : std::uint8_t {
+        Normal,      ///< 指针不在列表项上，也没有按下。
+        PointerOver, ///< 指针悬停在列表项上。
+        Pressed,     ///< 指针主键在列表项上按下且尚未释放。
+    };
+
+    /// @brief 焦点状态组：与主状态组并行。
+    enum class FocusState : std::uint8_t {
+        Unfocused, ///< 没有键盘焦点。
+        Focused,   ///< 持有键盘焦点。
+    };
+
+    /// @brief 点击回调类型。
+    using ClickHandler = std::function<void(const RoutedEventArgs&)>;
+
     /// @brief 构造空的单行列表项。
     ListItem() noexcept = default;
 
@@ -72,6 +100,36 @@ public:
     /// @return 恒为 `typeTag()`。
     TypeId typeId() const noexcept override { return typeTag(); }
     JEWEL_INSTANCE_FACTORY(ListItem)
+
+    /// @brief 设置标题文本。
+    /// @param value 标题文本，按 UTF-8 保存；空字符串表示没有标题。
+    /// @return 自身引用，便于链式调用。
+    ListItem& text(std::string value);
+
+    /// @brief 当前标题文本。
+    /// @return 标题文本的引用；未设置时为空。
+    const std::string& text() const noexcept { return text_; }
+
+    /// @brief 设置点击回调。
+    ///
+    /// 指针点击、空格/回车与 `performClick()` 最终都走到这里；`List` 的激活命令也是通过
+    /// 同一个点击入口生效。
+    /// @param handler 点击时调用的处理器；传空函数清除回调。
+    /// @return 自身引用，便于链式调用。
+    ListItem& onClick(ClickHandler handler);
+
+    /// @brief 触发一次点击，效果与完成一次按压相同。
+    ///
+    /// 指针与键盘输入最终都汇聚到这里，处理器因此只有一条调用路径。
+    virtual void performClick();
+
+    /// @brief 当前主状态。
+    /// @return 组内当前状态；用于模板分支与诊断。
+    CommonState commonState() const { return states_.currentState<CommonState>(); }
+
+    /// @brief 当前焦点状态。
+    /// @return 组内当前状态；与主状态并行成立。
+    FocusState focusState() const { return states_.currentState<FocusState>(); }
 
     /// @brief 设置辅助文本。
     ///
@@ -122,7 +180,7 @@ public:
     ///
     /// 列表项默认负责排版前置槽、标题、辅助文本与尾部文本；调用 `body()` 后改为把任意
     /// 子元素铺满整行，外观实现只画行容器、选中底色、悬停/按下/焦点反馈与分隔线。
-    /// 列表项本身仍是一个按钮：点击、空格/回车、命令、焦点与选中态照常工作；自定义内容
+    /// 列表项本身仍是可交互控件：点击、空格/回车、命令、焦点与选中态照常工作；自定义内容
     /// 不参与命中与焦点（整行的交互归列表项）。行高至少 56 DIP，内容更高时随内容撑高。
     /// @param value 任意子元素；空元素回到没有正文的空白行。
     /// @return 自身引用，便于链式调用。
@@ -134,10 +192,12 @@ public:
 
 private:
     // 属性键要求读取函数按值返回，因此每个属性都有一个按值返回的姊妹函数。
+    std::string textValue() const { return text_; }
     std::string supportingValue() const { return supporting_; }
     std::string trailingValue() const { return trailing_; }
     bool showDividerValue() const noexcept { return showDivider_; }
     bool customBodyValue() const noexcept { return customBody_; }
+    void writeText(std::string value);
     void writeSupportingText(std::string value);
     void writeTrailingText(std::string value);
     void writeSelected(bool value);
@@ -145,6 +205,11 @@ private:
     void writeCustomBody(bool value);
 
 public:
+    /// @brief 属性标识：标题文本。
+    static inline const PropertyKey<std::string> TextKey =
+        detail::makeProperty<std::string, ListItem, &ListItem::writeText, &ListItem::textValue>(
+            "ListItem.Text", Invalidation::Measure);
+
     /// @brief 属性标识：辅助文本。
     static inline const PropertyKey<std::string> SupportingTextKey =
         detail::makeProperty<std::string, ListItem, &ListItem::writeSupportingText,
@@ -195,32 +260,54 @@ protected:
     /// @return 外观实现给的容器形状。
     Shape surfaceGeometry() const override { return visual_->surface(view()); }
 
-    /// @brief 状态变化后通知外观实现。
-    void visualStateChanged() override { visual_->stateChanged(view()); }
-    /// @brief 指针按下交给外观实现（水波纹从按点长出来）。
-    /// @param[in] position 按压点，控件本地坐标。
-    void visualPressed(Point position) override { visual_->pressed(view(), position); }
-    /// @brief 指针抬起交给外观实现。
-    void visualReleased() override { visual_->released(view()); }
+    /// @brief 指针：悬停/按下状态与点击结算。
+    /// @param[in,out] args 指针事件参数。
+    void onPointerEvent(PointerEventArgs& args) override;
+
+    /// @brief 键盘：空格与回车触发一次点击。
+    /// @param[in,out] args 键盘事件参数。
+    void onKeyEvent(KeyEventArgs& args) override;
+
+    /// @brief 焦点状态转发给外观实现。
+    /// @param[in,out] args 焦点事件参数。
+    void onFocusChanged(FocusEventArgs& args) override;
+
+    /// @brief 把声明的命令接到点击上。
+    /// @param[in] command 命令。
+    void applyCommand(const Command& command) override;
 
     /// @brief 收集本类声明的属性（设计 05 §3.4）。
     /// @param[out] properties 追加属性的列表。
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
 
+    /// @brief 让点击回调随元素快照往返。
+    /// @return 声明式载荷。
+    std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
+
+    /// @brief 接收元素快照里的点击回调。
+    /// @param[in] payload 声明式载荷。
+    void applyElement(const detail::ElementPayload& payload) override;
+
 private:
+    // 建立两组状态的组声明；成员初始化调用，所有构造路径（含默认构造）都覆盖。
+    VisualStateManager buildStates();
     // 交给外观实现的输入快照；每次需要时按当前状态现做。
     style::ListItemView view() const;
     // 前置内容是子控件、由它自己绘制，实现给的画刷到不了它手里：把颜色写进它的
     // `currentColor` 是最短的通道。
     void applyLeadingColor();
 
-    // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
-    std::unique_ptr<style::ListItemVisual> visual_ = style::createListItemVisual(visualHost());
+    std::string text_;
+    ClickHandler click_;
     std::string supporting_;
     std::string trailing_;
     bool selected_ = false;
     bool showDivider_ = false;
     bool customBody_ = false;
+    // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
+    std::unique_ptr<style::ListItemVisual> visual_ = style::createListItemVisual(visualHost());
+    // 状态组：悬停/按下与焦点各一组，状态一变就交给外观实现去起过渡。
+    VisualStateManager states_ = buildStates();
 };
 
 } // namespace jewel

@@ -3,8 +3,10 @@
 
 #include <jewel/core/observable_collection.hpp>
 #include <jewel/style/theme.hpp>
+#include <jewel/ui/content_control.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/controls/border.hpp>
+#include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/list.hpp>
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/repeat.hpp>
@@ -12,11 +14,13 @@
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/element.hpp>
+#include <jewel/ui/input.hpp>
 #include <jewel/ui/widget.hpp>
 
 #include <catch_amalgamated.hpp>
 
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "ui/reconciler.hpp"
@@ -85,6 +89,114 @@ Element keyedRow(Element row, std::size_t index) {
 }
 
 } // namespace
+
+TEST_CASE("ListItem is a content control with its own click and focus behavior",
+          "[listtemplate]") {
+    static_assert(std::is_base_of_v<jewel::ContentControl, jewel::ListItem>);
+    static_assert(!std::is_base_of_v<jewel::Button, jewel::ListItem>);
+
+    int clicks = 0;
+    Element element = Element(jewel::ListItem("标题").onClick(
+        [&clicks](const jewel::RoutedEventArgs&) { ++clicks; }));
+    Mounted mounted = mountSized(element);
+    auto* item = dynamic_cast<jewel::ListItem*>(mounted.control.get());
+    REQUIRE(item != nullptr);
+    CHECK(item->text() == "标题");
+
+    jewel::InputRouter router(*mounted.root);
+    const jewel::Rect box = item->layoutBounds();
+    const jewel::Point centre{box.x + box.width * 0.5f, box.y + box.height * 0.5f};
+    router.pointerMove(centre);
+    CHECK(item->commonState() == jewel::ListItem::CommonState::PointerOver);
+    router.pointerDown(centre);
+    CHECK(item->commonState() == jewel::ListItem::CommonState::Pressed);
+    router.pointerUp(centre);
+    CHECK(item->commonState() == jewel::ListItem::CommonState::PointerOver);
+    CHECK(clicks == 1);
+    CHECK_FALSE(item->isFocused());
+
+    REQUIRE(router.focus().focus(*item));
+    CHECK(item->focusState() == jewel::ListItem::FocusState::Focused);
+    router.keyDown(jewel::KeyCode::Space, jewel::Modifier::None, false);
+    router.keyDown(jewel::KeyCode::Enter, jewel::Modifier::None, false);
+    CHECK(clicks == 3);
+
+    // The title is an own property key now, not Button::TextKey.
+    Mounted declared = mountSized(
+        Element(jewel::ListItem()).withProperty(jewel::ListItem::TextKey, std::string("声明")));
+    auto* declaredItem = dynamic_cast<jewel::ListItem*>(declared.control.get());
+    REQUIRE(declaredItem != nullptr);
+    CHECK(declaredItem->text() == "声明");
+
+    // A disabled item ignores pointer and keyboard activation.
+    int disabledClicks = 0;
+    jewel::ListItem disabled("禁用");
+    disabled.onClick([&disabledClicks](const jewel::RoutedEventArgs&) { ++disabledClicks; });
+    disabled.enabled(false);
+    Mounted disabledMounted = mountSized(Element(disabled));
+    auto* disabledItem = dynamic_cast<jewel::ListItem*>(disabledMounted.control.get());
+    REQUIRE(disabledItem != nullptr);
+    jewel::InputRouter disabledRouter(*disabledMounted.root);
+    const jewel::Rect disabledBox = disabledItem->layoutBounds();
+    const jewel::Point disabledCentre{disabledBox.x + disabledBox.width * 0.5f,
+                                      disabledBox.y + disabledBox.height * 0.5f};
+    disabledRouter.pointerMove(disabledCentre);
+    disabledRouter.pointerDown(disabledCentre);
+    disabledRouter.pointerUp(disabledCentre);
+    disabledRouter.keyDown(jewel::KeyCode::Space, jewel::Modifier::None, false);
+    CHECK(disabledClicks == 0);
+}
+
+TEST_CASE("List source factory wraps returned elements as ListItem bodies", "[listtemplate]") {
+    struct Entry {
+        std::string title;
+        float height = 0.0f;
+    };
+    ObservableCollection<Entry> entries;
+    entries.add(Entry{"low", 72.0f});
+    entries.add(Entry{"tall", 120.0f});
+
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    int activated = -1;
+    jewel::List list;
+    list.source(entries,
+                [](const Entry& entry, std::size_t) {
+                    return Element(Border().minHeight(entry.height));
+                })
+        .onActivated([&activated](std::size_t index) {
+            activated = static_cast<int>(index);
+        });
+
+    Ref<Widget> root = reconciler.mount(jewel::Column().children({Element(list)}), dispatcher);
+    REQUIRE(root);
+    const jewel::Size size{320.0f, 400.0f};
+    relayout(*root, reconciler, size);
+
+    auto* mountedList = findWidget<jewel::List>(*root);
+    REQUIRE(mountedList != nullptr);
+    std::vector<jewel::ListItem*> rows;
+    collectWidgets<jewel::ListItem>(*mountedList, rows);
+    REQUIRE(rows.size() == 2u);
+    for (jewel::ListItem* row : rows) {
+        CHECK(row->hasCustomBody());
+        REQUIRE(row->children().size() == 1u);
+        CHECK(row->children().front()->typeId() == Border::typeTag());
+    }
+    CHECK(rows[0]->layoutBounds().height == Catch::Approx(72.0f));
+    CHECK(rows[1]->layoutBounds().height == Catch::Approx(120.0f));
+    CHECK(rows[1]->layoutBounds().y == Catch::Approx(72.0f));
+
+    mountedList->activate(1u);
+    CHECK(mountedList->selectedIndex() == 1);
+    CHECK(activated == 1);
+    relayout(*root, reconciler, size);
+    rows.clear();
+    collectWidgets<jewel::ListItem>(*mountedList, rows);
+    REQUIRE(rows.size() == 2u);
+    CHECK(rows[1]->isSelected());
+    CHECK_FALSE(rows[0]->isSelected());
+}
 
 TEST_CASE("A list item can host an arbitrary full-row body", "[listtemplate]") {
     jewel::ListItem item;
