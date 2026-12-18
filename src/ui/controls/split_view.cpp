@@ -1,6 +1,8 @@
 #include <jewel/ui/controls/split_view.hpp>
 
+#include <jewel/animation/tween.hpp>
 #include <jewel/style/control_visual.hpp>
+#include <jewel/ui/control_paint.hpp>
 #include <jewel/ui/panel.hpp>
 #include <jewel/ui/templates/control_template.hpp>
 #include <jewel/ui/templates/template_part.hpp>
@@ -184,7 +186,7 @@ public:
     }
 
     std::unique_ptr<style::SplitViewVisual> visual;
-    SplitViewStage* stage = nullptr;
+    Widget* templateRoot = nullptr;
     PageHost* paneHost = nullptr;
     SplitViewPaneBackdrop* paneBackdrop = nullptr;
     PageHost* contentHost = nullptr;
@@ -193,23 +195,60 @@ public:
     std::size_t contentSlot = PageHost::kNoSlot;
 };
 
-SplitView::SplitView() : impl_(std::make_unique<Impl>()) {
-    focusable(false);
-    impl_->visual = style::createSplitViewVisual(visualHost());
-}
+SplitView::SplitView() : impl_(std::make_unique<Impl>()) { init(); }
 
-SplitView::SplitView(Dispatcher& dispatcher) : Control(dispatcher), impl_(std::make_unique<Impl>()) {
-    focusable(false);
-    impl_->visual = style::createSplitViewVisual(visualHost());
+SplitView::SplitView(Dispatcher& dispatcher)
+    : Control(dispatcher), impl_(std::make_unique<Impl>()) {
+    init();
 }
 
 SplitView::~SplitView() = default;
+
+void SplitView::init() {
+    focusable(false);
+    impl_->visual = style::createSplitViewVisual(visualHost());
+    paneProgress_.onChanged([this] { onPaneProgressChanged(); });
+}
 
 float SplitView::effectivePaneWidth() const noexcept {
     if (paneOpen_) {
         return openPaneLength_;
     }
     return isCompactMode(mode_) ? compactPaneLength_ : 0.0f;
+}
+
+float SplitView::currentPaneWidth() const noexcept {
+    const float closed = isCompactMode(mode_) ? compactPaneLength_ : 0.0f;
+    const float progress = std::clamp(paneProgress_.get(), 0.0f, 1.0f);
+    return closed + (openPaneLength_ - closed) * progress;
+}
+
+void SplitView::animatePaneProgress() {
+    const float target = paneOpen_ ? 1.0f : 0.0f;
+    if (paneAnimation_.isValid()) {
+        // 打断上一条开合动画时保留当前进度，新动画从当前位置继续。
+        paneAnimation_.cancel();
+    }
+    const detail::AnimMotion motion = detail::motionOf(
+        theme(), paneOpen_ ? style::MotionToken::StandardDecelerate
+                           : style::MotionToken::StandardAccelerate);
+    if (!(motion.duration > anim::Duration::zero())) {
+        paneProgress_.set(target);
+        return;
+    }
+    paneAnimation_ = animate(anim::tween(paneProgress_, target, motion.duration, motion.easing));
+}
+
+void SplitView::onPaneProgressChanged() {
+    syncVisualState();
+    if (impl_->paneBackdrop != nullptr) {
+        impl_->paneBackdrop->invalidatePaint();
+    }
+    if (impl_->scrim != nullptr) {
+        impl_->scrim->invalidatePaint();
+    }
+    invalidateMeasure();
+    invalidatePaint();
 }
 
 SplitView& SplitView::mode(SplitViewMode value) {
@@ -233,6 +272,7 @@ void SplitView::writePaneOpen(bool value) {
         return;
     }
     paneOpen_ = value;
+    animatePaneProgress();
     invalidatePresentation();
 }
 
@@ -330,32 +370,35 @@ void SplitView::applyElement(const detail::ElementPayload& payload) {
 }
 
 void SplitView::syncVisualState() {
-    const bool paneVisible = effectivePaneWidth() > 0.0f;
+    const bool targetVisible = effectivePaneWidth() > 0.0f;
+    const bool currentVisible = currentPaneWidth() > 0.0f;
     if (impl_->paneHost != nullptr) {
-        const Visibility target = paneVisible ? Visibility::Visible : Visibility::Collapsed;
+        const Visibility target = currentVisible ? Visibility::Visible : Visibility::Collapsed;
         if (impl_->paneHost->visibility() != target) {
-            if (!paneVisible) {
-                if (InputRouter* router = detail::InputAccess::router(*this); router != nullptr) {
-                    Widget* focused = router->focus().focused();
-                    for (Widget* node = focused; node != nullptr; node = node->parent()) {
-                        if (node == impl_->paneHost) {
-                            router->focus().clear();
-                            break;
-                        }
+            impl_->paneHost->visibility(target);
+        }
+        if (!targetVisible) {
+            if (InputRouter* router = detail::InputAccess::router(*this); router != nullptr) {
+                Widget* focused = router->focus().focused();
+                for (Widget* node = focused; node != nullptr; node = node->parent()) {
+                    if (node == impl_->paneHost) {
+                        router->focus().clear();
+                        break;
                     }
                 }
             }
-            impl_->paneHost->visibility(target);
         }
     }
     if (impl_->paneBackdrop != nullptr) {
-        impl_->paneBackdrop->visibility(paneVisible ? Visibility::Visible : Visibility::Collapsed);
+        impl_->paneBackdrop->visibility(currentVisible ? Visibility::Visible
+                                                       : Visibility::Collapsed);
     }
     if (impl_->scrim != nullptr) {
-        const bool scrimVisible = lightDismissEnabled_ && isOverlayMode(mode_) && paneOpen_ &&
-                                  paneVisible;
+        const float progress = std::clamp(paneProgress_.get(), 0.0f, 1.0f);
+        const bool scrimVisible = lightDismissEnabled_ && isOverlayMode(mode_) && progress > 0.0f &&
+                                  currentVisible;
         impl_->scrim->visibility(scrimVisible ? Visibility::Visible : Visibility::Collapsed);
-        impl_->scrim->hitTestVisible(scrimVisible);
+        impl_->scrim->hitTestVisible(scrimVisible && paneOpen_ && isEnabled());
     }
 }
 
@@ -402,9 +445,7 @@ void SplitView::onApplyTemplate() {
     impl_->paneHost = part<PageHost>(kPaneHostPart);
     impl_->paneBackdrop = part<SplitViewPaneBackdrop>(kPaneBackdropPart);
     impl_->scrim = part<SplitViewScrim>(kScrimPart);
-    impl_->stage = children().empty()
-                       ? nullptr
-                       : dynamic_cast<SplitViewStage*>(children().front().get());
+    impl_->templateRoot = children().empty() ? nullptr : children().front().get();
     impl_->paneSlot = PageHost::kNoSlot;
     impl_->contentSlot = PageHost::kNoSlot;
 
@@ -416,6 +457,7 @@ void SplitView::onApplyTemplate() {
                 .dpiScale = dpiScale(),
                 .paneOnRight = panePlacement_ == SplitViewPanePlacement::Right,
                 .overlay = isOverlayMode(mode_),
+                .reveal = std::clamp(paneProgress_.get(), 0.0f, 1.0f),
             };
             impl_->visual->paintPane(context, view);
         });
@@ -432,6 +474,7 @@ void SplitView::onApplyTemplate() {
                 .dpiScale = dpiScale(),
                 .paneOnRight = panePlacement_ == SplitViewPanePlacement::Right,
                 .overlay = isOverlayMode(mode_),
+                .reveal = std::clamp(paneProgress_.get(), 0.0f, 1.0f),
             };
             impl_->visual->paintScrim(context, view);
         });
@@ -446,7 +489,7 @@ Size SplitView::measure(Size availableSize) {
     syncVisualState();
     const Size inner = contentConstraint(availableSize);
     const bool overlay = isOverlayMode(mode_);
-    const float paneWidth = effectivePaneWidth();
+    const float paneWidth = currentPaneWidth();
     const bool paneVisible = paneWidth > 0.0f && impl_->paneHost != nullptr;
 
     Size paneDesired;
@@ -484,13 +527,13 @@ void SplitView::arrange(Rect finalRect) {
     (void)finalRect;
     impl_->ensureParts(*this);
     const Rect content = contentSlot();
-    if (impl_->stage != nullptr) {
-        detail::arrangeWidget(*impl_->stage, content);
+    if (impl_->templateRoot != nullptr) {
+        detail::arrangeWidget(*impl_->templateRoot, content);
     }
     const float width = (std::max)(content.width, 0.0f);
     const float height = (std::max)(content.height, 0.0f);
     const bool overlay = isOverlayMode(mode_);
-    const float paneWidth = (std::min)((std::max)(effectivePaneWidth(), 0.0f), width);
+    const float paneWidth = (std::min)((std::max)(currentPaneWidth(), 0.0f), width);
     const bool paneVisible = paneWidth > 0.0f && impl_->paneHost != nullptr;
 
     const Rect local{0.0f, 0.0f, width, height};
@@ -535,6 +578,12 @@ void SplitView::onKeyEvent(KeyEventArgs& args) {
     }
     args.handled = true;
     dismissPaneFromUser();
+}
+
+void SplitView::onEnabledChanged(bool enabled) {
+    Control::onEnabledChanged(enabled);
+    syncVisualState();
+    invalidatePaint();
 }
 
 void SplitView::collectProperties(std::vector<PropertyEntry>& properties) const {

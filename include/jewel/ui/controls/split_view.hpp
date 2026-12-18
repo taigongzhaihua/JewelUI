@@ -10,6 +10,8 @@ static_assert(_MSVC_LANG >= 202002L, "JewelUI requires C++20 or later");
 static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #endif
 
+#include <jewel/animation/animated_value.hpp>
+#include <jewel/animation/animation_handle.hpp>
 #include <jewel/core/export.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/element.hpp>
@@ -57,6 +59,12 @@ enum class SplitViewPanePlacement : std::uint8_t {
 /// @par 面板与内容的挂载
 /// 两个槽的元素各自保持挂载：面板收起只把它的宿主折叠（`Visibility::Collapsed`），
 /// 不会卸载面板内容；再次打开时页内状态、滚动位置与焦点链都还在。
+///
+/// @par 开合动画
+/// `isPaneOpen` 变化时，面板宽度在收起宽度与 `openPaneLength` 之间按设计包的动效平滑
+/// 过渡（打开用 `StandardDecelerate`、收起用 `StandardAccelerate`），浮层遮罩的透明度
+/// 同步按进度淡入淡出。`Theme::motionScale() == 0` 或控件还没有动画时钟时直接落到
+/// 终值，不产生中间帧。
 ///
 /// @par 生命周期
 /// 由 `Ref<T>` 持有；面板与内容元素随控件保存，实际控件由内部页面承载件挂载。
@@ -255,6 +263,10 @@ protected:
     /// @param[in,out] args 键盘事件参数。
     void onKeyEvent(KeyEventArgs& args) override;
 
+    /// @brief 禁用时让遮罩不再拦截指针，重新启用时恢复。
+    /// @param[in] enabled 是否可用。
+    void onEnabledChanged(bool enabled) override;
+
     /// @brief 模板实例化后取回面板宿主、内容宿主与遮罩部件。
     void onApplyTemplate() override;
 
@@ -277,8 +289,15 @@ protected:
 private:
     class Impl;
 
+    void init();
     // 用户收起（点遮罩或 Esc）：改状态并通知回调。
     void dismissPaneFromUser();
+    // 面板当前宽度：按开合进度在收起宽度与打开宽度之间插值。
+    float currentPaneWidth() const noexcept;
+    // 启动或打断面板开合动画，把进度推向目标状态。
+    void animatePaneProgress();
+    // 动画进度变化：同步宿主可见性、遮罩透明度并重新布局。
+    void onPaneProgressChanged();
     // 同步面板/遮罩宿主的可见性与命中，并在面板收起时清掉其中的焦点。
     void syncVisualState();
     // 面板/内容/模式变化后让布局与面板外观都失效。
@@ -294,6 +313,9 @@ private:
     Element content_;
     PaneOpenHandler paneOpenChanged_;
     std::unique_ptr<Impl> impl_;
+    // 面板开合进度：0 收起、1 打开；驱动宽度插值与遮罩淡入淡出。
+    anim::AnimatedValue<float> paneProgress_{0.0f};
+    anim::AnimationHandle paneAnimation_;
 };
 
 } // namespace jewel

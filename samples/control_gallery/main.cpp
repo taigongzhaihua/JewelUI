@@ -17,6 +17,7 @@
 #include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/menu.hpp>
 #include <jewel/ui/controls/snackbar.hpp>
+#include <jewel/ui/controls/split_view.hpp>
 #include <jewel/ui/controls/title_bar.hpp>
 #include <jewel/ui/controls/tooltip.hpp>
 #include <jewel/ui/snackbar_service.hpp>
@@ -198,6 +199,8 @@ protected:
                        .help = "展示小徽标、大徽标与叠在图标按钮上的徽标"});
         cli.addOption({.name = "--titlebar",
                        .help = "无系统标题栏窗口，展示自绘标题栏与窗口按钮"});
+        cli.addOption({.name = "--splitview",
+                       .help = "展示 SplitView：四种模式、左右贴靠、遮罩与开合动画"});
         dark_ = cli.has("--dark");
         tooltipDemo_ = cli.has("--tooltip");
         tooltipServiceDemo_ = cli.has("--tooltips");
@@ -211,6 +214,7 @@ protected:
         fabDemo_ = cli.has("--fab");
         badgeDemo_ = cli.has("--badge");
         titleBarDemo_ = cli.has("--titlebar");
+        splitViewDemo_ = cli.has("--splitview");
         options.appName = "control_gallery";
     }
 
@@ -252,6 +256,10 @@ protected:
         }
         if (titleBarDemo_) {
             showTitleBarDemo();
+            return;
+        }
+        if (splitViewDemo_) {
+            showSplitViewDemo();
             return;
         }
         if (tooltipServiceDemo_) {
@@ -693,6 +701,86 @@ private:
         jewel::log(jewel::LogLevel::Info, "title bar demo shown; close it to exit");
     }
 
+    // SplitView 核对页：面板里是导航列表，内容区可切换模式、贴靠侧与开合。
+    void showSplitViewDemo() {
+        window_ = jewel::Ref<jewel::Window>(
+            new jewel::Window(jewel::WindowOptions{.title = "JewelUI SplitView",
+                                                   .width = 760.0f,
+                                                   .height = 480.0f}));
+        const auto modeButton = [this](std::string label, jewel::SplitViewMode mode) {
+            return jewel::Element(jewel::Button(std::move(label)))
+                .withProperty(jewel::Button::VariantKey, std::string("tonal"))
+                .withCommand(jewel::Command([this, mode] { splitMode_.set(mode); }));
+        };
+        jewel::List navigation;
+        navigation
+            .source(jewel::rowsSource({
+                jewel::Element(jewel::ListItem("收件箱").trailingText("24")).withKey("inbox"),
+                jewel::Element(jewel::ListItem("已发送")).withKey("sent"),
+                jewel::Element(jewel::ListItem("草稿").supportingText("3 封待发"))
+                    .withKey("drafts"),
+                jewel::Element(jewel::ListItem("废纸篓")).withKey("trash"),
+            }))
+            .selectedIndex(0)
+            .onActivated([this](std::size_t index) {
+                jewel::log(jewel::LogLevel::Info,
+                           "splitview pane row: " + std::to_string(index));
+            });
+        jewel::Element pane = jewel::Element(
+            jewel::Column().spacing(8.0f).padding(jewel::Thickness::all(12.0f)).children({
+                jewel::Element(jewel::TextBlock("导航"))
+                    .withProperty(jewel::TextBlock::TypeScaleKey,
+                                  jewel::style::TypeScale::TitleMedium),
+                jewel::Element(std::move(navigation)),
+            }));
+        jewel::Element content = jewel::Element(
+            jewel::Column().spacing(12.0f).padding(jewel::Thickness::all(24.0f)).children({
+                jewel::Element(jewel::TextBlock("SplitView"))
+                    .withProperty(jewel::TextBlock::TypeScaleKey,
+                                  jewel::style::TypeScale::TitleLarge),
+                jewel::Element(jewel::TextBlock(
+                                   "浮层模式下点击遮罩或按 Esc 收起面板；内嵌模式下内容区为面板让位。"))
+                    .withProperty(jewel::TextBlock::TypeScaleKey,
+                                  jewel::style::TypeScale::BodyMedium),
+                jewel::Row().spacing(8.0f).children({
+                    jewel::Element(jewel::Button("切换面板"))
+                        .withCommand(jewel::Command([this] {
+                            splitPaneOpen_.set(!splitPaneOpen_.get());
+                        })),
+                    modeButton("Overlay", jewel::SplitViewMode::Overlay),
+                    modeButton("Inline", jewel::SplitViewMode::Inline),
+                    modeButton("CompactOverlay", jewel::SplitViewMode::CompactOverlay),
+                    modeButton("CompactInline", jewel::SplitViewMode::CompactInline),
+                }),
+                jewel::Row().spacing(8.0f).children({
+                    jewel::Element(jewel::Button("切换贴靠侧"))
+                        .withProperty(jewel::Button::VariantKey, std::string("text"))
+                        .withCommand(jewel::Command([this] {
+                            splitPlacement_.set(
+                                splitPlacement_.get() == jewel::SplitViewPanePlacement::Left
+                                    ? jewel::SplitViewPanePlacement::Right
+                                    : jewel::SplitViewPanePlacement::Left);
+                        })),
+                }),
+            }));
+        window_->content(jewel::Element(
+            jewel::SplitView()
+                .pane(std::move(pane))
+                .content(std::move(content))
+                .onPaneOpenChanged([this](bool open) {
+                    splitPaneOpen_.set(open);
+                    jewel::log(jewel::LogLevel::Info,
+                               std::string("splitview pane open: ") + (open ? "true" : "false"));
+                }))
+                             .withBinding(jewel::SplitView::ModeKey, jewel::bind(splitMode_))
+                             .withBinding(jewel::SplitView::IsPaneOpenKey,
+                                          jewel::bind(splitPaneOpen_))
+                             .withBinding(jewel::SplitView::PanePlacementKey,
+                                          jewel::bind(splitPlacement_)));
+        window_->show();
+        jewel::log(jewel::LogLevel::Info, "split view demo shown; close it to exit");
+    }
+
     // 提示条服务的核对页：两只按钮分别用悬停与焦点触发附加提示条。
     void showTooltipServiceDemo() {
         window_ = jewel::Ref<jewel::Window>(
@@ -763,6 +851,12 @@ private:
     bool fabDemo_ = false;
     bool badgeDemo_ = false;
     bool titleBarDemo_ = false;
+    bool splitViewDemo_ = false;
+    // SplitView 演示的状态：绑定到控件的模式、开合与贴靠侧属性。
+    jewel::Property<bool> splitPaneOpen_{true};
+    jewel::Property<jewel::SplitViewMode> splitMode_{jewel::SplitViewMode::Inline};
+    jewel::Property<jewel::SplitViewPanePlacement> splitPlacement_{
+        jewel::SplitViewPanePlacement::Left};
     // 模态对话框窗口的等待任务：必须活过它的挂起点，因此留到应用结束。
     std::optional<jewel::Task<void>> modalTask_;
     // 下拉选择框演示绑定的下标：命令里读它写日志（双向绑定先写、命令后跑）。

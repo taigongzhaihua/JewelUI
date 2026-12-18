@@ -709,7 +709,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | Chip | Assist / Filter | Small 形状、OutlineVariant、Surface、SecondaryContainer |
 | SegmentedButton | Single-select | Full 形状（仅外沿）、Outline、Surface、SecondaryContainer |
 | SplitButton | Filled / Tonal / Outlined / Elevated | Full 外角 + ExtraSmall↔Medium 内角、2 DIP 缝、48 DIP 下拉段、LabelLarge、与 Button 同组令牌 |
-| SplitView | 侧边面板 + 内容区 | SurfaceContainerLow 面板、内缘 1 DIP OutlineVariant 分隔线；浮层打开时 level1 抬升 + Scrim 32% 遮罩；默认面板宽 320 / 窄栏 48 DIP（见 05-ui §7.1.22） |
+| SplitView | 侧边面板 + 内容区 | SurfaceContainerLow 面板、内缘 1 DIP OutlineVariant 分隔线；浮层打开时 level1 抬升 + Scrim 32% 遮罩随打开进度淡入；开合按 StandardDecelerate / StandardAccelerate 滑动面板宽度；默认面板宽 320 / 窄栏 48 DIP（见 05-ui §7.1.22） |
 
 ### 5.8 窗口与材质
 

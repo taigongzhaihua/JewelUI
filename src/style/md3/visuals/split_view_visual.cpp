@@ -6,6 +6,8 @@
 #include <jewel/style/elevation.hpp>
 #include <jewel/ui/control_paint.hpp>
 
+#include <algorithm>
+
 namespace jewel::style::md3 {
 namespace {
 
@@ -53,11 +55,13 @@ void Md3SplitViewVisual::paintPane(PaintContext& context, const SplitViewView& v
 
 void Md3SplitViewVisual::paintScrim(PaintContext& context, const SplitViewView& view) {
     const Rect bounds = view.bounds;
-    if (!(bounds.width > 0.0f) || !(bounds.height > 0.0f)) {
+    const float reveal = std::clamp(view.reveal, 0.0f, 1.0f);
+    if (!(bounds.width > 0.0f) || !(bounds.height > 0.0f) || !(reveal > 0.0f)) {
         return;
     }
-    context.drawShape(rectShape(bounds),
-                      SolidBrush{view.theme.color(ColorRole::Scrim).withAlpha(kScrimAlpha)});
+    context.drawShape(
+        rectShape(bounds),
+        SolidBrush{view.theme.color(ColorRole::Scrim).withAlpha(kScrimAlpha * reveal)});
 }
 
 } // namespace

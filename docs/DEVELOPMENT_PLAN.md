@@ -2685,6 +2685,14 @@ WinUI 语义的 `SplitView`：`Overlay`/`Inline`/`CompactOverlay`/`CompactInline
 浮层时不会被内容盖住。MD3 外观为 `SurfaceContainerLow` 面板 + `OutlineVariant` 内缘线 +
 浮层 level1 阴影 + 32% Scrim。测试 `tests/unit/ui/split_view_tests.cpp`（组 `[splitview]`）。
 
+**SplitView 的完善（开合动画与手动核对页）**：`isPaneOpen` 变化时用
+`anim::AnimatedValue<float>` 跑 0..1 的打开进度（打开 `StandardDecelerate`、收起
+`StandardAccelerate`），面板宽度在收起宽度与 `openPaneLength` 之间插值、内嵌内容区随之
+连续让位，浮层遮罩透明度按 `SplitViewView::reveal` 淡入淡出；动画期间逐帧重新测量，无时钟
+或 `motionScale() == 0` 时直接落到终值。顺带修了模板根只认 `SplitViewStage` 的硬编码
+（现在按通用模板根布局），并让 `enabled(false)` 时遮罩不可命中、`Esc` 不收起；
+`control_gallery --splitview` 增加模式/贴靠/开合切换的手动核对页。
+
 
 **内置控件不再有中央注册表（裁剪）**：原来的 `kBuiltins` 把 18 个控件全部引用一遍，等于让
 它们永远是链接期可达的——只用 `TextBlock` 的 app 也会链上整套控件与它们的视觉实现，
