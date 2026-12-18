@@ -58,7 +58,7 @@ jewel::Element formRow() {
 
 | 需求 | 控件和关键参数 | 回写与边界 |
 | --- | --- | --- |
-| 一次动作 | [Button](controls/Button.md)、[IconButton](controls/IconButton.md)、[SplitButton](controls/SplitButton.md) | 图标按钮用于紧凑操作；主动作与更多选项并存时用分裂按钮 |
+| 一次动作 | [Button](controls/Button.md)、[IconButton](controls/IconButton.md)、[Fab](controls/Fab.md)、[SplitButton](controls/SplitButton.md) | 图标按钮用于紧凑操作，Fab 突出单个主操作；主动作与更多选项并存时用分裂按钮 |
 | 持久开关与选择 | [ToggleButton / ToggleSwitch](controls/ToggleControls.md)、[Chip](controls/Chip.md)、[CheckBox](controls/CheckBox.md)、[RadioButton](controls/RadioButton.md)、[SegmentedButton](controls/SegmentedButton.md) | 区分独立开关、三态选择、互斥项和少量并列选项 |
 | 展示或编辑文本 | [TextBlock](controls/TextBlock.md)、[TextBox](controls/TextBox.md) | `placeholder` 不是实际值；`wrapping` 控制换行，`acceptsReturn` 决定是否接受回车；双向绑定 `TextKey` |
 | 输入数字 | [NumberBox](controls/NumberBox.md) | `minimum`、`maximum`、`step`、`largeStep`；非法提交恢复旧值，程序设置 `value(double)` 不触发用户回调 |
@@ -71,7 +71,7 @@ jewel::Element formRow() {
 
 了解选择、激活和索引语义：[List 专题](controls/List.md)。
 
-只生成多行用 [Repeat](../../include/jewel/ui/controls/repeat.hpp)，需要选择、行激活和方向键导航用 [List](../../include/jewel/ui/controls/list.hpp)。固定少量条目用 `rowsSource({...})`；动态集合用 `itemsSource(collection, factory)`。工厂收到条目副本与下标，返回行元素。
+只生成多行用 [Repeat](../../include/jewel/ui/controls/repeat.hpp)，需要选择、行激活和方向键导航用 [List](controls/List.md)。行的标题、辅助文本、前置内容和自定义正文见 [ListItem](controls/ListItem.md)。固定少量条目用 `rowsSource({...})`；动态集合用 `itemsSource(collection, factory)`。工厂收到条目副本与下标，返回行元素。
 
 ```cpp
 #include <jewel/ui/controls/grid.hpp>

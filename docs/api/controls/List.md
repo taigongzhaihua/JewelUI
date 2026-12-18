@@ -2,7 +2,7 @@
 
 [公开声明](../../../include/jewel/ui/controls/list.hpp) · [数据源与虚拟化](../../../include/jewel/ui/controls/repeat.hpp) · [控件示例](../controls.md)
 
-`List` 是 `Repeat` 加上行选择、激活和方向键漫游。需要选择业务记录时选择 `List`；只要重复显示数据而不选中，就用 `Repeat`。
+`List` 是 `Repeat` 加上行选择、激活和方向键漫游。需要选择业务记录时选择 `List`；只要重复显示数据而不选中，就用 `Repeat`。单行的结构、选中视觉、自定义正文和分隔线详见 [ListItem](ListItem.md)。
 
 ## 小型静态列表
 
@@ -39,7 +39,7 @@ void checkList() {
 
 `rowsSource({...})` 复制一组固定 `Element`，没有结构变化订阅。动态数据用 `itemsSource(ObservableCollection<T>&, factory)`：工厂拿到元素副本和**当前数据下标**，每次请求构建对应窗口中的行。集合必须比数据源以及列表活得久。
 
-行推荐使用精确的 `ListItem` 元素类型，以获得自动注入的选中态、行分隔线和激活命令。当前实现不对 `ListItem` 派生类型自动注入这些装饰；派生控件需自行提供等价功能。行上已有的激活命令会被列表命令替换。用 `onActivated(index)` 集中处理动作，不要为每行单独闭包捕获可能变化的旧下标。
+行推荐使用精确的 [ListItem](ListItem.md) 元素类型，以获得自动注入的选中态、行分隔线和激活命令。非 ListItem 行会自动包进整行正文模式。当前实现不对 `ListItem` 派生类型自动注入这些装饰；派生控件需自行提供等价功能。行上已有的激活命令会被列表命令替换。用 `onActivated(index)` 集中处理动作，不要为每行单独闭包捕获可能变化的旧下标。
 
 ## 虚拟化的前提与焦点
 
