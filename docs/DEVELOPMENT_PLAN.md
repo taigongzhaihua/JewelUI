@@ -2711,6 +2711,21 @@ search_box.hpp` / `src/ui/controls/search_box.cpp`）：胶囊容器 + 单行文
 `StandardIcon::Search`（`kStandardIconCount` 变为 11）。测试 `tests/unit/ui/search_box_tests.cpp`
 （组 `[searchbox]`），`control_gallery --searchbox` 增加手动核对页。
 
+**NavigationView**：新增 `NavigationView`（`include/jewel/ui/controls/navigation_view.hpp` /
+`src/ui/controls/navigation_view.cpp`），把 SplitView、SearchBox 与列表能力组合成自适应
+应用外壳：`Auto`/`Left`/`LeftCompact`/`LeftMinimal` 四种显示方式（Auto 按 ≥1000 / ≥640
+宽度解析并自动同步开合），面板开合 `AnimatedValue` 动画与 `Auto` 切换，`LeftMinimal`
+浮层 `Scrim`、点击遮罩与 `Esc` 收起、面板完全收起时清焦点；元素槽 `paneHeader`/`paneFooter`/
+`header`/`content` 经 `PageHost` 挂载并保活；展开面板可选内嵌 `SearchBox`（文本/提交回调
+转发）。导航条目是 `ListItem` 原子控件（`items`/`footerItems` 经 `ItemsKey`/`FooterItemsKey`
+随元素快照往返），统一下标 `selectedIndex` + `onSelectionChanged`/`onItemInvoked`，方向键
+漫游并确保可视，`ListItemVisual` 新增 `"navigation"`/`"navigation-compact"` 变体（Full 药丸
+选中指示器、窄栏 40×32 指示器、`InteractionFeedback` 状态层）；`NavigationViewVisual`
+（MD3 `navigation_view_visual.cpp`）绘制 `Surface` 底、`SurfaceContainerLow` 面板 + 1 DIP
+`OutlineVariant`、浮层 level1 阴影与 32% `Scrim`。标准图标新增 `Menu`/`Home`/`Folder`/
+`Settings`（`kStandardIconCount` 变为 15）。测试 `tests/unit/ui/navigation_view_tests.cpp`
+（组 `[navigationview]`），`control_gallery --navigationview` 增加手动核对页。
+
 
 **内置控件不再有中央注册表（裁剪）**：原来的 `kBuiltins` 把 18 个控件全部引用一遍，等于让
 它们永远是链接期可达的——只用 `TextBlock` 的 app 也会链上整套控件与它们的视觉实现，

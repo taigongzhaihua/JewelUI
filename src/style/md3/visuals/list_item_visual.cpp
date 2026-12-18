@@ -32,10 +32,58 @@ constexpr float kDisabledContentAlpha = 0.38f;
 // 行底分隔线：1 DIP 的 `outline-variant`，两端各内缩 16 DIP（与列表项的左右内边距对齐）。
 constexpr float kDividerThickness = 1.0f;
 
+// 导航项（MD3 navigation drawer / rail）：整行 56 高，选中指示器左右各内缩 12 DIP 的
+// 药丸；图标在指示器内缩 16 DIP，图标与文字间距 12 DIP。窄栏项只居中画 24 DIP 图标，
+// 选中指示器是 32 高、最宽 56 的小药丸。
+constexpr float kNavIndicatorInset = 12.0f;
+constexpr float kNavContentInset = 16.0f;
+constexpr float kNavIconGap = 12.0f;
+constexpr float kNavCompactWidth = 48.0f;
+constexpr float kNavCompactIndicatorInset = 4.0f;
+constexpr float kNavCompactIndicatorHeight = 32.0f;
+constexpr float kNavCompactIndicatorMaxWidth = 56.0f;
+
 // 列表项自己排版三档文字：标题 `body-large`、辅助文本 `body-medium`、尾部 `body-small`。
 constexpr TypeScale kHeadlineScale = TypeScale::BodyLarge;
 constexpr TypeScale kSupportingScale = TypeScale::BodyMedium;
 constexpr TypeScale kTrailingScale = TypeScale::BodySmall;
+
+enum class ItemStyle : int {
+    List = 0,
+    Navigation = 1,
+    NavigationCompact = 2,
+};
+
+ItemStyle styleOf(const ListItemView& view) noexcept {
+    if (view.variant == "navigation-compact") {
+        return ItemStyle::NavigationCompact;
+    }
+    if (view.variant == "navigation") {
+        return ItemStyle::Navigation;
+    }
+    return ItemStyle::List;
+}
+
+Rect indicatorBox(const ListItemView& view) noexcept {
+    const Rect& bounds = view.bounds;
+    switch (styleOf(view)) {
+    case ItemStyle::Navigation:
+        return Rect{bounds.x + kNavIndicatorInset, bounds.y,
+                    (std::max)(bounds.width - 2.0f * kNavIndicatorInset, 0.0f), bounds.height};
+    case ItemStyle::NavigationCompact: {
+        const float width = (std::min)(
+            kNavCompactIndicatorMaxWidth,
+            (std::max)(bounds.width - 2.0f * kNavCompactIndicatorInset, 0.0f));
+        const float height = (std::min)(
+            kNavCompactIndicatorHeight, (std::max)(bounds.height, 0.0f));
+        return Rect{bounds.x + (bounds.width - width) * 0.5f,
+                    bounds.y + (bounds.height - height) * 0.5f, width, height};
+    }
+    case ItemStyle::List:
+        break;
+    }
+    return bounds;
+}
 
 // MD3 的列表项外观：一整块直角行容器，左边前置槽、中间两段文字、右边尾部文本。
 //
@@ -142,6 +190,13 @@ float Md3ListItemVisual::trailingWidth(const ListItemView& view) const {
 }
 
 float Md3ListItemVisual::textStartOffset(const ListItemView& view) const {
+    if (styleOf(view) == ItemStyle::NavigationCompact) {
+        return 0.0f;
+    }
+    if (styleOf(view) == ItemStyle::Navigation) {
+        return kNavIndicatorInset + kNavContentInset +
+               (view.hasLeading ? leadingSlotWidth(view) + kNavIconGap : 0.0f);
+    }
     return view.hasLeading ? kHorizontalInset + leadingSlotWidth(view) + kTextGap
                            : kHorizontalInset;
 }
@@ -154,18 +209,46 @@ float Md3ListItemVisual::leadingSlotWidth(const ListItemView& view) const {
 
 float Md3ListItemVisual::textEndOffset(const ListItemView& view) const {
     const float trailing = trailingWidth(view);
+    if (styleOf(view) == ItemStyle::Navigation) {
+        const Rect box = indicatorBox(view);
+        const float outside = (std::max)(view.bounds.right() - box.right(), 0.0f);
+        return outside + kNavContentInset +
+               (trailing > 0.0f ? kNavIconGap + trailing : 0.0f);
+    }
     return kHorizontalInset + (trailing > 0.0f ? kTextGap + trailing : 0.0f);
 }
 
 Rect Md3ListItemVisual::leadingBounds(const ListItemView& view) const {
     const Rect& bounds = view.bounds;
-    // 槽位是竖直居中的正方形：24 DIP 的图标在 56 DIP 的行里上下各留 16 DIP。
+    const ItemStyle style = styleOf(view);
+    if (style == ItemStyle::NavigationCompact) {
+        const Rect box = indicatorBox(view);
+        const float size = (std::min)(leadingSlotWidth(view),
+                                      (std::min)(box.width, box.height));
+        return Rect{box.x + (box.width - size) * 0.5f, box.y + (box.height - size) * 0.5f,
+                    size, size};
+    }
     const float size = leadingSlotWidth(view);
+    if (style == ItemStyle::Navigation) {
+        const Rect box = indicatorBox(view);
+        return Rect{box.x + kNavContentInset, box.y + (box.height - size) * 0.5f, size,
+                    size};
+    }
+    // 槽位是竖直居中的正方形：24 DIP 的图标在 56 DIP 的行里上下各留 16 DIP。
     return Rect{bounds.x + kHorizontalInset, bounds.y + (bounds.height - size) * 0.5f, size,
                 size};
 }
 
 Shape Md3ListItemVisual::surface(const ListItemView& view) const {
+    const ItemStyle style = styleOf(view);
+    if (style != ItemStyle::List) {
+        const Rect box = indicatorBox(view);
+        const float shorter = (std::max)(
+            0.0f, (std::min)((std::max)(box.width, 0.0f), (std::max)(box.height, 0.0f)));
+        const float radius = view.theme.cornerRadius(ShapeScale::Full, shorter);
+        return rectShape(box, host_.resolveVisualCorners(CornerRadii::uniform(radius)),
+                         host_.resolveVisualSmoothing(CornerSmoothing{}));
+    }
     // 列表项是通栏的直角容器；显式 `cornerRadius()` 仍然覆盖它。
     return rectShape(view.bounds, host_.resolveVisualCorners(CornerRadii{}),
                      host_.resolveVisualSmoothing(CornerSmoothing{}));
@@ -183,6 +266,10 @@ Size Md3ListItemVisual::measure(const ListItemView& view,
                 ? (std::min)((std::max)(bodyWidth, 0.0f), (std::max)(available.width, 0.0f))
                 : (std::max)(bodyWidth, 0.0f);
         return Size{limitedWidth, (std::max)(kOneLineHeight, bodyHeight)};
+    }
+    if (styleOf(view) == ItemStyle::NavigationCompact) {
+        // 窄栏项只画居中的前置图标：不排文字、不参与宽度协商。
+        return Size{kNavCompactWidth, kOneLineHeight};
     }
     // 自然宽度：两段文字各按自然宽度排一遍，取较宽的那个。
     const TextLayout headline =
@@ -228,19 +315,21 @@ void Md3ListItemVisual::released(const ListItemView& view) {
 }
 
 void Md3ListItemVisual::paint(PaintContext& context, const ListItemView& view) {
+    const ItemStyle style = styleOf(view);
     const Shape shape = surface(view);
     const Brush container = resolvedBackground(view);
     if (!container.isNone()) {
         context.drawShape(shape, container);
     }
-    // 状态层与水波纹：与按钮共用同一份实现，画在容器之上、文字之下，并按行轮廓裁剪。
+    // 状态层与水波纹：与按钮共用同一份实现，画在容器之上、文字之下，并按容器轮廓裁剪。
     if (view.enabled) {
         const Color overlay = stateLayerColor(view);
         feedback_.paintStateLayers(context, shape, overlay);
-        feedback_.paintRipple(context, shape, view.bounds, overlay);
+        const Rect rippleBox = style == ItemStyle::List ? view.bounds : indicatorBox(view);
+        feedback_.paintRipple(context, shape, rippleBox, overlay);
     }
 
-    if (!view.customBody) {
+    if (!view.customBody && style != ItemStyle::NavigationCompact) {
         const float textX = view.bounds.x + textStartOffset(view);
         const float textWidth =
             (std::max)(view.bounds.width - textStartOffset(view) - textEndOffset(view), 0.0f);
@@ -270,13 +359,17 @@ void Md3ListItemVisual::paint(PaintContext& context, const ListItemView& view) {
             const Brush trailingBrush = resolvedText(view, ColorRole::OnSurfaceVariant);
             const TextLayout trailing =
                 textLayout(view, view.trailingText, kTrailingScale, trailingBrush, 0.0f);
-            const Point origin{view.bounds.right() - kHorizontalInset - trailing.width(),
+            const float trailingRight =
+                style == ItemStyle::Navigation
+                    ? indicatorBox(view).right() - kNavContentInset
+                    : view.bounds.right() - kHorizontalInset;
+            const Point origin{trailingRight - trailing.width(),
                                view.bounds.y + (view.bounds.height - trailing.height()) * 0.5f};
             context.drawText(trailing, origin, trailingBrush);
         }
     }
 
-    if (view.showDivider) {
+    if (view.showDivider && style == ItemStyle::List) {
         // 行底分隔线：1 DIP 的 `outline-variant`，两端各内缩 16 DIP，画在行**内部**
         // 因此不占高度——任何项布局都不必为它留空隙。
         const Rect line{view.bounds.x + kHorizontalInset,

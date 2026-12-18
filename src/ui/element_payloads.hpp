@@ -15,6 +15,7 @@
 #include <jewel/ui/controls/dialog.hpp>
 #include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/list_item.hpp>
+#include <jewel/ui/controls/navigation_view.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
 #include <jewel/ui/controls/search_box.hpp>
 #include <jewel/ui/controls/segmented_button.hpp>
@@ -135,6 +136,15 @@ struct SearchBoxPayload : ElementPayload {
     SearchBox::TextHandler onTextChanged;
     /// @brief 提交时调用的回调，由元素持有。
     SearchBox::SubmitHandler onSubmit;
+};
+
+/// @brief 导航视图控件的声明式载荷，承载选中、激活、开合与搜索回调
+struct NavigationViewPayload : ElementPayload {
+    NavigationView::SelectionHandler onSelectionChanged;
+    NavigationView::InvokeHandler onItemInvoked;
+    NavigationView::PaneOpenHandler onPaneOpenChanged;
+    NavigationView::TextHandler onSearchTextChanged;
+    NavigationView::TextHandler onSearchSubmitted;
 };
 
 } // namespace jewel::detail

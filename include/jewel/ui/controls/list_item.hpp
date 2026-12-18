@@ -41,7 +41,8 @@ namespace jewel {
 ///   绑定，拆给三个 `TextBlock` 反而要页面自己拼行高。
 /// - **前置内容（图标、头像）是挂载的子控件**：`content()` 就是前置槽，页面放
 ///   `VectorImage` 或 `Image` 进去，控件负责把它摆到实现给出的盒子里，并把
-///   `currentColor` 改成当前状态的前置色。
+///   `currentColor` 改成当前状态的前置色。直接持有 `Ref<ListItem>`（不经过元素树
+///   挂载）时用 `content(Ref<Widget>)` 附加已构建的前置控件。
 /// - **整行自定义正文**：`body(Element)` 把任意子元素铺满整行，外观只画容器、状态反馈与
 ///   分隔线。`List` 的元素模板工厂返回的非 `ListItem` 元素就是作为某一行的 `body()` 实例化的。
 ///
@@ -145,6 +146,18 @@ public:
     /// @return 与 `isSelected()` 同值，供状态组诊断与模板分支使用。
     SelectionState selectionState() const { return states_.currentState<SelectionState>(); }
 
+    /// @brief 设置外观样式名。
+    ///
+    /// 空字符串为普通列表项；MD3 另认识 `"navigation"`（导航项）与 `"navigation-compact"`
+    /// （导航窄栏里的图标项）：前者在行内画圆角选中指示器，后者只居中画前置图标。
+    /// @param value 样式名。
+    /// @return 自身引用，便于链式调用。
+    ListItem& variant(std::string value);
+
+    /// @brief 当前外观样式名。
+    /// @return 样式名；默认空。
+    const std::string& variant() const noexcept { return variant_; }
+
     /// @brief 设置辅助文本。
     ///
     /// 有辅助文本就是两行项（MD3 的最小高度随之从 56 DIP 变成 72 DIP），空字符串回到
@@ -210,11 +223,13 @@ public:
 private:
     // 属性键要求读取函数按值返回，因此每个属性都有一个按值返回的姊妹函数。
     std::string textValue() const { return text_; }
+    std::string variantValue() const { return variant_; }
     std::string supportingValue() const { return supporting_; }
     std::string trailingValue() const { return trailing_; }
     bool showDividerValue() const noexcept { return showDivider_; }
     bool customBodyValue() const noexcept { return customBody_; }
     void writeText(std::string value);
+    void writeVariant(std::string value);
     void writeSupportingText(std::string value);
     void writeTrailingText(std::string value);
     void writeSelected(bool value);
@@ -226,6 +241,12 @@ public:
     static inline const PropertyKey<std::string> TextKey =
         detail::makeProperty<std::string, ListItem, &ListItem::writeText, &ListItem::textValue>(
             "ListItem.Text", Invalidation::Measure);
+
+    /// @brief 属性标识：外观样式名。
+    static inline const PropertyKey<std::string> VariantKey =
+        detail::makeProperty<std::string, ListItem, &ListItem::writeVariant,
+                             &ListItem::variantValue>(
+            "ListItem.Variant", Invalidation::Measure);
 
     /// @brief 属性标识：辅助文本。
     static inline const PropertyKey<std::string> SupportingTextKey =
@@ -260,6 +281,9 @@ public:
                                                         Invalidation::Measure);
 
 protected:
+    /// @brief 把直接附加的前置控件挂成子节点。
+    void onContentChanged() override;
+
     /// @brief 按外观实现给出的行高测量这一行。
     /// @param[in] availableSize 可用尺寸，单位 DIP。
     /// @return 期望尺寸，单位 DIP。
@@ -315,6 +339,7 @@ private:
     void applyLeadingColor();
 
     std::string text_;
+    std::string variant_;
     ClickHandler click_;
     std::string supporting_;
     std::string trailing_;

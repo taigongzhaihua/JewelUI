@@ -78,6 +78,7 @@ style::ListItemView ListItem::view() const {
         .trailingText = trailing_,
         .bounds = localBounds(),
         .dpiScale = dpiScale(),
+        .variant = variant_,
         // 前置内容会不会真的画出来、它有多大，只有控件知道：文字块从哪儿开始排跟着它走。
         .hasLeading = !customBody_ && !children().empty(),
         .leadingSize =
@@ -103,6 +104,20 @@ void ListItem::writeText(std::string value) {
     }
     text_ = std::move(value);
     // 标题参与排版，尺寸随之变化。
+    invalidateMeasure();
+    invalidatePaint();
+}
+
+ListItem& ListItem::variant(std::string value) {
+    setProperty(VariantKey, std::move(value));
+    return *this;
+}
+
+void ListItem::writeVariant(std::string value) {
+    if (variant_ == value) {
+        return;
+    }
+    variant_ = std::move(value);
     invalidateMeasure();
     invalidatePaint();
 }
@@ -198,6 +213,11 @@ void ListItem::writeCustomBody(bool value) {
     customBody_ = value;
     // 自定义模式与默认模式共用子内容槽，但排版方式不同。
     invalidateMeasure();
+}
+
+void ListItem::onContentChanged() {
+    const Ref<Widget>& view = contentView();
+    setChildren(view != nullptr ? std::vector<Ref<Widget>>{view} : std::vector<Ref<Widget>>{});
 }
 
 Size ListItem::measure(Size availableSize) {

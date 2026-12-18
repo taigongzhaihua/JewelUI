@@ -17,6 +17,7 @@
 #include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/menu.hpp>
 #include <jewel/ui/controls/search_box.hpp>
+#include <jewel/ui/controls/navigation_view.hpp>
 #include <jewel/ui/controls/snackbar.hpp>
 #include <jewel/ui/controls/split_view.hpp>
 #include <jewel/ui/controls/title_bar.hpp>
@@ -204,6 +205,8 @@ protected:
                        .help = "展示 SplitView：四种模式、左右贴靠、遮罩与开合动画"});
         cli.addOption({.name = "--searchbox",
                        .help = "展示 SearchBox：填入/清除文本、提交回调与描边变体"});
+        cli.addOption({.name = "--navigationview",
+                       .help = "展示 NavigationView：自适应面板、条目选中、搜索框与浮层遮罩"});
         dark_ = cli.has("--dark");
         tooltipDemo_ = cli.has("--tooltip");
         tooltipServiceDemo_ = cli.has("--tooltips");
@@ -219,6 +222,7 @@ protected:
         titleBarDemo_ = cli.has("--titlebar");
         splitViewDemo_ = cli.has("--splitview");
         searchBoxDemo_ = cli.has("--searchbox");
+        navigationViewDemo_ = cli.has("--navigationview");
         options.appName = "control_gallery";
     }
 
@@ -268,6 +272,10 @@ protected:
         }
         if (searchBoxDemo_) {
             showSearchBoxDemo();
+            return;
+        }
+        if (navigationViewDemo_) {
+            showNavigationViewDemo();
             return;
         }
         if (tooltipServiceDemo_) {
@@ -828,6 +836,58 @@ private:
         jewel::log(jewel::LogLevel::Info, "search box demo shown; close it to exit");
     }
 
+    // NavigationView 核对页：窄窗口自动切到图标栏/浮层，点击条目切换选中。
+    void showNavigationViewDemo() {
+        window_ = jewel::Ref<jewel::Window>(
+            new jewel::Window(jewel::WindowOptions{.title = "JewelUI NavigationView",
+                                                   .width = 1080.0f,
+                                                   .height = 680.0f}));
+        const auto makeItem = [](std::string text, jewel::style::StandardIcon icon) {
+            jewel::Ref<jewel::ListItem> item(new jewel::ListItem(std::move(text)));
+            item->content(jewel::Ref<jewel::Widget>(
+                new jewel::VectorImage(jewel::style::standardIcon(icon))));
+            return item;
+        };
+        jewel::Ref<jewel::ListItem> home = makeItem("主页", jewel::style::StandardIcon::Home);
+        jewel::Ref<jewel::ListItem> files =
+            makeItem("文件", jewel::style::StandardIcon::Folder);
+        jewel::Ref<jewel::ListItem> settings =
+            makeItem("设置", jewel::style::StandardIcon::Settings);
+        jewel::NavigationView navigation;
+        navigation.paneDisplayMode(jewel::NavigationViewPaneDisplayMode::Auto)
+            .paneHeader(jewel::Element(jewel::TextBlock("JewelUI")))
+            .paneFooter(jewel::Element(jewel::TextBlock("NavigationView")))
+            .header(jewel::Element(jewel::TextBlock("主页")))
+            .content(jewel::Element(
+                jewel::Column()
+                    .spacing(12.0f)
+                    .padding(jewel::Thickness::all(24.0f))
+                    .children({
+                        jewel::Element(jewel::TextBlock("NavigationView"))
+                            .withProperty(jewel::TextBlock::TypeScaleKey,
+                                          jewel::style::TypeScale::TitleLarge),
+                        jewel::Element(jewel::TextBlock(
+                            "窄窗口自动切换为图标窄栏或浮层；点击面板按钮、遮罩或按 Esc 收起。"))
+                            .withProperty(jewel::TextBlock::TypeScaleKey,
+                                          jewel::style::TypeScale::BodyMedium),
+                    })))
+            .searchVisible(true)
+            .searchPlaceholder("搜索")
+            .items({home, files})
+            .footerItems({settings})
+            .selectedIndex(0)
+            .onSelectionChanged([](int index) {
+                jewel::log(jewel::LogLevel::Info,
+                           "navigationview selection: " + std::to_string(index));
+            })
+            .onSearchSubmitted([](const std::string& text) {
+                jewel::log(jewel::LogLevel::Info, "navigationview search: " + text);
+            });
+        window_->content(jewel::Element(std::move(navigation)));
+        window_->show();
+        jewel::log(jewel::LogLevel::Info, "navigation view demo shown; close it to exit");
+    }
+
     // 提示条服务的核对页：两只按钮分别用悬停与焦点触发附加提示条。
     void showTooltipServiceDemo() {
         window_ = jewel::Ref<jewel::Window>(
@@ -900,6 +960,7 @@ private:
     bool titleBarDemo_ = false;
     bool splitViewDemo_ = false;
     bool searchBoxDemo_ = false;
+    bool navigationViewDemo_ = false;
     // SearchBox 演示的当前文本。
     jewel::Property<std::string> searchQuery_{std::string{}};
     // SplitView 演示的状态：绑定到控件的模式、开合与贴靠侧属性。

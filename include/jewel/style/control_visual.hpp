@@ -1478,11 +1478,15 @@ enum class StandardIcon : std::uint8_t {
     Minimize,  ///< 最小化（标题栏最小化按钮）。
     Maximize,  ///< 最大化（标题栏最大化/还原按钮）。
     Restore,   ///< 还原（标题栏最大化/还原按钮的已最大化形态）。
-    Search     ///< 搜索（搜索框的前置放大镜图标）。
+    Search,    ///< 搜索（搜索框的前置放大镜图标）。
+    Menu,      ///< 菜单（导航视图的面板开合按钮）。
+    Home,      ///< 主页（导航视图的默认导航项）。
+    Folder,    ///< 文件夹（导航项）。
+    Settings   ///< 设置（导航项）。
 };
 
 /// @brief 标准图标数量。
-inline constexpr std::size_t kStandardIconCount = 11;
+inline constexpr std::size_t kStandardIconCount = 15;
 
 /// @brief 当前设计语言包提供的标准图标。
 ///
@@ -1785,6 +1789,7 @@ struct ListItemView {
     std::string_view trailingText;   ///< 尾部文本（`LabelMedium`）；空表示没有。
     Rect bounds;                     ///< 控件本地坐标下的容器矩形。
     float dpiScale = 1.0f;           ///< 设备像素比，用于排版与像素对齐。
+    std::string_view variant;        ///< 样式名：空 / `"navigation"` / `"navigation-compact"`。
     bool hasLeading = false;         ///< 是否挂了前置内容：决定文字块从哪儿开始排。
     /// @brief 前置内容的期望尺寸；没有前置内容时为空尺寸。
     ///
@@ -2292,5 +2297,46 @@ public:
 /// @param[in] host 控件提供的运行环境。
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<SplitViewVisual> createSplitViewVisual(VisualHost& host);
+
+/// @brief 导航视图交给自己外观实现的输入快照。
+///
+/// 与 `SplitViewView` 同一分工：控件算好内容区、面板与遮罩的几何，外观只画表面。
+/// `bounds` 随绘制调用变化：`paintBackground()` 收到整个导航视图，`paintPane()` 收到
+/// 面板矩形，`paintScrim()` 收到遮罩矩形。
+struct NavigationViewView {
+    const Theme& theme;       ///< 当前主题（配色、形状、动效）。
+    Rect bounds;              ///< 当前绘制区域的本地矩形。
+    float dpiScale = 1.0f;    ///< 设备像素比，用于像素对齐。
+    bool overlay = false;     ///< 面板是否浮在内容区之上（决定有没有抬升阴影）。
+    bool compact = false;     ///< 是否处于图标窄栏形态。
+    float reveal = 1.0f;      ///< 面板打开进度：0 收起、1 完全打开。
+};
+
+/// @brief 导航视图的外观实现：内容背景、面板表面与模态遮罩都归它画。
+class NavigationViewVisual {
+public:
+    /// @brief 析构；实现可以在这里释放自己的动画状态。
+    virtual ~NavigationViewVisual() = default;
+
+    /// @brief 绘制整个导航视图的底色（内容区与面板还没盖住的区域）。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照；`bounds` 是整个控件本地矩形。
+    virtual void paintBackground(PaintContext& context, const NavigationViewView& view) = 0;
+
+    /// @brief 绘制面板表面：背景、内缘分隔线与浮层抬升都归实现。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照；`bounds` 是面板矩形。
+    virtual void paintPane(PaintContext& context, const NavigationViewView& view) = 0;
+
+    /// @brief 绘制模态遮罩（浮层模式打开时盖在内容区上）。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照；`bounds` 是遮罩矩形。
+    virtual void paintScrim(PaintContext& context, const NavigationViewView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的导航视图外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<NavigationViewVisual> createNavigationViewVisual(VisualHost& host);
 
 } // namespace jewel::style
