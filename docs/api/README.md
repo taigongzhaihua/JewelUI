@@ -27,6 +27,7 @@
 | [FrameClock](core/FrameClock.md) · [日志与版本](core/Diagnostics.md) | 帧时间、瞬时帧率、日志级别和版本诊断 |
 | [Application 与启动配置](ui/Application.md) · [CommandLine](ui/CommandLine.md) | 命令行配置优先级、无窗口退出、异常处理 |
 | [Window](ui/Window.md) · [WindowOptions](ui/WindowOptions.md) | 生命周期、窗口所有权、尺寸绑定、模态任务、屏幕坐标 |
+| [TitleBar](controls/TitleBar.md) · [Tooltip](controls/Tooltip.md) | 无系统标题栏窗口操作、悬停与焦点提示 |
 | [Element](ui/Element.md) · [Widget](ui/Widget.md) · [Component](ui/Component.md) | 从声明到实例、同级身份、状态更新和重建 |
 | [PropertyKey](ui/PropertyKey.md) · [Command](ui/Command.md) | 控件属性读写、观察、绑定与命令调用 |
 | [Control](ui/Control.md) · [ContentControl](ui/ContentControl.md) · [Panel](ui/Panel.md) | 可交互控件、单内容宿主和多子节点容器 |
@@ -43,7 +44,7 @@
 | [Chip](controls/Chip.md) · [ProgressBar / ProgressRing](controls/Progress.md) | 紧凑过滤项与确定 / 不确定进度 |
 | [Image](controls/Image.md) · [VectorImage](controls/VectorImage.md) | 位图画刷、SVG 文档和拉伸策略 |
 | [ComboBox](controls/ComboBox.md) · [List](controls/List.md) · [ListItem](controls/ListItem.md) | 单项选择、用户回调、动态数据源、列表行排版和虚拟列表 |
-| [ScrollViewer](controls/ScrollViewer.md) · [ScrollBar](controls/ScrollBar.md) · [ScrollContentPresenter](controls/ScrollContentPresenter.md) · [Page](controls/Page.md) · [Frame](controls/Frame.md) · [TabControl](controls/TabControl.md) | 内容视口、滚动条同步、导航历史、页面保活与标签焦点 |
+| [ScrollViewer](controls/ScrollViewer.md) · [ScrollBar](controls/ScrollBar.md) · [ScrollContentPresenter](controls/ScrollContentPresenter.md) · [Page](controls/Page.md) · [Frame](controls/Frame.md) · [SplitView](controls/SplitView.md) · [TabControl](controls/TabControl.md) | 内容视口、滚动条同步、导航历史、侧边面板、页面保活与标签焦点 |
 | [从输入到确认的完整应用](guides/editor.md) | 把绑定、命令、对话框和反馈串起来 |
 
 ## 第一个窗口

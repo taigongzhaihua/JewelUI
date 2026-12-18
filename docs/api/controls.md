@@ -4,6 +4,8 @@
 
 建议阅读顺序：[声明与复用](ui/Element.md) → [运行时节点](ui/Widget.md) → [布局](ui/LayoutEngine.md) → [输入路由](ui/InputRouter.md)。已有控件需要组合成新页面时，先看 [Component](ui/Component.md)；需要自定义外观或交互时看 [Control](ui/Control.md)。[完整测试示例](guides/ui-tree.md) 不需要打开原生窗口。
 
+使用无系统标题栏窗口时，可用 [TitleBar](controls/TitleBar.md) 接管拖动、双击、系统菜单和窗口按钮；为现有控件增加说明时，可通过 [Tooltip](controls/Tooltip.md) 配置悬停或焦点提示。
+
 ## 先决定保存声明还是实例
 
 | 对象 | 适用场景 | 修改方式 |
@@ -29,6 +31,7 @@
 | [Dock](controls/Dock.md) / [Canvas](controls/Canvas.md) | 沿边分配区域 / 显式定位 | 前者适合工具区，后者适合有自身坐标的图面 |
 | [Border](controls/Border.md) / [Card](controls/Card.md) / [Divider](controls/Divider.md) | 包裹、分组或分隔 | 卡片用 `content` 放正文，分隔线作为同级元素插入 |
 | [ScrollViewer](controls/ScrollViewer.md) | 内容超过视口 | 通常仅设置 `content`；自定义滚动结构时再看 [ScrollContentPresenter](controls/ScrollContentPresenter.md) 和 [ScrollBar](controls/ScrollBar.md) |
+| [SplitView](controls/SplitView.md) | 侧边导航或工具面板 | 先选 Overlay/Inline 和 Compact 是否保留窄栏，再设置 `pane`、`content` |
 
 ```cpp
 #include <jewel/ui/controls/grid.hpp>
