@@ -2159,4 +2159,44 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<TitleBarVisual> createTitleBarVisual(VisualHost& host);
 
+/// @brief 拆分视图交给自己外观实现的输入快照。
+///
+/// 拆分视图的几何与可见性（面板宽度、内容区、遮罩）由控件算好，外观只负责画面板
+/// 表面与遮罩两块，因此 `bounds` 是当前要画的那一块的本地矩形（面板宿主或遮罩宿主）。
+struct SplitViewView {
+    const Theme& theme;       ///< 当前主题（配色、形状、动效）。
+    Rect bounds;              ///< 当前绘制区域（面板宿主或遮罩宿主）的本地矩形。
+    float dpiScale = 1.0f;    ///< 设备像素比，用于像素对齐。
+    bool paneOnRight = false; ///< 面板是否贴在右侧（决定分隔线画在哪一边）。
+    bool overlay = false;     ///< 面板是否浮在内容区之上（决定有没有抬升阴影）。
+};
+
+/// @brief 拆分视图的外观实现：面板表面与模态遮罩都归它画。
+///
+/// 控件只报告几何与状态；面板宽度、内容让位与命中都由控件负责。
+class SplitViewVisual {
+public:
+    /// @brief 析构；实现可以在这里释放自己的动画状态。
+    virtual ~SplitViewVisual() = default;
+
+    /// @brief 交互状态变化：实现在这里起自己的过渡。重复调用必须幂等。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const SplitViewView& view) { (void)view; }
+
+    /// @brief 绘制面板表面：背景、内缘分隔线与悬浮时的抬升都归实现。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照；`bounds` 是面板宿主矩形。
+    virtual void paintPane(PaintContext& context, const SplitViewView& view) = 0;
+
+    /// @brief 绘制模态遮罩（浮层模式打开时盖在内容区上）。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照；`bounds` 是遮罩矩形。
+    virtual void paintScrim(PaintContext& context, const SplitViewView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的拆分视图外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<SplitViewVisual> createSplitViewVisual(VisualHost& host);
+
 } // namespace jewel::style

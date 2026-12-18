@@ -2669,6 +2669,17 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
 ListItem 自定义正文、List 包装任意行后的选中/激活/高度、模板重载的异构不等高摆放、
 变高虚拟化的按需测量/滚动/选中保持，以及显式 `Virtual` 无行距时的默认估计。
 
+**SplitView（NavigationView 之前的基础容器）**
+
+WinUI 语义的 `SplitView`：`Overlay`/`Inline`/`CompactOverlay`/`CompactInline` 四种模式 ×
+左右贴靠，`openPaneLength` 320 / `compactPaneLength` 48；面板与内容各占一个 `PageHost`
+槽（面板收起只折叠宿主、不卸载内容），浮层打开时模板里的遮罩部件接住点击并在 `Esc`
+气泡时收起，用户收起才触发 `onPaneOpenChanged(false)`，程序化写入不回调。控件用
+`ControlTemplate`（`SplitViewStage` 根 + 内容宿主 / 遮罩 / 面板背板 / 面板宿主）把内部
+部件藏进模板，避免被外部元素协调清掉；面板背板作为独立部件位于遮罩与面板内容之间，
+浮层时不会被内容盖住。MD3 外观为 `SurfaceContainerLow` 面板 + `OutlineVariant` 内缘线 +
+浮层 level1 阴影 + 32% Scrim。测试 `tests/unit/ui/split_view_tests.cpp`（组 `[splitview]`）。
+
 
 **内置控件不再有中央注册表（裁剪）**：原来的 `kBuiltins` 把 18 个控件全部引用一遍，等于让
 它们永远是链接期可达的——只用 `TextBlock` 的 app 也会链上整套控件与它们的视觉实现，

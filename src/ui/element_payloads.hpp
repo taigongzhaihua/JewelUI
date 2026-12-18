@@ -18,6 +18,7 @@
 #include <jewel/ui/controls/segmented_button.hpp>
 #include <jewel/ui/controls/slider.hpp>
 #include <jewel/ui/controls/snackbar.hpp>
+#include <jewel/ui/controls/split_view.hpp>
 #include <jewel/ui/input.hpp>
 
 #include <functional>
@@ -113,6 +114,12 @@ struct DialogPayload : ElementPayload {
 struct SnackbarPayload : ElementPayload {
     /// @brief 消息条结束之后调用的回调，由元素持有。
     Snackbar::ClosedHandler onClosed;
+};
+
+/// @brief 拆分视图控件的声明式载荷，承载面板开合变化回调
+struct SplitViewPayload : ElementPayload {
+    /// @brief 用户收起面板后调用的回调，由元素持有。
+    SplitView::PaneOpenHandler onPaneOpenChanged;
 };
 
 } // namespace jewel::detail

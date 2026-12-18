@@ -97,6 +97,7 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/controls/virtual_rows_panel.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/segmented_button.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/split_button.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/controls/split_view.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/range_slider.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/number_box.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/progress_bar.cpp"
@@ -163,6 +164,7 @@ add_library(jewel_style_md3 STATIC
 add_library(jewel_style_md3_visuals STATIC
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/badge_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/title_bar_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/split_view_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/button_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/card_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/menu_visual.cpp"

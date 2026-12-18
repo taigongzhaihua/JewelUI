@@ -24,6 +24,7 @@ add_executable(jewel_ui_tests
     snackbar_service_tests.cpp
     snackbar_tests.cpp
     split_button_tests.cpp
+    split_view_tests.cpp
     title_bar_tests.cpp
     tooltip_service_tests.cpp
     state_machine_tests.cpp
@@ -51,7 +52,7 @@ jewel_apply_ipo(jewel_ui_tests)
 
 foreach(group application badge behavior commandline combobox controls controlstate dialog elementbuild fab frame input layout
         layoutcontrols listtemplate numberbox page paint property rangeslider reconciler scenecache snackbar snackbarservice
-        splitbutton statemachine tabcontrol tabitem template textbox titlebar tooltipservice visualstates widget
-        window)
+        splitbutton splitview statemachine tabcontrol tabitem template textbox titlebar tooltipservice visualstates
+        widget window)
     add_test(NAME "ui.${group}" COMMAND jewel_ui_tests "[${group}]")
 endforeach()
