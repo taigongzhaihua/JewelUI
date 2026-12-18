@@ -25,10 +25,10 @@
 | --- | --- | --- |
 | [Row / Column](../../include/jewel/ui/controls/stack.hpp) | 单行工具栏或纵向表单 | `spacing(gap).children({...})` 设置相邻项间距，不是外边距 |
 | [Grid](../../include/jewel/ui/controls/grid.hpp) | 表单对齐、固定标题与弹性内容 | `rows`、`columns` 定义轨道，`Grid::cell` 指定行列和跨度 |
-| [Wrap](../../include/jewel/ui/controls/wrap.hpp) | 标签随宽度折行 | 需要知道每项大小，不用于长列表虚拟化 |
-| [Dock](../../include/jewel/ui/controls/dock.hpp) / [Canvas](../../include/jewel/ui/controls/canvas.hpp) | 沿边分配区域 / 显式定位 | 前者适合工具区，后者适合有自身坐标的图面 |
-| [Border](../../include/jewel/ui/controls/border.hpp) / [Card](../../include/jewel/ui/controls/card.hpp) / `Divider` | 包裹、分组或分隔 | 卡片用 `content` 放正文，分隔线作为同级元素插入 |
-| [ScrollViewer](../../include/jewel/ui/controls/scroll_viewer.hpp) | 内容超过视口 | 通常仅设置 `content`；自定义滚动结构时再使用 `ScrollContentPresenter`、`ScrollBar` |
+| [Wrap](controls/Wrap.md) | 标签随宽度折行 | 需要知道每项大小，不用于长列表虚拟化 |
+| [Dock](controls/Dock.md) / [Canvas](controls/Canvas.md) | 沿边分配区域 / 显式定位 | 前者适合工具区，后者适合有自身坐标的图面 |
+| [Border](controls/Border.md) / [Card](controls/Card.md) / [Divider](controls/Divider.md) | 包裹、分组或分隔 | 卡片用 `content` 放正文，分隔线作为同级元素插入 |
+| [ScrollViewer](controls/ScrollViewer.md) | 内容超过视口 | 通常仅设置 `content`；自定义滚动结构时再看 [ScrollContentPresenter](controls/ScrollContentPresenter.md) 和 [ScrollBar](controls/ScrollBar.md) |
 
 ```cpp
 #include <jewel/ui/controls/grid.hpp>
@@ -58,7 +58,7 @@ jewel::Element formRow() {
 
 | 需求 | 控件和关键参数 | 回写与边界 |
 | --- | --- | --- |
-| 一次动作 | [Button](controls/Button.md)、`IconButton`、[SplitButton](controls/SplitButton.md) | 图标按钮用于紧凑操作；主动作与更多选项并存时用分裂按钮 |
+| 一次动作 | [Button](controls/Button.md)、[IconButton](controls/IconButton.md)、[SplitButton](controls/SplitButton.md) | 图标按钮用于紧凑操作；主动作与更多选项并存时用分裂按钮 |
 | 持久开关与选择 | [ToggleButton / ToggleSwitch](controls/ToggleControls.md)、[Chip](controls/Chip.md)、[CheckBox](controls/CheckBox.md)、[RadioButton](controls/RadioButton.md)、[SegmentedButton](controls/SegmentedButton.md) | 区分独立开关、三态选择、互斥项和少量并列选项 |
 | 展示或编辑文本 | [TextBlock](controls/TextBlock.md)、[TextBox](controls/TextBox.md) | `placeholder` 不是实际值；`wrapping` 控制换行，`acceptsReturn` 决定是否接受回车；双向绑定 `TextKey` |
 | 输入数字 | [NumberBox](controls/NumberBox.md) | `minimum`、`maximum`、`step`、`largeStep`；非法提交恢复旧值，程序设置 `value(double)` 不触发用户回调 |
@@ -102,7 +102,9 @@ jewel::Element eventsView(jewel::ObservableCollection<int>& ids) {
 
 [Menu](controls/Menu.md) 的 `items` 接受 `std::vector<Ref<MenuItem>>`。每个 [MenuItem](../../include/jewel/ui/controls/menu_item.hpp) 自行配置 `label`、`shortcut`、`icon`、`mark`、`command` 或 `submenu`。快捷键提示文本不能替代实际键盘事件处理。`MenuItemKind::Gap` 分隔组，不可选中；按下标处理时仍应对照完整 `items()` 顺序。常用操作绑定到行命令，避免菜单增删后旧下标触发错误动作。菜单显示方式见[窗口浮层](window.md)。
 
-- **有前后历史**：用 [Frame](../../include/jewel/ui/controls/frame.hpp) 承载 `Page`。`navigateTo(page)` 成功后旧页进后退栈、前进栈清空。`onNavigating` 可以取消，检查布尔返回值；完成后在 `onNavigated` 更新标题。`canGoBack()`、`canGoForward()` 决定导航按钮可用性，`clearHistory()` 保留当前页。
+- **有前后历史**：用 [Frame](controls/Frame.md) 承载 [Page](controls/Page.md)。`navigateTo(page)` 成功后旧页进后退栈、前进栈清空。`onNavigating` 可以取消，检查布尔返回值；完成后在 `onNavigated` 更新宿主状态。`canGoBack()`、`canGoForward()` 决定导航按钮可用性，`clearHistory()` 保留当前页。
 - **并列页面**：向 [TabControl](../../include/jewel/ui/controls/tab_control.hpp) 直接添加 `TabItem`，用 `header` 和 `page` 区分标题和正文。没有可用项时下标为 `-1`；程序设定下标不触发用户变化回调。键盘可用左右键、Home、End 移动，Enter 或空格选中。
 
 [TabControl 详细页面生命周期与键盘操作](controls/TabControl.md)。
+
+`ScrollBar` 和 `ScrollContentPresenter` 是组合滚动模板时使用的低层部件；前者只报告偏移输入，后者只管理内容视口和裁剪。大多数界面直接使用 [ScrollViewer](controls/ScrollViewer.md)。
