@@ -99,6 +99,7 @@
 #include <jewel/ui/controls/dialog.hpp>
 #include <jewel/ui/controls/dialog_action.hpp>
 #include <jewel/ui/controls/dock.hpp>
+#include <jewel/ui/controls/expander.hpp>
 #include <jewel/ui/controls/fab.hpp>
 #include <jewel/ui/controls/title_bar.hpp>
 #include <jewel/ui/controls/grid.hpp>

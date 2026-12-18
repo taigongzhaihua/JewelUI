@@ -14,6 +14,7 @@
 #include "pages/dialog_page.hpp"
 #include "pages/divider_page.hpp"
 #include "pages/dock_page.hpp"
+#include "pages/expander_page.hpp"
 #include "pages/fab_page.hpp"
 #include "pages/frame_page.hpp"
 #include "pages/grid_page.hpp"
@@ -92,6 +93,7 @@ inline constexpr Entry catalog[] = {
     entry<TabItemPage>(),
     entry<TitleBarPage>(),
     entry<SplitViewPage>(),
+    entry<ExpanderPage>(),
     entry<MenuPage>(),
     entry<MenuItemPage>(),
     entry<DialogPage>(),

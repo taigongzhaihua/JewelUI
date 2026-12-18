@@ -13,6 +13,7 @@
 #include <jewel/ui/controls/chip.hpp>
 #include <jewel/ui/controls/combo_box.hpp>
 #include <jewel/ui/controls/dialog.hpp>
+#include <jewel/ui/controls/expander.hpp>
 #include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/navigation_view.hpp>
@@ -145,6 +146,11 @@ struct NavigationViewPayload : ElementPayload {
     NavigationView::PaneOpenHandler onPaneOpenChanged;
     NavigationView::TextHandler onSearchTextChanged;
     NavigationView::TextHandler onSearchSubmitted;
+};
+
+/// @brief 展开器控件的声明式载荷，承载展开状态变化回调
+struct ExpanderPayload : ElementPayload {
+    Expander::ExpandedHandler onExpandedChanged;
 };
 
 } // namespace jewel::detail

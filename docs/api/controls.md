@@ -35,6 +35,7 @@
 | [Wrap](controls/Wrap.md) | 标签随宽度折行 | 需要知道每项大小，不用于长列表虚拟化 |
 | [Dock](controls/Dock.md) / [Canvas](controls/Canvas.md) | 沿边分配区域 / 显式定位 | 前者适合工具区，后者适合有自身坐标的图面 |
 | [Border](controls/Border.md) / [Card](controls/Card.md) / [Divider](controls/Divider.md) | 包裹、分组或分隔 | 卡片用 `content` 放正文，分隔线作为同级元素插入 |
+| [Expander](controls/Expander.md) | 标题 + 可折叠内容分组 | `header`、`content`、`isExpanded`、`expandDirection`；程序化写入不回调 |
 | [ScrollViewer](controls/ScrollViewer.md) | 内容超过视口 | 通常仅设置 `content`；自定义滚动结构时再看 [ScrollContentPresenter](controls/ScrollContentPresenter.md) 和 [ScrollBar](controls/ScrollBar.md) |
 | [SplitView](controls/SplitView.md) | 侧边导航或工具面板 | 先选 Overlay/Inline 和 Compact 是否保留窄栏，再设置 `pane`、`content` |
 
@@ -74,6 +75,7 @@ jewel::Element formRow() {
 | 进度反馈 | [ProgressBar / ProgressRing](controls/Progress.md) | 已知总量时显示确定进度，等待未知时长时用不确定模式，不用可拖动滑块代替 |
 | 字符串单选 | [ComboBox](controls/ComboBox.md) | `items` 提供选项，`selectedIndex(-1)` 清空；空列表始终为 `-1`，程序设置不触发 `onSelectionChanged` |
 | 图片 | [Image](controls/Image.md)、[VectorImage](controls/VectorImage.md) | 分别使用解码位图和 SVG 文档；[加载失败处理](drawing.md) |
+| 分组展开 / 收起 | [Expander](controls/Expander.md) | `header` 为标题、`content` 为任意内容；`expandDirection` 支持向下或向上展开；用户点击标题或按空格/回车触发 `onExpandedChanged` |
 
 ## 长列表
 

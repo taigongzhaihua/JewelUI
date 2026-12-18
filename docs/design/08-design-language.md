@@ -448,6 +448,12 @@ struct Theme {
     （随打开进度淡入）；导航条目直接复用 `ListItemVisual` 的 `"navigation"` /
     `"navigation-compact"` 变体（圆角药丸选中容器、窄栏 40×32 指示器，图标/文字令牌与状态层
     同 `ListItem`），开合按钮是 `IconButton` + `StandardIcon::Menu`（见 05-ui §7.1.24）。
+  - `Expander`（`expander_visual.cpp`）画 56 DIP 标题行 + 可折叠内容区：`SurfaceContainerLow`
+    容器、1 DIP `OutlineVariant` 边框、`ShapeScale::Medium` 圆角；标题 `TitleMedium`
+    `OnSurface` 单行省略，右侧 24 DIP 描边 chevron 随展开进度旋转；展开时标题与内容之间
+    有 1 DIP `OutlineVariant` 分隔线；标题状态层（悬停 8%、焦点 12%）、水波纹与 3.5 DIP
+    焦点环复用 `interaction_feedback.{hpp,cpp}`，禁用时容器 4% / 边框 12% / 内容 38%
+    `OnSurface`（见 05-ui §7.1.25）。
   - `Menu` 与 `MenuItem`（`menu_visual.cpp` + `menu_item_visual.cpp`）按 M3 Expressive 竖向菜单
     分成容器视觉与行视觉：`MenuVisual` 画 `SurfaceContainerLow` 卡片、活跃 16 DIP（`corner-large`）
     / 打开子菜单后平滑回落 12 DIP（`corner-medium`，由 `MenuVisual::stateChanged()` 按
@@ -723,6 +729,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | SplitButton | Filled / Tonal / Outlined / Elevated | Full 外角 + ExtraSmall↔Medium 内角、2 DIP 缝、48 DIP 下拉段、LabelLarge、与 Button 同组令牌 |
 | SplitView | 侧边面板 + 内容区 | SurfaceContainerLow 面板、内缘 1 DIP OutlineVariant 分隔线；浮层打开时 level1 抬升 + Scrim 32% 遮罩随打开进度淡入；开合按 StandardDecelerate / StandardAccelerate 滑动面板宽度；默认面板宽 320 / 窄栏 48 DIP（见 05-ui §7.1.22） |
 | NavigationView | 自适应侧边导航 + 内容区（Left / LeftCompact / LeftMinimal / Auto） | Surface 内容底、SurfaceContainerLow 面板 + 右缘 1 DIP OutlineVariant；浮层 level1 阴影 + 32% Scrim；条目复用 ListItem `"navigation"`（Full 药丸、SecondaryContainer 选中、图标 24）与 `"navigation-compact"`（40×32 指示器）；SearchBox 内嵌展开面板；默认面板宽 320 / 窄栏 48 DIP，Auto 阈值 1000/640（见 05-ui §7.1.24） |
+| Expander | 可展开容器（Down / Up） | 标题行 56 DIP、内容区四边 16 DIP；SurfaceContainerLow 容器 + 1 DIP OutlineVariant 边框、Medium 圆角；TitleMedium OnSurface 标题 + 右侧 24 DIP 旋转描边 chevron；展开分隔线 1 DIP OutlineVariant；标题状态层 hover 8% / focus 12%、水波纹、3.5 DIP 焦点环；禁用容器 4% / 边框 12% / 内容 38%（见 05-ui §7.1.25） |
 
 ### 5.8 窗口与材质
 

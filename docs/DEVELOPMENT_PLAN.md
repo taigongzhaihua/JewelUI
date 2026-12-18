@@ -2726,6 +2726,21 @@ search_box.hpp` / `src/ui/controls/search_box.cpp`）：胶囊容器 + 单行文
 `Settings`（`kStandardIconCount` 变为 15）。测试 `tests/unit/ui/navigation_view_tests.cpp`
 （组 `[navigationview]`），`control_gallery --navigationview` 增加手动核对页。
 
+**Expander**：新增 `Expander`（`include/jewel/ui/controls/expander.hpp` /
+`src/ui/controls/expander.cpp`）：标题栏 + 可折叠内容区，内容经 `PageHost` 槽挂载并保活，
+收起只折叠宿主并清理其中焦点；`header()`/`content()`/`isExpanded()`/`expandDirection()`
+对应 `HeaderKey`/`ContentKey`/`IsExpandedKey`/`ExpandDirectionKey`，`Down`/`Up` 两种展开方向，
+`onExpandedChanged` 只在用户点击标题栏、空格/回车或 `toggle()` 时调用，程序化写入不回调，
+回调经 `ExpanderPayload` 穿过 `Element` 快照。展开进度由 `AnimatedValue<float>` 驱动
+（打开 `StandardDecelerate`、收起 `StandardAccelerate`，无时钟直接落到终值），高度、裁剪
+与箭头旋转连续过渡；标题点击只在标题区域按下并松开时切换，内容区子控件保持自己的输入
+语义，禁用时吞掉输入并清焦点。契约追加 `ExpanderView`/`ExpanderVisual`/
+`createExpanderVisual()`，MD3 实现 `expander_visual.cpp`：`SurfaceContainerLow` 容器、
+1 DIP `OutlineVariant` 边框、`Medium` 圆角、`TitleMedium` 单行标题、24 DIP 随进度旋转的
+chevron、展开分隔线，以及 `InteractionFeedback` 状态层/水波纹/3.5 DIP 焦点环和禁用配色。
+测试 `tests/unit/ui/expander_tests.cpp`（组 `[expander]`），`control_gallery` 增加 `Expander`
+核对页。
+
 
 **内置控件不再有中央注册表（裁剪）**：原来的 `kBuiltins` 把 18 个控件全部引用一遍，等于让
 它们永远是链接期可达的——只用 `TextBlock` 的 app 也会链上整套控件与它们的视觉实现，

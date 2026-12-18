@@ -44,7 +44,7 @@
 | [Chip](controls/Chip.md) · [ProgressBar / ProgressRing](controls/Progress.md) | 紧凑过滤项与确定 / 不确定进度 |
 | [Image](controls/Image.md) · [VectorImage](controls/VectorImage.md) | 位图画刷、SVG 文档和拉伸策略 |
 | [ComboBox](controls/ComboBox.md) · [List](controls/List.md) · [ListItem](controls/ListItem.md) | 单项选择、用户回调、动态数据源、列表行排版和虚拟列表 |
-| [ScrollViewer](controls/ScrollViewer.md) · [ScrollBar](controls/ScrollBar.md) · [ScrollContentPresenter](controls/ScrollContentPresenter.md) · [Page](controls/Page.md) · [Frame](controls/Frame.md) · [SplitView](controls/SplitView.md) · [TabControl](controls/TabControl.md) | 内容视口、滚动条同步、导航历史、侧边面板、页面保活与标签焦点 |
+| [ScrollViewer](controls/ScrollViewer.md) · [ScrollBar](controls/ScrollBar.md) · [ScrollContentPresenter](controls/ScrollContentPresenter.md) · [Page](controls/Page.md) · [Frame](controls/Frame.md) · [SplitView](controls/SplitView.md) · [Expander](controls/Expander.md) · [TabControl](controls/TabControl.md) | 内容视口、滚动条同步、导航历史、侧边面板、可展开分组、页面保活与标签焦点 |
 | [从输入到确认的完整应用](guides/editor.md) | 把绑定、命令、对话框和反馈串起来 |
 
 ## 第一个窗口

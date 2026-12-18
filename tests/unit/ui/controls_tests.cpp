@@ -19,6 +19,7 @@
 #include <jewel/ui/controls/card.hpp>
 #include <jewel/ui/controls/chip.hpp>
 #include <jewel/ui/controls/divider.hpp>
+#include <jewel/ui/controls/expander.hpp>
 #include <jewel/ui/controls/fab.hpp>
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/list.hpp>
@@ -329,6 +330,7 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         {"Canvas", Element(jewel::Canvas())},
         {"Border", Element(Border())},
         {"Card", Element(jewel::Card())},
+        {"Expander", Element(jewel::Expander())},
         {"Chip", Element(jewel::Chip())},
         {"Divider", Element(jewel::Divider())},
         {"ListItem", Element(jewel::ListItem())},
