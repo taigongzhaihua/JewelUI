@@ -259,11 +259,11 @@ void Md3TextBoxVisual::paint(PaintContext& context, const TextBoxView& view) {
     }
 
     const TextLayout& layout = view.layout(content.width, view.placeholderVisible);
-    // 多行从顶部开始并跟着滚动；单行垂直居中。
+    // 多行从顶部开始并跟着纵向滚动，单行垂直居中；不折行时横向跟着滚动偏移。
     const float originY =
         view.multiline ? content.y - view.scrollOffset
                        : content.y + (content.height - layout.height()) * 0.5f;
-    const Point origin{content.x, originY};
+    const Point origin{content.x - view.horizontalScrollOffset, originY};
 
     context.pushClip(rectShape(content));
     if (view.selectionLength > 0 && !view.placeholderVisible) {

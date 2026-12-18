@@ -240,9 +240,10 @@ style::TextBoxView TextBox::view() const {
         .selectionLength = selection,
         .compositionLength = composition_.size(),
         .scrollOffset = scrollOffset_,
+        .horizontalScrollOffset = horizontalScrollOffset_,
         // 光标宽度跟随系统（SM_CXBORDER 折算成 DIP）——它是用户的可访问性偏好，
         // 不是包的装饰选择。
-        .caretWidth = platform::pixelsToDip(platform::caretPreferences().widthPixels, dpiScale()),
+        .caretWidth = caretWidth(),
         .layout = [this](float width, bool placeholder) -> const TextLayout& {
             return layoutFor(width, placeholder);
         },
@@ -317,7 +318,8 @@ void TextBox::writeWrapping(TextWrapping value) {
     wrapping_ = value;
     dropLayout();
     invalidateMeasure();
-    clampScroll();
+    ensureCaretVisible();
+    refreshImeAnchor();
 }
 
 void TextBox::writeAcceptsReturn(bool value) {
@@ -328,7 +330,8 @@ void TextBox::writeAcceptsReturn(bool value) {
     // 是否多行决定行数上限，布局必须重建。
     dropLayout();
     invalidateMeasure();
-    clampScroll();
+    ensureCaretVisible();
+    refreshImeAnchor();
 }
 
 std::size_t TextBox::selectionStart() const noexcept {
@@ -343,7 +346,9 @@ void TextBox::selectAll() {
     breakTypingRun();
     anchor_ = 0;
     caret_ = text_.size();
+    ensureCaretVisible();
     invalidatePaint();
+    refreshImeAnchor();
 }
 
 void TextBox::selectWordAt(std::size_t offset) {
@@ -471,6 +476,10 @@ bool TextBox::isMultiline() const noexcept {
     return acceptsReturn_ || wrapping_ == TextWrapping::Wrap;
 }
 
+float TextBox::caretWidth() const {
+    return platform::pixelsToDip(platform::caretPreferences().widthPixels, dpiScale());
+}
+
 float TextBox::maxScroll() const {
     if (!isMultiline()) {
         return 0.0f;
@@ -483,12 +492,40 @@ float TextBox::maxScroll() const {
     return (std::max)(layout.height() - content.height, 0.0f);
 }
 
+float TextBox::maxHorizontalScroll() const {
+    if (wrapping_ != TextWrapping::NoWrap) {
+        return 0.0f;
+    }
+    const Rect content = contentBox();
+    if (content.width <= 0.0f) {
+        return 0.0f;
+    }
+    const TextLayout& layout = layoutFor(content.width);
+    float widest = 0.0f;
+    for (const TextLine& line : layout.lines()) {
+        widest = (std::max)(widest, line.width);
+    }
+    if (!(widest > 0.0f)) {
+        return 0.0f;
+    }
+    return (std::max)(widest + caretWidth() - content.width, 0.0f);
+}
+
 void TextBox::clampScroll() {
     const float clamped = std::clamp(scrollOffset_, 0.0f, maxScroll());
     if (clamped == scrollOffset_) {
         return;
     }
     scrollOffset_ = clamped;
+    invalidatePaint();
+}
+
+void TextBox::clampHorizontalScroll() {
+    const float clamped = std::clamp(horizontalScrollOffset_, 0.0f, maxHorizontalScroll());
+    if (clamped == horizontalScrollOffset_) {
+        return;
+    }
+    horizontalScrollOffset_ = clamped;
     invalidatePaint();
 }
 
@@ -502,21 +539,49 @@ void TextBox::scrollBy(float dy) {
     }
 }
 
+void TextBox::scrollHorizontallyBy(float dx) {
+    const float before = horizontalScrollOffset_;
+    horizontalScrollOffset_ =
+        std::clamp(horizontalScrollOffset_ + dx, 0.0f, maxHorizontalScroll());
+    if (horizontalScrollOffset_ != before) {
+        invalidatePaint();
+        refreshImeAnchor();
+    }
+}
+
 void TextBox::ensureCaretVisible() {
-    if (!isMultiline()) {
+    if (wrapping_ != TextWrapping::NoWrap && !isMultiline()) {
         return;
     }
     const Rect content = contentBox();
     const TextLayout& layout = layoutFor(content.width);
     const Rect caret = layout.caretRect(caret_);
-    const float top = caret.y;
-    const float bottom = caret.y + caret.height;
-    if (top < scrollOffset_) {
-        scrollOffset_ = top;
-    } else if (content.height > 0.0f && bottom > scrollOffset_ + content.height) {
-        scrollOffset_ = bottom - content.height;
+    if (isMultiline()) {
+        const float top = caret.y;
+        const float bottom = caret.y + caret.height;
+        if (top < scrollOffset_) {
+            scrollOffset_ = top;
+        } else if (content.height > 0.0f && bottom > scrollOffset_ + content.height) {
+            scrollOffset_ = bottom - content.height;
+        }
+    }
+    if (wrapping_ == TextWrapping::NoWrap && content.width > 0.0f) {
+        const float left = caret.x;
+        const float right = caret.x + caretWidth();
+        float next = horizontalScrollOffset_;
+        if (left < next) {
+            next = left;
+        } else if (right > next + content.width) {
+            next = right - content.width;
+        }
+        next = std::clamp(next, 0.0f, maxHorizontalScroll());
+        if (next != horizontalScrollOffset_) {
+            horizontalScrollOffset_ = next;
+            invalidatePaint();
+        }
     }
     clampScroll();
+    clampHorizontalScroll();
 }
 
 Size TextBox::measure(Size availableSize) {
@@ -527,8 +592,8 @@ void TextBox::paint(PaintContext& context) { visual_->paint(context, view()); }
 
 void TextBox::arrange(Rect finalRect) {
     Control::arrange(finalRect);
-    // 尺寸变化可能让内容不再溢出（或溢出更多）：滚动偏移必须立刻回到合法范围。
-    clampScroll();
+    // 尺寸变化可能让内容不再溢出（或溢出更多）：滚动偏移必须立刻回到合法范围并跟住光标。
+    ensureCaretVisible();
     // 控件换了位置，输入法候选窗也要跟着挪。
     refreshImeAnchor();
 }
@@ -779,10 +844,11 @@ void TextBox::refreshImeAnchor() {
     // 候选窗只需要位置与行高，光标的线宽归外观实现，这里因此给一个名义宽度。
     const TextLayout& layout =
         layoutFor(content.width, text_.empty() && composition_.empty());
+    const float originX = content.x - horizontalScrollOffset_;
     const float originY = isMultiline() ? content.y - scrollOffset_
                                         : content.y + (content.height - layout.height()) * 0.5f;
     const Rect caret = layout.caretRect(caret_);
-    reportImeCaret(Rect{content.x + caret.x, originY + caret.y, 1.0f,
+    reportImeCaret(Rect{originX + caret.x, originY + caret.y, 1.0f,
                         (std::max)(caret.height, 1.0f)});
 }
 
@@ -827,6 +893,13 @@ void TextBox::onPointerEvent(PointerEventArgs& args) {
         return;
     }
     if (args.action == PointerAction::Wheel && args.phase == RoutingPhase::Target) {
+        const bool shift = hasModifier(args.modifiers, Modifier::Shift);
+        if (wrapping_ == TextWrapping::NoWrap && (shift || !isMultiline())) {
+            const float before = horizontalScrollOffset_;
+            scrollHorizontallyBy(-args.wheelDelta * kNotchStep);
+            args.handled = horizontalScrollOffset_ != before;
+            return;
+        }
         if (!isMultiline()) {
             return;
         }
@@ -839,10 +912,11 @@ void TextBox::onPointerEvent(PointerEventArgs& args) {
     }
     const Rect content = contentBox();
     const TextLayout& layout = layoutFor(content.width, text_.empty());
-    // 布局空间的原点：多行跟着滚动，单行垂直居中。
+    // 布局空间的原点：多行跟着纵向滚动，不折行跟着横向偏移；单行垂直居中。
+    const float originX = content.x - horizontalScrollOffset_;
     const float originY = isMultiline() ? content.y - scrollOffset_
                                         : content.y + (content.height - layout.height()) * 0.5f;
-    const Point local{args.position.x - content.x, args.position.y - originY};
+    const Point local{args.position.x - originX, args.position.y - originY};
     if (args.action == PointerAction::Move) {
         // Move 事件不带按键状态：拖动期间按左键移动处理。
         if (!dragging_) {
@@ -1089,6 +1163,7 @@ void TextBox::onFocusChanged(FocusEventArgs& args) {
     // 聚焦：从可见开始闪烁；失焦：停掉闪烁并停在隐藏。
     if (isFocused()) {
         restartCaretBlink();
+        ensureCaretVisible();
         // 光标从此存在：把它的位置交给输入法。
         refreshImeAnchor();
     } else {        // 失焦必须停掉循环动画：留着它窗口会一直按 16 ms 泵帧。

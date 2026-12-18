@@ -42,7 +42,8 @@ namespace jewel {
 /// @par 折行与滚动
 /// `wrapping(Wrap)` 按内容宽度折行，`acceptsReturn(true)` 让回车插入换行；两者任一打开
 /// 都算多行编辑器——期望高度随内容增长，实际高度不够时纵向滚动（滚轮、PageUp/PageDown、
-/// 光标移动都会把光标滚进可见区域）。
+/// 光标移动都会把光标滚进可见区域）。`wrapping(NoWrap)` 时文本不折行，超出内容宽的部分
+/// 可横向滚动：光标移动、输入与滚轮都会保持光标可见。
 ///
 /// @par 布局缓存
 /// 折行意味着每次测量都要重新整形文本，因此布局按（文本版本、宽度、DPI、占位标志）缓存：
@@ -114,7 +115,8 @@ public:
 
     /// @brief 设置折行方式。
     ///
-    /// `Wrap` 时按内容宽度折行（视觉行可以多于一行），`NoWrap` 时一行到底、水平溢出被裁剪。
+    /// `Wrap` 时按内容宽度折行（视觉行可以多于一行），`NoWrap` 时文本不折行、超出内容宽
+    /// 的部分可横向滚动。
     /// @param value 折行方式。
     /// @return 自身引用，便于链式调用。
     TextBox& wrapping(TextWrapping value);
@@ -157,6 +159,10 @@ public:
     /// @brief 当前纵向滚动偏移。
     /// @return 内容向上滚过的距离，单位 DIP；单行时为 0。
     float scrollOffset() const noexcept { return scrollOffset_; }
+
+    /// @brief 当前横向滚动偏移。
+    /// @return 不折行时内容向左滚过的距离，单位 DIP；折行时为 0。
+    float horizontalScrollOffset() const noexcept { return horizontalScrollOffset_; }
 
     /// @brief 当前文本。
     /// @return 文本的引用；未输入时为空。
@@ -305,9 +311,14 @@ private:
     // 内容高度超出的部分，单位 DIP。
     float maxScroll() const;
     void clampScroll();
+    // 不折行时横向可滚动的距离（含光标宽度），单位 DIP。
+    float maxHorizontalScroll() const;
+    void clampHorizontalScroll();
     // 把光标滚进可见区域。
     void ensureCaretVisible();
     void scrollBy(float dy);
+    void scrollHorizontallyBy(float dx);
+    float caretWidth() const;
     // 更新输入法组合串（显示在光标处，不写入文本）。
     void setComposition(std::string_view text);
     // 参与排版与绘制的文本：已提交文本 + 光标处的组合串。
@@ -384,6 +395,8 @@ private:
     bool acceptsReturn_ = false;
     // 内容向上滚过的距离，单位 DIP；单行时恒为 0。
     float scrollOffset_ = 0.0f;
+    // 不折行时内容向左滚过的距离，单位 DIP；折行时恒为 0。
+    float horizontalScrollOffset_ = 0.0f;
     bool dragging_ = false;
     // 光标可见度：1 显示、0 隐藏，由闪烁动画驱动。
     anim::AnimatedValue<float> caretOpacity_ = animatedValue(1.0f);

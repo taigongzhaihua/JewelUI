@@ -235,6 +235,74 @@ TEST_CASE("A short multi-line box scrolls to keep the caret visible", "[textbox]
     CHECK(page.box->scrollOffset() == 0.0f);
 }
 
+TEST_CASE("A long single-line text box scrolls horizontally to keep the caret visible",
+          "[textbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Page page = mountBox(dispatcher, reconciler, 160.0f, 60.0f);
+    InputRouter router(*page.root);
+    REQUIRE(router.focus().focus(*page.box));
+    std::string longText;
+    for (int index = 0; index < 8; ++index) {
+        longText += "0123456789abcdef";
+    }
+    page.box->text(longText);
+    reflow(page, 160.0f, 60.0f);
+
+    // 光标在末尾：单行不折行也必须滚到能看见光标的位置。
+    REQUIRE(page.box->wrapping() == jewel::TextWrapping::NoWrap);
+    REQUIRE(page.box->horizontalScrollOffset() > 20.0f);
+    const float atEnd = page.box->horizontalScrollOffset();
+
+    // 文首时不滚动；文末滚回末尾。
+    router.keyDown(KeyCode::Home, Modifier::Control, false);
+    REQUIRE(page.box->caretIndex() == 0);
+    CHECK(page.box->horizontalScrollOffset() == 0.0f);
+
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {160.0f, 60.0f};
+    jewel::detail::SceneComposer composer;
+    const jewel::render::SceneSnapshot startScene = composer.build(*page.root, options);
+    REQUIRE(startScene.glyphs.size() > 0);
+    REQUIRE(startScene.glyphs[0].glyphs.size() > 0);
+    const float startGlyphX = startScene.glyphs[0].glyphs[0].transform.dx;
+
+    router.keyDown(KeyCode::End, Modifier::Control, false);
+    REQUIRE(page.box->caretIndex() == longText.size());
+    CHECK(page.box->horizontalScrollOffset() == Catch::Approx(atEnd));
+
+    // 绘制确实跟着横向偏移走：同一段文本的首个字形整体左移。
+    const jewel::render::SceneSnapshot endScene = composer.build(*page.root, options);
+    REQUIRE(endScene.glyphs.size() > 0);
+    REQUIRE(endScene.glyphs[0].glyphs.size() > 0);
+    CHECK(endScene.glyphs[0].glyphs[0].transform.dx < startGlyphX - 20.0f);
+
+    // 滚轮向上朝文首滚，向下回末尾。
+    router.pointerWheel(centerOf(*page.box), 1.0, Modifier::None);
+    CHECK(page.box->horizontalScrollOffset() < atEnd);
+    router.pointerWheel(centerOf(*page.box), -1.0, Modifier::None);
+    CHECK(page.box->horizontalScrollOffset() == Catch::Approx(atEnd));
+
+    // 命中测试也使用横向偏移：滚到末尾后点可见区左侧，落到的是正文后段而不是字节 0。
+    const jewel::Rect bounds = page.box->layoutBounds();
+    const Point click{bounds.x + 16.0f, bounds.y + bounds.height * 0.5f};
+    router.pointerMove(click);
+    router.pointerDown(click);
+    router.pointerUp(click);
+    CHECK(page.box->caretIndex() > longText.size() / 2);
+
+    // 文本缩短或切到折行时偏移归零，切回不折行后重新跟住光标。
+    page.box->text("short");
+    CHECK(page.box->horizontalScrollOffset() == 0.0f);
+    page.box->text(longText);
+    page.box->wrapping(jewel::TextWrapping::Wrap);
+    reflow(page, 160.0f, 60.0f);
+    CHECK(page.box->horizontalScrollOffset() == 0.0f);
+    page.box->wrapping(jewel::TextWrapping::NoWrap);
+    reflow(page, 160.0f, 60.0f);
+    CHECK(page.box->horizontalScrollOffset() > 0.0f);
+}
+
 TEST_CASE("Carets move by word with Ctrl and select with Shift", "[textbox]") {
     Dispatcher dispatcher;
     Reconciler reconciler;

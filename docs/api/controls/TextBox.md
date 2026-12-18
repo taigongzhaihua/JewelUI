@@ -50,7 +50,7 @@ void checkTextBox() {
 | `Ctrl+A` | 选择全部；复制、剪切和粘贴读写系统剪贴板 |
 | `wrapping(Wrap)` | 按可用宽度换视觉行并增长期望高度 |
 | `acceptsReturn(true)` | 允许插入 `\n`；与折行一起启用纵向滚动 |
-| `wrapping(NoWrap)` + `acceptsReturn(false)` | 默认单行；内容超出时水平溢出并裁剪 |
+| `wrapping(NoWrap)` + `acceptsReturn(false)` | 默认单行；内容超出时横向滚动并保持光标可见（滚轮也可横向滚动，`horizontalScrollOffset()` 可查询偏移） |
 
 `caretIndex()` 是 `text()` 中的**字节偏移**，实现保证它位于字符簇边界，不是 Unicode 码点数。`selectionStart()` 和 `selectionLength()` 也以字节计。双击按 ASCII 字母、数字和下划线，或连续非 ASCII 字节选择词；三击按换行选段落。不要把 `std::string::size()` 当成屏幕字符数量。
 
