@@ -60,6 +60,8 @@ if(MSVC)
 endif()
 ```
 
+在 Windows 上，链接 `JewelUI::jewel` 的应用默认在 Debug 下保留控制台，其余配置使用图形子系统，启动时不创建控制台。所有配置共用标准 `main` 入口，无需另写 `WinMain`。
+
 ```cpp
 #include <jewel/ui/application.hpp>
 #include <jewel/ui/window.hpp>

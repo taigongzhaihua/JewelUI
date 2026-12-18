@@ -378,3 +378,16 @@ target_compile_definitions(jewel_render_api PUBLIC
 add_library(jewel INTERFACE)
 add_library(JewelUI::jewel ALIAS jewel)
 target_link_libraries(jewel INTERFACE ${JEWEL_MODULE_TARGETS})
+
+# 仅对应用生效：Debug 保留控制台，其余配置使用图形子系统和标准 main 入口。
+if(WIN32)
+    set(jewel_gui_app "$<AND:$<STREQUAL:$<TARGET_PROPERTY:TYPE>,EXECUTABLE>,$<NOT:$<CONFIG:Debug>>>")
+    if(MSVC)
+        target_link_options(jewel INTERFACE
+            "$<${jewel_gui_app}:/SUBSYSTEM:WINDOWS>"
+            "$<${jewel_gui_app}:/ENTRY:mainCRTStartup>")
+    elseif(MINGW)
+        target_link_options(jewel INTERFACE "$<${jewel_gui_app}:-mwindows>")
+    endif()
+    unset(jewel_gui_app)
+endif()
