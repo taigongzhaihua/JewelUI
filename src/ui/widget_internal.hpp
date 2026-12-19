@@ -159,6 +159,12 @@ public:
         widget.appliedVersion_ = version;
     }
 
+    /// @brief 在写入新声明前断开旧声明的订阅，保留实例绑定。
+    /// @param[in,out] widget 目标控件。
+    static void clearDeclaredBindings(Widget& widget) {
+        std::erase_if(widget.bindings_, [](const auto& slot) { return slot.declared; });
+    }
+
     /// @brief 上一次应用的元素属性声明
     /// @param[in] widget 目标控件。
     /// @return 属性表；从未应用过时为空。

@@ -49,6 +49,7 @@ void applyAttachments(Widget& widget, const Element& element) {
 void applyProperties(Widget& widget, const Element& element) {
     const std::span<const PropertyEntry> declared = ElementAccess::properties(element);
     const auto previousOwner = WidgetAccess::declaredProperties(widget);
+    WidgetAccess::clearDeclaredBindings(widget);
     const std::span<const PropertyEntry> previous =
         previousOwner ? std::span<const PropertyEntry>(*previousOwner) : std::span<const PropertyEntry>{};
 

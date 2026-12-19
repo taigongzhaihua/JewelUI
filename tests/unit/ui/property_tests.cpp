@@ -26,6 +26,7 @@
 #include <jewel/ui/property_key.hpp>
 
 #include <catch_amalgamated.hpp>
+#include <thread>
 
 #include "ui/element_internal.hpp"
 #include "ui/reconciler.hpp"
@@ -276,6 +277,59 @@ TEST_CASE("Rebinding a key replaces the subscription instead of stacking it", "[
     second.set(colour(0xFF445566));
     REQUIRE(border->background().asSolid() != nullptr);
     CHECK(border->background().asSolid()->color == jewel::Color::fromArgb(0xFF445566));
+}
+
+TEST_CASE("Replacing a two-way declaration disconnects both directions before writing", "[property]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Property<float> first{0.25f};
+    Property<float> second{0.75f};
+    const Element plain = Border();
+    const auto bound = plain.withBinding(Widget::OpacityKey, jewel::bindTwoWay(first));
+    auto widget = reconciler.mount(bound, dispatcher);
+    REQUIRE(widget);
+    REQUIRE(widget->opacity() == 0.25f);
+    SECTION("another source") {
+        reconciler.reconcile(plain.withBinding(Widget::OpacityKey, jewel::bindTwoWay(second)), *widget);
+        CHECK(widget->opacity() == 0.75f);
+        CHECK(first.get() == 0.25f);
+        widget->opacity(0.5f);
+        CHECK(second.get() == 0.5f);
+    }
+    SECTION("a literal value") {
+        reconciler.reconcile(plain, *widget);
+        CHECK(widget->opacity() == 1.0f);
+        CHECK(first.get() == 0.25f);
+        widget->opacity(0.5f);
+    }
+    SECTION("the key disappears") {
+        const auto sparse = jewel::detail::ElementAccess::make(plain.type(), {}, 0, {}, nullptr);
+        reconciler.reconcile(sparse, *widget);
+        widget->opacity(0.5f);
+    }
+    SECTION("an instance binding took over before the key disappeared") {
+        widget->bindProperty(Widget::OpacityKey, jewel::bindTwoWay(second));
+        reconciler.reconcile(jewel::detail::ElementAccess::make(plain.type(), {}, 0, {}, nullptr), *widget);
+        widget->opacity(0.5f);
+        CHECK(second.get() == 0.5f);
+    }
+    CHECK(first.get() == 0.25f);
+    first.set(0.125f);
+    CHECK(widget->opacity() == 0.5f);
+}
+
+TEST_CASE("Queued updates cannot cross an instance binding replacement", "[property]") {
+    Dispatcher dispatcher;
+    Property<float> first{0.25f};
+    Property<float> second{0.75f};
+    auto widget = mount(Element(Border()), dispatcher);
+    widget->bindProperty(Widget::OpacityKey, jewel::bind(first));
+    std::thread worker([&] { first.set(0.5f); });
+    worker.join();
+    widget->bindProperty(Widget::OpacityKey, jewel::bindTwoWay(second));
+    REQUIRE(dispatcher.runPending() > 0);
+    CHECK(widget->opacity() == 0.75f);
+    CHECK(second.get() == 0.75f);
 }
 
 TEST_CASE("Leaving the tree drops the binding", "[property]") {

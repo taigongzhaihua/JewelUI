@@ -412,7 +412,7 @@ public:
     /// @param[in] binding 值来源。
     template <class T>
     void bindProperty(const PropertyKey<T>& key, const Binding<T>& binding) {
-        detail::bindPropertyThrough(*this, key, binding);
+        installBinding(key, binding, false);
     }
 
     /// @brief 观察一个属性。
@@ -436,8 +436,7 @@ public:
 
     /// @brief 把 `subscriptions` 保存到 `key` 的绑定槽位，替换原有绑定。
     ///
-    /// 协调器通过它应用 `Element` 绑定，重建时复用订阅而不是每帧叠加；可写
-    /// 绑定会保留两条订阅（源到控件与控件到源）。
+    /// 手工登记的订阅归实例所有，不随无关的元素声明重建而清除。
     /// @param[in] key 属性键。
     /// @param[in] subscriptions 需要保活的订阅。
     void trackBinding(const PropertyKeyBase& key, std::vector<Subscription> subscriptions);
@@ -1090,6 +1089,8 @@ private:
     friend void detail::paintWidget(Widget& widget, PaintContext& context);
     friend std::size_t detail::paintCommandEstimate(Widget& widget);
     friend class detail::WidgetAccess;
+    template <class T>
+    friend void detail::bindPropertyThrough(Widget&, const PropertyKey<T>&, const Binding<T>&);
     friend void detail::invalidateMeasureAndPaint(Widget& widget);
     friend class detail::InputAccess;
     friend class detail::HitTestAccess;
@@ -1167,8 +1168,13 @@ private:
     // 协调器应用过的绑定，每个属性键一个槽位。
     struct BindingSlot {
         const PropertyKeyBase* key = nullptr;
-        std::vector<Subscription> subscriptions;
+        std::shared_ptr<std::vector<Subscription>> subscriptions;
+        bool declared = false;
     };
+    template <class T>
+    void installBinding(const PropertyKey<T>& key, const Binding<T>& binding, bool declared);
+    std::weak_ptr<std::vector<Subscription>> replaceBinding(
+        const PropertyKeyBase& key, std::vector<Subscription> subscriptions, bool declared);
     std::vector<BindingSlot> bindings_;
 
     // 每个属性键的观察者；只在确有观察者时创建。
@@ -1538,32 +1544,48 @@ constexpr PropertyKey<T> makeMeasuredProperty(std::string_view name) {
 /// @return 无返回值；订阅保存在控件上。
 template <class T>
 void bindPropertyThrough(Widget& widget, const PropertyKey<T>& key, const Binding<T>& binding) {
-    widget.setProperty(key, binding.value());
+    widget.installBinding(key, binding, true);
+}
 
-    std::vector<Subscription> subscriptions;
+} // namespace detail
+
+/// @brief 安装实例或声明绑定，已移除的订阅组不能继续投递更新。
+template <class T>
+void Widget::installBinding(const PropertyKey<T>& key, const Binding<T>& binding, bool declared) {
+    // 先断开旧的反向写入；首次赋值通知观察者时可能再次换绑。
+    const auto active = replaceBinding(key, {}, declared);
+    setProperty(key, binding.value());
+    auto subscriptions = active.lock();
+    if (!subscriptions) {
+        return;
+    }
+    subscriptions->reserve(binding.canWrite() ? 2 : 1);
     const PropertyKey<T>* keyPointer = &key;
-    const WeakRef<Widget> weak = widget.weakSelf();
-    subscriptions.push_back(binding.subscribe([weak, keyPointer](const T& value) {
+    const WeakRef<Widget> weak = weakSelf();
+    subscriptions->push_back(binding.subscribe([weak, keyPointer, active](const T& value) {
+        if (active.expired()) {
+            return;
+        }
         if (Ref<Widget> target = weak.lock()) {
             if (target->checkAccess()) {
                 target->setProperty(*keyPointer, value);
                 return;
             }
-            target->dispatcher().post([weak, keyPointer, value] {
-                if (Ref<Widget> later = weak.lock()) {
+            target->dispatcher().post([weak, keyPointer, value, active] {
+                if (Ref<Widget> later = weak.lock(); later && !active.expired()) {
                     later->setProperty(*keyPointer, value);
                 }
             });
         }
     }));
     if (binding.canWrite()) {
-        subscriptions.push_back(
-            widget.observeProperty(key, [binding](const T& value) { binding.write(value); }));
+        subscriptions->push_back(observeProperty(key, [binding, active](const T& value) {
+            if (!active.expired()) {
+                binding.write(value);
+            }
+        }));
     }
-    widget.trackBinding(key, std::move(subscriptions));
 }
-
-} // namespace detail
 
 } // namespace jewel
 

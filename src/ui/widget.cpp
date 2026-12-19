@@ -534,14 +534,22 @@ void Widget::setLoaded(bool value) {
 }
 
 void Widget::trackBinding(const PropertyKeyBase& key, std::vector<Subscription> subscriptions) {
+    replaceBinding(key, std::move(subscriptions), false);
+}
+
+// 回调只弱引用本次订阅组，已投递的更新不能跨越换绑或卸载。
+std::weak_ptr<std::vector<Subscription>> Widget::replaceBinding(
+    const PropertyKeyBase& key, std::vector<Subscription> subscriptions, bool declared) {
+    auto group = std::make_shared<std::vector<Subscription>>(std::move(subscriptions));
     const auto found = std::find_if(bindings_.begin(),
                                     bindings_.end(),
                                     [&key](const BindingSlot& slot) { return slot.key == &key; });
     if (found != bindings_.end()) {
-        found->subscriptions = std::move(subscriptions);
-        return;
+        *found = BindingSlot{&key, group, declared};
+    } else {
+        bindings_.push_back(BindingSlot{&key, group, declared});
     }
-    bindings_.push_back(BindingSlot{&key, std::move(subscriptions)});
+    return group;
 }
 
 WeakRef<Widget> Widget::weakSelf() noexcept {
