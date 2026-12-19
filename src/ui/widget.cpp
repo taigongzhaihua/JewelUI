@@ -534,20 +534,33 @@ void Widget::setLoaded(bool value) {
 }
 
 void Widget::trackBinding(const PropertyKeyBase& key, std::vector<Subscription> subscriptions) {
-    replaceBinding(key, std::move(subscriptions), false);
+    replaceBinding(key, std::move(subscriptions), nullptr);
+}
+
+// 只复用同一不可变绑定对象的已安装订阅，不按模型当前值推断来源。
+std::shared_ptr<Widget::BindingRevision> Widget::pendingBinding(
+    const PropertyKeyBase& key, const void* declaration) {
+    for (const auto& slot : bindings_) {
+        if (slot.key == &key && slot.revision && slot.revision->refreshing &&
+            slot.revision->declaration == declaration) {
+            return slot.revision;
+        }
+    }
+    return nullptr;
 }
 
 // 回调只弱引用本次订阅组，已投递的更新不能跨越换绑或卸载。
 std::weak_ptr<std::vector<Subscription>> Widget::replaceBinding(
-    const PropertyKeyBase& key, std::vector<Subscription> subscriptions, bool declared) {
+    const PropertyKeyBase& key, std::vector<Subscription> subscriptions,
+    std::shared_ptr<BindingRevision> revision) {
     auto group = std::make_shared<std::vector<Subscription>>(std::move(subscriptions));
     const auto found = std::find_if(bindings_.begin(),
                                     bindings_.end(),
                                     [&key](const BindingSlot& slot) { return slot.key == &key; });
     if (found != bindings_.end()) {
-        *found = BindingSlot{&key, group, declared};
+        *found = BindingSlot{&key, group, std::move(revision)};
     } else {
-        bindings_.push_back(BindingSlot{&key, group, declared});
+        bindings_.push_back(BindingSlot{&key, group, std::move(revision)});
     }
     return group;
 }

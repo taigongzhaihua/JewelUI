@@ -29,6 +29,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/property_key.hpp>
 
 #include <any>
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <initializer_list>
@@ -1165,16 +1166,25 @@ private:
     // 继承主题的节点无需构造自己的令牌和调色板。
     std::optional<Theme> theme_;
 
+    // 声明刷新期间暂停双向通知；后台投递同时记录刷新前后的代次。
+    struct BindingRevision {
+        const void* declaration = nullptr;
+        std::atomic<std::uint64_t> version{0};
+        bool refreshing = false;
+    };
+
     // 协调器应用过的绑定，每个属性键一个槽位。
     struct BindingSlot {
         const PropertyKeyBase* key = nullptr;
         std::shared_ptr<std::vector<Subscription>> subscriptions;
-        bool declared = false;
+        std::shared_ptr<BindingRevision> revision;
     };
     template <class T>
     void installBinding(const PropertyKey<T>& key, const Binding<T>& binding, bool declared);
+    std::shared_ptr<BindingRevision> pendingBinding(const PropertyKeyBase& key, const void* declaration);
     std::weak_ptr<std::vector<Subscription>> replaceBinding(
-        const PropertyKeyBase& key, std::vector<Subscription> subscriptions, bool declared);
+        const PropertyKeyBase& key, std::vector<Subscription> subscriptions,
+        std::shared_ptr<BindingRevision> revision);
     std::vector<BindingSlot> bindings_;
 
     // 每个属性键的观察者；只在确有观察者时创建。
@@ -1553,8 +1563,18 @@ void bindPropertyThrough(Widget& widget, const PropertyKey<T>& key, const Bindin
 /// @brief 安装实例或声明绑定，已移除的订阅组不能继续投递更新。
 template <class T>
 void Widget::installBinding(const PropertyKey<T>& key, const Binding<T>& binding, bool declared) {
+    std::shared_ptr<BindingRevision> revision;
+    if (declared) {
+        if (auto pending = pendingBinding(key, &binding)) {
+            setProperty(key, binding.value());
+            pending->refreshing = false;
+            return;
+        }
+        revision = std::make_shared<BindingRevision>();
+        revision->declaration = &binding;
+    }
     // 先断开旧的反向写入；首次赋值通知观察者时可能再次换绑。
-    const auto active = replaceBinding(key, {}, declared);
+    const auto active = replaceBinding(key, {}, revision);
     setProperty(key, binding.value());
     auto subscriptions = active.lock();
     if (!subscriptions) {
@@ -1563,16 +1583,22 @@ void Widget::installBinding(const PropertyKey<T>& key, const Binding<T>& binding
     subscriptions->reserve(binding.canWrite() ? 2 : 1);
     const PropertyKey<T>* keyPointer = &key;
     const WeakRef<Widget> weak = weakSelf();
-    subscriptions->push_back(binding.subscribe([weak, keyPointer, active](const T& value) {
+    subscriptions->push_back(binding.subscribe([weak, keyPointer, active, revision](const T& value) {
         if (active.expired()) {
             return;
         }
         if (Ref<Widget> target = weak.lock()) {
             if (target->checkAccess()) {
-                target->setProperty(*keyPointer, value);
+                if (!revision || !revision->refreshing) {
+                    target->setProperty(*keyPointer, value);
+                }
                 return;
             }
-            target->dispatcher().post([weak, keyPointer, value, active] {
+            const auto version = revision ? revision->version.load() : 0;
+            target->dispatcher().post([weak, keyPointer, value, active, revision, version] {
+                if (revision && (revision->refreshing || revision->version.load() != version)) {
+                    return;
+                }
                 if (Ref<Widget> later = weak.lock(); later && !active.expired()) {
                     later->setProperty(*keyPointer, value);
                 }
@@ -1580,8 +1606,8 @@ void Widget::installBinding(const PropertyKey<T>& key, const Binding<T>& binding
         }
     }));
     if (binding.canWrite()) {
-        subscriptions->push_back(observeProperty(key, [binding, active](const T& value) {
-            if (!active.expired()) {
+        subscriptions->push_back(observeProperty(key, [binding, active, revision](const T& value) {
+            if (!active.expired() && (!revision || !revision->refreshing)) {
                 binding.write(value);
             }
         }));

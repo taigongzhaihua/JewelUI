@@ -159,10 +159,29 @@ public:
         widget.appliedVersion_ = version;
     }
 
-    /// @brief 在写入新声明前断开旧声明的订阅，保留实例绑定。
+    /// @brief 先断开失效的声明订阅，保留实例绑定，暂停可复用的声明订阅。
     /// @param[in,out] widget 目标控件。
-    static void clearDeclaredBindings(Widget& widget) {
-        std::erase_if(widget.bindings_, [](const auto& slot) { return slot.declared; });
+    /// @param[in] declared 本次声明的属性表。
+    /// @param[in] sameTable 是否仍使用上次的不可变表。
+    static void prepareDeclaredBindings(Widget& widget, std::span<const PropertyEntry> declared,
+                                        bool sameTable) {
+        std::erase_if(widget.bindings_, [&](const auto& slot) {
+            const auto& revision = slot.revision;
+            if (!revision) {
+                return false;
+            }
+            if (revision->refreshing || slot.subscriptions->empty()) {
+                return true;
+            }
+            if (!sameTable && std::none_of(declared.begin(), declared.end(), [&](const auto& entry) {
+                    return entry.key == slot.key && entry.binding.get() == revision->declaration;
+                })) {
+                return true;
+            }
+            revision->refreshing = true;
+            ++revision->version;
+            return false;
+        });
     }
 
     /// @brief 上一次应用的元素属性声明

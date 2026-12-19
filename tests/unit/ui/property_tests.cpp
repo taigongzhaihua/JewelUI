@@ -369,6 +369,63 @@ TEST_CASE("Replacing a two-way declaration disconnects both directions before wr
     CHECK(widget->opacity() == 0.5f);
 }
 
+TEST_CASE("Reusing a binding refreshes its value without resubscribing or writing back", "[property]") {
+    struct Source final : jewel::detail::BindingSource<float> {
+        mutable int subscriptions = 0;
+        mutable int writes = 0;
+        float value = 0.25f;
+        bool connected() const noexcept override { return true; }
+        bool writable() const noexcept override { return true; }
+        float snapshot(const std::optional<float>&) const override { return value; }
+        jewel::Subscription subscribe(std::function<void(const float&)>) const override {
+            ++subscriptions;
+            return {};
+        }
+        void write(const float&) const override { ++writes; }
+    };
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    auto source = std::make_shared<Source>();
+    const auto binding = jewel::detail::BindingAccess::make<float>(source, jewel::BindingMode::TwoWay);
+    const auto bound = Element(Border()).withBinding(Widget::OpacityKey, binding);
+    auto widget = reconciler.mount(bound, dispatcher);
+    REQUIRE(widget);
+    REQUIRE(source->subscriptions == 1);
+    source->value = 0.75f;
+    reconciler.reconcile(bound, *widget);
+    CHECK(widget->opacity() == 0.75f);
+    source->value = 0.5f;
+    reconciler.reconcile(bound.withProperty(Widget::ZIndexKey, 3), *widget);
+    CHECK(widget->opacity() == 0.5f);
+    CHECK(source->subscriptions == 1);
+    CHECK(source->writes == 0);
+    widget->opacity(0.125f);
+    CHECK(source->writes == 1);
+    jewel::detail::WidgetAccess::setLoaded(*widget, false);
+    reconciler.reconcile(bound, *widget);
+    CHECK(source->subscriptions == 2);
+}
+
+TEST_CASE("A binding refresh supersedes queued values without losing later updates", "[property]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Property<float> source{0.25f};
+    const auto bound = Element(Border()).withBinding(Widget::OpacityKey, jewel::bindTwoWay(source));
+    auto widget = reconciler.mount(bound, dispatcher);
+    REQUIRE(widget);
+    std::thread worker([&] { source.set(0.5f); });
+    worker.join();
+    source.set(0.75f);
+    reconciler.reconcile(bound, *widget);
+    REQUIRE(dispatcher.runPending() > 0);
+    CHECK(widget->opacity() == 0.75f);
+    CHECK(source.get() == 0.75f);
+    std::thread later([&] { source.set(0.125f); });
+    later.join();
+    REQUIRE(dispatcher.runPending() > 0);
+    CHECK(widget->opacity() == 0.125f);
+}
+
 TEST_CASE("Queued updates cannot cross an instance binding replacement", "[property]") {
     Dispatcher dispatcher;
     Property<float> first{0.25f};

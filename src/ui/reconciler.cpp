@@ -109,7 +109,7 @@ void applyProperties(Widget& widget, const Element& element) {
     const auto* data = ElementAccess::get(element);
     const bool sameTable = data && data->properties == previousOwner;
     auto replay = WidgetAccess::propertyReplayMask(widget);
-    WidgetAccess::clearDeclaredBindings(widget);
+    WidgetAccess::prepareDeclaredBindings(widget, declared, sameTable);
     if (sameTable && replay != UINT64_MAX) {
         for (auto pending = replay; pending != 0; pending &= pending - 1) {
             applyEntry(widget, declared[std::countr_zero(pending)]);
