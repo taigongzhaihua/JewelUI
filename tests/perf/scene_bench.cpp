@@ -4,6 +4,8 @@
 //
 // 时间断言只在 release 构建中生效；debug 构建只打印耗时。
 
+#include <jewel/core/binding.hpp>
+#include <jewel/core/property.hpp>
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/ui/controls/button.hpp>
@@ -326,6 +328,9 @@ TEST_CASE("Reconciling stable control property tables", "[perf][scene]") {
     WARN("10000 patches (ms): Button " << button << ", TextBlock " << text << ", TextBox " << input);
     const jewel::Element shared = jewel::Button("Save");
     WARN("10000 shared Button patches (ms): " << measure(shared, shared));
+    jewel::Property<std::string> source{std::string("Save")};
+    const auto bound = shared.withBinding(jewel::Button::TextKey, jewel::bind(source));
+    WARN("10000 bound Button patches (ms): " << measure(bound, bound));
 }
 
 TEST_CASE("Walking the tree without interpreting it stays cheap", "[perf][scene]") {

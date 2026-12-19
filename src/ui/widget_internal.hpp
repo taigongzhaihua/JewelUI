@@ -173,12 +173,21 @@ public:
         return widget.declaredProperties_;
     }
 
+    /// @brief 上次同表协调中需再次应用的条目。
+    /// @param[in] widget 目标控件。
+    /// @return 按声明位置排列的位掩码；全 1 时使用普通比较。
+    static std::uint64_t propertyReplayMask(const Widget& widget) noexcept {
+        return widget.propertyReplayMask_;
+    }
+
     /// @brief 记下这次应用的元素属性声明
     /// @param[in,out] widget 目标控件。
     /// @param[in] element 只保留属性表，不延长子元素、命令和载荷的生命周期。
-    static void setDeclaredProperties(Widget& widget, const Element& element) {
+    /// @param[in] replayMask 仅适用于该不可变表的重放掩码。
+    static void setDeclaredProperties(Widget& widget, const Element& element, std::uint64_t replayMask) {
         const auto* data = ElementAccess::get(element);
         widget.declaredProperties_ = data ? data->properties : nullptr;
+        widget.propertyReplayMask_ = replayMask;
     }
 
     /// @brief 上一次应用的元素附加属性声明

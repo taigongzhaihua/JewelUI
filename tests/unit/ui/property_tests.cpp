@@ -275,6 +275,34 @@ TEST_CASE("A binding pushes its value and follows the source", "[property]") {
     CHECK(border->background().asSolid()->color == jewel::Color::fromArgb(0xFFFF0000));
 }
 
+TEST_CASE("Shared tables replay bindings and non-comparable shapes at the mask boundary", "[property]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Property<float> source{0.25f};
+    const Element plain = Border();
+    std::vector<jewel::PropertyEntry> properties;
+    SECTION("64 entries") { properties.resize(62); }
+    SECTION("65 entries") { properties.resize(63); }
+    jewel::addProperty(properties, Widget::ClipKey, rectShape(Rect{0, 0, 10, 10}));
+    const auto bound = jewel::detail::ElementAccess::make(
+        plain.type(), {}, 0, {}, nullptr, std::move(properties),
+        jewel::detail::ElementAccess::factory(plain)).withBinding(Widget::OpacityKey, jewel::bind(source));
+    auto widget = reconciler.mount(bound, dispatcher);
+    REQUIRE(widget);
+    reconciler.reconcile(bound, *widget);
+    widget->clip({});
+    widget->opacity(0.75f);
+    reconciler.reconcile(bound, *widget);
+    CHECK_FALSE(widget->clip().isEmpty());
+    CHECK(widget->opacity() == 0.25f);
+    source.set(0.5f);
+    CHECK(widget->opacity() == 0.5f);
+    reconciler.reconcile(plain, *widget);
+    source.set(0.125f);
+    CHECK(widget->opacity() == 1.0f);
+    CHECK(widget->clip().isEmpty());
+}
+
 TEST_CASE("Rebinding a key replaces the subscription instead of stacking it", "[property]") {
     Property<Brush> first{colour(0xFF0000FF)};
     Property<Brush> second{colour(0xFF00FFFF)};

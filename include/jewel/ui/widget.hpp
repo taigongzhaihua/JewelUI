@@ -1217,6 +1217,8 @@ private:
     // 协调器最后应用的元素属性声明：重建时只写入真正变了的声明，控件自己
     // 因用户交互产生的取值（例如输入框里的文本）因此不会被清掉。
     std::shared_ptr<const std::vector<PropertyEntry>> declaredProperties_;
+    // 同表再次协调时仍需写入的条目；全 1 表示尚未记录或走通用路径。
+    std::uint64_t propertyReplayMask_ = UINT64_MAX;
     // 上一次由元素声明并应用到本控件的附加属性；协调器据此清除已从声明中删掉的项。
     std::vector<TypeId> declaredAttachments_;
 
@@ -1224,15 +1226,14 @@ private:
     // 子控件通过 `parent()` 取得。
     InputRouter* inputRouter_ = nullptr;
 
-    // 树上发生过变化：窗口取走后才会产出新的一帧。只有根控件用得到。
-    bool frameRequested_ = false;
-
     // 本控件自身的绘制缓存。
     DisplayList ownDisplayList_;
     // 子控件之后绘制的前景层缓存（见 `paintsOverChildren()`）。
     DisplayList overlayDisplayList_;
     bool hasOwnDisplayList_ = false;
     bool hasOverlayDisplayList_ = false;
+    // 树上发生过变化：窗口取走后才会产出新的一帧。只有根控件用得到。
+    bool frameRequested_ = false;
 
     // 测量缓存：缓存 desiredSize_ 时使用的输入。
     Size measuredAvailableSize_;

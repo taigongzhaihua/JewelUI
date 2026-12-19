@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -40,19 +41,19 @@ void applyAttachments(Widget& widget, const Element& element) {
     WidgetAccess::setDeclaredAttachments(widget, std::move(declared));
 }
 
-// 应用元素的属性表（设计 05 §3.4）：值走属性键的写入路径，绑定推送快照并
-// 保持订阅。
-//
-// 只写入"声明本身变了"的取值。控件里由用户交互产生的状态（输入框的文本、开关
-// 的位置）不该因为宿主重建而回到声明时的默认值——点一下按钮触发 `setState`，
-// 再把元素表原样推一遍就会把这些状态清掉。
-void applyProperties(Widget& widget, const Element& element) {
-    const std::span<const PropertyEntry> declared = ElementAccess::properties(element);
-    const auto previousOwner = WidgetAccess::declaredProperties(widget);
-    WidgetAccess::clearDeclaredBindings(widget);
-    const std::span<const PropertyEntry> previous =
-        previousOwner ? std::span<const PropertyEntry>(*previousOwner) : std::span<const PropertyEntry>{};
+// 普通协调和同表重放共用写入及通知路径。
+void applyEntry(Widget& widget, const PropertyEntry& entry) {
+    if (entry.isBinding()) {
+        entry.key->applyBinding(widget, entry.binding.get());
+    } else if (entry.key->apply(widget, entry.value.get())) {
+        widget.notifyPropertyChanged(*entry.key);
+    }
+}
 
+// 只比较声明，不拿控件当前值作基准，否则重建会覆盖用户输入。
+template <bool Record>
+std::uint64_t compareProperties(Widget& widget, std::span<const PropertyEntry> declared,
+                                std::span<const PropertyEntry> previous) {
     // 记录每组键最后出现的位置（下标加一）。即使声明顺序一致，也不能把重复键
     // 的第一项错当成上次生效的值。槽位冲突时从该位置向前核对真实键。
     std::array<std::uint8_t, 256> last{};
@@ -76,21 +77,49 @@ void applyProperties(Widget& widget, const Element& element) {
         }
         return false;
     };
-    for (const PropertyEntry& entry : declared) {
+    // 首次同表比较沿用完整的重复键、不可比较值和绑定语义。换表即丢弃结果。
+    std::uint64_t replay = Record ? 0 : UINT64_MAX;
+    for (const auto& entry : declared) {
         if (entry.key == nullptr) {
             continue;
         }
-        if (entry.isBinding()) {
-            entry.key->applyBinding(widget, entry.binding.get());
-        } else if (entry.value != nullptr && !unchanged(entry)) {
-            if (entry.key->apply(widget, entry.value.get())) {
-                // A real change on an element-supplied value notifies like any other
-                // write, so observers see one stream regardless of who wrote.
-                widget.notifyPropertyChanged(*entry.key);
+        if (!entry.isBinding() && (!entry.value || unchanged(entry))) {
+            continue;
+        }
+        if constexpr (Record) {
+            replay |= std::uint64_t{1} << (&entry - declared.data());
+        }
+        applyEntry(widget, entry);
+    }
+    return replay;
+}
+
+// 同表第一次复用时记录实际写入的位置，后续只按声明顺序重放这些条目。
+void applyProperties(Widget& widget, const Element& element) {
+    const auto declared = ElementAccess::properties(element);
+    const auto previousOwner = WidgetAccess::declaredProperties(widget);
+    const auto* data = ElementAccess::get(element);
+    const bool sameTable = data && data->properties == previousOwner;
+    auto replay = WidgetAccess::propertyReplayMask(widget);
+    WidgetAccess::clearDeclaredBindings(widget);
+    if (sameTable && replay != UINT64_MAX) {
+        for (auto pending = replay; pending != 0; pending &= pending - 1) {
+            applyEntry(widget, declared[std::countr_zero(pending)]);
+        }
+    } else if (sameTable && declared.size() <= 64) {
+        replay = compareProperties<true>(widget, declared, declared);
+    } else if (previousOwner && !declared.empty()) {
+        replay = compareProperties<false>(widget, declared, *previousOwner);
+    } else {
+        // 首次挂载或清空声明不需要旧值索引。
+        for (const auto& entry : declared) {
+            if (entry.key && (entry.value || entry.isBinding())) {
+                applyEntry(widget, entry);
             }
         }
+        replay = UINT64_MAX;
     }
-    WidgetAccess::setDeclaredProperties(widget, element);
+    WidgetAccess::setDeclaredProperties(widget, element, replay);
 }
 
 } // namespace

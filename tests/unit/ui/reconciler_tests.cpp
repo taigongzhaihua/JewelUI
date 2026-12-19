@@ -145,6 +145,43 @@ Label* asLabel(const Ref<Widget>& widget) {
 
 } // namespace
 
+TEST_CASE("Repeated immutable tables stop comparing stable values and reset on replacement",
+          "[reconciler]") {
+    static int comparisons = 0;
+    struct Counted {
+        int value;
+        bool operator==(const Counted& other) const {
+            ++comparisons;
+            return value == other.value;
+        }
+    };
+    static const jewel::PropertyKey<Counted> key{
+        "Panel.Counted",
+        [](Widget& widget, const Counted& entry) {
+            widget.zIndex(entry.value);
+            return false;
+        },
+        [](const Widget& widget) { return Counted{widget.zIndex()}; },
+        &jewel::detail::bindPropertyThrough<Counted>, jewel::Invalidation::None};
+    Dispatcher dispatcher;
+    auto registry = makeRegistry();
+    Reconciler reconciler(registry);
+    const auto first = ElementAccess::make(Panel::typeTag(), {}, 0, {}, nullptr)
+                           .withProperty(key, Counted{3});
+    auto panel = reconciler.mount(first, dispatcher);
+    REQUIRE(panel);
+    reconciler.reconcile(first, *panel);
+    const int warm = comparisons;
+    panel->zIndex(7);
+    reconciler.reconcile(first.withPart("PART_Test"), *panel);
+    CHECK(comparisons == warm);
+    CHECK(panel->zIndex() == 7);
+    reconciler.reconcile(first.withProperty(key, Counted{9}), *panel);
+    CHECK(panel->zIndex() == 9);
+    reconciler.reconcile(first, *panel);
+    CHECK(panel->zIndex() == 3);
+}
+
 TEST_CASE("Property matching uses the last prior key across reordered and large tables",
           "[reconciler]") {
     Dispatcher dispatcher;
