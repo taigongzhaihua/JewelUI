@@ -76,12 +76,13 @@ jewel::Element formRow() {
 | 字符串单选 | [ComboBox](controls/ComboBox.md) | `items` 提供选项，`selectedIndex(-1)` 清空；空列表始终为 `-1`，程序设置不触发 `onSelectionChanged` |
 | 图片 | [Image](controls/Image.md)、[VectorImage](controls/VectorImage.md) | 分别使用解码位图和 SVG 文档；[加载失败处理](drawing.md) |
 | 分组展开 / 收起 | [Expander](controls/Expander.md) | `header` 为标题、`content` 为任意内容；`expandDirection` 支持向下或向上展开；用户点击标题或按空格/回车触发 `onExpandedChanged` |
+| 层级树 | [TreeView](controls/TreeView.md) | `roots` 提供根 `TreeViewItem`，条目的 `items` 提供子条目；`selectionMode` 支持不可选/单选/多选；点击箭头或左右键展开收起，`onSelectionChanged`/`onItemInvoked` 接收条目指针 |
 
 ## 长列表
 
 了解选择、激活和索引语义：[List 专题](controls/List.md)。
 
-只生成多行用 [Repeat](../../include/jewel/ui/controls/repeat.hpp)，需要选择、行激活和方向键导航用 [List](controls/List.md)。行的标题、辅助文本、前置内容和自定义正文见 [ListItem](controls/ListItem.md)。固定少量条目用 `rowsSource({...})`；动态集合用 `itemsSource(collection, factory)`。工厂收到条目副本与下标，返回行元素。
+只生成多行用 [Repeat](../../include/jewel/ui/controls/repeat.hpp)，需要选择、行激活和方向键导航用 [List](controls/List.md)。行的标题、辅助文本、前置内容和自定义正文见 [ListItem](controls/ListItem.md)。固定少量条目用 `rowsSource({...})`；动态集合用 `itemsSource(collection, factory)`。工厂收到条目副本与下标，返回行元素。需要层级与展开收起时用 [TreeView](controls/TreeView.md)：`TreeViewItem` 的 `items()` 嵌套子条目，展开状态与子条目实例在收起后保留。
 
 ```cpp
 #include <jewel/ui/controls/grid.hpp>

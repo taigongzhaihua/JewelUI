@@ -113,6 +113,7 @@
 #include <jewel/ui/controls/range_slider.hpp>
 #include <jewel/ui/controls/number_box.hpp>
 #include <jewel/ui/controls/search_box.hpp>
+#include <jewel/ui/controls/selection_mode.hpp>
 #include <jewel/ui/controls/navigation_view.hpp>
 #include <jewel/ui/controls/frame.hpp>
 #include <jewel/ui/controls/page.hpp>
@@ -136,6 +137,7 @@
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/toggle_button.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
+#include <jewel/ui/controls/tree_view.hpp>
 #include <jewel/ui/controls/menu.hpp>
 #include <jewel/ui/controls/menu_item.hpp>
 #include <jewel/ui/controls/menu_types.hpp>

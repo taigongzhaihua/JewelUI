@@ -48,6 +48,7 @@
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/toggle_button.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
+#include <jewel/ui/controls/tree_view.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/layout.hpp>
@@ -359,6 +360,8 @@ TEST_CASE("Every public control can be mounted from an element", "[controls]") {
         {"ScrollContentPresenter", Element(jewel::ScrollContentPresenter())},
         {"ScrollBar", Element(jewel::ScrollBar())},
         {"Snackbar", Element(jewel::Snackbar())},
+        {"TreeView", Element(jewel::TreeView())},
+        {"TreeViewItem", Element(jewel::TreeViewItem())},
         {"MenuItem", Element(MenuItem())},
     };
 

@@ -454,6 +454,13 @@ struct Theme {
     有 1 DIP `OutlineVariant` 分隔线；标题状态层（悬停 8%、焦点 12%）、水波纹与 3.5 DIP
     焦点环复用 `interaction_feedback.{hpp,cpp}`，禁用时容器 4% / 边框 12% / 内容 38%
     `OnSurface`（见 05-ui §7.1.25）。
+  - `TreeViewItem`（`tree_view_item_visual.cpp`）画树条目的标题行：单行 56 / 两行 72 DIP、
+    左右 16 DIP、每级缩进 24 DIP；每行留 24 DIP 箭头槽（叶子也留）、24 DIP 可选图标与 24 DIP
+    `BodyLarge` 标题（辅助 `BodyMedium`、尾部 `BodySmall`）；箭头是 2 DIP 圆头折线，随
+    `reveal` 从朝右（折叠）转到朝下（展开）；选中行在左右各内缩 12 DIP 的 `Full` 圆角药丸里
+    画 `SecondaryContainer` 并改用 `OnSecondaryContainer`；悬停 8% / 焦点 12% 状态层与
+    水波纹沿药丸轮廓复用 `interaction_feedback.{hpp,cpp}`，禁用内容 38% `OnSurface`（见
+    05-ui §7.1.26）。
   - `Menu` 与 `MenuItem`（`menu_visual.cpp` + `menu_item_visual.cpp`）按 M3 Expressive 竖向菜单
     分成容器视觉与行视觉：`MenuVisual` 画 `SurfaceContainerLow` 卡片、活跃 16 DIP（`corner-large`）
     / 打开子菜单后平滑回落 12 DIP（`corner-medium`，由 `MenuVisual::stateChanged()` 按
@@ -730,6 +737,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | SplitView | 侧边面板 + 内容区 | SurfaceContainerLow 面板、内缘 1 DIP OutlineVariant 分隔线；浮层打开时 level1 抬升 + Scrim 32% 遮罩随打开进度淡入；开合按 StandardDecelerate / StandardAccelerate 滑动面板宽度；默认面板宽 320 / 窄栏 48 DIP（见 05-ui §7.1.22） |
 | NavigationView | 自适应侧边导航 + 内容区（Left / LeftCompact / LeftMinimal / Auto） | Surface 内容底、SurfaceContainerLow 面板 + 右缘 1 DIP OutlineVariant；浮层 level1 阴影 + 32% Scrim；条目复用 ListItem `"navigation"`（Full 药丸、SecondaryContainer 选中、图标 24）与 `"navigation-compact"`（40×32 指示器）；SearchBox 内嵌展开面板；默认面板宽 320 / 窄栏 48 DIP，Auto 阈值 1000/640（见 05-ui §7.1.24） |
 | Expander | 可展开容器（Down / Up） | 标题行 56 DIP、内容区四边 16 DIP；SurfaceContainerLow 容器 + 1 DIP OutlineVariant 边框、Medium 圆角；TitleMedium OnSurface 标题 + 右侧 24 DIP 旋转描边 chevron；展开分隔线 1 DIP OutlineVariant；标题状态层 hover 8% / focus 12%、水波纹、3.5 DIP 焦点环；禁用容器 4% / 边框 12% / 内容 38%（见 05-ui §7.1.25） |
+| TreeView / TreeViewItem | 层级树（展开/收起、单选/多选/不可选） | 行高 56 / 两行 72 DIP、左右 16 DIP、每级缩进 24 DIP；箭头槽 24 + 间隙 8、可选 24 DIP 图标 + 间隙 12；BodyLarge 标题、BodyMedium 辅助、BodySmall 尾部；箭头 2 DIP 圆头折线随 reveal 从朝右转到朝下；选中行左右内缩 12 DIP 的 Full 药丸 SecondaryContainer + OnSecondaryContainer；交互状态层 hover 8% / focus 12% 与水波纹沿药丸；禁用内容 38% OnSurface（见 05-ui §7.1.26） |
 
 ### 5.8 窗口与材质
 

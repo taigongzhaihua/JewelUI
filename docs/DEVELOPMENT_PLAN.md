@@ -2741,6 +2741,22 @@ chevron、展开分隔线，以及 `InteractionFeedback` 状态层/水波纹/3.5
 测试 `tests/unit/ui/expander_tests.cpp`（组 `[expander]`），`control_gallery` 增加 `Expander`
 核对页。
 
+**TreeView**：新增 `TreeViewItem` 与 `TreeView`（`include/jewel/ui/controls/tree_view.hpp` /
+`src/ui/controls/tree_view.cpp`）：条目持有标题、可选辅助文本、尾部文本、`SvgDocument` 图标与
+子条目列表，展开/收起只折叠子树宿主并清除其中焦点、不卸载子条目；展开进度由
+`AnimatedValue<float>` 驱动（打开 `StandardDecelerate`、收起 `StandardAccelerate`，无时钟直接
+落终值），条目高度按 `行高 + reveal × 子树高` 连续变化并裁剪。`TreeView` 管理根条目、选中
+集合（`SelectionMode` 从 `list.hpp` 抽到 `selection_mode.hpp` 共用，`None`/`Single`/`Multiple`）
+与键盘漫游：`↑`/`↓`/`Home`/`End` 移动焦点并跳过折叠子树与禁用项，`→` 展开或进入首个子
+条目，`←` 收起或回到父条目，空格/回车选中并激活；点击标题行选中激活，点击箭头只切换展开
+且按下/抬起不在同一区域时不触发。程序化写入选中与展开均不回调；`onSelectionChanged` /
+`onItemInvoked` 随 `TreeViewPayload`、条目 `onExpandedChanged` 随 `TreeViewItemPayload` 穿过
+`Element` 快照。契约追加 `TreeViewItemView`/`TreeViewItemVisual`/`createTreeViewItemVisual()`，
+MD3 实现 `tree_view_item_visual.cpp`：56/72 DIP 行高、每级 24 DIP 缩进、24 DIP 箭头槽/图标、
+`BodyLarge` 标题、`SecondaryContainer` 全圆角选中药丸、随 reveal 旋转的 2 DIP 折线箭头，以及
+`InteractionFeedback` 状态层/水波纹与 38% 禁用内容。测试 `tests/unit/ui/tree_view_tests.cpp`
+（组 `[treeview]`），`control_gallery` 增加 `TreeView` 核对页。
+
 
 **内置控件不再有中央注册表（裁剪）**：原来的 `kBuiltins` 把 18 个控件全部引用一遍，等于让
 它们永远是链接期可达的——只用 `TextBlock` 的 app 也会链上整套控件与它们的视觉实现，

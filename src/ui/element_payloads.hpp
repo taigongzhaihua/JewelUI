@@ -23,6 +23,7 @@
 #include <jewel/ui/controls/slider.hpp>
 #include <jewel/ui/controls/snackbar.hpp>
 #include <jewel/ui/controls/split_view.hpp>
+#include <jewel/ui/controls/tree_view.hpp>
 #include <jewel/ui/input.hpp>
 
 #include <functional>
@@ -151,6 +152,17 @@ struct NavigationViewPayload : ElementPayload {
 /// @brief 展开器控件的声明式载荷，承载展开状态变化回调
 struct ExpanderPayload : ElementPayload {
     Expander::ExpandedHandler onExpandedChanged;
+};
+
+/// @brief 树视图条目的声明式载荷，承载展开状态变化回调
+struct TreeViewItemPayload : ElementPayload {
+    TreeViewItem::ExpandedHandler onExpandedChanged;
+};
+
+/// @brief 树视图控件的声明式载荷，承载选中与条目激活回调
+struct TreeViewPayload : ElementPayload {
+    TreeView::SelectionHandler onSelectionChanged;
+    TreeView::InvokeHandler onItemInvoked;
 };
 
 } // namespace jewel::detail

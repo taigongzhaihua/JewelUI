@@ -51,6 +51,7 @@
 #include "pages/toggle_button_page.hpp"
 #include "pages/toggle_switch_page.hpp"
 #include "pages/tooltip_page.hpp"
+#include "pages/tree_view_page.hpp"
 #include "pages/vector_image_page.hpp"
 #include "pages/virtual_rows_panel_page.hpp"
 #include "pages/wrap_page.hpp"
@@ -84,6 +85,7 @@ inline constexpr Entry catalog[] = {
     entry<RangeSliderPage>(),
     entry<ListPage>(),
     entry<ListItemPage>(),
+    entry<TreeViewPage>(),
     entry<RepeatPage>(),
     entry<VirtualRowsPanelPage>(),
     entry<NavigationViewPage>(),

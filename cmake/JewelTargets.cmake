@@ -116,6 +116,7 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/controls/tooltip.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/toggle_button.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/toggle_switch.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/controls/tree_view.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/vector_image.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/wrap.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/display_list.cpp"
@@ -204,7 +205,8 @@ add_library(jewel_style_md3_visuals STATIC
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/tab_background_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/progress_bar_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/slider_visual.cpp"
-    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/progress_ring_visual.cpp")
+    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/progress_ring_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/tree_view_item_visual.cpp")
 
 set(JEWEL_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 set(JEWEL_DESIGN_PACK_TARGET "")

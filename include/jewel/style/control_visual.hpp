@@ -1887,6 +1887,78 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<ListItemVisual> createListItemVisual(VisualHost& host);
 
+/// @brief 树视图条目交给自己外观实现的输入快照。
+///
+/// `bounds` 是标题行的本地矩形（不含子条目区域）；深度、展开进度与子条目状态由控件
+/// 给出，缩进与箭头旋转由实现按这些字段计算。子条目由控件自己的宿主排在标题行下方，
+/// 外观实现只负责这一行。
+struct TreeViewItemView {
+    const Theme& theme;              ///< 当前主题（配色、字号、形状、动效）。
+    Rect bounds;                     ///< 标题行的本地矩形。
+    float dpiScale = 1.0f;           ///< 设备像素比，用于排版与像素对齐。
+    std::string_view header;         ///< 标题文本（`BodyLarge`）。
+    std::string_view supportingText; ///< 辅助文本（`BodyMedium`）；空表示单行条目。
+    std::string_view trailingText;   ///< 尾部文本（`BodySmall`）；空表示没有。
+    SvgDocument icon;                ///< 行首图标；空表示没有图标。
+    int depth = 0;                   ///< 条目在树中的深度，根为 0。
+    bool enabled = true;             ///< 是否可用。
+    bool hovered = false;            ///< 指针是否悬停在标题行上。
+    bool pressed = false;            ///< 标题行是否被按下。
+    bool focused = false;            ///< 条目是否持有键盘焦点。
+    bool selected = false;           ///< 是否选中。
+    bool expandable = false;         ///< 是否拥有子条目（决定是否画箭头）。
+    bool expanded = false;           ///< 目标展开状态。
+    float reveal = 0.0f;             ///< 展开进度：0 收起、1 完全展开。
+};
+
+/// @brief 树视图条目的外观实现：标题行容器、缩进、箭头、图标、文本与交互反馈。
+///
+/// 子条目不在本实现的绘制范围内：控件把它们挂在标题行下方的子树宿主里。
+class TreeViewItemVisual {
+public:
+    /// @brief 析构；实现可以在析构时释放自己的动画状态。
+    virtual ~TreeViewItemVisual() = default;
+
+    /// @brief 测量标题行的期望尺寸。
+    /// @param[in] view 输入快照；测量阶段 `bounds` 不得依赖。
+    /// @param[in] available 可用尺寸，宽高可能为无穷。
+    /// @return 标题行期望尺寸。
+    virtual Size measure(const TreeViewItemView& view, Size available) = 0;
+
+    /// @brief 标题行的交互容器轮廓：选中底色、状态层与水波纹都沿它。
+    /// @param[in] view 输入快照。
+    /// @return 容器形状；空形状表示整块矩形。
+    virtual Shape surface(const TreeViewItemView& view) const = 0;
+
+    /// @brief 展开箭头的命中区域。
+    /// @param[in] view 输入快照。
+    /// @return 命中矩形，控件本地坐标；没有子条目时为空矩形。
+    virtual Rect chevronBounds(const TreeViewItemView& view) const = 0;
+
+    /// @brief 交互状态变化：实现在这里起自己的过渡。重复调用必须幂等。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const TreeViewItemView& view) = 0;
+
+    /// @brief 指针在标题行上按下。
+    /// @param[in] view 输入快照。
+    /// @param[in] position 按压点，控件本地坐标。
+    virtual void pressed(const TreeViewItemView& view, Point position) = 0;
+
+    /// @brief 指针抬起或按下被取消。
+    /// @param[in] view 输入快照。
+    virtual void released(const TreeViewItemView& view) = 0;
+
+    /// @brief 绘制标题行：选中容器、状态层、水波纹、箭头、图标与文本。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const TreeViewItemView& view) = 0;
+};
+
+/// @brief 当前设计语言包提供的树视图条目外观实现。
+/// @param[in] host 控件提供的运行环境；实现可以保存引用，控件保证它活得更久。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<TreeViewItemVisual> createTreeViewItemVisual(VisualHost& host);
+
 /// @brief 对话框交给自己外观实现的输入快照。
 ///
 /// 对话框铺满整个窗口：`bounds` 是控件本地坐标下的整块区域（遮罩），卡片本体由实现在

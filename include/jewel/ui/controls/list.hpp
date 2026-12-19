@@ -12,6 +12,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 #include <jewel/core/export.hpp>
 #include <jewel/ui/controls/repeat.hpp>
+#include <jewel/ui/controls/selection_mode.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/property_key.hpp>
@@ -24,13 +25,6 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <vector>
 
 namespace jewel {
-
-/// @brief 选择模式。
-enum class SelectionMode : std::uint8_t {
-    None,     ///< 不可选中：行只是可点的按钮（`Repeat` 也能做到，这里只是省得改控件）。
-    Single,   ///< 单选：任何时候最多一行选中。
-    Multiple, ///< 多选：点一行切换它自己。
-};
 
 /// @brief 行激活处理器：`index` 是行在数据里的下标。
 ///
