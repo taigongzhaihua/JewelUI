@@ -99,6 +99,29 @@ TEST_CASE("Control snapshots preserve and reset accessibility, focus and blur", 
     CHECK(button->blur() == 0.0f);
 }
 
+TEST_CASE("Stable declarations do not invalidate visuals for empty shapes", "[property]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    const Element plain = jewel::Button("Save");
+    auto widget = reconciler.mount(plain, dispatcher);
+    REQUIRE(widget);
+    const auto version = widget->propertyVersion();
+    const auto visual = widget->visualVersion();
+    reconciler.reconcile(plain, *widget);
+    reconciler.reconcile(Element(jewel::Button("Save")), *widget);
+    CHECK(widget->visualVersion() == visual);
+    CHECK(widget->propertyVersion() == version);
+
+    jewel::Button shaped("Save");
+    shaped.clip(rectShape(Rect{0, 0, 10, 10})).hitTestShape(rectShape(Rect{0, 0, 8, 8}));
+    reconciler.reconcile(Element(shaped), *widget);
+    CHECK_FALSE(widget->clip().isEmpty());
+    CHECK_FALSE(widget->hitTestShape().isEmpty());
+    reconciler.reconcile(plain, *widget);
+    CHECK(widget->clip().isEmpty());
+    CHECK(widget->hitTestShape().isEmpty());
+}
+
 TEST_CASE("Mounted widgets share only immutable property tables until redeclared", "[property]") {
     using jewel::detail::ElementAccess;
     using jewel::detail::WidgetAccess;

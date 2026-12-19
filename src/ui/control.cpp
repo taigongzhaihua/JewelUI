@@ -387,11 +387,16 @@ void Control::collectProperties(std::vector<PropertyEntry>& properties) const {
     } else {
         properties.push_back({&overrideKey, emptyOverride, nullptr});
     }
-    detail::snapshotProperties(*this, properties, TemplateKeyKey, EnabledKey, FocusableKey,
-                               FocusOnPressKey, TabIndexKey, NameKey, BackgroundKey, ForegroundKey,
-                               BorderKey, ShadowKey, BorderBrushKey, BorderThicknessKey,
-                               CornerRadiiKey, CornerSmoothingKey, ElevationKey, FontKey,
-                               FontFamilyKey, FontSizeKey, FontWeightKey, FontStyleKey);
+    const auto defaults = [](bool passive, auto read) {
+        Control base;
+        base.focusable_ = !passive;
+        return read(base);
+    };
+    detail::snapshotBaseProperties(
+        *this, properties, !focusable_, defaults, TemplateKeyKey, EnabledKey, FocusableKey,
+        FocusOnPressKey, TabIndexKey, NameKey, BackgroundKey, ForegroundKey, BorderKey, ShadowKey,
+        BorderBrushKey, BorderThicknessKey, CornerRadiiKey, CornerSmoothingKey, ElevationKey,
+        FontKey, FontFamilyKey, FontSizeKey, FontWeightKey, FontStyleKey);
 }
 
 Brush Control::resolveBackground(const Brush& tokenFill) const {

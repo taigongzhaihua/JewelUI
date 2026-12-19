@@ -946,6 +946,9 @@ namespace jewel {
 // set; the adapters call the raw writers directly (the public setter would recurse
 // through setProperty into the adapter).
 bool Widget::applyClip(Widget& widget, const Shape& value) {
+    if (widget.clip_.isEmpty() && value.isEmpty()) {
+        return false;
+    }
     const bool changed = widget.clip_.isEmpty() != value.isEmpty();
     widget.writeClip(value);
     return changed;
@@ -956,6 +959,9 @@ Shape Widget::readClip(const Widget& widget) {
 }
 
 bool Widget::applyHitTestShape(Widget& widget, const Shape& value) {
+    if (widget.hitTestShape_.isEmpty() && value.isEmpty()) {
+        return false;
+    }
     const bool changed = widget.hitTestShape_.isEmpty() != value.isEmpty();
     widget.writeHitTestShape(value);
     return changed;
@@ -978,11 +984,16 @@ const PropertyKey<Shape> Widget::HitTestShapeKey{"Widget.HitTestShape",
 
 void Widget::collectProperties(std::vector<PropertyEntry>& properties) const {
     properties.reserve(properties.size() + 22);
-    detail::snapshotProperties(*this, properties, VisibilityKey, OpacityKey, BlurKey, TransformKey,
-                               TransformOriginKey, ClipToBoundsKey, ClipKey, HitTestShapeKey,
-                               HitTestVisibleKey, CursorKey, MarginKey, PaddingKey,
-                               HorizontalAlignmentKey, VerticalAlignmentKey, MinWidthKey,
-                               MaxWidthKey, MinHeightKey, MaxHeightKey, TooltipKey);
+    const auto defaults = [](bool passive, auto read) {
+        Widget base;
+        base.hitTestVisible_ = !passive;
+        return read(base);
+    };
+    detail::snapshotBaseProperties(
+        *this, properties, !hitTestVisible_, defaults, VisibilityKey, OpacityKey, BlurKey,
+        TransformKey, TransformOriginKey, ClipToBoundsKey, ClipKey, HitTestShapeKey,
+        HitTestVisibleKey, CursorKey, MarginKey, PaddingKey, HorizontalAlignmentKey,
+        VerticalAlignmentKey, MinWidthKey, MaxWidthKey, MinHeightKey, MaxHeightKey, TooltipKey);
     // 浮层的强引用不能与其余属性共用存储；空引用则可共享同一份不可变值。
     static const auto emptyView = std::make_shared<const Ref<Widget>>();
     for (const auto* key : {&FlyoutKey, &ContextMenuKey}) {
@@ -993,7 +1004,12 @@ void Widget::collectProperties(std::vector<PropertyEntry>& properties) const {
             properties.push_back({key, emptyView, nullptr});
         }
     }
-    addProperty(properties, ZIndexKey, ZIndexKey.read(*this));
+    static const auto zero = std::make_shared<const int>(0);
+    if (zIndex_ == 0) {
+        properties.push_back({&ZIndexKey, zero, nullptr});
+    } else {
+        addProperty(properties, ZIndexKey, ZIndexKey.read(*this));
+    }
 }
 
 std::shared_ptr<const detail::ElementPayload> Widget::snapshotPayload() const {

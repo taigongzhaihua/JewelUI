@@ -4,14 +4,32 @@
 /// @brief 通过属性键采集控件声明值的内部接口。
 /// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
 
+#include <jewel/graphics/shape.hpp>
 #include <jewel/ui/property_key.hpp>
 
 #include <memory>
 #include <tuple>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 /// @brief 声明式属性快照的内部实现。
 namespace jewel::detail {
+
+/// @brief 将不可变元组中的每个值关联到对应的属性键。
+/// @tparam T 各属性键的值类型。
+/// @param[in,out] properties 追加条目的属性表。
+/// @param[in] snapshot 与条目共享生命周期的取值元组。
+/// @param[in] keys 按元组顺序排列的属性键。
+template <class... T>
+void appendSnapshot(std::vector<PropertyEntry>& properties,
+                    const std::shared_ptr<const std::tuple<T...>>& snapshot,
+                    const PropertyKey<T>&... keys) {
+    std::apply([&](const auto&... values) {
+        (properties.push_back(PropertyEntry{
+             &keys, std::shared_ptr<const void>(snapshot, std::addressof(values)), nullptr}), ...);
+    }, *snapshot);
+}
 
 /// @brief 按声明顺序读取属性，沿用绑定和观察者使用的读取器。
 ///
@@ -25,10 +43,46 @@ void snapshotProperties(const Widget& widget, std::vector<PropertyEntry>& proper
                         const PropertyKey<T>&... keys) {
     using Values = std::tuple<T...>;
     const auto snapshot = std::make_shared<const Values>(Values{keys.read(widget)...});
-    std::apply([&](const auto&... values) {
-        (properties.push_back(PropertyEntry{
-             &keys, std::shared_ptr<const void>(snapshot, std::addressof(values)), nullptr}), ...);
-    }, *snapshot);
+    appendSnapshot(properties, snapshot, keys...);
+}
+
+/// @brief 只共享由基类空原型产生的默认组，不缓存用户提供的取值。
+/// 每个调用点的初始化 lambda 类型独立，键类型相同的组也不会混用默认值。
+/// @tparam Init 基类原型初始化函数类型。
+/// @tparam T 各属性键的值类型。
+/// @param[in] widget 待读取的控件。
+/// @param[in,out] properties 追加条目的属性表。
+/// @param[in] passive 是否使用不参与命中或不可聚焦的基线。
+/// @param[in] init 按交互模式构造空原型并调用读取器。
+/// @param[in] keys 按写入顺序排列的基类属性键。
+template <class Init, class... T>
+void snapshotBaseProperties(const Widget& widget, std::vector<PropertyEntry>& properties,
+                            bool passive, Init init, const PropertyKey<T>&... keys) {
+    using Values = std::tuple<T...>;
+    const auto makeDefaults = [&](bool passiveBase) {
+        return init(passiveBase, [&](const Widget& base) {
+            return std::make_shared<const Values>(keys.read(base)...);
+        });
+    };
+    static const auto interactive = makeDefaults(false);
+    static const auto passiveDefaults = makeDefaults(true);
+    const auto& defaults = passive ? passiveDefaults : interactive;
+    const auto matches = [](const auto& value, const auto& baseline) {
+        if constexpr (std::is_same_v<std::decay_t<decltype(value)>, Shape>) {
+            return value.isEmpty() && baseline.isEmpty();
+        } else {
+            return value == baseline;
+        }
+    };
+    Values current{keys.read(widget)...};
+    const auto isDefault = [&]<std::size_t... I>(std::index_sequence<I...>) {
+        return (matches(std::get<I>(current), std::get<I>(*defaults)) && ...);
+    };
+    if (isDefault(std::index_sequence_for<T...>{})) {
+        appendSnapshot(properties, defaults, keys...);
+    } else {
+        appendSnapshot(properties, std::make_shared<const Values>(std::move(current)), keys...);
+    }
 }
 
 } // namespace jewel::detail

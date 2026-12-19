@@ -324,6 +324,8 @@ TEST_CASE("Reconciling stable control property tables", "[perf][scene]") {
     const double text = measure(jewel::TextBlock("One"), jewel::TextBlock("Two"));
     const double input = measure(jewel::TextBox(), jewel::TextBox());
     WARN("10000 patches (ms): Button " << button << ", TextBlock " << text << ", TextBox " << input);
+    const jewel::Element shared = jewel::Button("Save");
+    WARN("10000 shared Button patches (ms): " << measure(shared, shared));
 }
 
 TEST_CASE("Walking the tree without interpreting it stays cheap", "[perf][scene]") {
