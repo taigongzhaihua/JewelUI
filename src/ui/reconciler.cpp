@@ -54,28 +54,36 @@ void applyEntry(Widget& widget, const PropertyEntry& entry) {
 template <bool Record>
 std::uint64_t compareProperties(Widget& widget, std::span<const PropertyEntry> declared,
                                 std::span<const PropertyEntry> previous) {
-    // 记录每组键最后出现的位置（下标加一）。即使声明顺序一致，也不能把重复键
-    // 的第一项错当成上次生效的值。槽位冲突时从该位置向前核对真实键。
+    // 槽位保存旧表下标加一。碰撞只探测相邻槽位，重复键覆盖旧位置。
     std::array<std::uint8_t, 256> last{};
-    const auto slot = [](const PropertyKeyBase* key) {
-        return static_cast<std::uint8_t>(reinterpret_cast<std::uintptr_t>(key) / alignof(PropertyKeyBase));
+    const auto slot = [&](const PropertyKeyBase* key) -> std::uint8_t& {
+        const auto address = reinterpret_cast<std::uintptr_t>(key) / alignof(PropertyKeyBase);
+        auto index = static_cast<std::uint8_t>(address ^ (address >> 8));
+        while (last[index] && previous[last[index] - 1].key != key) {
+            ++index;
+        }
+        return last[index];
     };
+    // 始终留一个空槽，未命中的探测才能终止。
     const bool indexed = previous.size() < last.size();
     if (indexed) {
         for (std::size_t i = 0; i < previous.size(); ++i) {
-            last[slot(previous[i].key)] = static_cast<std::uint8_t>(i + 1);
+            slot(previous[i].key) = static_cast<std::uint8_t>(i + 1);
         }
     }
     const auto unchanged = [&](const PropertyEntry& entry) {
-        std::size_t end = indexed ? last[slot(entry.key)] : previous.size();
-        while (end != 0) {
-            const PropertyEntry& applied = previous[--end];
-            if (applied.key == entry.key) {
-                return !applied.isBinding() && applied.value != nullptr &&
-                       entry.key->equals(applied.value.get(), entry.value.get());
+        std::size_t end = indexed ? slot(entry.key) : previous.size();
+        if (!indexed) {
+            while (end && previous[end - 1].key != entry.key) {
+                --end;
             }
         }
-        return false;
+        if (!end) {
+            return false;
+        }
+        const auto& applied = previous[end - 1];
+        return !applied.isBinding() && applied.value != nullptr &&
+               entry.key->equals(applied.value.get(), entry.value.get());
     };
     // 首次同表比较沿用完整的重复键、不可比较值和绑定语义。换表即丢弃结果。
     std::uint64_t replay = Record ? 0 : UINT64_MAX;

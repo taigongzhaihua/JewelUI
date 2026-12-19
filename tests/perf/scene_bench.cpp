@@ -18,6 +18,7 @@
 #include <jewel/ui/widget.hpp>
 
 #include <algorithm>
+#include <array>
 #include <catch_amalgamated.hpp>
 #include <chrono>
 #include <memory>
@@ -316,11 +317,16 @@ TEST_CASE("Reconciling stable control property tables", "[perf][scene]") {
     const auto measure = [&](const jewel::Element& first, const jewel::Element& second) {
         auto root = reconciler.mount(first, dispatcher);
         REQUIRE(root);
-        const auto start = std::chrono::steady_clock::now();
-        for (int i = 0; i < 10000; ++i) {
-            reconciler.reconcile(i % 2 == 0 ? second : first, *root);
+        std::array<double, 7> samples{};
+        for (auto& sample : samples) {
+            const auto start = std::chrono::steady_clock::now();
+            for (int i = 0; i < 10000; ++i) {
+                reconciler.reconcile(i % 2 == 0 ? second : first, *root);
+            }
+            sample = milliseconds(std::chrono::steady_clock::now() - start);
         }
-        return milliseconds(std::chrono::steady_clock::now() - start);
+        std::sort(samples.begin(), samples.end());
+        return samples[samples.size() / 2];
     };
     const double button = measure(jewel::Button("Save"), jewel::Button("Save"));
     const double text = measure(jewel::TextBlock("One"), jewel::TextBlock("Two"));

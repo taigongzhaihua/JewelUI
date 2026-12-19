@@ -219,6 +219,38 @@ TEST_CASE("Property matching uses the last prior key across reordered and large 
     CHECK(root->zIndex() == 7);
 }
 
+TEST_CASE("Dense property tables resolve reordered keys and a missing key at the index limit",
+          "[reconciler]") {
+    Dispatcher dispatcher;
+    auto registry = makeRegistry();
+    Reconciler reconciler(registry);
+    const int count = GENERATE(255, 256);
+    std::vector<std::unique_ptr<jewel::PropertyKey<int>>> keys;
+    std::vector<jewel::PropertyEntry> entries;
+    for (int i = 0; i < count; ++i) {
+        keys.push_back(std::make_unique<jewel::PropertyKey<int>>(
+            "Panel.Value", [](Widget& panel, const int& value) {
+                panel.zIndex(value);
+                return false;
+            }, [](const Widget& panel) { return panel.zIndex(); },
+            &jewel::detail::bindPropertyThrough<int>, jewel::Invalidation::None));
+        jewel::addProperty(entries, *keys.back(), i);
+    }
+    auto root = reconciler.mount(
+        ElementAccess::make(Panel::typeTag(), {}, 0, {}, nullptr, std::move(entries)), dispatcher);
+    REQUIRE(root);
+    root->zIndex(500);
+    std::vector<jewel::PropertyEntry> next;
+    for (int i = count - 1; i >= 0; --i) {
+        jewel::addProperty(next, *keys[i], i);
+    }
+    jewel::addProperty(next, Widget::OpacityKey, 0.25f);
+    reconciler.reconcile(
+        ElementAccess::make(Panel::typeTag(), {}, 0, {}, nullptr, std::move(next)), *root);
+    CHECK(root->zIndex() == 500);
+    CHECK(root->opacity() == 0.25f);
+}
+
 TEST_CASE("Mounting builds the registered widget types", "[reconciler]") {
     Dispatcher dispatcher;
     WidgetFactoryRegistry registry = makeRegistry();
