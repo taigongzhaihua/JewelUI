@@ -200,8 +200,7 @@ private:
     int pressedThumb_ = -1;
     int draggingThumb_ = -1;
     // 外观实现（绘制、度量、几何）由当前设计语言包提供，编译期选定；控件只转发状态。
-    std::unique_ptr<style::RangeSliderVisual> visual_ =
-        style::createRangeSliderVisual(visualHost());
+    detail::VisualSlot<style::createRangeSliderVisual> visual_{visualHost()};
 
 public:
     // 属性标识（设计 05 §3.4）。

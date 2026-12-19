@@ -28,8 +28,7 @@ void Tooltip::writeText(std::string value) {
     }
     text_ = std::move(value);
     // 文字决定排版与尺寸，因此测量与绘制都要失效——提示条没有别的可视化状态。
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 style::TooltipView Tooltip::view() const {

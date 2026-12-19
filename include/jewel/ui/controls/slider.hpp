@@ -17,7 +17,6 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/property_key.hpp>
-#include <jewel/ui/visual_states.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -147,11 +146,11 @@ public:
 
     /// @brief 当前主状态。
     /// @return 组内当前状态；用于模板分支与诊断。
-    CommonState commonState() const { return states_.currentState<CommonState>(); }
+    CommonState commonState() const { return commonState_; }
 
     /// @brief 当前焦点状态。
     /// @return 与主状态组并行成立。
-    FocusState focusState() const { return states_.currentState<FocusState>(); }
+    FocusState focusState() const { return focusState_; }
 
 private:
     void writeMinimum(float value);
@@ -166,8 +165,7 @@ private:
     // 指针位置 -> 取值。拇指中心沿轨道走完整个行程。
     void setFromPointer(float positionX);
     style::SliderView view() const;
-    // 建立两组状态的组声明；成员初始化调用，所有构造路径都覆盖。
-    VisualStateManager buildStates();
+    void setCommonState(CommonState value);
 
     ValueHandler changed_;
     float minimum_ = 0.0f;
@@ -178,8 +176,9 @@ private:
     // 交互状态：按下到抬起之间，指针移到哪里值就跟到哪里。
     bool dragging_ = false;
     // 外观实现（绘制、度量、几何）由当前设计语言包提供，编译期选定；控件只转发状态。
-    std::unique_ptr<style::SliderVisual> visual_ = style::createSliderVisual(visualHost());
-    VisualStateManager states_ = buildStates();
+    detail::VisualSlot<style::createSliderVisual> visual_{visualHost()};
+    CommonState commonState_ = CommonState::Normal;
+    FocusState focusState_ = FocusState::Unfocused;
 
 public:
     // 属性标识（设计 05 §3.4）。

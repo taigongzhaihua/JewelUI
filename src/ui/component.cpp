@@ -7,7 +7,11 @@
 
 namespace jewel {
 
-Component::Component(Dispatcher& dispatcher) : Widget(dispatcher) {}
+Component::Component() noexcept { detail::WidgetAccess::ownChildTree(*this); }
+
+Component::Component(Dispatcher& dispatcher) : Widget(dispatcher) {
+    detail::WidgetAccess::ownChildTree(*this);
+}
 
 Component::~Component() = default;
 

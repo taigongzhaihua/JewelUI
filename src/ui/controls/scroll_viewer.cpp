@@ -14,6 +14,7 @@
 
 #include "ui/controls/panel_support.hpp"
 #include "ui/templates/template_instantiation.hpp"
+#include "ui/property_snapshot.hpp"
 
 namespace jewel {
 
@@ -89,15 +90,14 @@ void ScrollViewer::ensureParts() {
 
 void ScrollViewer::collectProperties(std::vector<PropertyEntry>& properties) const {
     ContentControl::collectProperties(properties);
-    addProperty(properties, VerticalScrollBarVisibilityKey, verticalVisibility_);
-    addProperty(properties, HorizontalScrollBarVisibilityKey, horizontalVisibility_);
+    detail::snapshotProperties(*this, properties, VerticalScrollBarVisibilityKey,
+                               HorizontalScrollBarVisibilityKey);
     // 只有显式设置过才把厚度写进快照：没设置时报的是设计包的值，写回去就变成了"显式设成
     // 这个值"，重新挂载后包再想改默认厚度也改不动了。
     if (scrollBarThickness_.has_value()) {
         addProperty(properties, ScrollBarThicknessKey, *scrollBarThickness_);
     }
-    addProperty(properties, ScrollBarBrushKey, scrollBarBrush_);
-    addProperty(properties, SmoothScrollingKey, smoothScrolling_);
+    detail::snapshotProperties(*this, properties, ScrollBarBrushKey, SmoothScrollingKey);
 }
 
 ScrollViewer& ScrollViewer::verticalScrollBarVisibility(ScrollBarVisibility value) {

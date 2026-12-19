@@ -181,8 +181,7 @@ private:
     float value_ = 0.0f;
     bool indeterminate_ = false;
     // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
-    std::unique_ptr<style::ProgressBarVisual> visual_ =
-        style::createProgressBarVisual(visualHost());
+    detail::VisualSlot<style::createProgressBarVisual> visual_{visualHost()};
 };
 
 } // namespace jewel

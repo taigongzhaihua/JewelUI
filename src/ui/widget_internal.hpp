@@ -102,6 +102,15 @@ public:
     /// @param[in] open 浮层刚打开为 `true`，刚收起为 `false`。
     static void flyoutChanged(Widget& widget, bool open) { widget.onFlyoutChanged(open); }
 
+    /// @brief 在构造时声明子树由控件维护，不参与元素快照与外部协调。
+    /// @param[in,out] widget 自行管理子树的控件。
+    static void ownChildTree(Widget& widget) noexcept { widget.ownsChildTree_ = true; }
+
+    /// @brief 查询子树是否由控件维护。
+    /// @param[in] widget 目标控件。
+    /// @return 外部声明不得替换子树时为真。
+    static bool ownsChildTree(const Widget& widget) noexcept { return widget.ownsChildTree_; }
+
     /// @brief 替换控件的子控件
     /// @param[in,out] widget 目标控件。
     /// @param[in] children 新的子控件，所有权转交控件。
@@ -153,15 +162,17 @@ public:
     /// @brief 上一次应用的元素属性声明
     /// @param[in] widget 目标控件。
     /// @return 属性表；从未应用过时为空。
-    static const std::vector<PropertyEntry>& declaredProperties(const Widget& widget) noexcept {
+    static std::shared_ptr<const std::vector<PropertyEntry>>
+    declaredProperties(const Widget& widget) noexcept {
         return widget.declaredProperties_;
     }
 
     /// @brief 记下这次应用的元素属性声明
     /// @param[in,out] widget 目标控件。
-    /// @param[in] properties 元素属性表。
-    static void setDeclaredProperties(Widget& widget, std::span<const PropertyEntry> properties) {
-        widget.declaredProperties_.assign(properties.begin(), properties.end());
+    /// @param[in] element 只保留属性表，不延长子元素、命令和载荷的生命周期。
+    static void setDeclaredProperties(Widget& widget, const Element& element) {
+        const auto* data = ElementAccess::get(element);
+        widget.declaredProperties_ = data ? data->properties : nullptr;
     }
 
     /// @brief 上一次应用的元素附加属性声明
@@ -205,7 +216,7 @@ public:
 
     /// @brief 取走并清除树上的变化标记
     ///
-    /// 失效标志挂在树上（`Widget::bumpPropertyVersion()` 沿 `parent()` 走到根置位），
+    /// 失效标志挂在树上（`Widget::propagateInvalidation()` 沿 `parent()` 走到根置位），
     /// 窗口只在取到标记时才产出新的一帧。
     /// @param[in,out] root 树根控件。
     /// @return 自上次取走以来有过变化时为 `true`。
@@ -240,7 +251,7 @@ public:
 
     /// @brief 子树的变化计数
     ///
-    /// 任何属性变更或槽位变化都会让该计数前进；场景缓存据此判断整棵子树能否沿用
+    /// 布局、绘制、合成失效或槽位变化都会让该计数前进；场景缓存据此判断整棵子树能否沿用
     /// 上一帧的条目。
     /// @param[in] widget 目标控件。
     /// @return 计数；只会递增。

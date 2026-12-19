@@ -21,11 +21,13 @@
 #include <utility>
 #include <vector>
 #include "ui/internal.hpp"
+#include "ui/layout_data.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/render_service.hpp"
 #include "ui/scene_builder.hpp"
 #include "ui/tooltip_internal.hpp"
 #include "ui/widget_internal.hpp"
+#include "ui/property_snapshot.hpp"
 
 namespace jewel {
 
@@ -624,7 +626,6 @@ public:
     Window* owner_ = nullptr;
     WindowOptions options_;
     detail::Reconciler reconciler_;
-    LayoutEngine layout_;
     // 合成器要用设备共用的字形图集，因此等 `services_` 到手（`prepare()`）才建。
     std::unique_ptr<detail::SceneComposer> composer_;
     // 整棵树唯一的动画时钟：每产出一帧推进一次，动画写值会置脏标记，下一帧因此还会来。
@@ -1713,7 +1714,7 @@ void Window::Impl::applyLayout() {
     }
     layoutPending_ = false;
     const Size client = native_->clientSize();
-    layout_.layout(*owner_, Size{client.width, client.height}, native_->dpiScale());
+    detail::LayoutAccess::layoutInPlace(*owner_, client, native_->dpiScale());
     // 首帧与内容挂载要立刻看到画面，否则窗口会先黑一下。
     present(true);
 }
@@ -1784,12 +1785,12 @@ void Window::Impl::produceFrame() {
         layoutPending_ = false;
         const Size client = pendingClient;
         const FrameTimePoint layoutStart = FrameClock::now();
-        layout_.layout(*owner_, Size{client.width, client.height}, native_->dpiScale());
+        const LayoutStats stats =
+            detail::LayoutAccess::layoutInPlace(*owner_, client, native_->dpiScale());
         const double layoutMs =
             std::chrono::duration<double, std::milli>(FrameClock::now() - layoutStart).count();
-        const LayoutStats& stats = layout_.stats();
         jewel::log(jewel::LogLevel::Debug,
-                   "layout: " + std::to_string(layoutMs) + " ms, nodes=" +
+                   "layout: " + std::to_string(layoutMs) + " ms, inputNodes=" +
                        std::to_string(stats.nodes) + " measured=" + std::to_string(stats.measured) +
                        " reused=" + std::to_string(stats.reused) + " size=" +
                        std::to_string(client.width) + "x" + std::to_string(client.height));
@@ -1869,15 +1870,14 @@ void Window::Impl::present(bool waitForFrame) {
     // 要走一遍"有没有人请求重建"。这一趟只在真要出帧时做，代价与随后的布局同阶。
     const bool pumped = reconciler_.pumpRebuilds(*owner_).changed();
     if (rebuilt || pumped || detail::WidgetAccess::layoutRequested(*owner_)) {
-        layout_.layout(*owner_, Size{client.width, client.height}, native_->dpiScale());
+        detail::LayoutAccess::layoutInPlace(*owner_, client, native_->dpiScale());
     }
     detail::SceneBuildOptions options;
     options.viewport = Size{client.width, client.height};
     options.dpiScale = native_->dpiScale();
     options.epoch = surface_;
-    // 场景带上脏区：后端一旦支持增量重绘（常驻目标 + 剪刀矩形），这里就是输入。
-    // 目前只有解释器会累计它，`encodeFrame` 仍按整帧提交。
-    options.incrementalDamage = true;
+    // 普通窗口跨帧保留场景纹理；透明浮层每次都整帧读回。
+    options.incrementalDamage = !options_.transparent;
     // 窗口自己画背景：主题的表面色，因此没有铺满客户区的内容仍然落在应用的底色上，而不是
     // 渲染器的默认清除色。渲染器按表面保存清除色，所以它设在服务上、不随场景传递。
     const Color surfaceColor = owner_->theme().color(style::ColorRole::Surface);
@@ -2262,8 +2262,7 @@ Size Window::clientSizeValue() const {
 
 void Window::collectProperties(std::vector<PropertyEntry>& properties) const {
     ContentControl::collectProperties(properties);
-    addProperty(properties, TitleKey, impl_->options_.title);
-    addProperty(properties, ClientSizeKey, clientSizeValue());
+    detail::snapshotProperties(*this, properties, TitleKey, ClientSizeKey);
 }
 
 void Window::onContentChanged() {

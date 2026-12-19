@@ -16,6 +16,7 @@
 #include "ui/element_payloads.hpp"
 #include "ui/input_internal.hpp"
 #include "ui/page_host.hpp"
+#include "ui/property_snapshot.hpp"
 #include "ui/templates/template_instantiation.hpp"
 #include "ui/widget_internal.hpp"
 
@@ -26,63 +27,34 @@ constexpr std::string_view kSurfacePart = "PART_Surface";
 constexpr std::string_view kContentHostPart = "PART_ContentHost";
 constexpr float kUnbounded = std::numeric_limits<float>::infinity();
 
-// 模板根：只是表面绘制件与内容宿主的容器；控件自己按展开进度摆放它们。
-class ExpanderStage final : public Panel {
-public:
-    ExpanderStage() noexcept = default;
-    explicit ExpanderStage(Dispatcher& dispatcher) : Panel(dispatcher) {}
-
-    static TypeId typeTag() noexcept { return typeIdOf<ExpanderStage>(); }
-    TypeId typeId() const noexcept override { return typeTag(); }
-    JEWEL_INSTANCE_FACTORY(ExpanderStage)
-
-protected:
-    // 模板根只承载部件，不自己接住指针；标题区域的命中归 Expander 本身。
-    bool hitTestCore(Point localPoint, const HitTestOptions& options,
-                     HitTestResult& result) const override {
-        (void)localPoint;
-        (void)options;
-        (void)result;
-        return false;
-    }
-};
-
-// 展开器表面：交给设计包绘制容器、标题、箭头、状态反馈与焦点环。
-class ExpanderSurface final : public Control {
-public:
-    ExpanderSurface() { init(); }
-    explicit ExpanderSurface(Dispatcher& dispatcher) : Control(dispatcher) { init(); }
-
-    static TypeId typeTag() noexcept { return typeIdOf<ExpanderSurface>(); }
-    TypeId typeId() const noexcept override { return typeTag(); }
-    JEWEL_INSTANCE_FACTORY(ExpanderSurface)
-
-    using Painter = std::function<void(PaintContext&, const Rect&)>;
-    void setPainter(Painter painter) {
-        painter_ = std::move(painter);
-        invalidatePaint();
-    }
-
-protected:
-    void paint(PaintContext& context) override {
-        if (painter_) {
-            painter_(context, localBounds());
-        }
-    }
-
-private:
-    void init() {
-        focusable(false);
-        hitTestVisible(false);
-    }
-
-    Painter painter_;
-};
-
 } // namespace
 
 class Expander::Impl {
 public:
+    // 模板根先绘制表面再遍历内容。只跳过自身命中，不能禁用整棵内容子树。
+    class Surface final : public Panel {
+    public:
+        Surface() noexcept = default;
+        explicit Surface(Dispatcher& dispatcher) : Panel(dispatcher) {}
+
+        static TypeId typeTag() noexcept { return typeIdOf<Surface>(); }
+        TypeId typeId() const noexcept override { return typeTag(); }
+        JEWEL_INSTANCE_FACTORY(Surface)
+
+    protected:
+        bool hitTestCore(Point, const HitTestOptions&, HitTestResult&) const override {
+            return false;
+        }
+
+        void paint(PaintContext& context) override {
+            if (auto* owner = dynamic_cast<Expander*>(parent())) {
+                style::ExpanderView snapshot = owner->view();
+                snapshot.bounds = localBounds();
+                owner->visual_->paint(context, snapshot);
+            }
+        }
+    };
+
     void ensureParts(Expander& self) {
         if (contentHost != nullptr || !self.isAttached()) {
             return;
@@ -109,8 +81,7 @@ public:
         }
     }
 
-    Widget* templateRoot = nullptr;
-    ExpanderSurface* surface = nullptr;
+    Surface* surface = nullptr;
     PageHost* contentHost = nullptr;
     std::size_t contentSlot = PageHost::kNoSlot;
 };
@@ -183,7 +154,6 @@ void Expander::writeExpanded(bool value) {
     animateReveal();
     refreshVisual();
     invalidateMeasure();
-    invalidatePaint();
 }
 
 Expander& Expander::expandDirection(ExpanderExpandDirection value) {
@@ -197,7 +167,6 @@ void Expander::writeExpandDirection(ExpanderExpandDirection value) {
     expandDirection_ = value;
     refreshVisual();
     invalidateMeasure();
-    invalidatePaint();
 }
 
 void Expander::toggle() {
@@ -271,7 +240,6 @@ void Expander::onRevealChanged() {
     syncContentActivation();
     refreshVisual();
     invalidateMeasure();
-    invalidatePaint();
 }
 
 void Expander::syncContentSlot() {
@@ -303,18 +271,10 @@ void Expander::refreshVisual() {
 }
 
 void Expander::onApplyTemplate() {
-    impl_->templateRoot = children().empty() ? nullptr : children().front().get();
-    impl_->surface = part<ExpanderSurface>(kSurfacePart);
+    impl_->surface = part<Impl::Surface>(kSurfacePart);
     impl_->contentHost = part<PageHost>(kContentHostPart);
     impl_->contentSlot = PageHost::kNoSlot;
 
-    if (impl_->surface != nullptr) {
-        impl_->surface->setPainter([this](PaintContext& context, const Rect& bounds) {
-            style::ExpanderView snapshot = view();
-            snapshot.bounds = bounds;
-            visual_->paint(context, snapshot);
-        });
-    }
     if (impl_->contentHost != nullptr) {
         impl_->contentHost->clipToBounds(true);
     }
@@ -326,23 +286,19 @@ void Expander::onApplyTemplate() {
 }
 
 ControlTemplate Expander::buildDefaultTemplate() const {
-    ExpanderStage stage;
-    stage.children({
-        Element(ExpanderSurface()).withPart(std::string(kSurfacePart)),
-        Element(PageHost()).withPart(std::string(kContentHostPart)),
-    });
-    ControlTemplate tmpl{Element(stage)};
-    tmpl.part(std::string(kSurfacePart), ExpanderSurface::typeTag());
+    Impl::Surface surface;
+    surface.children({Element(PageHost()).withPart(std::string(kContentHostPart))});
+    ControlTemplate tmpl{Element(surface).withPart(std::string(kSurfacePart))};
+    tmpl.part(std::string(kSurfacePart), Impl::Surface::typeTag());
     tmpl.part(std::string(kContentHostPart), PageHost::typeTag());
     return tmpl;
 }
 
 void Expander::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, HeaderKey, header_);
-    addProperty(properties, ContentKey, content_);
-    addProperty(properties, IsExpandedKey, expanded_);
-    addProperty(properties, ExpandDirectionKey, expandDirection_);
+    addProperty(properties, HeaderKey, HeaderKey.read(*this));
+    addProperty(properties, ContentKey, ContentKey.read(*this));
+    detail::snapshotProperties(*this, properties, IsExpandedKey, ExpandDirectionKey);
 }
 
 void Expander::applyCommand(const Command& command) {
@@ -405,13 +361,8 @@ void Expander::arrange(Rect finalRect) {
     const Rect slot = contentSlot();
     const float width = (std::max)(slot.width, 0.0f);
     const float height = (std::max)(slot.height, 0.0f);
-    const Rect local{0.0f, 0.0f, width, height};
-
-    if (impl_->templateRoot != nullptr) {
-        detail::arrangeWidget(*impl_->templateRoot, slot);
-    }
     if (impl_->surface != nullptr) {
-        detail::arrangeWidget(*impl_->surface, local);
+        detail::arrangeWidget(*impl_->surface, slot);
     }
     if (impl_->contentHost != nullptr && impl_->contentSlot != PageHost::kNoSlot) {
         const Thickness pad = visual_->contentPadding(view());

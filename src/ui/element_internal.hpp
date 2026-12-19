@@ -53,7 +53,7 @@ struct ElementData {
     std::vector<Element> children; ///< 子元素，按声明顺序。
     std::shared_ptr<const ElementPayload> payload; ///< 声明式载荷，空表示无载荷。
     /// @brief 属性表，按声明顺序（设计 05 §3.4）
-    std::vector<PropertyEntry> properties;
+    std::shared_ptr<const std::vector<PropertyEntry>> properties;
     /// @brief 用户操作该元素时要求控件执行的命令
     ///
     /// 共享持有，使元素复制保持廉价。
@@ -123,10 +123,10 @@ public:
     /// @param[in] element 目标元素。
     /// @return 属性视图，按声明顺序；空元素返回空视图。
     static std::span<const PropertyEntry> properties(const Element& element) noexcept {
-        if (element.data_ == nullptr) {
+        if (element.data_ == nullptr || !element.data_->properties) {
             return {};
         }
-        return element.data_->properties;
+        return *element.data_->properties;
     }
 
     /// @brief 复制元素并替换或追加一条属性
@@ -180,7 +180,9 @@ public:
         data->version = version;
         data->children = std::move(children);
         data->payload = std::move(payload);
-        data->properties = std::move(properties);
+        if (!properties.empty()) {
+            data->properties = std::make_shared<const std::vector<PropertyEntry>>(std::move(properties));
+        }
         return adopt(std::move(data));
     }
 };

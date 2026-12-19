@@ -579,7 +579,10 @@ Result<void> VulkanDevice::encodeFrameImpl(ISwapchain& target, const SceneSnapsh
         return ended;
     }
 
-    const VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    // 常驻纹理路径首次访问交换链图像的是拷贝，而不是颜色附件写入。
+    const VkPipelineStageFlags waitStage = swapchain->canCopyIntoImages()
+                                               ? VK_PIPELINE_STAGE_TRANSFER_BIT
+                                               : VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     VkSubmitInfo submit{};
     submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
     submit.waitSemaphoreCount = 1;

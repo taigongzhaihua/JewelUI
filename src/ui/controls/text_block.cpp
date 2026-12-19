@@ -9,6 +9,8 @@
 
 #include <jewel/ui/control_paint.hpp>
 
+#include "ui/property_snapshot.hpp"
+
 namespace jewel {
 
 TextBlock::TextBlock() noexcept {
@@ -36,8 +38,7 @@ void TextBlock::writeText(std::string value) {
     }
     text_ = std::move(value);
     // 文本内容变了，录制的显示列表也随之失效：只标布局会让宽度不变时继续画旧字形。
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 TextBlock& TextBlock::typeScale(style::TypeScale value) {
@@ -207,15 +208,12 @@ const PropertyKey<std::vector<TextDecoration>> TextBlock::DecorationsKey{
     Invalidation::Measure};
 
 void TextBlock::collectProperties(std::vector<PropertyEntry>& properties) const {
+    // 属性表会由挂载节点长期共享，避免在基类预留容量末尾触发扩容。
+    properties.reserve(properties.size() + 52);
     Control::collectProperties(properties);
-    addProperty(properties, TextKey, text_);
-    addProperty(properties, TypeScaleKey, typeScale_);
-    addProperty(properties, LineHeightKey, lineHeight_);
-    addProperty(properties, LetterSpacingKey, letterSpacing_);
-    addProperty(properties, AlignmentKey, alignment_);
-    addProperty(properties, WrappingKey, wrapping_);
-    addProperty(properties, TrimmingKey, trimming_);
-    addProperty(properties, MaxLinesKey, maxLines_);
+    detail::snapshotProperties(*this, properties, TextKey, TypeScaleKey, LineHeightKey,
+                               LetterSpacingKey, AlignmentKey, WrappingKey, TrimmingKey,
+                               MaxLinesKey);
     addProperty(properties, DecorationsKey, decorations_);
 }
 

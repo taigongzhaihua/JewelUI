@@ -308,7 +308,7 @@ private:
     TextLayout layout_;
     float layoutWidth_ = -1.0f;
     // 外观实现（字体、文字色、落笔）由当前设计语言包提供，编译期选定。
-    std::unique_ptr<style::TextBlockVisual> visual_ = style::createTextBlockVisual(visualHost());
+    detail::VisualSlot<style::createTextBlockVisual> visual_{visualHost()};
 };
 
 } // namespace jewel

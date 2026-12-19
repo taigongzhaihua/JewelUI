@@ -8,26 +8,11 @@
 
 #include "ui/controls/range_util.hpp"
 #include "ui/element_payloads.hpp"
+#include "ui/property_snapshot.hpp"
 
 namespace jewel {
 
 namespace {
-
-const char* nameOf(Slider::CommonState state) noexcept {
-    switch (state) {
-    case Slider::CommonState::Normal:
-        return "Normal";
-    case Slider::CommonState::PointerOver:
-        return "PointerOver";
-    case Slider::CommonState::Pressed:
-        return "Pressed";
-    }
-    return "Normal";
-}
-
-const char* nameOf(Slider::FocusState state) noexcept {
-    return state == Slider::FocusState::Focused ? "Focused" : "Unfocused";
-}
 
 // 步长：负值与非有限值按 0 处理，方向键因此不再改变取值（而不是反向走）。
 float sanitizeStep(float value) noexcept {
@@ -42,23 +27,16 @@ Slider::Slider(Dispatcher& dispatcher) : Control(dispatcher) {}
 
 Slider::~Slider() = default;
 
-VisualStateManager Slider::buildStates() {
-    // 两组互不干扰：悬停/按下与焦点可以同时成立。拖拽也算"按下"——拇指被按住时状态层
-    // 应该一直亮着，即使指针已经滑出了控件的边界。
-    return VisualStateManager::builder("Slider")
-        .group(StateGroupDecl<CommonState>("CommonStates", CommonState::Normal)
-                   .names([](CommonState state) { return std::string(nameOf(state)); }))
-        .group(StateGroupDecl<FocusState>("FocusStates", FocusState::Unfocused)
-                   .names([](FocusState state) { return std::string(nameOf(state)); }))
-        .onChange([this] {
-            invalidatePaint();
-            visual_->stateChanged(view());
-        })
-        .build();
+void Slider::setCommonState(CommonState value) {
+    if (commonState_ != value) {
+        commonState_ = value;
+        invalidatePaint();
+        visual_->stateChanged(view());
+    }
 }
 
 style::SliderView Slider::view() const {
-    const CommonState state = states_.currentState<CommonState>();
+    const CommonState state = commonState_;
     return style::SliderView{
         .theme = theme(),
         .bounds = localBounds(),
@@ -177,14 +155,14 @@ void Slider::onPointerEvent(PointerEventArgs& args) {
         return;
     }
     if (args.action == PointerAction::Enter) {
-        states_.goToState(isPressed() || dragging_ ? CommonState::Pressed
+        setCommonState(isPressed() || dragging_ ? CommonState::Pressed
                                                    : CommonState::PointerOver);
         return;
     }
     if (args.action == PointerAction::Leave) {
         // 拖着的时候指针离开控件是常态：状态留在按下，值继续跟手。
         if (!dragging_) {
-            states_.goToState(CommonState::Normal);
+            setCommonState(CommonState::Normal);
         }
         return;
     }
@@ -195,7 +173,7 @@ void Slider::onPointerEvent(PointerEventArgs& args) {
         }
         dragging_ = false;
         releasePointer();
-        states_.goToState(isPointerOver() ? CommonState::PointerOver : CommonState::Normal);
+        setCommonState(isPointerOver() ? CommonState::PointerOver : CommonState::Normal);
         args.handled = true;
         return;
     }
@@ -216,7 +194,7 @@ void Slider::onPointerEvent(PointerEventArgs& args) {
         args.handled = true;
         dragging_ = true;
         // 轨道上任意一点按下都直接落到那一点（MD3 / WPF 的滑杆都是这个手感）。
-        states_.goToState(CommonState::Pressed);
+        setCommonState(CommonState::Pressed);
         capturePointer();
         setFromPointer(args.position.x);
         return;
@@ -229,7 +207,7 @@ void Slider::onPointerEvent(PointerEventArgs& args) {
         releasePointer();
         args.handled = true;
         setFromPointer(args.position.x);
-        states_.goToState(localBounds().contains(args.position) ? CommonState::PointerOver
+        setCommonState(localBounds().contains(args.position) ? CommonState::PointerOver
                                                               : CommonState::Normal);
     }
 }
@@ -268,7 +246,12 @@ void Slider::onKeyEvent(KeyEventArgs& args) {
 void Slider::onFocusChanged(FocusEventArgs& args) {
     Control::onFocusChanged(args);
     // 祖先也会收到这个事件，因此读自己的焦点标志而不是事件里的方向。
-    states_.goToState(isFocused() ? FocusState::Focused : FocusState::Unfocused);
+    const auto next = isFocused() ? FocusState::Focused : FocusState::Unfocused;
+    if (focusState_ != next) {
+        focusState_ = next;
+        invalidatePaint();
+        visual_->stateChanged(view());
+    }
 }
 
 Shape Slider::surfaceGeometry() const {
@@ -285,11 +268,8 @@ void Slider::applyCommand(const Command& command) {
 
 void Slider::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, MinimumKey, minimum_);
-    addProperty(properties, MaximumKey, maximum_);
-    addProperty(properties, ValueKey, value_);
-    addProperty(properties, StepKey, step_);
-    addProperty(properties, LargeStepKey, largeStep_);
+    detail::snapshotProperties(*this, properties, MinimumKey, MaximumKey, ValueKey, StepKey,
+                               LargeStepKey);
 }
 
 std::shared_ptr<const detail::ElementPayload> Slider::snapshotPayload() const {

@@ -41,7 +41,7 @@ public:
     static constexpr std::size_t kNoSlot = static_cast<std::size_t>(-1);
 
     /// @brief 构造空的页面承载件。
-    PageHost() noexcept = default;
+    PageHost() noexcept;
 
     /// @brief 在指定调度器上构造空的页面承载件。
     /// @param[in] dispatcher 绑定到 UI 线程的调度器。

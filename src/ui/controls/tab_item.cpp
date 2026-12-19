@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "ui/widget_internal.hpp"
+#include "ui/property_snapshot.hpp"
 
 namespace jewel {
 
@@ -34,8 +35,7 @@ void TabItem::writeHeader(std::string value) {
         return;
     }
     header_ = std::move(value);
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 TabItem& TabItem::selected(bool value) {
@@ -154,8 +154,7 @@ void TabItem::onEnabledChanged(bool enabled) {
 
 void TabItem::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, HeaderKey, header_);
-    addProperty(properties, SelectedKey, selected_);
+    detail::snapshotProperties(*this, properties, HeaderKey, SelectedKey);
     addProperty(properties, PageKey, page_);
 }
 

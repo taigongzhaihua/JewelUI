@@ -18,7 +18,6 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/property_key.hpp>
-#include <jewel/ui/visual_states.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -153,15 +152,15 @@ public:
 
     /// @brief 当前主状态。
     /// @return 组内当前状态；用于模板分支与诊断。
-    CommonState commonState() const { return states_.currentState<CommonState>(); }
+    CommonState commonState() const { return commonState_; }
 
     /// @brief 当前焦点状态。
     /// @return 组内当前状态；与其它两组并行成立。
-    FocusState focusState() const { return states_.currentState<FocusState>(); }
+    FocusState focusState() const { return focusState_; }
 
     /// @brief 当前选中状态组里的状态。
     /// @return 与 `isChecked()` 同值，供状态组诊断使用。
-    CheckState stateGroup() const { return states_.currentState<CheckState>(); }
+    CheckState stateGroup() const { return state_; }
 
 private:
     void writeText(std::string value);
@@ -229,8 +228,7 @@ protected:
 private:
     // 交给外观实现的输入快照。
     style::RadioButtonView view() const;
-    // 建立三组状态的组声明；成员初始化调用，所有构造路径都覆盖。
-    VisualStateManager buildStates();
+    void setCommonState(CommonState value);
     // 标签排版：宽度、文本或样式变了才重排。
     void updateLayout(float availableWidth);
     // 与自己在同一组里的所有单选按钮，按树中的先后顺序（也是方向键的顺序）。
@@ -248,9 +246,9 @@ private:
     TextLayout layout_;
     float layoutWidth_ = -1.0f;
     // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
-    std::unique_ptr<style::RadioButtonVisual> visual_ =
-        style::createRadioButtonVisual(visualHost());
-    VisualStateManager states_ = buildStates();
+    detail::VisualSlot<style::createRadioButtonVisual> visual_{visualHost()};
+    CommonState commonState_ = CommonState::Normal;
+    FocusState focusState_ = FocusState::Unfocused;
 };
 
 } // namespace jewel

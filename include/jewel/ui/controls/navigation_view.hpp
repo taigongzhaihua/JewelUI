@@ -507,8 +507,7 @@ private:
     TextHandler searchTextChanged_;
     TextHandler searchSubmitted_;
 
-    std::unique_ptr<style::NavigationViewVisual> visual_ =
-        style::createNavigationViewVisual(visualHost());
+    detail::VisualSlot<style::createNavigationViewVisual> visual_{visualHost()};
     std::unique_ptr<Impl> impl_;
     anim::AnimatedValue<float> paneProgress_{1.0f};
     anim::AnimationHandle paneAnimation_;

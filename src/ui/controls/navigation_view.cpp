@@ -23,6 +23,7 @@
 #include "ui/page_host.hpp"
 #include "ui/templates/template_instantiation.hpp"
 #include "ui/widget_internal.hpp"
+#include "ui/property_snapshot.hpp"
 
 namespace jewel {
 namespace {
@@ -195,11 +196,10 @@ public:
                 children.emplace_back(item);
             }
         }
-        setChildren(std::move(children));
+        setChildrenQuiet(std::move(children));
         scrollOffset_ = 0.0f;
         contentHeight_ = 0.0f;
-        invalidateMeasure();
-        invalidatePaint();
+        detail::invalidateMeasureAndPaint(*this);
     }
 
     void ensureVisible(const Widget& child) {
@@ -600,8 +600,7 @@ void NavigationView::onPaneProgressChanged() {
             impl_->scrim->invalidatePaint();
         }
     }
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 void NavigationView::updateAdaptiveMode(float availableWidth) {
@@ -676,8 +675,7 @@ void NavigationView::syncVisualState() {
 
 void NavigationView::invalidatePresentation() {
     syncVisualState();
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 void NavigationView::syncPartState() {
@@ -767,8 +765,7 @@ void NavigationView::syncItems() {
     if (selectedIndex_ != previous) {
         notifyPropertyChanged(SelectedIndexKey);
     }
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 void NavigationView::applyItemPresentation() {
@@ -816,8 +813,7 @@ void NavigationView::setCompactPresentation(bool compact) {
     }
     compactPresentation_ = compact;
     applyItemPresentation();
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 void NavigationView::togglePaneFromUser() {
@@ -994,8 +990,7 @@ void NavigationView::writePaneHeader(Element value) {
     }
     paneHeader_ = std::move(value);
     syncSlots();
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 NavigationView& NavigationView::paneFooter(Element value) {
@@ -1008,8 +1003,7 @@ void NavigationView::writePaneFooter(Element value) {
     }
     paneFooter_ = std::move(value);
     syncSlots();
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 NavigationView& NavigationView::header(Element value) {
@@ -1022,8 +1016,7 @@ void NavigationView::writeHeader(Element value) {
     }
     header_ = std::move(value);
     syncSlots();
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 NavigationView& NavigationView::content(Element value) {
@@ -1041,8 +1034,7 @@ void NavigationView::writeContent(Element value) {
     contentView_.reset();
     content_ = std::move(value);
     syncSlots();
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 NavigationView& NavigationView::content(Ref<Widget> value) {
@@ -1064,8 +1056,7 @@ void NavigationView::writeContentView(Ref<Widget> value) {
     content_ = {};
     contentView_ = std::move(value);
     syncSlots();
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 NavigationView& NavigationView::items(std::vector<Ref<ListItem>> value) {
@@ -1136,8 +1127,7 @@ void NavigationView::writeSearchVisible(bool value) {
     if (impl_ != nullptr && impl_->paneHost != nullptr) {
         impl_->paneHost->setPresentation(compactPresentation_, searchVisible_);
     }
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 NavigationView& NavigationView::searchPlaceholder(std::string value) {
@@ -1583,11 +1573,8 @@ void NavigationView::onEnabledChanged(bool enabled) {
 
 void NavigationView::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, PaneDisplayModeKey, displayMode_);
-    addProperty(properties, IsPaneOpenKey, paneOpen_);
-    addProperty(properties, OpenPaneLengthKey, openPaneLength_);
-    addProperty(properties, CompactPaneLengthKey, compactPaneLength_);
-    addProperty(properties, PaneToggleVisibleKey, paneToggleVisible_);
+    detail::snapshotProperties(*this, properties, PaneDisplayModeKey, IsPaneOpenKey,
+                               OpenPaneLengthKey, CompactPaneLengthKey, PaneToggleVisibleKey);
     addProperty(properties, PaneHeaderKey, paneHeader_);
     addProperty(properties, PaneFooterKey, paneFooter_);
     addProperty(properties, HeaderKey, header_);
@@ -1596,9 +1583,8 @@ void NavigationView::collectProperties(std::vector<PropertyEntry>& properties) c
     } else {
         addProperty(properties, ContentKey, content_);
     }
-    addProperty(properties, SearchVisibleKey, searchVisible_);
-    addProperty(properties, SearchPlaceholderKey, searchPlaceholder_);
-    addProperty(properties, SearchTextKey, searchText_);
+    detail::snapshotProperties(*this, properties, SearchVisibleKey, SearchPlaceholderKey,
+                               SearchTextKey);
     // 条目必须先于选中下标应用，否则下标会先被当成越界而清成 -1。
     addProperty(properties, ItemsKey, items_);
     addProperty(properties, FooterItemsKey, footerItems_);

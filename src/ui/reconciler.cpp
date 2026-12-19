@@ -4,6 +4,8 @@
 #include <jewel/ui/component.hpp>
 
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -38,20 +40,6 @@ void applyAttachments(Widget& widget, const Element& element) {
     WidgetAccess::setDeclaredAttachments(widget, std::move(declared));
 }
 
-// 该键上一次应用的声明取值是否与这次相同；同一键出现两次时以后出现的为准。
-bool declaresSameValue(const std::vector<PropertyEntry>& previous, const PropertyEntry& entry) {
-    const PropertyEntry* applied = nullptr;
-    for (const PropertyEntry& candidate : previous) {
-        if (candidate.key == entry.key) {
-            applied = &candidate;
-        }
-    }
-    if (applied == nullptr || applied->isBinding() || applied->value == nullptr) {
-        return false;
-    }
-    return entry.key->equals(applied->value.get(), entry.value.get());
-}
-
 // 应用元素的属性表（设计 05 §3.4）：值走属性键的写入路径，绑定推送快照并
 // 保持订阅。
 //
@@ -60,14 +48,40 @@ bool declaresSameValue(const std::vector<PropertyEntry>& previous, const Propert
 // 再把元素表原样推一遍就会把这些状态清掉。
 void applyProperties(Widget& widget, const Element& element) {
     const std::span<const PropertyEntry> declared = ElementAccess::properties(element);
-    const std::vector<PropertyEntry>& previous = WidgetAccess::declaredProperties(widget);
+    const auto previousOwner = WidgetAccess::declaredProperties(widget);
+    const std::span<const PropertyEntry> previous =
+        previousOwner ? std::span<const PropertyEntry>(*previousOwner) : std::span<const PropertyEntry>{};
+
+    // 记录每组键最后出现的位置（下标加一）。即使声明顺序一致，也不能把重复键
+    // 的第一项错当成上次生效的值。槽位冲突时从该位置向前核对真实键。
+    std::array<std::uint8_t, 256> last{};
+    const auto slot = [](const PropertyKeyBase* key) {
+        return static_cast<std::uint8_t>(reinterpret_cast<std::uintptr_t>(key) / alignof(PropertyKeyBase));
+    };
+    const bool indexed = previous.size() < last.size();
+    if (indexed) {
+        for (std::size_t i = 0; i < previous.size(); ++i) {
+            last[slot(previous[i].key)] = static_cast<std::uint8_t>(i + 1);
+        }
+    }
+    const auto unchanged = [&](const PropertyEntry& entry) {
+        std::size_t end = indexed ? last[slot(entry.key)] : previous.size();
+        while (end != 0) {
+            const PropertyEntry& applied = previous[--end];
+            if (applied.key == entry.key) {
+                return !applied.isBinding() && applied.value != nullptr &&
+                       entry.key->equals(applied.value.get(), entry.value.get());
+            }
+        }
+        return false;
+    };
     for (const PropertyEntry& entry : declared) {
         if (entry.key == nullptr) {
             continue;
         }
         if (entry.isBinding()) {
             entry.key->applyBinding(widget, entry.binding.get());
-        } else if (entry.value != nullptr && !declaresSameValue(previous, entry)) {
+        } else if (entry.value != nullptr && !unchanged(entry)) {
             if (entry.key->apply(widget, entry.value.get())) {
                 // A real change on an element-supplied value notifies like any other
                 // write, so observers see one stream regardless of who wrote.
@@ -75,7 +89,7 @@ void applyProperties(Widget& widget, const Element& element) {
             }
         }
     }
-    WidgetAccess::setDeclaredProperties(widget, declared);
+    WidgetAccess::setDeclaredProperties(widget, element);
 }
 
 } // namespace
@@ -86,51 +100,34 @@ constexpr std::size_t kNone = static_cast<std::size_t>(-1);
 
 // 需要移动的保留子控件数量：前驱位置最长递增子序列之外的全部元素。保留控件
 // 通过重排子向量移动，因此这只是诊断指标，不是 DOM 成本。
-std::size_t countMoves(std::span<const std::size_t> previousPositions) {
-    std::vector<std::size_t> tails;
+std::size_t countMoves(std::span<std::size_t> previousPositions) {
+    // 匹配表已消费，前缀可直接保存各长度的最小尾项。顺序未变时无需二分。
+    auto end = previousPositions.begin();
     std::size_t retained = 0;
     for (const std::size_t position : previousPositions) {
         if (position == kNone) {
             continue;
         }
         ++retained;
-        const auto slot = std::lower_bound(tails.begin(), tails.end(), position);
-        if (slot == tails.end()) {
-            tails.push_back(position);
+        if (end == previousPositions.begin() || position > *(end - 1)) {
+            *end++ = position;
         } else {
-            *slot = position;
+            *std::lower_bound(previousPositions.begin(), end, position) = position;
         }
     }
-    return retained - tails.size();
+    return retained - static_cast<std::size_t>(end - previousPositions.begin());
 }
 
 // 模板变化时应用控件模板，并回答元素子节点应归属何处：项宿主 PART_Items、
 // 内容宿主 PART_Content、控件自己的子列表，或模板拥有整棵树时的“无处”（设计 05 §7.3）。
 Widget* childHost(Widget& widget) {
-    auto* control = dynamic_cast<Control*>(&widget);
-    if (control == nullptr) {
-        return &widget;
-    }
-    TemplateAccess::applyTemplate(*control);
-    if (Widget* host = TemplateAccess::itemsHost(*control); host != nullptr) {
-        return host;
-    }
-    if (Widget* host = TemplateAccess::contentHost(*control); host != nullptr) {
-        return host;
-    }
-    return TemplateAccess::hasInstance(*control) ? nullptr : &widget;
-}
-
-bool sameOrder(std::span<const Ref<Widget>> lhs, std::span<const Ref<Widget>> rhs) {
-    if (lhs.size() != rhs.size()) {
-        return false;
-    }
-    for (std::size_t index = 0; index < lhs.size(); ++index) {
-        if (lhs[index].get() != rhs[index].get()) {
-            return false;
+    if (auto* control = dynamic_cast<Control*>(&widget)) {
+        TemplateAccess::applyTemplate(*control);
+        if (TemplateAccess::hasInstance(*control)) {
+            return TemplateAccess::childHost(*control);
         }
     }
-    return true;
+    return WidgetAccess::ownsChildTree(widget) ? nullptr : &widget;
 }
 
 // 把元素自身属性复制到代表它的控件：键、载荷（仅当版本变化）与附加布局属性。
@@ -160,9 +157,9 @@ void patchFromElement(Widget& widget, const Element& element, ReconcileStats& st
 
 Reconciler::Reconciler(WidgetFactoryRegistry& registry) : registry_(registry) {}
 
-Ref<Widget> Reconciler::mount(const Element& element, Dispatcher& dispatcher) {
+Ref<Widget> Reconciler::mount(const Element& element, Dispatcher& dispatcher, TemplateAccess* parts) {
     stats_ = ReconcileStats{};
-    return mountElement(element, dispatcher, false);
+    return mountElement(element, dispatcher, false, parts);
 }
 
 ReconcileStats Reconciler::reconcile(const Element& element, Widget& parent) {
@@ -234,7 +231,8 @@ void Reconciler::rebuildComponent(Component& component) {
     reconcileChildren(component, std::span<const Element>(single, 1));
 }
 
-Ref<Widget> Reconciler::mountElement(const Element& element, Dispatcher& dispatcher, bool loaded) {
+Ref<Widget> Reconciler::mountElement(const Element& element, Dispatcher& dispatcher, bool loaded,
+                                    TemplateAccess* parts) {
     // 元素自带工厂（控件自己声明怎么再建一个）：这样没被代码命名的控件类型不会被链接进来，
     // 链接器才裁得掉它们。注册表只处理没有自带工厂的类型。
     Ref<Widget> widget;
@@ -251,6 +249,9 @@ Ref<Widget> Reconciler::mountElement(const Element& element, Dispatcher& dispatc
         return {};
     }
     ++stats_.mounted;
+    if (parts != nullptr) {
+        parts->recordPart(element, *widget);
+    }
     // Routing fields live on the element, not in the payload: apply them first so a
     // matched pass can see the key.
     widget->key(element.key());
@@ -273,7 +274,7 @@ Ref<Widget> Reconciler::mountElement(const Element& element, Dispatcher& dispatc
     if (auto* component = dynamic_cast<Component*>(widget.get())) {
         rebuildComponent(*component);
     } else if (Widget* host = childHost(*widget); host != nullptr) {
-        reconcileChildren(*host, element.children());
+        reconcileChildren(*host, element.children(), parts);
     }
 
     if (loaded) {
@@ -282,7 +283,10 @@ Ref<Widget> Reconciler::mountElement(const Element& element, Dispatcher& dispatc
     return widget;
 }
 
-void Reconciler::updateWidget(Widget& widget, const Element& element) {
+void Reconciler::updateWidget(Widget& widget, const Element& element, TemplateAccess* parts) {
+    if (parts != nullptr) {
+        parts->recordPart(element, widget);
+    }
     patchFromElement(widget, element, stats_);
 
     if (auto* component = dynamic_cast<Component*>(&widget)) {
@@ -292,102 +296,105 @@ void Reconciler::updateWidget(Widget& widget, const Element& element) {
         return;
     }
     if (Widget* host = childHost(widget); host != nullptr) {
-        reconcileChildren(*host, element.children());
+        reconcileChildren(*host, element.children(), parts);
     }
 }
 
-void Reconciler::reconcileChildren(Widget& parent, std::span<const Element> elements) {
+void Reconciler::reconcileChildren(Widget& parent, std::span<const Element> elements,
+                                   TemplateAccess* parts) {
     const std::span<const Ref<Widget>> currentSpan = parent.children();
-    const std::vector<Ref<Widget>> current(currentSpan.begin(), currentSpan.end());
-
-    std::vector<std::size_t> matched(elements.size(), kNone);
-    std::vector<bool> used(current.size(), false);
-
-    // 1) Keyed children match by key, wherever they moved to.
-    std::unordered_map<std::string_view, std::size_t> byKey;
-    byKey.reserve(current.size());
-    for (std::size_t index = 0; index < current.size(); ++index) {
-        const std::string_view key = current[index]->key();
-        if (key.empty()) {
-            continue;
+    if (currentSpan.empty() && elements.empty()) {
+        return;
+    }
+    if (currentSpan.size() == 1 && elements.size() == 1 &&
+        currentSpan.front()->key() == elements.front().key() &&
+        currentSpan.front()->typeId() == elements.front().type()) {
+        const auto child = currentSpan.front();
+        updateWidget(*child, elements.front(), parts);
+        ++stats_.reused;
+        return;
+    }
+    // 更新可能触发用户回调，保留旧子项的强引用，不跨回调借用父节点的向量。
+    std::vector<Ref<Widget>> current(currentSpan.begin(), currentSpan.end());
+    std::vector<std::size_t> matched;
+    if (!current.empty()) {
+        matched.assign(elements.size(), kNone);
+    }
+    const auto keyed = std::find_if(current.begin(), current.end(),
+                                    [](const auto& child) { return !child->key().empty(); });
+    if (keyed != current.end()) {
+        std::unordered_map<std::string_view, std::size_t> byKey;
+        byKey.reserve(static_cast<std::size_t>(current.end() - keyed));
+        for (auto it = keyed; it != current.end(); ++it) {
+            const auto key = (*it)->key();
+            if (!key.empty() && !byKey.emplace(key, it - current.begin()).second) {
+                log(LogLevel::Warning, "duplicate child key \"" + std::string(key) +
+                                           "\"; the later widget is ignored for matching");
+            }
         }
-        if (!byKey.emplace(key, index).second) {
-            log(LogLevel::Warning,
-                "duplicate child key \"" + std::string(key) +
-                    "\"; the later widget is ignored "
-                    "for matching");
+        for (std::size_t index = 0; index < elements.size(); ++index) {
+            const auto key = elements[index].key();
+            if (key.empty()) {
+                continue;
+            }
+            const auto found = byKey.find(key);
+            if (found != byKey.end() && found->second != kNone &&
+                current[found->second]->typeId() == elements[index].type()) {
+                matched[index] = std::exchange(found->second, kNone);
+            }
         }
     }
-    for (std::size_t index = 0; index < elements.size(); ++index) {
-        const std::string_view key = elements[index].key();
-        if (key.empty()) {
-            continue;
-        }
-        const auto found = byKey.find(key);
-        if (found == byKey.end() || used[found->second]) {
-            continue;
-        }
-        const std::size_t position = found->second;
-        if (current[position]->typeId() != elements[index].type()) {
-            // Same key, different type: remount instead of reusing the widget.
-            continue;
-        }
-        matched[index] = position;
-        used[position] = true;
-    }
 
-    // 2) Unkeyed children match the next unused child of the same type.
+    // 无键子项只在无键旧项中向前匹配，不能继承已删除键的局部状态。
     std::size_t cursor = 0;
-    for (std::size_t index = 0; index < elements.size(); ++index) {
-        if (matched[index] != kNone || !elements[index].key().empty()) {
-            continue;
+    bool sameOrder = current.size() == elements.size();
+    for (std::size_t index = 0; index < matched.size(); ++index) {
+        if (elements[index].key().empty()) {
+            while (cursor < current.size() &&
+                   (!current[cursor]->key().empty() ||
+                    current[cursor]->typeId() != elements[index].type())) {
+                ++cursor;
+            }
+            if (cursor < current.size()) {
+                matched[index] = cursor++;
+            }
         }
-        while (cursor < current.size() &&
-               (used[cursor] || current[cursor]->typeId() != elements[index].type())) {
-            ++cursor;
+        sameOrder = sameOrder && matched[index] == index;
+    }
+    if (sameOrder) {
+        for (std::size_t index = 0; index < current.size(); ++index) {
+            updateWidget(*current[index], elements[index], parts);
+            ++stats_.reused;
         }
-        if (cursor < current.size()) {
-            matched[index] = cursor;
-            used[cursor] = true;
-            ++cursor;
-        }
+        return;
     }
 
-    // 3) Keep matched widgets, mount the rest, and remember where each came from so
-    //    moves can be counted.
     std::vector<Ref<Widget>> next;
     next.reserve(elements.size());
-    std::vector<std::size_t> previousPositions;
-    previousPositions.reserve(elements.size());
     for (std::size_t index = 0; index < elements.size(); ++index) {
-        if (matched[index] != kNone) {
-            Ref<Widget> widget = current[matched[index]];
-            updateWidget(*widget, elements[index]);
+        if (!matched.empty() && matched[index] != kNone) {
+            Ref<Widget> widget = std::move(current[matched[index]]);
+            updateWidget(*widget, elements[index], parts);
             ++stats_.reused;
-            previousPositions.push_back(matched[index]);
             next.push_back(std::move(widget));
         } else {
             Ref<Widget> widget =
-                mountElement(elements[index], parent.dispatcher(), parent.isLoaded());
+                mountElement(elements[index], parent.dispatcher(), parent.isLoaded(), parts);
             if (widget) {
-                previousPositions.push_back(kNone);
                 next.push_back(std::move(widget));
             }
         }
     }
 
-    // 4) Everything that was not matched leaves the tree.
-    for (std::size_t index = 0; index < current.size(); ++index) {
-        if (used[index]) {
-            continue;
+    for (const auto& child : current) {
+        if (child) {
+            notifyUnmounted(*child);
+            ++stats_.unmounted;
         }
-        notifyUnmounted(*current[index]);
-        ++stats_.unmounted;
     }
 
-    stats_.moved += countMoves(previousPositions);
-
-    if (!sameOrder(next, currentSpan)) {
+    stats_.moved += countMoves(matched);
+    if (!std::ranges::equal(next, parent.children())) {
         WidgetAccess::setChildren(parent, std::move(next));
     }
 }

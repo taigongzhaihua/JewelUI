@@ -11,9 +11,29 @@
 #include "ui/badge_internal.hpp"
 #include "ui/behaviors/behavior_collection.hpp"
 #include "ui/input_internal.hpp"
+#include "ui/property_snapshot.hpp"
 #include "ui/templates/template_instantiation.hpp"
 
 namespace jewel {
+
+namespace {
+
+// 模板副本共享元素与绑定描述；重复协调同一份声明时不能卸载已挂载的内容。
+struct TemplateOverrideValue {
+    ControlTemplate value;
+
+    bool operator==(const TemplateOverrideValue& other) const {
+        return value.content() == other.value.content() &&
+               std::ranges::equal(value.bindings(), other.value.bindings()) &&
+               std::ranges::equal(value.parts(), other.value.parts(),
+                                  [](const TemplatePart& a, const TemplatePart& b) {
+                                      return a.name == b.name && a.type == b.type &&
+                                             a.required == b.required;
+                                  });
+    }
+};
+
+} // namespace
 
 Control::Control(Dispatcher& dispatcher) : Widget(dispatcher) {}
 
@@ -341,24 +361,37 @@ void Control::writeFontStyle(std::optional<FontStyle> value) {
 }
 
 void Control::collectProperties(std::vector<PropertyEntry>& properties) const {
+    // 基类共 43 项，给常见派生控件留出少量追加空间。
+    properties.reserve(properties.size() + 48);
     Widget::collectProperties(properties);
-    addProperty(properties, EnabledKey, enabled_);
-    addProperty(properties, FocusableKey, focusable_);
-    addProperty(properties, TabIndexKey, tabIndex_);
-    addProperty(properties, BackgroundKey, background_);
-    addProperty(properties, ForegroundKey, foreground_);
-    addProperty(properties, BorderKey, border_);
-    addProperty(properties, ShadowKey, shadow_);
-    addProperty(properties, BorderBrushKey, borderBrush_);
-    addProperty(properties, BorderThicknessKey, borderThickness_);
-    addProperty(properties, CornerRadiiKey, cornerRadii_);
-    addProperty(properties, CornerSmoothingKey, cornerSmoothing_);
-    addProperty(properties, ElevationKey, elevation_);
-    addProperty(properties, FontKey, font_);
-    addProperty(properties, FontFamilyKey, fontFamily_);
-    addProperty(properties, FontSizeKey, fontSize_);
-    addProperty(properties, FontWeightKey, fontWeight_);
-    addProperty(properties, FontStyleKey, fontStyle_);
+    // 先暂存实例覆盖，再解析模板键。协调器在属性写完后统一挂载，避免先装一次中间模板。
+    static const PropertyKey<TemplateOverrideValue> overrideKey{
+        "Control.TemplateOverride",
+        [](Widget& widget, const TemplateOverrideValue& entry) {
+            auto& control = static_cast<Control&>(widget);
+            if (!control.templateOverride_.isValid() && !entry.value.isValid()) {
+                return false;
+            }
+            control.templateOverride_ = entry.value;
+            ++control.templateVersion_;
+            control.invalidateMeasure();
+            return true;
+        },
+        [](const Widget& widget) {
+            return TemplateOverrideValue{static_cast<const Control&>(widget).templateOverride_};
+        },
+        &detail::bindPropertyThrough<TemplateOverrideValue>, Invalidation::Measure};
+    static const auto emptyOverride = std::make_shared<const TemplateOverrideValue>();
+    if (templateOverride_.isValid()) {
+        addProperty(properties, overrideKey, TemplateOverrideValue{templateOverride_});
+    } else {
+        properties.push_back({&overrideKey, emptyOverride, nullptr});
+    }
+    detail::snapshotProperties(*this, properties, TemplateKeyKey, EnabledKey, FocusableKey,
+                               FocusOnPressKey, TabIndexKey, NameKey, BackgroundKey, ForegroundKey,
+                               BorderKey, ShadowKey, BorderBrushKey, BorderThicknessKey,
+                               CornerRadiiKey, CornerSmoothingKey, ElevationKey, FontKey,
+                               FontFamilyKey, FontSizeKey, FontWeightKey, FontStyleKey);
 }
 
 Brush Control::resolveBackground(const Brush& tokenFill) const {
@@ -461,8 +494,6 @@ Control& Control::templateOverride(ControlTemplate value) {
     templateOverride_ = std::move(value);
     ++templateVersion_;
     invalidateMeasure();
-    // An instance lives outside the declarative snapshot, so nothing else would trigger
-    // the rebuild while the control keeps its identity.
     if (isAttached()) {
         detail::TemplateAccess::applyTemplate(*this);
     }

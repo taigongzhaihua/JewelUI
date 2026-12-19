@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "ui/input_internal.hpp"
+#include "ui/widget_internal.hpp"
 
 namespace jewel {
 namespace {
@@ -124,6 +125,7 @@ Menu::Menu(Dispatcher& dispatcher) : Control(dispatcher) { initialize(&dispatche
 Menu::~Menu() = default;
 
 void Menu::initialize(Dispatcher* dispatcher) {
+    detail::WidgetAccess::ownChildTree(*this);
     impl_ = std::make_unique<Impl>();
     focusable(true);
     Ref<Impl::Viewport> viewport =
@@ -157,8 +159,7 @@ Menu& Menu::items(std::vector<Ref<MenuItem>> value) {
     }
     updatePresentation();
     visual_->stateChanged(view());
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
     return *this;
 }
 

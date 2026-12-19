@@ -91,7 +91,7 @@ ScrollBar& ScrollBar::thumbBrush(Brush value) {
 }
 
 float ScrollBar::thickness() const noexcept {
-    return thickness_.value_or(visual_->thickness(theme()));
+    return thickness_ ? *thickness_ : visual_->thickness(theme());
 }
 
 void ScrollBar::onValueChanged(std::function<void(float)> handler) {

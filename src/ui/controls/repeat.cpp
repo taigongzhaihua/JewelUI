@@ -11,6 +11,8 @@
 #include <cstdio>
 #include <utility>
 
+#include "ui/property_snapshot.hpp"
+
 namespace jewel {
 
 namespace {
@@ -171,10 +173,9 @@ Repeat::ViewportInfo Repeat::viewportInfo() const {
 }
 
 
-const VirtualRowsPanel* Repeat::panel() const {
+VirtualRowsPanel* Repeat::panel() const {
     for (const Ref<Widget>& child : children()) {
-        if (const auto* found = dynamic_cast<const VirtualRowsPanel*>(child.get());
-            found != nullptr) {
+        if (auto* found = dynamic_cast<VirtualRowsPanel*>(child.get())) {
             return found;
         }
     }
@@ -247,8 +248,10 @@ std::vector<Element> Repeat::buildDecoratedRows(std::size_t first, std::size_t l
 Element Repeat::build() {
     const ItemsLayout layout = resolvedLayout();
     if (layout == ItemsLayout::Virtual) {
-        // 虚拟化不是"构建时算好一个窗口"，而是交给行面板：它在测量里按当下的滚动位置
-        // 实例化行，滚动时只需要重新测量一次，不必重建这棵元素树。
+        // 选中态、行命令等装饰可能改变，但不需要丢弃已有行和行高缓存。
+        if (auto* rows = panel()) {
+            rows->invalidateRealization();
+        }
         return Element(VirtualRowsPanel()).withProperty(VirtualRowsPanel::GenerationKey,
                                                         realizeGeneration_);
     }
@@ -271,11 +274,9 @@ void Repeat::onViewportChanged() {
     if (resolvedLayout() == ItemsLayout::Virtual) {
         // 可见窗口动了：让行面板重新测量一次，它自己决定要不要换一批行（窗口没变就什么
         // 都不做）。这里**不**重建元素树——滚动一秒几十次，重建整棵树只是白烧 CPU。
-        for (const Ref<Widget>& child : children()) {
-            if (auto* panel = dynamic_cast<VirtualRowsPanel*>(child.get()); panel != nullptr) {
-                panel->invalidateRealization();
-                realized = true;
-            }
+        if (auto* rows = panel()) {
+            rows->invalidateMeasure();
+            realized = true;
         }
     }
     if (!realized && itemsLayout_ == ItemsLayout::Auto &&
@@ -289,12 +290,8 @@ void Repeat::onViewportChanged() {
 void Repeat::collectProperties(std::vector<PropertyEntry>& properties) const {
     Component::collectProperties(properties);
     addProperty(properties, SourceKey, source_);
-    addProperty(properties, ItemsLayoutKey, itemsLayout_);
-    addProperty(properties, AxisKey, axis_);
-    addProperty(properties, SpacingKey, spacing_);
-    addProperty(properties, ItemExtentKey, itemExtent_);
-    addProperty(properties, EstimatedItemExtentKey, estimatedItemExtent_);
-    addProperty(properties, OverscanKey, overscan_);
+    detail::snapshotProperties(*this, properties, ItemsLayoutKey, AxisKey, SpacingKey,
+                               ItemExtentKey, EstimatedItemExtentKey, OverscanKey);
 }
 
 } // namespace jewel

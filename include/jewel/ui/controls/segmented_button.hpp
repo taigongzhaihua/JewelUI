@@ -188,8 +188,7 @@ private:
     int hoveredIndex_ = -1;
     int pressedIndex_ = -1;
     // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
-    std::unique_ptr<style::SegmentedButtonVisual> visual_ =
-        style::createSegmentedButtonVisual(visualHost());
+    detail::VisualSlot<style::createSegmentedButtonVisual> visual_{visualHost()};
 };
 
 } // namespace jewel

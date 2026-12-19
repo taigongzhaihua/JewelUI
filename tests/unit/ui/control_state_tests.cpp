@@ -75,6 +75,31 @@ Point centerOf(const Widget& widget) {
 
 } // namespace
 
+TEST_CASE("Check box snapshots defer feedback until first measurement", "[controlstate]") {
+    struct Probe : CheckBox {
+        int allocations = 0;
+        jewel::anim::AnimatedValue<float> createAnimatedValue(float initial) override {
+            ++allocations;
+            return animatedValue(initial);
+        }
+    };
+    Probe box;
+    const auto version = box.paintVersion();
+    box.checkState(CheckBox::CheckState::Indeterminate);
+    CHECK(box.stateGroup() == CheckBox::CheckState::Indeterminate);
+    box.checkState(CheckBox::CheckState::Indeterminate);
+    CHECK(box.paintVersion() == version + 1);
+    const Element declaration = box;
+    REQUIRE(declaration.isValid());
+    CHECK(box.allocations == 0);
+
+    jewel::detail::measureWidget(box, jewel::Size{200.0f, 100.0f});
+    const int first = box.allocations;
+    REQUIRE(first > 0);
+    jewel::detail::measureWidget(box, jewel::Size{150.0f, 100.0f});
+    CHECK(box.allocations == first);
+}
+
 TEST_CASE("Pointer states drive the control state in order", "[controlstate]") {
     Dispatcher dispatcher;
     Reconciler reconciler;

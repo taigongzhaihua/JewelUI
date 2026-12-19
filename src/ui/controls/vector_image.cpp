@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <utility>
 
+#include "ui/property_snapshot.hpp"
+
 namespace jewel {
 
 namespace {
@@ -201,9 +203,7 @@ void VectorImage::paint(PaintContext& context) {
 void VectorImage::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
     addProperty(properties, DocumentKey, document_);
-    addProperty(properties, PaletteKey, palette_);
-    addProperty(properties, TintKey, tint_);
-    addProperty(properties, StretchKey, stretch_);
+    detail::snapshotProperties(*this, properties, PaletteKey, TintKey, StretchKey);
 }
 
 } // namespace jewel

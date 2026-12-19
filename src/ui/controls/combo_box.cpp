@@ -4,28 +4,9 @@
 #include <utility>
 
 #include "ui/element_payloads.hpp"
+#include "ui/property_snapshot.hpp"
 
 namespace jewel {
-
-namespace {
-
-const char* nameOf(ComboBox::CommonState state) noexcept {
-    switch (state) {
-    case ComboBox::CommonState::Normal:
-        return "Normal";
-    case ComboBox::CommonState::PointerOver:
-        return "PointerOver";
-    case ComboBox::CommonState::Pressed:
-        return "Pressed";
-    }
-    return "Normal";
-}
-
-const char* nameOf(ComboBox::FocusState state) noexcept {
-    return state == ComboBox::FocusState::Focused ? "Focused" : "Unfocused";
-}
-
-} // namespace
 
 // 与文本框同属输入型控件：指针按下就拿到焦点，选完一项之后键盘还在它身上（上下键换项、
 // 回车再展开都用得着）。其余控件把焦点留给键盘与程序化请求（设计 05 §9.2）。
@@ -35,20 +16,12 @@ ComboBox::ComboBox(std::vector<std::string> items) : items_(std::move(items)) { 
 
 ComboBox::ComboBox(Dispatcher& dispatcher) : Control(dispatcher) { focusOnPress(true); }
 
-VisualStateManager ComboBox::buildStates() {
-    // 两组互不干扰：悬停/按下与焦点可以同时成立。状态名保留下来供模板分支与诊断，
-    // "这个状态该长什么样"则交给外观实现。
-    return VisualStateManager::builder("ComboBox")
-        .group(StateGroupDecl<CommonState>("CommonStates", CommonState::Normal)
-                   .names([](CommonState state) { return std::string(nameOf(state)); }))
-        .group(StateGroupDecl<FocusState>("FocusStates", FocusState::Unfocused)
-                   .names([](FocusState state) { return std::string(nameOf(state)); }))
-        .onChange([this] {
-            invalidatePaint();
-            // 状态变了才通知实现：它自己按快照差异决定起哪些过渡。
-            visual_->stateChanged(view());
-        })
-        .build();
+void ComboBox::setCommonState(CommonState value) {
+    if (commonState_ != value) {
+        commonState_ = value;
+        invalidatePaint();
+        visual_->stateChanged(view());
+    }
 }
 
 style::ComboBoxView ComboBox::view() const {
@@ -57,7 +30,7 @@ style::ComboBoxView ComboBox::view() const {
     const std::string_view text =
         hasSelection ? std::string_view(items_[static_cast<std::size_t>(selectedIndex_)])
                      : std::string_view(placeholder_);
-    const CommonState state = states_.currentState<CommonState>();
+    const CommonState state = commonState_;
     return style::ComboBoxView{
         .theme = theme(),
         .text = text,
@@ -106,8 +79,7 @@ void ComboBox::writeSelectedIndex(int index) {
     selectedIndex_ = next;
     // 显示文字换了一项：期望宽度可能跟着变（重新测量），字形也一定变了（重新录显示列表，
     // 字段宽度被拉满时尺寸不变，光靠测量通道画面会停在旧文字上）。
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 std::string ComboBox::selectedText() const {
@@ -128,8 +100,7 @@ void ComboBox::writePlaceholder(std::string value) {
     }
     placeholder_ = std::move(value);
     // 没有选中项时显示的是占位文本，它参与期望宽度，也是要重录的字形。
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 ComboBox& ComboBox::variant(std::string value) {
@@ -188,16 +159,16 @@ void ComboBox::onPointerEvent(PointerEventArgs& args) {
         return;
     }
     if (args.action == PointerAction::Enter) {
-        states_.goToState(isPressed() ? CommonState::Pressed : CommonState::PointerOver);
+        setCommonState(isPressed() ? CommonState::Pressed : CommonState::PointerOver);
         return;
     }
     if (args.action == PointerAction::Leave) {
-        states_.goToState(CommonState::Normal);
+        setCommonState(CommonState::Normal);
         return;
     }
     if (args.action == PointerAction::Cancel) {
         // 按下被取消了（捕获被收走、Esc、窗口失活）：抬起不会再来，按下态收回去也不算点击。
-        states_.goToState(isPointerOver() ? CommonState::PointerOver : CommonState::Normal);
+        setCommonState(isPointerOver() ? CommonState::PointerOver : CommonState::Normal);
         args.handled = true;
         return;
     }
@@ -206,12 +177,12 @@ void ComboBox::onPointerEvent(PointerEventArgs& args) {
     }
     if (args.action == PointerAction::Down) {
         args.handled = true;
-        states_.goToState(CommonState::Pressed);
+        setCommonState(CommonState::Pressed);
         return;
     }
     if (args.action == PointerAction::Up) {
         const bool inside = localBounds().contains(args.position);
-        states_.goToState(inside ? CommonState::PointerOver : CommonState::Normal);
+        setCommonState(inside ? CommonState::PointerOver : CommonState::Normal);
         if (inside) {
             // 与按钮同一条路：激活就是"展开或收起"，窗口在同一个宿主上再开一次是收起。
             onActivated();
@@ -262,7 +233,12 @@ void ComboBox::onKeyEvent(KeyEventArgs& args) {
 void ComboBox::onFocusChanged(FocusEventArgs& args) {
     Control::onFocusChanged(args);
     // 祖先也会收到这个事件，因此读自己的焦点标志而不是事件里的方向。
-    states_.goToState(isFocused() ? FocusState::Focused : FocusState::Unfocused);
+    const auto next = isFocused() ? FocusState::Focused : FocusState::Unfocused;
+    if (focusState_ != next) {
+        focusState_ = next;
+        invalidatePaint();
+        visual_->stateChanged(view());
+    }
 }
 
 Ref<Widget> ComboBox::flyoutForOpening() {
@@ -334,9 +310,7 @@ void ComboBox::applyCommand(const Command& command) {
 void ComboBox::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
     addProperty(properties, ItemsKey, items_);
-    addProperty(properties, SelectedIndexKey, selectedIndex_);
-    addProperty(properties, PlaceholderKey, placeholder_);
-    addProperty(properties, VariantKey, variant_);
+    detail::snapshotProperties(*this, properties, SelectedIndexKey, PlaceholderKey, VariantKey);
 }
 
 std::shared_ptr<const detail::ElementPayload> ComboBox::snapshotPayload() const {

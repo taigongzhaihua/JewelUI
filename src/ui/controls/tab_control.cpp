@@ -64,8 +64,7 @@ private:
 
     Rect selected_;
     bool hasSelection_ = false;
-    std::unique_ptr<style::TabBackgroundVisual> visual_ =
-        style::createTabBackgroundVisual(visualHost());
+    detail::VisualSlot<style::createTabBackgroundVisual> visual_{visualHost()};
 };
 
 } // namespace

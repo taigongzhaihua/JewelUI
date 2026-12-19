@@ -216,7 +216,7 @@ private:
     FrameTimePoint lastClickTime_{};
     Point lastClickPosition_{};
     // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
-    std::unique_ptr<style::TitleBarVisual> visual_ = style::createTitleBarVisual(visualHost());
+    detail::VisualSlot<style::createTitleBarVisual> visual_{visualHost()};
 };
 
 } // namespace jewel

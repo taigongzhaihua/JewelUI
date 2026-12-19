@@ -1,6 +1,7 @@
 #include <jewel/ui/controls/progress_bar.hpp>
 
 #include "ui/controls/range_util.hpp"
+#include "ui/property_snapshot.hpp"
 
 namespace jewel {
 
@@ -84,8 +85,9 @@ void ProgressBar::clampValue() {
 }
 
 void ProgressBar::notifyVisual() {
-    // 外观实现自己按快照差异决定要不要起过渡或循环，重复调用是幂等的。
-    visual_->stateChanged(view());
+    if (isAttached()) {
+        visual_->stateChanged(view());
+    }
 }
 
 style::ProgressBarView ProgressBar::view() const {
@@ -104,15 +106,17 @@ Size ProgressBar::measure(Size availableSize) {
 }
 
 void ProgressBar::paint(PaintContext& context) {
-    visual_->paint(context, view());
+    const auto snapshot = view();
+    if (!isAttached()) {
+        visual_->stateChanged(snapshot);
+    }
+    visual_->paint(context, snapshot);
 }
 
 void ProgressBar::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, MinimumKey, minimum_);
-    addProperty(properties, MaximumKey, maximum_);
-    addProperty(properties, ValueKey, value_);
-    addProperty(properties, IsIndeterminateKey, indeterminate_);
+    detail::snapshotProperties(*this, properties, MinimumKey, MaximumKey, ValueKey,
+                               IsIndeterminateKey);
 }
 
 } // namespace jewel

@@ -295,7 +295,7 @@ private:
     // 出现进度：宿主展示时 0→1，收起时 1→0；绘制与命中都读它。
     anim::AnimatedValue<float> reveal_ = animatedValue(1.0f);
     // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
-    std::unique_ptr<style::SnackbarVisual> visual_ = style::createSnackbarVisual(visualHost());
+    detail::VisualSlot<style::createSnackbarVisual> visual_{visualHost()};
 };
 
 } // namespace jewel

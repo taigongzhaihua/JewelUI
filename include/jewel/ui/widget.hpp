@@ -59,6 +59,9 @@ class Window;
 namespace detail {
 /// @brief 直接访问控件私有状态与附加属性的访问器。
 class WidgetAccess;
+/// @brief 同时使测量和显示列表失效，只沿父链传播一次。
+/// @param[in,out] widget 内容或外观发生变化的控件。
+inline void invalidateMeasureAndPaint(Widget& widget);
 /// @brief 输入路由使用的私有访问器。
 class InputAccess;
 /// @brief 命中测试使用的私有访问器。
@@ -325,7 +328,7 @@ public:
     Widget& theme(Theme value);
     /// @brief 本控件自身是否带有主题覆盖。
     /// @return 带覆盖时为 `true`；祖先仍可能另有覆盖。
-    bool hasThemeOverride() const noexcept { return themeOverride_; }
+    bool hasThemeOverride() const noexcept { return theme_.has_value(); }
 
     // 属性（设计 05 §3.4）：setter、`Element` 值与绑定都经过属性键写入，
     // 失效通道由键负责，任何代码都不绕开键直接写属性。
@@ -1087,11 +1090,14 @@ private:
     friend void detail::paintWidget(Widget& widget, PaintContext& context);
     friend std::size_t detail::paintCommandEstimate(Widget& widget);
     friend class detail::WidgetAccess;
+    friend void detail::invalidateMeasureAndPaint(Widget& widget);
     friend class detail::InputAccess;
     friend class detail::HitTestAccess;
 
-    // 递增全部版本号与标志位；这是协调器判定元素身份的依据。
-    void bumpPropertyVersion();
+    enum class LayoutChange { None, Measure, Arrange };
+    // 只更新本节点，批量切换主题时不逐个后代回溯祖先。
+    void markMeasureDirty();
+    void propagateInvalidation(LayoutChange layout);
     // 写入一个附加属性；只有取值变化时才失效。
     void storeAttachedValue(TypeId property, AttachedValue value);
     // `property` 的存储值；未设置时为空。
@@ -1136,7 +1142,7 @@ private:
     void recordOwnDisplayList();
     // 仅在显示列表的输入变化时重新录制。
     void ensureOwnDisplayList();
-    // 使本控件及全部后代的测量与绘制失效。
+    // 使本控件及继承本主题的后代失效，独立主题是传播边界。
     void invalidateThemeTree();
 
     // 注册一个类型擦除的观察者；订阅销毁时随之移除。
@@ -1155,9 +1161,8 @@ private:
     // 构建器上声明的子元素；已挂载的控件改用 `children_`。
     std::vector<Element> declaredChildren_;
 
-    // `themeOverride_` 为真时本子树使用的主题。
-    Theme theme_;
-    bool themeOverride_ = false;
+    // 继承主题的节点无需构造自己的令牌和调色板。
+    std::optional<Theme> theme_;
 
     // 协调器应用过的绑定，每个属性键一个槽位。
     struct BindingSlot {
@@ -1200,11 +1205,12 @@ private:
     Rect layoutBounds_;
     float dpiScale_ = 1.0f;
     bool loaded_ = false;
+    bool ownsChildTree_ = false;
     // 协调器最后应用的元素版本；0 表示从未应用。
     std::uint64_t appliedVersion_ = 0;
     // 协调器最后应用的元素属性声明：重建时只写入真正变了的声明，控件自己
     // 因用户交互产生的取值（例如输入框里的文本）因此不会被清掉。
-    std::vector<PropertyEntry> declaredProperties_;
+    std::shared_ptr<const std::vector<PropertyEntry>> declaredProperties_;
     // 上一次由元素声明并应用到本控件的附加属性；协调器据此清除已从声明中删掉的项。
     std::vector<TypeId> declaredAttachments_;
 
@@ -1217,11 +1223,9 @@ private:
 
     // 本控件自身的绘制缓存。
     DisplayList ownDisplayList_;
-    DisplayListKey ownDisplayListKey_;
-    bool hasOwnDisplayList_ = false;
     // 子控件之后绘制的前景层缓存（见 `paintsOverChildren()`）。
     DisplayList overlayDisplayList_;
-    DisplayListKey overlayDisplayListKey_;
+    bool hasOwnDisplayList_ = false;
     bool hasOverlayDisplayList_ = false;
 
     // 测量缓存：缓存 desiredSize_ 时使用的输入。
@@ -1237,7 +1241,7 @@ private:
     std::uint64_t propertyVersion_ = 0;
     /// @brief 本子树"画出来的东西已经变了"的计数
     ///
-    /// 任何属性变更都会让本节点与所有祖先前进一格；场景缓存据此判断整棵子树能否
+    /// 布局、绘制或合成失效时让本节点与所有祖先前进；场景缓存据此判断整棵子树能否
     /// 沿用上一帧的条目，而不必逐节点比较。
     std::uint64_t subtreeStamp_ = 0;
     /// @brief 进程内唯一的控件标识
@@ -1489,6 +1493,34 @@ struct HitTestResult {
 
 /// @brief 元素绑定与属性键之间的内部装配入口。
 namespace detail {
+
+/// @brief 推进显示列表版本，复用测量失效的脏位和祖先传播。
+/// @param[in,out] widget 要重新测量并录制的控件。
+inline void invalidateMeasureAndPaint(Widget& widget) {
+    ++widget.paintVersion_;
+    widget.invalidateMeasure();
+}
+
+/// @brief 为直接存储且同时影响尺寸和绘制的字段构造属性键。
+/// @tparam T 字段类型。
+/// @tparam Self 声明字段的控件。
+/// @tparam Field 字段指针；需要规范化或联动更新时改用自定义写入函数。
+/// @param[in] name 诊断用属性名。
+/// @return 使用同一写入路径的测量属性键。
+template <class T, class Self, T Self::*Field>
+constexpr PropertyKey<T> makeMeasuredProperty(std::string_view name) {
+    const auto apply = +[](Widget& widget, const T& value) {
+        T& field = static_cast<Self&>(widget).*Field;
+        if (field == value) {
+            return false;
+        }
+        field = value;
+        invalidateMeasureAndPaint(widget);
+        return true;
+    };
+    const auto read = +[](const Widget& widget) { return static_cast<const Self&>(widget).*Field; };
+    return {name, apply, read, &bindPropertyThrough<T>, Invalidation::Measure};
+}
 
 /// @brief 把 `binding` 应用到 `widget` 上的 `key`（设计 05 §3.4）。
 ///

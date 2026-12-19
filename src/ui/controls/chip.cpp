@@ -9,10 +9,6 @@ namespace jewel {
 
 namespace {
 
-const char* nameOf(Chip::CheckState state) noexcept {
-    return state == Chip::CheckState::Checked ? "Checked" : "Unchecked";
-}
-
 // 唯一被控件认识、并且带行为的样式名：其余名字都只是"包自己的外观名字"。
 constexpr std::string_view kFilterVariant = "filter";
 
@@ -21,20 +17,6 @@ constexpr std::string_view kFilterVariant = "filter";
 Chip::Chip(std::string text) : Button(std::move(text)) {}
 
 Chip::Chip(Dispatcher& dispatcher) : Button(dispatcher) {}
-
-VisualStateManager Chip::buildStates() {
-    // 只声明勾选这一组：悬停/按下/焦点由基类的状态组负责，两组各自通知同一个外观实现，
-    // 因此勾选与按压可以同时成立、过渡互不打断。
-    return VisualStateManager::builder("Chip")
-        .group(StateGroupDecl<CheckState>("CheckStates", CheckState::Unchecked)
-                   .names([](CheckState state) { return std::string(nameOf(state)); }))
-        .onChange([this] {
-            invalidatePaint();
-            // 状态变了才通知实现：它自己按快照差异决定起哪些过渡。
-            visualStateChanged();
-        })
-        .build();
-}
 
 bool Chip::toggleable() const noexcept {
     // "能不能切换"是行为，不是外观，设计包没有地方表达它——因此这一个名字由控件解释；
@@ -70,10 +52,10 @@ void Chip::writeChecked(bool value) {
         return;
     }
     checked_ = value;
-    // 勾选也是一组视觉状态：切过去，外观实现自己决定这一段怎么过渡。
-    checkStates_.goToState(value ? CheckState::Checked : CheckState::Unchecked);
-    // 选中会多画一个 16 DIP 的对勾并占掉 24 DIP 的宽度，因此不只是重绘，还要重测。
-    invalidateMeasure();
+    detail::invalidateMeasureAndPaint(*this);
+    if (isAttached()) {
+        visualStateChanged();
+    }
 }
 
 void Chip::toggle() {
@@ -139,13 +121,7 @@ void Chip::collectProperties(std::vector<PropertyEntry>& properties) const {
 
 std::shared_ptr<const detail::ElementPayload> Chip::snapshotPayload() const {
     auto payload = std::make_shared<detail::ChipPayload>();
-    // 点击处理器住在基类的载荷里（控件没有能比较 `std::function` 的键，回调只能随载荷走），
-    // 这里把它抄进派生载荷，重建时才不会丢。
-    if (const std::shared_ptr<const detail::ElementPayload> base = Button::snapshotPayload()) {
-        if (const auto* button = dynamic_cast<const detail::ButtonPayload*>(base.get())) {
-            payload->onClick = button->onClick;
-        }
-    }
+    payload->captureClick(*this);
     payload->onToggled = toggled_;
     return payload;
 }

@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "support/test_font.hpp"
+#include "ui/render_service.hpp"
 #include "ui/scene_builder.hpp"
 #include "ui/widget_internal.hpp"
 
@@ -365,6 +366,100 @@ TEST_CASE("A cached scene matches a fresh build under a clipping ancestor", "[sc
     CHECK(signature(cached) == signature(fresh.build(*tree.root, options())));
 }
 
+TEST_CASE("Presentation and failure recovery are local to a surface", "[scenecache]") {
+    jewel::render::SceneSnapshot scene;
+    scene.viewport = kViewport;
+    scene.damage.entireTarget = false;
+    scene.damage.add({10.0f, 20.0f, 30.0f, 40.0f});
+    jewel::detail::SurfaceFrame first;
+    jewel::detail::SurfaceFrame second;
+    for (auto* frame : {&first, &second}) {
+        frame->accept(scene);
+        CHECK(frame->prepare(scene.clearColor, kViewport, 1.0f).damage.entireTarget);
+        frame->finish(true);
+    }
+    first.accept(scene);
+    REQUIRE(first.pending);
+    CHECK_FALSE(second.pending);
+    const auto partial = first.prepare(scene.clearColor, kViewport, 1.0f);
+    CHECK_FALSE(partial.damage.entireTarget);
+    CHECK(partial.damage.bounds == (Rect{9.0f, 19.0f, 32.0f, 42.0f}));
+    CHECK(first.prepare(scene.clearColor, kViewport, 2.0f).damage.entireTarget);
+    CHECK(first.prepare(scene.clearColor, Size{400.0f, 300.0f}, 1.0f).damage.entireTarget);
+    first.finish(false);
+    first.accept(scene);
+    CHECK(first.prepare(scene.clearColor, kViewport, 1.0f).damage.entireTarget);
+    first.finish(true);
+    second.invalidate();
+    CHECK_FALSE(first.pending);
+    CHECK(second.pending);
+    CHECK(second.prepare(scene.clearColor, kViewport, 1.0f).damage.entireTarget);
+
+    auto blurred = scene;
+    blurred.layers.emplace_back().blurRadius = 5.0f;
+    first.accept(std::move(blurred));
+    first.finish(true);
+    first.accept(scene);
+    CHECK(first.prepare(scene.clearColor, kViewport, 1.0f).damage.entireTarget);
+}
+
+TEST_CASE("Repeated dropped frames retain bounds-only damage", "[scenecache]") {
+    jewel::render::SceneSnapshot pending;
+    pending.damage.entireTarget = false;
+    pending.damage.bounds = {5.0f, 5.0f, 10.0f, 10.0f};
+    for (int i = 1; i <= 20; ++i) {
+        jewel::render::SceneSnapshot next;
+        next.damage.entireTarget = false;
+        next.damage.add({20.0f * i, 5.0f, 10.0f, 10.0f});
+        jewel::detail::coalesceScene(pending, std::move(next));
+    }
+    CHECK_FALSE(pending.damage.entireTarget);
+    CHECK(pending.damage.bounds == (Rect{5.0f, 5.0f, 405.0f, 10.0f}));
+    CHECK(pending.damage.rects.size() <= 2);
+}
+
+TEST_CASE("Coalescing preserves full damage and changes of coordinate system", "[scenecache]") {
+    jewel::render::SceneSnapshot pending;
+    pending.viewport = kViewport;
+    pending.damage.entireTarget = false;
+    auto next = pending;
+    SECTION("whole frame") { pending.damage.clear(); }
+    SECTION("background") { next.clearColor.r = 0.9f; }
+    SECTION("DPI") { next.dpiScale = 1.5f; }
+    SECTION("epoch") { ++next.epoch; }
+    SECTION("resize") { next.viewport.width += 10.0f; }
+    jewel::detail::coalesceScene(pending, next);
+    CHECK(pending.damage.entireTarget);
+    CHECK(pending.viewport == next.viewport);
+    CHECK(pending.clearColor == next.clearColor);
+}
+
+TEST_CASE("Uncached large trees clear removed content and hidden roots", "[scenecache]") {
+    Dispatcher dispatcher;
+    Column root(dispatcher);
+    for (int i = 0; i < 130; ++i) {
+        root.add(Ref<Widget>(new Box(dispatcher, Size{10.0f, 2.0f},
+                                     SolidBrush{Color::fromHex(0xFF6750A4)})));
+    }
+    SceneComposer composer;
+    auto config = options();
+    config.incrementalDamage = true;
+    const auto build = [&] {
+        jewel::detail::measureWidget(root, kViewport);
+        jewel::detail::arrangeWidget(root, Rect{0.0f, 0.0f, kViewport.width, kViewport.height});
+        return composer.build(root, config);
+    };
+    REQUIRE(build().items.size() == 130);
+    root.removeLast();
+    const auto removed = build();
+    CHECK(removed.items.size() == 129);
+    CHECK(removed.damage.bounds.bottom() >= 260.0f);
+    root.opacity(0.0f);
+    CHECK(build().damage.entireTarget);
+    root.opacity(1.0f);
+    CHECK_FALSE(build().damage.bounds.isEmpty());
+}
+
 TEST_CASE("Incremental damage covers what changed and what disappeared", "[scenecache]") {
     Dispatcher dispatcher;
     Tree tree(dispatcher, textStyle());
@@ -389,11 +484,8 @@ TEST_CASE("Incremental damage covers what changed and what disappeared", "[scene
     const jewel::render::SceneSnapshot repainted = composer.build(*tree.root, damagedOptions);
     REQUIRE_FALSE(repainted.damage.bounds.isEmpty());
     // 卡片自己只画 200 宽的矩形，槽位是整列宽；脏区应覆盖画出来的部分而不是整个槽位。
-    CHECK(repainted.damage.bounds.x <= target.x);
-    CHECK(repainted.damage.bounds.y <= target.y);
-    CHECK(repainted.damage.bounds.right() >= target.x + 200.0f);
-    CHECK(repainted.damage.bounds.bottom() >= target.y + 30.0f);
-    CHECK(repainted.damage.bounds.width < kViewport.width);
+    CHECK_FALSE(repainted.damage.entireTarget);
+    CHECK(repainted.damage.bounds == (Rect{target.x, target.y, 200.0f, 30.0f}));
 
     // 移除一个控件：旧内容占据的像素也必须在脏区里，否则重绘后还留着它的残影。
     const jewel::Rect removedBounds = tree.label->layoutBounds();
@@ -403,6 +495,75 @@ TEST_CASE("Incremental damage covers what changed and what disappeared", "[scene
     REQUIRE_FALSE(removed.damage.bounds.isEmpty());
     CHECK(removed.damage.bounds.y <= removedBounds.y);
     CHECK(removed.damage.bounds.bottom() >= removedBounds.bottom());
+}
+
+TEST_CASE("Input and identity changes neither request frames nor widen later damage",
+          "[scenecache]") {
+    using jewel::detail::WidgetAccess;
+    Dispatcher dispatcher;
+    Tree tree(dispatcher, textStyle());
+    layoutTree(tree);
+    auto config = options();
+    config.incrementalDamage = true;
+    SceneComposer composer;
+    composer.build(*tree.root, config);
+    WidgetAccess::takeFrameRequest(*tree.root);
+    const auto stamp = WidgetAccess::subtreeStamp(*tree.root);
+    const auto version = tree.root->propertyVersion();
+    tree.root->key("list").tag(42);
+    tree.root->cursor(jewel::CursorShape::Hand).hitTestVisible(false);
+    tree.boxes[0]->hitTestShape(jewel::rectShape(Rect{0.0f, 0.0f, 10.0f, 10.0f}));
+    CHECK(tree.root->propertyVersion() > version);
+    CHECK(WidgetAccess::subtreeStamp(*tree.root) == stamp);
+    CHECK_FALSE(WidgetAccess::takeFrameRequest(*tree.root));
+
+    tree.boxes[2]->invalidatePaint();
+    CHECK(WidgetAccess::takeFrameRequest(*tree.root));
+    CHECK_FALSE(WidgetAccess::takeFrameRequest(*tree.root));
+    CHECK_FALSE(WidgetAccess::layoutRequested(*tree.root));
+    const auto scene = composer.build(*tree.root, config);
+    CHECK(scene.damage.bounds == (Rect{0.0f, 60.0f, 200.0f, 30.0f}));
+}
+
+TEST_CASE("Visible child changes survive parent cache rebuilds", "[scenecache]") {
+    Dispatcher dispatcher;
+    Tree tree(dispatcher, textStyle());
+    layoutTree(tree);
+    auto config = options();
+    config.incrementalDamage = true;
+    SceneComposer composer;
+    const auto build = [&] { return composer.build(*tree.root, config); };
+    const auto warm = build();
+    auto& child = *tree.boxes[2];
+    const Rect old{0.0f, 60.0f, 200.0f, 30.0f};
+    SECTION("arrange alone moves pixels without changing the property version") {
+        const auto version = child.propertyVersion();
+        jewel::detail::arrangeWidget(child, {300.0f, 60.0f, 200.0f, 30.0f});
+        REQUIRE(child.propertyVersion() == version);
+        const auto moved = build();
+        CHECK_FALSE(moved.damage.entireTarget);
+        CHECK(moved.damage.bounds == (Rect{0.0f, 60.0f, 500.0f, 30.0f}));
+        REQUIRE(moved.damage.rects.size() == 2);
+        CHECK(moved.damage.rects.front() == old);
+        CHECK(moved.damage.rects.back() == (Rect{300.0f, 60.0f, 200.0f, 30.0f}));
+    }
+    SECTION("a hidden child skips the visitor but must be erased and restored") {
+        child.opacity(0.0f);
+        const auto hidden = build();
+        CHECK(hidden.items.size() + 1 == warm.items.size());
+        CHECK(hidden.damage.bounds.intersected(old) == old);
+        child.opacity(1.0f);
+        const auto restored = build();
+        CHECK(restored.damage.bounds.intersected(old) == old);
+        CHECK(signature(restored) == signature(warm));
+    }
+    SECTION("enabling damage after a full build establishes fresh history") {
+        composer.build(*tree.root, options());
+        CHECK(build().damage.entireTarget);
+        child.invalidatePaint();
+        CHECK(build().damage.bounds == old);
+    }
+    CHECK(build().damage.bounds.isEmpty());
 }
 
 TEST_CASE("Glyph paint positions follow widget order across cache reuse", "[scenecache]") {

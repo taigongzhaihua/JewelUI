@@ -171,6 +171,39 @@ void registerClockedTreeView() {
 
 } // namespace
 
+TEST_CASE("TreeView keeps its realized host across a declaration rebuild", "[treeview]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<TreeViewItem> branch(new TreeViewItem("Branch"));
+    branch->items({Ref<TreeViewItem>(new TreeViewItem("Leaf"))});
+    const Element declaration = TreeView().roots({branch});
+    Ref<Widget> root = reconciler.mount(declaration, dispatcher);
+    REQUIRE(root);
+    relayout(*root, Size{kWidth, kHeight});
+    REQUIRE(root->children().size() == 1);
+    const auto host = root->children().front();
+    CHECK(Element(*root).children().empty());
+    CHECK(Element(*branch).children().empty());
+    const auto stats = reconciler.reconcile(declaration, *root);
+    CHECK(stats.unmounted == 0);
+    REQUIRE(root->children().size() == 1);
+    CHECK(root->children().front().get() == host.get());
+    CHECK(host->parent() == root.get());
+    CHECK(branch->parent() == host.get());
+}
+
+TEST_CASE("TreeView leaves allocate a host only after gaining items", "[treeview]") {
+    TreeViewItem leaf("Leaf");
+    const Size size{kWidth, kHeight};
+    relayout(leaf, size);
+    CHECK(leaf.children().empty());
+    Ref<TreeViewItem> child(new TreeViewItem("Child"));
+    leaf.items({child});
+    relayout(leaf, size);
+    REQUIRE(leaf.children().size() == 1);
+    CHECK(child->parentItem() == &leaf);
+}
+
 TEST_CASE("TreeView lays out nested items and expands with depth", "[treeview]") {
     Dispatcher dispatcher;
     Reconciler reconciler;

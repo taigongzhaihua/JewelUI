@@ -474,6 +474,9 @@ TEST_CASE("A badge attaches through attached properties and paints above the anc
     CHECK_FALSE(Badge::optionsOf(*anchor).has_value());
     CHECK_FALSE(errorBadge(buildScene(*root)).has_value());
     CHECK(anchor->desiredSize().width == Catch::Approx(40.0f));
+    Badge::attach(*anchor, BadgeOptions{.text = "3"});
+    relayout(*root);
+    CHECK(errorBadge(buildScene(*root)).has_value());
 
     // 直接逐项附加空字符串也能得到小徽标圆点：6×6 落在右上角 (34, 0)。
     Ref<Widget> dotRoot = mountBadge(

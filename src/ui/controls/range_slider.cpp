@@ -8,6 +8,7 @@
 
 #include "ui/controls/range_util.hpp"
 #include "ui/element_payloads.hpp"
+#include "ui/property_snapshot.hpp"
 
 namespace jewel {
 
@@ -354,12 +355,8 @@ void RangeSlider::applyCommand(const Command& command) {
 
 void RangeSlider::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, MinimumKey, minimum_);
-    addProperty(properties, MaximumKey, maximum_);
-    addProperty(properties, LowKey, low_);
-    addProperty(properties, HighKey, high_);
-    addProperty(properties, StepKey, step_);
-    addProperty(properties, LargeStepKey, largeStep_);
+    detail::snapshotProperties(*this, properties, MinimumKey, MaximumKey, LowKey, HighKey, StepKey,
+                               LargeStepKey);
 }
 
 std::shared_ptr<const detail::ElementPayload> RangeSlider::snapshotPayload() const {

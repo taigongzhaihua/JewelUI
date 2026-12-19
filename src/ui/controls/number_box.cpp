@@ -12,28 +12,11 @@
 
 #include "ui/element_payloads.hpp"
 #include "ui/widget_internal.hpp"
+#include "ui/property_snapshot.hpp"
 
 namespace jewel {
 
 namespace {
-
-// 数字框内部的子文本框。它对外是普通的 `TextBox`，唯独不向元素快照报告任何属性：
-// 声明式构建时原型里的内部文本框会被 `Widget::operator Element()` 顺手记成一个子
-// 元素，如果那个快照带着文本框的默认属性（空占位、`"0"` 文本……），挂载时协调器就
-// 会把父控件刚转发过去的取值又盖掉。这里让快照只携带"有这么个文本框"，内容始终由
-// `NumberBox` 自己转发。
-class NumberBoxField final : public TextBox {
-public:
-    NumberBoxField() = default;
-    explicit NumberBoxField(Dispatcher& dispatcher) : TextBox(dispatcher) {}
-
-    static TypeId typeTag() noexcept { return typeIdOf<NumberBoxField>(); }
-    TypeId typeId() const noexcept override { return typeTag(); }
-    JEWEL_INSTANCE_FACTORY(NumberBoxField)
-
-protected:
-    void collectProperties(std::vector<PropertyEntry>&) const override {}
-};
 
 constexpr int kUpSpin = style::NumberBoxView::kUpSpin;
 constexpr int kDownSpin = style::NumberBoxView::kDownSpin;
@@ -100,8 +83,9 @@ NumberBox::NumberBox(Dispatcher& dispatcher) : Control(dispatcher) {
 NumberBox::~NumberBox() = default;
 
 void NumberBox::initField(Dispatcher* dispatcher) {
-    field_ = dispatcher != nullptr ? Ref<TextBox>(new NumberBoxField(*dispatcher))
-                                   : Ref<TextBox>(new NumberBoxField());
+    detail::WidgetAccess::ownChildTree(*this);
+    field_ = dispatcher != nullptr ? Ref<TextBox>(new TextBox(*dispatcher))
+                                   : Ref<TextBox>(new TextBox());
     field_->acceptsReturn(false);
     field_->wrapping(TextWrapping::NoWrap);
     field_->placeholder(placeholder_);
@@ -241,8 +225,7 @@ void NumberBox::writeVariant(std::string value) {
     if (field_.get() != nullptr) {
         field_->variant(variant_);
     }
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
     visual_->stateChanged(view());
 }
 
@@ -465,13 +448,8 @@ void NumberBox::applyCommand(const Command& command) {
 
 void NumberBox::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, ValueKey, value_);
-    addProperty(properties, MinimumKey, minimum_);
-    addProperty(properties, MaximumKey, maximum_);
-    addProperty(properties, StepKey, step_);
-    addProperty(properties, LargeStepKey, largeStep_);
-    addProperty(properties, PlaceholderKey, placeholder_);
-    addProperty(properties, VariantKey, variant_);
+    detail::snapshotProperties(*this, properties, ValueKey, MinimumKey, MaximumKey, StepKey,
+                               LargeStepKey, PlaceholderKey, VariantKey);
 }
 
 std::shared_ptr<const detail::ElementPayload> NumberBox::snapshotPayload() const {

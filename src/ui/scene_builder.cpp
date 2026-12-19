@@ -78,12 +78,20 @@ public:
         return run(options, Rect{}, [this, &root, &options](const auto& apply, auto& scene) {
             // 控件树路径按指令累计脏区；扁平路径已经有整份列表的脏区，不再逐条加。
             trackDamage_ = options.incrementalDamage;
-            // 换了一棵树：屏幕上的旧内容整屏作废，缓存条目也不再属于这棵树。
-            if (lastRoot_ != nullptr && lastRoot_ != &root) {
+            // 换根或从全量切到增量时，旧片段不能提供可靠的像素范围。
+            if (lastRoot_ != nullptr && (lastRoot_ != &root || (trackDamage_ && !hadDamage_))) {
                 segments_.clear();
                 scene.damage.entireTarget = true;
             }
             lastRoot_ = &root;
+            hadDamage_ = trackDamage_;
+            // 根不可见时 visitPaint 不会进入 beginSubtree，旧内容仍须清除；
+            // 再次显示时也不能直接复用被清除前的片段。
+            if (trackDamage_ && (!root.isVisible() || !(root.opacity() > 0.0f))) {
+                scene.damage.clear();
+                segments_.clear();
+                return;
+            }
             TreeVisitor<std::decay_t<decltype(apply)>> visitor(*this, apply, scene);
             WidgetAccess::visitPaint(root, visitor);
             stats_.commands = visitor.commands();
@@ -218,7 +226,6 @@ public:
                 if (!clips.empty()) {
                     touched = touched.intersected(clips.back());
                 }
-                scene.damage.add(touched);
                 paintOpenSegments(touched);
             }
             switch (command.kind) {
@@ -428,6 +435,9 @@ private:
     struct Segment {
         std::uint64_t id = 0;      // 控件唯一标识，排除地址复用。
         std::uint64_t stamp = 0;   // 产出时的子树变化计数。
+        std::uint64_t version = 0; // 自身四个失效通道的累计版本。
+        Rect layout{};             // 排列可直接移动控件，不一定改变属性版本。
+        std::vector<std::uint64_t> children; // 实际参加绘制的直接子节点，按绘制顺序。
         std::uint64_t visitedFrame = 0; // 最近一次被沿用或被重建的帧号，淘汰时用。
         Rect paintedBounds{};      // 这段子树画到的范围，用于重画旧内容。
         Transform2D transform;     // 产出时的累计变换。
@@ -441,23 +451,6 @@ private:
         std::vector<render::AtlasPageSnapshot> pages;  // 字形 run 采样到的图集页。
         PaintStats stats; // 该子树的统计增量。
     };
-
-    // 旧内容占据的像素范围：片段被重建时，这块区域必须重画。
-    //
-    // 控件被移除或被销毁时不必单独记账：能把它从画面里拿掉的只有它的祖先，而祖先的
-    // 子树变化计数一定会前进，于是祖先片段会被重建，它的 `paintedBounds`（本来就含
-    // 这个子控件画过的像素）随之进入脏区。
-    void addSegmentDamage(const Segment& segment, render::SceneSnapshot& scene) const {
-        if (!trackDamage_) {
-            return;
-        }
-        // 早先在不记脏区的帧里产出的片段没有范围可用：宁可整屏重画一帧。
-        if (segment.paintedBounds.isEmpty() && segment.items != nullptr) {
-            scene.damage.entireTarget = true;
-            return;
-        }
-        scene.damage.add(segment.paintedBounds);
-    }
 
     // 把一段范围并进所有正在构建的片段
     //
@@ -493,7 +486,9 @@ private:
         std::sort(byAge.begin(), byAge.end());
         const std::size_t keep = kMaxSegments - kMaxSegments / 4;
         for (std::size_t index = 0; index + keep < byAge.size(); ++index) {
-            segments_.erase(byAge[index].second);
+            if (byAge[index].second != lastRoot_) {
+                segments_.erase(byAge[index].second);
+            }
         }
     }
 
@@ -640,6 +635,21 @@ private:
         }
 
         bool reuseSubtree(Widget& widget) override {
+            // 复用和重建都会经过这里，隐藏的节点则不会。原位比较并更新顺序，
+            // 避免仅为检测子树增删、换序再遍历一遍 children。
+            if (owner_.trackDamage_ && !frames_.empty()) {
+                Frame& parent = frames_.back();
+                auto& children = parent.segment->children;
+                const auto id = WidgetAccess::uniqueId(widget);
+                const auto index = parent.childCount++;
+                if (index == children.size()) {
+                    children.push_back(id);
+                    parent.changed = true;
+                } else if (children[index] != id) {
+                    children[index] = id;
+                    parent.changed = true;
+                }
+            }
             // 组不透明度与任意形状裁剪会把上下文折进条目，环境不一致时不能复用。
             if (layerDepth_ != 0 || shapeClipDepth_ != 0) {
                 return false;
@@ -693,15 +703,30 @@ private:
         }
 
         void beginSubtree(Widget& widget) override {
-            // 上一次产出过内容、这一帧却要重建：旧内容占的像素也得重画。
-            const auto existing = owner_.segments_.find(&widget);
-            if (existing != owner_.segments_.end()) {
-                owner_.addSegmentDamage(existing->second, scene_);
-                owner_.segments_.erase(existing);
+            auto [it, inserted] = owner_.segments_.try_emplace(&widget);
+            Segment& segment = it->second;
+            const auto id = WidgetAccess::uniqueId(widget);
+            const bool missing = inserted || segment.id != id;
+            if (owner_.trackDamage_ && missing && !frames_.empty()) {
+                // 被淘汰的子片段缺少旧范围，由最近仍有记录的祖先兜底。
+                frames_.back().changed = true;
             }
-            // 复用同一条缓存槽位：只重置字段，块本身留给 endSubtree 重新填充。
-            Segment& segment = owner_.segments_[&widget];
-            segment.id = WidgetAccess::uniqueId(widget);
+            Frame frame{&widget, &segment, scene_.items.size(), scene_.glyphs.size(), owner_.stats_};
+            if (owner_.trackDamage_) {
+                // 通道版本只增不减；求和排除仅影响输入和协调的属性变更。
+                const auto version = widget.measureVersion() + widget.arrangeVersion() +
+                                     widget.paintVersion() + widget.visualVersion();
+                frame.previous = segment.paintedBounds;
+                frame.changed = missing || segment.version != version ||
+                                segment.layout != widget.layoutBounds() ||
+                                segment.transform != current() ||
+                                segment.hasClip != !clips_.empty() ||
+                                (!clips_.empty() && segment.clip != clips_.back());
+                segment.version = version;
+                segment.layout = widget.layoutBounds();
+            }
+            segment.paintedBounds = {};
+            segment.id = id;
             segment.stamp = 0;
             segment.items = nullptr;
             segment.glyphs = nullptr;
@@ -709,11 +734,7 @@ private:
             segment.pages.clear();
             segment.stats = PaintStats{};
             owner_.openSegments_.push_back(&segment);
-            frames_.push_back(Frame{&widget,
-                                    &segment,
-                                    scene_.items.size(),
-                                    scene_.glyphs.size(),
-                                    owner_.stats_});
+            frames_.push_back(std::move(frame));
         }
 
         void endSubtree(Widget& widget) override {
@@ -729,11 +750,32 @@ private:
                 return;
             }
             Segment& segment = *frame.segment;
+            // 拼接块需要重建不代表祖先的像素也变了。只有自身或子节点结构变化
+            // 才覆盖整个片段；否则由变化的后代各自提交新旧范围。
+            if (owner_.trackDamage_) {
+                if (frame.changed || frame.childCount != segment.children.size() ||
+                    (frame.childCount == 0 && frame.previous != segment.paintedBounds)) {
+                    scene_.damage.add(frame.previous);
+                    if (segment.paintedBounds != frame.previous) {
+                        scene_.damage.add(segment.paintedBounds);
+                    }
+                }
+                segment.children.resize(frame.childCount);
+            }
+            segment.transform = current();
+            segment.hasClip = !clips_.empty();
+            segment.clip = clips_.empty() ? Rect{} : clips_.back();
+            segment.visitedFrame = owner_.frame_;
             // 段内出现过图层时不能整段拼接：图层的条目区间与下标都记在场景里。
             const bool layered = owner_.stats_.layers != frame.stats.layers;
             const std::size_t itemCount = scene_.items.size() - frame.firstItem;
             if (layered || itemCount > kMaxSegmentItems) {
-                owner_.segments_.erase(&widget);
+                // 大树和图层只保留增量判定所需的元数据，不缓存绘制块。
+                if (owner_.trackDamage_) {
+                    segment.pages.clear();
+                } else {
+                    owner_.segments_.erase(&widget);
+                }
                 return;
             }
             // 这一段正好从可变尾部的起点开始时才能直接冻结（零拷贝）：`sealTail()` 冻结的是
@@ -749,11 +791,7 @@ private:
                                  ? scene_.glyphs.sealTail()
                                  : scene_.glyphs.copyRange(frame.firstGlyph, glyphCount);
             segment.stamp = WidgetAccess::subtreeStamp(widget);
-            segment.transform = current();
-            segment.hasClip = !clips_.empty();
-            segment.clip = clips_.empty() ? Rect{} : clips_.back();
             segment.stats = difference(owner_.stats_, frame.stats);
-            segment.visitedFrame = owner_.frame_;
             segment.glyphPositions = std::move(frame.glyphPositions);
         }
 
@@ -765,6 +803,9 @@ private:
             std::size_t firstItem = 0;  // 该子树首个形状条目的下标。
             std::size_t firstGlyph = 0; // 该子树首个字形 run 的下标。
             PaintStats stats;           // 进入该子树之前的统计。
+            Rect previous{};            // 上一次绘制的子树范围。
+            std::size_t childCount = 0; // 本次已访问的直接子节点数。
+            bool changed = false;       // 自身或直接子节点结构变化。
             // 子树内每条字形运行相对 `firstItem` 的绘制位置。
             std::vector<std::uint32_t> glyphPositions;
         };
@@ -846,9 +887,19 @@ private:
         // 形状批次之间，后画的形状才能盖住先画的文字。
         const std::uint32_t position = static_cast<std::uint32_t>(scene.items.size());
         for (render::GlyphItem& run : text.items) {
+            Rect ink{};
             for (render::GlyphQuad& quad : run.glyphs) {
                 quad.transform = quad.transform.then(transform);
                 quad.color.a *= opacity;
+                if (trackDamage_) {
+                    const Rect bounds = quad.transform.transformBounds(quad.bounds);
+                    ink = ink.isEmpty() ? bounds : ink.united(bounds);
+                }
+            }
+            // 斜体、重音等字形的实际墨迹可能越出排版盒。
+            if (trackDamage_ && !ink.isEmpty()) {
+                const Rect touched = run.clip ? ink.intersected(*run.clip) : ink;
+                paintOpenSegments(touched);
             }
             if (mergeWithPrevious && scene.glyphs.tailMutable() &&
                 !scene.glyphPositions.empty() && scene.glyphPositions.back() == position &&
@@ -900,6 +951,7 @@ private:
     //
     // 换了根就等于换了内容：屏幕上的旧像素要整屏重画，旧条目也不再有用。
     const Widget* lastRoot_ = nullptr;
+    bool hadDamage_ = false; // 上一次树构建是否记录了像素范围。
     // 正在填充的片段，按嵌套顺序排列
     //
     // 文本产生的图集页要记进每一层正在填充的片段：祖先片段的字形区间里也含它。

@@ -315,8 +315,7 @@ private:
     bool pressed_ = false;
     bool pressedOnChevron_ = false;
     ExpandedHandler expandedChanged_;
-    std::unique_ptr<style::TreeViewItemVisual> visual_ =
-        style::createTreeViewItemVisual(visualHost());
+    detail::VisualSlot<style::createTreeViewItemVisual> visual_{visualHost()};
     Ref<Widget> host_;
     // 展开进度：0 收起、1 完全展开；驱动子条目高度、裁剪与箭头旋转。
     anim::AnimatedValue<float> reveal_{0.0f};

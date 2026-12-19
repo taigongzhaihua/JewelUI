@@ -2391,6 +2391,21 @@ TEST_CASE("A tooltip wraps at sixty characters and no sooner", "[controls]") {
     CHECK(squeezed.width == Catch::Approx(300.0f));
 }
 
+TEST_CASE("A menu retains its viewport on reconciliation", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Menu menu(dispatcher);
+    auto item = menuItem(dispatcher, "Copy");
+    menu.items({item});
+    REQUIRE(menu.children().size() == 1);
+    const auto viewport = menu.children().front();
+    CHECK(Element(menu).children().empty());
+    reconciler.reconcile(Element(Menu()), menu);
+    REQUIRE(menu.children().size() == 1);
+    CHECK(menu.children().front().get() == viewport.get());
+    CHECK(item->parent() == viewport.get());
+}
+
 TEST_CASE("A menu highlights, activates and cancels from the keyboard", "[controls]") {
     // 菜单只负责"哪一行是高亮"与"用户选了谁"：出现、消失、Esc 收起浮层这些弹出语义归
     // `Popup`。因此这里既查键盘漫游（跳过分隔线与禁用行），也查它上报的下标。
@@ -4109,9 +4124,7 @@ TEST_CASE("A repeat virtualizes once a row pitch and a scroll viewport are known
 }
 
 TEST_CASE("A rebuild keeps a virtualizing list populated", "[controls]") {
-    // 页面重建（点一下开关、选中一行）会重走一遍 `build()`。虚拟化的行是测量时自己产的，
-    // 元素里并没有声明它们，协调器因此会把它们当成多余的子节点清掉；面板若只看首末下标，
-    // 就会以为窗口没变、什么都不做——列表就此变成空白，直到下一次滚动才恢复。
+    // 页面重建不能清掉面板在测量时生成的行，再补出相同数量也会丢失行内状态。
     jewel::ObservableCollection<int> items;
     for (int index = 0; index < 1000; ++index) {
         items.add(index);
@@ -4142,9 +4155,19 @@ TEST_CASE("A rebuild keeps a virtualizing list populated", "[controls]") {
     relayout();
     REQUIRE(repeat->realizedCount() == 8u);
 
+    auto* panel = findWidget<jewel::VirtualRowsPanel>(*root);
+    REQUIRE(panel != nullptr);
+    REQUIRE_FALSE(panel->children().empty());
+    const auto firstRow = panel->children().front();
+    CHECK(Element(*repeat).children().empty());
+    CHECK(Element(*panel).children().empty());
+
     // 与窗口无关的重建：行距在虚拟化里不参与摆放，但它会让重复器重建元素树。
     repeat->spacing(8.0f);
     relayout();
+    REQUIRE(findWidget<jewel::VirtualRowsPanel>(*root) == panel);
+    REQUIRE_FALSE(panel->children().empty());
+    CHECK(panel->children().front().get() == firstRow.get());
     CHECK(repeat->realizedCount() == 8u);
     CHECK(repeat->realizedFirst() == 0u);
 
@@ -4925,6 +4948,83 @@ TEST_CASE("Rows of Repeat and List fill the width they are given", "[controls]")
             CHECK(row->layoutBounds().width == Catch::Approx(viewer->viewport().width));
         }
     }
+}
+
+TEST_CASE("Buttons measure mounted content rather than the declaration prototype", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    const Element content = Border().minWidth(160.0f).minHeight(72.0f);
+    Ref<Widget> root;
+    SECTION("button") {
+        root = reconciler.mount(Element(Button(content)), dispatcher);
+    }
+    SECTION("toggle button") {
+        ToggleButton prototype;
+        prototype.content(content);
+        root = reconciler.mount(Element(prototype), dispatcher);
+    }
+    REQUIRE(root);
+    REQUIRE(root->children().size() == 1);
+    const auto size = jewel::detail::measureWidget(*root, {320.0f, 160.0f});
+    CHECK(root->children().front()->measureCount() == 1);
+    CHECK(size.width >= 160.0f);
+    CHECK(size.height >= 72.0f);
+}
+
+TEST_CASE("A toggle declaration snapshots the click handler once and keeps both callbacks",
+          "[controls]") {
+    struct Click {
+        int& copies;
+        int& calls;
+        Click(int& copies, int& calls) : copies(copies), calls(calls) {}
+        Click(const Click& other) : copies(other.copies), calls(other.calls) { ++copies; }
+        void operator()(const jewel::RoutedEventArgs&) const { ++calls; }
+    };
+    int copies = 0;
+    int clicks = 0;
+    int toggles = 0;
+    ToggleButton prototype("Pin");
+    prototype.onClick(Click(copies, clicks));
+    prototype.checked(true).onToggled([&](bool) { ++toggles; });
+    CHECK(prototype.stateGroup() == ToggleButton::CheckState::Checked);
+    copies = 0;
+    const Element declaration = prototype;
+    CHECK(copies == 1);
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    const auto root = reconciler.mount(declaration, dispatcher);
+    auto* toggle = dynamic_cast<ToggleButton*>(root.get());
+    REQUIRE(toggle != nullptr);
+    REQUIRE(toggle->checked());
+    CHECK(toggles == 0);
+    const auto version = toggle->paintVersion();
+    toggle->performClick();
+    CHECK(toggle->paintVersion() == version + 1);
+    CHECK(toggle->stateGroup() == ToggleButton::CheckState::Unchecked);
+    CHECK(clicks == 1);
+    CHECK(toggles == 1);
+}
+
+TEST_CASE("Changing a button variant refreshes a fixed-size display list", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    auto root = reconciler.mount(Element(Button("Save").variant("filled")), dispatcher);
+    auto* button = dynamic_cast<Button*>(root.get());
+    REQUIRE(button != nullptr);
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {240.0f, 80.0f};
+    jewel::detail::SceneComposer composer;
+    const auto build = [&] {
+        jewel::detail::measureWidget(*button, options.viewport);
+        jewel::detail::arrangeWidget(*button, {0.0f, 0.0f, 240.0f, 80.0f});
+        return composer.build(*button, options);
+    };
+    const auto filled = build();
+    const auto bounds = button->layoutBounds();
+    button->variant("text");
+    const auto text = build();
+    REQUIRE(button->layoutBounds() == bounds);
+    CHECK(text.items.size() < filled.items.size());
 }
 
 TEST_CASE("Each button variant paints the container, label and elevation its tokens name",

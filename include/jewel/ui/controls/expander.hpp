@@ -262,8 +262,7 @@ private:
     bool hovered_ = false;
     bool pressed_ = false;
     ExpandedHandler expandedChanged_;
-    std::unique_ptr<style::ExpanderVisual> visual_ =
-        style::createExpanderVisual(visualHost());
+    detail::VisualSlot<style::createExpanderVisual> visual_{visualHost()};
     std::unique_ptr<Impl> impl_;
     // 展开进度：0 收起、1 完全展开；驱动高度、裁剪与箭头旋转。
     anim::AnimatedValue<float> reveal_{0.0f};

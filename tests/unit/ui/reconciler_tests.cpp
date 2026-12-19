@@ -145,6 +145,43 @@ Label* asLabel(const Ref<Widget>& widget) {
 
 } // namespace
 
+TEST_CASE("Property matching uses the last prior key across reordered and large tables",
+          "[reconciler]") {
+    Dispatcher dispatcher;
+    WidgetFactoryRegistry registry = makeRegistry();
+    Reconciler reconciler(registry);
+    std::vector<jewel::PropertyEntry> previous;
+    jewel::addProperty(previous, Widget::OpacityKey, 0.25f);
+    SECTION("small table") {
+        jewel::addProperty(previous, Widget::ZIndexKey, 2);
+    }
+    SECTION("large custom table") {
+        for (int i = 0; i < 300; ++i) {
+            jewel::addProperty(previous, Widget::ZIndexKey, i);
+        }
+    }
+    jewel::addProperty(previous, Widget::OpacityKey, 0.75f);
+    auto root = reconciler.mount(
+        ElementAccess::make(Panel::typeTag(), {}, 0, {}, nullptr, std::move(previous)), dispatcher);
+    REQUIRE(root);
+    REQUIRE(root->opacity() == 0.75f);
+    const int declaredIndex = root->zIndex();
+    root->zIndex(42);
+    const auto next = ElementAccess::make(Panel::typeTag(), {}, 0, {}, nullptr)
+                          .withProperty(Widget::OpacityKey, 0.25f)
+                          .withProperty(Widget::ZIndexKey, declaredIndex);
+    reconciler.reconcile(next, *root);
+    CHECK(root->opacity() == 0.25f);
+    CHECK(root->zIndex() == 42);
+    root->opacity(0.5f);
+    const auto reordered = ElementAccess::make(Panel::typeTag(), {}, 0, {}, nullptr)
+                               .withProperty(Widget::ZIndexKey, 7)
+                               .withProperty(Widget::OpacityKey, 0.25f);
+    reconciler.reconcile(reordered, *root);
+    CHECK(root->opacity() == 0.5f);
+    CHECK(root->zIndex() == 7);
+}
+
 TEST_CASE("Mounting builds the registered widget types", "[reconciler]") {
     Dispatcher dispatcher;
     WidgetFactoryRegistry registry = makeRegistry();
@@ -336,6 +373,65 @@ TEST_CASE("A different type under the same key is remounted", "[reconciler]") {
     REQUIRE(root->children().size() == 1);
     CHECK(root->children()[0].get() != label);
     CHECK(root->children()[0]->typeId() == Badge::typeTag());
+}
+
+TEST_CASE("Unkeyed siblings cannot inherit state from a removed key", "[reconciler]") {
+    Dispatcher dispatcher;
+    WidgetFactoryRegistry registry = makeRegistry();
+    Reconciler reconciler(registry);
+    const Element initial = ElementAccess::make(
+        Panel::typeTag(), {}, 0, {labelElement("a", "a", 1), labelElement("b", {}, 1)}, nullptr);
+    const auto root = reconciler.mount(initial, dispatcher);
+    REQUIRE(root->children().size() == 2);
+    const auto unkeyed = root->children()[1];
+    asLabel(unkeyed)->value = 42;
+    const auto stats = reconciler.reconcile(group(labelElement("b", {}, 1)), *root);
+    REQUIRE(root->children().size() == 1);
+    CHECK(root->children()[0] == unkeyed);
+    CHECK(root->children()[0]->key().empty());
+    CHECK(asLabel(root->children()[0])->value == 42);
+    CHECK(stats.unmounted == 1);
+    CHECK(stats.moved == 0);
+}
+
+TEST_CASE("Duplicate keys cannot reuse the same sibling twice", "[reconciler]") {
+    Dispatcher dispatcher;
+    WidgetFactoryRegistry registry = makeRegistry();
+    Reconciler reconciler(registry);
+    const Element tree = ElementAccess::make(
+        Panel::typeTag(), {}, 0, {labelElement("a", "x", 1), labelElement("b", "x", 1)}, nullptr);
+    const auto root = reconciler.mount(tree, dispatcher);
+    REQUIRE(root->children().size() == 2);
+    const auto first = root->children()[0];
+    const auto second = root->children()[1];
+    const auto stats = reconciler.reconcile(tree, *root);
+    REQUIRE(root->children().size() == 2);
+    CHECK(root->children()[0] == first);
+    CHECK(root->children()[1] != first);
+    CHECK(root->children()[1] != second);
+    CHECK(stats.reused == 1);
+    CHECK(stats.mounted == 1);
+    CHECK(stats.unmounted == 1);
+}
+
+TEST_CASE("Movement counts ignore inserts and removals around a partial reorder", "[reconciler]") {
+    Dispatcher dispatcher;
+    WidgetFactoryRegistry registry = makeRegistry();
+    Reconciler reconciler(registry);
+    const auto tree = [](std::string keys) {
+        std::vector<Element> labels;
+        for (char key : keys) {
+            labels.push_back(labelElement({}, std::string(1, key), 1));
+        }
+        return ElementAccess::make(Panel::typeTag(), {}, 0, std::move(labels), nullptr);
+    };
+    const auto root = reconciler.mount(tree("abcdef"), dispatcher);
+    const auto stats = reconciler.reconcile(tree("xcarbdf"), *root);
+    CHECK(stats.reused == 5);
+    CHECK(stats.unmounted == 1);
+    CHECK(stats.mounted == 2);
+    CHECK(stats.moved == 1);
+    CHECK(reconciler.reconcile(tree("acdf"), *root).moved == 1);
 }
 
 TEST_CASE("Unkeyed children match by type and position", "[reconciler]") {

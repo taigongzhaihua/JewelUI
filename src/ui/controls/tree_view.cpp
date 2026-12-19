@@ -14,6 +14,7 @@
 #include "ui/element_payloads.hpp"
 #include "ui/input_internal.hpp"
 #include "ui/widget_internal.hpp"
+#include "ui/property_snapshot.hpp"
 
 namespace jewel {
 namespace {
@@ -131,6 +132,7 @@ TreeViewItem::TreeViewItem(Dispatcher& dispatcher) : Control(dispatcher) { init(
 TreeViewItem::~TreeViewItem() = default;
 
 void TreeViewItem::init() {
+    detail::WidgetAccess::ownChildTree(*this);
     focusable(true);
     focusOnPress(false);
     reveal_.onChanged([this] { onRevealChanged(); });
@@ -307,7 +309,7 @@ void TreeViewItem::performActivate() {
 }
 
 void TreeViewItem::ensureHost() {
-    if (host_ != nullptr) {
+    if (host_ != nullptr || !hasItems()) {
         return;
     }
     auto* host = new TreeItemsHost();
@@ -546,13 +548,10 @@ void TreeViewItem::onEnabledChanged(bool enabled) {
 
 void TreeViewItem::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, HeaderKey, header_);
-    addProperty(properties, SupportingTextKey, supporting_);
-    addProperty(properties, TrailingTextKey, trailing_);
+    detail::snapshotProperties(*this, properties, HeaderKey, SupportingTextKey, TrailingTextKey);
     addProperty(properties, IconKey, icon_);
     addProperty(properties, ItemsKey, items_);
-    addProperty(properties, IsExpandedKey, expanded_);
-    addProperty(properties, SelectedKey, selected_);
+    detail::snapshotProperties(*this, properties, IsExpandedKey, SelectedKey);
 }
 
 std::shared_ptr<const detail::ElementPayload> TreeViewItem::snapshotPayload() const {
@@ -575,6 +574,7 @@ TreeView::TreeView(Dispatcher& dispatcher) : Control(dispatcher) { init(); }
 TreeView::~TreeView() = default;
 
 void TreeView::init() {
+    detail::WidgetAccess::ownChildTree(*this);
     focusable(false);
     clipToBounds(true);
 }
@@ -605,8 +605,7 @@ void TreeView::writeRoots(std::vector<Ref<TreeViewItem>> value) {
         }
     }
     pruneSelection();
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 TreeView& TreeView::selectionMode(SelectionMode value) {

@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "ui/controls/panel_support.hpp"
+#include "ui/property_snapshot.hpp"
 
 namespace jewel {
 
@@ -215,8 +216,7 @@ void Grid::collectProperties(std::vector<PropertyEntry>& properties) const {
     Panel::collectProperties(properties);
     addProperty(properties, ColumnsKey, columns_);
     addProperty(properties, RowsKey, rows_);
-    addProperty(properties, ColumnSpacingKey, columnSpacing_);
-    addProperty(properties, RowSpacingKey, rowSpacing_);
+    detail::snapshotProperties(*this, properties, ColumnSpacingKey, RowSpacingKey);
 }
 
 Grid& Grid::columns(std::vector<GridLength> value) {

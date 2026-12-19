@@ -155,8 +155,7 @@ private:
     // 把值夹到值域并重绘。
     void setValue(float value, bool notify);
 
-    std::unique_ptr<style::ScrollBarVisual> visual_ =
-        style::createScrollBarVisual(visualHost());
+    detail::VisualSlot<style::createScrollBarVisual> visual_{visualHost()};
     std::function<void(float)> valueChanged_;
     Orientation orientation_ = Orientation::Vertical;
     std::optional<float> thickness_;

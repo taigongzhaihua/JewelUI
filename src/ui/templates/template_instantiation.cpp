@@ -15,7 +15,10 @@
 namespace jewel {
 
 Widget* Control::findPart(std::string_view name) const {
-    for (const TemplatePartEntry& entry : templateParts_) {
+    if (!templateInstance_) {
+        return nullptr;
+    }
+    for (const TemplatePartEntry& entry : templateInstance_->parts) {
         if (entry.name == name) {
             return entry.widget;
         }
@@ -30,6 +33,11 @@ namespace {
 // 防止模板树中包含同类型控件，否则会无限展开。
 constexpr int kMaxTemplateDepth = 32;
 thread_local int templateDepth = 0;
+
+struct TemplateDepthGuard {
+    TemplateDepthGuard() { ++templateDepth; }
+    ~TemplateDepthGuard() { --templateDepth; }
+};
 
 // 解析顺序（设计 05 §7.5）：实例覆盖、控件键对应的注册表项、空键对应的注册表项，
 // 最后是控件默认模板。
@@ -50,15 +58,20 @@ bool TemplateAccess::applyTemplate(Control& control) {
         return false;
     }
 
-    detachTemplate(control);
     control.appliedTemplateVersion_ = control.templateVersion_;
     control.appliedTemplateRegistryRevision_ = revision;
     control.templateApplied_ = true;
 
     const ControlTemplate& own = control.templateOverride();
     const ControlTemplate* registered = own.isValid() ? &own : resolveInRegistry(control);
-    control.appliedTemplate_ = registered != nullptr ? *registered : control.buildDefaultTemplate();
-    if (!control.appliedTemplate_.isValid()) {
+    ControlTemplate candidate = registered != nullptr ? *registered : control.buildDefaultTemplate();
+    if (!candidate.isValid()) {
+        detachTemplate(control);
+        control.templateApplied_ = true;
+        return false;
+    }
+    if (WidgetAccess::ownsChildTree(control)) {
+        log(LogLevel::Warning, "template rejected: control manages its own child tree");
         return false;
     }
     if (!control.isAttached() || templateDepth >= kMaxTemplateDepth) {
@@ -66,28 +79,53 @@ bool TemplateAccess::applyTemplate(Control& control) {
         return false;
     }
 
-    Reconciler reconciler;
-    ++templateDepth;
-    Ref<Widget> root = reconciler.mount(control.appliedTemplate_.content(), control.dispatcher());
-    --templateDepth;
-    if (!root) {
-        return false;
+    // 在旧树和订阅仍然有效时试装；外部模板不能自行删掉控件要求的部件。
+    TemplateAccess staged;
+    Ref<Widget> root;
+    const auto prepare = [&](const ControlTemplate* contract) {
+        TemplateDepthGuard guard;
+        Reconciler reconciler;
+        root = reconciler.mount(candidate.content(), control.dispatcher(), &staged);
+        if (!root || !staged.valid_ || !staged.checkParts(candidate) ||
+            (contract != nullptr && !staged.checkParts(*contract))) {
+            return false;
+        }
+        for (const auto& binding : candidate.bindings()) {
+            const auto target = std::ranges::find(staged.parts_, binding->targetPart(),
+                                                  &Control::TemplatePartEntry::name);
+            if (target == staged.parts_.end()) {
+                log(LogLevel::Warning, "template binding targets a missing part: " +
+                                           std::string(binding->targetPart()));
+                return false;
+            }
+        }
+        return true;
+    };
+    ControlTemplate defaults = registered != nullptr ? control.buildDefaultTemplate() : ControlTemplate{};
+    if (!prepare(registered != nullptr ? &defaults : nullptr)) {
+        if (control.hasTemplateInstance() || !defaults.isValid()) {
+            return false;
+        }
+        candidate = std::move(defaults);
+        staged = TemplateAccess{};
+        if (!prepare(nullptr)) {
+            return false;
+        }
     }
 
-    collectParts(control.appliedTemplate_.content(), *root, control);
-    control.templateRoot_ = root;
+    auto instance = std::make_unique<Control::TemplateInstance>();
+    instance->root = root;
+    instance->applied = std::move(candidate);
+    instance->parts = std::move(staged.parts_);
+    instance->bindings.reserve(instance->applied.bindings().size());
+    detachTemplate(control);
+    control.templateApplied_ = true;
+    control.templateInstance_ = std::move(instance);
     WidgetAccess::setChildren(control, {std::move(root)});
-    checkParts(control, control.appliedTemplate_);
 
-    for (const std::shared_ptr<const TemplateBindingBase>& binding :
-         control.appliedTemplate_.bindings()) {
+    for (const auto& binding : control.templateInstance_->applied.bindings()) {
         Widget* target = control.findPart(binding->targetPart());
-        if (target == nullptr) {
-            log(LogLevel::Warning,
-                "template binding targets a missing part: " + std::string(binding->targetPart()));
-            continue;
-        }
-        control.templateBindings_.push_back(binding->connect(control, *target));
+        control.templateInstance_->bindings.push_back(binding->connect(control, *target));
     }
 
     control.onApplyTemplate();
@@ -95,67 +133,60 @@ bool TemplateAccess::applyTemplate(Control& control) {
 }
 
 void TemplateAccess::detachTemplate(Control& control) {
-    control.templateBindings_.clear();
-    control.templateParts_.clear();
-    control.appliedTemplate_ = ControlTemplate{};
     control.templateApplied_ = false;
-    if (control.templateRoot_ != nullptr) {
-        control.templateRoot_.reset();
+    if (control.templateInstance_) {
+        control.templateInstance_.reset();
         WidgetAccess::setChildren(control, {});
     }
 }
 
 Widget* TemplateAccess::contentHost(Control& control) {
-    for (const Control::TemplatePartEntry& entry : control.templateParts_) {
-        if (entry.name == kContentPart) {
-            return entry.widget;
-        }
-    }
-    return nullptr;
+    return control.findPart(kContentPart);
 }
 
-Widget* TemplateAccess::itemsHost(Control& control) {
-    for (const Control::TemplatePartEntry& entry : control.templateParts_) {
-        if (entry.name == kItemsPart) {
-            return entry.widget;
-        }
+Widget* TemplateAccess::childHost(const Control& control) {
+    Widget* host = control.findPart(kItemsPart);
+    if (host == nullptr) {
+        host = control.findPart(kContentPart);
     }
-    return nullptr;
+    return host != nullptr && !WidgetAccess::ownsChildTree(*host) ? host : nullptr;
 }
 
 const ControlTemplate& TemplateAccess::appliedTemplate(const Control& control) {
-    return control.appliedTemplate_;
+    static const ControlTemplate empty;
+    return control.templateInstance_ ? control.templateInstance_->applied : empty;
 }
 
-// 按同一顺序遍历模板元素与新挂载的控件：协调器保持声明顺序，因此第 i 个子元素
-// 就是第 i 个子控件。
-void TemplateAccess::collectParts(const Element& element, Widget& widget, Control& control) {
+void TemplateAccess::recordPart(const Element& element, Widget& widget) {
     const std::string_view name = ElementAccess::part(element);
-    if (!name.empty()) {
-        control.templateParts_.push_back(Control::TemplatePartEntry{std::string(name), &widget});
+    if (name.empty()) {
+        return;
     }
-    const std::span<const Element> elements = element.children();
-    const std::span<const Ref<Widget>> widgets = widget.children();
-    const std::size_t count = (std::min)(elements.size(), widgets.size());
-    for (std::size_t index = 0; index < count; ++index) {
-        collectParts(elements[index], *widgets[index], control);
+    if (std::ranges::find(parts_, name, &Control::TemplatePartEntry::name) != parts_.end()) {
+        log(LogLevel::Warning, "duplicate template part: " + std::string(name));
+        valid_ = false;
+        return;
     }
+    parts_.push_back({std::string(name), &widget});
 }
 
-// 报告实例化阶段容易捕获的错误：树未生成必需部件，以及部件控件类型不符。
-void TemplateAccess::checkParts(Control& control, const ControlTemplate& applied) {
-    for (const TemplatePart& declaration : applied.parts()) {
-        Widget* found = control.findPart(declaration.name);
-        if (found == nullptr) {
+bool TemplateAccess::checkParts(const ControlTemplate& contract) const {
+    for (const TemplatePart& declaration : contract.parts()) {
+        const auto found =
+            std::ranges::find(parts_, declaration.name, &Control::TemplatePartEntry::name);
+        if (found == parts_.end()) {
             if (declaration.required) {
                 log(LogLevel::Warning, "template part not found: " + declaration.name);
+                return false;
             }
             continue;
         }
-        if (!declaration.type.isValid() || found->typeId() != declaration.type) {
+        if (!declaration.type.isValid() || found->widget->typeId() != declaration.type) {
             log(LogLevel::Warning, "template part has an unexpected type: " + declaration.name);
+            return false;
         }
     }
+    return true;
 }
 
 } // namespace detail

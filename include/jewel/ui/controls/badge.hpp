@@ -179,7 +179,7 @@ private:
 
     std::string text_;
     // 外观实现（绘制、度量）由当前设计语言包提供，编译期选定；控件只转发。
-    std::unique_ptr<style::BadgeVisual> visual_ = style::createBadgeVisual(visualHost());
+    detail::VisualSlot<style::createBadgeVisual> visual_{visualHost()};
 };
 
 } // namespace jewel

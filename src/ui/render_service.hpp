@@ -29,6 +29,39 @@ namespace detail {
 /// @brief 字形缓存，定义在 `text` 模块
 class GlyphCache;
 
+/// @brief 用最新场景替换未呈现的场景，同时保留两次提交的受损范围。
+/// @param[in,out] pending 同一表面上尚未消费的快照。
+/// @param[in] latest 最新的完整场景。
+void coalesceScene(render::SceneSnapshot& pending, render::SceneSnapshot latest);
+
+/// @brief 单个交换链的呈现状态，仅由渲染线程持有。
+struct SurfaceFrame {
+    render::SceneSnapshot scene; ///< 最近收到的完整内容，缩放时可再次呈现。
+    bool pending = false; ///< 此表面是否需要编码。
+    bool requireFull = true; ///< 首帧、视口失效或上次编码失败时没有可靠的增量基线。
+
+    /// @brief 接收新的场景，检查它与前一帧的坐标系和背景是否一致。
+    /// @param[in] next 当前表面的最新快照。
+    void accept(render::SceneSnapshot next);
+
+    /// @brief 用交换链的当前参数生成提交帧，保留原快照供后续比较。
+    /// @param[in] color 表面清屏色。
+    /// @param[in] size 当前视口大小，单位 DIP。
+    /// @param[in] scale 每 DIP 的设备像素数。
+    /// @return 可直接交给编码器的场景。
+    render::SceneSnapshot prepare(render::ClearColor color, Size size, float scale) const;
+
+    /// @brief 标记该表面需要重新整帧呈现。
+    void invalidate() { pending = requireFull = true; }
+
+    /// @brief 完成本次编码；失败后下一次提交必须覆盖整个目标。
+    /// @param[in] success 编码是否成功。
+    void finish(bool success) {
+        pending = false;
+        requireFull = !success;
+    }
+};
+
 /// @brief 把线性预乘色的 sRGB 编码换算为分层窗口的 sRGB 预乘通道
 ///
 /// 离屏目标按 sRGB 编码写回 GPU 在线性空间合成的预乘色；系统分层窗口（`AC_SRC_ALPHA`）
@@ -89,7 +122,7 @@ public:
 
     /// @brief 替换表面保存的场景而不等待新帧
     ///
-    /// 周期循环在下一个 tick 呈现该场景。
+    /// 同一表面尚未消费的场景只保留最新内容，受损范围合并后再呈现。
     /// @param[in] surface 目标表面。
     /// @param[in] scene 要显示的不可变场景。
     void submitScene(std::uint64_t surface, const render::SceneSnapshot& scene);

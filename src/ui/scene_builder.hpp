@@ -35,8 +35,7 @@ struct SceneBuildOptions {
     render::ClearColor clearColor{}; ///< 清屏色。
     /// @brief 是否输出增量脏区
     ///
-    /// 为 `true` 时脏区列出录制触及的区域，而不是整个目标；帧循环切换到
-    /// 增量重绘后才启用。
+    /// 普通窗口启用，按上一份构建结果累计受损区域。
     bool incrementalDamage = false;
 };
 

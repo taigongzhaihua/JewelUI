@@ -5,30 +5,11 @@
 
 #include "ui/element_payloads.hpp"
 #include "ui/input_internal.hpp"
+#include "ui/property_snapshot.hpp"
 
 namespace jewel {
 
 namespace {
-
-const char* nameOf(RadioButton::CommonState state) noexcept {
-    switch (state) {
-    case RadioButton::CommonState::Normal:
-        return "Normal";
-    case RadioButton::CommonState::PointerOver:
-        return "PointerOver";
-    case RadioButton::CommonState::Pressed:
-        return "Pressed";
-    }
-    return "Normal";
-}
-
-const char* nameOf(RadioButton::FocusState state) noexcept {
-    return state == RadioButton::FocusState::Focused ? "Focused" : "Unfocused";
-}
-
-const char* nameOf(RadioButton::CheckState state) noexcept {
-    return state == RadioButton::CheckState::Checked ? "Checked" : "Unchecked";
-}
 
 // 按树中顺序收集 `root` 子树里分组名等于 `groupName` 的单选按钮。组内顺序就是方向键的顺序，
 // 因此必须与声明顺序（子控件向量的顺序）一致。
@@ -52,26 +33,16 @@ RadioButton::RadioButton(Dispatcher& dispatcher) : Control(dispatcher) {}
 
 RadioButton::~RadioButton() = default;
 
-VisualStateManager RadioButton::buildStates() {
-    // 三组互不干扰：悬停/按下、焦点、选中可以同时成立。状态名保留下来供模板分支与诊断，
-    // "这个状态该长什么样"则交给外观实现。
-    return VisualStateManager::builder("RadioButton")
-        .group(StateGroupDecl<CommonState>("CommonStates", CommonState::Normal)
-                   .names([](CommonState state) { return std::string(nameOf(state)); }))
-        .group(StateGroupDecl<FocusState>("FocusStates", FocusState::Unfocused)
-                   .names([](FocusState state) { return std::string(nameOf(state)); }))
-        .group(StateGroupDecl<CheckState>("CheckStates", CheckState::Unchecked)
-                   .names([](CheckState state) { return std::string(nameOf(state)); }))
-        .onChange([this] {
-            invalidatePaint();
-            // 状态变了才通知实现：它自己按快照差异决定起哪些过渡。
-            visual_->stateChanged(view());
-        })
-        .build();
+void RadioButton::setCommonState(CommonState value) {
+    if (commonState_ != value) {
+        commonState_ = value;
+        invalidatePaint();
+        visual_->stateChanged(view());
+    }
 }
 
 style::RadioButtonView RadioButton::view() const {
-    const CommonState state = states_.currentState<CommonState>();
+    const CommonState state = commonState_;
     return style::RadioButtonView{
         .theme = theme(),
         .bounds = localBounds(),
@@ -126,9 +97,10 @@ void RadioButton::writeChecked(bool value) {
         return;
     }
     state_ = next;
-    // 还没上屏时没有时钟，`animateVisual()` 会直接落到终点，因此不需要在这里特判。
-    states_.goToState(state_);
     invalidatePaint();
+    if (isAttached()) {
+        visual_->stateChanged(view());
+    }
     if (value) {
         // 互斥也走程序化路径：绑定里写 `true` 与用户点一下的效果必须一样。
         uncheckGroup();
@@ -245,16 +217,16 @@ void RadioButton::onPointerEvent(PointerEventArgs& args) {
         return;
     }
     if (args.action == PointerAction::Enter) {
-        states_.goToState(isPressed() ? CommonState::Pressed : CommonState::PointerOver);
+        setCommonState(isPressed() ? CommonState::Pressed : CommonState::PointerOver);
         return;
     }
     if (args.action == PointerAction::Leave) {
-        states_.goToState(CommonState::Normal);
+        setCommonState(CommonState::Normal);
         return;
     }
     if (args.action == PointerAction::Cancel) {
         // 按下被取消了：抬起不会再来，按下态收回去也不算选中。
-        states_.goToState(isPointerOver() ? CommonState::PointerOver : CommonState::Normal);
+        setCommonState(isPointerOver() ? CommonState::PointerOver : CommonState::Normal);
         args.handled = true;
         return;
     }
@@ -263,12 +235,12 @@ void RadioButton::onPointerEvent(PointerEventArgs& args) {
     }
     if (args.action == PointerAction::Down) {
         args.handled = true;
-        states_.goToState(CommonState::Pressed);
+        setCommonState(CommonState::Pressed);
         return;
     }
     if (args.action == PointerAction::Up) {
         const bool inside = localBounds().contains(args.position);
-        states_.goToState(inside ? CommonState::PointerOver : CommonState::Normal);
+        setCommonState(inside ? CommonState::PointerOver : CommonState::Normal);
         if (inside) {
             select();
         }
@@ -304,7 +276,12 @@ void RadioButton::onKeyEvent(KeyEventArgs& args) {
 void RadioButton::onFocusChanged(FocusEventArgs& args) {
     Control::onFocusChanged(args);
     // 祖先也会收到这个事件，因此读自己的焦点标志而不是事件里的方向。
-    states_.goToState(isFocused() ? FocusState::Focused : FocusState::Unfocused);
+    const auto next = isFocused() ? FocusState::Focused : FocusState::Unfocused;
+    if (focusState_ != next) {
+        focusState_ = next;
+        invalidatePaint();
+        visual_->stateChanged(view());
+    }
 }
 
 void RadioButton::applyCommand(const Command& command) {
@@ -316,9 +293,7 @@ void RadioButton::applyCommand(const Command& command) {
 
 void RadioButton::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, TextKey, text_);
-    addProperty(properties, GroupNameKey, groupName_);
-    addProperty(properties, IsCheckedKey, state_ == CheckState::Checked);
+    detail::snapshotProperties(*this, properties, TextKey, GroupNameKey, IsCheckedKey);
 }
 
 std::shared_ptr<const detail::ElementPayload> RadioButton::snapshotPayload() const {

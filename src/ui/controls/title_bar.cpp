@@ -8,6 +8,8 @@
 #include <cmath>
 #include <utility>
 
+#include "ui/property_snapshot.hpp"
+
 namespace jewel {
 
 TitleBar::TitleBar() { initialize(); }
@@ -46,8 +48,7 @@ void TitleBar::writeTitle(std::string value) {
         return;
     }
     title_ = std::move(value);
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 void TitleBar::writeShowMinimize(bool value) {
@@ -61,8 +62,7 @@ void TitleBar::writeShowMinimize(bool value) {
     if (!showMinimize_ && pressed_ == style::TitleBarButton::Minimize) {
         pressed_ = style::TitleBarButton::None;
     }
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
     syncVisual();
 }
 
@@ -77,8 +77,7 @@ void TitleBar::writeShowMaximize(bool value) {
     if (!showMaximize_ && pressed_ == style::TitleBarButton::Maximize) {
         pressed_ = style::TitleBarButton::None;
     }
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
     syncVisual();
 }
 
@@ -93,8 +92,7 @@ void TitleBar::writeShowClose(bool value) {
     if (!showClose_ && pressed_ == style::TitleBarButton::Close) {
         pressed_ = style::TitleBarButton::None;
     }
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
     syncVisual();
 }
 
@@ -301,10 +299,8 @@ void TitleBar::onEnabledChanged(bool enabled) {
 
 void TitleBar::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, TitleKey, title_);
-    addProperty(properties, ShowMinimizeKey, showMinimize_);
-    addProperty(properties, ShowMaximizeKey, showMaximize_);
-    addProperty(properties, ShowCloseKey, showClose_);
+    detail::snapshotProperties(*this, properties, TitleKey, ShowMinimizeKey, ShowMaximizeKey,
+                               ShowCloseKey);
 }
 
 } // namespace jewel

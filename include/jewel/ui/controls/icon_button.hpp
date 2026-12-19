@@ -17,7 +17,6 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/property_key.hpp>
-#include <jewel/ui/visual_states.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -141,7 +140,7 @@ public:
 
     /// @brief 当前勾选状态组里的状态。
     /// @return 与 `checked()` 同值，供状态组诊断使用。
-    CheckState stateGroup() const { return checkStates_.currentState<CheckState>(); }
+    CheckState stateGroup() const { return checked_ ? CheckState::Checked : CheckState::Unchecked; }
 
 private:
     void writeChecked(bool value);
@@ -186,16 +185,11 @@ private:
     style::IconButtonView view() const;
     // 把当前样式的图标色写给挂着的矢量图标（`currentColor`），让图标不用自带颜色。
     void applyIconColor();
-    // 建立勾选状态组的组声明；成员初始化调用，所有构造路径都覆盖。
-    VisualStateManager buildStates();
 
     ToggleHandler toggled_;
     bool checked_ = false;
     // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
-    std::unique_ptr<style::IconButtonVisual> visual_ =
-        style::createIconButtonVisual(visualHost());
-    // 只有勾选这一组：悬停/按下/焦点跟着基类的状态组走，不必再来一份。
-    VisualStateManager checkStates_ = buildStates();
+    detail::VisualSlot<style::createIconButtonVisual> visual_{visualHost()};
 };
 
 } // namespace jewel

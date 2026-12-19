@@ -10,7 +10,10 @@
 #include <utility>
 
 #include "ui/element_internal.hpp"
+#include "ui/layout_data.hpp"
 #include "ui/paint_internal.hpp"
+#include "ui/property_snapshot.hpp"
+#include "ui/templates/template_instantiation.hpp"
 #include "ui/widget_internal.hpp"
 
 namespace jewel {
@@ -147,7 +150,7 @@ Widget& Widget::hitTestShape(Shape value) {
 
 void Widget::writeHitTestShape(Shape value) {
     hitTestShape_ = std::move(value);
-    bumpPropertyVersion();
+    ++propertyVersion_;
 }
 
 Widget& Widget::hitTestVisible(bool value) {
@@ -159,7 +162,7 @@ void Widget::writeHitTestVisible(bool value) {
         return;
     }
     hitTestVisible_ = value;
-    bumpPropertyVersion();
+    ++propertyVersion_;
 }
 
 Widget& Widget::cursor(CursorShape value) { return setProperty(CursorKey, value); }
@@ -169,7 +172,7 @@ void Widget::writeCursor(CursorShape value) {
         return;
     }
     cursor_ = value;
-    bumpPropertyVersion();
+    ++propertyVersion_;
 }
 
 CursorShape Widget::effectiveCursor() const noexcept {
@@ -286,13 +289,13 @@ Widget& Widget::key(std::string_view value) {
         return *this;
     }
     key_.assign(value);
-    bumpPropertyVersion();
+    ++propertyVersion_;
     return *this;
 }
 
 Widget& Widget::tag(std::any value) {
     tag_ = std::move(value);
-    bumpPropertyVersion();
+    ++propertyVersion_;
     return *this;
 }
 
@@ -365,43 +368,36 @@ Widget* Widget::parent() const noexcept {
     return parent_;
 }
 
-void Widget::invalidateMeasure() {
+void Widget::markMeasureDirty() {
     ++measureVersion_;
     measureDirty_ = true;
     // A new size means the arrange and paint passes have to rerun as well; only the
     // measure version moves, so a layout pass can still tell the channels apart.
     arrangeDirty_ = true;
     paintDirty_ = true;
-    bumpPropertyVersion();
-    // Ancestors have to remeasure as well, otherwise they would hit their own
-    // measurement cache and never ask this widget again.
-    for (Widget* ancestor = parent_; ancestor != nullptr; ancestor = ancestor->parent_) {
-        ancestor->measureDirty_ = true;
-    }
+}
+
+void Widget::invalidateMeasure() {
+    markMeasureDirty();
+    propagateInvalidation(LayoutChange::Measure);
 }
 
 void Widget::invalidateArrange() {
     ++arrangeVersion_;
     arrangeDirty_ = true;
     paintDirty_ = true;
-    bumpPropertyVersion();
-    // 排列变了不等于尺寸变了，所以不能借用 `measureDirty_`；但窗口只在根部看到脏
-    // 标记才会跑布局，因此这里同样要把标记送到根，否则子树里的偏移变化（滚动的
-    // 全部内容就是它）永远等不到重排。
-    for (Widget* ancestor = parent_; ancestor != nullptr; ancestor = ancestor->parent_) {
-        ancestor->arrangeDirty_ = true;
-    }
+    propagateInvalidation(LayoutChange::Arrange);
 }
 
 void Widget::invalidatePaint() {
     ++paintVersion_;
     paintDirty_ = true;
-    bumpPropertyVersion();
+    propagateInvalidation(LayoutChange::None);
 }
 
 void Widget::invalidateVisual() {
     ++visualVersion_;
-    bumpPropertyVersion();
+    propagateInvalidation(LayoutChange::None);
 }
 
 namespace {
@@ -417,47 +413,52 @@ const Theme& defaultTheme() {
 
 const Theme& Widget::theme() const noexcept {
     for (const Widget* node = this; node != nullptr; node = node->parent_) {
-        if (node->themeOverride_) {
-            return node->theme_;
+        if (node->theme_) {
+            return *node->theme_;
         }
     }
     return defaultTheme();
 }
 
 Widget& Widget::theme(Theme value) {
-    if (themeOverride_ && theme_ == value) {
+    if (theme_ && *theme_ == value) {
         return *this;
     }
     theme_ = std::move(value);
-    themeOverride_ = true;
     invalidateThemeTree();
+    propagateInvalidation(LayoutChange::Measure);
     return *this;
 }
 
 void Widget::invalidateThemeTree() {
-    // Typography is part of the theme, so a new snapshot can change every size; the
-    // upward remeasure invalidation of the last child reaches the root, and paint
-    // follows the measure channel.
-    invalidateMeasure();
+    // 主题可同时改变字体和颜色；即使布局尺寸不变，也必须重新录制显示列表。
+    markMeasureDirty();
+    ++paintVersion_;
     for (const Ref<Widget>& child : children_) {
+        if (child->theme_) {
+            continue;
+        }
+        ++child->propertyVersion_;
+        ++child->subtreeStamp_;
         child->invalidateThemeTree();
     }
 }
 
-void Widget::bumpPropertyVersion() {
+void Widget::propagateInvalidation(LayoutChange layout) {
     ++propertyVersion_;
-    // 树上任何可能影响画面的事情都从这里过，所以帧请求也在这里置位：窗口取走后
-    // 才产出新的一帧，没有视觉变化的输入因此不会去抢动画的帧。
-    Widget* root = this;
-    while (root->parent_ != nullptr) {
-        root = root->parent_;
-    }
-    root->frameRequested_ = true;
-    // 场景缓存按子树判定能否复用：任何变更都要让本节点与所有祖先的"子树已变"计数
-    // 前进，否则整段子树会被当成没动过而直接沿用上一帧的条目。
-    for (Widget* node = this; node != nullptr; node = node->parent_) {
+    ++subtreeStamp_;
+    // 祖先只更新子树标记和对应的布局脏位，不改变自身属性版本。
+    Widget* node = this;
+    while (node->parent_ != nullptr) {
+        node = node->parent_;
         ++node->subtreeStamp_;
+        if (layout == LayoutChange::Measure) {
+            node->measureDirty_ = true;
+        } else if (layout == LayoutChange::Arrange) {
+            node->arrangeDirty_ = true;
+        }
     }
+    node->frameRequested_ = true;
 }
 
 void Widget::storeAttachedValue(TypeId property, AttachedValue value) {
@@ -470,14 +471,12 @@ void Widget::storeAttachedValue(TypeId property, AttachedValue value) {
                 return;
             }
             entry.second = value;
-            invalidateMeasure();
-            invalidatePaint();
+            detail::invalidateMeasureAndPaint(*this);
             return;
         }
     }
     attached_.emplace_back(property, value);
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 AttachedValue Widget::storedAttached(TypeId property) const noexcept {
@@ -493,8 +492,7 @@ Widget& Widget::clearAttached(TypeId property) {
     for (auto entry = attached_.begin(); entry != attached_.end(); ++entry) {
         if (entry->first == property) {
             attached_.erase(entry);
-            invalidateMeasure();
-            invalidatePaint();
+            detail::invalidateMeasureAndPaint(*this);
             break;
         }
     }
@@ -699,13 +697,19 @@ Rect Widget::boundsInRoot() const {
 }
 
 Widget::operator Element() const {
-    // A builder declares its children; a mounted widget exposes the widgets it owns.
     std::vector<Element> elements;
-    if (!declaredChildren_.empty()) {
+    if (!ownsChildTree_ && !declaredChildren_.empty()) {
         elements = declaredChildren_;
-    } else {
-        elements.reserve(children_.size());
-        for (const Ref<Widget>& child : children_) {
+    } else if (!ownsChildTree_ && !children_.empty()) {
+        // 只读已挂载的内容，不为快照创建模板，也不把模板骨架当成内容。
+        std::span<const Ref<Widget>> content = children_;
+        if (const auto* control = dynamic_cast<const Control*>(this);
+            control != nullptr && detail::TemplateAccess::hasInstance(*control)) {
+            const Widget* host = detail::TemplateAccess::childHost(*control);
+            content = host != nullptr ? host->children() : std::span<const Ref<Widget>>{};
+        }
+        elements.reserve(content.size());
+        for (const Ref<Widget>& child : content) {
             elements.push_back(static_cast<Element>(*child));
         }
     }
@@ -762,6 +766,9 @@ Size measureWidget(Widget& widget, Size availableSize) {
 
     const Size content = widget.measure(widget.margin_.shrink(availableSize));
     ++widget.measureCount_;
+    if (LayoutAccess::activeMeasurements != nullptr) {
+        ++*LayoutAccess::activeMeasurements;
+    }
     Size desired = widget.padding_.grow(content);
     desired.width = clampExtent(desired.width, widget.minWidth_, widget.maxWidth_);
     desired.height = clampExtent(desired.height, widget.minHeight_, widget.maxHeight_);
@@ -899,13 +906,11 @@ void Widget::recordOwnDisplayList() {
         paint(context);
     }
     ownDisplayList_ = context.finish();
-    ownDisplayListKey_ = key;
     hasOwnDisplayList_ = true;
     if (paintsOverChildren()) {
         PaintContext overlay(Size{local.width, local.height}, dpiScale_, key);
         paintOverChildren(overlay);
         overlayDisplayList_ = overlay.finish();
-        overlayDisplayListKey_ = key;
         hasOverlayDisplayList_ = true;
     } else {
         overlayDisplayList_ = DisplayList{};
@@ -917,9 +922,9 @@ void Widget::ensureOwnDisplayList() {
     const Rect local = localBounds();
     const DisplayListKey key{paintVersion_, arrangeVersion_, dpiScale_, local.width, local.height};
     const bool wantsOverlay = paintsOverChildren();
-    if (hasOwnDisplayList_ && ownDisplayListKey_ == key &&
-        wantsOverlay == hasOverlayDisplayList_ &&
-        (!wantsOverlay || overlayDisplayListKey_ == key)) {
+    // 主体与前景同时录制，共用主体列表中保存的输入键。
+    if (hasOwnDisplayList_ && ownDisplayList_.key() == key &&
+        wantsOverlay == hasOverlayDisplayList_) {
         return;
     }
     recordOwnDisplayList();
@@ -964,29 +969,23 @@ const PropertyKey<Shape> Widget::HitTestShapeKey{"Widget.HitTestShape",
                                                  Invalidation::None};
 
 void Widget::collectProperties(std::vector<PropertyEntry>& properties) const {
-    addProperty(properties, VisibilityKey, visibility_);
-    addProperty(properties, OpacityKey, opacity_);
-    addProperty(properties, TransformKey, transform_);
-    addProperty(properties, TransformOriginKey, transformOrigin_);
-    addProperty(properties, ClipToBoundsKey, clipToBounds_);
-    addProperty(properties, ClipKey, clip_);
-    addProperty(properties, HitTestShapeKey, hitTestShape_);
-    addProperty(properties, HitTestVisibleKey, hitTestVisible_);
-    addProperty(properties, CursorKey, cursor_);
-    addProperty(properties, MarginKey, margin_);
-    addProperty(properties, PaddingKey, padding_);
-    addProperty(properties, HorizontalAlignmentKey, horizontalAlignment_);
-    addProperty(properties, VerticalAlignmentKey, verticalAlignment_);
-    addProperty(properties, MinWidthKey, minWidth_);
-    addProperty(properties, MaxWidthKey, maxWidth_);
-    addProperty(properties, MinHeightKey, minHeight_);
-    addProperty(properties, MaxHeightKey, maxHeight_);
-    // 声明式重建只带属性：提示文字与两种浮层内容都必须是属性，否则从控件快照出来的元素
-    // 会悄悄丢掉它们，重建一次提示条与菜单就没了。
-    addProperty(properties, TooltipKey, tooltip_);
-    addProperty(properties, FlyoutKey, flyout_);
-    addProperty(properties, ContextMenuKey, contextMenu_);
-    addProperty(properties, ZIndexKey, zIndex_);
+    properties.reserve(properties.size() + 22);
+    detail::snapshotProperties(*this, properties, VisibilityKey, OpacityKey, BlurKey, TransformKey,
+                               TransformOriginKey, ClipToBoundsKey, ClipKey, HitTestShapeKey,
+                               HitTestVisibleKey, CursorKey, MarginKey, PaddingKey,
+                               HorizontalAlignmentKey, VerticalAlignmentKey, MinWidthKey,
+                               MaxWidthKey, MinHeightKey, MaxHeightKey, TooltipKey);
+    // 浮层的强引用不能与其余属性共用存储；空引用则可共享同一份不可变值。
+    static const auto emptyView = std::make_shared<const Ref<Widget>>();
+    for (const auto* key : {&FlyoutKey, &ContextMenuKey}) {
+        auto view = key->read(*this);
+        if (view) {
+            addProperty(properties, *key, std::move(view));
+        } else {
+            properties.push_back({key, emptyView, nullptr});
+        }
+    }
+    addProperty(properties, ZIndexKey, ZIndexKey.read(*this));
 }
 
 std::shared_ptr<const detail::ElementPayload> Widget::snapshotPayload() const {

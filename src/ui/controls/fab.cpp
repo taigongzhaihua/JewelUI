@@ -28,8 +28,7 @@ void Fab::writeSize(style::FabSize value) {
     }
     size_ = value;
     // 尺寸可能改变形态（方形 / 扩展）与图标槽，必须同时重测与重录绘制列表。
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 Fab& Fab::label(std::string value) {

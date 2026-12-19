@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "support/ui_probes.hpp"
+#include "ui/layout_data.hpp"
 
 using jewel::Dispatcher;
 using jewel::HorizontalAlignment;
@@ -104,6 +105,62 @@ TEST_CASE("An unchanged tree hits the measurement cache", "[layout]") {
     CHECK(second.reused == second.nodes);
     CHECK(root->measureCount() == rootMeasures);
     CHECK(leaf->measureCount() == leafMeasures);
+}
+
+TEST_CASE("Layout measures only current work after removing or replacing a tree", "[layout]") {
+    Dispatcher dispatcher;
+    Frame root(dispatcher);
+    Ref<Leaf> child(new Leaf(dispatcher, Size{30.0f, 10.0f}));
+    root.add(child);
+    const Size size{100.0f, 60.0f};
+    LayoutEngine engine;
+    const LayoutResult first = engine.layout(root, size);
+    root.removeAll();
+    CHECK(runLayout(engine, root, size).measured == 1);
+    CHECK(runLayout(engine, *child, size).measured == 0);
+    REQUIRE(first.nodes().size() == 2);
+    CHECK(first.snapshot().nodes()[1].desiredSize == (Size{30.0f, 10.0f}));
+}
+
+TEST_CASE("Window layout preserves geometry and propagates DPI to new children", "[layout]") {
+    Dispatcher dispatcher;
+    Frame root(dispatcher);
+    const Size size{100.0f, 60.0f};
+    jewel::detail::LayoutAccess::layoutInPlace(root, size, 1.5f);
+    Ref<Leaf> leaf(new Leaf(dispatcher, Size{24.0f, 12.0f}));
+    leaf->horizontalAlignment(HorizontalAlignment::Center);
+    root.add(leaf);
+    const auto stats = jewel::detail::LayoutAccess::layoutInPlace(root, size, 1.5f);
+    CHECK(stats.measured == 2);
+    CHECK(leaf->dpiScale() == 1.5f);
+    const auto bounds = leaf->layoutBounds();
+    CHECK(bounds == (jewel::Rect{38.0f, 0.0f, 24.0f, 60.0f}));
+    LayoutEngine engine;
+    const LayoutResult result = engine.layout(root, size, 1.5f);
+    CHECK(engine.stats().measured == 0);
+    CHECK(result.nodes()[1].bounds == bounds);
+}
+
+TEST_CASE("Nested layouts keep independent measurement counts", "[layout]") {
+    class NestedRoot final : public Stack {
+    public:
+        explicit NestedRoot(Dispatcher& dispatcher)
+            : Stack(dispatcher), inner(dispatcher, Size{24.0f, 12.0f}) {}
+        LayoutEngine engine;
+        Leaf inner;
+
+    protected:
+        Size measure(Size size) override {
+            engine.layout(inner, size);
+            return Stack::measure(size);
+        }
+    };
+    Dispatcher dispatcher;
+    NestedRoot root(dispatcher);
+    LayoutEngine outer;
+    outer.layout(root, Size{100.0f, 60.0f});
+    CHECK(root.engine.stats().measured == 1);
+    CHECK(outer.stats().measured == 1);
 }
 
 TEST_CASE("A different constraint re-measures", "[layout]") {

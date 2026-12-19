@@ -42,6 +42,8 @@ void checkPropertyKey() {
 
 `name()` 供诊断，`valueType()` 表示值的类型，不代表宿主控件类型。必须在声明该键的类型或兼容派生类上使用，不能因为两个键都是字符串类型就交换宿主。`invalidation()` 描述影响范围：`None`、`Visual`、`Paint`、`Measure`。排列失效另有 `Widget::invalidateArrange()`，不是这里的第五个枚举值。
 
+失效由键的写入函数执行，框架不会根据 `invalidation()` 再执行一遍。对于同时影响尺寸和显示列表的内容（如按钮文字），一次变更同时推进测量和绘制版本，只向祖先传播一次。即使排列尺寸不变，下一帧也会重新录制。需要规范化或联动其他状态的属性仍由专用写入函数处理。
+
 `read(widget)` 返回值副本，`write(widget, value)` 返回应用器的变化标记。应用代码优先用控件 setter 或 `setProperty`，避免跳过通知。`PropertyEntry` 和无类型的 `apply`、`applyBinding`、`equals` 供属性表装配使用，不要把任意地址传给它们。动画目标和观察登记会使用键的地址，使用框架提供的静态键，不要保存指向临时键的引用。
 
 ## 绑定后谁拥有订阅

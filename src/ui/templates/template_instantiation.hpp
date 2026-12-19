@@ -21,9 +21,12 @@ namespace jewel::detail {
 /// @par 线程安全
 /// 仅限 UI 线程。
 /// @par 生命周期
-/// 实例的生存期由控件决定；本类只转发操作，不持有额外状态。
+/// 每次试装只收集本层声明与实例的对应关系，验证通过后交给控件。
 class TemplateAccess {
 public:
+    /// @brief 在协调器确定实际挂载实例时记录部件。
+    void recordPart(const Element& element, Widget& widget);
+
     /// @brief 解析并应用控件模板
     ///
     /// 解析顺序为控件覆盖 → 注册表键 → 注册表默认 → 控件默认；解析结果变化时
@@ -44,10 +47,10 @@ public:
     /// 返回 `nullptr`。
     static Widget* contentHost(Control& control);
 
-    /// @brief 模板控件的元素子项应挂载到的宿主
+    /// @brief 已实例化模板中快照和协调共用的声明子项宿主。
     /// @param[in,out] control 目标控件。
-    /// @return `PART_Items` 部件对应的控件；没有模板或未声明该部件时返回 `nullptr`。
-    static Widget* itemsHost(Control& control);
+    /// @return 优先 `PART_Items`，其次 `PART_Content`，没有可写宿主时为空。
+    static Widget* childHost(const Control& control);
 
     /// @brief 控件当前绘制使用的模板
     /// @param[in] control 目标控件。
@@ -60,20 +63,9 @@ public:
     static bool hasInstance(const Control& control) { return control.hasTemplateInstance(); }
 
 private:
-    /// @brief 记录模板元素中带部件名的项
-    ///
-    /// 按相同顺序遍历模板元素与新挂载的控件。
-    /// @param[in] element 当前模板元素。
-    /// @param[in] widget 对应控件。
-    /// @param[in,out] control 模板宿主控件。
-    static void collectParts(const Element& element, Widget& widget, Control& control);
-
-    /// @brief 检查必需部件与部件类型
-    ///
-    /// 记录缺失的必需部件与类型不匹配的部件。
-    /// @param[in] control 模板宿主控件。
-    /// @param[in] applied 已应用的模板。
-    static void checkParts(Control& control, const ControlTemplate& applied);
+    bool checkParts(const ControlTemplate& contract) const;
+    std::vector<Control::TemplatePartEntry> parts_;
+    bool valid_ = true;
 };
 
 } // namespace jewel::detail

@@ -37,6 +37,10 @@ void useDarkTheme(jewel::Application& app) {
 3. 在创建页面前，通过 `app.templates().add(Button::typeTag(), "flat", value)` 注册。需要该模板的实例调用 `templateKey("flat")`。空键是类型默认项；只改一个实例用 `templateOverride`。完整部件和绑定见[按钮模板](../../samples/custom_button_template/main.cpp)。
 4. [TemplateRegistry](../../include/jewel/ui/templates/template_registry.hpp) 持有模板副本，仅在 UI 线程修改。`find()` 返回的指针只在注册表下次变更前有效，不要长期缓存。
 
+原型上的 `templateKey` 和 `templateOverride` 会随 `Element` 快照传递。重复协调同一份模板不会重建部件；用 `templateOverride(ControlTemplate{})` 清除覆盖后，重新按键和默认模板解析。
+
+部件名在各自模板内唯一。嵌套模板把内容转交给 `PART_Content` 或 `PART_Items` 时，部件仍归声明它的外层模板。替换模板必须满足控件默认模板的必需部件和新模板自身的声明；可选部件可以省略，提供时类型必须匹配。缺少必需部件、类型错误或重名会记录警告并保留原来的树和绑定；首次挂载没有旧树时回退到控件默认模板。依赖内部部件的复合控件（例如 `Expander`）不能用普通容器代替这些部件。
+
 [Behavior](../../include/jewel/ui/behaviors/behavior.hpp) 在 `onAttached` 建立关联，在 `onDetached` 清理。`onPointerEvent`、`onKeyEvent`、`onTextInput`、`onFocusChanged` 同步接收事件。用 `control.attach<MyBehavior>(...)` 取得并保存 [BehaviorHandle](../../include/jewel/ui/behaviors/behavior_handle.hpp)；临时句柄析构会立即分离。提前移除可 `control.detach(std::move(handle))`。只有需要接管默认逻辑时才考虑 `suppressDefault()`。
 
 多状态交互可使用 [StateMachine](../../include/jewel/ui/state_machine.hpp)：通过构建器声明状态、转换和守卫，`send(signal)` 提交信号，`currentState()` 查看当前状态。处理发生在发送线程；转换要触碰控件时从 UI 线程发送。参见[状态机示例](../../samples/state_machine/main.cpp)。

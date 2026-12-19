@@ -115,8 +115,7 @@ private:
     bool pointerRelease_ = false;
     bool open_ = false;
     // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
-    std::unique_ptr<style::SplitButtonVisual> visual_ =
-        style::createSplitButtonVisual(visualHost());
+    detail::VisualSlot<style::createSplitButtonVisual> visual_{visualHost()};
 };
 
 } // namespace jewel

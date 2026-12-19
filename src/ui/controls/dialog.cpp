@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "ui/element_payloads.hpp"
+#include "ui/property_snapshot.hpp"
 
 namespace jewel {
 
@@ -41,28 +42,9 @@ Dialog& Dialog::title(std::string value) {
     return *this;
 }
 
-void Dialog::writeTitle(std::string value) {
-    if (title_ == value) {
-        return;
-    }
-    title_ = std::move(value);
-    // 标题参与卡片的宽高；尺寸不变时（窗口够小、卡片被夹住）也得重录字形。
-    invalidateMeasure();
-    invalidatePaint();
-}
-
 Dialog& Dialog::message(std::string value) {
     setProperty(MessageKey, std::move(value));
     return *this;
-}
-
-void Dialog::writeMessage(std::string value) {
-    if (message_ == value) {
-        return;
-    }
-    message_ = std::move(value);
-    invalidateMeasure();
-    invalidatePaint();
 }
 
 Dialog& Dialog::actions(std::vector<DialogAction> value) {
@@ -85,8 +67,7 @@ void Dialog::writeActions(std::vector<DialogAction> value) {
     if (active_ >= actions_.size()) {
         active_ = kNoAction;
     }
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 Dialog& Dialog::dismissOnScrim(bool value) {
@@ -304,8 +285,7 @@ void Dialog::onFocusChanged(FocusEventArgs& args) {
 
 void Dialog::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, TitleKey, title_);
-    addProperty(properties, MessageKey, message_);
+    detail::snapshotProperties(*this, properties, TitleKey, MessageKey);
     addProperty(properties, ActionsKey, actions_);
 }
 

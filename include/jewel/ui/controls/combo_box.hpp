@@ -18,7 +18,6 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/controls/menu.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/property_key.hpp>
-#include <jewel/ui/visual_states.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -160,11 +159,11 @@ public:
 
     /// @brief 当前主状态。
     /// @return 组内当前状态；用于模板分支与诊断。
-    CommonState commonState() const { return states_.currentState<CommonState>(); }
+    CommonState commonState() const { return commonState_; }
 
     /// @brief 当前焦点状态。
     /// @return 组内当前状态；与主状态并行成立。
-    FocusState focusState() const { return states_.currentState<FocusState>(); }
+    FocusState focusState() const { return focusState_; }
 
     /// @brief 下拉菜单当前是否展开。
     /// @return 展开时为 `true`。
@@ -247,8 +246,7 @@ protected:
 private:
     // 交给外观实现的输入快照；每次需要时按当前状态现做。
     style::ComboBoxView view() const;
-    // 建立两组状态的组声明；成员初始化调用，所有构造路径都覆盖。
-    VisualStateManager buildStates();
+    void setCommonState(CommonState value);
     // 用户换了一项：真的变了才回调，参数是新的下标。
     void selectFromUser(int index);
     // 用户按方向键上下挪一格（到头夹住，不回绕）。
@@ -270,9 +268,9 @@ private:
     // 属性随元素快照走，会把一份命令指向本控件的菜单复制到另一个实例上。
     Ref<Menu> menu_;
     // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
-    std::unique_ptr<style::ComboBoxVisual> visual_ =
-        style::createComboBoxVisual(visualHost());
-    VisualStateManager states_ = buildStates();
+    detail::VisualSlot<style::createComboBoxVisual> visual_{visualHost()};
+    CommonState commonState_ = CommonState::Normal;
+    FocusState focusState_ = FocusState::Unfocused;
 };
 
 } // namespace jewel

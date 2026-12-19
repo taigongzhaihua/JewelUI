@@ -177,24 +177,18 @@ public:
 private:
     friend class Menu;
 
-    void writeLabel(std::string value);
-    std::string labelValue() const { return label_; }
-    void writeShortcut(std::string value);
-    std::string shortcutValue() const { return shortcut_; }
-    void writeSupportingText(std::string value);
-    std::string supportingTextValue() const { return supportingText_; }
-    void writeBadge(std::string value);
-    std::string badgeValue() const { return badge_; }
-    void writeTrailingIcon(SvgDocument value);
-    SvgDocument trailingIconValue() const { return trailingIcon_; }
-    void writeMark(MenuMark value);
-    MenuMark markValue() const noexcept { return mark_; }
-    void writeIcon(SvgDocument value);
-    SvgDocument iconValue() const { return icon_; }
+    std::string label_;
+    std::string shortcut_;
+    std::string supportingText_;
+    std::string badge_;
+    MenuMark mark_ = MenuMark::None;
+    SvgDocument icon_;
+    SvgDocument trailingIcon_;
+    MenuItemKind kind_ = MenuItemKind::Item;
+    Ref<Widget> submenu_;
+
     void writeKind(MenuItemKind value);
     MenuItemKind kindValue() const noexcept { return kind_; }
-    void writeSubmenu(Ref<Widget> value);
-    Ref<Widget> submenuValue() const { return submenu_; }
 
     // 由 `Menu` 按整列内容设置：决定哪一条行首/行尾槽需要留出来。
     void setMenuPresentation(bool icons, bool marks, bool submenus, bool trailingIcons);
@@ -209,60 +203,56 @@ public:
     /// @param Measure 失效实参，写入后重新测量。
     /// @return 以 `"MenuItem.Label"` 为名的属性标识。
     static inline const PropertyKey<std::string> LabelKey =
-        detail::makeProperty<std::string, MenuItem, &MenuItem::writeLabel,
-                             &MenuItem::labelValue>("MenuItem.Label", Invalidation::Measure);
+        detail::makeMeasuredProperty<std::string, MenuItem, &MenuItem::label_>(
+            "MenuItem.Label");
 
     /// @brief 属性标识：快捷键提示。
     /// @param Shortcut 名称实参，仅参与标识比较。
     /// @param Measure 失效实参，写入后重新测量。
     /// @return 以 `"MenuItem.Shortcut"` 为名的属性标识。
     static inline const PropertyKey<std::string> ShortcutKey =
-        detail::makeProperty<std::string, MenuItem, &MenuItem::writeShortcut,
-                             &MenuItem::shortcutValue>("MenuItem.Shortcut",
-                                                       Invalidation::Measure);
+        detail::makeMeasuredProperty<std::string, MenuItem, &MenuItem::shortcut_>(
+            "MenuItem.Shortcut");
 
     /// @brief 属性标识：标签下方的辅助文本。
     /// @param SupportingText 名称实参，仅参与标识比较。
     /// @param Measure 失效实参，写入后重新测量。
     /// @return 以 `"MenuItem.SupportingText"` 为名的属性标识。
     static inline const PropertyKey<std::string> SupportingTextKey =
-        detail::makeProperty<std::string, MenuItem, &MenuItem::writeSupportingText,
-                             &MenuItem::supportingTextValue>("MenuItem.SupportingText",
-                                                             Invalidation::Measure);
+        detail::makeMeasuredProperty<std::string, MenuItem, &MenuItem::supportingText_>(
+            "MenuItem.SupportingText");
 
     /// @brief 属性标识：行尾徽标文字。
     /// @param Badge 名称实参，仅参与标识比较。
     /// @param Measure 失效实参，写入后重新测量。
     /// @return 以 `"MenuItem.Badge"` 为名的属性标识。
     static inline const PropertyKey<std::string> BadgeKey =
-        detail::makeProperty<std::string, MenuItem, &MenuItem::writeBadge,
-                             &MenuItem::badgeValue>("MenuItem.Badge",
-                                                    Invalidation::Measure);
+        detail::makeMeasuredProperty<std::string, MenuItem, &MenuItem::badge_>(
+            "MenuItem.Badge");
 
     /// @brief 属性标识：行尾图标。
     /// @param TrailingIcon 名称实参，仅参与标识比较。
     /// @param Measure 失效实参，写入后重新测量。
     /// @return 以 `"MenuItem.TrailingIcon"` 为名的属性标识。
     static inline const PropertyKey<SvgDocument> TrailingIconKey =
-        detail::makeProperty<SvgDocument, MenuItem, &MenuItem::writeTrailingIcon,
-                             &MenuItem::trailingIconValue>("MenuItem.TrailingIcon",
-                                                           Invalidation::Measure);
+        detail::makeMeasuredProperty<SvgDocument, MenuItem, &MenuItem::trailingIcon_>(
+            "MenuItem.TrailingIcon");
 
     /// @brief 属性标识：行首标记。
     /// @param Mark 名称实参，仅参与标识比较。
     /// @param Measure 失效实参，写入后重新测量。
     /// @return 以 `"MenuItem.Mark"` 为名的属性标识。
     static inline const PropertyKey<MenuMark> MarkKey =
-        detail::makeProperty<MenuMark, MenuItem, &MenuItem::writeMark, &MenuItem::markValue>(
-            "MenuItem.Mark", Invalidation::Measure);
+        detail::makeMeasuredProperty<MenuMark, MenuItem, &MenuItem::mark_>(
+            "MenuItem.Mark");
 
     /// @brief 属性标识：行首图标。
     /// @param Icon 名称实参，仅参与标识比较。
     /// @param Measure 失效实参，写入后重新测量。
     /// @return 以 `"MenuItem.Icon"` 为名的属性标识。
     static inline const PropertyKey<SvgDocument> IconKey =
-        detail::makeProperty<SvgDocument, MenuItem, &MenuItem::writeIcon,
-                             &MenuItem::iconValue>("MenuItem.Icon", Invalidation::Measure);
+        detail::makeMeasuredProperty<SvgDocument, MenuItem, &MenuItem::icon_>(
+            "MenuItem.Icon");
 
     /// @brief 属性标识：行的类型。
     /// @param Kind 名称实参，仅参与标识比较。
@@ -277,9 +267,8 @@ public:
     /// @param Measure 失效实参，写入后重新测量。
     /// @return 以 `"MenuItem.Submenu"` 为名的属性标识。
     static inline const PropertyKey<Ref<Widget>> SubmenuKey =
-        detail::makeProperty<Ref<Widget>, MenuItem, &MenuItem::writeSubmenu,
-                             &MenuItem::submenuValue>("MenuItem.Submenu",
-                                                      Invalidation::Measure);
+        detail::makeMeasuredProperty<Ref<Widget>, MenuItem, &MenuItem::submenu_>(
+            "MenuItem.Submenu");
 
 protected:
     /// @brief 让外观实现按行类型与内容给出期望尺寸。
@@ -308,15 +297,6 @@ protected:
     void applyCommand(const Command& command) override;
 
 private:
-    std::string label_;
-    std::string shortcut_;
-    std::string supportingText_;
-    std::string badge_;
-    MenuMark mark_ = MenuMark::None;
-    SvgDocument icon_;
-    SvgDocument trailingIcon_;
-    MenuItemKind kind_ = MenuItemKind::Item;
-    Ref<Widget> submenu_;
     Command command_;
     bool active_ = false;
     bool focusVisible_ = false;
@@ -326,8 +306,7 @@ private:
     bool marksPresent_ = false;
     bool submenusPresent_ = false;
     bool trailingIconsPresent_ = false;
-    std::unique_ptr<style::MenuItemVisual> visual_ =
-        style::createMenuItemVisual(visualHost());
+    detail::VisualSlot<style::createMenuItemVisual> visual_{visualHost()};
 };
 
 } // namespace jewel

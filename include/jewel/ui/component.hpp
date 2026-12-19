@@ -81,7 +81,7 @@ protected:
     ///
     /// 子树完全由属性决定的组件（例如 `Repeat`）要能在元素里构造出来，因此保留一个
     /// 无参构造；协调器挂载时会用 `Dispatcher&` 重新造一个同类型的控件。
-    Component() noexcept = default;
+    Component() noexcept;
 
     /// @brief 在内边距盒内测量子树。
     ///

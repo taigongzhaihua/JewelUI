@@ -4,6 +4,7 @@
 #include <memory>
 
 #include "ui/controls/panel_support.hpp"
+#include "ui/property_snapshot.hpp"
 
 namespace jewel {
 
@@ -61,8 +62,7 @@ Wrap::Wrap(Dispatcher& dispatcher) : Panel(dispatcher) {}
 
 void Wrap::collectProperties(std::vector<PropertyEntry>& properties) const {
     Panel::collectProperties(properties);
-    addProperty(properties, SpacingKey, spacing_);
-    addProperty(properties, LineSpacingKey, lineSpacing_);
+    detail::snapshotProperties(*this, properties, SpacingKey, LineSpacingKey);
 }
 
 Wrap& Wrap::spacing(float value) {

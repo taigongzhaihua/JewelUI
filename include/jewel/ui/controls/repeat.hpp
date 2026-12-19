@@ -417,7 +417,7 @@ private:
     // 视口无界时提醒一次：这个滚动视口被放在无界约束里，虚拟化只能退化成固定窗口。
     void logUnboundedViewport() const;
     // 当前实例化的行面板（非虚拟化布局时为 nullptr）。
-    const VirtualRowsPanel* panel() const;
+    VirtualRowsPanel* panel() const;
 
     // 虚拟化行面板要读这里的可见窗口。
     friend class VirtualRowsPanel;

@@ -223,6 +223,59 @@ TEST_CASE("Expander measures and arranges its header and content in both directi
     CHECK(findByKey(*root, "replacement") != nullptr);
 }
 
+TEST_CASE("Expander paints and routes input through one padded template surface", "[expander]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Expander prototype("Header", Element(Button("Action")).withKey("action"));
+    prototype.padding(jewel::Thickness::all(8.0f));
+    Ref<Widget> root = reconciler.mount(columnWith(Element(prototype), "expander"), dispatcher);
+    REQUIRE(root);
+    auto* view = dynamic_cast<Expander*>(findByKey(*root, "expander"));
+    REQUIRE(view != nullptr);
+    const Size size{320.0f, 400.0f};
+    relayout(*root, size);
+
+    Widget* surface = view->part<Widget>("PART_Surface");
+    Widget* host = view->part<Widget>("PART_ContentHost");
+    REQUIRE(surface != nullptr);
+    REQUIRE(host != nullptr);
+    CHECK(surface->parent() == view);
+    CHECK(host->parent() == surface);
+    const Rect bounds{8.0f, 8.0f, 304.0f, 56.0f};
+    CHECK(approxRect(surface->boundsInRoot(), bounds));
+    CHECK(findFill(buildScene(*root, size), bounds,
+                   view->theme().color(ColorRole::SurfaceContainerLow)).has_value());
+
+    InputRouter router(*root);
+    router.pointerDown(Point{120.0f, 36.0f});
+    router.pointerUp(Point{120.0f, 36.0f});
+    REQUIRE(view->isExpanded());
+    relayout(*root, size);
+    Widget* action = findByKey(*root, "action");
+    REQUIRE(action != nullptr);
+    CHECK(action->boundsInRoot().x == Catch::Approx(24.0f));
+    CHECK(action->boundsInRoot().y == Catch::Approx(80.0f));
+}
+
+TEST_CASE("Expander rejects templates that omit its internal hosts", "[expander]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Expander prototype("Header", Element(TextBlock("content")).withKey("body"));
+    prototype.isExpanded(true);
+    prototype.templateOverride(jewel::ControlTemplate(Element(Column())));
+    Ref<Widget> root = reconciler.mount(Element(prototype), dispatcher);
+    REQUIRE(root);
+    auto* view = dynamic_cast<Expander*>(root.get());
+    REQUIRE(view != nullptr);
+    relayout(*view, Size{320.0f, 400.0f});
+    Widget* body = findByKey(*view, "body");
+    REQUIRE(body != nullptr);
+    view->templateOverride(jewel::ControlTemplate(Element(TextBlock("invalid"))));
+    relayout(*view, Size{320.0f, 400.0f});
+    CHECK(findByKey(*view, "body") == body);
+    CHECK(view->isExpanded());
+}
+
 TEST_CASE("Expander toggles from the header and keeps content input separate", "[expander]") {
     Dispatcher dispatcher;
     Reconciler reconciler;

@@ -18,7 +18,6 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/property_key.hpp>
-#include <jewel/ui/visual_states.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -136,15 +135,17 @@ public:
 
     /// @brief 当前主状态。
     /// @return 组内当前状态；用于模板分支与诊断。
-    CommonState commonState() const { return states_.currentState<CommonState>(); }
+    CommonState commonState() const { return commonState_; }
 
     /// @brief 当前焦点状态。
     /// @return 组内当前状态；与主状态并行成立。
-    FocusState focusState() const { return states_.currentState<FocusState>(); }
+    FocusState focusState() const { return focusState_; }
 
     /// @brief 当前选中状态组的取值。
     /// @return 与 `isSelected()` 同值，供状态组诊断与模板分支使用。
-    SelectionState selectionState() const { return states_.currentState<SelectionState>(); }
+    SelectionState selectionState() const {
+        return selected_ ? SelectionState::Selected : SelectionState::Unselected;
+    }
 
     /// @brief 设置外观样式名。
     ///
@@ -330,8 +331,7 @@ protected:
     void applyElement(const detail::ElementPayload& payload) override;
 
 private:
-    // 建立两组状态的组声明；成员初始化调用，所有构造路径（含默认构造）都覆盖。
-    VisualStateManager buildStates();
+    void setCommonState(CommonState value);
     // 交给外观实现的输入快照；每次需要时按当前状态现做。
     style::ListItemView view() const;
     // 前置内容是子控件、由它自己绘制，实现给的画刷到不了它手里：把颜色写进它的
@@ -347,9 +347,10 @@ private:
     bool showDivider_ = false;
     bool customBody_ = false;
     // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
-    std::unique_ptr<style::ListItemVisual> visual_ = style::createListItemVisual(visualHost());
+    detail::VisualSlot<style::createListItemVisual> visual_{visualHost()};
     // 状态组：悬停/按下与焦点各一组，状态一变就交给外观实现去起过渡。
-    VisualStateManager states_ = buildStates();
+    CommonState commonState_ = CommonState::Normal;
+    FocusState focusState_ = FocusState::Unfocused;
 };
 
 } // namespace jewel

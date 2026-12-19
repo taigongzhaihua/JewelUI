@@ -2,6 +2,8 @@
 
 #include <utility>
 
+#include "ui/property_snapshot.hpp"
+
 namespace jewel {
 
 Divider::Divider() {
@@ -99,9 +101,7 @@ void Divider::paint(PaintContext& context) { visual_->paint(context, view()); }
 
 void Divider::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, VerticalKey, vertical_);
-    addProperty(properties, VariantKey, variant_);
-    addProperty(properties, ThicknessKey, thickness_);
+    detail::snapshotProperties(*this, properties, VerticalKey, VariantKey, ThicknessKey);
     if (hasInset_) {
         addProperty(properties, InsetKey, inset_);
     }

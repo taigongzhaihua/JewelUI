@@ -145,13 +145,13 @@ private:
 
 /// @brief 一趟布局的统计。
 ///
-/// `measured` 根据树中累计测量次数的差值计算，`reused` 由节点数减去该差值估算。
-/// 仅在同一棵树且节点集合稳定时比较；增删或更换节点后不能据此判断缓存命中率。
+/// `measured` 只统计本趟实际执行的测量，不含嵌套布局。同一节点可能多次测量，
+/// 折叠节点可能跳过测量，因此 `reused` 不是精确的缓存命中数。
 /// 相等比较逐字段进行。
 struct LayoutStats {
     std::size_t passes = 0; ///< 已执行的布局趟数。
     std::size_t nodes = 0; ///< 最近一趟的节点数。
-    std::size_t measured = 0; ///< 本趟与上一趟的树测量计数之差。
+    std::size_t measured = 0; ///< 本趟实际执行的测量次数。
     std::size_t reused = 0; ///< 未重新测量的估计节点数，最小为 0。
 
     friend bool operator==(const LayoutStats&, const LayoutStats&) = default;
@@ -199,8 +199,6 @@ public:
 private:
     LayoutSnapshot snapshot_;
     LayoutStats stats_;
-    // 上一趟之前各控件测量计数器之和，用于在下一趟区分缓存命中与真实测量。
-    std::uint64_t measureCounter_ = 0;
 };
 
 } // namespace jewel

@@ -26,7 +26,11 @@ public:
 
 } // namespace
 
-PageHost::PageHost(Dispatcher& dispatcher) : Widget(dispatcher) {}
+PageHost::PageHost() noexcept { detail::WidgetAccess::ownChildTree(*this); }
+
+PageHost::PageHost(Dispatcher& dispatcher) : Widget(dispatcher) {
+    detail::WidgetAccess::ownChildTree(*this);
+}
 
 PageHost::~PageHost() { clear(); }
 
@@ -173,8 +177,7 @@ void PageHost::activate(std::size_t slot) {
             entry->host->visibility(Visibility::Visible);
         }
     }
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 void PageHost::releaseSlot(std::size_t slot) {
@@ -204,8 +207,7 @@ void PageHost::releaseSlot(std::size_t slot) {
         detail::WidgetAccess::setChildren(*this, std::move(next));
     }
     slots_.erase(found);
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 void PageHost::clear() {

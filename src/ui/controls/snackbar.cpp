@@ -9,6 +9,7 @@
 
 #include "ui/element_payloads.hpp"
 #include "ui/widget_internal.hpp"
+#include "ui/property_snapshot.hpp"
 
 namespace jewel {
 
@@ -99,8 +100,7 @@ void Snackbar::writeText(std::string value) {
         return;
     }
     text_ = std::move(value);
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 void Snackbar::writeAction(std::string value) {
@@ -119,8 +119,7 @@ void Snackbar::writeAction(std::string value) {
             active_ = kNoAction;
         }
     }
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
     syncVisual();
 }
 
@@ -140,8 +139,7 @@ void Snackbar::writeCloseIcon(bool value) {
             active_ = kNoAction;
         }
     }
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
     syncVisual();
 }
 
@@ -422,10 +420,7 @@ void Snackbar::onFocusChanged(FocusEventArgs& args) {
 
 void Snackbar::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, TextKey, text_);
-    addProperty(properties, ActionKey, action_);
-    addProperty(properties, CloseIconKey, closeIcon_);
-    addProperty(properties, DurationKey, duration_);
+    detail::snapshotProperties(*this, properties, TextKey, ActionKey, CloseIconKey, DurationKey);
 }
 
 void Snackbar::applyCommand(const Command& command) {

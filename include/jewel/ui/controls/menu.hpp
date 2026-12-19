@@ -213,7 +213,7 @@ private:
     Rect itemRectInMenu(std::size_t index) const;
 
     // 外观实现由当前设计语言包提供，编译期选定；控件只转发。
-    std::unique_ptr<style::MenuVisual> visual_ = style::createMenuVisual(visualHost());
+    detail::VisualSlot<style::createMenuVisual> visual_{visualHost()};
     std::unique_ptr<Impl> impl_;
 };
 

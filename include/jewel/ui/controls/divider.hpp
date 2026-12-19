@@ -162,7 +162,7 @@ private:
     Thickness inset_;
     bool hasInset_ = false;
     // 外观实现（绘制、度量）由当前设计语言包提供，编译期选定；控件只转发。
-    std::unique_ptr<style::DividerVisual> visual_ = style::createDividerVisual(visualHost());
+    detail::VisualSlot<style::createDividerVisual> visual_{visualHost()};
 };
 
 } // namespace jewel

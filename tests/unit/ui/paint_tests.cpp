@@ -406,6 +406,33 @@ TEST_CASE("A paint that leaves blocks open is closed by finish", "[paint]") {
     CHECK(list.maxLayerDepth() == 1);
 }
 
+TEST_CASE("Theme changes refresh fixed-size recordings up to local overrides", "[paint]") {
+    Dispatcher dispatcher;
+    StackProbe root(dispatcher);
+    Ref<StackProbe> branch(new StackProbe(dispatcher));
+    Ref<PaintProbe> inherited(new PaintProbe(dispatcher, Size{30.0f, 30.0f}));
+    Ref<PaintProbe> local(new PaintProbe(dispatcher, Size{30.0f, 30.0f}));
+    branch->add(inherited).add(local);
+    root.add(branch);
+    const auto initial = root.theme();
+    CHECK_FALSE(local->hasThemeOverride());
+    CHECK(local->theme() == initial);
+    local->theme(initial);
+    CHECK(local->hasThemeOverride());
+    jewel::detail::arrangeWidget(root, Rect{0.0f, 0.0f, 100.0f, 100.0f});
+    SceneComposer composer;
+    composer.build(root, options());
+    const auto localVersion = local->measureVersion();
+    local->theme(initial);
+    branch->theme(jewel::Theme::dark());
+    CHECK(inherited->theme() == branch->theme());
+    CHECK(local->theme() == initial);
+    composer.build(root, options());
+    CHECK(inherited->paintCalls == 2);
+    CHECK(local->paintCalls == 1);
+    CHECK(local->measureVersion() == localVersion);
+}
+
 TEST_CASE("Widget paint output is cached until its key changes", "[paint]") {
     Dispatcher dispatcher;
     StackProbe root(dispatcher);

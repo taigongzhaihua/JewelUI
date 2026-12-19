@@ -24,6 +24,9 @@ class Component;
 /// @brief 元素协调的内部实现细节
 namespace detail {
 
+/// @brief 在模板挂载期间记录本层具名部件。
+class TemplateAccess;
+
 /// @brief 一次协调的统计结果
 ///
 /// 对未变化的树执行协调时，除 `reused` 外各项均为 0。
@@ -66,8 +69,9 @@ public:
     /// 新控件一律处于未加载状态。
     /// @param[in] element 根元素。
     /// @param[in] dispatcher 控件绑定的调度器。
+    /// @param[out] parts 仅收集本次模板声明的具名部件，不跨入组件自己的构建树。
     /// @return 新建的根控件。
-    Ref<Widget> mount(const Element& element, Dispatcher& dispatcher);
+    Ref<Widget> mount(const Element& element, Dispatcher& dispatcher, TemplateAccess* parts = nullptr);
 
     /// @brief 让父控件及其子树与元素保持一致
     ///
@@ -114,17 +118,19 @@ private:
     /// @param[in] dispatcher 控件绑定的调度器。
     /// @param[in] loaded 是否按已加载状态创建。
     /// @return 新建的控件。
-    Ref<Widget> mountElement(const Element& element, Dispatcher& dispatcher, bool loaded);
+    Ref<Widget> mountElement(const Element& element, Dispatcher& dispatcher, bool loaded,
+                             TemplateAccess* parts);
 
     /// @brief 用元素数据更新已有控件
     /// @param[in,out] widget 目标控件。
     /// @param[in] element 元素数据。
-    void updateWidget(Widget& widget, const Element& element);
+    void updateWidget(Widget& widget, const Element& element, TemplateAccess* parts);
 
     /// @brief 协调父控件的子控件
     /// @param[in,out] parent 目标父控件。
     /// @param[in] elements 目标子元素。
-    void reconcileChildren(Widget& parent, std::span<const Element> elements);
+    void reconcileChildren(Widget& parent, std::span<const Element> elements,
+                           TemplateAccess* parts = nullptr);
 
     /// @brief 按构建函数重建组件的子树
     /// @param[in,out] component 目标组件。

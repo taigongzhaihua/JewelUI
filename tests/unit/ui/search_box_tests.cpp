@@ -344,6 +344,25 @@ TEST_CASE("A search box reports user edits, submits, and clears from button or E
     CHECK(box->text().empty());
 }
 
+TEST_CASE("SearchBox keeps its editor outside child reconciliation", "[searchbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    const Element declaration = SearchBox("query");
+    CHECK(declaration.children().empty());
+    auto root = reconciler.mount(declaration, dispatcher);
+    REQUIRE(root);
+    REQUIRE(root->children().size() == 1);
+    auto* field = dynamic_cast<TextBox*>(root->children().front().get());
+    REQUIRE(field);
+    field->text("edited");
+    const auto stats = reconciler.reconcile(declaration, *root);
+    CHECK(stats.reused == 0);
+    REQUIRE(root->children().size() == 1);
+    REQUIRE(root->children().front().get() == field);
+    CHECK(field->text() == "edited");
+    CHECK(Element(*root).children().empty());
+}
+
 TEST_CASE("A search box element carries bindings and a command", "[searchbox]") {
     Dispatcher dispatcher;
     Reconciler reconciler;

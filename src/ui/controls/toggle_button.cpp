@@ -6,31 +6,9 @@
 
 namespace jewel {
 
-namespace {
-
-const char* nameOf(ToggleButton::CheckState state) noexcept {
-    return state == ToggleButton::CheckState::Checked ? "Checked" : "Unchecked";
-}
-
-} // namespace
-
 ToggleButton::ToggleButton(std::string text) : Button(std::move(text)) {}
 
 ToggleButton::ToggleButton(Dispatcher& dispatcher) : Button(dispatcher) {}
-
-VisualStateManager ToggleButton::buildStates() {
-    // 只声明勾选这一组：悬停/按下/焦点由基类的状态组负责，两组各自通知同一个外观实现，
-    // 因此勾选与按压可以同时成立、过渡互不打断。
-    return VisualStateManager::builder("ToggleButton")
-        .group(StateGroupDecl<CheckState>("CheckStates", CheckState::Unchecked)
-                   .names([](CheckState state) { return std::string(nameOf(state)); }))
-        .onChange([this] {
-            invalidatePaint();
-            // 状态变了才通知实现：它自己按快照差异决定起哪些过渡。
-            visualStateChanged();
-        })
-        .build();
-}
 
 style::ToggleButtonView ToggleButton::view() const {
     const CommonState state = commonState();
@@ -60,9 +38,10 @@ void ToggleButton::writeChecked(bool value) {
         return;
     }
     checked_ = value;
-    // 勾选也是一组视觉状态：切过去，外观实现自己决定这一段怎么过渡。
-    checkStates_.goToState(checked_ ? CheckState::Checked : CheckState::Unchecked);
     invalidatePaint();
+    if (isAttached()) {
+        visualStateChanged();
+    }
 }
 
 void ToggleButton::toggle() {
@@ -88,7 +67,7 @@ void ToggleButton::performClick() {
 
 Size ToggleButton::measure(Size availableSize) {
     std::optional<Size> measured;
-    if (content().isValid()) {
+    if (!children().empty()) {
         // 内容子元素自带尺寸；按钮只保证自己的最小尺寸。
         measured = ContentControl::measure(availableSize);
     }
@@ -118,13 +97,7 @@ void ToggleButton::collectProperties(std::vector<PropertyEntry>& properties) con
 
 std::shared_ptr<const detail::ElementPayload> ToggleButton::snapshotPayload() const {
     auto payload = std::make_shared<detail::ToggleButtonPayload>();
-    // 点击处理器住在基类的载荷里（控件没有能比较 `std::function` 的键，回调只能随载荷走），
-    // 这里把它抄进派生载荷，重建时才不会丢。
-    if (const std::shared_ptr<const detail::ElementPayload> base = Button::snapshotPayload()) {
-        if (const auto* button = dynamic_cast<const detail::ButtonPayload*>(base.get())) {
-            payload->onClick = button->onClick;
-        }
-    }
+    payload->captureClick(*this);
     payload->onToggled = toggled_;
     return payload;
 }

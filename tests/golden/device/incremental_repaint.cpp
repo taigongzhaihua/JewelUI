@@ -4,6 +4,9 @@
 #include <catch_amalgamated.hpp>
 
 #include "support/golden_fixture.hpp"
+#include "support/ui_probes.hpp"
+#include "ui/render_service.hpp"
+#include "ui/scene_builder.hpp"
 
 #include <cstddef>
 #include <vector>
@@ -62,6 +65,76 @@ std::size_t countDifferingPixels(const Image& lhs, const Image& rhs) {
 }
 
 } // namespace
+
+TEST_CASE("Moving a child repaints only its two footprints over a full background",
+          "[golden][device]") {
+    Fixture& g = fixture();
+    if (!g.ready()) {
+        SKIP("Vulkan device unavailable");
+    }
+    jewel::Dispatcher dispatcher;
+    jewel::test::StackPanel root(dispatcher);
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {128.0f, 128.0f};
+    options.incrementalDamage = true;
+    using jewel::test::PaintProbe;
+    jewel::Ref<PaintProbe> child(new PaintProbe(dispatcher, jewel::Size{16.0f, 16.0f},
+                                                SolidBrush{kAccent}));
+    root.add(jewel::Ref<PaintProbe>(new PaintProbe(dispatcher, options.viewport)));
+    root.add(child);
+    jewel::detail::arrangeWidget(root, {0.0f, 0.0f, 128.0f, 128.0f});
+    jewel::detail::arrangeWidget(*child, {8.0f, 8.0f, 16.0f, 16.0f});
+    jewel::detail::SceneComposer composer;
+    jewel::detail::SurfaceFrame frame;
+    auto target = g.device->createOffscreenTarget({kTargetSize, kTargetSize});
+    REQUIRE(target);
+    frame.accept(composer.build(root, options));
+    REQUIRE(g.device->encodeOffscreen(**target, frame.prepare({}, options.viewport, 1.0f)));
+    frame.finish(true);
+    jewel::detail::arrangeWidget(*child, {98.0f, 98.0f, 16.0f, 16.0f});
+    frame.accept(composer.build(root, options));
+    const auto moved = frame.prepare({}, options.viewport, 1.0f);
+    REQUIRE(g.device->encodeOffscreen(**target, moved));
+    REQUIRE(g.device->lastPass().partial);
+    CHECK(g.device->lastPass().passes == 2);
+    const Image actual = readTarget(**target);
+    options.incrementalDamage = false;
+    jewel::detail::SceneComposer fresh;
+    REQUIRE(g.device->encodeOffscreen(**target, fresh.build(root, options)));
+    CHECK(countDifferingPixels(actual, readTarget(**target)) == 0);
+}
+
+TEST_CASE("Coalesced window damage clears a skipped frame without losing the latest edit",
+          "[golden][device]") {
+    Fixture& g = fixture();
+    if (!g.ready()) {
+        SKIP("Vulkan device unavailable");
+    }
+    const Rect left{8.0f, 8.0f, 16.0f, 16.0f};
+    const Rect right{98.0f, 98.0f, 16.0f, 16.0f};
+    const auto a = snapshot({item(box(left), SolidBrush{kWhite}),
+                             item(box(right), SolidBrush{kWhite})}, true, {});
+    auto b = snapshot({item(box(right), SolidBrush{kWhite})}, false, {left});
+    const auto c = snapshot({item(box(right), SolidBrush{kAccent})}, false, {right});
+    jewel::render::OffscreenDesc desc{kTargetSize, kTargetSize};
+    auto target = g.device->createOffscreenTarget(desc);
+    REQUIRE(target);
+    jewel::detail::SurfaceFrame frame;
+    frame.accept(a);
+    REQUIRE(g.device->encodeOffscreen(**target, frame.prepare(a.clearColor, a.viewport, 1.0f)));
+    frame.finish(true);
+    jewel::detail::coalesceScene(b, c);
+    frame.accept(std::move(b));
+    const auto merged = frame.prepare(c.clearColor, c.viewport, 1.0f);
+    REQUIRE(g.device->encodeOffscreen(**target, merged));
+    REQUIRE(g.device->lastPass().partial);
+    CHECK(g.device->lastPass().passes == 2);
+    const Image actual = readTarget(**target);
+    auto reference = c;
+    reference.damage.clear();
+    REQUIRE(g.device->encodeOffscreen(**target, reference));
+    CHECK(countDifferingPixels(actual, readTarget(**target)) == 0);
+}
 
 TEST_CASE("An incremental repaint matches a full repaint", "[golden][device]") {
     Fixture& g = fixture();

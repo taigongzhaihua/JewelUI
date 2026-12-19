@@ -49,7 +49,7 @@ class Repeat;
 class JEWEL_API VirtualRowsPanel final : public Panel {
 public:
     /// @brief 构造空面板。
-    VirtualRowsPanel() noexcept = default;
+    VirtualRowsPanel() noexcept;
 
     /// @brief 在指定调度器上构造空面板。
     /// @param[in] dispatcher 绑定到 UI 线程的调度器。

@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "ui/controls/range_util.hpp"
+#include "ui/property_snapshot.hpp"
 
 namespace jewel {
 
@@ -85,8 +86,9 @@ void ProgressRing::clampValue() {
 }
 
 void ProgressRing::notifyVisual() {
-    // 外观实现自己按快照差异决定要不要起过渡或循环，重复调用是幂等的。
-    visual_->stateChanged(view());
+    if (isAttached()) {
+        visual_->stateChanged(view());
+    }
 }
 
 style::ProgressRingView ProgressRing::view() const {
@@ -105,15 +107,17 @@ Size ProgressRing::measure(Size availableSize) {
 }
 
 void ProgressRing::paint(PaintContext& context) {
-    visual_->paint(context, view());
+    const auto snapshot = view();
+    if (!isAttached()) {
+        visual_->stateChanged(snapshot);
+    }
+    visual_->paint(context, snapshot);
 }
 
 void ProgressRing::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, MinimumKey, minimum_);
-    addProperty(properties, MaximumKey, maximum_);
-    addProperty(properties, ValueKey, value_);
-    addProperty(properties, IsIndeterminateKey, indeterminate_);
+    detail::snapshotProperties(*this, properties, MinimumKey, MaximumKey, ValueKey,
+                               IsIndeterminateKey);
 }
 
 } // namespace jewel

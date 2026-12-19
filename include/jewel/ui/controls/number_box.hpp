@@ -204,8 +204,7 @@ private:
     int hoveredSpin_ = -1;
     int pressedSpin_ = -1;
     // 外观实现（步进列）由当前设计语言包提供，编译期选定；控件只转发状态。
-    std::unique_ptr<style::NumberBoxVisual> visual_ =
-        style::createNumberBoxVisual(visualHost());
+    detail::VisualSlot<style::createNumberBoxVisual> visual_{visualHost()};
 
 public:
     // 属性标识（设计 05 §3.4）。

@@ -4,6 +4,8 @@
 
 #include <utility>
 
+#include "ui/property_snapshot.hpp"
+
 namespace jewel {
 
 MenuItem::MenuItem() noexcept {
@@ -87,69 +89,6 @@ void MenuItem::performClick() {
     }
 }
 
-void MenuItem::writeLabel(std::string value) {
-    if (label_ == value) {
-        return;
-    }
-    label_ = std::move(value);
-    invalidateMeasure();
-    invalidatePaint();
-}
-
-void MenuItem::writeShortcut(std::string value) {
-    if (shortcut_ == value) {
-        return;
-    }
-    shortcut_ = std::move(value);
-    invalidateMeasure();
-    invalidatePaint();
-}
-
-void MenuItem::writeSupportingText(std::string value) {
-    if (supportingText_ == value) {
-        return;
-    }
-    supportingText_ = std::move(value);
-    invalidateMeasure();
-    invalidatePaint();
-}
-
-void MenuItem::writeBadge(std::string value) {
-    if (badge_ == value) {
-        return;
-    }
-    badge_ = std::move(value);
-    invalidateMeasure();
-    invalidatePaint();
-}
-
-void MenuItem::writeTrailingIcon(SvgDocument value) {
-    if (trailingIcon_ == value) {
-        return;
-    }
-    trailingIcon_ = std::move(value);
-    invalidateMeasure();
-    invalidatePaint();
-}
-
-void MenuItem::writeMark(MenuMark value) {
-    if (mark_ == value) {
-        return;
-    }
-    mark_ = value;
-    invalidateMeasure();
-    invalidatePaint();
-}
-
-void MenuItem::writeIcon(SvgDocument value) {
-    if (icon_ == value) {
-        return;
-    }
-    icon_ = std::move(value);
-    invalidateMeasure();
-    invalidatePaint();
-}
-
 void MenuItem::writeKind(MenuItemKind value) {
     if (kind_ == value) {
         return;
@@ -161,17 +100,7 @@ void MenuItem::writeKind(MenuItemKind value) {
         focusable(false);
     }
     hitTestVisible(kind_ == MenuItemKind::Item);
-    invalidateMeasure();
-    invalidatePaint();
-}
-
-void MenuItem::writeSubmenu(Ref<Widget> value) {
-    if (submenu_ == value) {
-        return;
-    }
-    submenu_ = std::move(value);
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 void MenuItem::setMenuPresentation(bool icons, bool marks, bool submenus, bool trailingIcons) {
@@ -183,8 +112,7 @@ void MenuItem::setMenuPresentation(bool icons, bool marks, bool submenus, bool t
     marksPresent_ = marks;
     submenusPresent_ = submenus;
     trailingIconsPresent_ = trailingIcons;
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 void MenuItem::setMenuEdges(bool first, bool last) {
@@ -260,16 +188,13 @@ void MenuItem::onEnabledChanged(bool enabled) {
         active_ = false;
     }
     // 可用性会改变整列的槽与菜单的 roving focus，让父菜单重新测量。
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 void MenuItem::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, LabelKey, label_);
-    addProperty(properties, ShortcutKey, shortcut_);
-    addProperty(properties, SupportingTextKey, supportingText_);
-    addProperty(properties, BadgeKey, badge_);
+    detail::snapshotProperties(*this, properties, LabelKey, ShortcutKey, SupportingTextKey,
+                               BadgeKey);
     addProperty(properties, TrailingIconKey, trailingIcon_);
     addProperty(properties, MarkKey, mark_);
     addProperty(properties, IconKey, icon_);

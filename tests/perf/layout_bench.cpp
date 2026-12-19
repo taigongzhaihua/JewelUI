@@ -12,6 +12,8 @@
 #include <utility>
 #include <vector>
 
+#include "ui/layout_data.hpp"
+
 namespace {
 
 // 列表条目数加上根、头部与列表本身。
@@ -113,6 +115,31 @@ double milliseconds(std::chrono::steady_clock::duration span) {
 
 } // namespace
 
+TEST_CASE("Deep tree invalidation propagates to the root", "[perf][layout]") {
+    Dispatcher dispatcher;
+    Ref<Column> root(new Column(dispatcher));
+    Ref<Column> leaf = root;
+    for (int i = 0; i < 63; ++i) {
+        Ref<Column> child(new Column(dispatcher));
+        leaf->add(child);
+        leaf = child;
+    }
+    const auto light = jewel::Theme::light();
+    const auto dark = jewel::Theme::dark();
+    const auto start = std::chrono::steady_clock::now();
+    for (int i = 0; i < 100000; ++i) {
+        leaf->invalidateMeasure();
+    }
+    const auto middle = std::chrono::steady_clock::now();
+    for (int i = 0; i < 1000; ++i) {
+        root->theme(i % 2 == 0 ? dark : light);
+    }
+    const auto end = std::chrono::steady_clock::now();
+    WARN("64 nodes: 100000 leaf invalidations " << milliseconds(middle - start)
+         << " ms, 1000 theme changes " << milliseconds(end - middle) << " ms");
+    CHECK(leaf->theme() == light);
+}
+
 TEST_CASE("A cached layout pass does not re-measure", "[perf][layout]") {
     Dispatcher dispatcher;
     LayoutTree tree(dispatcher, kCount);
@@ -136,7 +163,7 @@ TEST_CASE("A cached layout pass does not re-measure", "[perf][layout]") {
     CHECK(measureCountOf(*tree.root) == measures);
 
     const double cached = milliseconds(cachedEnd - cachedStart) / 10.0;
-    WARN("cached layout pass: " << cached << " ms for kNodes nodes");
+    WARN("cached layout pass: " << cached << " ms for " << kNodes << " nodes");
 #if defined(NDEBUG)
     CHECK(cached < 2.0);
 #endif
@@ -160,8 +187,28 @@ TEST_CASE("A full layout pass stays in budget", "[perf][layout]") {
     const auto end = std::chrono::steady_clock::now();
 
     const double full = milliseconds(end - start) / 5.0;
-    WARN("full layout pass: " << full << " ms for kNodes nodes");
+    WARN("full layout pass: " << full << " ms for " << kNodes << " nodes");
 #if defined(NDEBUG)
     CHECK(full < 10.0);
 #endif
+}
+
+TEST_CASE("Window layout has no snapshot overhead", "[perf][layout]") {
+    Dispatcher dispatcher;
+    LayoutTree tree(dispatcher, kCount);
+    const auto layout = [&](float width) {
+        return jewel::detail::LayoutAccess::layoutInPlace(*tree.root, Size{width, 720.0f}, 1.0f);
+    };
+    REQUIRE(layout(1280.0f).measured == kNodes);
+    const auto start = std::chrono::steady_clock::now();
+    for (int pass = 0; pass < 10; ++pass) {
+        CHECK(layout(1280.0f).measured == 0);
+    }
+    const auto middle = std::chrono::steady_clock::now();
+    for (int pass = 0; pass < 5; ++pass) {
+        CHECK(layout(1280.0f + static_cast<float>(pass + 1)).measured == kNodes);
+    }
+    const auto end = std::chrono::steady_clock::now();
+    WARN("window cached: " << milliseconds(middle - start) / 10.0
+                           << " ms, full: " << milliseconds(end - middle) / 5.0 << " ms");
 }

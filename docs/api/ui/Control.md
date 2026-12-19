@@ -4,6 +4,8 @@
 
 `jewel::Control` 为节点增加焦点、启用状态、模板外观和行为。它不自动实现“按下就执行业务命令”。需要普通按钮时直接用 [Button](../controls/Button.md)，要承载一个内容片段时派生 [ContentControl](ContentControl.md)。
 
+把控件原型转换为 `Element` 时，`name()`、`focusOnPress()` 和继承的 `blur()` 设置会随快照保存。后续修改原型不会改变已有快照；用新快照重新协调时，也可以清空名称、关闭按下聚焦或将模糊半径恢复为零。`focusOnPress()` 保存的是获取焦点的策略，不是当前焦点状态。
+
 ## 让自定义类型既能声明又能创建实例
 
 ```cpp
@@ -49,6 +51,8 @@ void checkControl() {
 例如键盘已聚焦、鼠标又移入时，`controlState()` 可以是 `PointerOver`。绘制独立焦点环要看 `isFocused()`。自定义非矩形控件可覆盖 `surfaceGeometry()`；调用方显式指定的 `hitTestShape()` 优先。
 
 ## 样式、模板和行为的生命周期
+
+`SearchBox`、`NumberBox`、`Menu`、`TreeView` 和 `TreeViewItem` 自行管理内部子树。会替换该子树的模板会被拒绝并记录警告；请使用控件自身的属性配置内容。
 
 `background`、`foreground`、`border`、`shadow` 等是控件级覆盖。自绘时使用对应的 `resolve…` 方法把设计包默认值与覆盖合并。`resolveFont(tokenFont)` 先取有效的完整 `font()` 或默认字体，再逐项应用 `fontFamily`、`fontSize`、`fontWeight`、`fontStyle`。将可选项设为 `std::nullopt` 可撤回该项，而非设置一个零值。
 

@@ -19,7 +19,6 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/command.hpp>
 #include <jewel/ui/property_key.hpp>
-#include <jewel/ui/visual_states.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -28,6 +27,13 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <string>
 
 namespace jewel {
+
+/// @brief 按钮族的运行时外观与声明载荷。
+namespace detail {
+/// @brief 按钮的点击回调快照。
+struct ButtonPayload;
+
+} // namespace detail
 
 /// @brief 推式按钮（设计 05 §7.1）。
 ///
@@ -49,7 +55,7 @@ namespace jewel {
 ///
 /// @par 状态与过渡
 /// 外观状态有两组并行：`CommonState`（普通 / 悬停 / 按下）与 `FocusState`。控件在输入
-/// 到达时主动 `goToState()`，状态一变就把快照交给外观实现；怎么动、动多久都由实现
+/// 到达时更新枚举，状态一变就把快照交给外观实现；怎么动、动多久都由实现
 /// 决定（设计 08 §5）。因此状态可以同时成立，两组过渡互不打断。
 ///
 /// @par 生命周期
@@ -130,17 +136,16 @@ public:
 
     /// @brief 当前主状态。
     /// @return 组内当前状态；用于模板分支与诊断。
-    CommonState commonState() const { return states_.currentState<CommonState>(); }
+    CommonState commonState() const { return commonState_; }
 
     /// @brief 当前焦点状态。
     /// @return 组内当前状态；与主状态并行成立。
-    FocusState focusState() const { return states_.currentState<FocusState>(); }
+    FocusState focusState() const { return focusState_; }
 
 private:
-    std::string textValue() const { return text_; }
-    std::string variantValue() const { return variant_; }
-    void writeText(std::string value);
-    void writeVariant(std::string value);
+    std::string text_;
+    // 外观样式名：空表示由设计包决定，框架不认识任何具体名字。
+    std::string variant_;
 
 public:
     // 属性标识（设计 05 §3.4）。点击处理器留在载荷中：键无法比较
@@ -152,8 +157,7 @@ public:
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Button.Text"` 为名的属性标识。
     static inline const PropertyKey<std::string> TextKey =
-        detail::makeProperty<std::string, Button, &Button::writeText, &Button::textValue>(
-            "Button.Text", Invalidation::Measure);
+        detail::makeMeasuredProperty<std::string, Button, &Button::text_>("Button.Text");
 
     /// @brief 属性标识：外观样式名。
     ///
@@ -163,8 +167,7 @@ public:
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Button.Variant"` 为名的属性标识。
     static inline const PropertyKey<std::string> VariantKey =
-        detail::makeProperty<std::string, Button, &Button::writeVariant, &Button::variantValue>(
-            "Button.Variant", Invalidation::Measure);
+        detail::makeMeasuredProperty<std::string, Button, &Button::variant_>("Button.Variant");
 
     /// @brief 触发一次点击，效果与完成一次按压相同。
     ///
@@ -202,16 +205,14 @@ protected:
 private:
     // 交给外观实现的输入快照；每次需要时按当前状态现做。
     style::ButtonView view() const;
-    // 建立两组状态的组声明；成员初始化调用，所有构造路径（含默认构造）都覆盖。
-    VisualStateManager buildStates();
+    friend struct detail::ButtonPayload;
+    void setCommonState(CommonState state);
 
-    std::string text_;
-    // 外观样式名：空表示由设计包决定，框架不认识任何具体名字。
-    std::string variant_;
     ClickHandler click_;
     // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
-    std::unique_ptr<style::ButtonVisual> visual_ = style::createButtonVisual(visualHost());
-    VisualStateManager states_ = buildStates();
+    detail::VisualSlot<style::createButtonVisual> visual_{visualHost()};
+    CommonState commonState_ = CommonState::Normal;
+    FocusState focusState_ = FocusState::Unfocused;
 };
 
 } // namespace jewel

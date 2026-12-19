@@ -241,6 +241,24 @@ TEST_CASE("The number box visual lays out the trailing spin column", "[numberbox
     CHECK(visual->spinAt(narrow, Point{10.0f, 10.0f}) == NumberBoxView::kNoSpin);
 }
 
+TEST_CASE("NumberBox preserves uncommitted input across a rebuild", "[numberbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    const Element declaration = NumberBox(42.0);
+    CHECK(declaration.children().empty());
+    auto root = reconciler.mount(declaration, dispatcher);
+    REQUIRE(root);
+    REQUIRE(root->children().size() == 1);
+    auto* field = dynamic_cast<TextBox*>(root->children().front().get());
+    REQUIRE(field);
+    field->text("-");
+    const auto stats = reconciler.reconcile(declaration, *root);
+    CHECK(stats.reused == 0);
+    REQUIRE(root->children().size() == 1);
+    REQUIRE(root->children().front().get() == field);
+    CHECK(field->text() == "-");
+}
+
 TEST_CASE("Typing into a number box only changes the value when committed", "[numberbox]") {
     Dispatcher dispatcher;
     Reconciler reconciler;

@@ -154,8 +154,7 @@ private:
     bool selected_ = false;
     bool hovered_ = false;
     bool pressed_ = false;
-    std::unique_ptr<style::TabItemVisual> visual_ =
-        style::createTabItemVisual(visualHost());
+    detail::VisualSlot<style::createTabItemVisual> visual_{visualHost()};
 };
 
 } // namespace jewel

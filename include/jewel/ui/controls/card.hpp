@@ -106,7 +106,7 @@ private:
     // 外观样式名：空表示由设计包决定，框架不认识任何具体名字。
     std::string variant_;
     // 外观实现（绘制、度量）由当前设计语言包提供，编译期选定；控件只转发。
-    std::unique_ptr<style::CardVisual> visual_ = style::createCardVisual(visualHost());
+    detail::VisualSlot<style::createCardVisual> visual_{visualHost()};
 };
 
 } // namespace jewel

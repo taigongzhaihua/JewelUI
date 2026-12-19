@@ -79,14 +79,19 @@ Element ElementAccess::withProperty(const Element& element,
         return Element{};
     }
     auto data = std::make_shared<ElementData>(*ElementAccess::get(element));
-    for (PropertyEntry& entry : data->properties) {
+    const auto previous = properties(element);
+    auto entries = std::make_shared<std::vector<PropertyEntry>>();
+    entries->reserve(previous.size() + 1);
+    entries->assign(previous.begin(), previous.end());
+    data->properties = entries;
+    for (PropertyEntry& entry : *entries) {
         if (entry.key == &key) {
             entry.value = std::move(value);
             entry.binding = std::move(binding);
             return ElementAccess::adopt(std::move(data));
         }
     }
-    data->properties.push_back(PropertyEntry{&key, std::move(value), std::move(binding)});
+    entries->push_back(PropertyEntry{&key, std::move(value), std::move(binding)});
     return ElementAccess::adopt(std::move(data));
 }
 

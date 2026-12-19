@@ -20,13 +20,13 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/controls/menu.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/property_key.hpp>
-#include <jewel/ui/visual_states.hpp>
 
 #include <cstddef>
 #include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -134,11 +134,11 @@ public:
 
     /// @brief 当前主状态。
     /// @return 状态组里的当前状态。
-    CommonState commonState() const { return states_.currentState<CommonState>(); }
+    CommonState commonState() const { return commonState_; }
 
     /// @brief 当前焦点状态。
     /// @return 焦点组里的当前状态。
-    FocusState focusState() const { return states_.currentState<FocusState>(); }
+    FocusState focusState() const { return focusState_; }
 
     /// @brief 是否接受回车。
     ///
@@ -296,8 +296,7 @@ protected:
     Shape surfaceGeometry() const override { return visual_->surface(view()); }
 
 private:
-    // 状态组声明：悬停与焦点各成一组，互斥组内切换、彼此并行。
-    VisualStateManager buildStates();
+    void setCommonState(CommonState value);
     // 交给外观实现的输入快照。
     style::TextBoxView view() const;
     // 文本（或占位文本）在 `width` 内的布局；文本、宽度、DPI 或样式没变时复用上一次结果。
@@ -378,9 +377,10 @@ private:
     // 外观样式名：空表示由设计包决定，框架不认识任何具体名字。
     std::string variant_;
     // 状态组：悬停与焦点各一组，状态一变就交给外观实现去起过渡。
-    VisualStateManager states_ = buildStates();
+    CommonState commonState_ = CommonState::Normal;
+    FocusState focusState_ = FocusState::Unfocused;
     // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
-    std::unique_ptr<style::TextBoxVisual> visual_ = style::createTextBoxVisual(visualHost());
+    detail::VisualSlot<style::createTextBoxVisual> visual_{visualHost()};
     // 连击计数：与上一次按下同一位置、间隔在阈值内就算同一次连击。
     int clickCount_ = 0;
     std::chrono::steady_clock::time_point lastClickTime_{};
@@ -399,7 +399,7 @@ private:
     float horizontalScrollOffset_ = 0.0f;
     bool dragging_ = false;
     // 光标可见度：1 显示、0 隐藏，由闪烁动画驱动。
-    anim::AnimatedValue<float> caretOpacity_ = animatedValue(1.0f);
+    std::optional<anim::AnimatedValue<float>> caretOpacity_;
     // 闪烁动画的句柄。循环动画永远不会播完，必须由控件自己停：句柄是播放状态的
     // 唯一所有者，留着旧的就会让每一帧多推进一个动画。
     anim::AnimationHandle caretBlink_;

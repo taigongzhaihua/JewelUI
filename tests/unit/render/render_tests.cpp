@@ -172,6 +172,12 @@ TEST_CASE("Scene items render into the swapchain without validation errors", "[r
         scene.epoch = static_cast<std::uint64_t>(frame);
         REQUIRE(fixture.device->encodeFrame(*fixture.swapchain, scene));
     }
+    scene.damage.entireTarget = false;
+    scene.damage.add(dot.bounds);
+    REQUIRE(fixture.device->encodeFrame(*fixture.swapchain, scene));
+    scene.damage = {};
+    scene.damage.entireTarget = false;
+    REQUIRE(fixture.device->encodeFrame(*fixture.swapchain, scene));
     REQUIRE(fixture.device->waitIdle());
     CHECK(fixture.device->validationErrorCount() == 0);
 }

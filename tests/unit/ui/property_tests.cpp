@@ -14,6 +14,7 @@
 #include <jewel/ui/controls/slider.hpp>
 #include <jewel/ui/controls/progress_ring.hpp>
 #include <jewel/ui/controls/grid.hpp>
+#include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/text_box.hpp>
@@ -26,7 +27,9 @@
 
 #include <catch_amalgamated.hpp>
 
+#include "ui/element_internal.hpp"
 #include "ui/reconciler.hpp"
+#include "ui/widget_internal.hpp"
 
 using jewel::Border;
 using jewel::Brush;
@@ -74,6 +77,121 @@ TEST_CASE("A builder emits its properties on the element it produces", "[propert
     CHECK(border->background().asSolid()->color == jewel::Color::fromArgb(0xFF112233));
 }
 
+TEST_CASE("Control snapshots preserve and reset accessibility, focus and blur", "[property]") {
+    Dispatcher dispatcher;
+    jewel::Button prototype("Save");
+    prototype.name("Save document").focusOnPress(true).blur(3.0f);
+    const Element original = prototype;
+    prototype.name("").focusOnPress(false).blur(0.0f);
+
+    Ref<Widget> mounted = mount(original, dispatcher);
+    auto* button = dynamic_cast<jewel::Button*>(mounted.get());
+    REQUIRE(button != nullptr);
+    CHECK(button->name() == "Save document");
+    CHECK(button->isFocusOnPress());
+    CHECK(button->blur() == 3.0f);
+
+    Reconciler reconciler;
+    reconciler.reconcile(Element(prototype), *button);
+    CHECK(button->name().empty());
+    CHECK_FALSE(button->isFocusOnPress());
+    CHECK(button->blur() == 0.0f);
+}
+
+TEST_CASE("Mounted widgets share only immutable property tables until redeclared", "[property]") {
+    using jewel::detail::ElementAccess;
+    using jewel::detail::WidgetAccess;
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Element original = jewel::Button("Save");
+    const auto changed = original.withProperty(Widget::OpacityKey, 0.5f);
+    auto mounted = mount(original, dispatcher);
+    REQUIRE(mounted);
+    CHECK(mounted->opacity() == 1.0f);
+    const std::weak_ptr table = ElementAccess::get(original)->properties;
+    CHECK(table.lock() == ElementAccess::get(original.withKey("other"))->properties);
+    original = {};
+    REQUIRE_FALSE(table.expired());
+    CHECK(table.lock() == WidgetAccess::declaredProperties(*mounted));
+    reconciler.reconcile(changed, *mounted);
+    CHECK(table.expired());
+    CHECK(mounted->opacity() == 0.5f);
+}
+
+TEST_CASE("Replacing one snapshot entry keeps sibling values alive after the prototype dies",
+          "[property]") {
+    Dispatcher dispatcher;
+    Property<std::string> source{std::string("Bound")};
+    const Element declaration = [&] {
+        jewel::Button prototype("Original");
+        prototype.variant("outlined").name("Long accessible button name").blur(4.0f);
+        return Element(prototype)
+            .withProperty(Widget::OpacityKey, 0.5f)
+            .withProperty(jewel::Control::TabIndexKey, 7)
+            .withBinding(jewel::Button::TextKey, jewel::bind(source));
+    }();
+    const auto mounted = mount(declaration, dispatcher);
+    auto* button = dynamic_cast<jewel::Button*>(mounted.get());
+    REQUIRE(button != nullptr);
+    CHECK(button->blur() == 4.0f);
+    CHECK(button->opacity() == 0.5f);
+    CHECK(button->name() == "Long accessible button name");
+    CHECK(button->tabIndex() == 7);
+    CHECK(button->variant() == "outlined");
+    CHECK(button->text() == "Bound");
+    source.set("Changed");
+    CHECK(button->text() == "Changed");
+}
+
+TEST_CASE("Replacing popup references releases them independently of the snapshot", "[property]") {
+    Dispatcher dispatcher;
+    jewel::WeakRef<Widget> weak;
+    Element declaration = [&] {
+        Ref<Widget> popup(new Border(dispatcher));
+        weak = jewel::WeakRef<Widget>(popup);
+        jewel::Button prototype("Open");
+        prototype.flyout(popup).contextMenu(popup);
+        return Element(prototype).withProperty(Widget::FlyoutKey, Ref<Widget>{});
+    }();
+    REQUIRE_FALSE(weak.expired());
+    declaration = declaration.withProperty(Widget::ContextMenuKey, Ref<Widget>{});
+    CHECK(weak.expired());
+    const auto mounted = mount(declaration, dispatcher);
+    CHECK_FALSE(mounted->flyout());
+    CHECK_FALSE(mounted->contextMenu());
+}
+
+TEST_CASE("TextBox declarations restore multiline settings without resetting edits", "[property]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    const Element multiline = jewel::TextBox("initial").wrapping(jewel::TextWrapping::Wrap)
+                                  .acceptsReturn(true);
+    auto mounted = reconciler.mount(multiline, dispatcher);
+    auto* box = dynamic_cast<jewel::TextBox*>(mounted.get());
+    REQUIRE(box != nullptr);
+    CHECK(box->wrapping() == jewel::TextWrapping::Wrap);
+    CHECK(box->acceptsReturn());
+    box->text("edited");
+    const auto paint = box->paintVersion();
+    reconciler.reconcile(Element(jewel::TextBox("initial")), *box);
+    CHECK(box->wrapping() == jewel::TextWrapping::NoWrap);
+    CHECK_FALSE(box->acceptsReturn());
+    CHECK(box->text() == "edited");
+    CHECK(box->paintVersion() > paint);
+}
+
+TEST_CASE("ListItem declarations preserve and reset the variant", "[property]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    auto mounted = reconciler.mount(Element(jewel::ListItem("Home").variant("navigation")),
+                                    dispatcher);
+    auto* item = dynamic_cast<jewel::ListItem*>(mounted.get());
+    REQUIRE(item != nullptr);
+    CHECK(item->variant() == "navigation");
+    reconciler.reconcile(Element(jewel::ListItem("Home")), *item);
+    CHECK(item->variant().empty());
+}
+
 TEST_CASE("An element property value goes through the key", "[property]") {
     const CornerRadii corners = CornerRadii::uniform(6.0f);
     const std::optional<CornerRadii> overridden = corners;
@@ -87,6 +205,33 @@ TEST_CASE("An element property value goes through the key", "[property]") {
     CHECK(border->cornerRadius() == corners);
     // 通过键读取到的值与访问器报告的值相同。
     CHECK(mounted->getProperty(jewel::Control::CornerRadiiKey) == overridden);
+}
+
+TEST_CASE("Measured fields invalidate once for bindings and setters", "[property]") {
+    Dispatcher dispatcher;
+    Property<std::string> source{std::string("Save")};
+    const auto element = Element(jewel::Button()).withBinding(jewel::Button::TextKey,
+                                                             jewel::bind(source));
+    Ref<Widget> mounted = mount(element, dispatcher);
+    auto* button = dynamic_cast<jewel::Button*>(mounted.get());
+    REQUIRE(button != nullptr);
+    REQUIRE(button->text() == "Save");
+    int notifications = 0;
+    const auto subscription = button->observeProperty(
+        jewel::Button::TextKey, [&](const std::string&) { ++notifications; });
+    const auto property = button->propertyVersion();
+    const auto measure = button->measureVersion();
+    const auto paint = button->paintVersion();
+    source.set("Send");
+    CHECK(button->text() == "Send");
+    button->text("Send");
+    CHECK(notifications == 1);
+    CHECK(button->propertyVersion() == property + 1);
+    CHECK(button->measureVersion() == measure + 1);
+    CHECK(button->paintVersion() == paint + 1);
+    button->text("Done");
+    CHECK(notifications == 2);
+    CHECK(button->propertyVersion() == property + 2);
 }
 
 TEST_CASE("A binding pushes its value and follows the source", "[property]") {

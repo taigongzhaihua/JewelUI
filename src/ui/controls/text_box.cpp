@@ -19,6 +19,7 @@
 #include <utility>
 
 #include "ui/clipboard.hpp"
+#include "ui/property_snapshot.hpp"
 
 namespace jewel {
 
@@ -31,14 +32,6 @@ constexpr std::size_t kUndoLimit = 100;
 // 连击阈值：两次按下间隔不超过它、且落点相近，就算同一次连击。
 constexpr std::chrono::milliseconds kMultiClickInterval{500};
 constexpr float kMultiClickSlop = 4.0f;
-
-const char* nameOf(TextBox::CommonState state) noexcept {
-    return state == TextBox::CommonState::PointerOver ? "PointerOver" : "Normal";
-}
-
-const char* nameOf(TextBox::FocusState state) noexcept {
-    return state == TextBox::FocusState::Focused ? "Focused" : "Unfocused";
-}
 
 // 从 `offset` 的首字节开始的 UTF-8 序列字节长度。
 std::size_t sequenceLength(unsigned char lead) noexcept {
@@ -201,25 +194,16 @@ void TextBox::buildDefaultContextMenu() {
     defaultMenu_->items(std::move(items));
 }
 
-VisualStateManager TextBox::buildStates() {
-    // 与 Button 同一套写法：状态名保留下来供模板分支与诊断，"这个状态该长什么样"交给
-    // 外观实现，因此切换幂等、可任意打断。
-    return VisualStateManager::builder("TextBox")
-        .group(StateGroupDecl<CommonState>("CommonStates", CommonState::Normal)
-                   .names([](CommonState state) { return std::string(nameOf(state)); }))
-        .group(StateGroupDecl<FocusState>("FocusStates", FocusState::Unfocused)
-                   .names([](FocusState state) { return std::string(nameOf(state)); }))
-        .onChange([this] {
-            invalidatePaint();
-            // 状态变了才通知实现：它自己按快照差异决定起哪些过渡。
-            visual_->stateChanged(view());
-        })
-        // 状态只在输入回调里切换，就地处理即可：不绑调度器，声明式构建也不会踩到空调度器。
-        .build();
+void TextBox::setCommonState(CommonState value) {
+    if (commonState_ != value) {
+        commonState_ = value;
+        invalidatePaint();
+        visual_->stateChanged(view());
+    }
 }
 
 style::TextBoxView TextBox::view() const {
-    const CommonState common = states_.currentState<CommonState>();
+    const CommonState common = commonState_;
     const std::size_t selection = selectionLength();
     return style::TextBoxView{
         .theme = theme(),
@@ -234,7 +218,8 @@ style::TextBoxView TextBox::view() const {
         .hasText = !text_.empty(),
         .placeholderVisible = text_.empty() && composition_.empty() && !placeholder_.empty(),
         .compositionVisible = !composition_.empty(),
-        .showCaret = isEnabled() && isFocused() && selection == 0 && caretOpacity_.get() > 0.5f,
+        .showCaret = isEnabled() && isFocused() && selection == 0 &&
+                     (!caretOpacity_ || caretOpacity_->get() > 0.5f),
         .caret = caret_,
         .selectionStart = selectionStart(),
         .selectionLength = selection,
@@ -273,8 +258,7 @@ void TextBox::writeText(std::string value) {
     ++textVersion_;
     caret_ = text_.size();
     anchor_ = caret_;
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
     ensureCaretVisible();
     refreshImeAnchor();
 }
@@ -317,7 +301,7 @@ void TextBox::writeWrapping(TextWrapping value) {
     }
     wrapping_ = value;
     dropLayout();
-    invalidateMeasure();
+    detail::invalidateMeasureAndPaint(*this);
     ensureCaretVisible();
     refreshImeAnchor();
 }
@@ -329,7 +313,7 @@ void TextBox::writeAcceptsReturn(bool value) {
     acceptsReturn_ = value;
     // 是否多行决定行数上限，布局必须重建。
     dropLayout();
-    invalidateMeasure();
+    detail::invalidateMeasureAndPaint(*this);
     ensureCaretVisible();
     refreshImeAnchor();
 }
@@ -550,7 +534,8 @@ void TextBox::scrollHorizontallyBy(float dx) {
 }
 
 void TextBox::ensureCaretVisible() {
-    if (wrapping_ != TextWrapping::NoWrap && !isMultiline()) {
+    // 首次排列前没有可滚动的视口，arrange 会用实际宽度定位光标。
+    if (localBounds().isEmpty()) {
         return;
     }
     const Rect content = contentBox();
@@ -710,7 +695,9 @@ void TextBox::stopCaretBlink() {
 void TextBox::restartCaretBlink() {
     // 每次移动光标都重新计时：先停掉上一轮，循环动画永远不会自己结束。
     stopCaretBlink();
-    caretOpacity_.set(1.0f);
+    if (caretOpacity_) {
+        caretOpacity_->set(1.0f);
+    }
     // 减弱动效（`motionScale() == 0`）时光标常亮：它是定位信息，不是装饰。
     if (!isFocused() || theme().motionScale() <= 0.0f) {
         return;
@@ -721,12 +708,15 @@ void TextBox::restartCaretBlink() {
     if (caret.blinkInterval.count() <= 0) {
         return;
     }
+    if (!caretOpacity_) {
+        caretOpacity_.emplace(animatedValue(1.0f));
+    }
     // Step 插值让光标硬切换：前半周期显示、后半周期隐藏，循环播放。
     const anim::Duration half = std::chrono::duration_cast<anim::Duration>(caret.blinkInterval);
     std::vector<anim::Keyframe<float>> frames{{anim::Duration{}, 1.0f}, {half, 0.0f},
                                               {half * 2, 1.0f}};
     caretBlink_ = animate(anim::forever(anim::bind(
-        anim::Keyframes<float, anim::Step<float>>{std::move(frames)}, caretOpacity_.target())));
+        anim::Keyframes<float, anim::Step<float>>{std::move(frames)}, caretOpacity_->target())));
 }
 
 std::size_t TextBox::eraseSelection() {
@@ -739,8 +729,7 @@ std::size_t TextBox::eraseSelection() {
     ++textVersion_;
     caret_ = start;
     anchor_ = start;
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
     ensureCaretVisible();
     restartCaretBlink();
     notifyPropertyChanged(TextKey);
@@ -798,8 +787,7 @@ void TextBox::applySnapshot(std::string text, std::size_t caret, std::size_t anc
     caret_ = (std::min)(caret, text_.size());
     anchor_ = (std::min)(anchor, text_.size());
     ++textVersion_;
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
     ensureCaretVisible();
     restartCaretBlink();
     refreshImeAnchor();
@@ -859,8 +847,7 @@ void TextBox::insertAtCaret(std::string_view utf8, bool typing) {
     ++textVersion_;
     caret_ = start + utf8.size();
     anchor_ = caret_;
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
     ensureCaretVisible();
     restartCaretBlink();
     refreshImeAnchor();
@@ -874,17 +861,17 @@ void TextBox::onPointerEvent(PointerEventArgs& args) {
     }
     // 悬停与焦点各自成组：这里只把"指针在不在"翻译成组内状态，绘制那边只认状态。
     if (args.phase == RoutingPhase::Target && args.action == PointerAction::Enter) {
-        states_.goToState(CommonState::PointerOver);
+        setCommonState(CommonState::PointerOver);
         return;
     }
     if (args.action == PointerAction::Leave) {
-        states_.goToState(CommonState::Normal);
+        setCommonState(CommonState::Normal);
         return;
     }
     if (args.action == PointerAction::Cancel) {
         // 按下被取消了（捕获被收走、Esc、窗口失活）：拖动选区到此为止，抬起不会再来。
         dragging_ = false;
-        states_.goToState(isPointerOver() ? CommonState::PointerOver : CommonState::Normal);
+        setCommonState(isPointerOver() ? CommonState::PointerOver : CommonState::Normal);
         args.handled = true;
         return;
     }
@@ -1041,8 +1028,7 @@ void TextBox::onKeyEvent(KeyEventArgs& args) {
             ++textVersion_;
             caret_ = previous;
             anchor_ = previous;
-            invalidateMeasure();
-            invalidatePaint();
+            detail::invalidateMeasureAndPaint(*this);
             ensureCaretVisible();
             restartCaretBlink();
             refreshImeAnchor();
@@ -1065,8 +1051,7 @@ void TextBox::onKeyEvent(KeyEventArgs& args) {
         if (!hadSelection) {
             text_.erase(start, nextBoundary(start) - start);
             ++textVersion_;
-            invalidateMeasure();
-            invalidatePaint();
+            detail::invalidateMeasureAndPaint(*this);
             ensureCaretVisible();
             restartCaretBlink();
             refreshImeAnchor();
@@ -1157,7 +1142,12 @@ void TextBox::onTextInput(TextInputEventArgs& args) {
 void TextBox::onFocusChanged(FocusEventArgs& args) {
     Control::onFocusChanged(args);
     // 焦点是一组状态：绘制那边只认状态，不直接问 `isFocused()`。
-    states_.goToState(isFocused() ? FocusState::Focused : FocusState::Unfocused);
+    const auto next = isFocused() ? FocusState::Focused : FocusState::Unfocused;
+    if (focusState_ != next) {
+        focusState_ = next;
+        invalidatePaint();
+        visual_->stateChanged(view());
+    }
     // 聚焦或失焦都结束当前这串输入：回来继续打字应该另起一步。
     breakTypingRun();
     // 聚焦：从可见开始闪烁；失焦：停掉闪烁并停在隐藏。
@@ -1168,13 +1158,12 @@ void TextBox::onFocusChanged(FocusEventArgs& args) {
         refreshImeAnchor();
     } else {        // 失焦必须停掉循环动画：留着它窗口会一直按 16 ms 泵帧。
         stopCaretBlink();
-        caretOpacity_.set(0.0f);
+        caretOpacity_.reset();
         // 失焦也丢掉组合串：输入法不再送结束消息时它不该留在画面上。
         if (!composition_.empty()) {
             composition_.clear();
             ++textVersion_;
-            invalidateMeasure();
-            invalidatePaint();
+            detail::invalidateMeasureAndPaint(*this);
         }
         // 光标没有了，候选窗锚点一并清空。
         reportImeCaret(Rect{});
@@ -1184,9 +1173,8 @@ void TextBox::onFocusChanged(FocusEventArgs& args) {
 
 void TextBox::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, TextKey, text_);
-    addProperty(properties, PlaceholderKey, placeholder_);
-    addProperty(properties, VariantKey, variant_);
+    detail::snapshotProperties(*this, properties, TextKey, PlaceholderKey, VariantKey, WrappingKey,
+                               AcceptsReturnKey);
 }
 
 } // namespace jewel

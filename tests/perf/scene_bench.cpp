@@ -6,6 +6,12 @@
 
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/solid_brush.hpp>
+#include <jewel/ui/controls/button.hpp>
+#include <jewel/ui/controls/check_box.hpp>
+#include <jewel/ui/controls/search_box.hpp>
+#include <jewel/ui/controls/text_box.hpp>
+#include <jewel/ui/controls/text_block.hpp>
+#include <jewel/ui/controls/toggle_button.hpp>
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/widget.hpp>
 
@@ -13,11 +19,19 @@
 #include <catch_amalgamated.hpp>
 #include <chrono>
 #include <memory>
+#include <set>
+#include <string>
 #include <utility>
 #include <vector>
 
+#if defined(_MSC_VER)
+#include <malloc.h>
+#endif
+
 #include "render/api/scene_builder.hpp"
+#include "ui/element_internal.hpp"
 #include "ui/paint_internal.hpp"
+#include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
 #include "ui/widget_internal.hpp"
 
@@ -35,7 +49,7 @@ using jewel::Widget;
 using jewel::detail::SceneBuildOptions;
 using jewel::detail::SceneComposer;
 
-// 一屏内容远远大于一张卡片，因此没有任何条目会被调度到视口之外。
+// 长列表跨越多屏，动画目标要选在首屏内。
 constexpr Size kViewport{3840.0f, 2160.0f};
 constexpr int kCards = 200;
 constexpr int kPasses = 20;
@@ -126,7 +140,7 @@ SceneBuildOptions options() {
     SceneBuildOptions value;
     value.viewport = kViewport;
     value.dpiScale = 1.0f;
-    // 窗口就是这么用的：场景带脏区，后端将来据此做增量重绘。
+    // 与普通窗口一样，按树累计脏区。
     value.incrementalDamage = true;
     return value;
 }
@@ -154,6 +168,163 @@ public:
 };
 
 } // namespace
+
+TEST_CASE("Measuring resident control tree storage", "[perf][scene]") {
+    WARN("sizeof: Widget " << sizeof(Widget) << ", Control " << sizeof(jewel::Control)
+         << ", Button " << sizeof(jewel::Button) << ", TextBlock " << sizeof(jewel::TextBlock)
+         << ", TextBox " << sizeof(jewel::TextBox));
+#if defined(_MSC_VER)
+    // 在两次采样之间只挂载控件；元素快照和首次使用的静态资源不计入增量。
+    const auto heap = [] {
+        _HEAPINFO entry{};
+        std::size_t blocks = 0;
+        std::size_t bytes = 0;
+        int status;
+        while ((status = _heapwalk(&entry)) == _HEAPOK) {
+            if (entry._useflag == _USEDENTRY) {
+                ++blocks;
+                bytes += entry._size;
+            }
+        }
+        REQUIRE(status == _HEAPEND);
+        return std::pair{blocks, bytes};
+    };
+    Dispatcher dispatcher;
+    jewel::detail::WidgetFactoryRegistry registry;
+    registry.add<Column>(Column::typeTag(), "Column");
+    jewel::detail::Reconciler reconciler(registry);
+    constexpr std::size_t count = 4096;
+    const auto measure = [&](const char* name, std::vector<jewel::Element> rows) {
+        const auto warm = reconciler.mount(rows.front(), dispatcher);
+        REQUIRE(warm);
+        auto tree = jewel::detail::ElementAccess::make(
+            Column::typeTag(), {}, 1, std::move(rows), nullptr);
+        const auto before = heap();
+        const auto root = reconciler.mount(tree, dispatcher);
+        const auto after = heap();
+        tree = {};
+        const auto retained = heap();
+        REQUIRE(root);
+        REQUIRE(root->children().size() == count);
+        REQUIRE(after.second > before.second);
+        WARN(name << " 4096: " << after.first - before.first << " live blocks, "
+             << after.second - before.second << " bytes");
+        return retained;
+    };
+    measure("Shared Button", std::vector<jewel::Element>(count, jewel::Button("Save")));
+    const auto baseline = heap();
+    std::vector<jewel::Element> rows;
+    rows.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        rows.emplace_back(jewel::TextBlock(std::to_string(i)));
+    }
+    const auto retained = measure("Distinct TextBlock", std::move(rows));
+    WARN("Distinct after declaration release: " << retained.first - baseline.first
+         << " live blocks, " << retained.second - baseline.second << " bytes");
+#endif
+}
+
+TEST_CASE("Building mixed control declarations without mounting", "[perf][scene]") {
+    constexpr int count = 2000;
+    const auto measure = [](const char* name, auto build) {
+        std::vector<jewel::Element> elements;
+        elements.reserve(count);
+        const auto start = std::chrono::steady_clock::now();
+        for (int i = 0; i < count; ++i) {
+            build(elements);
+        }
+        const auto end = std::chrono::steady_clock::now();
+        WARN(name << ": " << milliseconds(end - start) << " ms");
+        REQUIRE(elements.back().isValid());
+    };
+    measure("TextBlock", [](auto& out) { out.emplace_back(jewel::TextBlock("Title")); });
+    measure("CheckBox", [](auto& out) {
+        out.emplace_back(jewel::CheckBox("Pin").checkState(jewel::CheckBox::CheckState::Checked));
+    });
+    measure("SearchBox", [](auto& out) { out.emplace_back(jewel::SearchBox().text("query")); });
+}
+
+TEST_CASE("Building button declarations without mounting", "[perf][scene]") {
+    constexpr int count = 2000;
+    std::vector<jewel::Element> elements;
+    elements.reserve(count * 2);
+    const auto start = std::chrono::steady_clock::now();
+    for (int i = 0; i < count; ++i) {
+        elements.emplace_back(jewel::Button("Save").variant("outlined"));
+    }
+    const auto middle = std::chrono::steady_clock::now();
+    for (int i = 0; i < count; ++i) {
+        elements.emplace_back(jewel::ToggleButton("Pin").checked(true));
+    }
+    const auto end = std::chrono::steady_clock::now();
+    WARN("2000 declarations each: Button " << milliseconds(middle - start)
+         << " ms, ToggleButton " << milliseconds(end - middle) << " ms");
+    REQUIRE(elements.front().isValid());
+    REQUIRE(elements.back().isValid());
+    const auto properties = jewel::detail::ElementAccess::properties(elements.front());
+    std::set<std::shared_ptr<const void>, std::owner_less<>> owners;
+    for (const auto& entry : properties) {
+        if (entry.value) {
+            owners.insert(entry.value);
+        }
+    }
+    WARN("Button snapshot: " << properties.size() << " entries, " << owners.size()
+         << " distinct value owners");
+    CHECK(owners.size() * 2 < properties.size());
+}
+
+TEST_CASE("Reconciling wide sibling lists", "[perf][scene]") {
+    using jewel::detail::ElementAccess;
+    Dispatcher dispatcher;
+    jewel::detail::WidgetFactoryRegistry registry;
+    registry.add<Column>(Column::typeTag(), "Column");
+    jewel::detail::Reconciler reconciler(registry);
+    constexpr std::size_t count = 1000;
+    const auto tree = [](bool keyed, bool reversed) {
+        std::vector<jewel::Element> rows;
+        rows.reserve(count);
+        for (std::size_t i = 0; i < count; ++i) {
+            auto key = keyed ? std::to_string(reversed ? count - i - 1 : i) : std::string{};
+            rows.push_back(ElementAccess::make(Column::typeTag(), std::move(key), 1, {}, nullptr));
+        }
+        return ElementAccess::make(Column::typeTag(), {}, 1, std::move(rows), nullptr);
+    };
+    const auto measure = [&](const char* name, bool keyed, bool reversed) {
+        const auto first = tree(keyed, false);
+        const auto second = tree(keyed, reversed);
+        auto root = reconciler.mount(first, dispatcher);
+        REQUIRE(root);
+        const auto start = std::chrono::steady_clock::now();
+        for (int pass = 0; pass < 100; ++pass) {
+            reconciler.reconcile(pass % 2 == 0 ? second : first, *root);
+        }
+        const auto end = std::chrono::steady_clock::now();
+        WARN(name << ": " << milliseconds(end - start) << " ms");
+        CHECK(reconciler.stats().reused == count);
+        CHECK(reconciler.stats().moved == (reversed ? count - 1 : 0));
+    };
+    measure("Unkeyed", false, false);
+    measure("Keyed", true, false);
+    measure("Reversed", true, true);
+}
+
+TEST_CASE("Reconciling stable control property tables", "[perf][scene]") {
+    Dispatcher dispatcher;
+    jewel::detail::Reconciler reconciler;
+    const auto measure = [&](const jewel::Element& first, const jewel::Element& second) {
+        auto root = reconciler.mount(first, dispatcher);
+        REQUIRE(root);
+        const auto start = std::chrono::steady_clock::now();
+        for (int i = 0; i < 10000; ++i) {
+            reconciler.reconcile(i % 2 == 0 ? second : first, *root);
+        }
+        return milliseconds(std::chrono::steady_clock::now() - start);
+    };
+    const double button = measure(jewel::Button("Save"), jewel::Button("Save"));
+    const double text = measure(jewel::TextBlock("One"), jewel::TextBlock("Two"));
+    const double input = measure(jewel::TextBox(), jewel::TextBox());
+    WARN("10000 patches (ms): Button " << button << ", TextBlock " << text << ", TextBox " << input);
+}
 
 TEST_CASE("Walking the tree without interpreting it stays cheap", "[perf][scene]") {
     Dispatcher dispatcher;
@@ -186,17 +357,22 @@ TEST_CASE("Rebuilding a scene after one control repaints stays cheap", "[perf][s
     const jewel::render::SceneSnapshot warm = composer.build(*tree.root, options());
     REQUIRE(warm.items.size() >= static_cast<std::size_t>(kCards) * 2u);
 
-    Card& animated = *tree.cards[kCards / 2];
+    Card& animated = *tree.cards[10];
+    const Rect viewport{0.0f, 0.0f, kViewport.width, kViewport.height};
+    Rect damage{};
     const auto start = std::chrono::steady_clock::now();
     for (int pass = 0; pass < kPasses; ++pass) {
         animated.invalidatePaint();
         const jewel::render::SceneSnapshot scene = composer.build(*tree.root, options());
+        damage = scene.damage.entireTarget ? viewport : scene.damage.bounds.intersected(viewport);
         REQUIRE(scene.items.size() == warm.items.size());
     }
     const auto end = std::chrono::steady_clock::now();
 
     const double each = milliseconds(end - start) / kPasses;
-    WARN("scene rebuild after one repaint: " << each << " ms for " << kCards << " cards");
+    WARN("scene rebuild after one repaint: " << each << " ms for " << kCards
+         << " cards; visible damage: " << damage.width << " x " << damage.height);
+    CHECK(damage == (Rect{0.0f, 960.0f, 1180.0f, 96.0f}));
 #if defined(NDEBUG)
     // 实测 0.036–0.052 ms。演进：1.22 ms（整树压平 + 记录器逐条增长）→ 0.45–0.65 ms
     // （一次预留到量）→ 0.21–0.27 ms（按子树缓存片段）→ 现在（片段以不可变块共享，

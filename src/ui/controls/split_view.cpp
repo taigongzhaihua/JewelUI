@@ -18,6 +18,7 @@
 #include "ui/page_host.hpp"
 #include "ui/templates/template_instantiation.hpp"
 #include "ui/widget_internal.hpp"
+#include "ui/property_snapshot.hpp"
 
 namespace jewel {
 namespace {
@@ -149,6 +150,8 @@ private:
 
 class SplitView::Impl {
 public:
+    explicit Impl(style::VisualHost& host) : visual(host) {}
+
     void ensureParts(SplitView& self) {
         if (paneHost != nullptr || !self.isAttached()) {
             return;
@@ -185,7 +188,7 @@ public:
         syncContentSlot(self);
     }
 
-    std::unique_ptr<style::SplitViewVisual> visual;
+    detail::VisualSlot<style::createSplitViewVisual> visual;
     Widget* templateRoot = nullptr;
     PageHost* paneHost = nullptr;
     SplitViewPaneBackdrop* paneBackdrop = nullptr;
@@ -195,10 +198,10 @@ public:
     std::size_t contentSlot = PageHost::kNoSlot;
 };
 
-SplitView::SplitView() : impl_(std::make_unique<Impl>()) { init(); }
+SplitView::SplitView() : impl_(std::make_unique<Impl>(visualHost())) { init(); }
 
 SplitView::SplitView(Dispatcher& dispatcher)
-    : Control(dispatcher), impl_(std::make_unique<Impl>()) {
+    : Control(dispatcher), impl_(std::make_unique<Impl>(visualHost())) {
     init();
 }
 
@@ -206,7 +209,6 @@ SplitView::~SplitView() = default;
 
 void SplitView::init() {
     focusable(false);
-    impl_->visual = style::createSplitViewVisual(visualHost());
     paneProgress_.onChanged([this] { onPaneProgressChanged(); });
 }
 
@@ -247,8 +249,7 @@ void SplitView::onPaneProgressChanged() {
     if (impl_->scrim != nullptr) {
         impl_->scrim->invalidatePaint();
     }
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 SplitView& SplitView::mode(SplitViewMode value) {
@@ -410,8 +411,7 @@ void SplitView::invalidatePresentation() {
     if (impl_->scrim != nullptr) {
         impl_->scrim->invalidatePaint();
     }
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 void SplitView::dismissPaneFromUser() {
@@ -588,12 +588,8 @@ void SplitView::onEnabledChanged(bool enabled) {
 
 void SplitView::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, ModeKey, mode_);
-    addProperty(properties, IsPaneOpenKey, paneOpen_);
-    addProperty(properties, OpenPaneLengthKey, openPaneLength_);
-    addProperty(properties, CompactPaneLengthKey, compactPaneLength_);
-    addProperty(properties, PanePlacementKey, panePlacement_);
-    addProperty(properties, LightDismissEnabledKey, lightDismissEnabled_);
+    detail::snapshotProperties(*this, properties, ModeKey, IsPaneOpenKey, OpenPaneLengthKey,
+                               CompactPaneLengthKey, PanePlacementKey, LightDismissEnabledKey);
     addProperty(properties, PaneKey, pane_);
     addProperty(properties, ContentKey, content_);
 }

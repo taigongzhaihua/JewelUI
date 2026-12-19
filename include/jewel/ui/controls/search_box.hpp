@@ -176,8 +176,7 @@ private:
     bool clearHovered_ = false;
     bool clearPressed_ = false;
     // 外观实现（容器、图标与清除按钮）由当前设计语言包提供，编译期选定。
-    std::unique_ptr<style::SearchBoxVisual> visual_ =
-        style::createSearchBoxVisual(visualHost());
+    detail::VisualSlot<style::createSearchBoxVisual> visual_{visualHost()};
 
 public:
     // 属性标识（设计 05 §3.4）。

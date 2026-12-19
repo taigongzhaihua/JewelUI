@@ -380,9 +380,15 @@ TEST_CASE("Attached layout properties survive and invalidate", "[layoutcontrols]
     CHECK(Grid::columnSpan(*child) == 1);
 
     const auto version = child->measureVersion();
+    const auto paint = child->paintVersion();
+    const auto property = child->propertyVersion();
     Grid::row(*child, 2);
     CHECK(Grid::row(*child) == 2);
-    CHECK(child->measureVersion() > version);
+    CHECK(child->measureVersion() == version + 1);
+    CHECK(child->paintVersion() == paint + 1);
+    CHECK(child->propertyVersion() == property + 1);
+    Grid::row(*child, 2);
+    CHECK(child->propertyVersion() == property + 1);
 
     // 负值会被规范化：轨道索引不能为负，跨度至少为一个轨道。
     Grid::column(*child, -3);

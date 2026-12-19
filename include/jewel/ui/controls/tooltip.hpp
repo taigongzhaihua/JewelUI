@@ -102,7 +102,7 @@ private:
 
     std::string text_;
     // 外观实现由当前设计语言包提供，编译期选定；控件只转发。
-    std::unique_ptr<style::TooltipVisual> visual_ = style::createTooltipVisual(visualHost());
+    detail::VisualSlot<style::createTooltipVisual> visual_{visualHost()};
 };
 
 } // namespace jewel

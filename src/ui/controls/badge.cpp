@@ -75,8 +75,7 @@ void Badge::writeText(std::string value) {
     }
     text_ = std::move(value);
     // 空与非空之间切换会改形态与尺寸；文字改了就算尺寸不变也要重录文字。
-    invalidateMeasure();
-    invalidatePaint();
+    detail::invalidateMeasureAndPaint(*this);
 }
 
 style::BadgeView Badge::view() const {

@@ -146,11 +146,9 @@ public:
     std::size_t hoveredAction() const noexcept { return hovered_; }
 
 private:
-    void writeTitle(std::string value);
-    void writeMessage(std::string value);
+    std::string title_;
+    std::string message_;
     void writeActions(std::vector<DialogAction> value);
-    std::string titleValue() const { return title_; }
-    std::string messageValue() const { return message_; }
     std::vector<DialogAction> actionsValue() const { return actions_; }
 
 public:
@@ -163,8 +161,7 @@ public:
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Dialog.Title"` 为名的属性标识。
     static inline const PropertyKey<std::string> TitleKey =
-        detail::makeProperty<std::string, Dialog, &Dialog::writeTitle, &Dialog::titleValue>(
-            "Dialog.Title", Invalidation::Measure);
+        detail::makeMeasuredProperty<std::string, Dialog, &Dialog::title_>("Dialog.Title");
 
     /// @brief 属性标识：正文文字。
     ///
@@ -173,8 +170,7 @@ public:
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Dialog.Message"` 为名的属性标识。
     static inline const PropertyKey<std::string> MessageKey =
-        detail::makeProperty<std::string, Dialog, &Dialog::writeMessage,
-                             &Dialog::messageValue>("Dialog.Message", Invalidation::Measure);
+        detail::makeMeasuredProperty<std::string, Dialog, &Dialog::message_>("Dialog.Message");
 
     /// @brief 属性标识：动作按钮。
     ///
@@ -242,8 +238,6 @@ private:
     // 本地结束：记下结果并回调一次。
     void complete(DialogResult result);
 
-    std::string title_;
-    std::string message_;
     std::vector<DialogAction> actions_;
     std::size_t hovered_ = kNoAction;
     std::size_t pressed_ = kNoAction;
@@ -255,7 +249,7 @@ private:
     bool closed_ = false;
     ClosedHandler closedHandler_;
     // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
-    std::unique_ptr<style::DialogVisual> visual_ = style::createDialogVisual(visualHost());
+    detail::VisualSlot<style::createDialogVisual> visual_{visualHost()};
 };
 
 } // namespace jewel

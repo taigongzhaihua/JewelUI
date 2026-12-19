@@ -17,7 +17,6 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/property_key.hpp>
-#include <jewel/ui/visual_states.hpp>
 
 #include <cstdint>
 #include <memory>
@@ -158,7 +157,7 @@ private:
 
     style::FabSize size_ = style::FabSize::Regular;
     // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
-    std::unique_ptr<style::FabVisual> visual_ = style::createFabVisual(visualHost());
+    detail::VisualSlot<style::createFabVisual> visual_{visualHost()};
 };
 
 } // namespace jewel

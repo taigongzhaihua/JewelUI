@@ -35,8 +35,7 @@ private:
                 })),
         });
         Expander expander("高级设置", std::move(body));
-        expander.isExpanded(true).onExpandedChanged([this](bool open) {
-            expanded_.set(open);
+        expander.onExpandedChanged([](bool open) {
             log(LogLevel::Info, std::string("expander expanded: ") + (open ? "true" : "false"));
         });
         return Element(
@@ -58,7 +57,7 @@ private:
                             })),
                     }),
                     Element(std::move(expander))
-                        .withBinding(Expander::IsExpandedKey, bind(expanded_))
+                        .withBinding(Expander::IsExpandedKey, bindTwoWay(expanded_))
                         .withBinding(Expander::ExpandDirectionKey, bind(direction_))
                         .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left)
                         .withProperty(Widget::MaxWidthKey, 480.0f),

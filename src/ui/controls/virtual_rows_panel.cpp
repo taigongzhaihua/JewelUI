@@ -90,7 +90,11 @@ void visibleWindowFromOffsets(const std::vector<float>& offsets,
 
 } // namespace
 
-VirtualRowsPanel::VirtualRowsPanel(Dispatcher& dispatcher) : Panel(dispatcher) {}
+VirtualRowsPanel::VirtualRowsPanel() noexcept { detail::WidgetAccess::ownChildTree(*this); }
+
+VirtualRowsPanel::VirtualRowsPanel(Dispatcher& dispatcher) : Panel(dispatcher) {
+    detail::WidgetAccess::ownChildTree(*this);
+}
 
 void VirtualRowsPanel::writeGeneration(std::uint64_t value) {
     if (generation_ == value) {
@@ -98,14 +102,13 @@ void VirtualRowsPanel::writeGeneration(std::uint64_t value) {
     }
     generation_ = value;
     // 窗口没变、内容是新的：下一趟测量要重新绑定每一行，变高缓存也随内容作废。
-    contentDirty_ = true;
     heights_.clear();
     offsets_.clear();
     invalidateRealization();
 }
 
 void VirtualRowsPanel::invalidateRealization() {
-    // 只让测量失效，不重建元素树：行的生产与回收就发生在测量里。
+    contentDirty_ = true;
     invalidateMeasure();
 }
 
@@ -146,6 +149,7 @@ Ref<Widget> VirtualRowsPanel::takeFromPool(TypeId type) {
 }
 
 void VirtualRowsPanel::releaseAll() {
+    first_ = last_ = requestedLast_ = 0;
     if (children().empty()) {
         return;
     }
@@ -162,11 +166,12 @@ void VirtualRowsPanel::realize(std::size_t first, std::size_t last) {
         releaseAll();
         return;
     }
+    requestedLast_ = last;
+    contentDirty_ = false;
     // 行元素由属主生产并装饰：只有它知道数据源怎么读、`List` 要往行里写什么。
     std::vector<Element> elements = host->buildDecoratedRows(first, last);
-    const std::vector<Ref<Widget>> previous(children().begin(), children().end());
+    std::vector<Ref<Widget>> previous(children().begin(), children().end());
     const std::size_t previousFirst = first_;
-    const std::size_t previousLast = last_;
 
     detail::Reconciler reconciler;
     std::vector<Ref<Widget>> next;
@@ -175,17 +180,12 @@ void VirtualRowsPanel::realize(std::size_t first, std::size_t last) {
         const std::size_t index = first + offset;
         const TypeId type = elements[offset].type();
         Ref<Widget> row;
-        // 重叠的下标复用同一个控件：滚一格不该把整窗控件换掉。
-        if (index >= previousFirst && index < previousLast) {
+        // 取走复用的行，剩余槽位就是本轮唯一需要回收的行。
+        if (index >= previousFirst && index - previousFirst < previous.size()) {
             const std::size_t slot = index - previousFirst;
-            if (slot < previous.size()) {
-                row = previous[slot];
+            if (previous[slot]->typeId() == type) {
+                row = std::move(previous[slot]);
             }
-        }
-        if (row != nullptr && row->typeId() != type) {
-            // 类型不符：这个旧控件不参与本次窗口。这里**不**回收它——收尾那段会把所有
-            // 没进 `next` 的旧行收进池，在这里再来一次就等于同一个控件被收两次。
-            row = {};
         }
         if (row == nullptr) {
             row = takeFromPool(type);
@@ -203,13 +203,9 @@ void VirtualRowsPanel::realize(std::size_t first, std::size_t last) {
         next.push_back(std::move(row));
     }
 
-    // 没被新窗口带上的旧行进回收池。
-    for (const Ref<Widget>& row : previous) {
-        if (row == nullptr) {
-            continue;
-        }
-        if (std::find(next.begin(), next.end(), row) == next.end()) {
-            recycle(row);
+    for (auto& row : previous) {
+        if (row) {
+            recycle(std::move(row));
         }
     }
 
@@ -231,9 +227,6 @@ Size VirtualRowsPanel::measure(Size availableSize) {
     const bool variable = !(extent > 0.0f);
     if (total == 0u) {
         variableMode_ = variable;
-        first_ = 0;
-        last_ = 0;
-        requestedLast_ = 0;
         contentDirty_ = false;
         heights_.clear();
         offsets_.clear();
@@ -270,15 +263,8 @@ Size VirtualRowsPanel::measure(Size availableSize) {
             }
         }
 
-        // 窗口或内容变了才动子控件：滚动一格之内通常只有边界那一行进或出。重建也算"内容
-        // 变了"——协调器会把元素里没声明的子节点清掉，而虚拟化的行正是测量时自己产的
-        // （`Repeat::build()` 只声明面板本身），于是面板可能带着旧窗口标记、行却已经没了。
-        const bool rowsLost = children().empty() && last_ > first_;
-        if (first != first_ || last != requestedLast_ || contentDirty_ || rowsLost) {
+        if (first != first_ || last != requestedLast_ || contentDirty_) {
             realize(first, last);
-            requestedLast_ = last;
-            contentDirty_ = false;
-            generation_ = generationValue();
         }
 
         float cross = 0.0f;
@@ -336,12 +322,8 @@ Size VirtualRowsPanel::measure(Size availableSize) {
     float cross = 0.0f;
     const Size rowAvailable{inner.width, std::numeric_limits<float>::infinity()};
     for (int pass = 0; pass < kMaxWindowPasses; ++pass) {
-        const bool rowsLost = children().empty() && last_ > first_;
-        if (first != first_ || last != requestedLast_ || contentDirty_ || rowsLost) {
+        if (first != first_ || last != requestedLast_ || contentDirty_) {
             realize(first, last);
-            requestedLast_ = last;
-            contentDirty_ = false;
-            generation_ = generationValue();
         }
 
         cross = 0.0f;
@@ -398,12 +380,8 @@ Size VirtualRowsPanel::measure(Size availableSize) {
     }
 
     // 最后一轮若收敛前就撞上趟数上限，至少把最终窗口实例化并测完，绝不留下空窗口。
-    const bool pendingRowsLost = children().empty() && last_ > first_;
-    if (first != first_ || last != requestedLast_ || contentDirty_ || pendingRowsLost) {
+    if (first != first_ || last != requestedLast_ || contentDirty_) {
         realize(first, last);
-        requestedLast_ = last;
-        contentDirty_ = false;
-        generation_ = generationValue();
         bool heightsChanged = false;
         cross = 0.0f;
         for (std::size_t offset = 0; offset < children().size(); ++offset) {

@@ -70,6 +70,10 @@ struct NumberBoxPayload : ElementPayload {
 
 /// @brief 按钮控件的声明式载荷，承载点击回调
 struct ButtonPayload : ElementPayload {
+    /// @brief 派生按钮直接写入最终载荷，不经过临时基类快照。
+    /// @param[in] button 提供点击回调的按钮。
+    void captureClick(const Button& button) { onClick = button.click_; }
+
     std::function<void(const RoutedEventArgs&)> onClick; ///< 点击后的回调，由元素持有。
 };
 

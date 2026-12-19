@@ -6,6 +6,7 @@
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/button.hpp>
+#include <jewel/ui/controls/search_box.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/element.hpp>
@@ -173,6 +174,127 @@ TEST_CASE("A registry change rebuilds the instance on the next reconcile", "[tem
     reconciler.reconcile(element, *button);
     CHECK(button->hasTemplateInstance());
     REQUIRE(button->part<TextBlock>("PART_Label") != nullptr);
+}
+
+TEST_CASE("Prototype templates survive snapshots, reuse and clearing", "[template]") {
+    RegistryGuard guard;
+    Dispatcher dispatcher;
+    jewel::defaultTemplateRegistry().add(Button::typeTag(), "label", labelTemplate());
+    Button prototype("Save");
+    prototype.templateKey("label");
+    Ref<Widget> root = mount(Element(prototype), dispatcher);
+    auto* button = dynamic_cast<Button*>(root.get());
+    REQUIRE(button != nullptr);
+    REQUIRE(button->part<TextBlock>("PART_Label") != nullptr);
+
+    Reconciler reconciler;
+    prototype.templateOverride(ControlTemplate(Element(TextBox()).withPart("PART_Input")));
+    reconciler.reconcile(Element(prototype), *button);
+    auto* input = button->part<TextBox>("PART_Input");
+    REQUIRE(input != nullptr);
+    input->text("retained");
+    reconciler.reconcile(Element(prototype), *button);
+    REQUIRE(button->part<TextBox>("PART_Input") == input);
+    CHECK(input->text() == "retained");
+
+    prototype.templateOverride(ControlTemplate{});
+    reconciler.reconcile(Element(prototype), *button);
+    REQUIRE(button->part<TextBlock>("PART_Label") != nullptr);
+    CHECK(button->part<TextBlock>("PART_Label")->text() == "Save");
+    prototype.templateKey("");
+    reconciler.reconcile(Element(prototype), *button);
+    CHECK_FALSE(button->hasTemplateInstance());
+}
+
+TEST_CASE("A template cannot displace an internal editor", "[template]") {
+    RegistryGuard guard;
+    Dispatcher dispatcher;
+    jewel::SearchBox box("query");
+    box.templateOverride(ControlTemplate(Element(Border())));
+    auto root = mount(Element(box), dispatcher);
+    REQUIRE(root);
+    REQUIRE(root->children().size() == 1);
+    auto* editor = dynamic_cast<TextBox*>(root->children().front().get());
+    REQUIRE(editor);
+    CHECK(editor->text() == "query");
+}
+
+TEST_CASE("Mounted template snapshots round trip only declared content", "[template]") {
+    RegistryGuard guard;
+    Dispatcher dispatcher;
+    Border prototype;
+    prototype.templateOverride(ControlTemplate(
+        Border().children({Element(Border()).withPart("PART_Content")})));
+    prototype.children({TextBlock("body")});
+    auto root = mount(Element(prototype), dispatcher);
+    REQUIRE(root);
+    const Element snapshot = *root;
+    REQUIRE(snapshot.children().size() == 1);
+    CHECK(snapshot.children().front().type() == TextBlock::typeTag());
+    auto copy = mount(snapshot, dispatcher);
+    auto* outer = dynamic_cast<Border*>(copy.get());
+    REQUIRE(outer);
+    auto* host = outer->part<Border>("PART_Content");
+    REQUIRE(host);
+    REQUIRE(host->children().size() == 1);
+    auto* text = dynamic_cast<TextBlock*>(host->children().front().get());
+    REQUIRE(text);
+    CHECK(text->text() == "body");
+}
+
+TEST_CASE("Nested content redirection preserves the declaring template's part scope", "[template]") {
+    RegistryGuard guard;
+    Dispatcher dispatcher;
+    Element frame = Border().children({Element(Border()).withPart("PART_Content")});
+    jewel::defaultTemplateRegistry().add(
+        Border::typeTag(), "nested", ControlTemplate(frame.withPart("PART_Label")));
+    Border nested;
+    nested.templateKey("nested");
+    nested.children({Element(TextBlock()).withPart("PART_Label")});
+    Button prototype("Outer");
+    prototype.templateOverride(ControlTemplate(Element(nested).withPart("PART_Nested"))
+                                   .part<TextBlock>("PART_Label")
+                                   .bind(Button::TextKey, "PART_Label", TextBlock::TextKey));
+    Ref<Widget> root = mount(Element(prototype), dispatcher);
+    auto* button = dynamic_cast<Button*>(root.get());
+    REQUIRE(button != nullptr);
+    auto* container = button->part<Border>("PART_Nested");
+    REQUIRE(container != nullptr);
+    REQUIRE(container->part<Border>("PART_Label") != nullptr);
+    auto* label = button->part<TextBlock>("PART_Label");
+    REQUIRE(label != nullptr);
+    CHECK(label->parent() == container->part<Border>("PART_Content"));
+    CHECK(label->text() == "Outer");
+    CHECK(button->part<Border>("PART_Content") == nullptr);
+}
+
+TEST_CASE("Rejected templates preserve the live tree and its bindings", "[template]") {
+    RegistryGuard guard;
+    Dispatcher dispatcher;
+    Ref<Widget> root = mount(Element(Button("Before")), dispatcher);
+    auto* button = dynamic_cast<Button*>(root.get());
+    REQUIRE(button != nullptr);
+    button->templateOverride(labelTemplate());
+    auto* label = button->part<TextBlock>("PART_Label");
+    REQUIRE(label != nullptr);
+    SECTION("missing required part") {
+        button->templateOverride(ControlTemplate(Element(Border())).part<TextBlock>("PART_Label"));
+    }
+    SECTION("wrong part type") {
+        button->templateOverride(ControlTemplate(Element(Border()).withPart("PART_Label"))
+                                     .part<TextBlock>("PART_Label"));
+    }
+    SECTION("duplicate name") {
+        Element tree = Border().children({Element(TextBlock()).withPart("PART_Label")});
+        button->templateOverride(ControlTemplate(tree.withPart("PART_Label")));
+    }
+    SECTION("binding without a target") {
+        button->templateOverride(ControlTemplate(Element(Border()))
+                                     .bind(Button::TextKey, "PART_Label", TextBlock::TextKey));
+    }
+    REQUIRE(button->part<TextBlock>("PART_Label") == label);
+    button->text("After");
+    CHECK(label->text() == "After");
 }
 
 TEST_CASE("A control without a template keeps painting itself", "[template]") {

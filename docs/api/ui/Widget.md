@@ -14,6 +14,8 @@
 
 `children({...})` 和 `children(std::vector<Element>)` 设置**声明**，`declaredChildren()` 读取这些描述。无参 `children()` 读取已经建立父子关系的 `Ref<Widget>` 列表。两者不能互换。`parent()` 是借用指针；`children()` 是借用视图，修改树前先复制需要保留的句柄。
 
+转换为 `Element` 时只快照声明内容，不复制模板骨架、组件构建结果、虚拟化行或复合控件的内部编辑器等运行时节点。已应用模板的控件从 `PART_Items`（优先）或 `PART_Content` 读取内容。
+
 ## 可见、透明和可点击
 
 ```cpp
@@ -59,5 +61,7 @@ void checkVisibility() {
 | `invalidateVisual()` | 合成属性变化 | 更新合成版本，不强制重新录制显示列表 |
 
 各自的 `measureVersion()`、`arrangeVersion()`、`paintVersion()`、`visualVersion()` 反映失效请求，不是帧号。`measureCount()` 才表示实际进入测量的次数。`ownDisplayList()` 只含本节点的绘制，子节点随后绘制。标准属性已有对应失效逻辑，不要在每次 setter 后再手动调用一次。
+
+改变光标、命中区域、命中可见性、`key` 或 `tag` 只更新属性版本，不主动请求绘制。自定义控件若将这些值用于绘制，应显式调用 `invalidatePaint()`。切换主题会让继承该主题的控件重新测量并重新录制绘制内容，即使控件大小不变。设置了独立主题的子树不受影响。
 
 `theme()` 优先读本节点覆盖，再读最近祖先的覆盖。`cursor(CursorShape::Default)` 表示继承，`effectiveCursor()` 查询最终形状。`key()` 用于协调，`tag()` 是业务附加数据，`zIndex()` 处理叠放；三者不应互相替代。菜单通过 `flyout` 或 `contextMenu` 配置，具体显示条件见 [Window](Window.md)。

@@ -25,20 +25,62 @@ render::ClearColor defaultClearColor() {
     return render::SceneSnapshot{}.clearColor;
 }
 
-// 当前需要编码的场景：最新录制，并用表面刷新视口，使 resize 不会采样过期几何。
-render::SceneSnapshot frameScene(const render::SceneSnapshot& latest,
-                                 const render::ClearColor& clearColor,
-                                 jewel::Size dipSize,
-                                 float dpiScale) {
-    render::SceneSnapshot scene = latest;
-    scene.clearColor = clearColor;
-    scene.viewport = dipSize;
-    scene.dpiScale = dpiScale > 0.0f ? dpiScale : 1.0f;
-    scene.damage.entireTarget = true;
-    return scene;
+bool sameTarget(const render::SceneSnapshot& before, const render::SceneSnapshot& after) {
+    return before.epoch == after.epoch && before.viewport == after.viewport &&
+           before.dpiScale == after.dpiScale && before.clearColor == after.clearColor;
 }
 
 } // namespace
+
+render::SceneSnapshot SurfaceFrame::prepare(render::ClearColor color, Size size, float scale) const {
+    render::SceneSnapshot result = scene;
+    result.clearColor = color;
+    result.viewport = size;
+    result.dpiScale = scale > 0.0f ? scale : 1.0f;
+    if (requireFull || scene.dpiScale != result.dpiScale || scene.clearColor != color ||
+        scene.viewport != size) {
+        result.damage.clear();
+    } else if (!result.damage.entireTarget) {
+        // SDF 边缘的抗锯齿覆盖可能跨出几何边界一个设备像素。
+        const float pixel = 1.0f / result.dpiScale;
+        const auto expand = [pixel](Rect& rect) {
+            if (!rect.isEmpty()) {
+                rect = {rect.x - pixel, rect.y - pixel, rect.width + 2.0f * pixel,
+                        rect.height + 2.0f * pixel};
+            }
+        };
+        expand(result.damage.bounds);
+        for (Rect& rect : result.damage.rects) {
+            expand(rect);
+        }
+    }
+    return result;
+}
+
+void coalesceScene(render::SceneSnapshot& pending, render::SceneSnapshot latest) {
+    if (pending.damage.entireTarget || !sameTarget(pending, latest)) {
+        latest.damage.clear();
+    } else if (!latest.damage.entireTarget && !pending.damage.bounds.isEmpty()) {
+        // 用两个包围盒限制连续丢帧时的存储，也兼容只提供 bounds 的场景。
+        const Rect current = latest.damage.bounds;
+        latest.damage.rects.clear();
+        latest.damage.add(pending.damage.bounds);
+        latest.damage.add(current);
+    }
+    pending = std::move(latest);
+}
+
+void SurfaceFrame::accept(render::SceneSnapshot next) {
+    // 上一帧的模糊可能越过几何边界；即使这一帧已删除模糊组，也要清掉旧像素。
+    if (!sameTarget(scene, next) ||
+        std::any_of(scene.layers.begin(), scene.layers.end(), [](const auto& layer) {
+            return layer.blurRadius > 0.0f || layer.backdropBlurRadius > 0.0f;
+        })) {
+        requireFull = true;
+    }
+    scene = std::move(next);
+    pending = true;
+}
 
 std::uint8_t premultipliedSrgbChannel(std::uint8_t encoded, std::uint8_t alpha) {
     if (alpha == 0) {
@@ -98,8 +140,7 @@ public:
         // 场景坐标是 DIP；编码器用 `dpiScale` 转换。
         float dpiScale = 1.0f;
         jewel::Size dipSize{};
-        // UI 线程产出的最新帧，呈现后仍留存，使按需重新呈现不会空白。
-        render::SceneSnapshot scene;
+        SurfaceFrame frame;
     };
 
     // 逐像素透明的浮层表面：一块离屏目标，渲染完把像素读回内存。
@@ -141,7 +182,7 @@ public:
 
 private:
     void run(render::DeviceDesc desc);
-    // 为所有表面各呈现一帧；返回 `false` 表示设备丢失。
+    // 只呈现有新场景或已失效的表面；返回 `false` 表示设备丢失。
     bool presentSurfaces(render::IRenderDevice& device);
     void handle(render::IRenderDevice& device, Command& command);
     void complete(const Command& command, bool ok, std::string error, std::uint64_t surface = 0);
@@ -216,6 +257,7 @@ void RenderService::Impl::stop() {
     running_ = false;
     ready_ = false;
     queue_.clear();
+    pendingScenes_.clear();
     replyCv_.notify_all();
 }
 
@@ -255,25 +297,20 @@ void RenderService::Impl::run(render::DeviceDesc desc) {
             scenes.swap(pendingScenes_);
         }
 
-        bool sceneChanged = !scenes.empty();
         for (Command& command : pending) {
-            if (command.kind == Command::Kind::ResizeSurface) {
-                sceneChanged = true;
-            }
             handle(*device, command);
         }
         // 合并过的场景直接换掉表面上的那一份，不需要走一遍命令队列。
         for (auto& [surface, scene] : scenes) {
             if (const auto found = surfaces_.find(surface); found != surfaces_.end()) {
-                found->second.scene = std::move(scene);
+                found->second.frame.accept(std::move(scene));
             }
         }
         if (stopping_.load(std::memory_order_acquire)) {
             break;
         }
 
-        // `RenderOnce` 命令本身已经编码并呈现过，别再为了同一批命令多阻塞一个 vblank。
-        if (sceneChanged && !presentSurfaces(*device)) {
+        if (!presentSurfaces(*device)) {
             break;
         }
 
@@ -291,13 +328,14 @@ void RenderService::Impl::run(render::DeviceDesc desc) {
 bool RenderService::Impl::presentSurfaces(render::IRenderDevice& device) {
     bool ok = true;
     for (auto& [id, entry] : surfaces_) {
-        if (entry.swapchain == nullptr) {
+        if (!entry.frame.pending || entry.swapchain == nullptr) {
             continue;
         }
         render::SceneSnapshot scene =
-            frameScene(entry.scene, entry.clearColor, entry.dipSize, entry.dpiScale);
+            entry.frame.prepare(entry.clearColor, entry.dipSize, entry.dpiScale);
         scene.epoch = id;
         const Result<void> encoded = device.encodeFrame(*entry.swapchain, scene);
+        entry.frame.finish(encoded.hasValue());
         if (!encoded) {
             if (encoded.error().code == ErrorCode::DeviceLost) {
                 jewel::log(jewel::LogLevel::Critical, encoded.error().message);
@@ -354,13 +392,14 @@ void RenderService::Impl::handle(render::IRenderDevice& device, Command& command
             complete(command, false, "the surface is gone");
             return;
         }
-        found->second.scene = std::move(command.scene);
-        render::SceneSnapshot scene = frameScene(found->second.scene,
-                                                 found->second.clearColor,
-                                                 found->second.dipSize,
-                                                 found->second.dpiScale);
+        SurfaceFrame& frame = found->second.frame;
+        frame.accept(std::move(command.scene));
+        frame.invalidate();
+        render::SceneSnapshot scene = frame.prepare(found->second.clearColor,
+                                                    found->second.dipSize, found->second.dpiScale);
         scene.epoch = command.surface;
         const Result<void> encoded = device.encodeFrame(*found->second.swapchain, scene);
+        frame.finish(encoded.hasValue());
         if (!encoded) {
             complete(command, false, encoded.error().message);
             return;
@@ -371,6 +410,7 @@ void RenderService::Impl::handle(render::IRenderDevice& device, Command& command
     case Command::Kind::ResizeSurface: {
         if (const auto found = surfaces_.find(command.surface); found != surfaces_.end()) {
             found->second.swapchain->requestResize(command.width, command.height);
+            found->second.frame.invalidate();
             if (command.dpiScale > 0.0f) {
                 found->second.dpiScale = command.dpiScale;
             }
@@ -381,7 +421,10 @@ void RenderService::Impl::handle(render::IRenderDevice& device, Command& command
     }
     case Command::Kind::ClearColor: {
         if (const auto found = surfaces_.find(command.surface); found != surfaces_.end()) {
-            found->second.clearColor = command.color;
+            if (found->second.clearColor != command.color) {
+                found->second.clearColor = command.color;
+                found->second.frame.invalidate();
+            }
         }
         return;
     }
@@ -415,9 +458,10 @@ void RenderService::Impl::handle(render::IRenderDevice& device, Command& command
         }
         // 浮层的清除色来自场景本身（alpha 为 0 表示完全透明），这里是唯一不改写它的路径：
         // 剪影由内容画出来，窗口没有自己的底色。
-        render::SceneSnapshot scene =
-            frameScene(command.scene, command.scene.clearColor, found->second.dipSize,
-                       found->second.dpiScale);
+        render::SceneSnapshot scene = std::move(command.scene);
+        scene.viewport = found->second.dipSize;
+        scene.dpiScale = found->second.dpiScale;
+        scene.damage.clear();
         const Result<void> encoded = device.encodeOffscreen(*found->second.target, scene);
         if (!encoded) {
             complete(command, false, encoded.error().message);
@@ -487,7 +531,12 @@ Result<std::uint64_t> RenderService::Impl::submit(Command command) {
         if (!running_ || stopping_.load(std::memory_order_acquire)) {
             return Error{ErrorCode::InvalidHandle, "the render thread is not running"};
         }
-        queue_.push_back(command);
+        // 同步整帧取代此前等待中的异步帧，避免命令处理后又呈现旧内容。
+        if (command.kind == Command::Kind::RenderOnce ||
+            command.kind == Command::Kind::DestroySurface) {
+            pendingScenes_.erase(command.surface);
+        }
+        queue_.push_back(std::move(command));
     }
     wake_.notify_one();
 
@@ -538,8 +587,10 @@ void RenderService::Impl::submitScene(std::uint64_t surface, const render::Scene
         if (!running_ || stopping_.load(std::memory_order_acquire)) {
             return;
         }
-        // 只保留最新的那一份：UI 线程连续提交时渲染线程不会排队，也就不会反压它。
-        pendingScenes_[surface] = scene;
+        const auto [it, inserted] = pendingScenes_.try_emplace(surface, scene);
+        if (!inserted) {
+            coalesceScene(it->second, scene);
+        }
     }
     wake_.notify_one();
 }

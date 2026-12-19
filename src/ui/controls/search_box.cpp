@@ -7,29 +7,9 @@
 #include "ui/element_payloads.hpp"
 #include "ui/input_internal.hpp"
 #include "ui/widget_internal.hpp"
+#include "ui/property_snapshot.hpp"
 
 namespace jewel {
-
-namespace {
-
-// 搜索框内部的子文本框。它对外是普通的 `TextBox`，唯独不向元素快照报告任何属性：
-// 声明式构建时原型里的内部文本框会被 `Widget::operator Element()` 顺手记成一个子
-// 元素，如果那个快照带着文本框的默认属性，挂载时协调器就会把父控件刚转发过去的取值
-// 又盖掉。这里让快照只携带"有这么个文本框"，内容始终由 `SearchBox` 自己转发。
-class SearchBoxField final : public TextBox {
-public:
-    SearchBoxField() = default;
-    explicit SearchBoxField(Dispatcher& dispatcher) : TextBox(dispatcher) {}
-
-    static TypeId typeTag() noexcept { return typeIdOf<SearchBoxField>(); }
-    TypeId typeId() const noexcept override { return typeTag(); }
-    JEWEL_INSTANCE_FACTORY(SearchBoxField)
-
-protected:
-    void collectProperties(std::vector<PropertyEntry>&) const override {}
-};
-
-} // namespace
 
 SearchBox::SearchBox() {
     initField(nullptr);
@@ -50,8 +30,9 @@ SearchBox::SearchBox(Dispatcher& dispatcher) : Control(dispatcher) {
 SearchBox::~SearchBox() = default;
 
 void SearchBox::initField(Dispatcher* dispatcher) {
-    field_ = dispatcher != nullptr ? Ref<TextBox>(new SearchBoxField(*dispatcher))
-                                   : Ref<TextBox>(new SearchBoxField());
+    detail::WidgetAccess::ownChildTree(*this);
+    field_ = dispatcher != nullptr ? Ref<TextBox>(new TextBox(*dispatcher))
+                                   : Ref<TextBox>(new TextBox());
     field_->acceptsReturn(false);
     field_->wrapping(TextWrapping::NoWrap);
     field_->placeholder(placeholder_);
@@ -217,7 +198,7 @@ void SearchBox::setFocused(bool focused) {
 }
 
 void SearchBox::syncVisual() {
-    if (visual_ != nullptr) {
+    if (isAttached()) {
         visual_->stateChanged(view());
     }
     invalidatePaint();
@@ -351,9 +332,7 @@ void SearchBox::onEnabledChanged(bool enabled) {
 
 void SearchBox::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, TextKey, text());
-    addProperty(properties, PlaceholderKey, placeholder_);
-    addProperty(properties, VariantKey, variant_);
+    detail::snapshotProperties(*this, properties, TextKey, PlaceholderKey, VariantKey);
 }
 
 void SearchBox::applyCommand(const Command& command) {

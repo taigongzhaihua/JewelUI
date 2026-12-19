@@ -50,6 +50,29 @@ class BehaviorAccess;
 
 /// @brief 装配控件模板的访问器。
 class TemplateAccess;
+
+/// @brief 首次使用才创建外观，声明原型和被派生类替换的基类外观不占用动画资源。
+/// @tparam Create 设计包提供的外观工厂。
+template <auto Create>
+class VisualSlot {
+public:
+    /// @brief 记录宿主，宿主的生命周期覆盖外观。
+    /// @param[in] host 当前控件。
+    explicit VisualSlot(style::VisualHost& host) noexcept : host_(host) {}
+
+    /// @brief 命中测试也可能先于首次绘制访问外观。
+    /// @return 同一控件独占的外观实例。
+    auto operator->() const {
+        if (!visual_) {
+            visual_ = Create(host_);
+        }
+        return visual_.get();
+    }
+
+private:
+    style::VisualHost& host_;
+    mutable decltype(Create(host_)) visual_;
+};
 } // namespace detail
 
 /// @brief 控件向模板汇报的交互状态（设计 05 §8.4）。
@@ -370,7 +393,7 @@ public:
     ///
     /// 为 `true` 时跳过控件自身的 `paint()`，用户看到的是模板树。
     /// @return 存在模板实例时为 `true`。
-    bool hasTemplateInstance() const noexcept { return templateRoot_ != nullptr; }
+    bool hasTemplateInstance() const noexcept { return templateInstance_ != nullptr; }
 
     /// @brief 查找模板实例中挂载的部件控件。
     /// @tparam T 期望的控件类型。
@@ -474,7 +497,7 @@ protected:
     ///
     /// 显示模板实例的控件不得再绘制自身主体；此时模板就是视觉树。
     /// @return 没有模板实例时为 `true`。
-    bool paintsOwnVisual() const override { return templateRoot_ == nullptr; }
+    bool paintsOwnVisual() const override { return !hasTemplateInstance(); }
 
     /// @brief 是否需要在子控件之后绘制附着的徽标。
     /// @return 控件上附着了徽标配置时为 `true`。
@@ -823,12 +846,14 @@ private:
     bool focusOnPress_ = false;
     bool focused_ = false;
 
-    // 模板实例状态（设计 05 §7.3）。根节点同时是子控件，因此两个引用保持
-    // 一致；部件指向该树，并随树一起清除。
-    Ref<Widget> templateRoot_;
-    ControlTemplate appliedTemplate_;
-    std::vector<TemplatePartEntry> templateParts_;
-    std::vector<Subscription> templateBindings_;
+    // 仅通过校验的模板需要运行时状态。订阅先于部件和模板销毁。
+    struct TemplateInstance {
+        Ref<Widget> root;
+        ControlTemplate applied;
+        std::vector<TemplatePartEntry> parts;
+        std::vector<Subscription> bindings;
+    };
+    std::unique_ptr<TemplateInstance> templateInstance_;
     // 由 `templateKey()`/`templateOverride()` 递增；协调器与已应用的值比较，
     // 使未变化的控件不必重建模板。
     std::uint64_t templateVersion_ = 0;
