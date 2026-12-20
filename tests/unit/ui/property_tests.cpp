@@ -281,12 +281,20 @@ TEST_CASE("Shared tables replay bindings and non-comparable shapes at the mask b
     Property<float> source{0.25f};
     const Element plain = Border();
     std::vector<jewel::PropertyEntry> properties;
-    SECTION("64 entries") { properties.resize(62); }
-    SECTION("65 entries") { properties.resize(63); }
+    const int count = GENERATE(64, 65);
+    std::vector<std::unique_ptr<jewel::PropertyKey<int>>> keys;
+    for (int i = 0; i < count - 2; ++i) {
+        keys.push_back(std::make_unique<jewel::PropertyKey<int>>(
+            "Border.PaddingEntry", [](Widget&, const int&) { return false; },
+            [](const Widget&) { return 0; }, &jewel::detail::bindPropertyThrough<int>,
+            jewel::Invalidation::None));
+        jewel::addProperty(properties, *keys.back(), i);
+    }
     jewel::addProperty(properties, Widget::ClipKey, rectShape(Rect{0, 0, 10, 10}));
     const auto bound = jewel::detail::ElementAccess::make(
         plain.type(), {}, 0, {}, nullptr, std::move(properties),
         jewel::detail::ElementAccess::factory(plain)).withBinding(Widget::OpacityKey, jewel::bind(source));
+    REQUIRE(jewel::detail::ElementAccess::properties(bound).size() == static_cast<std::size_t>(count));
     auto widget = reconciler.mount(bound, dispatcher);
     REQUIRE(widget);
     reconciler.reconcile(bound, *widget);
@@ -301,6 +309,42 @@ TEST_CASE("Shared tables replay bindings and non-comparable shapes at the mask b
     source.set(0.125f);
     CHECK(widget->opacity() == 1.0f);
     CHECK(widget->clip().isEmpty());
+}
+
+TEST_CASE("Shadowed two-way bindings never subscribe or write back", "[property]") {
+    using jewel::detail::ElementAccess;
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Property<float> source{0.25f};
+    const Element plain = Border();
+    const auto bound = ElementAccess::make(plain.type(), {}, 0, {}, nullptr)
+                           .withBinding(Widget::OpacityKey, jewel::bindTwoWay(source));
+    const auto binding = ElementAccess::properties(bound).front();
+    const auto make = [&](std::vector<jewel::PropertyEntry> entries) {
+        return ElementAccess::make(plain.type(), {}, 0, {}, nullptr, std::move(entries),
+                                   ElementAccess::factory(plain));
+    };
+    std::vector<jewel::PropertyEntry> entries{binding};
+    jewel::addProperty(entries, Widget::OpacityKey, 0.75f);
+    const auto fixed = make(entries);
+    auto widget = mount(fixed, dispatcher);
+    CHECK(source.get() == 0.25f);
+    source.set(0.5f);
+    CHECK(widget->opacity() == 0.75f);
+    entries.push_back(binding);
+    const auto live = make(entries);
+    reconciler.reconcile(live, *widget);
+    CHECK(widget->opacity() == 0.5f);
+    widget->opacity(0.125f);
+    CHECK(source.get() == 0.125f);
+    reconciler.reconcile(fixed, *widget);
+    CHECK(widget->opacity() == 0.75f);
+    CHECK(source.get() == 0.125f);
+    source.set(0.25f);
+    CHECK(widget->opacity() == 0.75f);
+    auto rebound = fixed.withBinding(Widget::OpacityKey, jewel::bindTwoWay(source));
+    reconciler.reconcile(rebound, *widget);
+    CHECK(widget->opacity() == 0.25f);
 }
 
 TEST_CASE("Rebinding a key replaces the subscription instead of stacking it", "[property]") {

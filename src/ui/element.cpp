@@ -1,6 +1,8 @@
 #include <jewel/ui/element.hpp>
 
+#include <algorithm>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 
 #include "ui/element_internal.hpp"
@@ -70,6 +72,44 @@ Element Element::withAttached(TypeId property, AttachedValue value) const {
 }
 
 namespace detail {
+
+std::shared_ptr<const std::vector<PropertyEntry>>
+ElementAccess::freezeProperties(std::vector<PropertyEntry> entries) {
+    // 逆序只保留每个键最后一项，标记完成后再压实，避免改变有效声明的相对顺序。
+    const auto mark = [&](auto firstSeen) {
+        bool compact = false;
+        for (std::size_t i = entries.size(); i > 0; --i) {
+            auto& entry = entries[i - 1];
+            if (!entry.key || (!entry.value && !entry.isBinding()) || !firstSeen(i - 1)) {
+                entry.key = nullptr;
+                compact = true;
+            }
+        }
+        return compact;
+    };
+    bool compact;
+    if (entries.size() <= PropertySlots::capacity) {
+        PropertySlots slots;
+        compact = mark([&](std::size_t i) {
+            auto& position = slots.slot(entries, entries[i].key);
+            if (position) {
+                return false;
+            }
+            position = static_cast<std::uint8_t>(i + 1);
+            return true;
+        });
+    } else {
+        std::unordered_set<const PropertyKeyBase*> seen;
+        compact = mark([&](std::size_t i) { return seen.insert(entries[i].key).second; });
+    }
+    if (compact) {
+        std::erase_if(entries, [](const auto& entry) { return !entry.key; });
+    }
+    if (entries.empty()) {
+        return {};
+    }
+    return std::make_shared<const std::vector<PropertyEntry>>(std::move(entries));
+}
 
 Element ElementAccess::withProperty(const Element& element,
                                     const PropertyKeyBase& key,

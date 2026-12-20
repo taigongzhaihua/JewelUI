@@ -219,12 +219,44 @@ TEST_CASE("Property matching uses the last prior key across reordered and large 
     CHECK(root->zIndex() == 7);
 }
 
+TEST_CASE("Duplicate declarations keep only the last write in its original order",
+          "[reconciler]") {
+    Dispatcher dispatcher;
+    auto registry = makeRegistry();
+    Reconciler reconciler(registry);
+    std::vector<jewel::PropertyEntry> entries;
+    jewel::addProperty(entries, Widget::OpacityKey, 0.25f);
+    jewel::addProperty(entries, Widget::ZIndexKey, 7);
+    jewel::addProperty(entries, Widget::OpacityKey, 0.75f);
+    const auto element = ElementAccess::make(Panel::typeTag(), {}, 0, {}, nullptr, std::move(entries));
+    auto root = reconciler.mount(element, dispatcher);
+    REQUIRE(root);
+    CHECK(root->opacity() == 0.75f);
+    reconciler.reconcile(element, *root);
+    CHECK(root->opacity() == 0.75f);
+    root->opacity(0.5f);
+    reconciler.reconcile(element, *root);
+    CHECK(root->opacity() == 0.5f);
+    const auto changed = element.withProperty(Widget::OpacityKey, 0.125f);
+    reconciler.reconcile(changed, *root);
+    CHECK(root->opacity() == 0.125f);
+    auto fresh = reconciler.mount(changed, dispatcher);
+    REQUIRE(fresh);
+    CHECK(fresh->opacity() == 0.125f);
+    reconciler.reconcile(element, *root);
+    CHECK(root->opacity() == 0.75f);
+    const auto table = ElementAccess::properties(element);
+    REQUIRE(table.size() == 2);
+    CHECK(table[0].key == &Widget::ZIndexKey);
+    CHECK(table[1].key == &Widget::OpacityKey);
+}
+
 TEST_CASE("Dense property tables resolve reordered keys and a missing key at the index limit",
           "[reconciler]") {
     Dispatcher dispatcher;
     auto registry = makeRegistry();
     Reconciler reconciler(registry);
-    const int count = GENERATE(255, 256);
+    const int count = GENERATE(64, 65, 255, 256);
     std::vector<std::unique_ptr<jewel::PropertyKey<int>>> keys;
     std::vector<jewel::PropertyEntry> entries;
     for (int i = 0; i < count; ++i) {
@@ -236,13 +268,19 @@ TEST_CASE("Dense property tables resolve reordered keys and a missing key at the
             &jewel::detail::bindPropertyThrough<int>, jewel::Invalidation::None));
         jewel::addProperty(entries, *keys.back(), i);
     }
-    auto root = reconciler.mount(
-        ElementAccess::make(Panel::typeTag(), {}, 0, {}, nullptr, std::move(entries)), dispatcher);
+    jewel::addProperty(entries, *keys.front(), 300);
+    const auto repeated = ElementAccess::make(Panel::typeTag(), {}, 0, {}, nullptr, std::move(entries));
+    auto root = reconciler.mount(repeated, dispatcher);
     REQUIRE(root);
+    CHECK(root->zIndex() == 300);
+    reconciler.reconcile(repeated, *root);
+    CHECK(root->zIndex() == 300);
     root->zIndex(500);
+    reconciler.reconcile(repeated, *root);
+    CHECK(root->zIndex() == 500);
     std::vector<jewel::PropertyEntry> next;
     for (int i = count - 1; i >= 0; --i) {
-        jewel::addProperty(next, *keys[i], i);
+        jewel::addProperty(next, *keys[i], i == 0 ? 300 : i);
     }
     jewel::addProperty(next, Widget::OpacityKey, 0.25f);
     reconciler.reconcile(

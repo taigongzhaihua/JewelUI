@@ -4,7 +4,6 @@
 #include <jewel/ui/component.hpp>
 
 #include <algorithm>
-#include <array>
 #include <bit>
 #include <cstdint>
 #include <string>
@@ -54,25 +53,15 @@ void applyEntry(Widget& widget, const PropertyEntry& entry) {
 template <bool Record>
 std::uint64_t compareProperties(Widget& widget, std::span<const PropertyEntry> declared,
                                 std::span<const PropertyEntry> previous) {
-    // 槽位保存旧表下标加一。碰撞只探测相邻槽位，重复键覆盖旧位置。
-    std::array<std::uint8_t, 256> last{};
-    const auto slot = [&](const PropertyKeyBase* key) -> std::uint8_t& {
-        const auto address = reinterpret_cast<std::uintptr_t>(key) / alignof(PropertyKeyBase);
-        auto index = static_cast<std::uint8_t>(address ^ (address >> 8));
-        while (last[index] && previous[last[index] - 1].key != key) {
-            ++index;
-        }
-        return last[index];
-    };
-    // 始终留一个空槽，未命中的探测才能终止。
-    const bool indexed = previous.size() < last.size();
+    PropertySlots slots;
+    const bool indexed = previous.size() <= PropertySlots::capacity;
     if (indexed) {
         for (std::size_t i = 0; i < previous.size(); ++i) {
-            slot(previous[i].key) = static_cast<std::uint8_t>(i + 1);
+            slots.slot(previous, previous[i].key) = static_cast<std::uint8_t>(i + 1);
         }
     }
     const auto unchanged = [&](const PropertyEntry& entry) {
-        std::size_t end = indexed ? slot(entry.key) : previous.size();
+        std::size_t end = indexed ? slots.slot(previous, entry.key) : previous.size();
         if (!indexed) {
             while (end && previous[end - 1].key != entry.key) {
                 --end;
@@ -85,7 +74,7 @@ std::uint64_t compareProperties(Widget& widget, std::span<const PropertyEntry> d
         return !applied.isBinding() && applied.value != nullptr &&
                entry.key->equals(applied.value.get(), entry.value.get());
     };
-    // 首次同表比较沿用完整的重复键、不可比较值和绑定语义。换表即丢弃结果。
+    // 首次同表比较仍处理不可比较值和绑定。换表即丢弃结果。
     std::uint64_t replay = Record ? 0 : UINT64_MAX;
     for (const auto& entry : declared) {
         if (entry.key == nullptr) {

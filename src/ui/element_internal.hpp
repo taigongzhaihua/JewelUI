@@ -10,6 +10,7 @@
 
 #include <jewel/ui/element.hpp>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -32,6 +33,28 @@ struct ElementPayload {
     /// @par 生命周期
     /// 由 `std::shared_ptr<const ElementPayload>` 共享持有，元素复制不复制载荷。
     virtual ~ElementPayload() = default;
+};
+
+/// @brief 构造与协调属性表共用的临时索引。下标加一存储，始终预留一个空槽。
+class PropertySlots {
+public:
+    static constexpr std::size_t capacity = 255;
+
+    /// @brief 查找键对应的槽位，碰撞时线性探测。
+    /// @param[in] entries 下标所指向的属性表，最多 255 项。
+    /// @param[in] key 待查找的键。
+    /// @return 槽位引用，零表示尚未登记。
+    std::uint8_t& slot(std::span<const PropertyEntry> entries, const PropertyKeyBase* key) {
+        const auto address = reinterpret_cast<std::uintptr_t>(key) / alignof(PropertyKeyBase);
+        auto index = static_cast<std::uint8_t>(address ^ (address >> 8));
+        while (slots_[index] && entries[slots_[index] - 1].key != key) {
+            ++index;
+        }
+        return slots_[index];
+    }
+
+private:
+    std::array<std::uint8_t, capacity + 1> slots_{};
 };
 
 /// @brief 元素持有的不可变声明式数据
@@ -181,10 +204,14 @@ public:
         data->children = std::move(children);
         data->payload = std::move(payload);
         if (!properties.empty()) {
-            data->properties = std::make_shared<const std::vector<PropertyEntry>>(std::move(properties));
+            data->properties = freezeProperties(std::move(properties));
         }
         return adopt(std::move(data));
     }
+
+private:
+    static std::shared_ptr<const std::vector<PropertyEntry>>
+    freezeProperties(std::vector<PropertyEntry> entries);
 };
 
 } // namespace jewel::detail
