@@ -35,12 +35,6 @@ public:
     /// @return 发生重建时为 `true`；可在每次协调时安全调用。
     static bool applyTemplate(Control& control);
 
-    /// @brief 丢弃当前模板实例
-    ///
-    /// 取消订阅绑定、遗忘部件并清空模板子控件；卸载时与重建前调用。
-    /// @param[in,out] control 目标控件。
-    static void detachTemplate(Control& control);
-
     /// @brief 模板控件的元素子控件应挂载到的宿主
     /// @param[in,out] control 目标控件。
     /// @return `PART_Content` 部件对应的控件；控件没有模板或未声明该部件时
@@ -63,6 +57,8 @@ public:
     static bool hasInstance(const Control& control) { return control.hasTemplateInstance(); }
 
 private:
+    static void replaceInstance(Control& control, std::unique_ptr<Control::TemplateInstance> instance);
+    static Widget* resolveHost(const std::vector<Control::TemplatePartEntry>& parts);
     bool checkParts(const ControlTemplate& contract) const;
     std::vector<Control::TemplatePartEntry> parts_;
     bool valid_ = true;

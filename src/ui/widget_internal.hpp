@@ -128,6 +128,23 @@ public:
         widget.setChildrenQuiet(std::move(children));
     }
 
+    /// @brief 取出即将迁往新模板宿主的内容，不触发离树退订。
+    /// @param[in,out] host 原内容宿主；调用方须在同一次替换中接回全部子项。
+    /// @return 保持加载状态和顺序的子项。
+    static std::vector<Ref<Widget>> takeTemplateContent(Widget& host) {
+        auto content = std::exchange(host.children_, {});
+        for (const auto& child : content) {
+            child->parent_ = nullptr;
+            if (!child->theme_) {
+                // 新宿主可能带有不同的继承主题，旧的测量和绘制结果不能沿用。
+                ++child->propertyVersion_;
+                ++child->subtreeStamp_;
+                child->invalidateThemeTree();
+            }
+        }
+        return content;
+    }
+
     /// @brief 应用元素载荷
     /// @param[in,out] widget 目标控件。
     /// @param[in] payload 元素载荷。

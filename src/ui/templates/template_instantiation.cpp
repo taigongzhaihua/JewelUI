@@ -71,8 +71,9 @@ bool TemplateAccess::applyTemplate(Control& control) {
 
     ControlTemplate candidate = selected ? *selected : control.buildDefaultTemplate();
     if (!candidate.isValid()) {
-        detachTemplate(control);
-        control.templateApplied_ = true;
+        if (control.hasTemplateInstance()) {
+            replaceInstance(control, nullptr);
+        }
         return false;
     }
     if (WidgetAccess::ownsChildTree(control)) {
@@ -94,6 +95,17 @@ bool TemplateAccess::applyTemplate(Control& control) {
         if (!root || !staged.valid_ || !staged.checkParts(candidate) ||
             (contract != nullptr && !staged.checkParts(*contract))) {
             return false;
+        }
+        // 内容协调会替换宿主的整个子列表，不能让部件表或绑定指向被替换的节点。
+        if (Widget* host = resolveHost(staged.parts_); host && !host->children().empty()) {
+            for (const auto& part : staged.parts_) {
+                for (auto* parent = part.widget->parent(); parent; parent = parent->parent()) {
+                    if (parent == host) {
+                        log(LogLevel::Warning, "template part inside replaceable content: " + part.name);
+                        return false;
+                    }
+                }
+            }
         }
         for (const auto& binding : candidate.bindings()) {
             const auto target = std::ranges::find(staged.parts_, binding->targetPart(),
@@ -123,14 +135,7 @@ bool TemplateAccess::applyTemplate(Control& control) {
     instance->applied = std::move(candidate);
     instance->parts = std::move(staged.parts_);
     instance->bindings.reserve(instance->applied.bindings().size());
-    detachTemplate(control);
-    if (control.templateApplied_) {
-        // 旧子树的卸载回调已经选择了另一个模板。
-        return control.hasTemplateInstance();
-    }
-    control.templateApplied_ = true;
-    control.templateInstance_ = std::move(instance);
-    WidgetAccess::setChildren(control, {root});
+    replaceInstance(control, std::move(instance));
     const auto stillInstalled = [&] {
         return control.templateInstance_ && control.templateInstance_->root == root;
     };
@@ -152,12 +157,32 @@ bool TemplateAccess::applyTemplate(Control& control) {
     return true;
 }
 
-void TemplateAccess::detachTemplate(Control& control) {
-    control.templateApplied_ = false;
-    if (control.templateInstance_) {
-        control.templateInstance_.reset();
-        WidgetAccess::setChildren(control, {});
+void TemplateAccess::replaceInstance(Control& control, std::unique_ptr<Control::TemplateInstance> instance) {
+    Widget* source = control.hasTemplateInstance() ? childHost(control) : &control;
+    auto previous = std::exchange(control.templateInstance_, std::move(instance));
+    if (previous) {
+        previous->bindings.clear();
     }
+    Widget* target = control.hasTemplateInstance() ? childHost(control) : &control;
+    std::vector<Ref<Widget>> next;
+    if (control.hasTemplateInstance()) {
+        next.push_back(control.templateInstance_->root);
+    }
+    if (source && target && !source->children().empty()) {
+        // 只迁移业务子项；旧骨架随后正常卸载。纯视觉模板没有宿主，不保留旧内容。
+        auto content = WidgetAccess::takeTemplateContent(*source);
+        if (target == &control) {
+            next = std::move(content);
+        } else {
+            WidgetAccess::setChildrenQuiet(*target, std::move(content));
+        }
+    }
+    if (static_cast<bool>(previous) != control.hasTemplateInstance()) {
+        invalidateMeasureAndPaint(control);
+    } else {
+        control.invalidateMeasure();
+    }
+    WidgetAccess::setChildrenQuiet(control, std::move(next));
 }
 
 Widget* TemplateAccess::contentHost(Control& control) {
@@ -165,11 +190,20 @@ Widget* TemplateAccess::contentHost(Control& control) {
 }
 
 Widget* TemplateAccess::childHost(const Control& control) {
-    Widget* host = control.findPart(kItemsPart);
-    if (host == nullptr) {
-        host = control.findPart(kContentPart);
+    return control.templateInstance_ ? resolveHost(control.templateInstance_->parts) : nullptr;
+}
+
+Widget* TemplateAccess::resolveHost(const std::vector<Control::TemplatePartEntry>& parts) {
+    auto found = std::ranges::find(parts, kItemsPart, &Control::TemplatePartEntry::name);
+    if (found == parts.end()) {
+        found = std::ranges::find(parts, kContentPart, &Control::TemplatePartEntry::name);
     }
-    return host != nullptr && !WidgetAccess::ownsChildTree(*host) ? host : nullptr;
+    if (found == parts.end() || WidgetAccess::ownsChildTree(*found->widget)) {
+        return nullptr;
+    }
+    // 宿主也可能有自己的模板，不能把它的骨架当成业务内容。
+    auto* nested = dynamic_cast<Control*>(found->widget);
+    return nested && nested->hasTemplateInstance() ? childHost(*nested) : found->widget;
 }
 
 const ControlTemplate& TemplateAccess::appliedTemplate(const Control& control) {

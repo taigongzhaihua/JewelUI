@@ -469,9 +469,127 @@ TEST_CASE("Rejected templates preserve the live tree and its bindings", "[templa
         button->templateOverride(ControlTemplate(Element(Border()))
                                      .bind(Button::TextKey, "PART_Label", TextBlock::TextKey));
     }
+    SECTION("binding target inside replaceable content") {
+        Element host = Border().children({Element(TextBlock()).withPart("PART_Label")});
+        button->templateOverride(ControlTemplate(host.withPart("PART_Content"))
+                                     .bind(Button::TextKey, "PART_Label", TextBlock::TextKey));
+    }
     REQUIRE(button->part<TextBlock>("PART_Label") == label);
     button->text("After");
     CHECK(label->text() == "After");
+}
+
+TEST_CASE("Direct template changes move live content without remounting", "[template]") {
+    RegistryGuard guard;
+    Dispatcher dispatcher;
+    jewel::Property<float> source{0.25f};
+    TemplateProbe::mounts = TemplateProbe::unmounts = 0;
+    Border prototype;
+    prototype.children({Element(TextBox("initial")).withBinding(Widget::OpacityKey, jewel::bind(source)),
+                        Element(TemplateProbe(dispatcher))});
+    auto root = mount(Element(prototype), dispatcher);
+    auto& owner = dynamic_cast<Border&>(*root);
+    jewel::detail::WidgetAccess::setLoaded(owner, true);
+    REQUIRE(root->children().size() == 2);
+    const auto editor = root->children()[0];
+    const auto probe = root->children()[1];
+    dynamic_cast<TextBox&>(*editor).text("edited");
+    const auto check = [&](Widget* host) {
+        REQUIRE(host);
+        REQUIRE(host->children().size() == 2);
+        CHECK(host->children()[0] == editor);
+        CHECK(host->children()[1] == probe);
+        CHECK(editor->parent() == host);
+        CHECK(editor->isLoaded());
+        CHECK(dynamic_cast<TextBox&>(*editor).text() == "edited");
+        CHECK(TemplateProbe::mounts == 1);
+        CHECK(TemplateProbe::unmounts == 0);
+    };
+    owner.templateOverride(ControlTemplate(Element(Border()).withPart("PART_Content")));
+    check(owner.part<Border>("PART_Content"));
+    const auto old = root->children().front();
+    owner.templateOverride(ControlTemplate(Element(Border())).part<Border>("missing"));
+    check(old.get());
+    Element frame = Border().children({Element(Border()).withPart("PART_Content"),
+                                       Element(Border()).withPart("PART_Items")});
+    owner.templateOverride(ControlTemplate(frame));
+    check(owner.part<Border>("PART_Items"));
+    CHECK(old->children().empty());
+    CHECK_FALSE(old->isLoaded());
+    source.set(0.5f);
+    CHECK(editor->opacity() == 0.5f);
+    owner.templateOverride(ControlTemplate{});
+    check(root.get());
+    owner.templateOverride(ControlTemplate(Element(TextBlock("visual"))));
+    CHECK_FALSE(editor->isLoaded());
+    CHECK_FALSE(probe->isLoaded());
+    CHECK(TemplateProbe::unmounts == 1);
+    source.set(0.75f);
+    CHECK(editor->opacity() == 0.5f);
+    owner.templateOverride(ControlTemplate{});
+    CHECK(root->children().empty());
+}
+
+TEST_CASE("Registry changes preserve edited content across nested hosts and removal", "[template]") {
+    RegistryGuard guard;
+    Dispatcher dispatcher;
+    auto& registry = jewel::defaultTemplateRegistry();
+    const ControlTemplate content(Element(Border()).withPart("PART_Content"));
+    registry.add(Button::typeTag(), "editor", content);
+    Button prototype;
+    prototype.templateKey("editor");
+    prototype.content(TextBox("initial"));
+    const Element element = prototype;
+    auto root = mount(element, dispatcher);
+    auto& button = dynamic_cast<Button&>(*root);
+    auto* host = button.part<Border>("PART_Content");
+    REQUIRE(host);
+    REQUIRE(host->children().size() == 1);
+    const auto editor = host->children().front();
+    dynamic_cast<TextBox&>(*editor).text("edited");
+
+    Border nested;
+    nested.templateOverride(content);
+    registry.add(Button::typeTag(), "editor", ControlTemplate(Element(nested).withPart("PART_Items")));
+    Reconciler reconciler;
+    reconciler.reconcile(element, button);
+    auto* outer = button.part<Border>("PART_Items");
+    REQUIRE(outer);
+    auto* inner = outer->part<Border>("PART_Content");
+    REQUIRE(inner);
+    REQUIRE(outer->children().size() == 1);
+    CHECK(outer->children().front().get() == inner);
+    REQUIRE(inner->children().size() == 1);
+    CHECK(inner->children().front() == editor);
+    REQUIRE(registry.remove(Button::typeTag(), "editor"));
+    reconciler.reconcile(element, button);
+    REQUIRE(root->children().size() == 1);
+    CHECK(root->children().front() == editor);
+    CHECK(dynamic_cast<TextBox&>(*editor).text() == "edited");
+}
+
+TEST_CASE("Fixed size buttons switch body recording with template ownership", "[template]") {
+    RegistryGuard guard;
+    Dispatcher dispatcher;
+    auto root = mount(Element(Button("Save")), dispatcher);
+    auto& button = dynamic_cast<Button&>(*root);
+    const auto draws = [&] {
+        jewel::detail::measureWidget(button, {150, 60});
+        jewel::detail::arrangeWidget(button, {0, 0, 150, 60});
+        jewel::detail::paintCommandEstimate(button);
+        return button.ownDisplayList().drawCount();
+    };
+    REQUIRE(draws() > 0);
+    button.templateOverride(labelTemplate());
+    CHECK(draws() == 0);
+    const auto version = button.paintVersion();
+    button.templateOverride(ControlTemplate(Element(Border())).part<Border>("missing"));
+    CHECK(button.paintVersion() == version);
+    button.templateOverride(ControlTemplate(Element(Border())));
+    CHECK(button.paintVersion() == version);
+    CHECK(draws() == 0);
+    button.templateOverride(ControlTemplate{});
+    CHECK(draws() > 0);
 }
 
 TEST_CASE("A control without a template keeps painting itself", "[template]") {
