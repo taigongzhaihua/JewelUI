@@ -6,6 +6,7 @@
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/button.hpp>
+#include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/search_box.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/text_box.hpp>
@@ -174,6 +175,97 @@ TEST_CASE("A registry change rebuilds the instance on the next reconcile", "[tem
     reconciler.reconcile(element, *button);
     CHECK(button->hasTemplateInstance());
     REQUIRE(button->part<TextBlock>("PART_Label") != nullptr);
+}
+
+TEST_CASE("Unrelated registry changes preserve the active template and edited content", "[template]") {
+    RegistryGuard guard;
+    Dispatcher dispatcher;
+    auto& registry = jewel::defaultTemplateRegistry();
+    const ControlTemplate content(Element(Border()).withPart("PART_Content"));
+    Button prototype("Save");
+    prototype.templateKey("editor");
+    prototype.content(TextBox("initial"));
+    SECTION("instance override takes priority over a matching registration") {
+        prototype.templateOverride(content);
+    }
+    SECTION("keyed registration takes priority over the type default") {
+        registry.add(Button::typeTag(), "editor", content);
+    }
+    SECTION("missing key falls back to the type default") {
+        registry.add(Button::typeTag(), "", content);
+    }
+    const Element element = prototype;
+    auto root = mount(element, dispatcher);
+    auto& button = dynamic_cast<Button&>(*root);
+    REQUIRE(button.children().size() == 1);
+    const auto host = button.children().front();
+    REQUIRE(host->children().size() == 1);
+    const auto editor = host->children().front();
+    dynamic_cast<TextBox&>(*editor).text("edited");
+    Reconciler reconciler;
+    const auto checkEditor = [&] {
+        reconciler.reconcile(element, button);
+        const auto* current = button.part<Border>("PART_Content");
+        REQUIRE(current);
+        REQUIRE(current->children().size() == 1);
+        CHECK(current == host.get());
+        CHECK(current->children().front().get() == editor.get());
+        CHECK(dynamic_cast<TextBox&>(*current->children().front()).text() == "edited");
+    };
+    registry.add(Button::typeTag(), "other", labelTemplate());
+    checkEditor();
+    REQUIRE(registry.remove(Button::typeTag(), "other"));
+    checkEditor();
+    if (button.templateOverride().isValid()) {
+        registry.add(Button::typeTag(), "editor", labelTemplate());
+        checkEditor();
+        registry.clear();
+        checkEditor();
+    } else if (registry.contains(Button::typeTag(), "editor")) {
+        registry.add(Button::typeTag(), "", labelTemplate());
+        checkEditor();
+    }
+}
+
+TEST_CASE("A built-in template survives changes to another control type", "[template]") {
+    RegistryGuard guard;
+    Dispatcher dispatcher;
+    const Element element = jewel::ScrollViewer();
+    auto root = mount(element, dispatcher);
+    REQUIRE(root->children().size() == 1);
+    const auto original = root->children().front();
+    jewel::defaultTemplateRegistry().add(Button::typeTag(), "", labelTemplate());
+    Reconciler reconciler;
+    reconciler.reconcile(element, *root);
+    REQUIRE(root->children().size() == 1);
+    CHECK(root->children().front().get() == original.get());
+}
+
+TEST_CASE("Replacing or removing the selected registry entry updates the template", "[template]") {
+    RegistryGuard guard;
+    Dispatcher dispatcher;
+    auto& registry = jewel::defaultTemplateRegistry();
+    registry.add(Button::typeTag(), "", labelTemplate());
+    Button prototype("Save");
+    prototype.templateKey("editor");
+    const Element element = prototype;
+    auto root = mount(element, dispatcher);
+    auto& button = dynamic_cast<Button&>(*root);
+    REQUIRE(button.part<TextBlock>("PART_Label"));
+    Reconciler reconciler;
+    registry.add(Button::typeTag(), "editor", ControlTemplate(Element(TextBox()).withPart("PART_Input")));
+    reconciler.reconcile(element, button);
+    REQUIRE(button.part<TextBox>("PART_Input"));
+    registry.add(Button::typeTag(), "editor", ControlTemplate(Element(Border()).withPart("PART_Frame")));
+    reconciler.reconcile(element, button);
+    CHECK(button.part<Border>("PART_Frame"));
+    REQUIRE(registry.remove(Button::typeTag(), "editor"));
+    reconciler.reconcile(element, button);
+    REQUIRE(button.part<TextBlock>("PART_Label"));
+    CHECK(button.part<TextBlock>("PART_Label")->text() == "Save");
+    registry.clear();
+    reconciler.reconcile(element, button);
+    CHECK_FALSE(button.hasTemplateInstance());
 }
 
 TEST_CASE("Prototype templates survive snapshots, reuse and clearing", "[template]") {

@@ -854,11 +854,9 @@ private:
         std::vector<Subscription> bindings;
     };
     std::unique_ptr<TemplateInstance> templateInstance_;
-    // 由 `templateKey()`/`templateOverride()` 递增；协调器与已应用的值比较，
-    // 使未变化的控件不必重建模板。
-    std::uint64_t templateVersion_ = 0;
-    std::uint64_t appliedTemplateVersion_ = 0;
-    std::uint64_t appliedTemplateRegistryRevision_ = 0;
+    // 全表修订号决定是否重新查找，命中项修订号决定是否重建。0 表示未命中。
+    std::uint64_t checkedRegistryRevision_ = 0;
+    std::uint64_t resolvedEntryRevision_ = 0;
     bool templateApplied_ = false;
 };
 

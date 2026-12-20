@@ -58,4 +58,6 @@ void checkControl() {
 
 `templateKey` 指定注册名称，`templateOverride` 提供实例模板。`hasTemplateInstance()` 为真时，框架跳过控件自身主体的 `paint()`。在 `onApplyTemplate()` 里重新查找 `part<T>("名称")`，名称缺失或类型不符会返回空指针。模板一旦替换，不能继续依赖旧部件地址。
 
+注册表变更在下次协调时生效。修改其他控件或未命中的模板键不会重建当前模板，也不会清空其中的编辑状态。实例覆盖优先于注册表；没有实例覆盖时，替换或删除命中项、为原先使用默认模板的控件补上匹配键，都会重新解析并试装模板。
+
 `attach<B>(args...)` 返回可移动的 [BehaviorHandle](../../../include/jewel/ui/behaviors/behavior_handle.hpp)。同类型重复附加返回空句柄。必须保存句柄，丢弃临时返回值会立即分离。提前结束用 `detach(std::move(handle))`；`release()` 则**放弃自动分离**并返回标识，之后可 `detachById(id)`。在控件所属 UI 线程管理这些关系。

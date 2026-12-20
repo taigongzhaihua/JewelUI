@@ -39,32 +39,37 @@ struct TemplateDepthGuard {
     ~TemplateDepthGuard() { --templateDepth; }
 };
 
-// 解析顺序（设计 05 §7.5）：实例覆盖、控件键对应的注册表项、空键对应的注册表项，
-// 最后是控件默认模板。
-const ControlTemplate* resolveInRegistry(const Control& control) {
-    const TemplateRegistry& registry = defaultTemplateRegistry();
-    if (const ControlTemplate* keyed = registry.find(control.typeId(), control.templateKey())) {
-        return keyed;
-    }
-    return registry.find(control.typeId(), std::string_view{});
-}
-
 } // namespace
 
 bool TemplateAccess::applyTemplate(Control& control) {
-    const std::uint64_t revision = defaultTemplateRegistry().revision();
-    if (control.templateApplied_ && control.appliedTemplateVersion_ == control.templateVersion_ &&
-        control.appliedTemplateRegistryRevision_ == revision) {
+    const auto& registry = defaultTemplateRegistry();
+    const auto& own = control.templateOverride();
+    if (control.templateApplied_ &&
+        (own.isValid() || control.checkedRegistryRevision_ == registry.revision())) {
         return false;
     }
 
-    control.appliedTemplateVersion_ = control.templateVersion_;
-    control.appliedTemplateRegistryRevision_ = revision;
+    // 全表变化仅提示重新查找，不能据此丢弃未变化的模板树和用户编辑状态。
+    const ControlTemplate* selected = own.isValid() ? &own : nullptr;
+    std::uint64_t entryRevision = 0;
+    if (!selected) {
+        const auto* entry = registry.findEntry(control.typeId(), control.templateKey());
+        if (!entry && !control.templateKey().empty()) {
+            entry = registry.findEntry(control.typeId(), {});
+        }
+        if (entry) {
+            selected = &entry->value;
+            entryRevision = entry->revision;
+        }
+    }
+    control.checkedRegistryRevision_ = registry.revision();
+    if (control.templateApplied_ && control.resolvedEntryRevision_ == entryRevision) {
+        return false;
+    }
+    control.resolvedEntryRevision_ = entryRevision;
     control.templateApplied_ = true;
 
-    const ControlTemplate& own = control.templateOverride();
-    const ControlTemplate* registered = own.isValid() ? &own : resolveInRegistry(control);
-    ControlTemplate candidate = registered != nullptr ? *registered : control.buildDefaultTemplate();
+    ControlTemplate candidate = selected ? *selected : control.buildDefaultTemplate();
     if (!candidate.isValid()) {
         detachTemplate(control);
         control.templateApplied_ = true;
@@ -101,8 +106,8 @@ bool TemplateAccess::applyTemplate(Control& control) {
         }
         return true;
     };
-    ControlTemplate defaults = registered != nullptr ? control.buildDefaultTemplate() : ControlTemplate{};
-    if (!prepare(registered != nullptr ? &defaults : nullptr)) {
+    ControlTemplate defaults = selected ? control.buildDefaultTemplate() : ControlTemplate{};
+    if (!prepare(selected ? &defaults : nullptr)) {
         if (control.hasTemplateInstance() || !defaults.isValid()) {
             return false;
         }

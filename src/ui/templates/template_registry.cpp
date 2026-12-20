@@ -27,19 +27,25 @@ void TemplateRegistry::add(TypeId control, std::string_view key, ControlTemplate
     for (Entry& entry : entries_) {
         if (entry.control == control && entry.key == key) {
             entry.value = std::move(value);
+            entry.revision = revision_;
             return;
         }
     }
-    entries_.push_back(Entry{control, std::string(key), std::move(value)});
+    entries_.push_back(Entry{control, std::string(key), std::move(value), revision_});
 }
 
-const ControlTemplate* TemplateRegistry::find(TypeId control, std::string_view key) const {
+const TemplateRegistry::Entry* TemplateRegistry::findEntry(TypeId control, std::string_view key) const {
     for (const Entry& entry : entries_) {
         if (entry.control == control && entry.key == key) {
-            return &entry.value;
+            return &entry;
         }
     }
     return nullptr;
+}
+
+const ControlTemplate* TemplateRegistry::find(TypeId control, std::string_view key) const {
+    const Entry* entry = findEntry(control, key);
+    return entry ? &entry->value : nullptr;
 }
 
 bool TemplateRegistry::contains(TypeId control, std::string_view key) const {

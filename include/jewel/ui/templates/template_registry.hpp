@@ -22,6 +22,11 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 namespace jewel {
 
+namespace detail {
+/// @brief 读取模板注册项及其修订号的内部访问器。
+class TemplateAccess;
+}
+
 /// @brief 把“控件类型 + 模板键”映射到控件实例化的模板（设计 05 §7.5）。
 ///
 /// 单个控件的解析顺序为：
@@ -66,8 +71,7 @@ public:
 
     /// @brief 注册表版本号。
     ///
-    /// 每次变更递增。控件把它与实例化时的版本比较，因此注册表变化会触发
-    /// 重新解析，无需手动失效。
+    /// 每次变更递增。控件在下次协调时重新查找，仅命中的注册项变化时重建模板。
     /// @return 单调递增的版本号。
     std::uint64_t revision() const noexcept { return revision_; }
 
@@ -75,11 +79,16 @@ public:
     void clear();
 
 private:
+    friend class detail::TemplateAccess;
+
     struct Entry {
         TypeId control;
         std::string key;
         ControlTemplate value;
+        std::uint64_t revision;
     };
+
+    const Entry* findEntry(TypeId control, std::string_view key) const;
 
     std::vector<Entry> entries_;
     std::uint64_t revision_ = 0;

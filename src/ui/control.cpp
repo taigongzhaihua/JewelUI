@@ -373,7 +373,7 @@ void Control::collectProperties(std::vector<PropertyEntry>& properties) const {
                 return false;
             }
             control.templateOverride_ = entry.value;
-            ++control.templateVersion_;
+            control.templateApplied_ = false;
             control.invalidateMeasure();
             return true;
         },
@@ -486,9 +486,7 @@ void Control::writeTemplateKey(std::string value) {
         return;
     }
     templateKey_.assign(std::move(value));
-    // The template decides the visual tree: bump the version so the reconciler (or the
-    // eager application below) rebuilds the instance.
-    ++templateVersion_;
+    templateApplied_ = false;
     invalidateMeasure();
     if (isAttached()) {
         detail::TemplateAccess::applyTemplate(*this);
@@ -497,7 +495,7 @@ void Control::writeTemplateKey(std::string value) {
 
 Control& Control::templateOverride(ControlTemplate value) {
     templateOverride_ = std::move(value);
-    ++templateVersion_;
+    templateApplied_ = false;
     invalidateMeasure();
     if (isAttached()) {
         detail::TemplateAccess::applyTemplate(*this);
