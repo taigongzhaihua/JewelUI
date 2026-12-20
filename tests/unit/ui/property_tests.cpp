@@ -470,6 +470,34 @@ TEST_CASE("A binding refresh supersedes queued values without losing later updat
     CHECK(widget->opacity() == 0.125f);
 }
 
+TEST_CASE("A synchronous subscription cannot publish after reentrant replacement", "[property]") {
+    struct Source final : jewel::detail::BindingSource<float> {
+        std::function<void()> replace;
+        bool connected() const noexcept override { return true; }
+        bool writable() const noexcept override { return false; }
+        float snapshot(const std::optional<float>&) const override { return 0.25f; }
+        jewel::Subscription subscribe(std::function<void(const float&)> handler) const override {
+            replace();
+            handler(0.5f);
+            return {};
+        }
+        void write(const float&) const override {}
+    };
+    Dispatcher dispatcher;
+    Property<float> replacement{0.75f};
+    auto widget = mount(Element(Border()), dispatcher);
+    auto source = std::make_shared<Source>();
+    source->replace = [&] {
+        widget->bindProperty(Widget::OpacityKey, jewel::bindTwoWay(replacement));
+    };
+    widget->bindProperty(Widget::OpacityKey,
+                         jewel::detail::BindingAccess::make<float>(source, jewel::BindingMode::OneWay));
+    CHECK(widget->opacity() == 0.75f);
+    CHECK(replacement.get() == 0.75f);
+    replacement.set(0.125f);
+    CHECK(widget->opacity() == 0.125f);
+}
+
 TEST_CASE("Queued updates cannot cross an instance binding replacement", "[property]") {
     Dispatcher dispatcher;
     Property<float> first{0.25f};

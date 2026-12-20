@@ -18,6 +18,32 @@
 
 namespace jewel {
 
+namespace detail {
+
+class PropertyObserverList final : public SubscriptionSource {
+public:
+    std::uint64_t add(const PropertyKeyBase& key, std::function<void(const Widget&)> observer);
+    void notify(const PropertyKeyBase& key, const Widget& widget) const;
+    void removeSubscription(std::uint64_t id) noexcept override;
+
+private:
+    struct Entry {
+        std::uint64_t id;
+        const PropertyKeyBase* key;
+        std::function<void(const Widget&)> observer;
+    };
+    std::vector<Entry> entries_;
+    std::uint64_t nextId_ = 1;
+};
+
+} // namespace detail
+
+struct Widget::BindingRevision {
+    const void* declaration = nullptr;
+    std::atomic<std::uint64_t> version{0};
+    bool refreshing = false;
+};
+
 namespace {
 
 // 应用最小/最大约束；最大值为非正表示不限制。
@@ -573,35 +599,67 @@ void Widget::setLoaded(bool value) {
 }
 
 void Widget::trackBinding(const PropertyKeyBase& key, std::vector<Subscription> subscriptions) {
-    replaceBinding(key, std::move(subscriptions), nullptr);
+    beginBinding(key, nullptr, std::move(subscriptions));
 }
 
-// 只复用同一不可变绑定对象的已安装订阅，不按模型当前值推断来源。
-std::shared_ptr<Widget::BindingRevision> Widget::pendingBinding(
-    const PropertyKeyBase& key, const void* declaration) {
-    for (const auto& slot : bindings_) {
-        if (slot.key == &key && slot.revision && slot.revision->refreshing &&
-            slot.revision->declaration == declaration) {
-            return slot.revision;
+void detail::WidgetAccess::prepareDeclaredBindings(Widget& widget,
+                                                    std::span<const PropertyEntry> declared,
+                                                    bool sameTable) {
+    std::erase_if(widget.bindings_, [&](const auto& slot) {
+        const auto& revision = slot.revision;
+        if (!revision) {
+            return false;
         }
-    }
-    return nullptr;
+        if (revision->refreshing || slot.subscriptions->empty()) {
+            return true;
+        }
+        if (!sameTable && std::none_of(declared.begin(), declared.end(), [&](const auto& entry) {
+                return entry.key == slot.key && entry.binding.get() == revision->declaration;
+            })) {
+            return true;
+        }
+        revision->refreshing = true;
+        ++revision->version;
+        return false;
+    });
 }
 
-// 回调只弱引用本次订阅组，已投递的更新不能跨越换绑或卸载。
-std::weak_ptr<std::vector<Subscription>> Widget::replaceBinding(
-    const PropertyKeyBase& key, std::vector<Subscription> subscriptions,
-    std::shared_ptr<BindingRevision> revision) {
-    auto group = std::make_shared<std::vector<Subscription>>(std::move(subscriptions));
-    const auto found = std::find_if(bindings_.begin(),
-                                    bindings_.end(),
-                                    [&key](const BindingSlot& slot) { return slot.key == &key; });
-    if (found != bindings_.end()) {
-        *found = BindingSlot{&key, group, std::move(revision)};
-    } else {
-        bindings_.push_back(BindingSlot{&key, group, std::move(revision)});
+Widget::BindingLink Widget::beginBinding(const PropertyKeyBase& key, const void* declaration,
+                                         std::vector<Subscription> subscriptions) {
+    const auto found = std::ranges::find(bindings_, &key, &BindingSlot::key);
+    if (found != bindings_.end() && declaration && found->revision &&
+        found->revision->refreshing && found->revision->declaration == declaration) {
+        return {found->subscriptions, found->revision};
     }
-    return group;
+
+    BindingSlot slot{&key, std::make_shared<std::vector<Subscription>>(std::move(subscriptions)), nullptr};
+    if (declaration) {
+        slot.revision = std::make_shared<BindingRevision>();
+        slot.revision->declaration = declaration;
+    }
+    BindingLink link{slot.subscriptions, slot.revision};
+    if (found == bindings_.end()) {
+        bindings_.push_back(std::move(slot));
+    } else {
+        *found = std::move(slot);
+    }
+    return link;
+}
+
+// 刷新只恢复原订阅；首次读取且期间未被替换时才需要安装新订阅。
+bool Widget::finishBindingRead(const BindingLink& link) {
+    if (link.revision && std::exchange(link.revision->refreshing, false)) {
+        return false;
+    }
+    return !link.subscriptions.expired();
+}
+
+bool Widget::acceptsBinding(const BindingLink& link) {
+    return !link.subscriptions.expired() && (!link.revision || !link.revision->refreshing);
+}
+
+std::uint64_t Widget::bindingVersion(const BindingLink& link) {
+    return link.revision ? link.revision->version.load() : 0;
 }
 
 WeakRef<Widget> Widget::weakSelf() noexcept {

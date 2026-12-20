@@ -29,7 +29,6 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/property_key.hpp>
 
 #include <any>
-#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <initializer_list>
@@ -70,42 +69,8 @@ class HitTestAccess;
 /// @brief 元素快照的类型擦除载荷。
 struct ElementPayload;
 
-/// @brief 单个属性的观察者集合（设计 05 §3.4）。
-///
-/// 由控件持有并在首次观察时创建，因此无人观察的属性不占开销。
-///
-/// 继承 `SubscriptionSource`，使 `observeProperty` 返回的句柄在销毁时移除
-/// 自己的条目。
-class PropertyObserverList : public SubscriptionSource {
-public:
-    /// @brief 构造空列表。
-    PropertyObserverList() = default;
-
-    /// @brief 为 `key` 注册观察者。
-    /// @param[in] key 被观察的属性键。
-    /// @param[in] observer 属性真正变化时调用的回调。
-    /// @return 观察者编号，用于移除。
-    std::uint64_t add(const PropertyKeyBase& key, std::function<void(const Widget&)> observer);
-
-    /// @brief 用控件的当前值运行 `key` 的全部观察者。
-    /// @param[in] key 属性键。
-    /// @param[in] widget 提供当前值的控件。
-    void notify(const PropertyKeyBase& key, const Widget& widget) const;
-
-    /// @brief 移除一个观察者。
-    /// @param[in] id `add()` 返回的编号。
-    void removeSubscription(std::uint64_t id) noexcept override;
-
-private:
-    struct Entry {
-        std::uint64_t id = 0;
-        const PropertyKeyBase* key = nullptr;
-        std::function<void(const Widget&)> observer;
-    };
-
-    std::vector<Entry> entries_;
-    std::uint64_t nextId_ = 1;
-};
+/// @brief 首次观察属性时才创建的观察者集合。
+class PropertyObserverList;
 
 // 框架的布局与绘制入口：控件的 `measure()`、`arrange()` 与 `paint()` 保持
 // protected，只有布局过程、渲染器与测试调用这些函数。
@@ -1166,14 +1131,11 @@ private:
     // 继承主题的节点无需构造自己的令牌和调色板。
     std::optional<Theme> theme_;
 
-    // 声明刷新期间暂停双向通知；后台投递同时记录刷新前后的代次。
-    struct BindingRevision {
-        const void* declaration = nullptr;
-        std::atomic<std::uint64_t> version{0};
-        bool refreshing = false;
+    struct BindingRevision;
+    struct BindingLink {
+        std::weak_ptr<std::vector<Subscription>> subscriptions;
+        std::shared_ptr<BindingRevision> revision;
     };
-
-    // 协调器应用过的绑定，每个属性键一个槽位。
     struct BindingSlot {
         const PropertyKeyBase* key = nullptr;
         std::shared_ptr<std::vector<Subscription>> subscriptions;
@@ -1181,10 +1143,11 @@ private:
     };
     template <class T>
     void installBinding(const PropertyKey<T>& key, const Binding<T>& binding, bool declared);
-    std::shared_ptr<BindingRevision> pendingBinding(const PropertyKeyBase& key, const void* declaration);
-    std::weak_ptr<std::vector<Subscription>> replaceBinding(
-        const PropertyKeyBase& key, std::vector<Subscription> subscriptions,
-        std::shared_ptr<BindingRevision> revision);
+    BindingLink beginBinding(const PropertyKeyBase& key, const void* declaration,
+                             std::vector<Subscription> subscriptions = {});
+    static bool finishBindingRead(const BindingLink& link);
+    static bool acceptsBinding(const BindingLink& link);
+    static std::uint64_t bindingVersion(const BindingLink& link);
     std::vector<BindingSlot> bindings_;
 
     // 每个属性键的观察者；只在确有观察者时创建。
@@ -1564,51 +1527,50 @@ void bindPropertyThrough(Widget& widget, const PropertyKey<T>& key, const Bindin
 /// @brief 安装实例或声明绑定，已移除的订阅组不能继续投递更新。
 template <class T>
 void Widget::installBinding(const PropertyKey<T>& key, const Binding<T>& binding, bool declared) {
-    std::shared_ptr<BindingRevision> revision;
-    if (declared) {
-        if (auto pending = pendingBinding(key, &binding)) {
-            setProperty(key, binding.value());
-            pending->refreshing = false;
-            return;
-        }
-        revision = std::make_shared<BindingRevision>();
-        revision->declaration = &binding;
-    }
-    // 先断开旧的反向写入；首次赋值通知观察者时可能再次换绑。
-    const auto active = replaceBinding(key, {}, revision);
-    setProperty(key, binding.value());
-    auto subscriptions = active.lock();
-    if (!subscriptions) {
+    const auto link = beginBinding(key, declared ? &binding : nullptr);
+    const auto initial = binding.value();
+    if (link.subscriptions.expired()) {
         return;
     }
-    subscriptions->reserve(binding.canWrite() ? 2 : 1);
+    setProperty(key, initial);
+    if (!finishBindingRead(link)) {
+        return;
+    }
     const PropertyKey<T>* keyPointer = &key;
     const WeakRef<Widget> weak = weakSelf();
-    subscriptions->push_back(binding.subscribe([weak, keyPointer, active, revision](const T& value) {
-        if (active.expired()) {
+    // 数据源可以在 subscribe 内同步换绑；不能跨这次调用强持有旧订阅组。
+    auto forward = binding.subscribe([weak, keyPointer, link](const T& value) {
+        if (link.subscriptions.expired()) {
             return;
         }
         if (Ref<Widget> target = weak.lock()) {
             if (target->checkAccess()) {
-                if (!revision || !revision->refreshing) {
+                if (acceptsBinding(link)) {
                     target->setProperty(*keyPointer, value);
                 }
                 return;
             }
-            const auto version = revision ? revision->version.load() : 0;
-            target->dispatcher().post([weak, keyPointer, value, active, revision, version] {
-                if (revision && (revision->refreshing || revision->version.load() != version)) {
+            const auto version = bindingVersion(link);
+            target->dispatcher().post([weak, keyPointer, value, link, version] {
+                if (!acceptsBinding(link) || bindingVersion(link) != version) {
                     return;
                 }
-                if (Ref<Widget> later = weak.lock(); later && !active.expired()) {
+                if (Ref<Widget> later = weak.lock()) {
                     later->setProperty(*keyPointer, value);
                 }
             });
         }
-    }));
-    if (binding.canWrite()) {
-        subscriptions->push_back(observeProperty(key, [binding, active, revision](const T& value) {
-            if (!active.expired() && (!revision || !revision->refreshing)) {
+    });
+    const bool writable = binding.canWrite();
+    auto subscriptions = link.subscriptions.lock();
+    if (!subscriptions) {
+        return;
+    }
+    subscriptions->reserve(writable ? 2 : 1);
+    subscriptions->push_back(std::move(forward));
+    if (writable) {
+        subscriptions->push_back(observeProperty(key, [binding, link](const T& value) {
+            if (acceptsBinding(link)) {
                 binding.write(value);
             }
         }));

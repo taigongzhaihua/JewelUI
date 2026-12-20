@@ -11,7 +11,6 @@
 #include <jewel/ui/component.hpp>
 #include <jewel/ui/widget.hpp>
 
-#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -183,25 +182,7 @@ public:
     /// @param[in] declared 本次声明的属性表。
     /// @param[in] sameTable 是否仍使用上次的不可变表。
     static void prepareDeclaredBindings(Widget& widget, std::span<const PropertyEntry> declared,
-                                        bool sameTable) {
-        std::erase_if(widget.bindings_, [&](const auto& slot) {
-            const auto& revision = slot.revision;
-            if (!revision) {
-                return false;
-            }
-            if (revision->refreshing || slot.subscriptions->empty()) {
-                return true;
-            }
-            if (!sameTable && std::none_of(declared.begin(), declared.end(), [&](const auto& entry) {
-                    return entry.key == slot.key && entry.binding.get() == revision->declaration;
-                })) {
-                return true;
-            }
-            revision->refreshing = true;
-            ++revision->version;
-            return false;
-        });
-    }
+                                        bool sameTable);
 
     /// @brief 上一次应用的元素属性声明
     /// @param[in] widget 目标控件。
