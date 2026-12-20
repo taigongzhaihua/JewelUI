@@ -32,7 +32,7 @@ class TemplateAccess;
 /// 对未变化的树执行协调时，除 `reused` 外各项均为 0。
 struct ReconcileStats {
     std::size_t mounted = 0; ///< 因没有可匹配子控件而新建的控件数。
-    std::size_t updated = 0; ///< 元素版本变化而打补丁的控件数。
+    std::size_t updated = 0; ///< 复用时重新应用载荷的控件数。
     std::size_t unmounted = 0; ///< 离开树的控件数。
     std::size_t reused = 0; ///< 匹配到元素并保留的控件数。
     /// @brief 保留但需要移动的控件数

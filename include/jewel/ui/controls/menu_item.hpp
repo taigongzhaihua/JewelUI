@@ -292,6 +292,14 @@ protected:
     /// @param[out] properties 追加属性的列表。
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
 
+    /// @brief 保存菜单行动作。
+    /// @return 当前动作的行为快照。
+    std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
+
+    /// @brief 恢复菜单行动作。
+    /// @param[in] payload 菜单行的行为快照。
+    void applyElement(const detail::ElementPayload& payload) override;
+
     /// @brief 把声明式命令接到本行的动作上。
     /// @param[in] command 命令。
     void applyCommand(const Command& command) override;

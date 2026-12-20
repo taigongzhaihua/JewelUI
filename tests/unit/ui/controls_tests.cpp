@@ -280,6 +280,65 @@ TEST_CASE("Two-way bindings feed a declarative text box and label", "[controls]"
     CHECK(label->text() == "world");
 }
 
+TEST_CASE("Equal property versions do not hide changed button handlers", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    int result = 0;
+    Button source(dispatcher);
+    source.text("Go");
+    source.onClick([&](const auto&) { result = 1; });
+    const Element first = source;
+    REQUIRE(first.version() != 0);
+    auto root = reconciler.mount(first, dispatcher);
+    REQUIRE(root);
+    auto& button = dynamic_cast<Button&>(*root);
+    button.performClick();
+    CHECK(result == 1);
+    const auto check = [&](const Element& next, int expected) {
+        REQUIRE(next.version() == first.version());
+        jewel::detail::WidgetAccess::takeFrameRequest(button);
+        reconciler.reconcile(next, button);
+        CHECK_FALSE(jewel::detail::WidgetAccess::takeFrameRequest(button));
+        result = 0;
+        button.performClick();
+        CHECK(result == expected);
+    };
+    source.onClick([&](const auto&) { result = 2; });
+    check(Element(source), 2);
+    Button other(dispatcher);
+    other.text("Go");
+    other.onClick([&](const auto&) { result = 3; });
+    const Element plain = other;
+    check(plain, 3);
+    check(plain.withCommand([&] { result = 4; }), 4);
+    check(plain.withCommand([&] { result = 5; }), 5);
+    check(plain, 3);
+    check(plain.withCommand([&] { result = 6; }), 6);
+    check(plain.withCommand({}), 3);
+    other.onClick({});
+    check(Element(other), 0);
+}
+
+TEST_CASE("Removing a menu item command restores its snapshot action", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    int result = 0;
+    MenuItem item(dispatcher);
+    item.command([&] { result = 1; });
+    const Element plain = item;
+    auto root = reconciler.mount(plain.withCommand([&] { result = 2; }), dispatcher);
+    REQUIRE(root);
+    auto& mounted = dynamic_cast<MenuItem&>(*root);
+    mounted.command()();
+    CHECK(result == 2);
+    reconciler.reconcile(plain, mounted);
+    mounted.command()();
+    CHECK(result == 1);
+    item.command({});
+    reconciler.reconcile(Element(item), mounted);
+    CHECK_FALSE(mounted.command());
+}
+
 TEST_CASE("A declared command runs when the control is activated", "[controls]") {
     int clicks = 0;
     Element button = Element(Button("Go")).withCommand([&clicks] { ++clicks; });

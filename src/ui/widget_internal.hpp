@@ -145,11 +145,27 @@ public:
         return content;
     }
 
-    /// @brief 应用元素载荷
+    /// @brief 应用不可变行为载荷，命令覆盖过的回调在下一次协调时需要还原。
     /// @param[in,out] widget 目标控件。
-    /// @param[in] payload 元素载荷。
-    static void applyElement(Widget& widget, const ElementPayload& payload) {
-        widget.applyElement(payload);
+    /// @param[in] element 当前声明。
+    /// @return 是否重新应用了载荷。
+    static bool applyPayload(Widget& widget, const Element& element) {
+        const auto payload = ElementAccess::payload(element);
+        if (!payload) {
+            widget.appliedPayload_.reset();
+            return false;
+        }
+        const auto* command = element.command();
+        if (element.version() == 0 || (command && *command)) {
+            widget.appliedPayload_.reset();
+        } else {
+            if (widget.appliedPayload_.lock() == payload) {
+                return false;
+            }
+            widget.appliedPayload_ = payload;
+        }
+        widget.applyElement(*payload);
+        return true;
     }
 
     /// @brief 把一条附加布局属性写入已挂载的控件
@@ -160,20 +176,6 @@ public:
     /// @param[in] value 属性值。
     static void applyAttachment(Widget& widget, TypeId property, AttachedValue value) {
         widget.storeAttachedValue(property, value);
-    }
-
-    /// @brief 最近应用到控件的元素版本
-    /// @param[in] widget 目标控件。
-    /// @return 版本号；从未应用过时为 0。
-    static std::uint64_t appliedVersion(const Widget& widget) noexcept {
-        return widget.appliedVersion_;
-    }
-
-    /// @brief 记录已应用的元素版本
-    /// @param[in,out] widget 目标控件。
-    /// @param[in] version 版本号。
-    static void markAppliedVersion(Widget& widget, std::uint64_t version) noexcept {
-        widget.appliedVersion_ = version;
     }
 
     /// @brief 先断开失效的声明订阅，保留实例绑定，暂停可复用的声明订阅。

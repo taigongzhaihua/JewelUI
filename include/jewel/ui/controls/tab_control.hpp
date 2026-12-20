@@ -135,6 +135,14 @@ protected:
     /// @param[out] properties 追加属性的列表。
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
 
+    /// @brief 保存标签选中变化回调。
+    /// @return 当前回调的行为快照。
+    std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
+
+    /// @brief 恢复标签选中变化回调。
+    /// @param[in] payload 标签控件的行为快照。
+    void applyElement(const detail::ElementPayload& payload) override;
+
     /// @brief 把声明的命令接到选中变化上。
     /// @param[in] command 命令。
     void applyCommand(const Command& command) override;

@@ -463,6 +463,32 @@ TEST_CASE("A tab control element carries selected index, binding and command",
     CHECK(fired == 1);
 }
 
+TEST_CASE("A tab command can be removed without losing the selection handler", "[tabcontrol]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    int result = 0;
+    TabControl prototype;
+    prototype.children({tabElement("A", pageElement("A", "1")),
+                        tabElement("B", pageElement("B", "2"))});
+    prototype.onSelectionChanged([&](int index) { result = index + 1; });
+    const Element plain = prototype;
+    auto page = mountTabs(dispatcher, reconciler, plain.withCommand([&] { result = 3; }));
+    InputRouter router(*page.root);
+    const auto click = [&](int index) {
+        auto* item = page.tabs->itemAt(index);
+        REQUIRE(item);
+        router.pointerDown(centreOf(*item));
+        router.pointerUp(centreOf(*item));
+        CHECK(page.tabs->selectedIndex() == index);
+    };
+    click(1);
+    CHECK(result == 3);
+    reconciler.reconcile(plain, *page.root);
+    reflow(*page.root);
+    click(0);
+    CHECK(result == 1);
+}
+
 TEST_CASE("A tab item measures its label and paints its hover state",
           "[tabitem]") {
     Dispatcher dispatcher;

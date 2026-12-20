@@ -112,6 +112,16 @@ struct SegmentedButtonPayload : ElementPayload {
     std::function<void(int)> onSelectionChanged;
 };
 
+/// @brief 菜单行原型的动作，可由元素命令临时覆盖。
+struct MenuItemPayload : ElementPayload {
+    Command command;
+};
+
+/// @brief 标签页控件的选中变化回调。
+struct TabControlPayload : ElementPayload {
+    std::function<void(int)> onSelectionChanged;
+};
+
 /// @brief 下拉选择框控件的声明式载荷，承载选中变化回调
 struct ComboBoxPayload : ElementPayload {
     /// @brief 用户换项后调用的回调，由元素持有。

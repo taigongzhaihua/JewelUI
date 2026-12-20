@@ -4,6 +4,7 @@
 
 #include <utility>
 
+#include "ui/element_payloads.hpp"
 #include "ui/property_snapshot.hpp"
 
 namespace jewel {
@@ -200,6 +201,18 @@ void MenuItem::collectProperties(std::vector<PropertyEntry>& properties) const {
     addProperty(properties, IconKey, icon_);
     addProperty(properties, KindKey, kind_);
     addProperty(properties, SubmenuKey, submenu_);
+}
+
+std::shared_ptr<const detail::ElementPayload> MenuItem::snapshotPayload() const {
+    auto payload = std::make_shared<detail::MenuItemPayload>();
+    payload->command = command_;
+    return payload;
+}
+
+void MenuItem::applyElement(const detail::ElementPayload& payload) {
+    if (const auto* item = dynamic_cast<const detail::MenuItemPayload*>(&payload)) {
+        command_ = item->command;
+    }
 }
 
 void MenuItem::applyCommand(const Command& command) { command_ = command; }

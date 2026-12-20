@@ -320,7 +320,7 @@ TEST_CASE("An unchanged tree reuses every widget", "[reconciler]") {
     for (std::size_t index = 0; index < before.size(); ++index) {
         CHECK(root->children()[index].get() == before[index]);
     }
-    // 版本没有变化，因此负载没有被再次应用。
+    // 复用了同一份不可变载荷，因此没有再次应用。
     CHECK(asLabel(root->children()[0])->applyCount == applies);
 }
 
@@ -372,12 +372,12 @@ TEST_CASE("Keyed reordering keeps the widget state", "[reconciler]") {
     asLabel(root->children()[1])->value = 42;
     const int appliesBefore = asLabel(root->children()[1])->applyCount;
 
-    // 颠倒顺序。
+    // 只颠倒顺序，不给每项创建新的行为快照。
     const Element reordered = ElementAccess::make(
         Panel::typeTag(),
         "root",
         0,
-        {labelElement("c", "c", 20), labelElement("b", "b", 20), labelElement("a", "a", 20)},
+        {initial.children()[2], initial.children()[1], initial.children()[0]},
         nullptr);
     const ReconcileStats stats = reconciler.reconcile(reordered, *root);
     CHECK(stats.mounted == 0);
@@ -389,7 +389,7 @@ TEST_CASE("Keyed reordering keeps the widget state", "[reconciler]") {
     CHECK(root->children()[0].get() == widgetC);
     CHECK(root->children()[1].get() == widgetB);
     CHECK(root->children()[2].get() == widgetA);
-    // 状态与版本跟踪随控件一起移动。
+    // 状态与载荷身份跟踪随控件一起移动。
     CHECK(asLabel(root->children()[1])->value == 42);
     CHECK(asLabel(root->children()[1])->applyCount == appliesBefore);
 }
@@ -454,7 +454,7 @@ TEST_CASE("Unkeyed siblings cannot inherit state from a removed key", "[reconcil
     REQUIRE(root->children().size() == 2);
     const auto unkeyed = root->children()[1];
     asLabel(unkeyed)->value = 42;
-    const auto stats = reconciler.reconcile(group(labelElement("b", {}, 1)), *root);
+    const auto stats = reconciler.reconcile(group(initial.children()[1]), *root);
     REQUIRE(root->children().size() == 1);
     CHECK(root->children()[0] == unkeyed);
     CHECK(root->children()[0]->key().empty());

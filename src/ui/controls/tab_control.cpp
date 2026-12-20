@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "ui/element_payloads.hpp"
 #include "ui/input_internal.hpp"
 #include "ui/page_host.hpp"
 #include "ui/templates/template_instantiation.hpp"
@@ -469,6 +470,18 @@ void TabControl::arrange(Rect finalRect) {
 void TabControl::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
     addProperty(properties, SelectedIndexKey, selectedIndex_);
+}
+
+std::shared_ptr<const detail::ElementPayload> TabControl::snapshotPayload() const {
+    auto payload = std::make_shared<detail::TabControlPayload>();
+    payload->onSelectionChanged = selectionChanged_;
+    return payload;
+}
+
+void TabControl::applyElement(const detail::ElementPayload& payload) {
+    if (const auto* tabs = dynamic_cast<const detail::TabControlPayload*>(&payload)) {
+        onSelectionChanged(tabs->onSelectionChanged);
+    }
 }
 
 void TabControl::applyCommand(const Command& command) {

@@ -168,26 +168,23 @@ Widget* childHost(Widget& widget) {
     return WidgetAccess::ownsChildTree(widget) ? nullptr : &widget;
 }
 
-// 把元素自身属性复制到代表它的控件：键、载荷（仅当版本变化）与附加布局属性。
+// 挂载和更新保持相同顺序：先恢复声明回调，最后按最终属性映射命令。
+bool applyDeclaration(Widget& widget, const Element& element) {
+    const bool applied = WidgetAccess::applyPayload(widget, element);
+    applyProperties(widget, element);
+    applyAttachments(widget, element);
+    if (const Command* command = element.command(); command && *command) {
+        WidgetAccess::applyCommand(widget, *command);
+    }
+    return applied;
+}
+
 void patchFromElement(Widget& widget, const Element& element, ReconcileStats& stats) {
     if (!element.key().empty()) {
         widget.key(element.key());
     }
-    const std::uint64_t applied = WidgetAccess::appliedVersion(widget);
-    // Version 0 means the element carries no property snapshot, so it is always
-    // applied rather than assumed unchanged.
-    if (element.version() == 0 || element.version() != applied) {
-        if (const std::shared_ptr<const ElementPayload> payload = ElementAccess::payload(element);
-            payload != nullptr) {
-            WidgetAccess::applyElement(widget, *payload);
-            ++stats.updated;
-        }
-        WidgetAccess::markAppliedVersion(widget, element.version());
-    }
-    applyProperties(widget, element);
-    applyAttachments(widget, element);
-    if (const Command* command = ElementAccess::command(element); command != nullptr) {
-        WidgetAccess::applyCommand(widget, *command);
+    if (applyDeclaration(widget, element)) {
+        ++stats.updated;
     }
 }
 
@@ -290,16 +287,7 @@ Ref<Widget> Reconciler::mountElement(const Element& element, Dispatcher& dispatc
     // matched pass can see the key.
     widget->key(element.key());
 
-    if (const std::shared_ptr<const ElementPayload> payload = ElementAccess::payload(element);
-        payload != nullptr) {
-        WidgetAccess::applyElement(*widget, *payload);
-    }
-    applyProperties(*widget, element);
-    applyAttachments(*widget, element);
-    if (const Command* command = ElementAccess::command(element); command != nullptr) {
-        WidgetAccess::applyCommand(*widget, *command);
-    }
-    WidgetAccess::markAppliedVersion(*widget, element.version());
+    applyDeclaration(*widget, element);
 
     if (auto* component = dynamic_cast<Component*>(widget.get())) {
         rebuildComponent(*component);

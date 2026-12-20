@@ -771,7 +771,7 @@ public:
     std::uint64_t visualVersion() const noexcept { return visualVersion_; }
 
     /// @brief 属性通道的版本号。
-    /// @return 由每次失效递增的版本号，`Element::version()` 据此观察全部变化。
+    /// @return 由每次失效递增的局部版本号，不标识回调或命令。
     std::uint64_t propertyVersion() const noexcept { return propertyVersion_; }
 
     /// @brief 测量是否待重算。
@@ -1080,7 +1080,7 @@ protected:
     virtual void collectProperties(std::vector<PropertyEntry>& properties) const;
     /// @brief 把声明式快照应用到本控件。
     ///
-    /// 元素版本自上次应用后发生变化时，协调器调用它。
+    /// 协调器按载荷身份应用行为，不以属性版本判断回调是否相同。
     /// @param[in] payload 待应用的载荷。
     virtual void applyElement(const detail::ElementPayload& payload);
 
@@ -1223,8 +1223,8 @@ private:
     bool loaded_ = false;
     bool ownsChildTree_ = false;
     bool restoreDeclaredBindings_ = false;
-    // 协调器最后应用的元素版本；0 表示从未应用。
-    std::uint64_t appliedVersion_ = 0;
+    // 弱引用只识别仍存活的不可变载荷，不持有回调及其捕获对象。
+    std::weak_ptr<const detail::ElementPayload> appliedPayload_;
     // 协调器最后应用的元素属性声明：重建时只写入真正变了的声明，控件自己
     // 因用户交互产生的取值（例如输入框里的文本）因此不会被清掉。
     std::shared_ptr<const std::vector<PropertyEntry>> declaredProperties_;

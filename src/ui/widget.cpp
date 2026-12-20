@@ -773,9 +773,7 @@ Widget::operator Element() const {
             elements.push_back(static_cast<Element>(*child));
         }
     }
-    // A detached builder has no meaningful property version: the reconciler must
-    // apply its payload every time. An attached widget reports the version its
-    // setters bump, so an unchanged rebuild is skipped.
+    // 属性版本只在当前实例内有意义，行为快照不参与该计数。
     const std::uint64_t version = isAttached() ? propertyVersion_ : 0u;
     std::vector<PropertyEntry> properties;
     collectProperties(properties);
