@@ -439,6 +439,7 @@ JewelUI/
 | [07-build-deps.md](design/07-build-deps.md) | 第三方封装、构建系统、裁剪、测试、CI、ABI 与版本策略 |
 | [08-design-language.md](design/08-design-language.md) | MD3 默认、Fluent2/fd2、编译期风格替换、token 与模板契约 |
 | [09-customization.md](design/09-customization.md) | 用户自定义控件外观（ControlTemplate/TemplateBinding）与行为（Behavior/子类化） |
+| [10-jewel-everyday.md](design/10-jewel-everyday.md) | Jewel Everyday 默认外观设计提案：令牌、控件状态、动效及验收；尚未实现 |
 
 ---
 
