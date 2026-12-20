@@ -92,8 +92,6 @@ void PageHost::mountIfNeeded(Slot& slot) {
         return;
     }
     if (slot.instance != nullptr) {
-        detail::WidgetAccess::setChildren(*slot.host, {slot.instance});
-        detail::WidgetAccess::setLoaded(*slot.instance, slot.host->isLoaded());
         if (slot.page.isValid()) {
             reconciler_.reconcile(slot.page, *slot.instance);
         } else if (!slot.instance->declaredChildren().empty()) {
@@ -101,6 +99,7 @@ void PageHost::mountIfNeeded(Slot& slot) {
         } else {
             reconciler_.mountHosted(*slot.instance);
         }
+        detail::WidgetAccess::setChildren(*slot.host, {slot.instance});
     } else {
         reconciler_.reconcileChild(slot.page, *slot.host);
     }

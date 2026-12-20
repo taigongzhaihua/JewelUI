@@ -9,7 +9,7 @@
 | 问题 | API | 说明 |
 | --- | --- | --- |
 | 对象有没有所属线程 | `isAttached()`、`dispatcher()` | 显式传入 `Dispatcher&` 构造的实例已有线程归属。分离构建器不能访问 `dispatcher()` |
-| 是否已经在已加载树中 | `isLoaded()`、`rootWindow()` | 构造对象、加入独立面板和挂载到窗口是不同阶段。独立树可以布局而没有窗口 |
+| 是否已经在已加载树中 | `isLoaded()`、`rootWindow()` | 构造对象、加入独立面板和挂载到窗口是不同阶段。独立树可以布局而没有窗口；模板部件与虚拟行后代跟随所在子树进出窗口 |
 | 是否参与本轮显示 | `visibility()`、`isVisible()`、`participatesInLayout()` | 本节点的可见性不保证所有祖先都可见，更不代表原生窗口正在显示 |
 
 `children({...})` 和 `children(std::vector<Element>)` 设置**声明**，`declaredChildren()` 读取这些描述。无参 `children()` 读取已经建立父子关系的 `Ref<Widget>` 列表。两者不能互换。`parent()` 是借用指针；`children()` 是借用视图，修改树前先复制需要保留的句柄。

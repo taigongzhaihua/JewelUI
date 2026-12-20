@@ -124,13 +124,28 @@ bool TemplateAccess::applyTemplate(Control& control) {
     instance->parts = std::move(staged.parts_);
     instance->bindings.reserve(instance->applied.bindings().size());
     detachTemplate(control);
+    if (control.templateApplied_) {
+        // 旧子树的卸载回调已经选择了另一个模板。
+        return control.hasTemplateInstance();
+    }
     control.templateApplied_ = true;
     control.templateInstance_ = std::move(instance);
-    WidgetAccess::setChildren(control, {std::move(root)});
+    WidgetAccess::setChildren(control, {root});
+    const auto stillInstalled = [&] {
+        return control.templateInstance_ && control.templateInstance_->root == root;
+    };
+    if (!stillInstalled()) {
+        return control.hasTemplateInstance();
+    }
 
-    for (const auto& binding : control.templateInstance_->applied.bindings()) {
+    const auto applied = control.templateInstance_->applied;
+    for (const auto& binding : applied.bindings()) {
         Widget* target = control.findPart(binding->targetPart());
-        control.templateInstance_->bindings.push_back(binding->connect(control, *target));
+        auto subscription = binding->connect(control, *target);
+        if (!stillInstalled()) {
+            return control.hasTemplateInstance();
+        }
+        control.templateInstance_->bindings.push_back(std::move(subscription));
     }
 
     control.onApplyTemplate();

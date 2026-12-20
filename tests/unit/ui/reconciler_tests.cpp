@@ -584,9 +584,9 @@ TEST_CASE("Loading propagates to mounted components", "[reconciler]") {
 
     // 按窗口的做法把树标记为已加载，然后再插入一个组件。
     jewel::detail::WidgetAccess::setLoaded(*root, true);
-    jewel::detail::WidgetAccess::setLoaded(*first, true);
-    jewel::detail::ComponentAccess::notifyMounted(*first);
+    jewel::detail::WidgetAccess::setLoaded(*root, true);
     CHECK(first->mountCount == 1);
+    CHECK(first->children().front()->isLoaded());
 
     const Element grown =
         ElementAccess::make(Panel::typeTag(),
@@ -602,6 +602,8 @@ TEST_CASE("Loading propagates to mounted components", "[reconciler]") {
     REQUIRE(second != nullptr);
     CHECK(second->mountCount == 1);
     CHECK(second->isLoaded());
+    CHECK(first->mountCount == 1);
+    CHECK(second->children().front()->isLoaded());
 
     // 移除第二个组件会卸载它。
     const Element shrunk =
@@ -613,7 +615,12 @@ TEST_CASE("Loading propagates to mounted components", "[reconciler]") {
     reconciler.reconcile(shrunk, *root);
     CHECK(second->unmountCount == 1);
     CHECK_FALSE(second->isLoaded());
+    CHECK_FALSE(second->children().front()->isLoaded());
     CHECK(first->unmountCount == 0);
+    jewel::detail::WidgetAccess::setLoaded(*root, false);
+    jewel::detail::WidgetAccess::setLoaded(*root, false);
+    CHECK(first->unmountCount == 1);
+    CHECK_FALSE(first->children().front()->isLoaded());
 }
 
 TEST_CASE("Unknown element types are skipped", "[reconciler]") {

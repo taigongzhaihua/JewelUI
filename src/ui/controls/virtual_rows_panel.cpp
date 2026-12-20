@@ -128,7 +128,6 @@ void VirtualRowsPanel::recycle(Ref<Widget> widget) {
         // 挂在两个位置上，画面上就是"内容重复、顺序乱"。
         return;
     }
-    detail::WidgetAccess::setLoaded(*widget, false);
     // 池里的控件不属于任何窗口：清掉键，免得下次按旧身份匹配。
     widget->key(std::string_view{});
     pool_.push_back(std::move(widget));
@@ -144,7 +143,6 @@ Ref<Widget> VirtualRowsPanel::takeFromPool(TypeId type) {
     }
     Ref<Widget> widget = std::move(*found);
     pool_.erase(found);
-    detail::WidgetAccess::setLoaded(*widget, isLoaded());
     return widget;
 }
 
@@ -198,20 +196,19 @@ void VirtualRowsPanel::realize(std::size_t first, std::size_t last) {
             if (row == nullptr) {
                 continue;
             }
-            detail::WidgetAccess::setLoaded(*row, isLoaded());
         }
         next.push_back(std::move(row));
     }
 
+    first_ = first;
+    last_ = first + next.size();
+    detail::WidgetAccess::setChildrenQuiet(*this, std::move(next));
     for (auto& row : previous) {
         if (row) {
             recycle(std::move(row));
         }
     }
 
-    first_ = first;
-    last_ = first + next.size();
-    detail::WidgetAccess::setChildrenQuiet(*this, std::move(next));
 }
 
 Size VirtualRowsPanel::measure(Size availableSize) {

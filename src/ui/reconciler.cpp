@@ -197,7 +197,7 @@ Reconciler::Reconciler(WidgetFactoryRegistry& registry) : registry_(registry) {}
 
 Ref<Widget> Reconciler::mount(const Element& element, Dispatcher& dispatcher, TemplateAccess* parts) {
     stats_ = ReconcileStats{};
-    return mountElement(element, dispatcher, false, parts);
+    return mountElement(element, dispatcher, parts);
 }
 
 ReconcileStats Reconciler::reconcile(const Element& element, Widget& parent) {
@@ -251,14 +251,11 @@ void Reconciler::pumpPendingRebuilds(Widget& widget) {
     }
 }
 
-ReconcileStats Reconciler::reconcileChild(const Element& element, Widget& parent) {
+ReconcileStats Reconciler::reconcileChild(const Element& element, Widget& parent, std::size_t retainedTail) {
     stats_ = ReconcileStats{};
-    if (!element.isValid()) {
-        reconcileChildren(parent, std::span<const Element>{});
-        return stats_;
-    }
     const Element single[1] = {element};
-    reconcileChildren(parent, std::span<const Element>(single, 1));
+    reconcileChildren(parent, std::span<const Element>(single, element.isValid() ? 1 : 0),
+                      nullptr, retainedTail);
     return stats_;
 }
 
@@ -269,8 +266,7 @@ void Reconciler::rebuildComponent(Component& component) {
     reconcileChildren(component, std::span<const Element>(single, 1));
 }
 
-Ref<Widget> Reconciler::mountElement(const Element& element, Dispatcher& dispatcher, bool loaded,
-                                    TemplateAccess* parts) {
+Ref<Widget> Reconciler::mountElement(const Element& element, Dispatcher& dispatcher, TemplateAccess* parts) {
     // 元素自带工厂（控件自己声明怎么再建一个）：这样没被代码命名的控件类型不会被链接进来，
     // 链接器才裁得掉它们。注册表只处理没有自带工厂的类型。
     Ref<Widget> widget;
@@ -305,19 +301,12 @@ Ref<Widget> Reconciler::mountElement(const Element& element, Dispatcher& dispatc
     }
     WidgetAccess::markAppliedVersion(*widget, element.version());
 
-    if (loaded) {
-        WidgetAccess::setLoaded(*widget, true);
-    }
-
     if (auto* component = dynamic_cast<Component*>(widget.get())) {
         rebuildComponent(*component);
     } else if (Widget* host = childHost(*widget); host != nullptr) {
         reconcileChildren(*host, element.children(), parts);
     }
 
-    if (loaded) {
-        notifyMounted(*widget);
-    }
     return widget;
 }
 
@@ -339,8 +328,9 @@ void Reconciler::updateWidget(Widget& widget, const Element& element, TemplateAc
 }
 
 void Reconciler::reconcileChildren(Widget& parent, std::span<const Element> elements,
-                                   TemplateAccess* parts) {
-    const std::span<const Ref<Widget>> currentSpan = parent.children();
+                                   TemplateAccess* parts, std::size_t retainedTail) {
+    const auto all = parent.children();
+    const auto currentSpan = all.first(all.size() - retainedTail);
     if (currentSpan.empty() && elements.empty()) {
         return;
     }
@@ -408,7 +398,9 @@ void Reconciler::reconcileChildren(Widget& parent, std::span<const Element> elem
     }
 
     std::vector<Ref<Widget>> next;
-    next.reserve(elements.size());
+    next.reserve(elements.size() + retainedTail);
+    const auto tail = all.last(retainedTail);
+    const std::vector<Ref<Widget>> retained(tail.begin(), tail.end());
     for (std::size_t index = 0; index < elements.size(); ++index) {
         if (!matched.empty() && matched[index] != kNone) {
             Ref<Widget> widget = std::move(current[matched[index]]);
@@ -416,8 +408,7 @@ void Reconciler::reconcileChildren(Widget& parent, std::span<const Element> elem
             ++stats_.reused;
             next.push_back(std::move(widget));
         } else {
-            Ref<Widget> widget =
-                mountElement(elements[index], parent.dispatcher(), parent.isLoaded(), parts);
+            Ref<Widget> widget = mountElement(elements[index], parent.dispatcher(), parts);
             if (widget) {
                 next.push_back(std::move(widget));
             }
@@ -426,36 +417,15 @@ void Reconciler::reconcileChildren(Widget& parent, std::span<const Element> elem
 
     for (const auto& child : current) {
         if (child) {
-            notifyUnmounted(*child);
             ++stats_.unmounted;
         }
     }
 
     stats_.moved += countMoves(matched);
+    next.insert(next.end(), retained.begin(), retained.end());
     if (!std::ranges::equal(next, parent.children())) {
         WidgetAccess::setChildren(parent, std::move(next));
     }
-}
-
-void Reconciler::notifyMounted(Widget& widget) {
-    // Each widget is notified once, by the call that mounted it; the subtree is not
-    // walked again here.
-    if (auto* component = dynamic_cast<Component*>(&widget)) {
-        ComponentAccess::notifyMounted(*component);
-    }
-}
-
-void Reconciler::notifyUnmounted(Widget& widget) {
-    if (!widget.isLoaded()) {
-        return;
-    }
-    if (auto* component = dynamic_cast<Component*>(&widget)) {
-        ComponentAccess::notifyUnmounted(*component);
-    }
-    for (const Ref<Widget>& child : widget.children()) {
-        notifyUnmounted(*child);
-    }
-    WidgetAccess::setLoaded(widget, false);
 }
 
 } // namespace jewel::detail

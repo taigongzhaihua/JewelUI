@@ -68,6 +68,7 @@
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
 #include "ui/widget_factory.hpp"
+#include "ui/widget_internal.hpp"
 
 using jewel::Border;
 using jewel::Button;
@@ -4581,6 +4582,53 @@ TEST_CASE("Hovering a row that scrolls out of a virtualizing list is safe", "[co
     CHECK(hoveredBounds.y <= over.y);
     CHECK(hoveredBounds.bottom() >= over.y);
     CHECK(listControl->realizedFirst() > 0u);
+}
+
+TEST_CASE("A pooled virtual row disconnects its descendants until reuse", "[controls]") {
+    jewel::ObservableCollection<int> items;
+    for (int i = 0; i < 200; ++i) {
+        items.add(i);
+    }
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    jewel::Property<float> opacity{0.25f};
+    jewel::Repeat repeat;
+    repeat.source(jewel::itemsSource(items, [&](int, std::size_t) {
+        return Element(Border().children({
+            Element(TextBlock("row")).withBinding(Widget::OpacityKey, jewel::bind(opacity))}));
+    })).itemExtent(40.0f).overscan(0);
+    auto root = reconciler.mount(Element(jewel::ScrollViewer().content(Element(repeat))), dispatcher);
+    REQUIRE(root);
+    jewel::detail::WidgetAccess::setLoaded(*root, true);
+    auto& viewer = dynamic_cast<jewel::ScrollViewer&>(*root);
+    jewel::LayoutEngine engine;
+    const auto scroll = [&](float y) {
+        viewer.scrollTo({0, y});
+        for (int i = 0; i < 2; ++i) {
+            reconciler.pumpRebuilds(*root);
+            engine.layout(*root, jewel::Size{320, 160});
+        }
+    };
+    scroll(0);
+    auto* panel = findWidget<jewel::VirtualRowsPanel>(*root);
+    REQUIRE(panel);
+    REQUIRE_FALSE(panel->children().empty());
+    const auto row = panel->children().front();
+    REQUIRE(row->children().size() == 1);
+    const auto child = row->children().front();
+    CHECK(child->isLoaded());
+    scroll(1600);
+    REQUIRE(row->parent() == nullptr);
+    CHECK_FALSE(child->isLoaded());
+    opacity.set(0.75f);
+    CHECK(child->opacity() == 0.25f);
+    scroll(3200);
+    REQUIRE(row->parent() == panel);
+    CHECK(child->isLoaded());
+    CHECK(child->opacity() == 0.75f);
+    opacity.set(0.5f);
+    CHECK(child->opacity() == 0.5f);
+    jewel::detail::WidgetAccess::setLoaded(*root, false);
 }
 
 TEST_CASE("A recycled row shows its own data", "[controls]") {

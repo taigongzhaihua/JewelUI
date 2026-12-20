@@ -207,6 +207,7 @@ public:
         const auto* data = ElementAccess::get(element);
         widget.declaredProperties_ = data ? data->properties : nullptr;
         widget.propertyReplayMask_ = replayMask;
+        widget.restoreDeclaredBindings_ = false;
     }
 
     /// @brief 上一次应用的元素附加属性声明

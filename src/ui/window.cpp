@@ -846,51 +846,29 @@ void Window::Impl::show() {
 }
 
 void Window::Impl::mountContent() {
-    const Ref<Widget>& view = owner_->contentView();
+    const Ref<Widget> view = owner_->contentView();
     if (view != nullptr) {
-        detail::WidgetAccess::setLoaded(*view, true);
+        reconciler_.mountHosted(*view);
         std::vector<Ref<Widget>> children;
         children.push_back(view);
         if (snackbar_ != nullptr) {
             // 消息条在内容之上、对话框之下：不遮罩内容，但绘制与命中都优先于正文。
-            detail::WidgetAccess::setLoaded(*snackbar_, true);
             children.push_back(snackbar_);
         }
         if (dialog_ != nullptr) {
             // 对话框永远在内容之上：排在子控件列表的最后，绘制最晚、命中最早。
-            detail::WidgetAccess::setLoaded(*dialog_, true);
             children.push_back(dialog_);
         }
         detail::WidgetAccess::setChildren(*owner_, std::move(children));
-        // A component among the hosted views has to produce its subtree before the first
-        // frame; element reconciliation is not involved on this path.
-        reconciler_.mountHosted(*view);
         return;
     }
-    // 协调器把窗口现有的子控件整份当成内容：先把消息条与对话框摘出来，等它把内容挂好
-    // 再接回最上层，否则它们会被当成"已经不存在的内容"卸载掉。
-    if (dialog_ != nullptr || snackbar_ != nullptr) {
-        std::vector<Ref<Widget>> content;
-        for (const Ref<Widget>& child : owner_->children()) {
-            if (child.get() != dialog_.get() && child.get() != snackbar_.get()) {
-                content.push_back(child);
-            }
-        }
-        detail::WidgetAccess::setChildren(*owner_, std::move(content));
+    // 正文变化不应让仍在显示的消息条和对话框短暂离树、失去订阅。
+    auto content = owner_->children();
+    while (!content.empty() && (content.back().get() == dialog_.get() ||
+                                content.back().get() == snackbar_.get())) {
+        content = content.first(content.size() - 1);
     }
-    reconciler_.reconcileChild(owner_->content(), *owner_);
-    if (snackbar_ != nullptr || dialog_ != nullptr) {
-        std::vector<Ref<Widget>> children(owner_->children().begin(), owner_->children().end());
-        if (snackbar_ != nullptr) {
-            detail::WidgetAccess::setLoaded(*snackbar_, true);
-            children.push_back(snackbar_);
-        }
-        if (dialog_ != nullptr) {
-            detail::WidgetAccess::setLoaded(*dialog_, true);
-            children.push_back(dialog_);
-        }
-        detail::WidgetAccess::setChildren(*owner_, std::move(children));
-    }
+    reconciler_.reconcileChild(owner_->content(), *owner_, owner_->children().size() - content.size());
 }
 
 void Window::Impl::attachDialogChild(const Ref<Dialog>& dialog) {
@@ -902,7 +880,6 @@ void Window::Impl::attachDialogChild(const Ref<Dialog>& dialog) {
                     [&dialog](const Ref<Widget>& child) { return child.get() == dialog.get(); })) {
         return;
     }
-    detail::WidgetAccess::setLoaded(*dialog, true);
     std::vector<Ref<Widget>> children(current.begin(), current.end());
     children.push_back(dialog);
     detail::WidgetAccess::setChildren(*owner_, std::move(children));
@@ -923,7 +900,6 @@ void Window::Impl::detachDialogChild(const Ref<Dialog>& dialog) {
     if (children.size() != current.size()) {
         detail::WidgetAccess::setChildren(*owner_, std::move(children));
     }
-    detail::WidgetAccess::setLoaded(*dialog, false);
 }
 
 void Window::Impl::attachSnackbarChild(const Ref<Snackbar>& snackbar) {
@@ -936,7 +912,6 @@ void Window::Impl::attachSnackbarChild(const Ref<Snackbar>& snackbar) {
         })) {
         return;
     }
-    detail::WidgetAccess::setLoaded(*snackbar, true);
     std::vector<Ref<Widget>> children(current.begin(), current.end());
     // 对话框在最上层：消息条插在它前面，其余情况直接追加在内容之后。
     if (dialog_ != nullptr) {
@@ -966,7 +941,6 @@ void Window::Impl::detachSnackbarChild(const Ref<Snackbar>& snackbar) {
     if (children.size() != current.size()) {
         detail::WidgetAccess::setChildren(*owner_, std::move(children));
     }
-    detail::WidgetAccess::setLoaded(*snackbar, false);
 }
 
 void Window::Impl::presentDialog(Ref<Dialog> dialog) {

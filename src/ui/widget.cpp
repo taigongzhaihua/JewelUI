@@ -500,20 +500,13 @@ Widget& Widget::clearAttached(TypeId property) {
 }
 
 void Widget::setChildren(std::vector<Ref<Widget>> children) {
-    for (const Ref<Widget>& child : children_) {
-        if (child->parent_ == this) {
-            child->parent_ = nullptr;
-        }
-    }
-    children_ = std::move(children);
-    for (const Ref<Widget>& child : children_) {
-        child->parent_ = this;
-    }
+    setChildrenQuiet(std::move(children));
     invalidateMeasure();
 }
 
 void Widget::setChildrenQuiet(std::vector<Ref<Widget>> children) {
-    for (const Ref<Widget>& child : children_) {
+    auto previous = std::move(children_);
+    for (const Ref<Widget>& child : previous) {
         if (child->parent_ == this) {
             child->parent_ = nullptr;
         }
@@ -522,14 +515,60 @@ void Widget::setChildrenQuiet(std::vector<Ref<Widget>> children) {
     for (const Ref<Widget>& child : children_) {
         child->parent_ = this;
     }
+    // 先安装完整的父子链，再通知真正离开的节点。重排保留的节点仍指向本控件。
+    for (const auto& child : previous) {
+        if (!child->parent_) {
+            child->setLoaded(false);
+        }
+    }
+    // 回调可以修改子列表，不跨回调保存向量的引用或迭代器。
+    for (std::size_t i = 0; loaded_ && i < children_.size(); ++i) {
+        if (!children_[i]->loaded_) {
+            const auto child = children_[i];
+            child->setLoaded(true);
+        }
+    }
 }
 
 void Widget::setLoaded(bool value) {
+    if (value && loaded_) {
+        return;
+    }
+    const bool changed = loaded_ != value;
     loaded_ = value;
+    auto* component = changed ? dynamic_cast<Component*>(this) : nullptr;
     if (!value) {
-        // A binding belongs to the time the widget spends in a tree; on unmount the
-        // subscriptions go away and the reconciler applies them again on the next mount.
+        if (component) {
+            detail::ComponentAccess::notifyUnmounted(*component);
+        }
+        if (loaded_) {
+            return;
+        }
+        restoreDeclaredBindings_ |= std::ranges::any_of(bindings_, [](const auto& slot) {
+            return slot.revision != nullptr;
+        });
         bindings_.clear();
+    } else if (std::exchange(restoreDeclaredBindings_, false) && declaredProperties_) {
+        // 保留的子树可能直接接回而没有重新协调。只恢复声明绑定，不回写普通属性。
+        const auto properties = declaredProperties_;
+        for (const auto& entry : *properties) {
+            if (!loaded_ || declaredProperties_ != properties) {
+                break;
+            }
+            if (entry.key && entry.isBinding() &&
+                std::ranges::none_of(bindings_, [&](const auto& slot) { return slot.key == entry.key; })) {
+                entry.key->applyBinding(*this, entry.binding.get());
+            }
+        }
+    }
+    const auto children = children_;
+    for (const auto& child : children) {
+        if (loaded_ == value && child->parent_ == this) {
+            child->setLoaded(value);
+        }
+    }
+    if (value && loaded_ && component) {
+        detail::ComponentAccess::notifyMounted(*component);
     }
 }
 

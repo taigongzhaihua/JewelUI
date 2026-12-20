@@ -1007,13 +1007,13 @@ protected:
 
     /// @brief 替换子控件列表。
     ///
-    /// 父控件持有自己的子控件；被替换的子控件失去父链接。
+    /// 父控件持有自己的子控件；接入和移除时同步子树的加载状态，重排不重复挂载。
     /// @param children 新的子控件列表。
     void setChildren(std::vector<Ref<Widget>> children);
 
     /// @brief 替换子控件但不触发失效（布局期实例化用）。
     ///
-    /// 只修正父子链，不调用 `invalidateMeasure()`：调用方正在测量，这时把祖先弄脏
+    /// 同样维护父子链和加载状态，但不调用 `invalidateMeasure()`：调用方正在测量，这时把祖先弄脏
     /// 会让布局引擎多跑一趟甚至原地打转。
     /// @param children 新的子控件列表。
     void setChildrenQuiet(std::vector<Ref<Widget>> children);
@@ -1031,7 +1031,7 @@ protected:
     /// @return `arrange()` 摆放子控件的矩形，单位 DIP。
     Rect contentSlot() const noexcept { return padding_.deflate(localBounds()); }
 
-    /// @brief 标记控件加入或离开已挂载的树。
+    /// @brief 让整棵子树加入或离开已挂载的树。
     ///
     /// 由框架调用，控件自身不应调用它。
     /// @param value `true` 表示已挂载。
@@ -1222,6 +1222,7 @@ private:
     float dpiScale_ = 1.0f;
     bool loaded_ = false;
     bool ownsChildTree_ = false;
+    bool restoreDeclaredBindings_ = false;
     // 协调器最后应用的元素版本；0 表示从未应用。
     std::uint64_t appliedVersion_ = 0;
     // 协调器最后应用的元素属性声明：重建时只写入真正变了的声明，控件自己

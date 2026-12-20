@@ -3,6 +3,7 @@
 // 替换模板则会干净地解除旧实例。
 
 #include <jewel/core/binding.hpp>
+#include <jewel/core/property.hpp>
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/button.hpp>
@@ -19,6 +20,7 @@
 #include <string>
 
 #include "ui/reconciler.hpp"
+#include "ui/widget_internal.hpp"
 
 using jewel::Border;
 using jewel::Button;
@@ -32,6 +34,24 @@ using jewel::Widget;
 using jewel::detail::Reconciler;
 
 namespace {
+
+struct TemplateProbe final : jewel::Component {
+    explicit TemplateProbe(Dispatcher& dispatcher) : Component(dispatcher) {}
+    jewel::TypeId typeId() const noexcept override { return typeIdOf<TemplateProbe>(); }
+    JEWEL_INSTANCE_FACTORY(TemplateProbe)
+    static inline int mounts = 0;
+    static inline int unmounts = 0;
+    Element build() override { return TextBlock("child"); }
+    void onMounted() override {
+        REQUIRE(children().size() == 1);
+        CHECK(children().front()->isLoaded());
+        ++mounts;
+    }
+    void onUnmounted() override {
+        CHECK(children().front()->isLoaded());
+        ++unmounts;
+    }
+};
 
 // 最小的按钮外观：一个承载标签的边框，两者都作为部件暴露。
 ControlTemplate labelTemplate() {
@@ -309,6 +329,71 @@ TEST_CASE("A template cannot displace an internal editor", "[template]") {
     auto* editor = dynamic_cast<TextBox*>(root->children().front().get());
     REQUIRE(editor);
     CHECK(editor->text() == "query");
+}
+
+TEST_CASE("Only installed template components receive lifecycle callbacks", "[template]") {
+    RegistryGuard guard;
+    Dispatcher dispatcher;
+    Button button(dispatcher);
+    TemplateProbe::mounts = TemplateProbe::unmounts = 0;
+    jewel::detail::WidgetAccess::setLoaded(button, true);
+    const Element probe = TemplateProbe(dispatcher);
+    button.templateOverride(ControlTemplate(probe).part<Border>("missing"));
+    CHECK(TemplateProbe::mounts == 0);
+    CHECK(TemplateProbe::unmounts == 0);
+    button.templateOverride(ControlTemplate(probe));
+    REQUIRE(button.children().size() == 1);
+    const auto installed = button.children().front();
+    CHECK(TemplateProbe::mounts == 1);
+    button.templateOverride(ControlTemplate(probe).part<Border>("missing"));
+    CHECK(installed->isLoaded());
+    CHECK(TemplateProbe::mounts == 1);
+    CHECK(TemplateProbe::unmounts == 0);
+    button.templateOverride(labelTemplate());
+    CHECK_FALSE(installed->isLoaded());
+    CHECK_FALSE(installed->children().front()->isLoaded());
+    CHECK(TemplateProbe::unmounts == 1);
+    jewel::detail::WidgetAccess::setLoaded(button, false);
+    CHECK(TemplateProbe::unmounts == 1);
+}
+
+TEST_CASE("Loaded template hosts propagate attachment and disconnect retained content", "[template]") {
+    RegistryGuard guard;
+    Dispatcher dispatcher;
+    jewel::Property<float> source{0.25f};
+    Border parent(dispatcher);
+    jewel::detail::WidgetAccess::setLoaded(parent, true);
+    Border prototype;
+    prototype.templateOverride(ControlTemplate(Element(Border()).withPart("PART_Content")));
+    prototype.children({Element(TextBox()).withBinding(Widget::OpacityKey, jewel::bindTwoWay(source))});
+    Reconciler reconciler;
+    reconciler.reconcileChild(Element(prototype), parent);
+    REQUIRE(parent.children().size() == 1);
+    const auto owner = parent.children().front();
+    REQUIRE(owner->children().size() == 1);
+    const auto host = owner->children().front();
+    REQUIRE(host->children().size() == 1);
+    const auto editor = host->children().front();
+    CHECK(owner->isLoaded());
+    CHECK(host->isLoaded());
+    CHECK(editor->isLoaded());
+    REQUIRE(editor->opacity() == 0.25f);
+
+    reconciler.reconcileChild({}, parent);
+    CHECK_FALSE(owner->isLoaded());
+    CHECK_FALSE(host->isLoaded());
+    CHECK_FALSE(editor->isLoaded());
+    source.set(0.75f);
+    CHECK(editor->opacity() == 0.25f);
+    editor->opacity(0.5f);
+    CHECK(source.get() == 0.75f);
+
+    jewel::detail::WidgetAccess::setChildren(parent, {owner});
+    CHECK(editor->isLoaded());
+    CHECK(editor->opacity() == 0.75f);
+    editor->opacity(0.125f);
+    CHECK(source.get() == 0.125f);
+    jewel::detail::WidgetAccess::setChildren(parent, {});
 }
 
 TEST_CASE("Mounted template snapshots round trip only declared content", "[template]") {

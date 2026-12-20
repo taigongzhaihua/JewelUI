@@ -105,8 +105,9 @@ public:
     /// 元素无效时清空子控件；`Window` 等内容宿主使用它。
     /// @param[in] element 目标元素。
     /// @param[in,out] parent 目标父控件。
+    /// @param[in] retainedTail 末尾不参与正文协调的常驻子项数（窗口浮层）。
     /// @return 本次协调的统计。
-    ReconcileStats reconcileChild(const Element& element, Widget& parent);
+    ReconcileStats reconcileChild(const Element& element, Widget& parent, std::size_t retainedTail = 0);
 
     /// @brief 最近一次协调的统计
     /// @return 统计结果的引用，在下一次协调前有效。
@@ -116,10 +117,8 @@ private:
     /// @brief 挂载单个元素
     /// @param[in] element 目标元素。
     /// @param[in] dispatcher 控件绑定的调度器。
-    /// @param[in] loaded 是否按已加载状态创建。
     /// @return 新建的控件。
-    Ref<Widget> mountElement(const Element& element, Dispatcher& dispatcher, bool loaded,
-                             TemplateAccess* parts);
+    Ref<Widget> mountElement(const Element& element, Dispatcher& dispatcher, TemplateAccess* parts);
 
     /// @brief 用元素数据更新已有控件
     /// @param[in,out] widget 目标控件。
@@ -130,7 +129,7 @@ private:
     /// @param[in,out] parent 目标父控件。
     /// @param[in] elements 目标子元素。
     void reconcileChildren(Widget& parent, std::span<const Element> elements,
-                           TemplateAccess* parts = nullptr);
+                           TemplateAccess* parts = nullptr, std::size_t retainedTail = 0);
 
     /// @brief 按构建函数重建组件的子树
     /// @param[in,out] component 目标组件。
@@ -139,14 +138,6 @@ private:
     /// @brief `pumpRebuilds()` 的递归体，累加进 `stats_`。
     /// @param[in,out] widget 当前子树根。
     void pumpPendingRebuilds(Widget& widget);
-
-    /// @brief 通知控件已挂载
-    /// @param[in] widget 已挂载的控件。
-    void notifyMounted(Widget& widget);
-
-    /// @brief 通知控件已卸载
-    /// @param[in] widget 已卸载的控件。
-    void notifyUnmounted(Widget& widget);
 
     WidgetFactoryRegistry& registry_; ///< 控件工厂注册表。
     ReconcileStats stats_; ///< 最近一次协调的统计。
