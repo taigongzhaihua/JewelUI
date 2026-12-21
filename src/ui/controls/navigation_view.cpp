@@ -13,8 +13,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -38,7 +41,9 @@ constexpr std::string_view kPaneHeaderHostPart = "PART_PaneHeaderHost";
 constexpr std::string_view kSearchBoxPart = "PART_SearchBox";
 constexpr std::string_view kItemsHostPart = "PART_ItemsHost";
 constexpr std::string_view kFooterItemsHostPart = "PART_FooterItemsHost";
+constexpr std::string_view kSettingsHostPart = "PART_SettingsHost";
 constexpr std::string_view kPaneFooterHostPart = "PART_PaneFooterHost";
+constexpr std::string_view kBackButtonPart = "PART_BackButton";
 
 constexpr float kUnbounded = std::numeric_limits<float>::infinity();
 constexpr float kPaneHeaderHeight = 56.0f;
@@ -187,7 +192,7 @@ public:
     TypeId typeId() const noexcept override { return typeTag(); }
     JEWEL_INSTANCE_FACTORY(NavigationItemHost)
 
-    void setItems(const std::vector<Ref<NavigationItem>>& items) {
+    void setItems(const std::vector<Ref<NavigationItem>>& items, bool resetScroll = false) {
         std::vector<Ref<Widget>> children;
         children.reserve(items.size());
         for (const Ref<NavigationItem>& item : items) {
@@ -196,7 +201,9 @@ public:
             }
         }
         setChildrenQuiet(std::move(children));
-        scrollOffset_ = 0.0f;
+        if (resetScroll) {
+            scrollOffset_ = 0.0f;
+        }
         contentHeight_ = 0.0f;
         detail::invalidateMeasureAndPaint(*this);
     }
@@ -329,11 +336,13 @@ public:
                    SearchBox* search,
                    NavigationItemHost* items,
                    NavigationItemHost* footerItems,
+                   NavigationItemHost* settings,
                    PageHost* paneFooter) {
         headerHost_ = header;
         searchBox_ = search;
         itemsHost_ = items;
         footerItemsHost_ = footerItems;
+        settingsHost_ = settings;
         paneFooterHost_ = paneFooter;
         invalidateMeasure();
     }
@@ -397,9 +406,16 @@ protected:
             footerItemsHeight_ = footerItemsDesired.height;
         }
 
+        settingsHeight_ = 0.0f;
+        if (settingsHost_ != nullptr) {
+            const Size settingsDesired =
+                detail::measureWidget(*settingsHost_, Size{width, kUnbounded});
+            settingsHeight_ = settingsDesired.height;
+        }
+
         const float top =
             headerHeight_ + (showSearch ? searchHeight_ + 8.0f : 0.0f);
-        const float bottom = footerHeight_ + footerItemsHeight_;
+        const float bottom = footerHeight_ + settingsHeight_ + footerItemsHeight_;
         const float remaining = std::isfinite(availableSize.height)
                                     ? (std::max)(availableSize.height - top - bottom, 0.0f)
                                     : kUnbounded;
@@ -422,16 +438,24 @@ protected:
         const float height = (std::max)(localBounds().height, 0.0f);
         if (compact_) {
             const float top = headerHeight_;
+            float bottom = height;
+            const float settingsH =
+                (std::min)(settingsHeight_, (std::max)(bottom - top, 0.0f));
+            bottom -= settingsH;
+            if (settingsHost_ != nullptr) {
+                detail::arrangeWidget(*settingsHost_,
+                                      Rect{0.0f, bottom, width, settingsH});
+            }
             const float footerH =
-                (std::min)(footerItemsHeight_, (std::max)(height - top, 0.0f));
-            const float footerY = height - footerH;
+                (std::min)(footerItemsHeight_, (std::max)(bottom - top, 0.0f));
+            bottom -= footerH;
             if (footerItemsHost_ != nullptr) {
                 detail::arrangeWidget(*footerItemsHost_,
-                                      Rect{0.0f, footerY, width, footerH});
+                                      Rect{0.0f, bottom, width, footerH});
             }
             if (itemsHost_ != nullptr) {
                 detail::arrangeWidget(
-                    *itemsHost_, Rect{0.0f, top, width, (std::max)(footerY - top, 0.0f)});
+                    *itemsHost_, Rect{0.0f, top, width, (std::max)(bottom - top, 0.0f)});
             }
             return;
         }
@@ -457,6 +481,11 @@ protected:
             bottom -= h;
             detail::arrangeWidget(*paneFooterHost_, Rect{0.0f, bottom, width, h});
         }
+        if (settingsHost_ != nullptr && settingsHeight_ > 0.0f) {
+            const float h = (std::min)(settingsHeight_, (std::max)(bottom - y, 0.0f));
+            bottom -= h;
+            detail::arrangeWidget(*settingsHost_, Rect{0.0f, bottom, width, h});
+        }
         if (footerItemsHost_ != nullptr && footerItemsHeight_ > 0.0f) {
             const float h =
                 (std::min)(footerItemsHeight_, (std::max)(bottom - y, 0.0f));
@@ -474,6 +503,7 @@ private:
     SearchBox* searchBox_ = nullptr;
     NavigationItemHost* itemsHost_ = nullptr;
     NavigationItemHost* footerItemsHost_ = nullptr;
+    NavigationItemHost* settingsHost_ = nullptr;
     PageHost* paneFooterHost_ = nullptr;
     bool compact_ = false;
     bool searchVisible_ = false;
@@ -481,7 +511,15 @@ private:
     float searchHeight_ = 0.0f;
     float footerHeight_ = 0.0f;
     float footerItemsHeight_ = 0.0f;
+    float settingsHeight_ = 0.0f;
 };
+
+Ref<NavigationItem> makeDefaultSettingsItem() {
+    auto item = Ref<NavigationItem>(new NavigationItem("设置"));
+    const SvgDocument document = style::standardIcon<style::StandardIcon::Settings>();
+    item->content(Ref<Widget>(new VectorImage(document)));
+    return item;
+}
 
 } // namespace
 
@@ -499,11 +537,13 @@ public:
     NavigationPaneBackdrop* paneBackdrop = nullptr;
     NavigationPaneScrim* scrim = nullptr;
     IconButton* paneToggle = nullptr;
+    IconButton* backButton = nullptr;
     PageHost* paneHeaderHost = nullptr;
     PageHost* paneFooterHost = nullptr;
     SearchBox* searchBox = nullptr;
     NavigationItemHost* itemsHost = nullptr;
     NavigationItemHost* footerItemsHost = nullptr;
+    NavigationItemHost* settingsHost = nullptr;
     PageHost* headerHost = nullptr;
     PageHost* contentHost = nullptr;
 
@@ -513,6 +553,17 @@ public:
     std::size_t contentSlot = PageHost::kNoSlot;
 
     float contentHeaderHeight = 0.0f;
+
+    // 稳定先序表（主树、页脚树、设置项）与当前可见行。
+    std::vector<NavigationItem*> allItems;
+    std::vector<NavigationItem*> visibleItems;
+    std::unordered_map<NavigationItem*, int> indexOf;
+    std::unordered_map<NavigationItem*, NavigationItem*> parentOf;
+    std::unordered_map<NavigationItem*, int> levelOf;
+    std::vector<Ref<NavigationItem>> mainRows;
+    std::vector<Ref<NavigationItem>> footerRows;
+    std::vector<Ref<NavigationItem>> settingsRows;
+    bool syncingItems = false;
 };
 
 NavigationView::NavigationView() : impl_(std::make_unique<Impl>()) { init(); }
@@ -631,6 +682,11 @@ void NavigationView::syncVisualState() {
         impl_->paneToggle->visibility(paneToggleVisible_ ? Visibility::Visible
                                                          : Visibility::Collapsed);
     }
+    if (impl_->backButton != nullptr) {
+        impl_->backButton->visibility(backButtonVisible_ ? Visibility::Visible
+                                                         : Visibility::Collapsed);
+        impl_->backButton->enabled(backButtonEnabled_ && isEnabled());
+    }
     if (impl_->scrim != nullptr) {
         const bool scrimVisible = isOverlayMode() && progress > 0.0f && paneVisible;
         impl_->scrim->visibility(scrimVisible ? Visibility::Visible : Visibility::Collapsed);
@@ -702,44 +758,178 @@ void NavigationView::syncSlots() {
     sync(impl_->paneFooterHost, impl_->paneFooterSlot, paneFooter_);
 }
 
-void NavigationView::syncItems() {
+void NavigationView::syncItems(bool resetScroll) {
+    if (impl_ == nullptr || impl_->syncingItems) {
+        return;
+    }
+    impl_->syncingItems = true;
+    struct SyncGuard {
+        bool& flag;
+        ~SyncGuard() { flag = false; }
+    } syncGuard{impl_->syncingItems};
+
     impl_->ensureParts(*this);
-    const int previous = selectedIndex_;
-    const int count = static_cast<int>(itemCount());
-    if (selectedIndex_ >= count) {
-        selectedIndex_ = -1;
-    }
-    if (impl_->itemsHost != nullptr) {
-        impl_->itemsHost->setItems(items_);
-    }
-    if (impl_->footerItemsHost != nullptr) {
-        impl_->footerItemsHost->setItems(footerItems_);
+
+    // 重建之前找出仍在本视图里的焦点项，用于折叠后把焦点收回到最近的可见祖先。
+    NavigationItem* focusedItem = nullptr;
+    if (InputRouter* router = detail::InputAccess::router(*this); router != nullptr) {
+        for (Widget* node = router->focus().focused(); node != nullptr; node = node->parent()) {
+            if (auto* item = dynamic_cast<NavigationItem*>(node); item != nullptr) {
+                if (std::find(impl_->allItems.begin(), impl_->allItems.end(), item) !=
+                    impl_->allItems.end()) {
+                    focusedItem = item;
+                }
+                break;
+            }
+        }
     }
 
-    const WeakRef<Widget> guard = weakSelf();
-    int global = 0;
-    const auto bind = [&guard, &global](const Ref<NavigationItem>& item) {
-        const int index = global++;
-        if (item == nullptr) {
-            return;
+    const int previous = selectedIndex_;
+
+    std::vector<NavigationItem*> all;
+    std::unordered_map<NavigationItem*, int> indices;
+    std::unordered_map<NavigationItem*, NavigationItem*> parents;
+    std::unordered_map<NavigationItem*, int> levels;
+    std::unordered_set<NavigationItem*> seen;
+    std::function<void(const std::vector<Ref<NavigationItem>>&, NavigationItem*, int)> collect;
+    collect = [&](const std::vector<Ref<NavigationItem>>& list, NavigationItem* parent, int level) {
+        for (const Ref<NavigationItem>& ref : list) {
+            NavigationItem* item = ref.get();
+            if (item == nullptr || !seen.insert(item).second) {
+                continue;
+            }
+            const int index = static_cast<int>(all.size());
+            all.push_back(item);
+            indices.emplace(item, index);
+            levels.emplace(item, level);
+            if (parent != nullptr) {
+                parents.emplace(item, parent);
+            }
+            if (item->kind() == NavigationItemKind::Item) {
+                collect(item->items(), item, level + 1);
+            }
         }
-        item->onClick([guard, index](const RoutedEventArgs&) {
-            const Ref<Widget> alive = guard.lock();
-            if (alive == nullptr) {
+    };
+    collect(items_, nullptr, 0);
+    collect(footerItems_, nullptr, 0);
+    if (settingsVisible_ && settingsItem_ != nullptr && seen.insert(settingsItem_.get()).second) {
+        const int index = static_cast<int>(all.size());
+        all.push_back(settingsItem_.get());
+        indices.emplace(settingsItem_.get(), index);
+        levels.emplace(settingsItem_.get(), 0);
+    }
+
+    if (selectedIndex_ >= 0) {
+        if (static_cast<std::size_t>(selectedIndex_) >= all.size() ||
+            all[static_cast<std::size_t>(selectedIndex_)]->kind() != NavigationItemKind::Item) {
+            selectedIndex_ = -1;
+        }
+    }
+
+    impl_->allItems = std::move(all);
+    impl_->indexOf = std::move(indices);
+    impl_->parentOf = std::move(parents);
+    impl_->levelOf = std::move(levels);
+    impl_->mainRows.clear();
+    impl_->footerRows.clear();
+    impl_->settingsRows.clear();
+    impl_->visibleItems.clear();
+
+    const bool compact = compactPresentation_;
+    std::unordered_set<NavigationItem*> visibleSeen;
+    std::function<void(const std::vector<Ref<NavigationItem>>&,
+                       std::vector<Ref<NavigationItem>>&)>
+        appendVisible;
+    appendVisible = [&](const std::vector<Ref<NavigationItem>>& list,
+                        std::vector<Ref<NavigationItem>>& rows) {
+        for (const Ref<NavigationItem>& ref : list) {
+            NavigationItem* item = ref.get();
+            if (item == nullptr || impl_->indexOf.find(item) == impl_->indexOf.end() ||
+                !visibleSeen.insert(item).second) {
+                continue;
+            }
+            const bool isItem = item->kind() == NavigationItemKind::Item;
+            bool rowVisible = true;
+            if (compact) {
+                const auto level = impl_->levelOf.find(item);
+                rowVisible = isItem && level != impl_->levelOf.end() && level->second == 0;
+            }
+            if (rowVisible) {
+                rows.push_back(ref);
+                impl_->visibleItems.push_back(item);
+            }
+            if (!compact && isItem && item->isExpanded()) {
+                appendVisible(item->items(), rows);
+            }
+        }
+    };
+    appendVisible(items_, impl_->mainRows);
+    appendVisible(footerItems_, impl_->footerRows);
+    if (settingsVisible_ && settingsItem_ != nullptr &&
+        impl_->indexOf.find(settingsItem_.get()) != impl_->indexOf.end() &&
+        visibleSeen.insert(settingsItem_.get()).second) {
+        impl_->settingsRows.push_back(settingsItem_);
+        impl_->visibleItems.push_back(settingsItem_.get());
+    }
+
+    if (impl_->itemsHost != nullptr) {
+        impl_->itemsHost->setItems(impl_->mainRows, resetScroll);
+    }
+    if (impl_->footerItemsHost != nullptr) {
+        impl_->footerItemsHost->setItems(impl_->footerRows, resetScroll);
+    }
+    if (impl_->settingsHost != nullptr) {
+        impl_->settingsHost->setItems(impl_->settingsRows, resetScroll);
+    }
+
+    const WeakRef<Widget> viewGuard = weakSelf();
+    for (NavigationItem* item : impl_->allItems) {
+        const WeakRef<Widget> itemGuard = item->weakSelf();
+        item->onClick([viewGuard, itemGuard](const RoutedEventArgs&) {
+            const Ref<Widget> aliveView = viewGuard.lock();
+            const Ref<Widget> aliveItem = itemGuard.lock();
+            if (aliveView == nullptr || aliveItem == nullptr) {
                 return;
             }
-            if (auto* view = dynamic_cast<NavigationView*>(alive.get()); view != nullptr) {
-                view->activateItem(index);
+            auto* view = dynamic_cast<NavigationView*>(aliveView.get());
+            auto* clicked = dynamic_cast<NavigationItem*>(aliveItem.get());
+            if (view != nullptr && clicked != nullptr) {
+                view->activateItem(clicked);
             }
         });
-    };
-    for (const Ref<NavigationItem>& item : items_) {
-        bind(item);
+        item->setLayoutHook([viewGuard]() {
+            const Ref<Widget> aliveView = viewGuard.lock();
+            if (aliveView == nullptr) {
+                return;
+            }
+            if (auto* view = dynamic_cast<NavigationView*>(aliveView.get()); view != nullptr) {
+                view->onItemTreeChanged();
+            }
+        });
     }
-    for (const Ref<NavigationItem>& item : footerItems_) {
-        bind(item);
-    }
+
     applyItemPresentation();
+
+    if (focusedItem != nullptr && isEnabled()) {
+        NavigationItem* target = focusedItem;
+        const auto visible = [this](NavigationItem* candidate) {
+            return candidate != nullptr &&
+                   std::find(impl_->visibleItems.begin(), impl_->visibleItems.end(), candidate) !=
+                       impl_->visibleItems.end();
+        };
+        while (target != nullptr && !visible(target)) {
+            const auto parent = impl_->parentOf.find(target);
+            target = parent != impl_->parentOf.end() ? parent->second : nullptr;
+        }
+        if (target != nullptr && target->kind() == NavigationItemKind::Item &&
+            target->isEnabled() && target->isFocusable()) {
+            if (InputRouter* router = detail::InputAccess::router(*this); router != nullptr &&
+                router->focus().focused() != target) {
+                (void)router->focus().focus(*target);
+            }
+        }
+    }
+
     if (selectedIndex_ != previous) {
         notifyPropertyChanged(SelectedIndexKey);
     }
@@ -747,37 +937,22 @@ void NavigationView::syncItems() {
 }
 
 void NavigationView::applyItemPresentation() {
-    int global = 0;
-    const auto apply = [this, &global](const Ref<NavigationItem>& item) {
-        const int index = global++;
-        if (item == nullptr) {
-            return;
-        }
+    for (std::size_t i = 0; i < impl_->allItems.size(); ++i) {
+        NavigationItem* item = impl_->allItems[i];
+        const auto level = impl_->levelOf.find(item);
+        item->setNavigationLevel(level != impl_->levelOf.end() ? level->second : 0);
         item->compact(compactPresentation_);
         item->showDivider(false);
-        item->selected(index == selectedIndex_);
-    };
-    for (const Ref<NavigationItem>& item : items_) {
-        apply(item);
-    }
-    for (const Ref<NavigationItem>& item : footerItems_) {
-        apply(item);
+        item->selected(static_cast<int>(i) == selectedIndex_ &&
+                       item->kind() == NavigationItemKind::Item);
     }
 }
 
 void NavigationView::applySelection() {
-    int global = 0;
-    const auto apply = [this, &global](const Ref<NavigationItem>& item) {
-        const int index = global++;
-        if (item != nullptr) {
-            item->selected(index == selectedIndex_);
-        }
-    };
-    for (const Ref<NavigationItem>& item : items_) {
-        apply(item);
-    }
-    for (const Ref<NavigationItem>& item : footerItems_) {
-        apply(item);
+    for (std::size_t i = 0; i < impl_->allItems.size(); ++i) {
+        NavigationItem* item = impl_->allItems[i];
+        item->selected(static_cast<int>(i) == selectedIndex_ &&
+                       item->kind() == NavigationItemKind::Item);
     }
 }
 
@@ -789,8 +964,7 @@ void NavigationView::setCompactPresentation(bool compact) {
         return;
     }
     compactPresentation_ = compact;
-    applyItemPresentation();
-    detail::invalidateMeasureAndPaint(*this);
+    syncItems(false);
 }
 
 void NavigationView::togglePaneFromUser() {
@@ -816,14 +990,16 @@ void NavigationView::dismissPaneFromUser() {
     }
 }
 
-void NavigationView::activateItem(int index) {
-    if (!isEnabled() || index < 0 || static_cast<std::size_t>(index) >= itemCount()) {
+void NavigationView::activateItem(NavigationItem* item) {
+    if (!isEnabled() || item == nullptr) {
         return;
     }
-    NavigationItem* item = itemAt(static_cast<std::size_t>(index));
-    if (item == nullptr || !item->isEnabled()) {
+    const auto found = impl_->indexOf.find(item);
+    if (found == impl_->indexOf.end() || item->kind() != NavigationItemKind::Item ||
+        !item->isEnabled()) {
         return;
     }
+    const int index = found->second;
     const WeakRef<Widget> guard = weakSelf();
     if (selectedIndex_ != index) {
         selectedIndex_ = index;
@@ -838,7 +1014,15 @@ void NavigationView::activateItem(int index) {
             }
         }
     }
-    if (isOverlayMode() && paneOpen_) {
+    const bool expandable = item->hasItems();
+    if (expandable) {
+        const bool next = !item->isExpanded();
+        item->isExpanded(next);
+        if (guard.lock() == nullptr) {
+            return;
+        }
+    }
+    if (!expandable && isOverlayMode() && paneOpen_) {
         isPaneOpen(false);
         PaneOpenHandler openHandler = paneOpenChanged_;
         if (openHandler) {
@@ -868,19 +1052,49 @@ void NavigationView::ensureItemVisible(NavigationItem& item) {
     }
 }
 
+void NavigationView::requestBackFromUser() {
+    if (!isEnabled() || !backButtonVisible_ || !backButtonEnabled_) {
+        return;
+    }
+    const BackHandler handler = backRequested_;
+    if (handler) {
+        handler();
+    }
+}
+
+void NavigationView::onItemTreeChanged() {
+    if (impl_ == nullptr || impl_->syncingItems) {
+        return;
+    }
+    syncItems(false);
+}
+
+void NavigationView::revealItem(NavigationItem& item) {
+    std::vector<NavigationItem*> chain;
+    std::unordered_set<NavigationItem*> visited;
+    auto parent = impl_->parentOf.find(&item);
+    while (parent != impl_->parentOf.end() && visited.insert(parent->second).second) {
+        chain.push_back(parent->second);
+        parent = impl_->parentOf.find(parent->second);
+    }
+    for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+        NavigationItem* ancestor = *it;
+        if (ancestor->kind() == NavigationItemKind::Item && ancestor->hasItems() &&
+            !ancestor->isExpanded()) {
+            ancestor->isExpanded(true);
+        }
+    }
+}
+
 NavigationItem* NavigationView::itemAt(std::size_t index) const noexcept {
-    if (index < items_.size()) {
-        return items_[index].get();
+    if (impl_ == nullptr || index >= impl_->allItems.size()) {
+        return nullptr;
     }
-    index -= items_.size();
-    if (index < footerItems_.size()) {
-        return footerItems_[index].get();
-    }
-    return nullptr;
+    return impl_->allItems[index];
 }
 
 std::size_t NavigationView::itemCount() const noexcept {
-    return items_.size() + footerItems_.size();
+    return impl_ != nullptr ? impl_->allItems.size() : 0;
 }
 
 NavigationItem* NavigationView::selectedItem() const noexcept {
@@ -1045,7 +1259,7 @@ void NavigationView::writeItems(std::vector<Ref<NavigationItem>> value) {
         return;
     }
     items_ = std::move(value);
-    syncItems();
+    syncItems(true);
 }
 
 NavigationView& NavigationView::footerItems(std::vector<Ref<NavigationItem>> value) {
@@ -1057,7 +1271,67 @@ void NavigationView::writeFooterItems(std::vector<Ref<NavigationItem>> value) {
         return;
     }
     footerItems_ = std::move(value);
-    syncItems();
+    syncItems(true);
+}
+
+NavigationView& NavigationView::settingsVisible(bool value) {
+    return static_cast<NavigationView&>(setProperty(SettingsVisibleKey, value));
+}
+
+void NavigationView::writeSettingsVisible(bool value) {
+    if (settingsVisible_ == value) {
+        return;
+    }
+    settingsVisible_ = value;
+    if (settingsVisible_ && settingsItem_ == nullptr) {
+        settingsItem_ = makeDefaultSettingsItem();
+        notifyPropertyChanged(SettingsItemKey);
+    }
+    syncItems(false);
+}
+
+NavigationView& NavigationView::settingsItem(Ref<NavigationItem> value) {
+    return static_cast<NavigationView&>(setProperty(SettingsItemKey, std::move(value)));
+}
+
+void NavigationView::writeSettingsItem(Ref<NavigationItem> value) {
+    if (value == nullptr && settingsVisible_) {
+        value = makeDefaultSettingsItem();
+    }
+    if (settingsItem_ == value) {
+        return;
+    }
+    settingsItem_ = std::move(value);
+    syncItems(false);
+}
+
+NavigationView& NavigationView::backButtonVisible(bool value) {
+    return static_cast<NavigationView&>(setProperty(BackButtonVisibleKey, value));
+}
+
+void NavigationView::writeBackButtonVisible(bool value) {
+    if (backButtonVisible_ == value) {
+        return;
+    }
+    backButtonVisible_ = value;
+    invalidatePresentation();
+}
+
+NavigationView& NavigationView::backButtonEnabled(bool value) {
+    return static_cast<NavigationView&>(setProperty(BackButtonEnabledKey, value));
+}
+
+void NavigationView::writeBackButtonEnabled(bool value) {
+    if (backButtonEnabled_ == value) {
+        return;
+    }
+    backButtonEnabled_ = value;
+    invalidatePresentation();
+}
+
+NavigationView& NavigationView::onBackRequested(BackHandler handler) {
+    backRequested_ = std::move(handler);
+    return *this;
 }
 
 NavigationView& NavigationView::selectedIndex(int value) {
@@ -1066,13 +1340,20 @@ NavigationView& NavigationView::selectedIndex(int value) {
 
 void NavigationView::writeSelectedIndex(int value) {
     if (value < 0 || static_cast<std::size_t>(value) >= itemCount() ||
-        itemAt(static_cast<std::size_t>(value)) == nullptr) {
+        itemAt(static_cast<std::size_t>(value)) == nullptr ||
+        itemAt(static_cast<std::size_t>(value))->kind() != NavigationItemKind::Item) {
         value = -1;
     }
     if (selectedIndex_ == value) {
+        if (value >= 0) {
+            revealItem(*itemAt(static_cast<std::size_t>(value)));
+        }
         return;
     }
     selectedIndex_ = value;
+    if (value >= 0) {
+        revealItem(*itemAt(static_cast<std::size_t>(value)));
+    }
     applySelection();
     invalidatePaint();
 }
@@ -1149,7 +1430,15 @@ NavigationView& NavigationView::onSearchSubmitted(TextHandler handler) {
 
 ControlTemplate NavigationView::buildDefaultTemplate() const {
     const auto toggleIcon = [] {
-        Element icon(VectorImage(style::standardIcon(style::StandardIcon::Menu)));
+        const SvgDocument document = style::standardIcon<style::StandardIcon::Menu>();
+        VectorImage image(document);
+        Element icon{std::move(image)};
+        return Element(IconButton(std::move(icon)));
+    };
+    const auto backIcon = [] {
+        const SvgDocument document = style::standardIcon<style::StandardIcon::ArrowLeft>();
+        VectorImage image(document);
+        Element icon{std::move(image)};
         return Element(IconButton(std::move(icon)));
     };
     NavigationPaneHost pane;
@@ -1158,12 +1447,14 @@ ControlTemplate NavigationView::buildDefaultTemplate() const {
         Element(SearchBox()).withPart(std::string(kSearchBoxPart)),
         Element(NavigationItemHost()).withPart(std::string(kItemsHostPart)),
         Element(NavigationItemHost()).withPart(std::string(kFooterItemsHostPart)),
+        Element(NavigationItemHost()).withPart(std::string(kSettingsHostPart)),
         Element(PageHost()).withPart(std::string(kPaneFooterHostPart)),
     });
     NavigationViewStage stage;
     stage.children({
         Element(PageHost()).withPart(std::string(kContentHostPart)),
         Element(PageHost()).withPart(std::string(kHeaderHostPart)),
+        backIcon().withPart(std::string(kBackButtonPart)),
         Element(NavigationPaneScrim()).withPart(std::string(kScrimPart)),
         Element(NavigationPaneBackdrop()).withPart(std::string(kPaneBackdropPart)),
         Element(std::move(pane)).withPart(std::string(kPanePart)),
@@ -1174,6 +1465,7 @@ ControlTemplate NavigationView::buildDefaultTemplate() const {
     ControlTemplate tmpl{Element(std::move(stage))};
     tmpl.part(std::string(kContentHostPart), PageHost::typeTag());
     tmpl.part(std::string(kHeaderHostPart), PageHost::typeTag(), /*required=*/false);
+    tmpl.part(std::string(kBackButtonPart), IconButton::typeTag(), /*required=*/false);
     tmpl.part(std::string(kScrimPart), NavigationPaneScrim::typeTag());
     tmpl.part(std::string(kPaneBackdropPart), NavigationPaneBackdrop::typeTag());
     tmpl.part(std::string(kPanePart), NavigationPaneHost::typeTag());
@@ -1182,6 +1474,7 @@ ControlTemplate NavigationView::buildDefaultTemplate() const {
     tmpl.part(std::string(kSearchBoxPart), SearchBox::typeTag(), /*required=*/false);
     tmpl.part(std::string(kItemsHostPart), NavigationItemHost::typeTag());
     tmpl.part(std::string(kFooterItemsHostPart), NavigationItemHost::typeTag());
+    tmpl.part(std::string(kSettingsHostPart), NavigationItemHost::typeTag(), /*required=*/false);
     tmpl.part(std::string(kPaneFooterHostPart), PageHost::typeTag(), /*required=*/false);
     return tmpl;
 }
@@ -1202,10 +1495,12 @@ void NavigationView::onApplyTemplate() {
     impl_->paneBackdrop = part<NavigationPaneBackdrop>(kPaneBackdropPart);
     impl_->paneHost = part<NavigationPaneHost>(kPanePart);
     impl_->paneToggle = part<IconButton>(kPaneTogglePart);
+    impl_->backButton = part<IconButton>(kBackButtonPart);
     impl_->paneHeaderHost = part<PageHost>(kPaneHeaderHostPart);
     impl_->searchBox = part<SearchBox>(kSearchBoxPart);
     impl_->itemsHost = part<NavigationItemHost>(kItemsHostPart);
     impl_->footerItemsHost = part<NavigationItemHost>(kFooterItemsHostPart);
+    impl_->settingsHost = part<NavigationItemHost>(kSettingsHostPart);
     impl_->paneFooterHost = part<PageHost>(kPaneFooterHostPart);
 
     impl_->paneHeaderSlot = PageHost::kNoSlot;
@@ -1215,7 +1510,8 @@ void NavigationView::onApplyTemplate() {
 
     if (impl_->paneHost != nullptr) {
         impl_->paneHost->bindParts(impl_->paneHeaderHost, impl_->searchBox, impl_->itemsHost,
-                                   impl_->footerItemsHost, impl_->paneFooterHost);
+                                   impl_->footerItemsHost, impl_->settingsHost,
+                                   impl_->paneFooterHost);
         impl_->paneHost->clipToBounds(true);
     }
     if (impl_->contentHost != nullptr) {
@@ -1247,6 +1543,17 @@ void NavigationView::onApplyTemplate() {
         });
     };
     wireToggle(impl_->paneToggle);
+    if (impl_->backButton != nullptr) {
+        impl_->backButton->onClick([guard](const RoutedEventArgs&) {
+            const Ref<Widget> alive = guard.lock();
+            if (alive == nullptr) {
+                return;
+            }
+            if (auto* view = dynamic_cast<NavigationView*>(alive.get()); view != nullptr) {
+                view->requestBackFromUser();
+            }
+        });
+    }
 
     if (impl_->searchBox != nullptr) {
         impl_->searchBox->onTextChanged([guard](const std::string& text) {
@@ -1298,7 +1605,7 @@ void NavigationView::onApplyTemplate() {
     }
 
     syncSlots();
-    syncItems();
+    syncItems(true);
     syncPartState();
     syncVisualState();
     invalidateMeasure();
@@ -1329,14 +1636,18 @@ Size NavigationView::measure(Size availableSize) {
     const bool hasHeader = header_.isValid() && impl_->headerHost != nullptr;
     const bool showContentToggle =
         paneToggleVisible_ && currentPaneWidth() <= 0.5f && impl_->paneToggle != nullptr;
+    const bool showBackButton = backButtonVisible_ && impl_->backButton != nullptr;
+    const float backButtonX = showContentToggle ? 8.0f + kToggleSize + 8.0f : 8.0f;
+    const float headerLeft =
+        showBackButton ? backButtonX + kToggleSize + 4.0f
+                       : (showContentToggle ? 8.0f + kToggleSize + 8.0f : 16.0f);
     impl_->contentHeaderHeight = 0.0f;
-    if (hasHeader || showContentToggle) {
+    if (hasHeader || showContentToggle || showBackButton) {
         float height = kContentHeaderMinHeight;
         if (hasHeader) {
-            const float left = showContentToggle ? 56.0f : 16.0f;
             const float headerWidth =
                 std::isfinite(contentWidth)
-                    ? (std::max)(contentWidth - left - 16.0f, 0.0f)
+                    ? (std::max)(contentWidth - headerLeft - 16.0f, 0.0f)
                     : kUnbounded;
             const Size headerDesired =
                 detail::measureWidget(*impl_->headerHost, Size{headerWidth, inner.height});
@@ -1346,6 +1657,9 @@ Size NavigationView::measure(Size availableSize) {
     }
     if (impl_->paneToggle != nullptr) {
         detail::measureWidget(*impl_->paneToggle, Size{kToggleSize, kToggleSize});
+    }
+    if (impl_->backButton != nullptr) {
+        detail::measureWidget(*impl_->backButton, Size{kToggleSize, kToggleSize});
     }
 
     const float bodyHeight =
@@ -1398,6 +1712,11 @@ void NavigationView::arrange(Rect finalRect) {
     const bool hasHeader = header_.isValid() && impl_->headerHost != nullptr;
     const bool showContentToggle =
         paneToggleVisible_ && currentPaneWidth() <= 0.5f && impl_->paneToggle != nullptr;
+    const bool showBackButton = backButtonVisible_ && impl_->backButton != nullptr;
+    const float backButtonX = showContentToggle ? 8.0f + kToggleSize + 8.0f : 8.0f;
+    const float headerLeft =
+        showBackButton ? backButtonX + kToggleSize + 4.0f
+                       : (showContentToggle ? 8.0f + kToggleSize + 8.0f : 16.0f);
     const float headerHeight = impl_->contentHeaderHeight;
 
     if (impl_->paneToggle != nullptr) {
@@ -1418,15 +1737,25 @@ void NavigationView::arrange(Rect finalRect) {
             detail::arrangeWidget(*impl_->paneToggle, toggleRect);
         }
     }
+    if (impl_->backButton != nullptr) {
+        impl_->backButton->visibility(backButtonVisible_ ? Visibility::Visible
+                                                         : Visibility::Collapsed);
+        if (showBackButton) {
+            detail::arrangeWidget(
+                *impl_->backButton,
+                Rect{contentRect.x + backButtonX,
+                     contentRect.y + (headerHeight - kToggleSize) * 0.5f,
+                     kToggleSize, kToggleSize});
+        }
+    }
     if (impl_->headerHost != nullptr) {
         impl_->headerHost->visibility(hasHeader ? Visibility::Visible
                                                 : Visibility::Collapsed);
         if (hasHeader) {
-            const float left = showContentToggle ? 56.0f : 16.0f;
             detail::arrangeWidget(
                 *impl_->headerHost,
-                Rect{contentRect.x + left, contentRect.y + 4.0f,
-                     (std::max)(contentRect.width - left - 16.0f, 0.0f),
+                Rect{contentRect.x + headerLeft, contentRect.y + 4.0f,
+                     (std::max)(contentRect.width - headerLeft - 16.0f, 0.0f),
                      (std::max)(headerHeight - 8.0f, 0.0f)});
         }
     }
@@ -1470,6 +1799,13 @@ void NavigationView::onKeyEvent(KeyEventArgs& args) {
     if (args.phase != RoutingPhase::Target && args.phase != RoutingPhase::Bubble) {
         return;
     }
+    if (args.code == KeyCode::Left && hasModifier(args.modifiers, Modifier::Alt)) {
+        if (backButtonVisible_ && backButtonEnabled_ && backRequested_) {
+            requestBackFromUser();
+            args.handled = true;
+        }
+        return;
+    }
     if (args.code == KeyCode::Escape) {
         if (isOverlayMode() && paneOpen_) {
             dismissPaneFromUser();
@@ -1477,8 +1813,9 @@ void NavigationView::onKeyEvent(KeyEventArgs& args) {
         }
         return;
     }
-    if (args.code != KeyCode::Up && args.code != KeyCode::Down && args.code != KeyCode::Home &&
-        args.code != KeyCode::End) {
+    if (args.code != KeyCode::Up && args.code != KeyCode::Down &&
+        args.code != KeyCode::Home && args.code != KeyCode::End &&
+        args.code != KeyCode::Left && args.code != KeyCode::Right) {
         return;
     }
     InputRouter* router = detail::InputAccess::router(*this);
@@ -1490,22 +1827,59 @@ void NavigationView::onKeyEvent(KeyEventArgs& args) {
         return;
     }
     std::vector<NavigationItem*> order;
-    const auto collect = [&order](const std::vector<Ref<NavigationItem>>& list) {
-        for (const Ref<NavigationItem>& item : list) {
-            if (item == nullptr || !item->isVisible() || !item->isEnabled() ||
-                !item->isFocusable()) {
-                continue;
-            }
-            order.push_back(item.get());
+    for (NavigationItem* item : impl_->visibleItems) {
+        if (item == nullptr || item->kind() != NavigationItemKind::Item ||
+            !item->isVisible() || !item->isEnabled() || !item->isFocusable()) {
+            continue;
         }
-    };
-    collect(items_);
-    collect(footerItems_);
-    const auto found = std::find(order.begin(), order.end(), focused);
-    if (found == order.end()) {
+        order.push_back(item);
+    }
+    NavigationItem* focusedItem = nullptr;
+    for (Widget* node = focused; node != nullptr; node = node->parent()) {
+        if (auto* item = dynamic_cast<NavigationItem*>(node); item != nullptr) {
+            if (std::find(order.begin(), order.end(), item) != order.end()) {
+                focusedItem = item;
+            }
+            break;
+        }
+    }
+    if (focusedItem == nullptr) {
         return;
     }
+    const auto found = std::find(order.begin(), order.end(), focusedItem);
     const std::size_t index = static_cast<std::size_t>(found - order.begin());
+    if (args.code == KeyCode::Left) {
+        if (focusedItem->hasItems() && focusedItem->isExpanded()) {
+            focusedItem->isExpanded(false);
+            args.handled = true;
+            return;
+        }
+        const auto parent = impl_->parentOf.find(focusedItem);
+        if (parent != impl_->parentOf.end() && parent->second != nullptr &&
+            std::find(order.begin(), order.end(), parent->second) != order.end()) {
+            focusItem(*parent->second);
+            args.handled = true;
+        }
+        return;
+    }
+    if (args.code == KeyCode::Right) {
+        if (focusedItem->hasItems()) {
+            if (!focusedItem->isExpanded()) {
+                focusedItem->isExpanded(true);
+                args.handled = true;
+                return;
+            }
+            for (std::size_t i = index + 1; i < order.size(); ++i) {
+                const auto parent = impl_->parentOf.find(order[i]);
+                if (parent != impl_->parentOf.end() && parent->second == focusedItem) {
+                    focusItem(*order[i]);
+                    args.handled = true;
+                    return;
+                }
+            }
+        }
+        return;
+    }
     std::size_t target = index;
     switch (args.code) {
     case KeyCode::Up:
@@ -1569,7 +1943,10 @@ void NavigationView::collectProperties(std::vector<PropertyEntry>& properties) c
     // 条目必须先于选中下标应用，否则下标会先被当成越界而清成 -1。
     addProperty(properties, ItemsKey, items_);
     addProperty(properties, FooterItemsKey, footerItems_);
-    addProperty(properties, SelectedIndexKey, selectedIndex_);
+    addProperty(properties, SettingsVisibleKey, settingsVisible_);
+    addProperty(properties, SettingsItemKey, settingsItem_);
+    detail::snapshotProperties(*this, properties, BackButtonVisibleKey,
+                               BackButtonEnabledKey, SelectedIndexKey);
 }
 
 void NavigationView::applyCommand(const Command& command) {
@@ -1586,6 +1963,7 @@ std::shared_ptr<const detail::ElementPayload> NavigationView::snapshotPayload() 
     payload->onPaneOpenChanged = paneOpenChanged_;
     payload->onSearchTextChanged = searchTextChanged_;
     payload->onSearchSubmitted = searchSubmitted_;
+    payload->onBackRequested = backRequested_;
     return payload;
 }
 
@@ -1597,6 +1975,7 @@ void NavigationView::applyElement(const detail::ElementPayload& payload) {
         paneOpenChanged_ = value->onPaneOpenChanged;
         searchTextChanged_ = value->onSearchTextChanged;
         searchSubmitted_ = value->onSearchSubmitted;
+        backRequested_ = value->onBackRequested;
     }
 }
 

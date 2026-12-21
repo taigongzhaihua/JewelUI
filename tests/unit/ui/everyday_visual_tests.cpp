@@ -531,6 +531,70 @@ TEST_CASE("Everyday navigation items keep a 16 DIP icon in both forms", "[everyd
     CHECK_FALSE(compactHasText);
 }
 
+TEST_CASE("Everyday navigation items render headers, separators, levels and chevrons",
+          "[everyday]") {
+    JEWEL_SKIP_UNLESS_EVERYDAY();
+    const Theme theme = Theme::light();
+    VisualHostProbe host;
+    const std::unique_ptr<jewel::style::NavigationItemVisual> nav =
+        jewel::style::createNavigationItemVisual(host);
+
+    const NavigationItemView separator{
+        .theme = theme,
+        .bounds = Rect{0.0f, 0.0f, 200.0f, 9.0f},
+        .dpiScale = 1.0f,
+        .separator = true,
+    };
+    CHECK(nav->measure(separator, Size{200.0f, 100.0f}, std::nullopt).height ==
+          Catch::Approx(9.0f));
+    PaintContext separatorContext(Size{200.0f, 9.0f});
+    nav->paint(separatorContext, separator);
+    const std::optional<PaintCommand> line =
+        findSolidShape(separatorContext.finish(), theme.color(ColorRole::OutlineVariant));
+    REQUIRE(line.has_value());
+    CHECK(line->shape.bounds().x == Catch::Approx(8.0f));
+    CHECK(line->shape.bounds().y == Catch::Approx(4.0f));
+    CHECK(line->shape.bounds().width == Catch::Approx(184.0f));
+    CHECK(line->shape.bounds().height == Catch::Approx(1.0f));
+
+    const NavigationItemView header{
+        .theme = theme,
+        .text = "分组",
+        .bounds = Rect{0.0f, 0.0f, 200.0f, 30.0f},
+        .dpiScale = 1.0f,
+        .header = true,
+    };
+    CHECK(nav->measure(header, Size{200.0f, 100.0f}, std::nullopt).height ==
+          Catch::Approx(30.0f));
+    PaintContext headerContext(Size{200.0f, 30.0f});
+    nav->paint(headerContext, header);
+    const DisplayList headerList = headerContext.finish();
+    bool headerHasText = false;
+    for (const PaintCommand& command : headerList.commands()) {
+        headerHasText = headerHasText || command.kind == PaintCommandKind::Text;
+    }
+    CHECK(headerHasText);
+    CHECK_FALSE(
+        findSolidShape(headerList, theme.color(ColorRole::PrimaryContainer)).has_value());
+
+    const NavigationItemView nested{
+        .theme = theme,
+        .text = "子项",
+        .bounds = Rect{0.0f, 0.0f, 200.0f, 36.0f},
+        .dpiScale = 1.0f,
+        .hasLeading = true,
+        .leadingSize = Size{16.0f, 16.0f},
+        .level = 1,
+        .expandable = true,
+    };
+    CHECK(nav->measure(nested, Size{200.0f, 100.0f}, Size{16.0f, 16.0f}).height ==
+          Catch::Approx(36.0f));
+    CHECK(nav->leadingBounds(nested).x == Catch::Approx(34.0f));
+    PaintContext nestedContext(Size{200.0f, 36.0f});
+    nav->paint(nestedContext, nested);
+    CHECK(findStrokedShape(nestedContext.finish()).has_value());
+}
+
 TEST_CASE("Everyday number boxes align each spin arrow with its half", "[everyday]") {
     JEWEL_SKIP_UNLESS_EVERYDAY();
     const Theme theme = Theme::light();

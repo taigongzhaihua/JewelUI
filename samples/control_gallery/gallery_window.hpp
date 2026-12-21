@@ -45,15 +45,15 @@ private:
 
     Element navigation() {
         std::vector<Ref<NavigationItem>> items;
-        const auto add = [&](std::string name, style::StandardIcon icon) {
+        const auto add = [&](std::string name, jewel::SvgDocument icon) {
             Ref<NavigationItem> item(new NavigationItem(name));
-            item->content(Ref<Widget>(new VectorImage(style::standardIcon(icon))));
+            item->content(Ref<Widget>(new VectorImage(std::move(icon))));
             item->tooltip(name);
             items.push_back(std::move(item));
         };
-        add("首页", style::StandardIcon::Home);
+        add("首页", style::standardIcon<style::StandardIcon::Home>());
         for (const auto& item : catalog) {
-            add(std::string(item.name), style::StandardIcon::Folder);
+            add(std::string(item.name), style::standardIcon<style::StandardIcon::Folder>());
         }
 
         NavigationView view;

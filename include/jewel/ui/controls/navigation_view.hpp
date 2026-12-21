@@ -49,15 +49,18 @@ enum class NavigationViewPaneDisplayMode : std::uint8_t {
 
 /// @brief 导航视图（设计 05 §7.1.24）：侧边导航面板 + 内容区。
 ///
-/// 面板里是 `NavigationItem` 列表（`items()` 与 `footerItems()`），导航项拥有独立外观：
-/// 展开时是带圆角指示器的图标 + 标签行，收起时只画居中图标。控件负责
-/// 单选、行漫游、开合动画、自适应显示方式、遮罩轻触与 `Esc` 收起。
+/// 面板由四段结构组成：可选的 `paneHeader()`、`items()` 主导航、`footerItems()` 页脚导航、
+/// 可选的独立 `settingsItem()`（设置入口）以及贴底的 `paneFooter()` 自定义内容。导航项
+/// 拥有独立外观：展开时是带圆角指示器的图标 + 标签行，收起时只画居中图标；条目可以是
+/// 普通项、分组标题或分隔线，普通项还可以挂子项形成可展开的二级导航。控件负责单选、
+/// 树形展开、行漫游、开合动画、自适应显示方式、遮罩轻触与 `Esc` 收起。
 ///
 /// @par 选中与激活
-/// `selectedIndex()` 是所有条目的统一下标：先主条目（`items()`），再页脚条目
-/// （`footerItems()`）。程序化写入只改选中，不回调；用户点击条目（或聚焦后按空格/回车）
-/// 先更新选中并触发 `onSelectionChanged(index)`，再触发 `onItemInvoked(index)`。控件会
-/// 接管每个条目的点击回调，条目自己的点击动作请放在上述回调里。
+/// `selectedIndex()` 是所有条目的稳定统一下标：按先序依次展开主条目树、页脚条目树，最后
+/// 是设置项；收起父项不会改变已有条目的下标。程序化写入只改选中，不回调；目标在折叠
+/// 祖先里时会自动展开祖先。用户点击条目（或聚焦后按空格/回车）先更新选中并触发
+/// `onSelectionChanged(index)`，再触发 `onItemInvoked(index)`；有子项的普通项同时切换
+/// 展开状态。控件会接管每个条目的点击回调，条目自己的点击动作请放在上述回调里。
 ///
 /// @par 面板
 /// `paneDisplayMode()` 选择显示方式，`effectivePaneDisplayMode()` 报告当前实际生效的
@@ -67,8 +70,10 @@ enum class NavigationViewPaneDisplayMode : std::uint8_t {
 ///
 /// @par 内容与插槽
 /// `paneHeader()` 放在面板顶部开合按钮右侧；`paneFooter()` 贴在面板底部；`header()` 是
-/// 内容区顶部的页面标题区（可放返回按钮、标题等）；`content()` 是主内容。四个都是元素槽，
-/// 内部以页面承载件挂载并保活：面板收起、切换显示方式或选中条目都不会卸载内容。
+/// 内容区顶部的页面标题区；`content()` 是主内容。四个都是元素槽，内部以页面承载件挂载并
+/// 保活：面板收起、切换显示方式或选中条目都不会卸载内容。`backButtonVisible(true)` 在内容
+/// 标题区左侧显示返回按钮，`backButtonEnabled()` 控制其可用状态，点击或按 `Alt+Left`
+/// 触发 `onBackRequested()`。
 ///
 /// @par 搜索
 /// `searchVisible(true)` 时展开的面板里出现一个 `SearchBox`；窄栏形态自动隐藏。用户输入
@@ -218,8 +223,8 @@ public:
     /// @return 条目列表引用。
     const std::vector<Ref<NavigationItem>>& items() const noexcept { return items_; }
 
-    /// @brief 设置页脚导航条目（贴在面板底部、`paneFooter` 上方）。
-    /// @param value `NavigationItem` 列表。
+    /// @brief 设置页脚导航条目（贴在面板底部、设置项上方）。
+    /// @param value `NavigationItem` 列表；同样可包含子项。
     /// @return 自身引用，便于链式调用。
     NavigationView& footerItems(std::vector<Ref<NavigationItem>> value);
 
@@ -227,18 +232,39 @@ public:
     /// @return 条目列表引用。
     const std::vector<Ref<NavigationItem>>& footerItems() const noexcept { return footerItems_; }
 
-    /// @brief 全部条目数量（主条目 + 页脚条目）。
+    /// @brief 设置是否显示贴底设置项。
+    ///
+    /// 没有显式提供 `settingsItem()` 时自动创建带设置图标与“设置”标签的默认条目。
+    /// @param value 显示时为 `true`。
+    /// @return 自身引用，便于链式调用。
+    NavigationView& settingsVisible(bool value);
+
+    /// @brief 当前是否显示设置项。
+    /// @return 显示时为 `true`。
+    bool settingsVisible() const noexcept { return settingsVisible_; }
+
+    /// @brief 设置自定义设置项。
+    /// @param value 导航项；传空恢复默认设置项（若设置项可见）。
+    /// @return 自身引用，便于链式调用。
+    NavigationView& settingsItem(Ref<NavigationItem> value);
+
+    /// @brief 当前设置项。
+    /// @return 设置项引用；未创建时为空。
+    const Ref<NavigationItem>& settingsItem() const noexcept { return settingsItem_; }
+
+    /// @brief 全部条目数量（主条目及其子项、页脚条目及其子项、设置项）。
     /// @return 数量。
     std::size_t itemCount() const noexcept;
 
-    /// @brief 按下标取条目（统一下标：先主条目，再页脚条目）。
+    /// @brief 按下标取条目（稳定先序：主条目树、页脚条目树、设置项）。
     /// @param index 下标。
     /// @return 条目指针；越界或空引用时为 `nullptr`。
     NavigationItem* itemAt(std::size_t index) const noexcept;
 
     /// @brief 设置选中的统一下标（程序化写入，不回调）。
     ///
-    /// 负值或越界表示不选中任何条目。
+    /// 负值、越界或指向标题/分隔线时表示不选中任何条目；目标位于折叠祖先中时会先展开
+    /// 这些祖先。
     /// @param value 统一下标。
     /// @return 自身引用，便于链式调用。
     NavigationView& selectedIndex(int value);
@@ -269,6 +295,36 @@ public:
     /// @brief 当前面板开合变化回调。
     /// @return 处理器引用。
     const PaneOpenHandler& paneOpenChanged() const noexcept { return paneOpenChanged_; }
+
+    /// @brief 返回按钮回调类型。
+    using BackHandler = std::function<void()>;
+
+    /// @brief 设置内容标题区是否显示返回按钮。
+    /// @param value 显示时为 `true`；默认 `false`。
+    /// @return 自身引用，便于链式调用。
+    NavigationView& backButtonVisible(bool value);
+
+    /// @brief 当前是否显示返回按钮。
+    /// @return 显示时为 `true`。
+    bool backButtonVisible() const noexcept { return backButtonVisible_; }
+
+    /// @brief 设置返回按钮是否可用。
+    /// @param value 可用时为 `true`；默认 `true`。
+    /// @return 自身引用，便于链式调用。
+    NavigationView& backButtonEnabled(bool value);
+
+    /// @brief 当前返回按钮是否可用。
+    /// @return 可用时为 `true`。
+    bool backButtonEnabled() const noexcept { return backButtonEnabled_; }
+
+    /// @brief 设置返回请求回调（点击返回按钮或按 `Alt+Left` 时调用）。
+    /// @param handler 回调；传空函数清除。
+    /// @return 自身引用，便于链式调用。
+    NavigationView& onBackRequested(BackHandler handler);
+
+    /// @brief 当前返回请求回调。
+    /// @return 处理器引用。
+    const BackHandler& backRequested() const noexcept { return backRequested_; }
 
     /// @brief 设置是否在展开的面板里显示搜索框。
     /// @param value 默认 `false`。
@@ -324,6 +380,10 @@ private:
     void writeSearchText(std::string value);
     void writeItems(std::vector<Ref<NavigationItem>> value);
     void writeFooterItems(std::vector<Ref<NavigationItem>> value);
+    void writeSettingsVisible(bool value);
+    void writeSettingsItem(Ref<NavigationItem> value);
+    void writeBackButtonVisible(bool value);
+    void writeBackButtonEnabled(bool value);
 
     NavigationViewPaneDisplayMode displayModeValue() const noexcept { return displayMode_; }
     bool paneOpenValue() const noexcept { return paneOpen_; }
@@ -341,6 +401,10 @@ private:
     std::string searchTextValue() const { return searchText_; }
     std::vector<Ref<NavigationItem>> itemsValue() const { return items_; }
     std::vector<Ref<NavigationItem>> footerItemsValue() const { return footerItems_; }
+    bool settingsVisibleValue() const noexcept { return settingsVisible_; }
+    Ref<NavigationItem> settingsItemValue() const { return settingsItem_; }
+    bool backButtonVisibleValue() const noexcept { return backButtonVisible_; }
+    bool backButtonEnabledValue() const noexcept { return backButtonEnabled_; }
 
 protected:
     Size measure(Size availableSize) override;
@@ -454,6 +518,31 @@ public:
                              &NavigationView::footerItemsValue>(
             "NavigationView.FooterItems", Invalidation::Measure);
 
+    /// @brief 属性标识：是否显示设置项。
+    static inline const PropertyKey<bool> SettingsVisibleKey =
+        detail::makeProperty<bool, NavigationView, &NavigationView::writeSettingsVisible,
+                             &NavigationView::settingsVisibleValue>(
+            "NavigationView.SettingsVisible", Invalidation::Measure);
+
+    /// @brief 属性标识：自定义设置项。
+    static inline const PropertyKey<Ref<NavigationItem>> SettingsItemKey =
+        detail::makeProperty<Ref<NavigationItem>, NavigationView,
+                             &NavigationView::writeSettingsItem,
+                             &NavigationView::settingsItemValue>(
+            "NavigationView.SettingsItem", Invalidation::Measure);
+
+    /// @brief 属性标识：是否显示返回按钮。
+    static inline const PropertyKey<bool> BackButtonVisibleKey =
+        detail::makeProperty<bool, NavigationView, &NavigationView::writeBackButtonVisible,
+                             &NavigationView::backButtonVisibleValue>(
+            "NavigationView.BackButtonVisible", Invalidation::Measure);
+
+    /// @brief 属性标识：返回按钮是否可用。
+    static inline const PropertyKey<bool> BackButtonEnabledKey =
+        detail::makeProperty<bool, NavigationView, &NavigationView::writeBackButtonEnabled,
+                             &NavigationView::backButtonEnabledValue>(
+            "NavigationView.BackButtonEnabled", Invalidation::Measure);
+
 private:
     class Impl;
 
@@ -468,15 +557,18 @@ private:
     void syncVisualState();
     void invalidatePresentation();
     void syncSlots();
-    void syncItems();
+    void syncItems(bool resetScroll = false);
     void applyItemPresentation();
     void applySelection();
     void setCompactPresentation(bool compact);
     void togglePaneFromUser();
     void dismissPaneFromUser();
-    void activateItem(int index);
+    void activateItem(NavigationItem* item);
     void focusItem(NavigationItem& item);
     void ensureItemVisible(NavigationItem& item);
+    void requestBackFromUser();
+    void onItemTreeChanged();
+    void revealItem(NavigationItem& item);
     void syncPartState();
     style::NavigationViewView view() const;
 
@@ -496,6 +588,10 @@ private:
     Ref<Widget> contentView_;
     std::vector<Ref<NavigationItem>> items_;
     std::vector<Ref<NavigationItem>> footerItems_;
+    Ref<NavigationItem> settingsItem_;
+    bool settingsVisible_ = false;
+    bool backButtonVisible_ = false;
+    bool backButtonEnabled_ = true;
     int selectedIndex_ = -1;
     bool compactPresentation_ = false;
     float lastAvailableWidth_ = 0.0f;
@@ -506,6 +602,7 @@ private:
     PaneOpenHandler paneOpenChanged_;
     TextHandler searchTextChanged_;
     TextHandler searchSubmitted_;
+    BackHandler backRequested_;
 
     detail::VisualSlot<style::createNavigationViewVisual> visual_{visualHost()};
     std::unique_ptr<Impl> impl_;

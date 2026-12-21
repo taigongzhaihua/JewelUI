@@ -456,8 +456,11 @@ struct Theme {
     侧边面板与右缘 1 DIP `OutlineVariant` 分隔线，浮层打开时叠加 level1 抬升阴影与 32% `Scrim`
     （随打开进度淡入）；导航条目使用继承 `ListItem` 的 `NavigationItem` 与独立外观
     `NavigationItemVisual`（MD3 实现沿用列表项的导航抽屉视觉：圆角药丸选中容器、窄栏
-    40×32 指示器），展开/收起共用同一枚 `IconButton` + `StandardIcon::Menu` 开合按钮
-    （见 05-ui §7.1.24）。
+    40×32 指示器，嵌套项每级左缩进 16 DIP），标题 40 DIP、分隔槽 9 DIP（居中 1 DIP
+    `OutlineVariant` 线），可展开项右侧画 12 DIP 圆头描边箭头并随展开状态旋转 90°；
+    面板底部依次为页脚条目、默认使用 `StandardIcon::Settings` 的设置项与 `paneFooter`，
+    展开/收起共用同一枚 `IconButton` + `StandardIcon::Menu` 开合按钮，内容标题区可提供
+    `StandardIcon::ArrowLeft` 返回按钮（见 05-ui §7.1.24）。
   - `Expander`（`expander_visual.cpp`）画 56 DIP 标题行 + 可折叠内容区：`SurfaceContainerLow`
     容器、1 DIP `OutlineVariant` 边框、`ShapeScale::Medium` 圆角；标题 `TitleMedium`
     `OnSurface` 单行省略，右侧 24 DIP 描边 chevron 随展开进度旋转；展开时标题与内容之间
@@ -693,12 +696,14 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
   `background()` 等显式外观属性）。合并规则只有一处实现（`Control` 自己实现这个接口，因此
   每个控件都自动具备），实现不会因为"读不到属性"而让覆盖失效。
 - 选择在编译期：这些工厂函数都由选中的视觉实现目标提供，`jewel_ui` 只链接选中的那一个。
-- **标准图标也归包**：框架内置语义图标（`style::StandardIcon`：撤销/重做/剪切/复制/粘贴/全选）
-  由设计包通过 `style::standardIcon(StandardIcon)` 给出 24×24 的 `SvgDocument`（`currentColor`
-  由使用处按行的文字色解析）；当前共享实现在 `src/style/standard_icons.cpp` 给出 2 DIP
-  圆头描边的描边路径并缓存解析结果。控件（如文本框默认右键菜单）只认语义、不内嵌 SVG；包
-  不提供某枚图标时返回空文档，使用处退回只有文字的菜单行。这回答了开放问题里"是否随框架
-  提供图标集"的一半：不绑定某套开源图标资源，只定义设计包可提供的标准语义槽。
+- **标准图标**：框架内置语义图标（`style::StandardIcon`，当前 191 枚）通过
+  `style::standardIcon<StandardIcon::X>()` 按需取用，返回 24×24 的 `SvgDocument`
+  （`currentColor` 由使用处按内容色解析，2 DIP 圆头描边）。图标数据取自 Lucide 1.94.0
+  的精选子集，SVG 与许可文本位于仓库 `third_party/lucide`；`tools/generate_standard_icons.py`
+  为每枚图标生成独立源文件和模板显式特化。未引用的图标不会被静态库链接进最终产物，
+  因此应用只按实际使用的枚举项付出体积；未知枚举值走主模板并返回空文档。控件（如文本框
+  默认右键菜单）只认语义、不内嵌 SVG；运行期按变量查表会破坏按需裁剪，因此公开 API
+  只保留编译期模板入口。
 
 ### 5.6 动效
 
@@ -1085,7 +1090,8 @@ protected:
 ## 14. 开放问题
 
 1. MD3 dynamic color 的配色算法是否首版内置，还是仅支持系统强调色派生？
-2. 是否随框架提供开源图标集（如 Material Symbols），还是仅定义 IconStyle token？
+2. ~~是否随框架提供开源图标集，还是仅定义 IconStyle token？~~ 已落地：随框架提供按需裁剪的
+   Lucide 精选子集；FD2 的 IconStyle token 差异仍待后续设计包实现。
 3. 多包构建是否作为正式特性，还是仅用于设计评审/演示？
 4. 自定义设计包是否需要稳定的二进制 ABI，还是仅源码级兼容？
 5. Fluent 2 在 Win10 的纯色回退是否按控件模板差异化？

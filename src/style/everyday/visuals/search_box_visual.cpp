@@ -51,7 +51,7 @@ public:
 private:
     void paintIcon(PaintContext& context,
                    const Rect& box,
-                   StandardIcon icon,
+                   const SvgDocument& document,
                    Color tint,
                    float size) const;
 
@@ -114,10 +114,9 @@ void EverydaySearchBoxVisual::clearReleased(const SearchBoxView& view) {
 
 void EverydaySearchBoxVisual::paintIcon(PaintContext& context,
                                        const Rect& box,
-                                       StandardIcon icon,
+                                       const SvgDocument& document,
                                        Color tint,
                                        float size) const {
-    const SvgDocument document = standardIcon(icon);
     if (document.isEmpty()) {
         return;
     }
@@ -180,7 +179,7 @@ void EverydaySearchBoxVisual::paint(PaintContext& context, const SearchBoxView& 
         view.enabled ? theme.color(ColorRole::OnSurfaceVariant) : detail::disabledText(theme);
     const Rect leadingBox{bounds.x + kLeadingPadding,
                           bounds.y + (bounds.height - kIconSize) * 0.5f, kIconSize, kIconSize};
-    paintIcon(context, leadingBox, StandardIcon::Search, iconTint, kIconSize);
+    paintIcon(context, leadingBox, standardIcon<StandardIcon::Search>(), iconTint, kIconSize);
 
     if (view.hasText) {
         const Rect button = clearButtonRect(view);
@@ -191,7 +190,8 @@ void EverydaySearchBoxVisual::paint(PaintContext& context, const SearchBoxView& 
                 clear_.paintStateLayers(context, theme, clearShape, colors);
                 clear_.paintRipple(context, theme, clearShape, button, colors);
             }
-            paintIcon(context, button, StandardIcon::Close, iconTint, kClearIcon);
+            paintIcon(context, button, standardIcon<StandardIcon::Close>(), iconTint,
+                      kClearIcon);
         }
     }
 }

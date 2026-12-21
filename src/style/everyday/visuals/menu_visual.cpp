@@ -85,12 +85,18 @@ Rect EverydayMenuVisual::submenuAnchor(const MenuView& view, Rect row) {
 
 void EverydayMenuVisual::paint(PaintContext& context, const MenuView& view) {
     const MenuView& menu = view;
-    const auto paintCard = [&](const Rect& rect) {
+    const auto paintShadow = [&](const Rect& rect) {
         if (!(rect.width > 0.0f) || !(rect.height > 0.0f)) {
             return;
         }
         const Shape surface = detail::roundedRect(host_, menu.theme, rect, ShapeScale::Medium);
         detail::paintElevatedShadow(context, host_, menu.theme, surface, ElevationLevel::Level3);
+    };
+    const auto paintSurface = [&](const Rect& rect) {
+        if (!(rect.width > 0.0f) || !(rect.height > 0.0f)) {
+            return;
+        }
+        const Shape surface = detail::roundedRect(host_, menu.theme, rect, ShapeScale::Medium);
         const Brush background =
             host_.resolveVisualBackground(menu.theme.brush(surfaceRole(menu.theme)));
         if (!background.isNone()) {
@@ -105,11 +111,17 @@ void EverydayMenuVisual::paint(PaintContext& context, const MenuView& view) {
         }
     };
     if (view.groups.empty()) {
-        paintCard(cardBounds(view));
+        const Rect card = cardBounds(view);
+        paintShadow(card);
+        paintSurface(card);
         return;
     }
+    // 先把所有组的阴影画完再铺卡片，后一组的阴影不会压暗前一组卡片。
     for (const Rect& group : view.groups) {
-        paintCard(group);
+        paintShadow(group);
+    }
+    for (const Rect& group : view.groups) {
+        paintSurface(group);
     }
 }
 

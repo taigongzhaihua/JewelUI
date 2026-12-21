@@ -1,0 +1,964 @@
+{
+  "source": {
+    "name": "lucide-static",
+    "version": "1.94.0",
+    "license": "ISC"
+  },
+  "icons": [
+    {
+      "name": "Undo",
+      "slug": "undo-2",
+      "description": "撤销。"
+    },
+    {
+      "name": "Redo",
+      "slug": "redo-2",
+      "description": "重做。"
+    },
+    {
+      "name": "Cut",
+      "slug": "scissors",
+      "description": "剪切。"
+    },
+    {
+      "name": "Copy",
+      "slug": "copy",
+      "description": "复制。"
+    },
+    {
+      "name": "Paste",
+      "slug": "clipboard-paste",
+      "description": "粘贴。"
+    },
+    {
+      "name": "SelectAll",
+      "slug": "square-check-big",
+      "description": "全选。"
+    },
+    {
+      "name": "Close",
+      "slug": "x",
+      "description": "关闭。"
+    },
+    {
+      "name": "Minimize",
+      "slug": "minus",
+      "description": "最小化。"
+    },
+    {
+      "name": "Maximize",
+      "slug": "square",
+      "description": "最大化。"
+    },
+    {
+      "name": "Restore",
+      "slug": "copy",
+      "description": "还原窗口。"
+    },
+    {
+      "name": "Search",
+      "slug": "search",
+      "description": "搜索。"
+    },
+    {
+      "name": "Menu",
+      "slug": "menu",
+      "description": "菜单。"
+    },
+    {
+      "name": "Home",
+      "slug": "house",
+      "description": "主页。"
+    },
+    {
+      "name": "Folder",
+      "slug": "folder",
+      "description": "文件夹。"
+    },
+    {
+      "name": "Settings",
+      "slug": "settings",
+      "description": "设置。"
+    },
+    {
+      "name": "ArrowUp",
+      "slug": "arrow-up",
+      "description": "向上箭头。"
+    },
+    {
+      "name": "ArrowDown",
+      "slug": "arrow-down",
+      "description": "向下箭头。"
+    },
+    {
+      "name": "ArrowLeft",
+      "slug": "arrow-left",
+      "description": "向左箭头。"
+    },
+    {
+      "name": "ArrowRight",
+      "slug": "arrow-right",
+      "description": "向右箭头。"
+    },
+    {
+      "name": "ChevronUp",
+      "slug": "chevron-up",
+      "description": "向上展开。"
+    },
+    {
+      "name": "ChevronDown",
+      "slug": "chevron-down",
+      "description": "向下展开。"
+    },
+    {
+      "name": "ChevronLeft",
+      "slug": "chevron-left",
+      "description": "向左导航。"
+    },
+    {
+      "name": "ChevronRight",
+      "slug": "chevron-right",
+      "description": "向右导航。"
+    },
+    {
+      "name": "Move",
+      "slug": "move",
+      "description": "移动。"
+    },
+    {
+      "name": "ExternalLink",
+      "slug": "external-link",
+      "description": "外部链接。"
+    },
+    {
+      "name": "Link",
+      "slug": "link",
+      "description": "链接。"
+    },
+    {
+      "name": "Unlink",
+      "slug": "unlink",
+      "description": "取消链接。"
+    },
+    {
+      "name": "MoreHorizontal",
+      "slug": "ellipsis",
+      "description": "更多（水平）。"
+    },
+    {
+      "name": "MoreVertical",
+      "slug": "ellipsis-vertical",
+      "description": "更多（垂直）。"
+    },
+    {
+      "name": "RefreshCw",
+      "slug": "refresh-cw",
+      "description": "刷新。"
+    },
+    {
+      "name": "RotateCcw",
+      "slug": "rotate-ccw",
+      "description": "逆时针旋转。"
+    },
+    {
+      "name": "RotateCw",
+      "slug": "rotate-cw",
+      "description": "顺时针旋转。"
+    },
+    {
+      "name": "Expand",
+      "slug": "expand",
+      "description": "展开。"
+    },
+    {
+      "name": "Shrink",
+      "slug": "shrink",
+      "description": "收起。"
+    },
+    {
+      "name": "PanelLeft",
+      "slug": "panel-left",
+      "description": "左侧面板。"
+    },
+    {
+      "name": "PanelRight",
+      "slug": "panel-right",
+      "description": "右侧面板。"
+    },
+    {
+      "name": "PanelTop",
+      "slug": "panel-top",
+      "description": "顶部面板。"
+    },
+    {
+      "name": "PanelBottom",
+      "slug": "panel-bottom",
+      "description": "底部面板。"
+    },
+    {
+      "name": "Plus",
+      "slug": "plus",
+      "description": "添加。"
+    },
+    {
+      "name": "Check",
+      "slug": "check",
+      "description": "确认。"
+    },
+    {
+      "name": "Pencil",
+      "slug": "pencil",
+      "description": "编辑。"
+    },
+    {
+      "name": "Trash",
+      "slug": "trash-2",
+      "description": "删除。"
+    },
+    {
+      "name": "Save",
+      "slug": "save",
+      "description": "保存。"
+    },
+    {
+      "name": "Download",
+      "slug": "download",
+      "description": "下载。"
+    },
+    {
+      "name": "Upload",
+      "slug": "upload",
+      "description": "上传。"
+    },
+    {
+      "name": "Share",
+      "slug": "share",
+      "description": "分享。"
+    },
+    {
+      "name": "Paperclip",
+      "slug": "paperclip",
+      "description": "附件。"
+    },
+    {
+      "name": "Printer",
+      "slug": "printer",
+      "description": "打印。"
+    },
+    {
+      "name": "Archive",
+      "slug": "archive",
+      "description": "归档。"
+    },
+    {
+      "name": "Eraser",
+      "slug": "eraser",
+      "description": "清除。"
+    },
+    {
+      "name": "Paintbrush",
+      "slug": "paintbrush",
+      "description": "绘制。"
+    },
+    {
+      "name": "Clipboard",
+      "slug": "clipboard",
+      "description": "剪贴板。"
+    },
+    {
+      "name": "ClipboardCheck",
+      "slug": "clipboard-check",
+      "description": "剪贴板已完成。"
+    },
+    {
+      "name": "ClipboardList",
+      "slug": "clipboard-list",
+      "description": "剪贴板列表。"
+    },
+    {
+      "name": "Filter",
+      "slug": "filter",
+      "description": "筛选。"
+    },
+    {
+      "name": "ListFilter",
+      "slug": "list-filter",
+      "description": "列表筛选。"
+    },
+    {
+      "name": "SlidersHorizontal",
+      "slug": "sliders-horizontal",
+      "description": "水平调节。"
+    },
+    {
+      "name": "ArrowUpDown",
+      "slug": "arrow-up-down",
+      "description": "排序。"
+    },
+    {
+      "name": "History",
+      "slug": "history",
+      "description": "历史记录。"
+    },
+    {
+      "name": "File",
+      "slug": "file",
+      "description": "文件。"
+    },
+    {
+      "name": "FileText",
+      "slug": "file-text",
+      "description": "文本文档。"
+    },
+    {
+      "name": "FileCode",
+      "slug": "file-code",
+      "description": "代码文件。"
+    },
+    {
+      "name": "FileImage",
+      "slug": "file-image",
+      "description": "图像文件。"
+    },
+    {
+      "name": "FileAudio",
+      "slug": "file-audio",
+      "description": "音频文件。"
+    },
+    {
+      "name": "FileVideo",
+      "slug": "file-video",
+      "description": "视频文件。"
+    },
+    {
+      "name": "FileSpreadsheet",
+      "slug": "file-spreadsheet",
+      "description": "表格文件。"
+    },
+    {
+      "name": "FileArchive",
+      "slug": "file-archive",
+      "description": "压缩文件。"
+    },
+    {
+      "name": "FilePlus",
+      "slug": "file-plus",
+      "description": "新建文件。"
+    },
+    {
+      "name": "FileCheck",
+      "slug": "file-check",
+      "description": "文件已确认。"
+    },
+    {
+      "name": "FileX",
+      "slug": "file-x",
+      "description": "文件错误。"
+    },
+    {
+      "name": "FolderOpen",
+      "slug": "folder-open",
+      "description": "打开文件夹。"
+    },
+    {
+      "name": "FolderPlus",
+      "slug": "folder-plus",
+      "description": "新建文件夹。"
+    },
+    {
+      "name": "HardDrive",
+      "slug": "hard-drive",
+      "description": "磁盘。"
+    },
+    {
+      "name": "Database",
+      "slug": "database",
+      "description": "数据库。"
+    },
+    {
+      "name": "Cloud",
+      "slug": "cloud",
+      "description": "云端。"
+    },
+    {
+      "name": "CloudDownload",
+      "slug": "cloud-download",
+      "description": "云端下载。"
+    },
+    {
+      "name": "CloudUpload",
+      "slug": "cloud-upload",
+      "description": "云端上传。"
+    },
+    {
+      "name": "Server",
+      "slug": "server",
+      "description": "服务器。"
+    },
+    {
+      "name": "Package",
+      "slug": "package",
+      "description": "包。"
+    },
+    {
+      "name": "Box",
+      "slug": "box",
+      "description": "盒子。"
+    },
+    {
+      "name": "Info",
+      "slug": "info",
+      "description": "信息。"
+    },
+    {
+      "name": "CircleAlert",
+      "slug": "circle-alert",
+      "description": "警告。"
+    },
+    {
+      "name": "TriangleAlert",
+      "slug": "triangle-alert",
+      "description": "三角形警告。"
+    },
+    {
+      "name": "CircleCheck",
+      "slug": "circle-check",
+      "description": "成功。"
+    },
+    {
+      "name": "CircleX",
+      "slug": "circle-x",
+      "description": "错误。"
+    },
+    {
+      "name": "CircleHelp",
+      "slug": "circle-help",
+      "description": "帮助。"
+    },
+    {
+      "name": "Bell",
+      "slug": "bell",
+      "description": "通知。"
+    },
+    {
+      "name": "BellOff",
+      "slug": "bell-off",
+      "description": "关闭通知。"
+    },
+    {
+      "name": "Star",
+      "slug": "star",
+      "description": "收藏。"
+    },
+    {
+      "name": "Heart",
+      "slug": "heart",
+      "description": "喜欢。"
+    },
+    {
+      "name": "Bookmark",
+      "slug": "bookmark",
+      "description": "书签。"
+    },
+    {
+      "name": "Flag",
+      "slug": "flag",
+      "description": "标记。"
+    },
+    {
+      "name": "Lock",
+      "slug": "lock",
+      "description": "锁定。"
+    },
+    {
+      "name": "Unlock",
+      "slug": "unlock",
+      "description": "解锁。"
+    },
+    {
+      "name": "Eye",
+      "slug": "eye",
+      "description": "可见。"
+    },
+    {
+      "name": "EyeOff",
+      "slug": "eye-off",
+      "description": "隐藏。"
+    },
+    {
+      "name": "Loader",
+      "slug": "loader",
+      "description": "加载中。"
+    },
+    {
+      "name": "Clock",
+      "slug": "clock",
+      "description": "时钟。"
+    },
+    {
+      "name": "Calendar",
+      "slug": "calendar",
+      "description": "日历。"
+    },
+    {
+      "name": "Timer",
+      "slug": "timer",
+      "description": "计时器。"
+    },
+    {
+      "name": "AlarmClock",
+      "slug": "alarm-clock",
+      "description": "闹钟。"
+    },
+    {
+      "name": "Image",
+      "slug": "image",
+      "description": "图像。"
+    },
+    {
+      "name": "Camera",
+      "slug": "camera",
+      "description": "相机。"
+    },
+    {
+      "name": "Video",
+      "slug": "video",
+      "description": "视频。"
+    },
+    {
+      "name": "Music",
+      "slug": "music",
+      "description": "音乐。"
+    },
+    {
+      "name": "Mic",
+      "slug": "mic",
+      "description": "麦克风。"
+    },
+    {
+      "name": "Play",
+      "slug": "play",
+      "description": "播放。"
+    },
+    {
+      "name": "Pause",
+      "slug": "pause",
+      "description": "暂停。"
+    },
+    {
+      "name": "SkipBack",
+      "slug": "skip-back",
+      "description": "上一项。"
+    },
+    {
+      "name": "SkipForward",
+      "slug": "skip-forward",
+      "description": "下一项。"
+    },
+    {
+      "name": "Volume",
+      "slug": "volume",
+      "description": "音量。"
+    },
+    {
+      "name": "VolumeX",
+      "slug": "volume-x",
+      "description": "静音。"
+    },
+    {
+      "name": "Monitor",
+      "slug": "monitor",
+      "description": "显示器。"
+    },
+    {
+      "name": "Laptop",
+      "slug": "laptop",
+      "description": "笔记本电脑。"
+    },
+    {
+      "name": "Smartphone",
+      "slug": "smartphone",
+      "description": "手机。"
+    },
+    {
+      "name": "Tablet",
+      "slug": "tablet",
+      "description": "平板电脑。"
+    },
+    {
+      "name": "Keyboard",
+      "slug": "keyboard",
+      "description": "键盘。"
+    },
+    {
+      "name": "MousePointer",
+      "slug": "mouse-pointer",
+      "description": "鼠标指针。"
+    },
+    {
+      "name": "Wifi",
+      "slug": "wifi",
+      "description": "无线网络。"
+    },
+    {
+      "name": "WifiOff",
+      "slug": "wifi-off",
+      "description": "无线网络断开。"
+    },
+    {
+      "name": "Bluetooth",
+      "slug": "bluetooth",
+      "description": "蓝牙。"
+    },
+    {
+      "name": "Battery",
+      "slug": "battery-full",
+      "description": "电池。"
+    },
+    {
+      "name": "Power",
+      "slug": "power",
+      "description": "电源。"
+    },
+    {
+      "name": "ZoomIn",
+      "slug": "zoom-in",
+      "description": "放大。"
+    },
+    {
+      "name": "ZoomOut",
+      "slug": "zoom-out",
+      "description": "缩小。"
+    },
+    {
+      "name": "User",
+      "slug": "user",
+      "description": "用户。"
+    },
+    {
+      "name": "UserPlus",
+      "slug": "user-plus",
+      "description": "添加用户。"
+    },
+    {
+      "name": "UserMinus",
+      "slug": "user-minus",
+      "description": "移除用户。"
+    },
+    {
+      "name": "Users",
+      "slug": "users",
+      "description": "用户组。"
+    },
+    {
+      "name": "UserCheck",
+      "slug": "user-check",
+      "description": "已验证用户。"
+    },
+    {
+      "name": "Mail",
+      "slug": "mail",
+      "description": "邮件。"
+    },
+    {
+      "name": "Inbox",
+      "slug": "inbox",
+      "description": "收件箱。"
+    },
+    {
+      "name": "Send",
+      "slug": "send",
+      "description": "发送。"
+    },
+    {
+      "name": "MessageSquare",
+      "slug": "message-square",
+      "description": "消息。"
+    },
+    {
+      "name": "MessageCircle",
+      "slug": "message-circle",
+      "description": "聊天。"
+    },
+    {
+      "name": "Phone",
+      "slug": "phone",
+      "description": "电话。"
+    },
+    {
+      "name": "AtSign",
+      "slug": "at-sign",
+      "description": "提及。"
+    },
+    {
+      "name": "LayoutGrid",
+      "slug": "layout-grid",
+      "description": "网格布局。"
+    },
+    {
+      "name": "LayoutList",
+      "slug": "layout-list",
+      "description": "列表布局。"
+    },
+    {
+      "name": "LayoutDashboard",
+      "slug": "layout-dashboard",
+      "description": "仪表板布局。"
+    },
+    {
+      "name": "List",
+      "slug": "list",
+      "description": "列表。"
+    },
+    {
+      "name": "Table",
+      "slug": "table",
+      "description": "表格。"
+    },
+    {
+      "name": "Columns2",
+      "slug": "columns-2",
+      "description": "双列。"
+    },
+    {
+      "name": "Rows2",
+      "slug": "rows-2",
+      "description": "双行。"
+    },
+    {
+      "name": "Grid3x3",
+      "slug": "grid-3x3",
+      "description": "九宫格。"
+    },
+    {
+      "name": "GripVertical",
+      "slug": "grip-vertical",
+      "description": "垂直拖动手柄。"
+    },
+    {
+      "name": "GripHorizontal",
+      "slug": "grip-horizontal",
+      "description": "水平拖动手柄。"
+    },
+    {
+      "name": "Code",
+      "slug": "code",
+      "description": "代码。"
+    },
+    {
+      "name": "Terminal",
+      "slug": "terminal",
+      "description": "终端。"
+    },
+    {
+      "name": "Bug",
+      "slug": "bug",
+      "description": "缺陷。"
+    },
+    {
+      "name": "GitBranch",
+      "slug": "git-branch",
+      "description": "分支。"
+    },
+    {
+      "name": "GitMerge",
+      "slug": "git-merge",
+      "description": "合并。"
+    },
+    {
+      "name": "GitPullRequest",
+      "slug": "git-pull-request",
+      "description": "拉取请求。"
+    },
+    {
+      "name": "GitCommit",
+      "slug": "git-commit",
+      "description": "提交。"
+    },
+    {
+      "name": "Cpu",
+      "slug": "cpu",
+      "description": "处理器。"
+    },
+    {
+      "name": "MemoryStick",
+      "slug": "memory-stick",
+      "description": "内存。"
+    },
+    {
+      "name": "Network",
+      "slug": "network",
+      "description": "网络。"
+    },
+    {
+      "name": "Component",
+      "slug": "component",
+      "description": "组件。"
+    },
+    {
+      "name": "Key",
+      "slug": "key",
+      "description": "密钥。"
+    },
+    {
+      "name": "KeyRound",
+      "slug": "key-round",
+      "description": "密钥（圆形）。"
+    },
+    {
+      "name": "Shield",
+      "slug": "shield",
+      "description": "盾牌。"
+    },
+    {
+      "name": "ShieldCheck",
+      "slug": "shield-check",
+      "description": "安全验证。"
+    },
+    {
+      "name": "ShieldAlert",
+      "slug": "shield-alert",
+      "description": "安全警告。"
+    },
+    {
+      "name": "Fingerprint",
+      "slug": "fingerprint",
+      "description": "指纹。"
+    },
+    {
+      "name": "Sun",
+      "slug": "sun",
+      "description": "浅色主题。"
+    },
+    {
+      "name": "Moon",
+      "slug": "moon",
+      "description": "深色主题。"
+    },
+    {
+      "name": "Palette",
+      "slug": "palette",
+      "description": "调色板。"
+    },
+    {
+      "name": "Type",
+      "slug": "type",
+      "description": "字体。"
+    },
+    {
+      "name": "Languages",
+      "slug": "languages",
+      "description": "语言。"
+    },
+    {
+      "name": "Contrast",
+      "slug": "contrast",
+      "description": "对比度。"
+    },
+    {
+      "name": "Globe",
+      "slug": "globe",
+      "description": "全球。"
+    },
+    {
+      "name": "MapPin",
+      "slug": "map-pin",
+      "description": "位置。"
+    },
+    {
+      "name": "Compass",
+      "slug": "compass",
+      "description": "指南针。"
+    },
+    {
+      "name": "ShoppingCart",
+      "slug": "shopping-cart",
+      "description": "购物车。"
+    },
+    {
+      "name": "CreditCard",
+      "slug": "credit-card",
+      "description": "信用卡。"
+    },
+    {
+      "name": "Wallet",
+      "slug": "wallet",
+      "description": "钱包。"
+    },
+    {
+      "name": "Tag",
+      "slug": "tag",
+      "description": "标签。"
+    },
+    {
+      "name": "Wrench",
+      "slug": "wrench",
+      "description": "工具。"
+    },
+    {
+      "name": "Lightbulb",
+      "slug": "lightbulb",
+      "description": "提示。"
+    },
+    {
+      "name": "Activity",
+      "slug": "activity",
+      "description": "活动状态。"
+    },
+    {
+      "name": "BarChart",
+      "slug": "chart-column",
+      "description": "柱状图。"
+    },
+    {
+      "name": "PieChart",
+      "slug": "chart-pie",
+      "description": "饼图。"
+    },
+    {
+      "name": "TrendingUp",
+      "slug": "trending-up",
+      "description": "上升趋势。"
+    },
+    {
+      "name": "TrendingDown",
+      "slug": "trending-down",
+      "description": "下降趋势。"
+    },
+    {
+      "name": "Calculator",
+      "slug": "calculator",
+      "description": "计算器。"
+    },
+    {
+      "name": "Newspaper",
+      "slug": "newspaper",
+      "description": "新闻。"
+    },
+    {
+      "name": "BookOpen",
+      "slug": "book-open",
+      "description": "打开的书。"
+    },
+    {
+      "name": "GraduationCap",
+      "slug": "graduation-cap",
+      "description": "教育。"
+    },
+    {
+      "name": "Briefcase",
+      "slug": "briefcase",
+      "description": "公文包。"
+    },
+    {
+      "name": "Building",
+      "slug": "building",
+      "description": "建筑。"
+    },
+    {
+      "name": "Coffee",
+      "slug": "coffee",
+      "description": "咖啡。"
+    }
+  ]
+}

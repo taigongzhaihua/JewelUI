@@ -26,7 +26,7 @@ public:
 private:
     Element preview() {
         Ref<TreeViewItem> docs = Ref<TreeViewItem>(new TreeViewItem("文档"));
-        docs->icon(jewel::style::standardIcon(jewel::style::StandardIcon::Folder));
+        docs->icon(jewel::style::standardIcon<jewel::style::StandardIcon::Folder>());
         Ref<TreeViewItem> reports = Ref<TreeViewItem>(new TreeViewItem("报告"));
         reports->supportingText("最近 3 项");
         Ref<TreeViewItem> budget = Ref<TreeViewItem>(new TreeViewItem("预算表"));
@@ -37,7 +37,7 @@ private:
         docs->isExpanded(true);
 
         Ref<TreeViewItem> settings = Ref<TreeViewItem>(new TreeViewItem("设置"));
-        settings->icon(jewel::style::standardIcon(jewel::style::StandardIcon::Settings));
+        settings->icon(jewel::style::standardIcon<jewel::style::StandardIcon::Settings>());
 
         TreeView tree;
         tree.roots({docs, settings})

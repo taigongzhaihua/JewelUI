@@ -54,7 +54,7 @@ private:
     Color titleColor(const TitleBarView& view) const;
     void paintIcon(PaintContext& context,
                    const Rect& box,
-                   StandardIcon icon,
+                   const SvgDocument& document,
                    Color tint) const;
 
     VisualHost& host_;
@@ -83,9 +83,8 @@ Color EverydayTitleBarVisual::titleColor(const TitleBarView& view) const {
 
 void EverydayTitleBarVisual::paintIcon(PaintContext& context,
                                        const Rect& box,
-                                       StandardIcon icon,
+                                       const SvgDocument& document,
                                        Color tint) const {
-    const SvgDocument document = standardIcon(icon);
     if (document.isEmpty()) {
         return;
     }
@@ -215,7 +214,7 @@ void EverydayTitleBarVisual::paint(PaintContext& context, const TitleBarView& vi
                                bounds.y + (bounds.height - title.height()) * 0.5f},
                          SolidBrush{titleColor(view)});
     }
-    const auto paintButton = [&](TitleBarButton button, StandardIcon icon) {
+    const auto paintButton = [&](TitleBarButton button, const SvgDocument& icon) {
         const Rect box = buttonBounds(view, button);
         if (box.isEmpty()) {
             return;
@@ -242,10 +241,13 @@ void EverydayTitleBarVisual::paint(PaintContext& context, const TitleBarView& vi
                                                  : normalGlyph);
         paintIcon(context, box, icon, tint);
     };
-    paintButton(TitleBarButton::Minimize, StandardIcon::Minimize);
-    paintButton(TitleBarButton::Maximize,
-                view.maximized ? StandardIcon::Restore : StandardIcon::Maximize);
-    paintButton(TitleBarButton::Close, StandardIcon::Close);
+    paintButton(TitleBarButton::Minimize, standardIcon<StandardIcon::Minimize>());
+    if (view.maximized) {
+        paintButton(TitleBarButton::Maximize, standardIcon<StandardIcon::Restore>());
+    } else {
+        paintButton(TitleBarButton::Maximize, standardIcon<StandardIcon::Maximize>());
+    }
+    paintButton(TitleBarButton::Close, standardIcon<StandardIcon::Close>());
 }
 
 } // namespace

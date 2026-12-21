@@ -3223,11 +3223,12 @@ MD3 外观（`range_slider_visual.cpp`）与 `Slider` 同度量与令牌，逐�
 画廊页加范围滑杆演示；单测组 `[rangeslider]`（5 例）。
 
 **文本框默认右键菜单的行首图标（2026-12）**：`TextBox::buildDefaultContextMenu()` 给撤销 / 重做 / 剪切 /
-复制 / 粘贴 / 全选六行各配行首图标。图标归设计包：`control_visual.hpp` 新增 `style::StandardIcon` 与
-`style::standardIcon()` 契约，MD3 包在 `src/style/standard_icons.cpp` 给出六枚 24×24、
-2 DIP 圆头描边的 `currentColor` 矢量路径（`SvgDocument::parse` 首次用到时解析并缓存；解析失败或包
-不提供时返回空文档，菜单行退回只有文字）；`MenuVisual` 画在行首图标槽里，禁用行随整体不透明度变淡。
-[textbox] 用例核对每行非分隔项有图标、设计包契约对全部六枚语义给出单条无填充描边路径且越界取值为空。
+复制 / 粘贴 / 全选六行各配行首图标。图标归设计包：`style::StandardIcon` 与模板
+`style::standardIcon<StandardIcon::X>()` 定义在 `include/jewel/style/standard_icons.hpp`；当前由
+`src/style/icons/*.cpp`（生成自 `third_party/lucide` 的精选 Lucide 子集）为每枚图标给出独立
+24×24、2 DIP 圆头描边的 `currentColor` 路径（`SvgDocument::parse` 首次用到时解析并缓存；未知值
+返回空文档，菜单行退回只有文字）。`MenuVisual` 画在行首图标槽里，禁用行随整体不透明度变淡。
+[textbox] 与 [icons] 用例核对菜单图标以及全部内置图标都能解析并落在 24×24 视图盒内。
 
 **字形与形状交错后的纹理槽（2026-12）**：`VulkanDevice::recordBatches()` 在布局/描述符集切换的
 分支里直接推了遗留的 `push.imageSlot`，而按纹理槽更新的 `else if` 又被这条分支吃掉：字形批次插进

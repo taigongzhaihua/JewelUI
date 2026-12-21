@@ -2,6 +2,8 @@
 
 #include <jewel/ui/controls/navigation_item.hpp>
 #include <jewel/ui/controls/navigation_view.hpp>
+#include <jewel/ui/controls/text_block.hpp>
+#include <jewel/ui/controls/vector_image.hpp>
 
 #include "../control_page.hpp"
 
@@ -12,8 +14,8 @@ public:
     static constexpr PageInfo info{
         .name = "NavigationView",
         .group = "导航",
-        .description = "切换导航项，尝试折叠侧栏或缩窄窗口。",
-        .code = "NavigationView().searchVisible(true)",
+        .description = "分组、二级导航、页脚项、设置入口与返回按钮，尝试折叠侧栏或缩窄窗口。",
+        .code = "NavigationView().settingsVisible(true).backButtonVisible(true)",
     };
 
     explicit NavigationViewPage(Dispatcher& dispatcher) : Page(dispatcher) {
@@ -23,16 +25,45 @@ public:
     }
 
 private:
+    template <style::StandardIcon Icon>
+    static Ref<NavigationItem> makeItem(std::string text) {
+        Ref<NavigationItem> item(new NavigationItem(std::move(text)));
+        const SvgDocument document = style::standardIcon<Icon>();
+        item->content(Ref<Widget>(new VectorImage(document)));
+        return item;
+    }
+
     Element preview() {
+        Ref<NavigationItem> overviewHeader(new NavigationItem("概览"));
+        overviewHeader->kind(NavigationItemKind::Header);
+        Ref<NavigationItem> home = makeItem<style::StandardIcon::Home>("主页");
+        Ref<NavigationItem> documents = makeItem<style::StandardIcon::FileText>("文档");
+        Ref<NavigationItem> guide = makeItem<style::StandardIcon::Bookmark>("使用指南");
+        documents->items({guide}).isExpanded(true);
+        Ref<NavigationItem> separator(new NavigationItem());
+        separator->kind(NavigationItemKind::Separator);
+        Ref<NavigationItem> recent = makeItem<style::StandardIcon::Clock>("最近使用");
+        Ref<NavigationItem> favorites = makeItem<style::StandardIcon::Star>("收藏");
+
+        Ref<NavigationItem> help = makeItem<style::StandardIcon::CircleHelp>("帮助");
+        Ref<NavigationItem> feedback = makeItem<style::StandardIcon::Bell>("通知");
+
         return NavigationView()
-            .items({Ref<NavigationItem>(new NavigationItem("收件箱")),
-                    Ref<NavigationItem>(new NavigationItem("已发送"))})
+            .items({overviewHeader, home, documents, separator, recent, favorites})
+            .footerItems({help, feedback})
+            .settingsVisible(true)
+            .paneHeader(Element(TextBlock("JewelUI")))
+            .paneFooter(Element(TextBlock("v0.1.0")))
+            .header(Element(TextBlock("工作台")))
+            .searchVisible(true)
+            .searchPlaceholder("搜索页面…")
+            .backButtonVisible(true)
             .paneDisplayMode(NavigationViewPaneDisplayMode::Left)
-            .openPaneLength(200.0f)
-            .selectedIndex(0)
-            .content(text("点击左上角按钮折叠面板", Scale::BodyMedium))
-            .minWidth(560.0f)
-            .minHeight(280.0f);
+            .openPaneLength(240.0f)
+            .selectedIndex(1)
+            .content(text("展开“文档”查看二级导航；底部有页脚项与设置入口。", Scale::BodyMedium))
+            .minWidth(600.0f)
+            .minHeight(320.0f);
     }
 };
 

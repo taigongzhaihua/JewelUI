@@ -149,10 +149,12 @@ add_library(jewel_ui STATIC
 # `jewel_ui`，否则 `ui → 包` 成环），因此单独成一个库。控件绘制的通用辅助（前景解析、
 # 动效换算）也在这里，但这里**不放任何主题的画法**——那是包自己的事。
 add_library(jewel_paint STATIC "${PROJECT_SOURCE_DIR}/src/ui/paint_context.cpp")
+include("${CMAKE_CURRENT_LIST_DIR}/StandardIconSources.cmake")
 add_library(jewel_style_api STATIC
     "${PROJECT_SOURCE_DIR}/src/style/design_pack.cpp"
-    "${PROJECT_SOURCE_DIR}/src/style/standard_icons.cpp"
-    "${PROJECT_SOURCE_DIR}/src/style/theme.cpp")
+    "${PROJECT_SOURCE_DIR}/src/style/theme.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/icons/icon_detail.cpp"
+    ${JEWEL_STANDARD_ICON_SOURCES})
 
 # Jewel Everyday 默认设计包：只在选中时声明目标，未选中的包不进入构建。
 if(JEWEL_DESIGN_RESOLVED STREQUAL "everyday")

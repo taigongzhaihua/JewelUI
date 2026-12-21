@@ -68,6 +68,7 @@ CI 步骤：
 | FreeType | 字形光栅化 | 源码 vendoring（2.13.3） | `src/text` | 静态库 `jewel_freetype`，模块裁剪 |
 | HarfBuzz | 文本整形 | 源码 vendoring（8.5.0） | `src/text` | 静态库 `jewel_harfbuzz`，特性裁剪 |
 | zlib | WOFF 解压 | FreeType 内置子集（`src/gzip`） | `jewel_freetype` 内部 | 不引入外部 zlib |
+| Lucide Icons | 内置标准图标 | 精选 SVG 子集（1.94.0，ISC/MIT） | `third_party/lucide` → `src/style/icons` | 每枚独立翻译单元，按需链接 |
 | DirectWrite | 系统字体枚举 | 系统库 | `src/platform/win32` | 仅枚举，不整形 |
 | WIC | 图片解码（Windows） | 系统库 | `src/platform/win32` | PNG/JPEG 等 |
 | DXC / glslang | 着色器编译 | 构建工具（固定版本） | 构建期 | SPIR-V 产物入库 |

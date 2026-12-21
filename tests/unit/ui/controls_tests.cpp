@@ -2916,6 +2916,53 @@ TEST_CASE("A menu gap splits the card into separate group containers", "[control
     CHECK(menu->highlighted() == 3);
 }
 
+TEST_CASE("An Everyday menu gap leaves a clear separation between group cards",
+          "[controls]") {
+    JEWEL_SKIP_UNLESS_EVERYDAY();
+    Dispatcher dispatcher;
+    Ref<Menu> menu(new Menu(dispatcher));
+    Ref<MenuItem> first = menuItem(dispatcher, "复制");
+    Ref<MenuItem> second = menuItem(dispatcher, "粘贴");
+    Ref<MenuItem> third = menuItem(dispatcher, "显示网格");
+    Ref<MenuItem> fourth = menuItem(dispatcher, "属性");
+    menu->items({first, second, menuGap(dispatcher), third, fourth});
+
+    constexpr float kUnbounded = std::numeric_limits<float>::infinity();
+    const jewel::Thickness inset = menu->visualInset();
+    const jewel::Size size =
+        jewel::detail::measureWidget(*menu, jewel::Size{kUnbounded, kUnbounded});
+    CHECK(size.height ==
+          Catch::Approx(4.0f * 32.0f + 10.0f + 2.0f * 4.0f + 2.0f * inset.top));
+    jewel::detail::arrangeWidget(*menu, jewel::Rect{0.0f, 0.0f, size.width, size.height});
+
+    jewel::PaintContext context{size};
+    jewel::detail::paintWidget(*menu, context);
+    const jewel::DisplayList list = context.finish();
+    std::vector<jewel::Rect> cards;
+    std::size_t shadows = 0;
+    std::size_t lastShadow = 0;
+    std::size_t firstCard = std::numeric_limits<std::size_t>::max();
+    for (std::size_t index = 0; index < list.size(); ++index) {
+        if (list[index].kind == jewel::PaintCommandKind::Shadow) {
+            ++shadows;
+            lastShadow = index;
+        }
+        if (list[index].kind == jewel::PaintCommandKind::Shape && !list[index].stroked &&
+            !list[index].shape.isEmpty()) {
+            firstCard = (std::min)(firstCard, index);
+            cards.push_back(list[index].shape.bounds());
+        }
+    }
+    REQUIRE(cards.size() == 2);
+    CHECK(cards[0].height == Catch::Approx(2.0f * 32.0f + 2.0f * 4.0f));
+    CHECK(cards[1].height == Catch::Approx(2.0f * 32.0f + 2.0f * 4.0f));
+    CHECK(cards[0].y == Catch::Approx(inset.top));
+    CHECK(cards[1].y == Catch::Approx(cards[0].y + cards[0].height + 2.0f));
+    CHECK(cards[1].y - (cards[0].y + cards[0].height) == Catch::Approx(2.0f));
+    REQUIRE(shadows > 0);
+    CHECK(lastShadow < firstCard);
+}
+
 TEST_CASE("A menu container animates its outer corners when a submenu opens", "[controls]") {
     JEWEL_SKIP_UNLESS_MD3();
     jewel::anim::AnimationScheduler scheduler;

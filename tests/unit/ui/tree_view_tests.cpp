@@ -756,7 +756,7 @@ TEST_CASE("TreeView paints MD3 rows, chevrons, selection and disabled palette", 
     Ref<TreeViewItem> docs = Ref<TreeViewItem>(new TreeViewItem("文档"));
     docs->supportingText("最近使用");
     Ref<TreeViewItem> reports = Ref<TreeViewItem>(new TreeViewItem("报告"));
-    reports->icon(jewel::style::standardIcon(jewel::style::StandardIcon::Folder));
+    reports->icon(jewel::style::standardIcon<jewel::style::StandardIcon::Folder>());
     reports->trailingText("3");
     docs->items({reports});
     Ref<TreeViewItem> downloads = Ref<TreeViewItem>(new TreeViewItem("下载"));

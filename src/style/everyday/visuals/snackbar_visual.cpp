@@ -68,7 +68,7 @@ private:
     float actionWidth(const SnackbarView& view) const;
     void paintIcon(PaintContext& context,
                    const Rect& box,
-                   StandardIcon icon,
+                   const SvgDocument& document,
                    Color tint,
                    float size) const;
 
@@ -220,10 +220,9 @@ void EverydaySnackbarVisual::released(const SnackbarView& view) {
 
 void EverydaySnackbarVisual::paintIcon(PaintContext& context,
                                        const Rect& box,
-                                       StandardIcon icon,
+                                       const SvgDocument& document,
                                        Color tint,
                                        float size) const {
-    const SvgDocument document = standardIcon(icon);
     if (document.isEmpty()) {
         return;
     }
@@ -324,7 +323,7 @@ void EverydaySnackbarVisual::paint(PaintContext& context, const SnackbarView& vi
             context.drawShape(closeShape,
                               SolidBrush{theme.color(ColorRole::InverseOnSurface).withAlpha(alpha)});
         }
-        paintIcon(context, out.close, StandardIcon::Close,
+        paintIcon(context, out.close, standardIcon<StandardIcon::Close>(),
                   theme.color(ColorRole::InverseOnSurface), kCloseIcon);
         if (view.focused && view.active == SnackbarView::kClose) {
             StrokeStyle ring;

@@ -85,7 +85,7 @@ private:
     TextLayout layoutText(const TitleBarView& view, float width) const;
     Brush titleBrush(const TitleBarView& view) const;
     Color resolvedColor(const TitleBarView& view, ColorRole role) const;
-    void paintIcon(PaintContext& context, const Rect& box, StandardIcon icon,
+    void paintIcon(PaintContext& context, const Rect& box, const SvgDocument& document,
                    const Color& tint) const;
 
     VisualHost& host_;
@@ -212,9 +212,8 @@ void Md3TitleBarVisual::released(const TitleBarView& view) {
 
 void Md3TitleBarVisual::paintIcon(PaintContext& context,
                                   const Rect& box,
-                                  StandardIcon icon,
+                                  const SvgDocument& document,
                                   const Color& tint) const {
-    const SvgDocument document = standardIcon(icon);
     if (document.isEmpty()) {
         return;
     }
@@ -297,7 +296,7 @@ void Md3TitleBarVisual::paint(PaintContext& context, const TitleBarView& view) {
                 context.drawShape(shape, SolidBrush{closeFill.withAlpha(closeProgress)});
             }
             const Color glyph = mixColor(normalGlyph, closeGlyph, closeProgress);
-            paintIcon(context, rect, StandardIcon::Close, glyph);
+            paintIcon(context, rect, standardIcon<StandardIcon::Close>(), glyph);
             continue;
         }
         if (view.enabled && view.hovered == button) {
@@ -306,11 +305,13 @@ void Md3TitleBarVisual::paint(PaintContext& context, const TitleBarView& view) {
         if (rippleTarget_ == button) {
             pointer_.paintRipple(context, shape, rect, hoverTint);
         }
-        StandardIcon icon = StandardIcon::Minimize;
-        if (button == TitleBarButton::Maximize) {
-            icon = view.maximized ? StandardIcon::Restore : StandardIcon::Maximize;
+        if (button == TitleBarButton::Minimize) {
+            paintIcon(context, rect, standardIcon<StandardIcon::Minimize>(), normalGlyph);
+        } else if (view.maximized) {
+            paintIcon(context, rect, standardIcon<StandardIcon::Restore>(), normalGlyph);
+        } else {
+            paintIcon(context, rect, standardIcon<StandardIcon::Maximize>(), normalGlyph);
         }
-        paintIcon(context, rect, icon, normalGlyph);
     }
 
     if (!view.enabled) {

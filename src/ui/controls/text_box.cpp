@@ -172,24 +172,24 @@ void TextBox::buildDefaultContextMenu() {
     std::vector<Ref<MenuItem>> items;
     items.reserve(8);
     addItem(items, "撤销", "Ctrl+Z", editable && !undoStack_.empty(),
-            style::standardIcon(style::StandardIcon::Undo),
+            style::standardIcon<style::StandardIcon::Undo>(),
             [](TextBox& box) { box.undo(); });
     addItem(items, "重做", "Ctrl+Y", editable && !redoStack_.empty(),
-            style::standardIcon(style::StandardIcon::Redo),
+            style::standardIcon<style::StandardIcon::Redo>(),
             [](TextBox& box) { box.redo(); });
     addGap(items);
     addItem(items, "剪切", "Ctrl+X", editable && hasSelection,
-            style::standardIcon(style::StandardIcon::Cut),
+            style::standardIcon<style::StandardIcon::Cut>(),
             [](TextBox& box) { box.cutSelection(); });
     addItem(items, "复制", "Ctrl+C", editable && hasSelection,
-            style::standardIcon(style::StandardIcon::Copy),
+            style::standardIcon<style::StandardIcon::Copy>(),
             [](TextBox& box) { (void)box.copySelection(); });
     addItem(items, "粘贴", "Ctrl+V", canPaste,
-            style::standardIcon(style::StandardIcon::Paste),
+            style::standardIcon<style::StandardIcon::Paste>(),
             [](TextBox& box) { box.paste(); });
     addGap(items);
     addItem(items, "全选", "Ctrl+A", editable && hasText && !allSelected,
-            style::standardIcon(style::StandardIcon::SelectAll),
+            style::standardIcon<style::StandardIcon::SelectAll>(),
             [](TextBox& box) { box.selectAll(); });
     defaultMenu_->items(std::move(items));
 }

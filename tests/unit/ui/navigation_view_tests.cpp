@@ -42,6 +42,7 @@ using jewel::KeyCode;
 using jewel::ListItem;
 using jewel::Modifier;
 using jewel::NavigationItem;
+using jewel::NavigationItemKind;
 using jewel::NavigationView;
 using jewel::NavigationViewPaneDisplayMode;
 using jewel::Point;
@@ -63,10 +64,11 @@ namespace {
 constexpr float kWidth = 900.0f;
 constexpr float kHeight = 600.0f;
 
-Ref<NavigationItem> makeItem(std::string text, StandardIcon icon) {
+template <StandardIcon Icon>
+Ref<NavigationItem> makeItem(std::string text) {
     Ref<NavigationItem> item(new NavigationItem(std::move(text)));
     item->content(
-        Ref<Widget>(new VectorImage(jewel::style::standardIcon(icon))));
+        Ref<Widget>(new VectorImage(jewel::style::standardIcon<Icon>())));
     return item;
 }
 
@@ -178,9 +180,9 @@ TEST_CASE("A navigation view mounts its pane, header, content and item rows",
     JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
-    Ref<NavigationItem> home = makeItem("主页", StandardIcon::Home);
-    Ref<NavigationItem> files = makeItem("文件", StandardIcon::Folder);
-    Ref<NavigationItem> settings = makeItem("设置", StandardIcon::Settings);
+    Ref<NavigationItem> home = makeItem<StandardIcon::Home>("主页");
+    Ref<NavigationItem> files = makeItem<StandardIcon::Folder>("文件");
+    Ref<NavigationItem> settings = makeItem<StandardIcon::Settings>("设置");
 
     NavigationView nav;
     nav.paneDisplayMode(NavigationViewPaneDisplayMode::Left)
@@ -245,9 +247,9 @@ TEST_CASE("A navigation view selects and invokes items by pointer and keyboard",
           "[navigationview]") {
     Dispatcher dispatcher;
     Reconciler reconciler;
-    Ref<NavigationItem> home = makeItem("主页", StandardIcon::Home);
-    Ref<NavigationItem> files = makeItem("文件", StandardIcon::Folder);
-    Ref<NavigationItem> settings = makeItem("设置", StandardIcon::Settings);
+    Ref<NavigationItem> home = makeItem<StandardIcon::Home>("主页");
+    Ref<NavigationItem> files = makeItem<StandardIcon::Folder>("文件");
+    Ref<NavigationItem> settings = makeItem<StandardIcon::Settings>("设置");
     std::vector<int> selected;
     std::vector<int> invoked;
     int paneEvents = 0;
@@ -323,8 +325,8 @@ TEST_CASE("A navigation view selects and invokes items by pointer and keyboard",
 TEST_CASE("A navigation view adapts Auto display mode to width", "[navigationview]") {
     Dispatcher dispatcher;
     Reconciler reconciler;
-    Ref<NavigationItem> home = makeItem("主页", StandardIcon::Home);
-    Ref<NavigationItem> files = makeItem("文件", StandardIcon::Folder);
+    Ref<NavigationItem> home = makeItem<StandardIcon::Home>("主页");
+    Ref<NavigationItem> files = makeItem<StandardIcon::Folder>("文件");
     std::vector<bool> paneEvents;
 
     NavigationView nav;
@@ -372,10 +374,16 @@ TEST_CASE("A navigation view adapts Auto display mode to width", "[navigationvie
     CHECK(approx(iconRect.width, 24.0f));
     CHECK(approx(iconRect.x, 12.0f));
 #endif
-    // 展开与收起共用同一枚开合按钮，而不是按形态各建一个。
+    // 展开与收起共用同一枚可见开合按钮，而不是按形态各建一个。
     std::vector<jewel::IconButton*> toggles;
     collectAll(*root, toggles);
-    CHECK(toggles.size() == 1);
+    std::size_t visibleToggles = 0;
+    for (jewel::IconButton* button : toggles) {
+        if (button->isVisible()) {
+            ++visibleToggles;
+        }
+    }
+    CHECK(visibleToggles == 1);
 
     // 窄屏：LeftMinimal，面板收起不占空间；内容区铺满，开合按钮移到内容标题行。
     relayout(*root, Size{500.0f, 600.0f});
@@ -413,7 +421,7 @@ TEST_CASE("A navigation view toggles with the pane button and closes on Escape",
           "[navigationview]") {
     Dispatcher dispatcher;
     Reconciler reconciler;
-    Ref<NavigationItem> home = makeItem("主页", StandardIcon::Home);
+    Ref<NavigationItem> home = makeItem<StandardIcon::Home>("主页");
     std::vector<bool> paneEvents;
 
     NavigationView nav;
@@ -472,8 +480,8 @@ TEST_CASE("A navigation view pane search box emits live text and submit callback
     JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
-    Ref<NavigationItem> home = makeItem("主页", StandardIcon::Home);
-    Ref<NavigationItem> files = makeItem("文件", StandardIcon::Folder);
+    Ref<NavigationItem> home = makeItem<StandardIcon::Home>("主页");
+    Ref<NavigationItem> files = makeItem<StandardIcon::Folder>("文件");
     std::vector<std::string> edits;
     std::vector<std::string> submits;
 
@@ -553,8 +561,8 @@ TEST_CASE("A navigation view paints MD3 surfaces, pills and scrim", "[navigation
     {
         Dispatcher dispatcher;
         Reconciler reconciler;
-        Ref<NavigationItem> home = makeItem("主页", StandardIcon::Home);
-        Ref<NavigationItem> files = makeItem("文件", StandardIcon::Folder);
+        Ref<NavigationItem> home = makeItem<StandardIcon::Home>("主页");
+        Ref<NavigationItem> files = makeItem<StandardIcon::Folder>("文件");
         NavigationView nav;
         nav.paneDisplayMode(NavigationViewPaneDisplayMode::Left)
             .isPaneOpen(true)
@@ -585,7 +593,7 @@ TEST_CASE("A navigation view paints MD3 surfaces, pills and scrim", "[navigation
     {
         Dispatcher dispatcher;
         Reconciler reconciler;
-        Ref<NavigationItem> home = makeItem("主页", StandardIcon::Home);
+        Ref<NavigationItem> home = makeItem<StandardIcon::Home>("主页");
         NavigationView nav;
         nav.paneDisplayMode(NavigationViewPaneDisplayMode::LeftCompact)
             .isPaneOpen(false)
@@ -609,7 +617,7 @@ TEST_CASE("A navigation view paints MD3 surfaces, pills and scrim", "[navigation
     {
         Dispatcher dispatcher;
         Reconciler reconciler;
-        Ref<NavigationItem> home = makeItem("主页", StandardIcon::Home);
+        Ref<NavigationItem> home = makeItem<StandardIcon::Home>("主页");
         NavigationView nav;
         nav.paneDisplayMode(NavigationViewPaneDisplayMode::LeftMinimal)
             .isPaneOpen(true)
@@ -634,8 +642,8 @@ TEST_CASE("A navigation view element carries bindings, commands and payload call
           "[navigationview]") {
     Dispatcher dispatcher;
     Reconciler reconciler;
-    Ref<NavigationItem> home = makeItem("主页", StandardIcon::Home);
-    Ref<NavigationItem> files = makeItem("文件", StandardIcon::Folder);
+    Ref<NavigationItem> home = makeItem<StandardIcon::Home>("主页");
+    Ref<NavigationItem> files = makeItem<StandardIcon::Folder>("文件");
     Property<NavigationViewPaneDisplayMode> mode{NavigationViewPaneDisplayMode::LeftMinimal};
     Property<int> selected{1};
     std::vector<int> selectionEvents;
@@ -681,7 +689,7 @@ TEST_CASE("A navigation view element carries bindings, commands and payload call
     // 声明式命令接到条目激活上。
     int fired = 0;
     int commandSelect = 0;
-    Ref<NavigationItem> second = makeItem("第二项", StandardIcon::Folder);
+    Ref<NavigationItem> second = makeItem<StandardIcon::Folder>("第二项");
     NavigationView commandNav;
     commandNav.paneDisplayMode(NavigationViewPaneDisplayMode::Left)
         .isPaneOpen(true)
@@ -717,4 +725,350 @@ TEST_CASE("A navigation view element carries bindings, commands and payload call
     CHECK(selectionEvents.empty());
     REQUIRE(invokeEvents.size() == 1);
     CHECK(invokeEvents.back() == 0);
+}
+
+TEST_CASE("Navigation items support headers, separators and nested expansion",
+          "[navigationview]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<NavigationItem> header(new NavigationItem("分组"));
+    header->kind(NavigationItemKind::Header);
+    Ref<NavigationItem> home = makeItem<StandardIcon::Home>("主页");
+    Ref<NavigationItem> parent = makeItem<StandardIcon::Folder>("文档");
+    Ref<NavigationItem> child = makeItem<StandardIcon::FileText>("指南");
+    Ref<NavigationItem> leaf = makeItem<StandardIcon::Bookmark>("子项");
+    Ref<NavigationItem> sibling = makeItem<StandardIcon::Star>("收藏");
+    Ref<NavigationItem> separator(new NavigationItem());
+    separator->kind(NavigationItemKind::Separator);
+    parent->items({child, sibling});
+    child->items({leaf});
+
+    std::vector<int> selectionEvents;
+    std::vector<int> invokeEvents;
+    std::vector<bool> expandEvents;
+    parent->onExpandedChanged([&expandEvents](bool open) { expandEvents.push_back(open); });
+
+    NavigationView nav;
+    nav.paneDisplayMode(NavigationViewPaneDisplayMode::Left)
+        .isPaneOpen(true)
+        .items({header, home, parent, separator})
+        .selectedIndex(0)
+        .onSelectionChanged([&selectionEvents](int index) { selectionEvents.push_back(index); })
+        .onItemInvoked([&invokeEvents](int index) { invokeEvents.push_back(index); });
+
+    Ref<Widget> root = reconciler.mount(Element(std::move(nav)), dispatcher);
+    REQUIRE(root);
+    auto* view = dynamic_cast<NavigationView*>(root.get());
+    REQUIRE(view != nullptr);
+    relayout(*root, Size{kWidth, kHeight});
+    InputRouter router(*root);
+    const auto click = [&router](Widget& item) {
+        const Rect bounds = item.boundsInRoot();
+        const Point point{bounds.x + bounds.width * 0.5f, bounds.y + bounds.height * 0.5f};
+        router.pointerMove(point);
+        router.pointerDown(point);
+        router.pointerUp(point);
+    };
+
+    // 稳定先序下标：标题、主页、父项、子项、孙子项、兄弟项、分隔线。
+    CHECK(view->itemCount() == 7);
+    CHECK(view->itemAt(0) == header.get());
+    CHECK(view->itemAt(2) == parent.get());
+    CHECK(view->itemAt(3) == child.get());
+    CHECK(view->itemAt(4) == leaf.get());
+    CHECK(view->itemAt(6) == separator.get());
+    // 标题/分隔线不可选中，也不能获得焦点或响应点击。
+    CHECK(view->selectedIndex() == -1);
+    CHECK_FALSE(header->isFocusable());
+    CHECK_FALSE(separator->isFocusable());
+    view->selectedIndex(0);
+    CHECK(view->selectedIndex() == -1);
+    view->selectedIndex(1);
+    CHECK(view->selectedIndex() == 1);
+    CHECK(home->isSelected());
+    click(*header);
+    click(*separator);
+    CHECK(view->selectedIndex() == 1);
+    CHECK(selectionEvents.empty());
+    CHECK(invokeEvents.empty());
+
+    // 折叠父项时子项不挂载，但下标保持稳定。
+    CHECK(child->parent() == nullptr);
+    CHECK(leaf->parent() == nullptr);
+    CHECK(approx(separator->boundsInRoot().height, 9.0f));
+
+    // 点击可展开的父项：选中 + 激活 + 切换展开，子项以更深层级出现。
+    click(*parent);
+    CHECK(view->selectedIndex() == 2);
+    CHECK(parent->isExpanded());
+    REQUIRE(selectionEvents.size() == 1);
+    CHECK(selectionEvents.back() == 2);
+    REQUIRE(invokeEvents.size() == 1);
+    CHECK(invokeEvents.back() == 2);
+    REQUIRE_FALSE(expandEvents.empty());
+    CHECK(expandEvents.back());
+    relayout(*root, Size{kWidth, kHeight});
+    CHECK(child->parent() != nullptr);
+    CHECK(child->boundsInRoot().y > parent->boundsInRoot().y);
+    CHECK(leaf->parent() == nullptr);
+
+    click(*child);
+    CHECK(view->selectedIndex() == 3);
+    CHECK(child->isExpanded());
+    relayout(*root, Size{kWidth, kHeight});
+    CHECK(leaf->parent() != nullptr);
+    CHECK(leaf->boundsInRoot().y > child->boundsInRoot().y);
+    click(*sibling);
+    CHECK(view->selectedIndex() == 5);
+    CHECK(invokeEvents.back() == 5);
+
+    // 程序化折叠保留当前选中下标；再次选中折叠中的孙子项会自动展开祖先。
+    parent->isExpanded(false);
+    relayout(*root, Size{kWidth, kHeight});
+    CHECK(view->selectedIndex() == 5);
+    CHECK(view->selectedItem() == sibling.get());
+    CHECK(child->parent() == nullptr);
+    view->selectedIndex(4);
+    CHECK(parent->isExpanded());
+    CHECK(child->isExpanded());
+    relayout(*root, Size{kWidth, kHeight});
+    CHECK(leaf->parent() != nullptr);
+    CHECK(leaf->isSelected());
+
+    // 折叠隐藏当前聚焦项时，焦点收回到最近的可见祖先。
+    REQUIRE(router.focus().focus(*leaf));
+    parent->isExpanded(false);
+    CHECK(router.focus().focused() == parent.get());
+    expandEvents.clear();
+    parent->isExpanded(true);
+    REQUIRE(expandEvents.size() == 1);
+    CHECK(expandEvents.back());
+    relayout(*root, Size{kWidth, kHeight});
+
+    // 键盘树漫游：→ 展开后进入首个子项，← 折叠或回到父项。
+    REQUIRE(router.focus().focus(*parent));
+    parent->isExpanded(false);
+    relayout(*root, Size{kWidth, kHeight});
+    CHECK(router.keyDown(KeyCode::Right, Modifier::None, false));
+    CHECK(parent->isExpanded());
+    CHECK(router.keyDown(KeyCode::Right, Modifier::None, false));
+    CHECK(router.focus().focused() == child.get());
+    REQUIRE(router.focus().focus(*child));
+    CHECK(router.keyDown(KeyCode::Left, Modifier::None, false));
+    CHECK_FALSE(child->isExpanded());
+    CHECK(router.keyDown(KeyCode::Left, Modifier::None, false));
+    CHECK(router.focus().focused() == parent.get());
+}
+
+TEST_CASE("A navigation view pins settings, footer items and a back button",
+          "[navigationview]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<NavigationItem> home = makeItem<StandardIcon::Home>("主页");
+    Ref<NavigationItem> files = makeItem<StandardIcon::Folder>("文件");
+    Ref<NavigationItem> help = makeItem<StandardIcon::CircleHelp>("帮助");
+    Ref<NavigationItem> updates = makeItem<StandardIcon::Bell>("公告");
+    std::vector<int> selectionEvents;
+    std::vector<int> invokeEvents;
+    int backRequests = 0;
+
+    NavigationView nav;
+    nav.paneDisplayMode(NavigationViewPaneDisplayMode::Left)
+        .isPaneOpen(true)
+        .openPaneLength(320.0f)
+        .items({home, files})
+        .footerItems({help, updates})
+        .settingsVisible(true)
+        .paneHeader(Element(TextBlock("JEWEL")))
+        .paneFooter(Element(TextBlock("FOOTER")))
+        .header(Element(TextBlock("TITLE")))
+        .content(Element(TextBlock("BODY")))
+        .backButtonVisible(true)
+        .selectedIndex(0)
+        .onSelectionChanged([&selectionEvents](int index) { selectionEvents.push_back(index); })
+        .onItemInvoked([&invokeEvents](int index) { invokeEvents.push_back(index); })
+        .onBackRequested([&backRequests] { ++backRequests; });
+
+    Ref<Widget> root = reconciler.mount(Element(std::move(nav)), dispatcher);
+    REQUIRE(root);
+    auto* view = dynamic_cast<NavigationView*>(root.get());
+    REQUIRE(view != nullptr);
+    relayout(*root, Size{kWidth, kHeight});
+    InputRouter router(*root);
+
+    CHECK(view->settingsVisible());
+    REQUIRE(view->settingsItem() != nullptr);
+    CHECK(view->settingsItem()->kind() == NavigationItemKind::Item);
+    CHECK(view->settingsItem()->text() == "设置");
+    CHECK(view->itemCount() == 5);
+    CHECK(view->itemAt(4) == view->settingsItem().get());
+    CHECK_FALSE(view->settingsItem()->children().empty());
+
+    const Rect helpRect = help->boundsInRoot();
+    const Rect updatesRect = updates->boundsInRoot();
+    const Rect settingsRect = view->settingsItem()->boundsInRoot();
+    TextBlock* paneFooter = findText(*root, "FOOTER");
+    REQUIRE(paneFooter != nullptr);
+    CHECK(updatesRect.y > helpRect.y);
+    CHECK(settingsRect.y > updatesRect.y);
+    CHECK(paneFooter->boundsInRoot().y > settingsRect.y);
+    CHECK(approx(settingsRect.width, 320.0f));
+
+    // 点击设置项得到稳定统一下标 4。
+    const Point settingsPoint{settingsRect.x + settingsRect.width * 0.5f,
+                              settingsRect.y + settingsRect.height * 0.5f};
+    router.pointerMove(settingsPoint);
+    router.pointerDown(settingsPoint);
+    router.pointerUp(settingsPoint);
+    CHECK(view->selectedIndex() == 4);
+    CHECK(view->settingsItem()->isSelected());
+    REQUIRE(selectionEvents.size() == 1);
+    CHECK(selectionEvents.back() == 4);
+    REQUIRE(invokeEvents.size() == 1);
+    CHECK(invokeEvents.back() == 4);
+
+    // 返回按钮位于内容标题区、开合按钮之后，标题之前。
+    TextBlock* title = findText(*root, "TITLE");
+    REQUIRE(title != nullptr);
+    CHECK(title->boundsInRoot().x >= 320.0f + 40.0f);
+    std::vector<jewel::IconButton*> buttons;
+    collectAll(*root, buttons);
+    jewel::IconButton* backButton = nullptr;
+    for (jewel::IconButton* button : buttons) {
+        const Rect bounds = button->boundsInRoot();
+        if (button->isVisible() && bounds.x >= 320.0f) {
+            backButton = button;
+            break;
+        }
+    }
+    REQUIRE(backButton != nullptr);
+    const Rect backRect = backButton->boundsInRoot();
+    CHECK(approx(backRect.x, 328.0f));
+    const Point backPoint{backRect.x + backRect.width * 0.5f,
+                          backRect.y + backRect.height * 0.5f};
+    router.pointerMove(backPoint);
+    router.pointerDown(backPoint);
+    router.pointerUp(backPoint);
+    CHECK(backRequests == 1);
+    REQUIRE(router.focus().focus(*home));
+    CHECK(router.keyDown(KeyCode::Left, Modifier::Alt, false));
+    CHECK(backRequests == 2);
+
+    // 禁用返回按钮后点击与 Alt+Left 都无效。
+    view->backButtonEnabled(false);
+    router.pointerDown(backPoint);
+    router.pointerUp(backPoint);
+    CHECK(backRequests == 2);
+    REQUIRE(router.focus().focus(*home));
+    CHECK_FALSE(router.keyDown(KeyCode::Left, Modifier::Alt, false));
+    CHECK(backRequests == 2);
+    view->backButtonEnabled(true);
+
+    // 自定义设置项替换自动默认项；隐藏再显示时保留实例。
+    Ref<NavigationItem> custom = makeItem<StandardIcon::Settings>("偏好设置");
+    view->settingsItem(custom);
+    relayout(*root, Size{kWidth, kHeight});
+    CHECK(view->itemAt(4) == custom.get());
+    CHECK(custom->isSelected());
+    view->settingsVisible(false);
+    relayout(*root, Size{kWidth, kHeight});
+    CHECK(view->itemCount() == 4);
+    CHECK(view->itemAt(4) == nullptr);
+    CHECK(view->selectedIndex() == -1);
+    CHECK(custom->parent() == nullptr);
+    view->settingsVisible(true);
+    relayout(*root, Size{kWidth, kHeight});
+    CHECK(view->itemAt(4) == custom.get());
+    CHECK(view->selectedIndex() == -1);
+}
+
+TEST_CASE("A compact navigation rail hides headers, separators and nested rows",
+          "[navigationview]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<NavigationItem> header(new NavigationItem("分组"));
+    header->kind(NavigationItemKind::Header);
+    Ref<NavigationItem> home = makeItem<StandardIcon::Home>("主页");
+    Ref<NavigationItem> parent = makeItem<StandardIcon::Folder>("文档");
+    Ref<NavigationItem> child = makeItem<StandardIcon::FileText>("指南");
+    Ref<NavigationItem> separator(new NavigationItem());
+    separator->kind(NavigationItemKind::Separator);
+    Ref<NavigationItem> help = makeItem<StandardIcon::CircleHelp>("帮助");
+    parent->items({child});
+
+    NavigationView nav;
+    nav.paneDisplayMode(NavigationViewPaneDisplayMode::LeftCompact)
+        .isPaneOpen(false)
+        .items({header, home, parent, separator})
+        .footerItems({help})
+        .settingsVisible(true);
+    Ref<Widget> root = reconciler.mount(Element(std::move(nav)), dispatcher);
+    REQUIRE(root);
+    auto* view = dynamic_cast<NavigationView*>(root.get());
+    REQUIRE(view != nullptr);
+    relayout(*root, Size{600.0f, 500.0f});
+
+    CHECK(view->effectivePaneDisplayMode() == NavigationViewPaneDisplayMode::LeftCompact);
+    CHECK(header->parent() == nullptr);
+    CHECK(separator->parent() == nullptr);
+    CHECK(child->parent() == nullptr);
+    CHECK(home->parent() != nullptr);
+    CHECK(parent->parent() != nullptr);
+    CHECK(home->compact());
+    CHECK(view->settingsItem()->compact());
+    CHECK(view->settingsItem()->parent() != nullptr);
+    CHECK(view->settingsItem()->boundsInRoot().y > help->boundsInRoot().y);
+
+    // 紧凑窄栏中展开父项不会显示嵌套行。
+    parent->isExpanded(true);
+    relayout(*root, Size{600.0f, 500.0f});
+    CHECK(parent->isExpanded());
+    CHECK(child->parent() == nullptr);
+
+    // 展开成完整面板后标题、分隔线与二级项恢复挂载。
+    view->isPaneOpen(true);
+    relayout(*root, Size{600.0f, 500.0f});
+    CHECK_FALSE(home->compact());
+    CHECK(header->parent() != nullptr);
+    CHECK(separator->parent() != nullptr);
+    CHECK(child->parent() != nullptr);
+    CHECK(view->settingsItem()->boundsInRoot().height > 0.0f);
+}
+
+TEST_CASE("A navigation view paints MD3 nested rows, headers and separators",
+          "[navigationview]") {
+    JEWEL_SKIP_UNLESS_MD3();
+    const Size size{480.0f, 300.0f};
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<NavigationItem> header(new NavigationItem("分组"));
+    header->kind(NavigationItemKind::Header);
+    Ref<NavigationItem> parent = makeItem<StandardIcon::Folder>("文档");
+    Ref<NavigationItem> child = makeItem<StandardIcon::FileText>("指南");
+    Ref<NavigationItem> separator(new NavigationItem());
+    separator->kind(NavigationItemKind::Separator);
+    parent->items({child});
+    parent->isExpanded(true);
+
+    NavigationView nav;
+    nav.paneDisplayMode(NavigationViewPaneDisplayMode::Left)
+        .isPaneOpen(true)
+        .items({header, parent, child, separator})
+        .selectedIndex(2);
+    Ref<Widget> root = reconciler.mount(Element(std::move(nav)), dispatcher);
+    REQUIRE(root);
+    relayout(*root, size);
+    auto* view = dynamic_cast<NavigationView*>(root.get());
+    REQUIRE(view != nullptr);
+    const jewel::Theme& theme = view->theme();
+    const jewel::render::SceneSnapshot scene = renderScene(*root, size);
+
+    // 标题 40 高占 56..96，父项 96..152，子项 152..208（层级 1 缩进 16），分隔槽 208..217。
+    CHECK(approx(child->boundsInRoot().y, 152.0f));
+    CHECK(hasFill(scene, Rect{28.0f, 152.0f, 280.0f, 56.0f},
+                  theme.color(ColorRole::SecondaryContainer)));
+    CHECK_FALSE(hasFill(scene, Rect{12.0f, 96.0f, 296.0f, 56.0f},
+                        theme.color(ColorRole::SecondaryContainer)));
+    CHECK(hasFill(scene, Rect{16.0f, 212.0f, 288.0f, 1.0f},
+                  theme.color(ColorRole::OutlineVariant)));
 }

@@ -304,7 +304,7 @@ void Md3SnackbarVisual::released(const SnackbarView& view) {
 }
 
 void Md3SnackbarVisual::paintIcon(PaintContext& context, const Rect& box, const Color& tint) const {
-    const SvgDocument icon = standardIcon(StandardIcon::Close);
+    const SvgDocument icon = standardIcon<StandardIcon::Close>();
     if (icon.isEmpty()) {
         return;
     }

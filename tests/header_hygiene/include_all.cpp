@@ -73,6 +73,7 @@
 #include <jewel/style/md3.hpp>
 #include <jewel/style/motion_spec.hpp>
 #include <jewel/style/shape_scale.hpp>
+#include <jewel/style/standard_icons.hpp>
 #include <jewel/style/theme.hpp>
 #include <jewel/style/type_style.hpp>
 #include <jewel/text/font.hpp>

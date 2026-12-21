@@ -35,7 +35,8 @@ constexpr float kHeadingPaddingX = 8.0f;
 constexpr float kSeparatorHeight = 8.0f;
 constexpr float kSeparatorThickness = 1.0f;
 constexpr float kSeparatorInset = 8.0f;
-constexpr float kGapHeight = 6.0f;
+// 分组间隙槽：前组底部内边距 4 + 组间可见间隙 2 + 后组顶部内边距 4。
+constexpr float kGapHeight = 10.0f;
 
 enum class Mode : int {
     Item = 0,

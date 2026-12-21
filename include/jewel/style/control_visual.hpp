@@ -19,6 +19,7 @@
 #include <jewel/graphics/shadow_style.hpp>
 #include <jewel/graphics/shape.hpp>
 #include <jewel/graphics/svg_document.hpp>
+#include <jewel/style/standard_icons.hpp>
 #include <jewel/style/theme.hpp>
 #include <jewel/text/text_layout.hpp>
 #include <jewel/ui/controls/dialog_action.hpp>
@@ -1465,40 +1466,6 @@ public:
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<MenuVisual> createMenuVisual(VisualHost& host);
 
-/// @brief 框架内置的标准图标。
-///
-/// 默认文字处理菜单等框架控件用它们当行首图标：控件只按**语义**要图，画成什么样
-/// （形状、线宽、圆头还是方头）归设计语言包，换包就换一套图标、或者干脆没有图标。
-enum class StandardIcon : std::uint8_t {
-    Undo,      ///< 撤销。
-    Redo,      ///< 重做。
-    Cut,       ///< 剪切。
-    Copy,      ///< 复制。
-    Paste,     ///< 粘贴。
-    SelectAll, ///< 全选。
-    Close,     ///< 关闭（Snackbar 的关闭按钮、标题栏关闭按钮等）。
-    Minimize,  ///< 最小化（标题栏最小化按钮）。
-    Maximize,  ///< 最大化（标题栏最大化/还原按钮）。
-    Restore,   ///< 还原（标题栏最大化/还原按钮的已最大化形态）。
-    Search,    ///< 搜索（搜索框的前置放大镜图标）。
-    Menu,      ///< 菜单（导航视图的面板开合按钮）。
-    Home,      ///< 主页（导航视图的默认导航项）。
-    Folder,    ///< 文件夹（导航项）。
-    Settings   ///< 设置（导航项）。
-};
-
-/// @brief 标准图标数量。
-inline constexpr std::size_t kStandardIconCount = 15;
-
-/// @brief 当前设计语言包提供的标准图标。
-///
-/// 返回 24×24 用户坐标的矢量文档，`currentColor` 由使用处（菜单按行的文字色）解析，
-/// 字段与 `MenuItem::icon()` 完全同一口径。包不提供这枚图标时返回空文档，使用处退回
-/// 只有文字的菜单行；实现可以把解析结果缓存起来，重复调用只拷贝共享句柄。
-/// @param[in] icon 标准图标。
-/// @return 图标文档；不提供时为空。
-SvgDocument standardIcon(StandardIcon icon);
-
 /// @brief 分隔线交给自己外观实现的输入快照。
 ///
 /// 分隔线既没有交互状态也没有内容：快照里只有几何、方向与线的度量。线宽为 0 表示
@@ -1909,6 +1876,11 @@ struct NavigationItemView {
     bool selected = false;           ///< 是否选中。
     bool showDivider = false;        ///< 是否在行底部画分隔线。
     bool customBody = false;         ///< 是否使用整行自定义内容。
+    bool header = false;             ///< 是否为分组标题行（不可交互）。
+    bool separator = false;          ///< 是否为分隔线行（不可交互）。
+    int level = 0;                   ///< 层级深度；根项为 0，子项按级缩进。
+    bool expandable = false;         ///< 是否拥有子项（决定是否画展开箭头）。
+    bool expanded = false;           ///< 子项是否展开。
 };
 
 /// @brief 导航项的外观实现：展开/收起两种形态、图标槽、文字与交互反馈。

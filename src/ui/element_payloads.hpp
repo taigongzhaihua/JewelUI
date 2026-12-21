@@ -154,13 +154,14 @@ struct SearchBoxPayload : ElementPayload {
     SearchBox::SubmitHandler onSubmit;
 };
 
-/// @brief 导航视图控件的声明式载荷，承载选中、激活、开合与搜索回调
+/// @brief 导航视图控件的声明式载荷，承载选中、激活、开合、搜索与返回回调
 struct NavigationViewPayload : ElementPayload {
     NavigationView::SelectionHandler onSelectionChanged;
     NavigationView::InvokeHandler onItemInvoked;
     NavigationView::PaneOpenHandler onPaneOpenChanged;
     NavigationView::TextHandler onSearchTextChanged;
     NavigationView::TextHandler onSearchSubmitted;
+    NavigationView::BackHandler onBackRequested;
 };
 
 /// @brief 展开器控件的声明式载荷，承载展开状态变化回调

@@ -70,7 +70,7 @@ private:
     Shape pillShape(const SearchBoxView& view, const Rect& box) const;
     void paintIcon(PaintContext& context,
                    const Rect& box,
-                   StandardIcon icon,
+                   const SvgDocument& document,
                    const Color& tint) const;
 
     VisualHost& host_;
@@ -144,9 +144,8 @@ void Md3SearchBoxVisual::clearReleased(const SearchBoxView& view) {
 
 void Md3SearchBoxVisual::paintIcon(PaintContext& context,
                                    const Rect& box,
-                                   StandardIcon icon,
+                                   const SvgDocument& document,
                                    const Color& tint) const {
-    const SvgDocument document = standardIcon(icon);
     if (document.isEmpty()) {
         return;
     }
@@ -220,7 +219,7 @@ void Md3SearchBoxVisual::paint(PaintContext& context, const SearchBoxView& view)
     const Rect leadingIconBox{bounds.x + kLeadingPadding,
                               bounds.y + (bounds.height - kIconSize) * 0.5f, kIconSize,
                               kIconSize};
-    paintIcon(context, leadingIconBox, StandardIcon::Search, iconTint);
+    paintIcon(context, leadingIconBox, standardIcon<StandardIcon::Search>(), iconTint);
 
     if (view.hasText) {
         const Rect button = clearButtonRect(view);
@@ -228,7 +227,7 @@ void Md3SearchBoxVisual::paint(PaintContext& context, const SearchBoxView& view)
             const Shape circle = pillShape(view, button);
             clear_.paintStateLayers(context, circle, iconTint);
             clear_.paintRipple(context, circle, button, iconTint);
-            paintIcon(context, button, StandardIcon::Close, iconTint);
+            paintIcon(context, button, standardIcon<StandardIcon::Close>(), iconTint);
         }
     }
     if (view.enabled) {

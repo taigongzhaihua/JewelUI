@@ -285,9 +285,11 @@ Rest 透明，hover/pressed 使用中性状态层，selected 用 PrimaryContaine
 
 现有 `NavigationView` 控件负责开合进度，`NavigationViewView` 提供 `reveal`、`compact`。面板条目使用继承自 `ListItem` 的 `NavigationItem` 与独立外观 `NavigationItemVisual`，通过 `compact` 明确切换展开/收起两种形态（展开为 16 DIP 图标 + 文字，收起为居中 16 DIP 图标），开合按钮在展开与收起之间复用同一枚控件。若图标位置和文字透明度没有连续进度可用，需扩展条目/布局契约，把统一进度传入；不能只在 `NavigationViewVisual` 绘制面板而声称条目也已平滑过渡。可见项只维护当前必要动画，不因虚拟化回收而泄漏旧状态。
 
+导航条目的树形结构：`NavigationItemKind::Header` 是不带交互的分组标题（最小高 30、`LabelMedium`、`OnSurfaceVariant`、随层级每级缩进 16），`NavigationItemKind::Separator` 是 9 DIP 高的分隔槽（槽内居中画 1 DIP `OutlineVariant` 线，左右各内缩 8）；普通项可带子项，展开时子项按层级缩进 16 DIP 并排在父项后，可展开项右侧画 12 DIP 圆头描边箭头，收起朝右、展开 120ms 旋转到朝下。紧凑窄栏只保留根级可选项与贴底设置项，隐藏标题、分隔线与二级项；页脚条目在设置项上方，`paneFooter` 只在展开时出现。设置项默认使用 `StandardIcon::Settings`；内容标题区的返回按钮使用 `StandardIcon::ArrowLeft`，位于可选开合按钮之后、标题之前。
+
 ### 6.3 Menu、MenuItem
 
-菜单表面为浮层表面，边框 OutlineVariant 1、圆角 8、内边距 4、菜单阴影；HC 使用 Outline 明确边界。菜单项最小高 32、水平内距 8、圆角 5、图标列 20、快捷键间距 24。分组标题槽高 32、左右内距 8，文字使用 `OnSurfaceVariant`；分隔线槽高 8，在槽内垂直居中画 1 DIP `OutlineVariant` 横线，左右各内缩 8；分组间隙槽高 6 且不可见、不可交互。
+菜单表面为浮层表面，边框 OutlineVariant 1、圆角 8、内边距 4、菜单阴影；HC 使用 Outline 明确边界。菜单项最小高 32、水平内距 8、圆角 5、图标列 20、快捷键间距 24。分组标题槽高 32、左右内距 8，文字使用 `OnSurfaceVariant`；分隔线槽高 8，在槽内垂直居中画 1 DIP `OutlineVariant` 横线，左右各内缩 8；分组间隙槽高 10（前组底部内边距 4 + 组间 2 DIP 可见间隙 + 后组顶部内边距 4），不可见、不可交互。
 
 Rest 透明；hover 或键盘高亮使用中性状态层；pressed 加深；checked 显示勾选；只要菜单列中存在标记，未勾选的行也保留行首标记槽位（不画标记、文字不移动）；下拉框等当前选中项使用 `selected` 整行 `PrimaryContainer` 着色与 `OnPrimaryContainer` 前景，不依赖行首圆点；禁用使用禁用内容色并阻止操作；子菜单打开时父项保持高亮（仅在 view 提供状态时）。打开 120ms 淡入、关闭 90ms 淡出；定位、屏幕边缘翻转、关闭和焦点行为由现有菜单控制。
 
