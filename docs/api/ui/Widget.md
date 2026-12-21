@@ -64,4 +64,4 @@ void checkVisibility() {
 
 改变光标、命中区域、命中可见性、`key` 或 `tag` 只更新属性版本，不主动请求绘制。自定义控件若将这些值用于绘制，应显式调用 `invalidatePaint()`。切换主题会让继承该主题的控件重新测量并重新录制绘制内容，即使控件大小不变。设置了独立主题的子树不受影响。
 
-`theme()` 优先读本节点覆盖，再读最近祖先的覆盖。`cursor(CursorShape::Default)` 表示继承，`effectiveCursor()` 查询最终形状。`key()` 用于协调，`tag()` 是业务附加数据，`zIndex()` 处理叠放；三者不应互相替代。菜单通过 `flyout` 或 `contextMenu` 配置，具体显示条件见 [Window](Window.md)。
+`theme()` 优先读本节点覆盖，再读最近祖先的覆盖。`cursor(CursorShape::Default)` 表示继承，`effectiveCursor()` 查询最终形状。`key()` 用于协调，`tag()` 是业务附加数据，`zIndex()` 处理叠放；三者不应互相替代。菜单通过 `flyout` 或 `contextMenu` 配置，具体显示条件见 [Window](Window.md)；`flyoutPlacement()` 选择点击浮层相对控件的首选方向（默认 `Below`）。

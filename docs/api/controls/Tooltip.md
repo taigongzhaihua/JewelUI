@@ -35,6 +35,7 @@ jewel::Element removeButton() {
 | `showDelay` | 600 ms |
 | `duration` | 0，持续显示直到被收起 |
 | `gap` | 6 DIP |
+| `constrainToOwner` | `false`，按屏幕工作区摆放；`true` 时限制在归属窗口客户区内 |
 
 `TooltipTrigger` 是位掩码，可选 `Hover`、`Focus` 或 `HoverOrFocus`。悬停与焦点变化会先等待 `showDelay`；0 表示立即显示。悬停优先于焦点。服务寻找悬停或聚焦节点祖先上最近的有效提示配置，因此可以把提示文字附在复合控件或容器的外层。
 

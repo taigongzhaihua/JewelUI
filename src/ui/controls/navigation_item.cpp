@@ -115,6 +115,17 @@ void NavigationItem::setLayoutHook(std::function<void()> hook) {
     layoutHook_ = std::move(hook);
 }
 
+void NavigationItem::setFlyoutHook(std::function<void(bool)> hook) {
+    flyoutHook_ = std::move(hook);
+}
+
+void NavigationItem::onFlyoutChanged(bool open) {
+    if (flyoutHook_) {
+        const auto hook = flyoutHook_;
+        hook(open);
+    }
+}
+
 void NavigationItem::performClick() {
     if (kind_ != NavigationItemKind::Item) {
         return;

@@ -342,11 +342,17 @@ Widget& Widget::flyout(Ref<Widget> content) {
     return setProperty(FlyoutKey, std::move(content));
 }
 
+Widget& Widget::flyoutPlacement(PopupPlacement value) {
+    return setProperty(FlyoutPlacementKey, value);
+}
+
 Widget& Widget::contextMenu(Ref<Widget> content) {
     return setProperty(ContextMenuKey, std::move(content));
 }
 
 void Widget::writeFlyout(Ref<Widget> value) { flyout_ = std::move(value); }
+
+void Widget::writeFlyoutPlacement(PopupPlacement value) { flyoutPlacement_ = value; }
 
 void Widget::writeContextMenu(Ref<Widget> value) { contextMenu_ = std::move(value); }
 
@@ -1101,7 +1107,8 @@ void Widget::collectProperties(std::vector<PropertyEntry>& properties) const {
         *this, properties, !hitTestVisible_, defaults, VisibilityKey, OpacityKey, BlurKey,
         TransformKey, TransformOriginKey, ClipToBoundsKey, ClipKey, HitTestShapeKey,
         HitTestVisibleKey, CursorKey, MarginKey, PaddingKey, HorizontalAlignmentKey,
-        VerticalAlignmentKey, MinWidthKey, MaxWidthKey, MinHeightKey, MaxHeightKey, TooltipKey);
+        VerticalAlignmentKey, MinWidthKey, MaxWidthKey, MinHeightKey, MaxHeightKey, TooltipKey,
+        FlyoutPlacementKey);
     // 浮层的强引用不能与其余属性共用存储；空引用则可共享同一份不可变值。
     static const auto emptyView = std::make_shared<const Ref<Widget>>();
     for (const auto* key : {&FlyoutKey, &ContextMenuKey}) {

@@ -18,6 +18,7 @@
 #include <jewel/ui/controls/vector_image.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
+#include <jewel/ui/tooltip_service.hpp>
 #include <jewel/ui/widget.hpp>
 
 #include <algorithm>
@@ -47,6 +48,7 @@ using jewel::NavigationItemKind;
 using jewel::NavigationView;
 using jewel::NavigationViewPaneDisplayMode;
 using jewel::Point;
+using jewel::PopupPlacement;
 using jewel::Property;
 using jewel::Rect;
 using jewel::Ref;
@@ -54,6 +56,7 @@ using jewel::SearchBox;
 using jewel::Size;
 using jewel::TextBlock;
 using jewel::TextBox;
+using jewel::TooltipService;
 using jewel::VectorImage;
 using jewel::Widget;
 using jewel::detail::Reconciler;
@@ -992,17 +995,24 @@ TEST_CASE("A compact navigation rail hides headers, separators and nested rows",
     Ref<NavigationItem> home = makeItem<StandardIcon::Home>("主页");
     Ref<NavigationItem> parent = makeItem<StandardIcon::Folder>("文档");
     Ref<NavigationItem> child = makeItem<StandardIcon::FileText>("指南");
+    Ref<NavigationItem> reference = makeItem<StandardIcon::FileText>("参考");
     Ref<NavigationItem> separator(new NavigationItem());
     separator->kind(NavigationItemKind::Separator);
     Ref<NavigationItem> help = makeItem<StandardIcon::CircleHelp>("帮助");
-    parent->items({child});
+    parent->items({child, reference});
+    std::vector<bool> paneEvents;
+    std::vector<int> selectionEvents;
+    std::vector<int> invokeEvents;
 
     NavigationView nav;
     nav.paneDisplayMode(NavigationViewPaneDisplayMode::LeftCompact)
         .isPaneOpen(false)
         .items({header, home, parent, separator})
         .footerItems({help})
-        .settingsVisible(true);
+        .settingsVisible(true)
+        .onPaneOpenChanged([&paneEvents](bool open) { paneEvents.push_back(open); })
+        .onSelectionChanged([&selectionEvents](int index) { selectionEvents.push_back(index); })
+        .onItemInvoked([&invokeEvents](int index) { invokeEvents.push_back(index); });
     Ref<Widget> root = reconciler.mount(Element(std::move(nav)), dispatcher);
     REQUIRE(root);
     auto* view = dynamic_cast<NavigationView*>(root.get());
@@ -1013,6 +1023,7 @@ TEST_CASE("A compact navigation rail hides headers, separators and nested rows",
     CHECK(header->parent() == nullptr);
     CHECK(separator->parent() == nullptr);
     CHECK(child->parent() == nullptr);
+    CHECK(reference->parent() == nullptr);
     CHECK(home->parent() != nullptr);
     CHECK(parent->parent() != nullptr);
     CHECK(home->compact());
@@ -1020,20 +1031,80 @@ TEST_CASE("A compact navigation rail hides headers, separators and nested rows",
     CHECK(view->settingsItem()->parent() != nullptr);
     CHECK(view->settingsItem()->boundsInRoot().y > help->boundsInRoot().y);
 
-    // 紧凑窄栏中展开父项不会显示嵌套行。
+    // 一级条目在窄栏悬停显示标签提示条，附着在窗口内侧（左栏项优先右侧）。
+    const jewel::TooltipOptions homeTip = TooltipService::optionsOf(*home);
+    CHECK(homeTip.text == "主页");
+    CHECK(homeTip.placement == PopupPlacement::Right);
+    CHECK(homeTip.constrainToOwner);
+    const jewel::TooltipOptions parentTip = TooltipService::optionsOf(*parent);
+    CHECK(parentTip.text == "文档");
+    CHECK(parentTip.placement == PopupPlacement::Right);
+    CHECK(parentTip.constrainToOwner);
+
+    // 紧凑窄栏中展开父项不会显示嵌套行；二级列表改为挂在父项上的右侧弹出列表。
     parent->isExpanded(true);
     relayout(*root, Size{600.0f, 500.0f});
     CHECK(parent->isExpanded());
     CHECK(child->parent() == nullptr);
+    auto* compactMenu = dynamic_cast<jewel::Menu*>(parent->flyout().get());
+    REQUIRE(compactMenu != nullptr);
+    REQUIRE(compactMenu->itemCount() == 2);
+    REQUIRE(compactMenu->itemAt(0) != nullptr);
+    REQUIRE(compactMenu->itemAt(1) != nullptr);
+    CHECK(compactMenu->itemAt(0)->label() == "指南");
+    CHECK(compactMenu->itemAt(1)->label() == "参考");
+    CHECK(parent->flyoutPlacement() == PopupPlacement::Right);
 
-    // 展开成完整面板后标题、分隔线与二级项恢复挂载。
-    view->isPaneOpen(true);
+    // 点击父项只打开二级弹出列表：不打开整块面板，也不改选中或触发父项激活。
+    parent->isExpanded(false);
     relayout(*root, Size{600.0f, 500.0f});
-    CHECK_FALSE(home->compact());
-    CHECK(header->parent() != nullptr);
-    CHECK(separator->parent() != nullptr);
-    CHECK(child->parent() != nullptr);
-    CHECK(view->settingsItem()->boundsInRoot().height > 0.0f);
+    InputRouter router(*root);
+    const Rect parentRect = parent->boundsInRoot();
+    const Point parentPoint{parentRect.x + parentRect.width * 0.5f,
+                            parentRect.y + parentRect.height * 0.5f};
+    router.pointerMove(parentPoint);
+    router.pointerDown(parentPoint);
+    router.pointerUp(parentPoint);
+    CHECK_FALSE(view->isPaneOpen());
+    CHECK_FALSE(parent->isExpanded());
+    CHECK(paneEvents.empty());
+    CHECK(selectionEvents.empty());
+    CHECK(invokeEvents.empty());
+    CHECK(parent->flyout() != nullptr);
+
+    // 选中弹出列表里的二级项走与普通条目相同的选中与激活路径，窄栏高亮其一级祖先。
+    compactMenu = dynamic_cast<jewel::Menu*>(parent->flyout().get());
+    REQUIRE(compactMenu != nullptr);
+    REQUIRE(compactMenu->itemAt(1) != nullptr);
+    compactMenu->itemAt(1)->performClick();
+    CHECK(view->selectedIndex() == 4);
+    REQUIRE(selectionEvents.size() == 1);
+    CHECK(selectionEvents.back() == 4);
+    REQUIRE(invokeEvents.size() == 1);
+    CHECK(invokeEvents.back() == 4);
+    CHECK_FALSE(child->isSelected());
+    CHECK(reference->isSelected());
+    CHECK(parent->isSelected());
+
+    // 弹出列表的选中标记与"打开时先高亮的那一行"跟随当前二级项，而不是永远第一项。
+    CHECK_FALSE(compactMenu->itemAt(0)->selected());
+    CHECK(compactMenu->itemAt(1)->selected());
+    CHECK(compactMenu->initialHighlight() == 1);
+    {
+        jewel::detail::measureWidget(*compactMenu, Size{200.0f, 200.0f});
+        jewel::detail::arrangeWidget(*compactMenu, Rect{0.0f, 0.0f, 200.0f, 200.0f});
+        InputRouter menuRouter(*compactMenu);
+        REQUIRE(menuRouter.focus().focus(*compactMenu));
+        CHECK(compactMenu->highlighted() == 1);
+    }
+
+    // 宽列表模式不显示自动提示条，也不保留窄栏弹出列表。
+    view->paneDisplayMode(NavigationViewPaneDisplayMode::Left);
+    relayout(*root, Size{600.0f, 500.0f});
+    CHECK(view->effectivePaneDisplayMode() == NavigationViewPaneDisplayMode::Left);
+    CHECK(parent->flyout() == nullptr);
+    CHECK(TooltipService::optionsOf(*home).text.empty());
+    CHECK(TooltipService::optionsOf(*parent).text.empty());
 }
 
 TEST_CASE("A navigation view lays out a top bar with overflow, footer and settings",

@@ -26,6 +26,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/paint_context.hpp>
+#include <jewel/ui/popup.hpp>
 #include <jewel/ui/property_key.hpp>
 
 #include <any>
@@ -496,6 +497,19 @@ public:
     /// @return 控件自身，便于链式调用。
     Widget& flyout(Ref<Widget> content);
 
+    /// @brief 设置点击浮层相对控件的首选方向。
+    ///
+    /// 默认 `Below`：与控件左侧对齐、贴在下方；`Right` 贴在控件右侧并顶部对齐，
+    /// `Left` 贴在左侧，`Above` 贴在顶部。只影响点击浮层，不影响右键菜单与子菜单。
+    /// 方向在浮层打开时读取，写入不触发布局或绘制失效。
+    /// @param value 首选方向。
+    /// @return 控件自身，便于链式调用。
+    Widget& flyoutPlacement(PopupPlacement value);
+
+    /// @brief 当前点击浮层的首选方向。
+    /// @return 首选方向；默认 `Below`。
+    PopupPlacement flyoutPlacement() const noexcept { return flyoutPlacementValue(); }
+
     /// @brief 右键这个控件时打开的浮层内容。
     ///
     /// 锚点是按下时的指针位置（不是控件左上角），这也是上下文菜单与下拉菜单唯一的区别。
@@ -560,7 +574,10 @@ private:
     Ref<Widget> flyoutValue() const { return flyout_; }
     /// @brief `Widget.ContextMenu` 的读端：属性键按值返回。
     Ref<Widget> contextMenuValue() const { return contextMenu_; }
+    /// @brief `Widget.FlyoutPlacement` 的读端。
+    PopupPlacement flyoutPlacementValue() const noexcept { return flyoutPlacement_; }
     void writeFlyout(Ref<Widget> value);
+    void writeFlyoutPlacement(PopupPlacement value);
     void writeContextMenu(Ref<Widget> value);
 
 public:
@@ -575,6 +592,16 @@ public:
     static inline const PropertyKey<Ref<Widget>> FlyoutKey =
         detail::makeProperty<Ref<Widget>, Widget, &Widget::writeFlyout, &Widget::flyoutValue>(
             "Widget.Flyout", Invalidation::None);
+    /// @brief `Widget.FlyoutPlacement` 属性键。
+    ///
+    /// 随元素快照保留，浮层下一次打开时按它选择方向。
+    /// @param FlyoutPlacement 键名中的属性名，用于属性表与绑定查找。
+    /// @param None 失效实参：浮层方向不影响本控件的测量与绘制。
+    /// @return 以 `"Widget.FlyoutPlacement"` 为名的属性键。
+    static inline const PropertyKey<PopupPlacement> FlyoutPlacementKey =
+        detail::makeProperty<PopupPlacement, Widget, &Widget::writeFlyoutPlacement,
+                             &Widget::flyoutPlacementValue>("Widget.FlyoutPlacement",
+                                                            Invalidation::None);
     /// @brief `Widget.ContextMenu` 属性键。
     /// @param ContextMenu 键名中的属性名，用于属性表与绑定查找。
     /// @param None 失效实参：右键菜单不影响本控件的测量与绘制。
@@ -1178,6 +1205,7 @@ private:
     // 附在控件上的浮层内容：点击打开的与右键打开的。它们是控件，不是元素——菜单带着
     // 回调与状态，塞不进元素快照。
     Ref<Widget> flyout_;
+    PopupPlacement flyoutPlacement_ = PopupPlacement::Below;
     Ref<Widget> contextMenu_;
 
     Size desiredSize_;

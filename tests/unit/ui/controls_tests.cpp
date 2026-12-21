@@ -3255,7 +3255,10 @@ TEST_CASE("A flyout attached to a button survives the element snapshot", "[contr
     menu->items({menuItem(dispatcher, "属性"), menuItem(dispatcher, "网格")});
 
     Element withTooltip = Element(Button("悬停").tooltip("点我"));
-    Element withFlyout = Element(Button("菜单").flyout(menu).contextMenu(menu));
+    Element withFlyout = Element(Button("菜单")
+                                     .flyout(menu)
+                                     .flyoutPlacement(jewel::PopupPlacement::Right)
+                                     .contextMenu(menu));
 
     Reconciler reconciler;
     Ref<Widget> root =
@@ -3264,6 +3267,7 @@ TEST_CASE("A flyout attached to a button survives the element snapshot", "[contr
     REQUIRE(root->children().size() == 2);
     CHECK(root->children()[0]->tooltip() == "点我");
     CHECK(root->children()[1]->flyout().get() == menu.get());
+    CHECK(root->children()[1]->flyoutPlacement() == jewel::PopupPlacement::Right);
     CHECK(root->children()[1]->contextMenu().get() == menu.get());
     CHECK(root->children()[1]->tooltip().empty());
 }

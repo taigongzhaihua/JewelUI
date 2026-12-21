@@ -277,7 +277,12 @@ public:
         // 否则控件已经把偏移写好了，却要等别的输入（悬停变化之类）带来一帧才看得见。
         animations_.onAnimationStarted([this] {
             if (native_ != nullptr) {
-                native_->requestFrameAfter(kAnimationTickMs);
+                if (!lastAnimationTick_.has_value()) {
+                    lastAnimationTick_ = FrameClock::now();
+                }
+                // 立即产出首帧；之后由渲染线程在每次呈现后回调 `requestFrame()` 按 vsync
+                // 驱动，定时器只作为没有异步帧提交时的兜底。
+                native_->requestFrame();
             }
         });
         // 悬停与焦点是提示条服务的两个触发入口：路由器知道指针/焦点进了哪个控件，
@@ -531,7 +536,7 @@ public:
     //
     // 默认只提交就返回（渲染线程按 vsync 呈现，UI 线程不被阻塞）；`waitForFrame`
     // 为真时等到这一帧被编码并呈现，首帧与内容挂载用它避免闪一下旧画面。
-    void present(bool waitForFrame = false);
+    bool present(bool waitForFrame = false);
     // 把内容挂载为窗口的唯一子控件；只有窗口存在后才有意义，因为此前无法布局。
     void mountContent();
     // 挂载内容并按当前客户区尺寸执行一次同步布局。
@@ -557,8 +562,9 @@ public:
     void hideTooltipPresentation();
     // 提示条服务：由宿主服务表提供，未运行在 `Application` 下时为空。
     TooltipService* tooltipService() const noexcept;
-    // 把全部待处理计时（动画节拍、消息条、提示条）中最早的一个交给平台叫醒。
-    void scheduleWake();
+    // 把全部待处理计时（动画兜底节拍、消息条、提示条）中最早的一个交给平台叫醒。
+    // `framePending` 为真表示本帧已提交异步呈现，渲染线程会在呈现后请求下一帧。
+    void scheduleWake(bool framePending = false);
     // 窗口关闭：通知服务清理状态并释放提示条浮层。
     void closeTooltipService();
     // 打开/收起某个控件上附着的菜单浮层。
@@ -568,7 +574,8 @@ public:
     // （`showSubmenu`）走同一个浮层，只是摆在行的右侧、由菜单控件要它开。
     void presentFlyout(Widget& host);
     void presentContextMenu(Widget& host, const Ref<Widget>& menu);
-    void presentAttached(Widget& host, const Ref<Widget>& content, Point anchor);
+    void presentAttached(Widget& host, const Ref<Widget>& content, Point anchor,
+                         PopupPlacement placement = PopupPlacement::Below);
     // 右键按下：按命中点沿父链找上下文菜单，锚点就是指针位置。菜单开着返回 `true`。
     bool openAttached(Point point);
     // 收起这个窗口打开的浮层。
@@ -843,6 +850,13 @@ void Window::Impl::show() {
     }
     // 窗口显示前就挂上的服务消息条此时才有原生窗口可叫醒：补一次推进让驻留计时起步。
     refreshSnackbarService();
+    // 显示前就开始的动画（例如不定进度环）此刻才有原生窗口可请求帧。
+    if (animations_.activeCount() > 0) {
+        if (!lastAnimationTick_.has_value()) {
+            lastAnimationTick_ = FrameClock::now();
+        }
+        native_->requestFrame();
+    }
 }
 
 void Window::Impl::mountContent() {
@@ -1089,6 +1103,7 @@ void Window::Impl::hide() {
         native_->hide();
     }
     visible_ = false;
+    lastAnimationTick_.reset();
     // 自己是别的窗口的浮层时告诉归属窗口：挂在那里的浮层已经收起（宿主据此更新展开态）。
     if (options_.owner != nullptr) {
         options_.owner->impl_->overlayHidden(*owner_);
@@ -1486,7 +1501,9 @@ void Window::Impl::showTooltipPresentation(const Widget& anchor, const TooltipOp
         // 立刻被收起。逐像素透明：圆角、底色与阴影都由设计包的 `TooltipVisual` 画。
         tooltip_->ignoresPointer().transparent();
     }
-    tooltip_->placement(options.placement).gap(options.gap);
+    tooltip_->placement(options.placement)
+        .gap(options.gap)
+        .constrainToOwner(options.constrainToOwner);
     // 提示条的外观全在包里：这里只给一段文字，容器、阴影、字色与留白都由 `TooltipVisual`
     // 决定，`src/ui` 因此一个颜色令牌都不碰。
     tooltip_->content(Element(Tooltip(options.text)));
@@ -1499,7 +1516,8 @@ void Window::Impl::hideTooltipPresentation() {
     }
 }
 
-void Window::Impl::presentAttached(Widget& host, const Ref<Widget>& content, Point anchor) {
+void Window::Impl::presentAttached(Widget& host, const Ref<Widget>& content, Point anchor,
+                                   PopupPlacement placement) {
     if (content == nullptr) {
         return;
     }
@@ -1532,7 +1550,8 @@ void Window::Impl::presentAttached(Widget& host, const Ref<Widget>& content, Poi
         notifyFlyoutChanged(openHost, false);
     }
     dismissTooltip();
-    menuPopup_->placement(PopupPlacement::Below);
+    // 子菜单可能把同一个浮层改成零间距；这里恢复点击浮层的标准间距与本次方向。
+    menuPopup_->placement(placement).gap(4.0f);
     menuPopup_->content(content);
     menuPopup_->showAt(Rect{anchor.x, anchor.y, 0.0f, 0.0f});
     menuHost_ = WeakRef<Widget>(detail::acquireWidget(&host));
@@ -1546,9 +1565,24 @@ void Window::Impl::presentFlyout(Widget& host) {
         return;
     }
     const Rect box = host.boundsInRoot();
-    // 下拉菜单从控件的**左下角**长出来：与触发器左对齐、贴在它下面。锚点取右下角会让
-    // 菜单整个跑到触发器右边去，看起来像是开在了别处。
-    presentAttached(host, content, Point{box.x, box.bottom()});
+    // 默认从控件的**左下角**长出来：与触发器左对齐、贴在它下面。锚点取右下角会让
+    // 菜单整个跑到触发器右边去，看起来像是开在了别处；其他方向只改锚点与摆放方向。
+    const PopupPlacement placement = host.flyoutPlacement();
+    Point anchor{box.x, box.bottom()};
+    switch (placement) {
+    case PopupPlacement::Below:
+        break;
+    case PopupPlacement::Above:
+        anchor = Point{box.x, box.y};
+        break;
+    case PopupPlacement::Right:
+        anchor = Point{box.x + box.width, box.y};
+        break;
+    case PopupPlacement::Left:
+        anchor = Point{box.x, box.y};
+        break;
+    }
+    presentAttached(host, content, anchor, placement);
 }
 
 void Window::Impl::presentContextMenu(Widget& host, const Ref<Widget>& menu) {
@@ -1769,11 +1803,14 @@ void Window::Impl::produceFrame() {
                        " reused=" + std::to_string(stats.reused) + " size=" +
                        std::to_string(client.width) + "x" + std::to_string(client.height));
     }
-    present();
-    scheduleWake();
+    const bool framePending = present();
+    if (animations_.activeCount() == 0) {
+        lastAnimationTick_.reset();
+    }
+    scheduleWake(framePending);
 }
 
-void Window::Impl::scheduleWake() {
+void Window::Impl::scheduleWake(bool framePending) {
     if (native_ == nullptr) {
         return;
     }
@@ -1788,7 +1825,9 @@ void Window::Impl::scheduleWake() {
             wakeDelay = clamped;
         }
     };
-    if (animations_.activeCount() > 0) {
+    // 正常表面已把新场景交给渲染线程：呈现完成后它会请求下一帧，由 vsync 驱动动画。
+    // 只有同步呈现（透明浮层、waitForFrame）或这一帧没有脏内容可提交时才用定时器兜底。
+    if (animations_.activeCount() > 0 && !framePending) {
         merge(std::chrono::milliseconds(kAnimationTickMs));
     }
     if (const std::optional<std::chrono::milliseconds> snackbarWake =
@@ -1816,23 +1855,23 @@ void Window::Impl::closeTooltipService() {
     tooltip_.reset();
 }
 
-void Window::Impl::present(bool waitForFrame) {
+bool Window::Impl::present(bool waitForFrame) {
     // 普通窗口要交换链，透明浮层要的是离屏表面：两者都没有就说明窗口还没准备好。
     if (closed_ || (surface_ == 0 && layer_ == 0) || native_ == nullptr ||
         services_ == nullptr || services_->render == nullptr) {
-        return;
+        return false;
     }
     const Size client = native_->clientSize();
     // 最小化时客户区为空：此时既不能布局也不能提交空视口的场景，等恢复后的帧再来。
     // 必须在取走脏标记之前返回，恢复时那一帧才会继续产出内容。
     if (!(client.width > 0.0f) || !(client.height > 0.0f)) {
-        return;
+        return false;
     }
     // 控件树自上次呈现以来没有任何变化时不产出新帧：鼠标在控件内移动这类事件因此
     // 不会去抢动画的帧。
     const bool dirty = detail::WidgetAccess::takeFrameRequest(*owner_);
     if (!dirty && !waitForFrame) {
-        return;
+        return false;
     }
     // A component that asked for a rebuild (a command or a state change) produces a new
     // subtree here; the layout has to run again before the frame is composed. A control
@@ -1864,7 +1903,7 @@ void Window::Impl::present(bool waitForFrame) {
     }
     options.clearColor = clearColor;
     if (composer_ == nullptr) {
-        return;
+        return false;
     }
     const render::SceneSnapshot scene = composer_->build(*owner_, options);
     if (options_.transparent) {
@@ -1874,19 +1913,20 @@ void Window::Impl::present(bool waitForFrame) {
             services_->render->renderLayer(layer_, scene);
         if (!pixels) {
             jewel::log(LogLevel::Warning, "layer present failed: " + pixels.error().message);
-            return;
+            return false;
         }
         native_->presentBitmap(*pixels,
                                toPixels(client.width, native_->dpiScale()),
                                toPixels(client.height, native_->dpiScale()));
-        return;
+        return false;
     }
     if (waitForFrame) {
         services_->render->renderOnce(surface_, scene);
-        return;
+        return false;
     }
     // 只提交就返回：渲染线程按 vsync 呈现，UI 线程继续处理输入与下一帧。
     services_->render->submitScene(surface_, scene);
+    return true;
 }
 
 void Window::Impl::applyContent() {

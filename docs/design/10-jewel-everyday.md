@@ -285,7 +285,7 @@ Rest 透明，hover/pressed 使用中性状态层，selected 用 PrimaryContaine
 
 现有 `NavigationView` 控件负责开合进度，`NavigationViewView` 提供 `reveal`、`compact`。面板条目使用继承自 `ListItem` 的 `NavigationItem` 与独立外观 `NavigationItemVisual`，通过 `compact` 明确切换展开/收起两种形态（展开为 16 DIP 图标 + 文字，收起为居中 16 DIP 图标），开合按钮在展开与收起之间复用同一枚控件。若图标位置和文字透明度没有连续进度可用，需扩展条目/布局契约，把统一进度传入；不能只在 `NavigationViewVisual` 绘制面板而声称条目也已平滑过渡。可见项只维护当前必要动画，不因虚拟化回收而泄漏旧状态。
 
-导航条目的树形结构：`NavigationItemKind::Header` 是不带交互的分组标题（最小高 30、`LabelMedium`、`OnSurfaceVariant`、随层级每级缩进 16），`NavigationItemKind::Separator` 是 9 DIP 高的分隔槽（槽内居中画 1 DIP `OutlineVariant` 线，左右各内缩 8）；普通项可带子项，展开时子项按层级缩进 16 DIP 并排在父项后，可展开项右侧画 12 DIP 圆头描边箭头，收起朝右、展开 120ms 旋转到朝下。紧凑窄栏只保留根级可选项与贴底设置项，隐藏标题、分隔线与二级项；页脚条目在设置项上方，`paneFooter` 只在展开时出现。设置项默认使用 `StandardIcon::Settings`；内容标题区的返回按钮使用 `StandardIcon::ArrowLeft`，位于可选开合按钮之后、标题之前。
+导航条目的树形结构：`NavigationItemKind::Header` 是不带交互的分组标题（最小高 30、`LabelMedium`、`OnSurfaceVariant`、随层级每级缩进 16），`NavigationItemKind::Separator` 是 9 DIP 高的分隔槽（槽内居中画 1 DIP `OutlineVariant` 线，左右各内缩 8）；普通项可带子项，展开时子项按层级缩进 16 DIP 并排在父项后，可展开项右侧画 12 DIP 圆头描边箭头，收起朝右、展开 120ms 旋转到朝下。紧凑窄栏只保留根级可选项与贴底设置项，隐藏标题、分隔线与二级项；一级可展开项在窄栏被激活时以右侧弹出列表显示二级项（与菜单同外观、支持更深子菜单），一级项悬停显示贴着窗口内侧的标签提示条，宽列表模式不显示这些提示条。页脚条目在设置项上方，`paneFooter` 只在展开时出现。设置项默认使用 `StandardIcon::Settings`；内容标题区的返回按钮使用 `StandardIcon::ArrowLeft`，位于可选开合按钮之后、标题之前。
 
 ### 6.3 Menu、MenuItem
 

@@ -141,6 +141,14 @@ public:
     /// @return 自身引用，便于链式调用。
     Popup& activates();
 
+    /// @brief 设置是否把浮层限制在归属窗口客户区内摆放。
+    ///
+    /// 默认按屏幕工作区定位，允许浮层越过窗口边界；导航窄栏的提示条等需要始终留在
+    /// 窗口内侧的浮层打开它。即使首选方向在窗口内装不下，也会翻到另一侧并夹进客户区。
+    /// @param[in] value 限制在窗口客户区内时为 `true`。
+    /// @return 自身引用，便于链式调用。
+    Popup& constrainToOwner(bool value = true);
+
     /// @brief 在锚点旁边打开浮层。
     ///
     /// 第一次调用会创建浮层窗口并按内容定尺寸（因此不会有"先按默认尺寸闪一下"的一帧），
@@ -179,6 +187,7 @@ private:
     bool ignoresPointer_ = false;
     bool transparent_ = false;
     bool activates_ = false;
+    bool constrainToOwner_ = false;
     Ref<Window> window_;
 };
 

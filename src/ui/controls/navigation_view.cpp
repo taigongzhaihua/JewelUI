@@ -13,6 +13,8 @@
 #include <jewel/ui/panel.hpp>
 #include <jewel/ui/templates/control_template.hpp>
 #include <jewel/ui/templates/template_part.hpp>
+#include <jewel/ui/tooltip_service.hpp>
+#include <jewel/ui/window.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -772,6 +774,9 @@ public:
     bool overflowVisible = false;
     Ref<Menu> overflowMenu;
     std::vector<NavigationItem*> overflowItems;
+    std::unordered_set<NavigationItem*> managedFlyoutItems;
+    std::unordered_set<NavigationItem*> managedTooltipItems;
+    NavigationItem* compactFlyoutHost = nullptr;
 };
 
 NavigationView::NavigationView() : impl_(std::make_unique<Impl>()) { init(); }
@@ -895,6 +900,12 @@ void NavigationView::syncVisualState() {
     }
     const bool compact = !topMode && isCompactMode() && progress < 0.5f;
     const bool compactChanged = compactPresentation_ != compact;
+    if (compactChanged && !compact && impl_->compactFlyoutHost != nullptr) {
+        if (Window* window = rootWindow(); window != nullptr) {
+            window->hideFlyout();
+        }
+        impl_->compactFlyoutHost = nullptr;
+    }
     compactPresentation_ = compact;
     impl_->paneHost->setPresentation(compactPresentation_, searchVisible_, topMode);
     if (topChanged || compactChanged) {
@@ -1165,6 +1176,18 @@ void NavigationView::syncItems(bool resetScroll) {
                 view->onItemTreeChanged();
             }
         });
+        item->setFlyoutHook([viewGuard, itemGuard](bool open) {
+            const Ref<Widget> aliveView = viewGuard.lock();
+            const Ref<Widget> aliveItem = itemGuard.lock();
+            if (aliveView == nullptr || aliveItem == nullptr) {
+                return;
+            }
+            auto* view = dynamic_cast<NavigationView*>(aliveView.get());
+            auto* clicked = dynamic_cast<NavigationItem*>(aliveItem.get());
+            if (view != nullptr && clicked != nullptr) {
+                view->onItemFlyoutChanged(clicked, open);
+            }
+        });
     }
 
     applyItemPresentation();
@@ -1201,7 +1224,8 @@ void NavigationView::syncItems(bool resetScroll) {
 
 void NavigationView::applyItemPresentation() {
     NavigationItem* selectedTop = nullptr;
-    if (isTopMode() && selectedIndex_ >= 0) {
+    const bool highlightAncestor = isTopMode() || compactPresentation_;
+    if (highlightAncestor && selectedIndex_ >= 0) {
         selectedTop = selectedItem();
         while (selectedTop != nullptr) {
             const auto parent = impl_->parentOf.find(selectedTop);
@@ -1221,14 +1245,17 @@ void NavigationView::applyItemPresentation() {
         item->focusable(interactive);
         item->hitTestVisible(interactive);
         item->selected((static_cast<int>(i) == selectedIndex_ ||
-                        (isTopMode() && item == selectedTop)) &&
+                        (highlightAncestor && item == selectedTop)) &&
                        interactive);
     }
+    syncCompactFlyouts();
+    syncCompactTooltips();
 }
 
 void NavigationView::applySelection() {
     NavigationItem* selectedTop = nullptr;
-    if (isTopMode() && selectedIndex_ >= 0) {
+    const bool highlightAncestor = isTopMode() || compactPresentation_;
+    if (highlightAncestor && selectedIndex_ >= 0) {
         selectedTop = selectedItem();
         while (selectedTop != nullptr) {
             const auto parent = impl_->parentOf.find(selectedTop);
@@ -1241,9 +1268,10 @@ void NavigationView::applySelection() {
     for (std::size_t i = 0; i < impl_->allItems.size(); ++i) {
         NavigationItem* item = impl_->allItems[i];
         item->selected((static_cast<int>(i) == selectedIndex_ ||
-                        (isTopMode() && item == selectedTop)) &&
+                        (highlightAncestor && item == selectedTop)) &&
                        item->kind() == NavigationItemKind::Item);
     }
+    syncCompactFlyoutSelection();
 }
 
 void NavigationView::syncOverflowPresentation() {
@@ -1360,6 +1388,262 @@ void NavigationView::updateOverflowButtonState() {
     impl_->overflowButton->enabled(show && isEnabled());
 }
 
+Ref<Widget> NavigationView::buildCompactFlyoutMenu(
+    const std::vector<Ref<NavigationItem>>& children) {
+    Ref<Menu> menu = isAttached() ? Ref<Menu>(new Menu(dispatcher())) : Ref<Menu>(new Menu());
+    std::vector<Ref<MenuItem>> entries;
+    entries.reserve(children.size());
+    std::size_t initial = Menu::kNoEntry;
+    const WeakRef<Widget> viewGuard = weakSelf();
+    for (const Ref<NavigationItem>& ref : children) {
+        NavigationItem* child = ref.get();
+        if (child == nullptr) {
+            continue;
+        }
+        Ref<MenuItem> entry =
+            isAttached() ? Ref<MenuItem>(new MenuItem(dispatcher())) : Ref<MenuItem>(new MenuItem());
+        switch (child->kind()) {
+        case NavigationItemKind::Header:
+            entry->kind(MenuItemKind::Heading);
+            entry->label(child->text());
+            break;
+        case NavigationItemKind::Separator:
+            entry->kind(MenuItemKind::Separator);
+            break;
+        case NavigationItemKind::Item:
+            entry->label(child->text());
+            entry->enabled(child->isEnabled());
+            if (!child->children().empty()) {
+                if (auto* image = dynamic_cast<VectorImage*>(child->children().front().get());
+                    image != nullptr) {
+                    entry->icon(image->document());
+                }
+            }
+            entry->selected(child->isSelected());
+            if (child->hasItems()) {
+                entry->submenu(buildCompactFlyoutMenu(child->items()));
+            } else {
+                const WeakRef<Widget> itemGuard = child->weakSelf();
+                entry->command(Command([viewGuard, itemGuard] {
+                    const Ref<Widget> aliveView = viewGuard.lock();
+                    const Ref<Widget> aliveItem = itemGuard.lock();
+                    if (aliveView == nullptr || aliveItem == nullptr) {
+                        return;
+                    }
+                    auto* view = dynamic_cast<NavigationView*>(aliveView.get());
+                    auto* item = dynamic_cast<NavigationItem*>(aliveItem.get());
+                    if (view != nullptr && item != nullptr) {
+                        view->activateItem(item);
+                    }
+                }));
+            }
+            if (initial == Menu::kNoEntry && child->isSelected()) {
+                initial = entries.size();
+            }
+            break;
+        }
+        entries.push_back(std::move(entry));
+    }
+    menu->items(std::move(entries));
+    if (initial != Menu::kNoEntry) {
+        menu->initialHighlight(initial);
+    }
+    return menu;
+}
+
+void NavigationView::syncCompactFlyouts() {
+    if (impl_ == nullptr) {
+        return;
+    }
+    if (impl_->compactFlyoutHost != nullptr) {
+        if (Window* window = rootWindow(); window != nullptr) {
+            window->hideFlyout();
+        }
+        impl_->compactFlyoutHost = nullptr;
+    }
+    const bool compact = compactPresentation_ && !isTopMode();
+    std::unordered_set<NavigationItem*> keep;
+    for (NavigationItem* item : impl_->allItems) {
+        if (item == nullptr || item->kind() != NavigationItemKind::Item) {
+            continue;
+        }
+        const auto level = impl_->levelOf.find(item);
+        if (level == impl_->levelOf.end() || level->second != 0) {
+            continue;
+        }
+        if (compact && item->hasItems()) {
+            item->flyout(buildCompactFlyoutMenu(item->items()));
+            item->flyoutPlacement(PopupPlacement::Right);
+            impl_->managedFlyoutItems.insert(item);
+            keep.insert(item);
+        }
+    }
+    for (auto it = impl_->managedFlyoutItems.begin(); it != impl_->managedFlyoutItems.end();) {
+        NavigationItem* item = *it;
+        if (keep.find(item) != keep.end()) {
+            ++it;
+            continue;
+        }
+        if (item != nullptr) {
+            item->flyout(Ref<Widget>{});
+        }
+        it = impl_->managedFlyoutItems.erase(it);
+    }
+}
+
+void NavigationView::syncCompactFlyoutSelection() {
+    if (impl_ == nullptr) {
+        return;
+    }
+    std::function<void(Menu&, const std::vector<Ref<NavigationItem>>&)> apply;
+    apply = [&apply](Menu& menu, const std::vector<Ref<NavigationItem>>& children) {
+        const std::vector<Ref<MenuItem>>& entries = menu.items();
+        std::size_t entryIndex = 0;
+        std::size_t initial = Menu::kNoEntry;
+        for (const Ref<NavigationItem>& ref : children) {
+            NavigationItem* child = ref.get();
+            if (child == nullptr) {
+                continue;
+            }
+            if (entryIndex >= entries.size()) {
+                break;
+            }
+            MenuItem* entry = entries[entryIndex].get();
+            if (entry != nullptr) {
+                const bool selectable = child->kind() == NavigationItemKind::Item;
+                entry->selected(selectable && child->isSelected());
+                if (selectable && child->isSelected() && initial == Menu::kNoEntry) {
+                    initial = entryIndex;
+                }
+                if (entry->submenu() != nullptr) {
+                    if (auto* submenu = dynamic_cast<Menu*>(entry->submenu().get());
+                        submenu != nullptr) {
+                        apply(*submenu, child->items());
+                    }
+                }
+            }
+            ++entryIndex;
+        }
+        menu.initialHighlight(initial);
+    };
+    for (NavigationItem* item : impl_->managedFlyoutItems) {
+        if (item == nullptr) {
+            continue;
+        }
+        if (auto* menu = dynamic_cast<Menu*>(item->flyout().get()); menu != nullptr) {
+            apply(*menu, item->items());
+        }
+    }
+}
+
+void NavigationView::syncCompactTooltips() {
+    if (impl_ == nullptr) {
+        return;
+    }
+    const bool compact = compactPresentation_ && !isTopMode();
+    std::unordered_set<NavigationItem*> keep;
+    if (compact) {
+        for (NavigationItem* item : impl_->allItems) {
+            if (item == nullptr || item->kind() != NavigationItemKind::Item ||
+                item->text().empty()) {
+                continue;
+            }
+            const auto level = impl_->levelOf.find(item);
+            if (level == impl_->levelOf.end() || level->second != 0) {
+                continue;
+            }
+            PopupPlacement placement = PopupPlacement::Right;
+            if (const Window* window = rootWindow(); window != nullptr && window->width() > 0.0f) {
+                const Rect bounds = item->boundsInRoot();
+                if (bounds.x + bounds.width * 0.5f > window->width() * 0.5f) {
+                    placement = PopupPlacement::Left;
+                }
+            }
+            TooltipOptions options;
+            options.text = item->text();
+            options.placement = placement;
+            options.trigger = TooltipTrigger::Hover;
+            options.gap = 8.0f;
+            options.constrainToOwner = true;
+            const TooltipOptions current = TooltipService::optionsOf(*item);
+            const bool fresh = impl_->managedTooltipItems.find(item) ==
+                               impl_->managedTooltipItems.end();
+            if (fresh || current.text != options.text || current.placement != options.placement ||
+                current.trigger != options.trigger || current.gap != options.gap ||
+                !current.constrainToOwner) {
+                TooltipService::attach(*item, options);
+                impl_->managedTooltipItems.insert(item);
+            }
+            keep.insert(item);
+        }
+    }
+    for (auto it = impl_->managedTooltipItems.begin();
+         it != impl_->managedTooltipItems.end();) {
+        NavigationItem* item = *it;
+        if (keep.find(item) != keep.end()) {
+            ++it;
+            continue;
+        }
+        if (item != nullptr) {
+            item->clearAttached(TooltipService::textProperty());
+            item->clearAttached(TooltipService::placementProperty());
+            item->clearAttached(TooltipService::triggerProperty());
+            item->clearAttached(TooltipService::showDelayProperty());
+            item->clearAttached(TooltipService::durationProperty());
+            item->clearAttached(TooltipService::gapProperty());
+            item->clearAttached(TooltipService::constrainToOwnerProperty());
+        }
+        it = impl_->managedTooltipItems.erase(it);
+    }
+}
+
+void NavigationView::clearManagedItemState() {
+    if (impl_ == nullptr) {
+        return;
+    }
+    if (impl_->compactFlyoutHost != nullptr) {
+        if (Window* window = rootWindow(); window != nullptr) {
+            window->hideFlyout();
+        }
+        impl_->compactFlyoutHost = nullptr;
+    }
+    for (NavigationItem* item : impl_->managedFlyoutItems) {
+        if (item != nullptr) {
+            item->flyout(Ref<Widget>{});
+        }
+    }
+    impl_->managedFlyoutItems.clear();
+    for (NavigationItem* item : impl_->managedTooltipItems) {
+        if (item == nullptr) {
+            continue;
+        }
+        item->clearAttached(TooltipService::textProperty());
+        item->clearAttached(TooltipService::placementProperty());
+        item->clearAttached(TooltipService::triggerProperty());
+        item->clearAttached(TooltipService::showDelayProperty());
+        item->clearAttached(TooltipService::durationProperty());
+        item->clearAttached(TooltipService::gapProperty());
+        item->clearAttached(TooltipService::constrainToOwnerProperty());
+    }
+    impl_->managedTooltipItems.clear();
+}
+
+void NavigationView::onItemFlyoutChanged(NavigationItem* item, bool open) {
+    if (impl_ == nullptr) {
+        return;
+    }
+    if (open) {
+        if (item != nullptr && impl_->managedFlyoutItems.find(item) !=
+                                  impl_->managedFlyoutItems.end()) {
+            impl_->compactFlyoutHost = item;
+        }
+        return;
+    }
+    if (impl_->compactFlyoutHost == item) {
+        impl_->compactFlyoutHost = nullptr;
+    }
+}
+
 void NavigationView::togglePaneFromUser() {
     if (!isEnabled() || !paneToggleVisible_) {
         return;
@@ -1394,6 +1678,11 @@ void NavigationView::activateItem(NavigationItem* item) {
     }
     const int index = found->second;
     const WeakRef<Widget> guard = weakSelf();
+    // 窄栏里可展开项不改变选中也不打开整块面板：`ListItem::performClick()` 随后调用
+    // `onActivated()`，由挂在条目上的右侧弹出列表展示二级项。
+    if (item->hasItems() && compactPresentation_ && isCompactMode() && !isTopMode()) {
+        return;
+    }
     if (selectedIndex_ != index) {
         selectedIndex_ = index;
         applySelection();
@@ -1651,6 +1940,7 @@ void NavigationView::writeItems(std::vector<Ref<NavigationItem>> value) {
     if (items_ == value) {
         return;
     }
+    clearManagedItemState();
     items_ = std::move(value);
     syncItems(true);
 }
@@ -1663,6 +1953,7 @@ void NavigationView::writeFooterItems(std::vector<Ref<NavigationItem>> value) {
     if (footerItems_ == value) {
         return;
     }
+    clearManagedItemState();
     footerItems_ = std::move(value);
     syncItems(true);
 }
@@ -1694,6 +1985,7 @@ void NavigationView::writeSettingsItem(Ref<NavigationItem> value) {
     if (settingsItem_ == value) {
         return;
     }
+    clearManagedItemState();
     settingsItem_ = std::move(value);
     syncItems(false);
 }
@@ -2215,6 +2507,7 @@ void NavigationView::arrange(Rect finalRect) {
         }
     }
     syncOverflowPresentation();
+    syncCompactTooltips();
     if (topMode && impl_->overflowButton != nullptr && impl_->overflowVisible) {
         const float buttonSize = (std::min)(kOverflowButtonSize, paneRect.height);
         detail::arrangeWidget(
@@ -2352,6 +2645,14 @@ void NavigationView::onKeyEvent(KeyEventArgs& args) {
         }
         focusItem(*order[target]);
         args.handled = true;
+        return;
+    }
+    if (compactPresentation_ && isCompactMode() &&
+        (args.code == KeyCode::Left || args.code == KeyCode::Right)) {
+        if (args.code == KeyCode::Right && focusedItem->hasItems()) {
+            focusedItem->showFlyout();
+            args.handled = true;
+        }
         return;
     }
     if (args.code == KeyCode::Left) {

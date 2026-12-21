@@ -79,6 +79,7 @@ TEST_CASE("Tooltip attached properties round-trip strings enums and timings",
     options.showDelay = 250ms;
     options.duration = 1200ms;
     options.gap = 8.0f;
+    options.constrainToOwner = true;
 
     const Element tree =
         Column().children({TooltipService::attach(Element(Button("删除")), options)});
@@ -95,6 +96,7 @@ TEST_CASE("Tooltip attached properties round-trip strings enums and timings",
     CHECK(read.showDelay == 250ms);
     CHECK(read.duration == 1200ms);
     CHECK(read.gap == Catch::Approx(8.0f));
+    CHECK(read.constrainToOwner);
 
     // 旧的 `Widget::tooltip()` 文字作为兼容回退，其余参数取默认值。
     Button legacy;
@@ -106,6 +108,7 @@ TEST_CASE("Tooltip attached properties round-trip strings enums and timings",
     CHECK(fallback.showDelay == TooltipService::kDefaultShowDelay);
     CHECK(fallback.duration == 0ms);
     CHECK(fallback.gap == Catch::Approx(TooltipService::kDefaultGap));
+    CHECK_FALSE(fallback.constrainToOwner);
 
     // 字符串附加属性可写、可读、可比较；重复写入相同值不会造成失效。
     TooltipService::attach(*button, options);

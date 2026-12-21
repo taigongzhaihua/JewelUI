@@ -54,6 +54,7 @@ struct TooltipOptions {
     std::chrono::milliseconds showDelay{600};      ///< 触发后多久显示；0 表示立即显示。
     std::chrono::milliseconds duration{0};         ///< 显示后多久自动收起；0 表示一直显示。
     float gap = 6.0f;                              ///< 与锚点控件的间距，单位 DIP。
+    bool constrainToOwner = false;                 ///< 限制在归属窗口客户区内摆放。
 };
 
 /// @brief 提示条服务：按附加属性显示提示条，统一管理悬停/焦点触发、计时与浮层。
@@ -118,6 +119,10 @@ public:
     /// @brief 附加属性标识：与锚点控件的间距（实数 DIP）。
     /// @return 属性标识。
     static TypeId gapProperty() noexcept;
+
+    /// @brief 附加属性标识：是否限制在归属窗口客户区内摆放（布尔值）。
+    /// @return 属性标识。
+    static TypeId constrainToOwnerProperty() noexcept;
 
     /// @brief 给元素附加一份提示条配置。
     /// @param[in] child 目标元素。

@@ -24,6 +24,7 @@ inline const char kTooltipTriggerTag = 0;
 inline const char kTooltipShowDelayTag = 0;
 inline const char kTooltipDurationTag = 0;
 inline const char kTooltipGapTag = 0;
+inline const char kTooltipConstrainTag = 0;
 
 } // namespace detail
 
@@ -540,6 +541,10 @@ TypeId TooltipService::durationProperty() noexcept {
 
 TypeId TooltipService::gapProperty() noexcept { return TypeId{&detail::kTooltipGapTag}; }
 
+TypeId TooltipService::constrainToOwnerProperty() noexcept {
+    return TypeId{&detail::kTooltipConstrainTag};
+}
+
 Element TooltipService::attach(Element child, const TooltipOptions& options) {
     if (!child.isValid()) {
         return child;
@@ -558,6 +563,9 @@ Element TooltipService::attach(Element child, const TooltipOptions& options) {
         AttachedValue(static_cast<float>(nonNegative(options.duration).count())));
     child = child.withAttached(gapProperty(),
                                AttachedValue((std::max)(options.gap, 0.0f)));
+    child = child.withAttached(constrainToOwnerProperty(),
+                               AttachedValue(options.constrainToOwner ? std::int64_t{1}
+                                                                      : std::int64_t{0}));
     return child;
 }
 
@@ -570,6 +578,7 @@ void TooltipService::attach(Widget& widget, const TooltipOptions& options) {
     widget.attached(durationProperty(),
                     static_cast<float>(nonNegative(options.duration).count()));
     widget.attached(gapProperty(), (std::max)(options.gap, 0.0f));
+    widget.attached(constrainToOwnerProperty(), options.constrainToOwner);
 }
 
 TooltipOptions TooltipService::optionsOf(const Widget& widget) {
@@ -591,6 +600,7 @@ TooltipOptions TooltipService::optionsOf(const Widget& widget) {
         static_cast<std::int64_t>((std::max)(durationMs, 0.0f) + 0.5f));
     const float gap = widget.attachedOr<float>(gapProperty(), kDefaultGap);
     options.gap = (std::max)(gap, 0.0f);
+    options.constrainToOwner = widget.attachedOr<bool>(constrainToOwnerProperty(), false);
     return options;
 }
 

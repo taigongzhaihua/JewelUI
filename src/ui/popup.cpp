@@ -150,6 +150,11 @@ Popup& Popup::activates() {
     return *this;
 }
 
+Popup& Popup::constrainToOwner(bool value) {
+    constrainToOwner_ = value;
+    return *this;
+}
+
 void Popup::showAt(Rect anchor) {
     if (owner_ == nullptr || owner_->isClosed()) {
         return;
@@ -172,8 +177,13 @@ void Popup::showAt(Rect anchor) {
         options.ignoresPointer = ignoresPointer_;
         // 宽度上限按落点工作区算，而不是给所有浮层写死一个数：内容自己声明的上限（如
         // 移动端的窄提示条）在窗口侧还会再夹一次，这里只是"别比屏幕还宽"的兜底。
+        // 要求留在归属窗口内时再按窗口宽度收紧，长提示条会在窗口内折行。
         const Rect work = owner_->workArea();
-        options.maxWidth = (std::max)(work.width - 2.0f * kWorkAreaMargin, kMinExtent);
+        float maxWidth = (std::max)(work.width - 2.0f * kWorkAreaMargin, kMinExtent);
+        if (constrainToOwner_ && owner_->width() > 0.0f) {
+            maxWidth = (std::min)(maxWidth, owner_->width());
+        }
+        options.maxWidth = (std::max)(maxWidth, kMinExtent);
         options.minWidth = kMinExtent;
         options.minHeight = kMinExtent;
         window_ = Ref<Window>(new Window(options, dispatcher()));
@@ -194,7 +204,11 @@ void Popup::showAt(Rect anchor) {
     const Point origin = owner_->position();
     const Rect anchorScreen{
         origin.x + anchor.x, origin.y + anchor.y, anchor.width, anchor.height};
-    const Rect target = placePopupWindow(anchorScreen, windowExtent, inset, owner_->workArea(),
+    Rect placementArea = owner_->workArea();
+    if (constrainToOwner_ && owner_->width() > 0.0f && owner_->height() > 0.0f) {
+        placementArea = Rect{origin.x, origin.y, owner_->width(), owner_->height()};
+    }
+    const Rect target = placePopupWindow(anchorScreen, windowExtent, inset, placementArea,
                                         placement_, gap_);
     window_->position(Point{target.x, target.y});
     window_->show();

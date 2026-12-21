@@ -567,6 +567,12 @@ private:
     void syncOverflowPresentation();
     void rebuildOverflowMenu();
     void updateOverflowButtonState();
+    void syncCompactFlyouts();
+    void syncCompactFlyoutSelection();
+    void syncCompactTooltips();
+    void clearManagedItemState();
+    Ref<Widget> buildCompactFlyoutMenu(const std::vector<Ref<NavigationItem>>& children);
+    void onItemFlyoutChanged(NavigationItem* item, bool open);
     void togglePaneFromUser();
     void dismissPaneFromUser();
     void activateItem(NavigationItem* item);

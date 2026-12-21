@@ -165,12 +165,14 @@ protected:
     void performClick() override;
     void onPointerEvent(PointerEventArgs& args) override;
     void onKeyEvent(KeyEventArgs& args) override;
+    void onFlyoutChanged(bool open) override;
 
 private:
     style::NavigationItemView view() const;
     void setNavigationLevel(int level);
     int navigationLevel() const noexcept { return level_; }
     void setLayoutHook(std::function<void()> hook);
+    void setFlyoutHook(std::function<void(bool)> hook);
 
     bool compact_ = false;
     NavigationItemKind kind_ = NavigationItemKind::Item;
@@ -178,6 +180,7 @@ private:
     bool expanded_ = false;
     int level_ = 0;
     std::function<void()> layoutHook_;
+    std::function<void(bool)> flyoutHook_;
     ExpandedHandler expandedChanged_;
     friend class NavigationView;
     detail::VisualSlot<style::createNavigationItemVisual> navigationVisual_{visualHost()};
