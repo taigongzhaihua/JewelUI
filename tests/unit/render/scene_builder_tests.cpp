@@ -911,6 +911,33 @@ TEST_CASE("A path bakes a distance field texture", "[scenebuilder]") {
     CHECK(again.images.front() == built.images.front());
 }
 
+TEST_CASE("Path SDF cache keeps a full screen icon working set", "[scenebuilder]") {
+    jewel::render::clearPathSdfCache();
+    SceneSnapshot scene = sceneOf(400.0f, 400.0f);
+    for (int index = 0; index < 40; ++index) {
+        const float x = 10.0f + static_cast<float>(index % 8) * 24.0f;
+        const float y = 10.0f + static_cast<float>(index / 8) * 24.0f;
+        jewel::detail::PathBuilder builder;
+        builder.moveTo(Point{x, y});
+        builder.lineTo(Point{x + 10.0f, y});
+        builder.lineTo(Point{x + 5.0f, y + 10.0f});
+        builder.close();
+        scene.items.push_back(solidItem(static_cast<Shape>(builder.build()),
+                                        Color{1.0f, 1.0f, 1.0f, 1.0f}));
+    }
+
+    const BuiltScene built = buildScene(scene);
+    REQUIRE(built.images.size() == 40);
+    // 工作集大于 32 条路径时缓存不能抖动，否则每帧都会重新烘焙并上传全部图标。
+    CHECK(jewel::render::pathSdfCacheSize() == 40);
+    const BuiltScene again = buildScene(scene);
+    REQUIRE(again.images.size() == built.images.size());
+    for (std::size_t index = 0; index < built.images.size(); ++index) {
+        CHECK(again.images[index] == built.images[index]);
+    }
+    jewel::render::clearPathSdfCache();
+}
+
 TEST_CASE("A path stroke is expanded into an outline", "[scenebuilder]") {
     jewel::render::clearPathSdfCache();
     jewel::detail::PathBuilder builder;

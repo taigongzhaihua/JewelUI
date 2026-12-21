@@ -34,6 +34,7 @@ struct SceneSpecialization {
 } // namespace
 
 void VulkanDevice::destroyScenePipelines() {
+    warmedScenePipelineFormat_ = VK_FORMAT_UNDEFINED;
     if (device_ == VK_NULL_HANDLE) {
         return;
     }
@@ -224,6 +225,28 @@ Result<VkPipeline> VulkanDevice::scenePipeline(VkFormat format,
     }
     scenePipelines_.emplace(key, pipeline);
     return pipeline;
+}
+
+void VulkanDevice::warmScenePipelines(VkFormat format) {
+    if (warmedScenePipelineFormat_ == format) {
+        return;
+    }
+    warmedScenePipelineFormat_ = format;
+    struct Variant {
+        SdfKind sdf;
+        MaterialKind material;
+        ShapePaint paint;
+    };
+    static constexpr std::array<Variant, 2> kVariants{{
+        {SdfKind::Box, MaterialKind::Radial, ShapePaint::Fill},
+        {SdfKind::Box, MaterialKind::Solid, ShapePaint::Shadow},
+    }};
+    for (const Variant& variant : kVariants) {
+        if (!scenePipeline(format, variant.sdf, variant.material, variant.paint)) {
+            warmedScenePipelineFormat_ = VK_FORMAT_UNDEFINED;
+            return;
+        }
+    }
 }
 
 Result<VkPipelineLayout> VulkanDevice::glyphPipelineLayout() {

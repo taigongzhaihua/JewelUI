@@ -331,6 +331,11 @@ bool RenderService::Impl::presentSurfaces(render::IRenderDevice& device) {
         if (!entry.frame.pending || entry.swapchain == nullptr) {
             continue;
         }
+        // 先请求 UI 产出下一帧，让场景构建与这一帧的编码、交换链等待重叠；显示节拍由
+        // FIFO 交换链的呈现阻塞决定，不另加定时器或额外的合成等待。
+        if (entry.window != nullptr) {
+            entry.window->requestFrame();
+        }
         render::SceneSnapshot scene =
             entry.frame.prepare(entry.clearColor, entry.dipSize, entry.dpiScale);
         scene.epoch = id;
@@ -344,11 +349,6 @@ bool RenderService::Impl::presentSurfaces(render::IRenderDevice& device) {
             } else {
                 jewel::log(jewel::LogLevel::Warning, encoded.error().message);
             }
-        }
-        // 呈现之后回头问 UI 线程要不要下一帧：要，才有新场景提交进来；不要，循环就
-        // 停在等命令上。节拍由 `encodeFrame` 阻塞到 vblank 决定，没有定时器。
-        if (entry.window != nullptr) {
-            entry.window->requestFrame();
         }
     }
     return ok;

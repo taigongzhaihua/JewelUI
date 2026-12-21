@@ -455,6 +455,7 @@ Result<void> VulkanDevice::encodeFrameImpl(ISwapchain& target, const SceneSnapsh
     if (const Result<void> pipeline = ensurePipeline(swapchain->format()); !pipeline) {
         return pipeline;
     }
+    warmScenePipelines(swapchain->format());
 
     VulkanFrame& frame = frames_[frameIndex_];
     if (const Result<void> waited =

@@ -74,6 +74,10 @@ std::string signature(const jewel::render::SceneSnapshot& scene) {
     }
     for (const jewel::render::GlyphItem& run : scene.glyphs) {
         out << "\n  run glyphs=" << run.glyphs.size() << " format=" << static_cast<int>(run.format);
+        if (run.clip.has_value()) {
+            out << " clip=" << run.clip->x << "," << run.clip->y << "," << run.clip->width << ","
+                << run.clip->height;
+        }
         for (const jewel::render::GlyphQuad& quad : run.glyphs) {
             out << " " << std::lround(quad.transform.dx) << ":" << std::lround(quad.transform.dy)
                 << "@" << std::lround(quad.color.r * 255.0f);
@@ -254,6 +258,57 @@ protected:
 private:
     TextStyle style_;
     TextLayout layout_;
+};
+
+// 带矩形裁剪的容器：可独立改尺寸和子节点偏移，用来覆盖“平移 + 裁剪变化”的片段复用。
+class ClipHost : public Widget {
+public:
+    explicit ClipHost(Dispatcher& dispatcher) : Widget(dispatcher) {
+        clipToBounds(true);
+        horizontalAlignment(jewel::HorizontalAlignment::Left);
+    }
+
+    static jewel::TypeId typeTag() noexcept { return typeIdOf<ClipHost>(); }
+
+    jewel::TypeId typeId() const noexcept override { return typeTag(); }
+
+    void add(Ref<Widget> child) {
+        std::vector<Ref<Widget>> next(children().begin(), children().end());
+        next.push_back(std::move(child));
+        setChildren(std::move(next));
+        invalidateMeasure();
+    }
+
+    void update(float width, float offsetX) {
+        width_ = width;
+        offsetX_ = offsetX;
+        invalidateMeasure();
+    }
+
+protected:
+    Size measure(Size availableSize) override {
+        (void)availableSize;
+        float height = 0.0f;
+        for (const Ref<Widget>& child : children()) {
+            height += jewel::detail::measureWidget(*child, Size{width_, 1000.0f}).height;
+        }
+        return Size{width_, height};
+    }
+
+    void arrange(Rect finalRect) override {
+        (void)finalRect;
+        float y = 0.0f;
+        for (const Ref<Widget>& child : children()) {
+            const float height = child->desiredSize().height;
+            jewel::detail::arrangeWidget(
+                *child, Rect{offsetX_, y, width_, height});
+            y += height;
+        }
+    }
+
+private:
+    float width_ = 240.0f;
+    float offsetX_ = 10.0f;
 };
 
 } // namespace
@@ -523,6 +578,42 @@ TEST_CASE("Input and identity changes neither request frames nor widen later dam
     CHECK_FALSE(WidgetAccess::layoutRequested(*tree.root));
     const auto scene = composer.build(*tree.root, config);
     CHECK(scene.damage.bounds == (Rect{0.0f, 60.0f, 200.0f, 30.0f}));
+}
+
+TEST_CASE("A moved subtree reuses its cache when the ancestor clip changes", "[scenecache]") {
+    Dispatcher dispatcher;
+    Ref<ClipHost> host(new ClipHost(dispatcher));
+    Ref<Box> box(
+        new Box(dispatcher, Size{80.0f, 30.0f}, SolidBrush{Color::fromHex(0xFF6750A4)}));
+    box->horizontalAlignment(jewel::HorizontalAlignment::Left);
+    Ref<Label> label(new Label(dispatcher, "移动文本", textStyle()));
+    label->horizontalAlignment(jewel::HorizontalAlignment::Left);
+    host->add(Ref<Widget>(box));
+    host->add(Ref<Widget>(label));
+
+    const auto layoutHost = [&host] {
+        jewel::detail::measureWidget(*host, kViewport);
+        jewel::detail::arrangeWidget(
+            *host, Rect{0.0f, 0.0f, kViewport.width, kViewport.height});
+    };
+    layoutHost();
+
+    SceneComposer incremental;
+    REQUIRE_FALSE(incremental.build(*host, options()).items.empty());
+
+    // 容器变宽并平移子控件：子片段只发生平移与裁剪矩形变化，应整段复用并与全量构建一致。
+    host->update(320.0f, 24.0f);
+    layoutHost();
+    const jewel::render::SceneSnapshot grown = incremental.build(*host, options());
+    SceneComposer freshGrown;
+    CHECK(signature(grown) == signature(freshGrown.build(*host, options())));
+
+    // 再缩小裁剪并移回：裁剪之外的旧范围也必须由增量重绘正确覆盖。
+    host->update(200.0f, 4.0f);
+    layoutHost();
+    const jewel::render::SceneSnapshot shrunk = incremental.build(*host, options());
+    SceneComposer freshShrunk;
+    CHECK(signature(shrunk) == signature(freshShrunk.build(*host, options())));
 }
 
 TEST_CASE("Visible child changes survive parent cache rebuilds", "[scenecache]") {

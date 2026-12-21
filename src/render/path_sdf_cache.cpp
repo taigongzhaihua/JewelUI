@@ -8,8 +8,9 @@ namespace jewel::render {
 
 namespace {
 
-// 缓存容量：一屏最多几十条路径，再多就让最久未用的重新烘焙。
-constexpr std::size_t kCapacity = 32;
+// 缓存容量：要高于一屏可能同时出现的任意路径形状总数（图集槽位 64，常见界面还含
+// 图标、徽标与装饰路径），否则工作集大于容量时每帧都会整体抖动、逐条重新烘焙并重传。
+constexpr std::size_t kCapacity = 256;
 
 struct Entry {
     Path path;

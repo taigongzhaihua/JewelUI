@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <iterator>
+#include <mutex>
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
@@ -50,6 +51,68 @@ bool sameGlyphRun(const render::GlyphItem& item,
                   GlyphFormat format,
                   const std::optional<Rect>& clip) {
     return item.format == format && item.clip == clip;
+}
+
+// 任意路径的描边展开（偏移、端点、连接、虚线）不便宜，图标在布局或位移动画中
+// 每帧都会重画同一组路径；按几何样式缓存结果，悬停只换画刷颜色时仍可命中。
+struct StrokeOutlineEntry {
+    Path source;
+    float width = 0.0f;
+    float offset = 0.0f;
+    float miterLimit = 0.0f;
+    LineCap cap = LineCap::Butt;
+    LineJoin join = LineJoin::Miter;
+    DashStyle dash;
+    Path outline;
+};
+
+struct StrokeOutlineCache {
+    std::mutex mutex;
+    std::vector<StrokeOutlineEntry> entries;
+};
+
+StrokeOutlineCache& strokeOutlineCache() {
+    static StrokeOutlineCache cache;
+    return cache;
+}
+
+Path strokedOutline(const Path& source, const StrokeStyle& style) {
+    StrokeOutlineCache& cache = strokeOutlineCache();
+    {
+        const std::lock_guard lock(cache.mutex);
+        for (std::size_t index = 0; index < cache.entries.size(); ++index) {
+            const StrokeOutlineEntry& entry = cache.entries[index];
+            if (entry.source.hash() != source.hash() || !(entry.source == source) ||
+                entry.width != style.width || entry.offset != style.offset ||
+                entry.cap != style.cap || entry.join != style.join ||
+                entry.miterLimit != style.miterLimit || !(entry.dash == style.dash)) {
+                continue;
+            }
+            Path outline = entry.outline;
+            if (index + 1 != cache.entries.size()) {
+                StrokeOutlineEntry moved = std::move(cache.entries[index]);
+                cache.entries.erase(cache.entries.begin() +
+                                    static_cast<std::ptrdiff_t>(index));
+                cache.entries.push_back(std::move(moved));
+            }
+            return outline;
+        }
+    }
+    Path outline = source.stroked(style);
+    const std::lock_guard lock(cache.mutex);
+    constexpr std::size_t kCapacity = 256;
+    if (cache.entries.size() >= kCapacity) {
+        cache.entries.erase(cache.entries.begin());
+    }
+    cache.entries.push_back(StrokeOutlineEntry{source,
+                                               style.width,
+                                               style.offset,
+                                               style.miterLimit,
+                                               style.cap,
+                                               style.join,
+                                               style.dash,
+                                               outline});
+    return outline;
 }
 
 } // namespace
@@ -332,7 +395,8 @@ public:
                         kind == RenderableShapeKind::Unsupported) {
                         // 描边轮廓与裁剪求交：中心线求交会把线宽拦腰切断，因此先把
                         // 描边展开成填充，再当填充绘制；路径没有闭式距离，只能这么画。
-                        const Path outline = base.shape.toPath().stroked(command.stroke);
+                        const Path outline =
+                            strokedOutline(base.shape.toPath(), command.stroke);
                         stroke.shape = shapeClipping
                                            ? clippedShape(static_cast<Shape>(outline),
                                                           base.transform, clipShapes)
@@ -440,9 +504,11 @@ private:
         std::vector<std::uint64_t> children; // 实际参加绘制的直接子节点，按绘制顺序。
         std::uint64_t visitedFrame = 0; // 最近一次被沿用或被重建的帧号，淘汰时用。
         Rect paintedBounds{};      // 这段子树画到的范围，用于重画旧内容。
+        Rect contentBounds{};      // 不按根裁剪收缩的内容范围，用于裁剪变化后重算可见范围。
         Transform2D transform;     // 产出时的累计变换。
         Rect clip{};               // 产出时的有效裁剪。
         bool hasClip = false;      // `clip` 是否有效。
+        bool uniformClip = false;  // `clip` 是否有效，且段内所有条目都用这同一个裁剪。
         render::BlockList<render::ShapeItem>::Block items;   // 该子树的形状条目。
         render::BlockList<render::GlyphItem>::Block glyphs;  // 该子树的字形 run。
         // 该子树产出的每条字形运行相对段首条目的绘制位置（画在段内第几个形状条目
@@ -493,13 +559,77 @@ private:
     }
 
     // 一段子树不超过这么多条条目时才缓存。
-    static constexpr std::size_t kMaxSegmentItems = 128;
+    static constexpr std::size_t kMaxSegmentItems = 32;
 
-    // 把一条缓存的子树产物并进当前场景。
-    void spliceSegment(const Segment& segment, render::SceneSnapshot& scene) {
-        // 块共享：拼接只是把指针挂上去，条目不再逐条复制。
-        scene.items.appendBlock(segment.items);
-        scene.glyphs.appendBlock(segment.glyphs);
+    static Rect translatedRect(const Rect& rect, float dx, float dy) {
+        if (rect.isEmpty()) {
+            return rect;
+        }
+        return Rect{rect.x + dx, rect.y + dy, rect.width, rect.height};
+    }
+
+    static Rect inflateRect(const Rect& rect, float padding) {
+        if (rect.isEmpty()) {
+            return rect;
+        }
+        return Rect{rect.x - padding,
+                    rect.y - padding,
+                    rect.width + 2.0f * padding,
+                    rect.height + 2.0f * padding};
+    }
+
+    static Rect shapeItemBounds(const render::ShapeItem& item) {
+        const Rect bounds = item.shape.transformed(item.transform).bounds();
+        switch (item.paint) {
+        case render::ShapePaint::Stroke:
+            return inflateRect(bounds, item.stroke.outerExtent());
+        case render::ShapePaint::Border: {
+            float widest = 0.0f;
+            for (const BorderEdge edge :
+                 {BorderEdge::Top, BorderEdge::Right, BorderEdge::Bottom, BorderEdge::Left}) {
+                widest = (std::max)(widest, item.border.edge(edge).effectiveWidth());
+            }
+            return inflateRect(bounds, widest * 0.5f);
+        }
+        case render::ShapePaint::Shadow: {
+            const float grow = (std::max)(item.shadow.blurRadius, 0.0f);
+            return Rect{bounds.x - grow + item.shadow.offset.x,
+                        bounds.y - grow + item.shadow.offset.y,
+                        bounds.width + 2.0f * grow,
+                        bounds.height + 2.0f * grow};
+        }
+        case render::ShapePaint::Fill:
+            return bounds;
+        }
+        return bounds;
+    }
+
+    static Rect segmentContentBounds(const render::BlockList<render::ShapeItem>::Block& items,
+                                     const render::BlockList<render::GlyphItem>::Block& glyphs) {
+        Rect bounds{};
+        const auto unite = [&bounds](const Rect& part) {
+            if (part.isEmpty()) {
+                return;
+            }
+            bounds = bounds.isEmpty() ? part : bounds.united(part);
+        };
+        if (items != nullptr) {
+            for (const render::ShapeItem& item : *items) {
+                unite(shapeItemBounds(item));
+            }
+        }
+        if (glyphs != nullptr) {
+            for (const render::GlyphItem& run : *glyphs) {
+                for (const render::GlyphQuad& quad : run.glyphs) {
+                    unite(quad.transform.transformBounds(quad.bounds));
+                }
+            }
+        }
+        return bounds;
+    }
+
+    void appendSegmentMeta(const Segment& segment, render::SceneSnapshot& scene) {
+        (void)scene;
         for (const render::AtlasPageSnapshot& page : segment.pages) {
             // 只记页 id：本帧之后还可能往这页写进字形，快照必须在收尾时按最新版本取。
             if (pageIds_.insert(page.id).second) {
@@ -517,6 +647,61 @@ private:
         stats_.clips += delta.clips;
         stats_.droppedPaints += delta.droppedPaints;
         stats_.clippedOut += delta.clippedOut;
+    }
+
+    // 把一条缓存的子树产物并进当前场景。
+    void spliceSegment(Segment& segment, render::SceneSnapshot& scene, float dx, float dy,
+                       bool translated, bool overrideClip, const Rect& newClip) {
+        if (!translated && !overrideClip) {
+            // 块共享：拼接只是把指针挂上去，条目不再逐条复制。
+            scene.items.appendBlock(segment.items);
+            scene.glyphs.appendBlock(segment.glyphs);
+            appendSegmentMeta(segment, scene);
+            return;
+        }
+        auto items = std::make_shared<std::vector<render::ShapeItem>>();
+        if (segment.items != nullptr) {
+            items->reserve(segment.items->size());
+            for (const render::ShapeItem& source : *segment.items) {
+                render::ShapeItem item = source;
+                if (translated) {
+                    item.transform.dx += dx;
+                    item.transform.dy += dy;
+                }
+                if (overrideClip) {
+                    item.clip = newClip;
+                } else if (translated && item.clip.has_value()) {
+                    item.clip->x += dx;
+                    item.clip->y += dy;
+                }
+                items->push_back(std::move(item));
+            }
+        }
+        auto glyphs = std::make_shared<std::vector<render::GlyphItem>>();
+        if (segment.glyphs != nullptr) {
+            glyphs->reserve(segment.glyphs->size());
+            for (const render::GlyphItem& source : *segment.glyphs) {
+                render::GlyphItem run = source;
+                if (overrideClip) {
+                    run.clip = newClip;
+                } else if (translated && run.clip.has_value()) {
+                    run.clip->x += dx;
+                    run.clip->y += dy;
+                }
+                if (translated) {
+                    for (render::GlyphQuad& quad : run.glyphs) {
+                        quad.transform.dx += dx;
+                        quad.transform.dy += dy;
+                    }
+                }
+                glyphs->push_back(std::move(run));
+            }
+        }
+        scene.items.appendBlock(items);
+        scene.glyphs.appendBlock(glyphs);
+        segment.items = std::move(items);
+        segment.glyphs = std::move(glyphs);
+        appendSegmentMeta(segment, scene);
     }
 
     // 把控件树直接解释成场景的接收者
@@ -665,17 +850,49 @@ private:
             if (segment.id != WidgetAccess::uniqueId(widget)) {
                 return false;
             }
-            if (segment.stamp != WidgetAccess::subtreeStamp(widget)) {
+            if (segment.stamp != WidgetAccess::contentStamp(widget)) {
                 return false;
             }
-            if (!(segment.transform == current())) {
+            const Rect layout = widget.layoutBounds();
+            if (segment.layout.width != layout.width ||
+                segment.layout.height != layout.height) {
                 return false;
+            }
+            const Transform2D target = current();
+            bool translated = false;
+            float dx = 0.0f;
+            float dy = 0.0f;
+            if (!(segment.transform == target && segment.layout.x == layout.x &&
+                  segment.layout.y == layout.y)) {
+                if (segment.transform.m11 != target.m11 || segment.transform.m12 != target.m12 ||
+                    segment.transform.m21 != target.m21 || segment.transform.m22 != target.m22) {
+                    return false;
+                }
+                const Point oldOrigin =
+                    segment.transform.transformPoint(Point{segment.layout.x, segment.layout.y});
+                const Point newOrigin = target.transformPoint(Point{layout.x, layout.y});
+                dx = newOrigin.x - oldOrigin.x;
+                dy = newOrigin.y - oldOrigin.y;
+                translated = true;
             }
             if (segment.hasClip != !clips_.empty()) {
                 return false;
             }
-            if (segment.hasClip && !(segment.clip == clips_.back())) {
-                return false;
+            bool overrideClip = false;
+            Rect newClip{};
+            if (segment.hasClip) {
+                Rect expected = segment.clip;
+                if (translated) {
+                    expected.x += dx;
+                    expected.y += dy;
+                }
+                newClip = clips_.back();
+                if (!(expected == newClip)) {
+                    if (!segment.uniformClip) {
+                        return false;
+                    }
+                    overrideClip = true;
+                }
             }
             // 图集页必须还是产出时的版本，否则旧 UV 会采到新像素。
             for (const render::AtlasPageSnapshot& page : segment.pages) {
@@ -686,7 +903,33 @@ private:
                 }
             }
             const std::uint32_t baseItems = static_cast<std::uint32_t>(scene_.items.size());
-            owner_.spliceSegment(segment, scene_);
+            const Rect oldBounds = segment.paintedBounds;
+            Rect contentBounds = translated
+                                     ? Impl::translatedRect(segment.contentBounds, dx, dy)
+                                     : segment.contentBounds;
+            Rect newBounds =
+                translated ? Impl::translatedRect(oldBounds, dx, dy) : oldBounds;
+            if (overrideClip && segment.hasClip) {
+                newBounds = !contentBounds.isEmpty() && !newClip.isEmpty()
+                                ? contentBounds.intersected(newClip)
+                                : Rect{};
+            }
+            if ((translated || overrideClip) && owner_.trackDamage_) {
+                if (!oldBounds.isEmpty()) {
+                    scene_.damage.add(oldBounds);
+                }
+                if (!newBounds.isEmpty() && !(newBounds == oldBounds)) {
+                    scene_.damage.add(newBounds);
+                }
+            }
+            owner_.spliceSegment(segment, scene_, dx, dy, translated, overrideClip, newClip);
+            if (translated || overrideClip) {
+                segment.paintedBounds = newBounds;
+                segment.contentBounds = contentBounds;
+                segment.transform = target;
+                segment.clip = clips_.empty() ? Rect{} : clips_.back();
+                segment.layout = layout;
+            }
             // 拼接进来的字形保持原来的相对绘制位置：按当前形状条目数整体平移。
             for (const std::uint32_t relative : segment.glyphPositions) {
                 const std::uint32_t position = baseItems + relative;
@@ -790,9 +1033,48 @@ private:
             segment.glyphs = glyphCount > 0 && frame.firstGlyph == scene_.glyphs.tailBegin()
                                  ? scene_.glyphs.sealTail()
                                  : scene_.glyphs.copyRange(frame.firstGlyph, glyphCount);
-            segment.stamp = WidgetAccess::subtreeStamp(widget);
+            segment.stamp = WidgetAccess::contentStamp(widget);
             segment.stats = difference(owner_.stats_, frame.stats);
             segment.glyphPositions = std::move(frame.glyphPositions);
+            bool uniformClip = true;
+            if (segment.items != nullptr) {
+                if (segment.hasClip) {
+                    for (const render::ShapeItem& item : *segment.items) {
+                        if (!item.clip.has_value() || !(*item.clip == segment.clip)) {
+                            uniformClip = false;
+                            break;
+                        }
+                    }
+                } else {
+                    for (const render::ShapeItem& item : *segment.items) {
+                        if (item.clip.has_value()) {
+                            uniformClip = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (uniformClip && segment.glyphs != nullptr) {
+                if (segment.hasClip) {
+                    for (const render::GlyphItem& run : *segment.glyphs) {
+                        if (!run.clip.has_value() || !(*run.clip == segment.clip)) {
+                            uniformClip = false;
+                            break;
+                        }
+                    }
+                } else {
+                    for (const render::GlyphItem& run : *segment.glyphs) {
+                        if (run.clip.has_value()) {
+                            uniformClip = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            segment.uniformClip = uniformClip;
+            segment.contentBounds = segment.hasClip && uniformClip
+                                        ? segmentContentBounds(segment.items, segment.glyphs)
+                                        : segment.paintedBounds;
         }
 
     private:

@@ -603,6 +603,13 @@ public:
     Result<VkPipeline> scenePipeline(VkFormat format, SdfKind sdfKind, MaterialKind materialKind,
                                      ShapePaint paint);
 
+    /// @brief 预先创建高频交互使用的场景管线变体。
+    ///
+    /// 着色器管线在驱动里首次创建可能耗时十几毫秒；把点击水波纹（径向渐变填充）与
+    /// 浮层阴影这类首次交互才出现的变体提前建好，避免动画首帧出现一次性卡顿。
+    /// @param[in] format 目标颜色格式。
+    void warmScenePipelines(VkFormat format);
+
     /// @brief 销毁全部场景管线。
     void destroyScenePipelines();
 
@@ -680,6 +687,15 @@ public:
     /// @param[in] bitmap 要采样的位图。
     /// @return 纹理下标；位图退化或创建失败时返回 `std::nullopt`。
     std::optional<std::uint32_t> imageTextureFor(const Bitmap& bitmap);
+
+    /// @brief 在缓存中查找位图并标记本帧使用。
+    std::optional<std::uint32_t> findImageTexture(const Bitmap& bitmap);
+
+    /// @brief 创建 GPU 纹理资源但不提交像素（批量上传时先收集，再统一提交）。
+    std::optional<std::uint32_t> createImageTexture(const Bitmap& bitmap);
+
+    /// @brief 用一次暂存分配与一次提交上传若干新建纹理。
+    Result<void> uploadImageTextures(const std::vector<std::uint32_t>& indices);
 
     /// @brief 首次使用时创建图像采样器。
     /// @return 成功或错误。
@@ -873,6 +889,7 @@ private:
     VkPipelineLayout pipelineLayout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
     VkFormat pipelineFormat_ = VK_FORMAT_UNDEFINED;
+    VkFormat warmedScenePipelineFormat_ = VK_FORMAT_UNDEFINED;
 
     VkPipelineLayout sceneLayout_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout sceneSetLayout_ = VK_NULL_HANDLE;

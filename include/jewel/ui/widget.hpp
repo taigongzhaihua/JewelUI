@@ -1232,6 +1232,9 @@ private:
     DisplayList ownDisplayList_;
     // 子控件之后绘制的前景层缓存（见 `paintsOverChildren()`）。
     DisplayList overlayDisplayList_;
+    // 上一次检查显示列表缓存时的输入。空显示列表也记住键，纯容器尺寸变化时
+    // 不必反复构造绘制上下文。
+    DisplayListKey displayListKey_;
     bool hasOwnDisplayList_ = false;
     bool hasOverlayDisplayList_ = false;
     // 树上发生过变化：窗口取走后才会产出新的一帧。只有根控件用得到。
@@ -1253,6 +1256,11 @@ private:
     /// 布局、绘制或合成失效时让本节点与所有祖先前进；场景缓存据此判断整棵子树能否
     /// 沿用上一帧的条目，而不必逐节点比较。
     std::uint64_t subtreeStamp_ = 0;
+    /// @brief 本子树"内容与相对布局已经变了"的计数
+    ///
+    /// 与 `subtreeStamp_` 不同：只有槽位原点移动时本控件自身的计数不前进，因此场景缓存
+    /// 可以把整段条目按平移量整体复用；父控件仍会前进，于是会重新拼接移动后的子片段。
+    std::uint64_t contentStamp_ = 0;
     /// @brief 进程内唯一的控件标识
     ///
     /// 场景缓存按指针记录片段，控件销毁后地址可能被新控件复用；缓存条目因此同时

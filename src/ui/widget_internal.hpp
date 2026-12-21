@@ -294,6 +294,15 @@ public:
         return widget.subtreeStamp_;
     }
 
+    /// @brief 子树内容与相对布局的变化计数
+    ///
+    /// 纯槽位原点移动不会让本控件自身的计数前进，场景缓存据此把整段条目按平移复用。
+    /// @param[in] widget 目标控件。
+    /// @return 计数；只会递增。
+    static std::uint64_t contentStamp(const Widget& widget) noexcept {
+        return widget.contentStamp_;
+    }
+
     /// @brief 控件的进程内唯一标识
     /// @param[in] widget 目标控件。
     /// @return 唯一标识，用于排除控件销毁后地址被复用造成的缓存误命中。

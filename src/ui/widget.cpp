@@ -472,6 +472,9 @@ void Widget::invalidateThemeTree() {
         }
         ++child->propertyVersion_;
         ++child->subtreeStamp_;
+        for (Widget* node = child.get(); node != nullptr; node = node->parent_) {
+            ++node->contentStamp_;
+        }
         child->invalidateThemeTree();
     }
 }
@@ -479,11 +482,13 @@ void Widget::invalidateThemeTree() {
 void Widget::propagateInvalidation(LayoutChange layout) {
     ++propertyVersion_;
     ++subtreeStamp_;
+    ++contentStamp_;
     // 祖先只更新子树标记和对应的布局脏位，不改变自身属性版本。
     Widget* node = this;
     while (node->parent_ != nullptr) {
         node = node->parent_;
         ++node->subtreeStamp_;
+        ++node->contentStamp_;
         if (layout == LayoutChange::Measure) {
             node->measureDirty_ = true;
         } else if (layout == LayoutChange::Arrange) {
@@ -929,10 +934,17 @@ void arrangeWidget(Widget& widget, Rect slot) {
 
     const Rect bounds{x, y, width, height};
     if (!(widget.layoutBounds_ == bounds)) {
+        const bool sizeChanged = widget.layoutBounds_.width != bounds.width ||
+                                 widget.layoutBounds_.height != bounds.height;
         // 新槽位会改变本子树在屏幕上的位置：场景缓存里这一段必须重建。
         widget.layoutBounds_ = bounds;
         for (Widget* node = &widget; node != nullptr; node = node->parent_) {
             ++node->subtreeStamp_;
+            // 只挪位置时控件自身内容没变，可整段平移复用；父控件的子项相对位置变了，
+            // 必须重新拼接。
+            if (node != &widget || sizeChanged) {
+                ++node->contentStamp_;
+            }
         }
     }
     widget.arrangeDirty_ = false;
@@ -943,11 +955,12 @@ void WidgetAccess::visitPaint(Widget& widget, PaintVisitor& visitor) {
     if (!widget.isVisible() || !(widget.opacity_ > 0.0f)) {
         return;
     }
-    widget.ensureOwnDisplayList();
-    // 整棵子树的绘制内容都还能用时，场景构建器会直接把上一帧的条目并进来。
+    // 整棵子树的绘制内容都还能用时，场景构建器会直接把上一帧的条目并进来，不必先
+    // 为这一帧准备显示列表。
     if (visitor.reuseSubtree(widget)) {
         return;
     }
+    widget.ensureOwnDisplayList();
     visitor.beginSubtree(widget);
 
     // The recording is in the widget's local space; the slot offset, the render
@@ -1023,11 +1036,14 @@ std::size_t paintCommandEstimate(Widget& widget) {
 void Widget::recordOwnDisplayList() {
     const Rect local = localBounds();
     const DisplayListKey key{paintVersion_, arrangeVersion_, dpiScale_, local.width, local.height};
-    PaintContext context(Size{local.width, local.height}, dpiScale_, key);
+    displayListKey_ = key;
     if (paintsOwnVisual()) {
+        PaintContext context(Size{local.width, local.height}, dpiScale_, key);
         paint(context);
+        ownDisplayList_ = context.finish();
+    } else {
+        ownDisplayList_ = DisplayList{};
     }
-    ownDisplayList_ = context.finish();
     hasOwnDisplayList_ = true;
     if (paintsOverChildren()) {
         PaintContext overlay(Size{local.width, local.height}, dpiScale_, key);
@@ -1045,7 +1061,7 @@ void Widget::ensureOwnDisplayList() {
     const DisplayListKey key{paintVersion_, arrangeVersion_, dpiScale_, local.width, local.height};
     const bool wantsOverlay = paintsOverChildren();
     // 主体与前景同时录制，共用主体列表中保存的输入键。
-    if (hasOwnDisplayList_ && ownDisplayList_.key() == key &&
+    if (hasOwnDisplayList_ && displayListKey_ == key &&
         wantsOverlay == hasOverlayDisplayList_) {
         return;
     }

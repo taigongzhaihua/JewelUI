@@ -19,9 +19,22 @@ namespace {
 
 // Uploaded textures keep their pixels for identity comparison; the cache stays far
 // above the per-frame slot count so scrolling galleries do not re-upload.
-constexpr std::size_t kMaxCachedImages = 64;
+constexpr std::size_t kMaxCachedImages = 256;
 
 constexpr VkImageSubresourceRange kSingleColorRange{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+
+void destroyImageTexture(const VulkanApi& api, VkDevice device, ImageTexture& texture) {
+    if (texture.view != VK_NULL_HANDLE) {
+        api.vkDestroyImageView(device, texture.view, nullptr);
+    }
+    if (texture.image != VK_NULL_HANDLE) {
+        api.vkDestroyImage(device, texture.image, nullptr);
+    }
+    if (texture.memory != VK_NULL_HANDLE) {
+        api.vkFreeMemory(device, texture.memory, nullptr);
+    }
+    texture = ImageTexture{};
+}
 
 } // namespace
 
@@ -30,15 +43,7 @@ void VulkanDevice::destroyImageResources() {
         return;
     }
     for (ImageTexture& texture : imageTextures_) {
-        if (texture.view != VK_NULL_HANDLE) {
-            api_->vkDestroyImageView(device_, texture.view, nullptr);
-        }
-        if (texture.image != VK_NULL_HANDLE) {
-            api_->vkDestroyImage(device_, texture.image, nullptr);
-        }
-        if (texture.memory != VK_NULL_HANDLE) {
-            api_->vkFreeMemory(device_, texture.memory, nullptr);
-        }
+        destroyImageTexture(*api_, device_, texture);
     }
     imageTextures_.clear();
     if (imageSampler_ != VK_NULL_HANDLE) {
@@ -47,17 +52,20 @@ void VulkanDevice::destroyImageResources() {
     }
 }
 
-std::optional<std::uint32_t> VulkanDevice::imageTextureFor(const Bitmap& bitmap) {
-    if (bitmap.isEmpty()) {
-        return std::nullopt;
-    }
+std::optional<std::uint32_t> VulkanDevice::findImageTexture(const Bitmap& bitmap) {
     for (std::uint32_t index = 0; index < imageTextures_.size(); ++index) {
         if (imageTextures_[index].source == bitmap) {
             imageTextures_[index].lastFrame = imageFrame_;
             return index;
         }
     }
+    return std::nullopt;
+}
 
+std::optional<std::uint32_t> VulkanDevice::createImageTexture(const Bitmap& bitmap) {
+    if (bitmap.isEmpty()) {
+        return std::nullopt;
+    }
     const Size pixels = bitmap.pixelSize();
     const std::uint32_t width = static_cast<std::uint32_t>(std::lround(pixels.width));
     const std::uint32_t height = static_cast<std::uint32_t>(std::lround(pixels.height));
@@ -95,30 +103,18 @@ std::optional<std::uint32_t> VulkanDevice::imageTextureFor(const Bitmap& bitmap)
     const std::optional<std::uint32_t> type = findMemoryType(
         *api_, physicalDevice_, requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     if (!type.has_value()) {
-        api_->vkDestroyImage(device_, texture.image, nullptr);
+        destroyImageTexture(*api_, device_, texture);
         return std::nullopt;
     }
     VkMemoryAllocateInfo allocate{};
     allocate.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     allocate.allocationSize = requirements.size;
     allocate.memoryTypeIndex = *type;
-    VkImageView view = VK_NULL_HANDLE;
-    const auto release = [this, &texture, &view] {
-        if (view != VK_NULL_HANDLE) {
-            api_->vkDestroyImageView(device_, view, nullptr);
-        }
-        if (texture.memory != VK_NULL_HANDLE) {
-            api_->vkFreeMemory(device_, texture.memory, nullptr);
-        }
-        if (texture.image != VK_NULL_HANDLE) {
-            api_->vkDestroyImage(device_, texture.image, nullptr);
-        }
-    };
     if (!check(api_->vkAllocateMemory(device_, &allocate, nullptr, &texture.memory),
                "vkAllocateMemory") ||
         !check(api_->vkBindImageMemory(device_, texture.image, texture.memory, 0),
                "vkBindImageMemory")) {
-        release();
+        destroyImageTexture(*api_, device_, texture);
         return std::nullopt;
     }
 
@@ -128,16 +124,41 @@ std::optional<std::uint32_t> VulkanDevice::imageTextureFor(const Bitmap& bitmap)
     viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
     viewInfo.format = info.format;
     viewInfo.subresourceRange = kSingleColorRange;
-    if (!check(api_->vkCreateImageView(device_, &viewInfo, nullptr, &view), "vkCreateImageView")) {
-        release();
+    if (!check(api_->vkCreateImageView(device_, &viewInfo, nullptr, &texture.view),
+               "vkCreateImageView")) {
+        destroyImageTexture(*api_, device_, texture);
         return std::nullopt;
     }
 
-    // Stage the pixels in host visible memory and copy them inside one one-shot
-    // submission, so the staging buffer can be released as soon as it returns.
+    imageTextures_.push_back(std::move(texture));
+    return static_cast<std::uint32_t>(imageTextures_.size() - 1);
+}
+
+Result<void> VulkanDevice::uploadImageTextures(const std::vector<std::uint32_t>& indices) {
+    if (indices.empty()) {
+        return {};
+    }
+    constexpr VkDeviceSize kStagingAlign = 256;
+    std::vector<VkDeviceSize> offsets(indices.size(), 0);
+    VkDeviceSize totalBytes = 0;
+    for (std::size_t position = 0; position < indices.size(); ++position) {
+        if (indices[position] >= imageTextures_.size()) {
+            return Error{ErrorCode::InvalidHandle, "image texture index out of range"};
+        }
+        const ImageTexture& texture = imageTextures_[indices[position]];
+        const VkDeviceSize bytes =
+            static_cast<VkDeviceSize>(texture.width) * texture.height * 4u;
+        totalBytes = (totalBytes + kStagingAlign - 1) / kStagingAlign * kStagingAlign;
+        offsets[position] = totalBytes;
+        totalBytes += bytes;
+    }
+    if (totalBytes == 0) {
+        return {};
+    }
+
     VkBufferCreateInfo bufferInfo{};
     bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    bufferInfo.size = static_cast<VkDeviceSize>(bytes);
+    bufferInfo.size = totalBytes;
     bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
     bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     VkBuffer staging = VK_NULL_HANDLE;
@@ -145,14 +166,15 @@ std::optional<std::uint32_t> VulkanDevice::imageTextureFor(const Bitmap& bitmap)
     const auto dropStaging = [this, &staging, &stagingMemory] {
         if (staging != VK_NULL_HANDLE) {
             api_->vkDestroyBuffer(device_, staging, nullptr);
+            staging = VK_NULL_HANDLE;
         }
         if (stagingMemory != VK_NULL_HANDLE) {
             api_->vkFreeMemory(device_, stagingMemory, nullptr);
+            stagingMemory = VK_NULL_HANDLE;
         }
     };
     if (!check(api_->vkCreateBuffer(device_, &bufferInfo, nullptr, &staging), "vkCreateBuffer")) {
-        release();
-        return std::nullopt;
+        return Error{ErrorCode::OutOfMemory, "vkCreateBuffer failed"};
     }
     VkMemoryRequirements stagingRequirements{};
     api_->vkGetBufferMemoryRequirements(device_, staging, &stagingRequirements);
@@ -163,8 +185,7 @@ std::optional<std::uint32_t> VulkanDevice::imageTextureFor(const Bitmap& bitmap)
                        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     if (!stagingType.has_value()) {
         dropStaging();
-        release();
-        return std::nullopt;
+        return Error{ErrorCode::OutOfMemory, "no host visible memory for image staging"};
     }
     VkMemoryAllocateInfo stagingAllocate{};
     stagingAllocate.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
@@ -177,20 +198,23 @@ std::optional<std::uint32_t> VulkanDevice::imageTextureFor(const Bitmap& bitmap)
         !check(api_->vkMapMemory(device_, stagingMemory, 0, VK_WHOLE_SIZE, 0, &mapped),
                "vkMapMemory")) {
         dropStaging();
-        release();
-        return std::nullopt;
+        return Error{ErrorCode::OutOfMemory, "failed to map image staging buffer"};
     }
-    std::memcpy(mapped, bitmap.pixels().data(), static_cast<std::size_t>(bytes));
+    auto* base = static_cast<std::uint8_t*>(mapped);
+    for (std::size_t position = 0; position < indices.size(); ++position) {
+        const ImageTexture& texture = imageTextures_[indices[position]];
+        const std::size_t bytes =
+            static_cast<std::size_t>(texture.width) * texture.height * 4u;
+        std::memcpy(base + offsets[position], texture.source.pixels().data(), bytes);
+    }
     api_->vkUnmapMemory(device_, stagingMemory);
 
     const Result<VkCommandBuffer> commands = beginUtilityCommands();
     if (!commands) {
         dropStaging();
-        release();
-        return std::nullopt;
+        return commands.error();
     }
     const VkCommandBuffer commandBuffer = commands.value();
-
     VkImageMemoryBarrier toTransfer{};
     toTransfer.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
     toTransfer.srcAccessMask = 0;
@@ -199,50 +223,68 @@ std::optional<std::uint32_t> VulkanDevice::imageTextureFor(const Bitmap& bitmap)
     toTransfer.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     toTransfer.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     toTransfer.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    toTransfer.image = texture.image;
     toTransfer.subresourceRange = kSingleColorRange;
-    api_->vkCmdPipelineBarrier(commandBuffer,
-                               VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                               VK_PIPELINE_STAGE_TRANSFER_BIT,
-                               0,
-                               0,
-                               nullptr,
-                               0,
-                               nullptr,
-                               1,
-                               &toTransfer);
-
-    VkBufferImageCopy region{};
-    region.imageSubresource = VkImageSubresourceLayers{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    region.imageExtent = VkExtent3D{width, height, 1};
-    api_->vkCmdCopyBufferToImage(
-        commandBuffer, staging, texture.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-
     VkImageMemoryBarrier toShader = toTransfer;
     toShader.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
     toShader.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
     toShader.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     toShader.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    api_->vkCmdPipelineBarrier(commandBuffer,
-                               VK_PIPELINE_STAGE_TRANSFER_BIT,
-                               VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-                               0,
-                               0,
-                               nullptr,
-                               0,
-                               nullptr,
-                               1,
-                               &toShader);
 
+    for (std::size_t position = 0; position < indices.size(); ++position) {
+        const ImageTexture& texture = imageTextures_[indices[position]];
+        toTransfer.image = texture.image;
+        api_->vkCmdPipelineBarrier(commandBuffer,
+                                   VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                   VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                   0,
+                                   0,
+                                   nullptr,
+                                   0,
+                                   nullptr,
+                                   1,
+                                   &toTransfer);
+        VkBufferImageCopy region{};
+        region.bufferOffset = offsets[position];
+        region.imageSubresource =
+            VkImageSubresourceLayers{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        region.imageExtent = VkExtent3D{texture.width, texture.height, 1};
+        api_->vkCmdCopyBufferToImage(commandBuffer,
+                                     staging,
+                                     texture.image,
+                                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                     1,
+                                     &region);
+        toShader.image = texture.image;
+        api_->vkCmdPipelineBarrier(commandBuffer,
+                                   VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                   VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                                   0,
+                                   0,
+                                   nullptr,
+                                   0,
+                                   nullptr,
+                                   1,
+                                   &toShader);
+    }
     const Result<void> submitted = endUtilityCommands(commandBuffer);
     dropStaging();
-    if (!submitted) {
-        release();
+    return submitted;
+}
+
+std::optional<std::uint32_t> VulkanDevice::imageTextureFor(const Bitmap& bitmap) {
+    if (const std::optional<std::uint32_t> hit = findImageTexture(bitmap); hit.has_value()) {
+        return hit;
+    }
+    const std::optional<std::uint32_t> created = createImageTexture(bitmap);
+    if (!created.has_value()) {
         return std::nullopt;
     }
-    texture.view = view;
-    imageTextures_.push_back(std::move(texture));
-    return static_cast<std::uint32_t>(imageTextures_.size() - 1);
+    if (const Result<void> uploaded = uploadImageTextures({*created}); !uploaded) {
+        destroyImageTexture(*api_, device_, imageTextures_.back());
+        imageTextures_.pop_back();
+        return std::nullopt;
+    }
+    return created;
 }
 
 Result<void> VulkanDevice::ensureImageSampler() {
@@ -297,10 +339,29 @@ Result<void> VulkanDevice::uploadImages(std::uint32_t slot, const std::vector<Bi
     }
     const std::uint32_t slots =
         std::min(static_cast<std::uint32_t>(images.size()), static_cast<std::uint32_t>(kImageSlots));
+    const std::size_t firstNew = imageTextures_.size();
+    std::vector<std::uint32_t> pendingUploads;
+    pendingUploads.reserve(slots);
     for (std::uint32_t index = 0; index < slots; ++index) {
-        const std::optional<std::uint32_t> texture = imageTextureFor(images[index]);
+        std::optional<std::uint32_t> texture = findImageTexture(images[index]);
+        if (!texture.has_value()) {
+            texture = createImageTexture(images[index]);
+            if (texture.has_value()) {
+                pendingUploads.push_back(*texture);
+            }
+        }
         if (texture.has_value()) {
             infos[index].imageView = imageTextures_[*texture].view;
+        }
+    }
+    if (!pendingUploads.empty()) {
+        const Result<void> uploaded = uploadImageTextures(pendingUploads);
+        if (!uploaded) {
+            for (std::size_t index = firstNew; index < imageTextures_.size(); ++index) {
+                destroyImageTexture(*api_, device_, imageTextures_[index]);
+            }
+            imageTextures_.resize(firstNew);
+            return uploaded;
         }
     }
     VkWriteDescriptorSet write{};
@@ -324,15 +385,7 @@ Result<void> VulkanDevice::uploadImages(std::uint32_t slot, const std::vector<Bi
                     survivors.push_back(std::move(texture));
                     continue;
                 }
-                if (texture.view != VK_NULL_HANDLE) {
-                    api_->vkDestroyImageView(device_, texture.view, nullptr);
-                }
-                if (texture.image != VK_NULL_HANDLE) {
-                    api_->vkDestroyImage(device_, texture.image, nullptr);
-                }
-                if (texture.memory != VK_NULL_HANDLE) {
-                    api_->vkFreeMemory(device_, texture.memory, nullptr);
-                }
+                destroyImageTexture(*api_, device_, texture);
                 continue;
             }
             survivors.push_back(std::move(texture));

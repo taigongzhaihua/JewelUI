@@ -47,11 +47,16 @@ Result<TextSceneData> buildTextScene(const TextLayout& layout,
         return Error{ErrorCode::InvalidArgument, "the glyph atlas has no page size"};
     }
 
+    // 整段文本先吸附到设备像素网格：字形子像素档位只由排版内部的相对坐标决定，
+    // 不再随控件平移或布局宽度动画逐帧变化，否则每移动一个 fractions 像素就会生成
+    // 一批新字形变体并触发整页图集上传，带动画严重卡顿。
+    const float snappedOriginX = std::floor(origin.x * dpiScale) / dpiScale;
+    const float snappedOriginY = std::floor(origin.y * dpiScale) / dpiScale;
     scene.items.reserve(2);
     for (const LayoutGlyph& glyph : data->glyphs) {
         const LayoutCluster& cluster = data->clusters[glyph.clusterIndex];
-        const float deviceX = (origin.x + cluster.x + glyph.dx) * dpiScale;
-        const float deviceY = (origin.y + cluster.baseline + glyph.dy) * dpiScale;
+        const float deviceX = (snappedOriginX + cluster.x + glyph.dx) * dpiScale;
+        const float deviceY = (snappedOriginY + cluster.baseline + glyph.dy) * dpiScale;
         const float snappedX = std::floor(deviceX);
         const float snappedY = std::floor(deviceY);
 
