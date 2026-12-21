@@ -26,6 +26,7 @@
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/widget.hpp>
 
+#include "support/design_guard.hpp"
 #include "support/golden_fixture.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
@@ -129,6 +130,7 @@ int ringRed(const Image& image, const Widget& widget) {
 } // namespace
 
 TEST_CASE("Control states paint their MD3 container and focus ring", "[golden][ui]") {
+    JEWEL_SKIP_UNLESS_MD3();
     jewel::golden::Fixture& target = fixture();
     if (!target.ready()) {
         return;
@@ -207,6 +209,7 @@ public:
 } // namespace
 
 TEST_CASE("A pressed button shows a ripple circle, not a flat mask", "[golden][ui]") {
+    JEWEL_SKIP_UNLESS_MD3();
     jewel::golden::Fixture& target = fixture();
     if (!target.ready()) {
         return;
@@ -251,6 +254,7 @@ TEST_CASE("A pressed button shows a ripple circle, not a flat mask", "[golden][u
 }
 
 TEST_CASE("A focused switch draws the MD3 ring outside its track", "[golden][ui]") {
+    JEWEL_SKIP_UNLESS_MD3();
     jewel::golden::Fixture& target = fixture();
     if (!target.ready()) {
         return;
@@ -295,6 +299,7 @@ TEST_CASE("A focused switch draws the MD3 ring outside its track", "[golden][ui]
 
 TEST_CASE("A toggle button paints exactly like the button variant it forwards to",
           "[golden][ui]") {
+    JEWEL_SKIP_UNLESS_MD3();
     jewel::golden::Fixture& target = fixture();
     if (!target.ready()) {
         return;
@@ -443,6 +448,87 @@ TEST_CASE("A reused composer still repaints the hovered icon button", "[golden][
                                static_cast<int>(image.channel(x, y, 2)));
     };
     CHECK(pixel(hovered) != pixel(idle));
+}
+
+TEST_CASE("Everyday buttons paint a ripple from the press point in every variant",
+          "[golden][ui]") {
+    JEWEL_SKIP_UNLESS_EVERYDAY();
+    jewel::golden::Fixture& target = fixture();
+    if (!target.ready()) {
+        return;
+    }
+
+    jewel::anim::AnimationScheduler scheduler;
+    gScheduler = &scheduler;
+    struct ClockGuard {
+        ~ClockGuard() { gScheduler = nullptr; }
+    } guard;
+
+    const auto renderVariant = [&scheduler](const std::string& variant) {
+        Dispatcher dispatcher;
+        jewel::detail::WidgetFactoryRegistry registry;
+        registry.add<Button>(Button::typeTag(), "Button");
+        registry.add<ClockedColumn>(ClockedColumn::typeTag(), "ClockedColumn");
+        Reconciler reconciler(registry);
+        ClockedColumn host(dispatcher);
+        host.children({Element(Button("标准"))
+                           .withProperty(Button::VariantKey, variant)
+                           .withProperty(Widget::HorizontalAlignmentKey,
+                                         jewel::HorizontalAlignment::Left)});
+        Ref<Widget> root = reconciler.mount(
+            Border()
+                .background(jewel::Theme::light().brush(jewel::style::ColorRole::Surface))
+                .children({Element(host)}),
+            dispatcher);
+        REQUIRE(root);
+        jewel::detail::measureWidget(*root, jewel::Size{static_cast<float>(kSize),
+                                                       static_cast<float>(kSize)});
+        jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, static_cast<float>(kSize),
+                                                       static_cast<float>(kSize)});
+        REQUIRE(root->children().size() == 1);
+        REQUIRE(root->children().front()->children().size() == 1);
+        const jewel::Rect box = root->children().front()->children().front()->layoutBounds();
+
+        jewel::detail::SceneBuildOptions options;
+        options.viewport = {static_cast<float>(kSize), static_cast<float>(kSize)};
+        jewel::detail::SceneComposer composer;
+        const Image idle = fixture().render(composer.build(*root, options), kSize, 1.0f);
+
+        InputRouter router(*root);
+        const Point press{box.x + 12.0f, box.y + box.height * 0.5f};
+        router.pointerMove(press);
+        const Image hovered = fixture().render(composer.build(*root, options), kSize, 1.0f);
+        router.pointerDown(press);
+        scheduler.advance(std::chrono::milliseconds(120));
+        const Image pressed = fixture().render(composer.build(*root, options), kSize, 1.0f);
+        return std::make_tuple(idle, hovered, pressed, box);
+    };
+
+    for (const std::string& variant : {std::string{}, std::string("primary"),
+                                       std::string("subtle"), std::string("outline"),
+                                       std::string("danger"), std::string("danger-subtle")}) {
+        INFO("variant: " << (variant.empty() ? "<default>" : variant));
+        const auto [idle, hovered, pressed, box] = renderVariant(variant);
+        if (variant.empty()) {
+            dump(pressed, "ui_states_everyday_default_button_ripple");
+        }
+        const int y = static_cast<int>(box.y + box.height * 0.5f);
+        const int nearX = static_cast<int>(box.x + box.width * 0.12f);
+        const int farX = static_cast<int>(box.x + box.width * 0.88f);
+        const auto distance = [&](const Image& left, const Image& right, int x) {
+            int total = 0;
+            for (int component = 0; component < 3; ++component) {
+                const int a = left.channel(x, y, component);
+                const int b = right.channel(x, y, component);
+                total += a > b ? a - b : b - a;
+            }
+            return total;
+        };
+        const int nearDelta = distance(pressed, hovered, nearX);
+        const int farDelta = distance(pressed, hovered, farX);
+        CHECK(nearDelta > farDelta + 6);
+        CHECK(distance(hovered, idle, nearX) == distance(hovered, idle, farX));
+    }
 }
 
 TEST_CASE("An icon button paints its state layers across the whole container", "[golden][ui]") {

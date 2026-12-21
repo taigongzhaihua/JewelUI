@@ -38,7 +38,7 @@ void checkCheckBox() {
 | 用户点击、空格或回车 | 与 `toggle()` 相同 | 状态切换后调用一次 |
 | 禁用时的输入 | 保持不变 | 不调用 |
 
-两态循环 `Unchecked ↔ Checked`。开启三态后为 `Unchecked → Checked → Indeterminate → Unchecked`。不确定态表示下级选项并不一致；用户从它切换时落到未勾选，而不是模拟第三次人工开关。程序可以在 `isThreeState(false)` 时设置 `Indeterminate`；下一次用户切换仍回到 `Unchecked`。`isChecked()` 仅对 `Checked` 返回真，不确定态不算选中。
+两态循环 `Unchecked ↔ Checked`。开启三态后为 `Unchecked → Checked → Indeterminate → Unchecked`。不确定态表示下级选项并不一致；用户从它切换时落到未勾选，而不是模拟第三次人工开关。程序可以在 `isThreeState(false)` 时设置 `Indeterminate`；下一次用户切换仍回到 `Unchecked`。`isChecked()` 仅对 `Checked` 返回真，不确定态不算选中；外观上不确定态使用填满方框加横线标记，即使 `checked` 为假也显示标记。Everyday 的对勾略小于 16 DIP 方框，以保持边距。
 
 ### 声明式使用
 

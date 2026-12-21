@@ -130,13 +130,17 @@ TEST_CASE("Motion tokens scale and reduced motion collapses to zero", "[theme]")
     const Theme base = Theme::light();
     const jewel::style::MotionSpec standard = base.motion(MotionToken::Standard);
     const jewel::style::MotionSpec emphasized = base.motion(MotionToken::Emphasized);
-    CHECK(standard.duration.count() == 300);
-    CHECK(emphasized.duration.count() == 500);
+    const std::int64_t standardMs =
+        base.tokens().motion[static_cast<std::size_t>(MotionToken::Standard)].duration.count();
+    const std::int64_t emphasizedMs =
+        base.tokens().motion[static_cast<std::size_t>(MotionToken::Emphasized)].duration.count();
+    CHECK(standard.duration.count() == standardMs);
+    CHECK(emphasized.duration.count() == emphasizedMs);
     CHECK(base.motion(MotionToken::Linear).easing.isLinear());
 
     const Theme half = base.withMotionScale(0.5f);
-    CHECK(half.motion(MotionToken::Standard).duration.count() == 150);
-    CHECK(half.motion(MotionToken::Emphasized).duration.count() == 250);
+    CHECK(half.motion(MotionToken::Standard).duration.count() == standardMs / 2);
+    CHECK(half.motion(MotionToken::Emphasized).duration.count() == emphasizedMs / 2);
     // 曲线不变，只有时长按比例缩放。
     CHECK(half.motion(MotionToken::Emphasized).easing == emphasized.easing);
 
@@ -149,21 +153,25 @@ TEST_CASE("Motion tokens scale and reduced motion collapses to zero", "[theme]")
 
 TEST_CASE("Typography and shape tokens resolve by step", "[theme]") {
     const Theme theme = Theme::light();
+    const DesignTokens& tokens = jewel::style::ActiveDesign::tokens();
     std::vector<float> sizes;
     for (std::size_t index = 0; index < jewel::style::kTypeScaleCount; ++index) {
         const jewel::style::TypeStyle& style = theme.typography(static_cast<TypeScale>(index));
         sizes.push_back(style.font.size());
         // 行高以字号倍数保存，且不小于 1。
         CHECK(style.lineHeight >= 1.0f);
+        CHECK(style.font.size() == tokens.typography[index].font.size());
+        CHECK(style.lineHeight == Catch::Approx(tokens.typography[index].lineHeight));
     }
-    CHECK(sizes.front() == 57.0f); // `DisplayLarge`
-    CHECK(sizes.back() == 11.0f);  // `LabelSmall`
-    // 文档规定的行框：57 对应 64，11 对应 16。
-    CHECK(theme.typography(TypeScale::DisplayLarge).lineHeight == Catch::Approx(64.0f / 57.0f));
-    CHECK(theme.typography(TypeScale::LabelSmall).lineHeight == Catch::Approx(16.0f / 11.0f));
+    CHECK(sizes.front() == tokens.typography.front().font.size());
+    CHECK(sizes.back() == tokens.typography.back().font.size());
 
-    CHECK(theme.cornerRadius(ShapeScale::None) == 0.0f);
-    CHECK(theme.cornerRadius(ShapeScale::Medium) == 12.0f);
+    CHECK(theme.cornerRadius(ShapeScale::None) == tokens.shape.none);
+    CHECK(theme.cornerRadius(ShapeScale::ExtraSmall) == tokens.shape.extraSmall);
+    CHECK(theme.cornerRadius(ShapeScale::Small) == tokens.shape.small);
+    CHECK(theme.cornerRadius(ShapeScale::Medium) == tokens.shape.medium);
+    CHECK(theme.cornerRadius(ShapeScale::Large) == tokens.shape.large);
+    CHECK(theme.cornerRadius(ShapeScale::ExtraLarge) == tokens.shape.extraLarge);
     // Full 按控件比例计算，而不是固定长度。
     CHECK(theme.cornerRadius(ShapeScale::Full) == 0.0f);
     CHECK(theme.cornerRadius(ShapeScale::Full, 40.0f) == 20.0f);
@@ -179,13 +187,18 @@ TEST_CASE("Elevation tints the surface and carries a shadow", "[theme]") {
 
     REQUIRE(flat.surface.asSolid() != nullptr);
     REQUIRE(raised.surface.asSolid() != nullptr);
-    CHECK(flat.surface != raised.surface);
-    // Level 0 是纯表面，更高层级会混入 primary。
+    // Level 0 是纯表面；更高的层级按设计包的 `surfaceTint` 混入 primary。
     CHECK(flat.surface.asSolid()->color == surface);
-    CHECK(raised.surface.asSolid()->color != surface);
-    CHECK(raised.surface.asSolid()->color != primary);
+    CHECK(raised.surfaceTint ==
+          light.tokens().elevation[static_cast<std::size_t>(ElevationLevel::Level3)].surfaceTint);
+    if (raised.surfaceTint > 0.0f) {
+        CHECK(flat.surface != raised.surface);
+        CHECK(raised.surface.asSolid()->color != surface);
+        CHECK(raised.surface.asSolid()->color != primary);
+    } else {
+        CHECK(raised.surface.asSolid()->color == surface);
+    }
     CHECK(raised.shadowBlur > flat.shadowBlur);
-    CHECK(raised.surfaceTint > 0.0f);
 
     // 深色模式给自身的表面着色，而不是浅色表面。
     const Theme dark = Theme::dark();

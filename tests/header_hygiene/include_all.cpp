@@ -68,6 +68,7 @@
 #include <jewel/style/control_visual.hpp>
 #include <jewel/style/design_pack.hpp>
 #include <jewel/style/elevation.hpp>
+#include <jewel/style/everyday.hpp>
 #include <jewel/style/material.hpp>
 #include <jewel/style/md3.hpp>
 #include <jewel/style/motion_spec.hpp>
@@ -108,6 +109,7 @@
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/divider.hpp>
 #include <jewel/ui/controls/list_item.hpp>
+#include <jewel/ui/controls/navigation_item.hpp>
 #include <jewel/ui/controls/list.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
 #include <jewel/ui/controls/range_slider.hpp>

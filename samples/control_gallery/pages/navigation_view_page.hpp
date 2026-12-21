@@ -1,6 +1,6 @@
 #pragma once
 
-#include <jewel/ui/controls/list_item.hpp>
+#include <jewel/ui/controls/navigation_item.hpp>
 #include <jewel/ui/controls/navigation_view.hpp>
 
 #include "../control_page.hpp"
@@ -25,7 +25,8 @@ public:
 private:
     Element preview() {
         return NavigationView()
-            .items({Ref<ListItem>(new ListItem("收件箱")), Ref<ListItem>(new ListItem("已发送"))})
+            .items({Ref<NavigationItem>(new NavigationItem("收件箱")),
+                    Ref<NavigationItem>(new NavigationItem("已发送"))})
             .paneDisplayMode(NavigationViewPaneDisplayMode::Left)
             .openPaneLength(200.0f)
             .selectedIndex(0)

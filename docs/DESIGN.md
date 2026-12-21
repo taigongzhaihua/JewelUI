@@ -11,7 +11,7 @@
 | 语言标准 | C++20（框架与使用者代码均要求 C++20 及以上） |
 | 首个平台 | Windows 10/11（x64 / arm64） |
 | 渲染后端 | Vulkan 1.3（最低 1.2，特性分层降级） |
-| 默认外观 | MD3（`JEWEL_DESIGN=md3`，可编译前替换为 Fluent2/fd2/自定义） |
+| 默认外观 | Jewel Everyday（`JEWEL_DESIGN=everyday`，保留 `md3` 备选，可编译前替换为 Fluent2/fd2/自定义） |
 | 文档入口 | 本文件；分册见文末[文档索引](#12-文档索引) |
 
 ---
@@ -272,7 +272,7 @@ JewelUI/
 | 15 | main 极简 | `Application::run<TApp>(argc, argv)` 一行；argc/argv 有默认值 | 05 |
 | 16 | 第三方零泄漏 | PIMPL、内部头、头文件卫生 CI | 07 |
 | 17 | FT/HB 源码引入、正式版静态库、函数级裁剪 | vendoring、模块裁剪、LTO、`/Gy`、`--gc-sections` | 04/07 |
-| 18 | 外观默认 MD3，可编译前替换（如 fd2） | `DesignPack`/`Theme`/外观属性 三层；`JEWEL_DESIGN` CMake 选项；控件零硬编码 | 08 |
+| 18 | 外观默认 Everyday，保留 MD3，可编译前替换（如 fd2） | `DesignPack`/`Theme`/外观属性 三层；`JEWEL_DESIGN` CMake 选项；控件零硬编码 | 08 |
 | 19 | 用户可自定义控件外观与行为 | `ControlTemplate`/`TemplateBinding`/`PropertyKey`；`Behavior`；子类化/自定义控件 | 09 |
 | 20 | 支持虚线描边 | `DashStyle`；`Path::dashed`；SDF 缓存/着色器弧长快速路径；SVG dash 映射 | 02/03 |
 | 21 | 图形变换（拉伸/旋转/镜像/平移等） | `Transform2D`/`TransformOrigin`/`StrokeScaling`；渲染变换 vs 布局变换；镜像绕数处理 | 02/03/05 |
@@ -390,7 +390,8 @@ JewelUI/
 | UBA | Unicode 双向算法（Unicode Bidirectional Algorithm） |
 | DesignPack | 编译期选择的外观风格包（MD3/Fluent2/自定义） |
 | Token | 语义化视觉常量（颜色角色、字号、圆角、elevation、动效） |
-| MD3 | Material Design 3，默认设计语言 |
+| Everyday | Jewel Everyday，面向 PC 的默认设计语言 |
+| MD3 | Material Design 3，备选设计语言 |
 | Fluent 2 / fd2 | Windows Fluent Design 2 风格包 |
 | State Layer | 交互状态叠加的半透明颜色层（MD3） |
 | 外观属性 | 单个控件的显式外观覆盖，优先级高于默认值与 token |
@@ -439,7 +440,7 @@ JewelUI/
 | [07-build-deps.md](design/07-build-deps.md) | 第三方封装、构建系统、裁剪、测试、CI、ABI 与版本策略 |
 | [08-design-language.md](design/08-design-language.md) | MD3 默认、Fluent2/fd2、编译期风格替换、token 与模板契约 |
 | [09-customization.md](design/09-customization.md) | 用户自定义控件外观（ControlTemplate/TemplateBinding）与行为（Behavior/子类化） |
-| [10-jewel-everyday.md](design/10-jewel-everyday.md) | Jewel Everyday 默认外观设计提案：令牌、控件状态、动效及验收；尚未实现 |
+| [10-jewel-everyday.md](design/10-jewel-everyday.md) | Jewel Everyday 默认外观设计规范：令牌、控件状态、动效及验收；已实现为默认 `everyday` 设计包 |
 
 ---
 

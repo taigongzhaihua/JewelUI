@@ -163,6 +163,30 @@ TEST_CASE("Transforms compose right to left and scale the stroke width", "[svg]"
     CHECK(document.items()[1].strokeStyle.scaling == jewel::StrokeScaling::NonScaling);
 }
 
+TEST_CASE("Applying a placement transform scales strokes and dashes with the geometry", "[svg]") {
+    const SvgDocument document = parseOk(R"svg(
+        <svg viewBox="0 0 10 10">
+          <path d="M1 5 L9 5" fill="none" stroke="#000000" stroke-width="2"
+                stroke-dasharray="2 4" stroke-dashoffset="1"/>
+          <path d="M1 5 L9 5" fill="none" stroke="#000000" stroke-width="2"
+                vector-effect="non-scaling-stroke"/>
+        </svg>)svg");
+
+    const std::vector<SvgShape> shapes = document.toShapes();
+    REQUIRE(shapes.size() == 2);
+    const SvgShape scaled = shapes[0].transformed(Transform2D::scale(2.0f, 2.0f));
+    CHECK(scaled.shape.bounds().width == Catch::Approx(16.0f));
+    CHECK(scaled.stroke.width == Catch::Approx(4.0f));
+    CHECK(scaled.stroke.dash.offset == Catch::Approx(2.0f));
+    REQUIRE(scaled.stroke.dash.pattern.size() == 2);
+    CHECK(scaled.stroke.dash.pattern[0] == Catch::Approx(4.0f));
+    CHECK(scaled.stroke.dash.pattern[1] == Catch::Approx(8.0f));
+
+    const SvgShape fixed = shapes[1].transformed(Transform2D::scale(2.0f, 2.0f));
+    CHECK(fixed.shape.bounds().width == Catch::Approx(16.0f));
+    CHECK(fixed.stroke.width == Catch::Approx(2.0f));
+}
+
 TEST_CASE("placement maps the view box with preserveAspectRatio", "[svg]") {
     const SvgDocument document = parseOk(
         R"svg(<svg viewBox="0 0 24 24"><rect width="24" height="24" fill="#000000"/></svg>)svg");

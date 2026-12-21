@@ -24,6 +24,6 @@ void configureVectorImage() {
 
 `document()` 返回共享的不可变 SVG 文档句柄；多个 VectorImage 可共用解析结果。`naturalSize()` 返回文档声明尺寸或 viewBox 尺寸，空文档返回零尺寸。新文档自然尺寸变化时重新测量，否则只重绘。
 
-`palette()` 为 SVG 中延迟解析的 `currentColor` 提供颜色，默认黑色；换调色板不会重新解析 SVG 文本。`tint()` 将颜色通道乘到纯色和渐变填充/描边上，默认白色（不改变颜色）。`stretch()` 默认 `Uniform`，支持 `None`、`Fill`、`Uniform` 和 `UniformToFill`。`UniformToFill` 或 `None` 的绘制可能超出内容槽，控件会裁剪到槽位。
+`palette()` 为 SVG 中延迟解析的 `currentColor` 提供颜色，默认黑色；换调色板不会重新解析 SVG 文本。`tint()` 将颜色通道乘到纯色和渐变填充/描边上，默认白色（不改变颜色）。`stretch()` 默认 `Uniform`，支持 `None`、`Fill`、`Uniform` 和 `UniformToFill`。`UniformToFill` 或 `None` 的绘制可能超出内容槽，控件会裁剪到槽位。放大或缩小时，矢量几何与 `ScaleWithShape` 描边（线宽、偏移、虚线长度）会一起按放置变换缩放，保证不同尺寸下图形的线宽比例一致；显式声明 `vector-effect="non-scaling-stroke"` 的描边保持屏幕 DIP 宽度。同一路径内互相重叠的描边子路径会先合并为并集，去掉内部轮廓边，避免放大后交叉处出现细微接缝。
 
 解析器只支持 `SvgDocument` 文档契约列出的 SVG 元素和属性；不支持的内容会被忽略并记录在 `warnings()`，不能假定浏览器完整 SVG 功能均可用。文档可跨线程共享；控件属性和 UI 树更新仍在 UI 线程执行。避免在每帧绘制中重复解析文本。

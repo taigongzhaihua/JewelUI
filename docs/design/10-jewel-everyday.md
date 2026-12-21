@@ -2,16 +2,16 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 状态 | 设计方案，尚未实现 |
+| 状态 | 已实现：`everyday` 设计包作为默认外观，`md3` 作为备选保留 |
 | 面向版本 | JewelUI，基于提交 `7dc98c1` 的控件与主题接口 |
-| 设计包标识 | 建议 `everyday`；编译期选择 |
-| 默认外观 | 实现后建议作为默认；保留 `md3` 显式选择 |
+| 设计包标识 | `everyday`；编译期选择 |
+| 默认外观 | 默认 `everyday`；保留 `md3` 显式选择（`-DJEWEL_DESIGN=md3`） |
 | 参考样机 | 本次会话制作的 `jewel-everyday-gallery.html`，为视觉示意，不是渲染规范或最终实现 |
 | 数值单位 | 几何、字号、行高均为 DIP；时间为毫秒；颜色为 sRGB |
 
 本文规定一个供日常 Windows 桌面应用使用的独立设计包。它借鉴样机的柔和中性色、小圆角、清晰分组与适中密度，不复制特定操作系统的设计语言。样机中浏览器原生控件、简化图标及静态状态不作为像素级参考；本文与样机不一致时以本文为准。
 
-**范围**：描述设计令牌、控件度量、状态、过渡、variant、与现有架构的衔接及验收。本文不是代码变更，不意味着设计包、系统高对比度适配或无障碍接口已经实现。
+**范围**：描述设计令牌、控件度量、状态、过渡、variant、与现有架构的衔接及验收。当前实现覆盖 `everyday` 设计包、独立视觉实现目标、CMake 默认选择与专项测试；系统对比度主题同步、系统减少动效偏好接入及 Windows 实机视觉验收仍按 §8/§10 单独核查。
 
 ## 1. 原则与约定
 
@@ -180,7 +180,7 @@
 
 选中逻辑、文本和可访问状态立即切换，目标项立即有选中背景或其他清晰标记，不能等移动条到达才显示选中；指示条只提供连续方向感，不作为唯一选中信息。快速切换时重定向至新目标，起点为当前显示位置和尺寸。首次出现时直接落在目标位置并 100ms 淡入；无选择或目标被删除时 100ms 淡出并停止，不向任意原点滑动。列表滚动、容器缩放、重排、模式变化或目标尺寸变化时，在同一容器坐标系重新求目标并裁剪到视口；若目标不可见或几何暂不可用，则淡出，几何恢复后在目标位置淡入，避免跨屏飞行。减少动态或 HC 下立即落位，保留明确选中标记。
 
-`TabBackgroundView` 已提供选中标签相对背景的矩形，可按此设计；`NavigationViewView` 当前只提供面板表面几何、`compact`、`reveal`，没有选中导航项矩形，因此导航共享指示条需要新增容器级几何通知/绘制契约并处理滚动与回收，不能仅由独立 `ListItemVisual` 猜测其他项位置。
+`TabBackgroundView` 已提供选中标签相对背景的矩形，可按此设计；`NavigationViewView` 当前只提供面板表面几何、`compact`、`reveal`，没有选中导航项矩形，因此导航共享指示条需要新增容器级几何通知/绘制契约并处理滚动与回收，不能仅由独立 `NavigationItemVisual` 猜测其他项位置。
 
 ## 4. 操作和选择控件
 
@@ -205,17 +205,17 @@
 
 | 控件 | 外观与状态 |
 | --- | --- |
-| IconButton | 32×32、图标 16、圆角 6。variant `plain`（空，透明）、`normal`、`primary`、`danger`；选中时为选中背景/前景，叠加指针状态；禁用保留选中标识。 |
+| IconButton | 32×32、图标 16、圆角 6。variant `plain`（空，透明）、`normal`、`primary`、`danger`；默认是动作形态，点击不改变选中状态；`toggleable(true)` 后成为可选中形态，点击先切换选中并回调；选中时为选中背景/前景，叠加指针状态；禁用保留选中标识。 |
 | ToggleButton | 默认 `normal`，另有 `subtle`。未选沿对应 Button；选中用 `PrimaryContainer` / `OnPrimaryContainer`，并提供可辨识选择标记；混合态用横线。若实际 view 未提供混合状态或标记承载能力，需先扩展契约。 |
 | SplitButton | 高 32，箭头区宽 28，分隔线 1，外圆角 6；variant `normal`、`primary`、`danger`。分别对主区/箭头区绘制 hover、pressed；展开状态仅在 view 可用时保持箭头区高亮；按现有键盘模型显示焦点。 |
-| SegmentedButton | 高 32，组边框 1、圆角 6，段间单线；段水平内边距 12。未选透明、选中 `PrimaryContainer` 并显示可辨识标记；hover/pressed 和波纹只影响目标段，焦点指示当前段。选中颜色 120ms；移动背景不是共享指示条的必选部分。 |
+| SegmentedButton | 高 32，组边框 1、圆角 6，段间单线；段水平内边距 12。未选透明、选中 `PrimaryContainer` 并显示可辨识标记；初始选中项在首次绘制时就着色，不依赖悬停触发。hover/pressed 和波纹只影响目标段，焦点指示当前段。选中颜色 120ms；移动背景不是共享指示条的必选部分。 |
 | Fab | 建议图标型 44×44、图标 20、圆角 10、轻阴影。`primary`（空）用强调色，`normal` 用表面及边框；hover/pressed 采用 Button 状态层。是否支持扩展文字样式取决于实际内容接口，不定义未经验证的 `extended` variant。 |
 
 ### 4.3 CheckBox、RadioButton、ToggleSwitch
 
 | 控件 | 几何与 Rest | 其他状态及过渡 |
 | --- | --- | --- |
-| CheckBox | 框 16×16、圆角 4、边框 1，标签间距 8，命中高度至少 32。未选为表面+边框；选中为 Primary+对勾；混合为 Primary+2 DIP 横线。 | hover/pressed 在框外 28×28 状态底；禁用保留对勾/横线。颜色 120ms，标记透明度 100ms。 |
+| CheckBox | 框 16×16、圆角 4、边框 1，标签间距 8，命中高度至少 32。未选为表面+边框；选中为 Primary+12 DIP 对勾（略小于方框，留出清晰边距）；混合为 Primary+2 DIP 横线，不依赖是否同时勾选。 | hover/pressed 在框外 28×28 状态底；禁用保留对勾/横线。颜色 120ms，标记透明度 100ms。 |
 | RadioButton | 外圆 16、边框 1，内圆 8，标签间距 8。选中外线和内圆为 Primary。 | 同上；可在 120ms 内过渡内圆，减少动效时直接显示。 |
 | ToggleSwitch | 轨道 36×20，圆角 10，滑块直径 14、内距 3、行程 16。关闭轨道浅色 `#AAB5B5`、深色 `#71817B`，开启 Primary；滑块开启为 OnPrimary，关闭为白色。 | hover/pressed 改变轨道状态层；禁用保留滑块位置；轨道焦点环。位置和颜色 150ms，滑块不放大。 |
 
@@ -239,7 +239,7 @@
 
 背景、边框颜色 120ms，焦点线先立即满足可见性要求，附加光晕平滑变化；插入符按 DPI 对齐可见物理像素。IME 组合、下划线和选区使用现有文本输入语义；当前 `TextBoxView` 是否提供错误状态须先确认，未提供时错误示例只能由外部样式表达或扩展接口，不能凭文本推断。
 
-`SearchBox` 左侧图标 16、左距 10、文字间距 8；清除目标 28×28、图标 14，独立 hover/pressed。`NumberBox` 步进区域约宽 28、使用单条分隔线；到边界时仅相应方向的按钮禁用。`ComboBox` 箭头区约宽 28；弹出列表采用菜单规则，已选项显示勾选，展开/箭头动画仅在 view 暴露对应状态时启用。`SearchBox` 的内部文本框需继续支持框架内部使用的 `bare` 变体，确保不重复绘制外框；`NumberBox` 的内部文本框也由 `TextBoxVisual` 绘制。
+`SearchBox` 左侧图标 16、左距 10、文字间距 8；清除目标 28×28、图标 14，独立 hover/pressed。`NumberBox` 步进区域约宽 28、使用单条分隔线；到边界时仅相应方向的按钮禁用。用户输入在键入/粘贴阶段只接受数字、符号与小数点的合法前缀，非数字字符不进入文本；可选开启自动千分位（默认关闭），程序化写入、提交与步进按三位分组显示。`ComboBox` 箭头区约宽 28；弹出列表采用菜单规则，当前选中项以整行 `PrimaryContainer` 着色和 `OnPrimaryContainer` 文字表示，不占用行首标记槽画大圆点，展开/箭头动画仅在 view 暴露对应状态时启用。`SearchBox` 的内部文本框需继续支持框架内部使用的 `bare` 变体，确保不重复绘制外框；`NumberBox` 的内部文本框也由 `TextBoxVisual` 绘制。
 
 ### 5.2 Slider、RangeSlider
 
@@ -259,7 +259,7 @@
 
 Rest 透明，hover/pressed 使用中性状态层，selected 用 PrimaryContainer / OnPrimaryContainer；多选需有勾选等非颜色标记。selected+hover/pressed 叠加对应状态层；焦点与选择分开显示；禁用保留选择标记。颜色变化 120ms。
 
-`TreeView` 行最小 32、每级缩进 16、展开箭头 14、箭头与标题距 6；行状态同 ListItem。箭头旋转 90°、120ms；可见子项采用容器裁剪配合 180ms 展开/折叠，不对每项单独启动动画。大型或虚拟化树若无法维持连续几何与正确命中，则使用 100ms 容器透明度过渡；若连这一点也不安全则立即切换并记录限制。聚焦项与选中项可不同。
+`TreeView` 行最小 32、每级缩进 16、展开箭头 14、箭头与标题距 6；行状态同 ListItem。收起时箭头朝右、展开时旋转 90° 朝下、120ms；可见子项采用容器裁剪配合 180ms 展开/折叠，不对每项单独启动动画。大型或虚拟化树若无法维持连续几何与正确命中，则使用 100ms 容器透明度过渡；若连这一点也不安全则立即切换并记录限制。聚焦项与选中项可不同。
 
 ### 6.2 NavigationView、TabControl、TabItem、Expander
 
@@ -267,7 +267,7 @@ Rest 透明，hover/pressed 使用中性状态层，selected 用 PrimaryContaine
 
 `TabItem` 最小高 36、水平内距 12、间距 2；Rest 透明/次要文字，hover 中性状态层，selected 用表面/主文字，pressed 状态层及按压波纹，禁用文字降级，焦点环独立。背景与文字过渡 120ms；底部共享指示条按 §3.4 平滑移动。`TabControl` 使用 `TabBackgroundVisual` 表达共享指示条和背景，不把内容页自动变成卡片。
 
-`Expander` 标题最小高 36、箭头 14、间距 8；hover/pressed 为中性状态层，expanded 旋转箭头 90°（120ms）。内容展开/折叠 180ms；若 view 只负责标题绘制、无法控制内容动画，需由控件或布局层提供过渡支持，不在 visual 猜测状态或截获行为。
+`Expander` 标题最小高 36、箭头 14、间距 8；hover/pressed 为中性状态层，收起时箭头朝下、展开时旋转 180° 朝上（120ms）。内容展开/折叠 180ms；若 view 只负责标题绘制、无法控制内容动画，需由控件或布局层提供过渡支持，不在 visual 猜测状态或截获行为。
 
 #### 6.2.1 导航栏展开与收缩
 
@@ -283,13 +283,13 @@ Rest 透明，hover/pressed 使用中性状态层，selected 用 PrimaryContaine
 
 `Left` 关闭宽度为 0、展开时内嵌；`LeftCompact` 关闭保留窄栏、展开时内容让位；`LeftMinimal` 关闭宽度为 0、展开时覆盖内容并同步淡入遮罩。`Auto` 沿用控件现有断点和实际模式，不通过外观改写行为。模式转换中重算目标、连续衔接；对于 overlay，遮罩的输入拦截与模态语义即刻随打开/关闭生效，关闭中的残留画面不阻挡内容。窗口尺寸持续改变时避免反复重启动画；实际排版、裁剪、点击和无障碍焦点必须与可见位置保持一致。
 
-现有 `NavigationView` 控件负责开合进度，`NavigationViewView` 提供 `reveal`、`compact`，当前控件还以 `navigation` / `navigation-compact` 两种 variant 切换条目呈现。若图标位置和文字透明度没有连续进度可用，需扩展条目/布局契约，把统一进度传入；不能只在 `NavigationViewVisual` 绘制面板而声称条目也已平滑过渡。可见项只维护当前必要动画，不因虚拟化回收而泄漏旧状态。
+现有 `NavigationView` 控件负责开合进度，`NavigationViewView` 提供 `reveal`、`compact`。面板条目使用继承自 `ListItem` 的 `NavigationItem` 与独立外观 `NavigationItemVisual`，通过 `compact` 明确切换展开/收起两种形态（展开为 16 DIP 图标 + 文字，收起为居中 16 DIP 图标），开合按钮在展开与收起之间复用同一枚控件。若图标位置和文字透明度没有连续进度可用，需扩展条目/布局契约，把统一进度传入；不能只在 `NavigationViewVisual` 绘制面板而声称条目也已平滑过渡。可见项只维护当前必要动画，不因虚拟化回收而泄漏旧状态。
 
 ### 6.3 Menu、MenuItem
 
-菜单表面为浮层表面，边框 OutlineVariant 1、圆角 8、内边距 4、菜单阴影；HC 使用 Outline 明确边界。菜单项最小高 32、水平内距 8、圆角 5、图标列 20、快捷键间距 24。
+菜单表面为浮层表面，边框 OutlineVariant 1、圆角 8、内边距 4、菜单阴影；HC 使用 Outline 明确边界。菜单项最小高 32、水平内距 8、圆角 5、图标列 20、快捷键间距 24。分组标题槽高 32、左右内距 8，文字使用 `OnSurfaceVariant`；分隔线槽高 8，在槽内垂直居中画 1 DIP `OutlineVariant` 横线，左右各内缩 8；分组间隙槽高 6 且不可见、不可交互。
 
-Rest 透明；hover 或键盘高亮使用中性状态层；pressed 加深；checked 显示勾选；禁用使用禁用内容色并阻止操作；子菜单打开时父项保持高亮（仅在 view 提供状态时）。打开 120ms 淡入、关闭 90ms 淡出；定位、屏幕边缘翻转、关闭和焦点行为由现有菜单控制。
+Rest 透明；hover 或键盘高亮使用中性状态层；pressed 加深；checked 显示勾选；只要菜单列中存在标记，未勾选的行也保留行首标记槽位（不画标记、文字不移动）；下拉框等当前选中项使用 `selected` 整行 `PrimaryContainer` 着色与 `OnPrimaryContainer` 前景，不依赖行首圆点；禁用使用禁用内容色并阻止操作；子菜单打开时父项保持高亮（仅在 view 提供状态时）。打开 120ms 淡入、关闭 90ms 淡出；定位、屏幕边缘翻转、关闭和焦点行为由现有菜单控制。
 
 ### 6.4 ScrollBar、ScrollViewer、ScrollContentPresenter
 
@@ -303,11 +303,11 @@ Rest 透明；hover 或键盘高亮使用中性状态层；pressed 加深；chec
 
 `Card` variant：`outlined`（空，表面 + OutlineVariant 边框）、`filled`（次级表面、无边框）、`raised`（浮层表面、弱边框、轻阴影）；圆角 8。推荐内容内距 16，由应用或现有布局属性决定，不无条件叠加。非交互卡片不画 hover 或 pressed。
 
-`Border` 默认不强加背景、边框或圆角，尊重显式属性。`Divider` variant：`full`（空，1 DIP OutlineVariant）、`inset`（两端各 12 DIP）、`strong`（Outline）；显式 inset 优先，不响应交互。
+`Border` 默认不强加背景、边框或圆角，尊重显式属性。`Divider` variant：`full`（空，1 DIP OutlineVariant，贯穿父控件含其内边距）、`inset`（落在父控件内容区内，即内缩到内边距边界）、`strong`（Outline）；显式 inset 在此之上继续收窄，不响应交互。
 
 ### 7.2 TextBlock、Image、VectorImage
 
-`TextBlock` 默认 OnSurface，排版按 TypeScale，透明背景；次要、禁用文本通过实际样式或状态指定，不因其本身不可点击而自动禁用。`Image` 保留原图和透明背景，不自动灰化；`VectorImage` 仅在明确采用单色图标着色时继承前景；两者默认不强制圆角或裁剪。
+`TextBlock` 默认 OnSurface，排版按 TypeScale，透明背景；次要、禁用文本通过实际样式或状态指定，不因其本身不可点击而自动禁用。`Image` 保留原图和透明背景，不自动灰化；`VectorImage` 仅在明确采用单色图标着色时继承前景；两者默认不强制圆角或裁剪。SVG 的放置变换同时缩放 `ScaleWithShape` 描边宽度、偏移与虚线长度，保持放大/缩小时图标线宽比例一致；`non-scaling-stroke` 仍保持屏幕 DIP 宽度。
 
 ### 7.3 Badge、Tooltip、Snackbar
 

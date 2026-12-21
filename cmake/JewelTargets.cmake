@@ -85,6 +85,7 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/controls/icon_button.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/image.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/list_item.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/controls/navigation_item.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/list.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/menu.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/controls/menu_item.cpp"
@@ -150,12 +151,67 @@ add_library(jewel_ui STATIC
 add_library(jewel_paint STATIC "${PROJECT_SOURCE_DIR}/src/ui/paint_context.cpp")
 add_library(jewel_style_api STATIC
     "${PROJECT_SOURCE_DIR}/src/style/design_pack.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/standard_icons.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/theme.cpp")
+
+# Jewel Everyday 默认设计包：只在选中时声明目标，未选中的包不进入构建。
+if(JEWEL_DESIGN_RESOLVED STREQUAL "everyday")
+add_library(jewel_style_everyday STATIC
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/color_scheme.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/elevation.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/everyday_pack.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/motion.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/shape_scale.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/type_scale.cpp")
+
+# Everyday 视觉实现：与 MD3 完全独立，只实现 `control_visual.hpp` 的工厂，不链接
+# MD3 视觉目标，也不与其共享重复的工厂符号（设计 10 §9）。
+add_library(jewel_style_everyday_visuals STATIC
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/badge_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/button_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/card_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/check_box_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/chip_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/combo_box_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/dialog_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/divider_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/expander_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/fab_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/feedback.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/icon_button_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/list_item_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/navigation_item_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/menu_item_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/menu_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/navigation_view_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/number_box_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/progress_bar_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/progress_ring_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/radio_button_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/range_slider_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/scroll_bar_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/search_box_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/segmented_button_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/slider_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/snackbar_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/split_button_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/split_view_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/tab_background_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/tab_item_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/text_block_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/text_box_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/title_bar_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/toggle_button_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/toggle_switch_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/tooltip_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/everyday/visuals/tree_view_item_visual.cpp")
+endif()
 
 # 设计语言包。设计包拥有自己的 token 表，并且是编译期选择：CMake 生成一个
 # 指明所选设计包的头文件，这也是唯一引用设计包的地方（设计 08 §3.2）。
 # 设计包只依赖公开头文件与图形/文本原语，从不依赖 `jewel_style_api`，
 # 因此链接图保持无环，同时 API 库仍能解析 `ActiveDesign`。
+if(JEWEL_DESIGN_RESOLVED STREQUAL "md3")
 add_library(jewel_style_md3 STATIC
     "${PROJECT_SOURCE_DIR}/src/style/md3/color_scheme.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/md3_pack.cpp"
@@ -184,6 +240,7 @@ add_library(jewel_style_md3_visuals STATIC
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/icon_button_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/interaction_feedback.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/list_item_visual.cpp"
+    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/navigation_item_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/scroll_bar_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/snackbar_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/text_block_visual.cpp"
@@ -196,7 +253,6 @@ add_library(jewel_style_md3_visuals STATIC
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/radio_button_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/segmented_button_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/split_button_visual.cpp"
-    "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/standard_icons.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/range_slider_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/number_box_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/search_box_visual.cpp"
@@ -207,10 +263,16 @@ add_library(jewel_style_md3_visuals STATIC
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/slider_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/progress_ring_visual.cpp"
     "${PROJECT_SOURCE_DIR}/src/style/md3/visuals/tree_view_item_visual.cpp")
+endif()
 
 set(JEWEL_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 set(JEWEL_DESIGN_PACK_TARGET "")
-if(JEWEL_DESIGN_RESOLVED STREQUAL "md3")
+if(JEWEL_DESIGN_RESOLVED STREQUAL "everyday")
+    set(JEWEL_DESIGN_PACK_TARGET jewel_style_everyday)
+    set(JEWEL_DESIGN_VISUALS_TARGET jewel_style_everyday_visuals)
+    set(JEWEL_ACTIVE_DESIGN_INCLUDE "#include <jewel/style/everyday.hpp>")
+    set(JEWEL_ACTIVE_DESIGN_TYPE "jewel::style::everyday::Design")
+elseif(JEWEL_DESIGN_RESOLVED STREQUAL "md3")
     set(JEWEL_DESIGN_PACK_TARGET jewel_style_md3)
     set(JEWEL_DESIGN_VISUALS_TARGET jewel_style_md3_visuals)
     set(JEWEL_ACTIVE_DESIGN_INCLUDE "#include <jewel/style/md3.hpp>")
@@ -218,7 +280,7 @@ if(JEWEL_DESIGN_RESOLVED STREQUAL "md3")
 elseif(JEWEL_DESIGN_RESOLVED STREQUAL "fluent2")
     message(FATAL_ERROR
         "JEWEL_DESIGN=fluent2 is not implemented yet; the Fluent 2 pack arrives in S4.6. "
-        "Use JEWEL_DESIGN=md3.")
+        "Use JEWEL_DESIGN=everyday or JEWEL_DESIGN=md3.")
 endif()
 if(NOT JEWEL_DESIGN_PACK_TARGET)
     message(FATAL_ERROR
@@ -347,7 +409,12 @@ foreach(pack ${JEWEL_DESIGN_PACK_TARGET} ${JEWEL_DESIGN_VISUALS_TARGET})
 endforeach()
 
 # 视觉实现比 token 表多两样依赖：`Theme`（查询 token）与绘制记录器。
-target_link_libraries(jewel_style_md3_visuals PUBLIC jewel_style_api jewel_paint)
+if(TARGET jewel_style_md3_visuals)
+    target_link_libraries(jewel_style_md3_visuals PUBLIC jewel_style_api jewel_paint)
+endif()
+if(TARGET jewel_style_everyday_visuals)
+    target_link_libraries(jewel_style_everyday_visuals PUBLIC jewel_style_api jewel_paint)
+endif()
 
 # UI 层驱动平台后端与渲染服务；设计语言宏告诉 `Application` 本次构建携带哪个
 # 设计包。绘制会把文本布局转换为字形序列，因此场景构建器链接文本模块。
@@ -373,6 +440,18 @@ endif()
 target_compile_definitions(jewel_platform_api PUBLIC JEWEL_PLATFORM_NAME="${JEWEL_PLATFORM}")
 target_compile_definitions(jewel_render_api PUBLIC JEWEL_RENDERER_NAME="${JEWEL_RENDERER}")
 target_compile_definitions(jewel_style_api PUBLIC JEWEL_DESIGN_NAME="${JEWEL_DESIGN_RESOLVED}")
+if(JEWEL_DESIGN_RESOLVED STREQUAL "everyday")
+    target_compile_definitions(jewel_style_api PUBLIC JEWEL_DESIGN_IS_EVERYDAY=1)
+elseif(JEWEL_DESIGN_RESOLVED STREQUAL "md3")
+    target_compile_definitions(jewel_style_api PUBLIC JEWEL_DESIGN_IS_MD3=1)
+endif()
+# 测试与示例通过 `jewel_language` 取得当前设计包的宏，用于限定设计包专项测试。
+target_compile_definitions(jewel_language INTERFACE JEWEL_DESIGN_NAME="${JEWEL_DESIGN_RESOLVED}")
+if(JEWEL_DESIGN_RESOLVED STREQUAL "everyday")
+    target_compile_definitions(jewel_language INTERFACE JEWEL_DESIGN_IS_EVERYDAY=1)
+elseif(JEWEL_DESIGN_RESOLVED STREQUAL "md3")
+    target_compile_definitions(jewel_language INTERFACE JEWEL_DESIGN_IS_MD3=1)
+endif()
 # 校验按配置选择开启；`DeviceDesc` 仍可强制打开。
 target_compile_definitions(jewel_render_api PUBLIC
     "JEWEL_RENDER_VALIDATION_DEFAULT=$<AND:$<BOOL:${JEWEL_ENABLE_VULKAN_VALIDATION}>,$<CONFIG:Debug>>")

@@ -25,6 +25,7 @@
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
 #include "ui/widget_factory.hpp"
+#include "support/design_guard.hpp"
 
 using jewel::Border;
 using jewel::Button;
@@ -321,6 +322,7 @@ TEST_CASE("SplitView light dismiss closes overlay panes only for user actions", 
 }
 
 TEST_CASE("SplitView scrim fades with the reveal progress", "[splitview]") {
+    JEWEL_SKIP_UNLESS_MD3();
     using jewel::style::ColorRole;
     const jewel::Theme theme = jewel::Theme::light();
     VisualHostProbe host;
@@ -494,6 +496,7 @@ TEST_CASE("SplitView animates the pane width during open and close", "[splitview
 }
 
 TEST_CASE("SplitView paints the MD3 pane surface and scrim", "[splitview]") {
+    JEWEL_SKIP_UNLESS_MD3();
     using jewel::render::ShapePaint;
     using jewel::style::ColorRole;
 

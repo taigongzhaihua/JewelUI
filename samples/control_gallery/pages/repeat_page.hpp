@@ -32,11 +32,11 @@ private:
         return Column().spacing(8.0f).children({
             Row().spacing(8.0f).children({
                 Element(Button("加一行"))
-                    .withProperty(Button::VariantKey, std::string("tonal"))
+                    .withProperty(Button::VariantKey, actionButtonVariant())
                     .withCommand(Command(
                         [this] { notes.add("第 " + std::to_string(nextNote++) + " 条记录"); })),
                 Element(Button("去掉一行"))
-                    .withProperty(Button::VariantKey, std::string("text"))
+                    .withProperty(Button::VariantKey, subtleButtonVariant())
                     .withCommand(Command([this] {
                         if (notes.size() > 0) {
                             notes.removeAt(notes.size() - 1);

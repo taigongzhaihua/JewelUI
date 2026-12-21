@@ -25,6 +25,7 @@
 #include <string>
 #include <chrono>
 #include <vector>
+#include "support/design_guard.hpp"
 
 using jewel::Column;
 using jewel::Dispatcher;
@@ -906,6 +907,7 @@ TEST_CASE("Double-click selects a word and triple-click selects the paragraph", 
 }
 
 TEST_CASE("The outlined variant paints an outline instead of the active indicator", "[textbox]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     Page page = mountBox(dispatcher, reconciler, 240.0f, 120.0f);

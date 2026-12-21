@@ -79,6 +79,12 @@ public:
         Focused,   ///< 持有键盘焦点并显示光标。
     };
 
+    /// @brief 用户插入文本前的校验回调。
+    ///
+    /// 参数是插入后的完整候选文本（已考虑当前选区），返回是否允许这次插入。它只约束
+    /// 键入、回车换行与粘贴，不拦截程序化 `text()` 写入。
+    using InputFilter = std::function<bool(std::string_view)>;
+
     /// @brief 构造空文本框，光标位于 0。
     TextBox() noexcept;
 
@@ -131,6 +137,15 @@ public:
     /// @brief 当前外观样式名。
     /// @return 样式名；未设置时为空，表示由设计包决定。
     const std::string& variant() const noexcept { return variant_; }
+
+    /// @brief 设置用户输入校验回调。
+    /// @param[in] filter 插入前的候选文本校验；空函数表示不限制。
+    /// @return 自身引用，便于链式调用。
+    TextBox& inputFilter(InputFilter filter);
+
+    /// @brief 当前用户输入校验回调。
+    /// @return 校验回调；未设置时为空。
+    const InputFilter& inputFilter() const noexcept { return inputFilter_; }
 
     /// @brief 当前主状态。
     /// @return 状态组里的当前状态。
@@ -328,6 +343,8 @@ private:
     //
     // `typing` 决定这一步能否与前后连续键入合并；粘贴传 `false`，使它自占一步。
     void insertAtCaret(std::string_view utf8, bool typing = true);
+    // 把插入文本套进当前选区后交给用户输入校验回调。
+    bool allowsInsertion(std::string_view inserted) const;
     // 把选择范围写进剪贴板；没有选择时什么也不做。
     bool copySelection();
     // 复制并删除选择范围；写剪贴板失败时保留文本。
@@ -376,6 +393,7 @@ private:
     std::string placeholder_;
     // 外观样式名：空表示由设计包决定，框架不认识任何具体名字。
     std::string variant_;
+    InputFilter inputFilter_;
     // 状态组：悬停与焦点各一组，状态一变就交给外观实现去起过渡。
     CommonState commonState_ = CommonState::Normal;
     FocusState focusState_ = FocusState::Unfocused;

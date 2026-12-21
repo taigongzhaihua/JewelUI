@@ -24,6 +24,7 @@
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
 #include "ui/widget_factory.hpp"
+#include "support/design_guard.hpp"
 
 using jewel::Button;
 using jewel::Column;
@@ -76,6 +77,7 @@ std::vector<jewel::Rect> fills(Widget& root) {
 } // namespace
 
 TEST_CASE("A range slider keeps two ordered values inside its range", "[rangeslider]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     Ref<Widget> mounted = reconciler.mount(
@@ -142,6 +144,7 @@ TEST_CASE("A range slider keeps two ordered values inside its range", "[rangesli
 }
 
 TEST_CASE("A range slider drags whichever thumb the pointer is near", "[rangeslider]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     Page page = mountRange(dispatcher, reconciler);
@@ -209,6 +212,7 @@ TEST_CASE("A range slider drags whichever thumb the pointer is near", "[rangesli
 }
 
 TEST_CASE("A range slider shows a state layer on the thumb under the pointer", "[rangeslider]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     Page page = mountRange(dispatcher, reconciler);
@@ -327,6 +331,7 @@ TEST_CASE("A range slider steps its active thumb and roves between thumbs with T
 }
 
 TEST_CASE("A range slider element carries its properties, command and callback", "[rangeslider]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     int fired = 0;

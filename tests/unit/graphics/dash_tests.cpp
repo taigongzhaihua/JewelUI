@@ -288,6 +288,35 @@ TEST_CASE("Stroking a closed contour makes a ring", "[dash]") {
     CHECK(ring.distance(Point{50.0f, 0.0f}) == Catch::Approx(-5.0f).margin(0.05f));
 }
 
+TEST_CASE("Overlapping stroked subpaths are united without internal edges", "[dash]") {
+    jewel::detail::PathBuilder cross;
+    cross.moveTo(Point{0.0f, 0.0f});
+    cross.lineTo(Point{100.0f, 0.0f});
+    cross.moveTo(Point{50.0f, -50.0f});
+    cross.lineTo(Point{50.0f, 50.0f});
+    const Path crossPath = cross.build();
+
+    const Path crossOutline = crossPath.stroked(strokeWith(10.0f, LineCap::Butt));
+    REQUIRE_FALSE(crossOutline.isEmpty());
+    // 十字并集是一条外轮廓，而不是两条互相穿插的带子。
+    CHECK(crossOutline.subpathCount() == 1);
+    CHECK(coveredArea(crossOutline, Rect{-10.0f, -60.0f, 120.0f, 120.0f}) ==
+          Catch::Approx(1900.0).epsilon(0.01));
+
+    // 闭合轮廓的描边环与一条穿过它的线相并：孔仍然保留，线也把环连成一体。
+    jewel::detail::PathBuilder ringAndLine;
+    ringAndLine.addRect(Rect{0.0f, 0.0f, 100.0f, 100.0f});
+    ringAndLine.moveTo(Point{50.0f, -20.0f});
+    ringAndLine.lineTo(Point{50.0f, 120.0f});
+    const Path united = ringAndLine.build().stroked(strokeWith(10.0f, LineCap::Butt));
+    REQUIRE_FALSE(united.isEmpty());
+    CHECK(united.contains(Point{50.0f, 50.0f}));
+    CHECK(united.contains(Point{50.0f, 2.0f}));
+    CHECK_FALSE(united.contains(Point{20.0f, 50.0f}));
+    CHECK(coveredArea(united, Rect{-10.0f, -30.0f, 120.0f, 160.0f}) ==
+          Catch::Approx(5200.0).epsilon(0.01));
+}
+
 TEST_CASE("A dashed stroke is stroked span by span", "[dash]") {
     const Path line = horizontalLine(100.0f);
     StrokeStyle style = strokeWith(4.0f, LineCap::Butt);

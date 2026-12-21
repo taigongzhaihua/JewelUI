@@ -26,6 +26,7 @@
 #include "ui/input_internal.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
+#include "support/design_guard.hpp"
 
 using jewel::Badge;
 using jewel::BadgeOptions;
@@ -128,6 +129,7 @@ bool sameFlat(const Color& actual, const Color& expected, float margin = 0.001f)
 } // namespace
 
 TEST_CASE("A badge measures small dots and large labels within MD3 bounds", "[badge]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
 
@@ -204,6 +206,7 @@ TEST_CASE("A badge measures small dots and large labels within MD3 bounds", "[ba
 }
 
 TEST_CASE("A badge paints MD3 error colors, pill shapes and label overrides", "[badge]") {
+    JEWEL_SKIP_UNLESS_MD3();
     const jewel::Theme theme = jewel::Theme::light();
     Dispatcher dispatcher;
     Reconciler reconciler;
@@ -302,6 +305,7 @@ TEST_CASE("A badge paints MD3 error colors, pill shapes and label overrides", "[
 }
 
 TEST_CASE("A standalone badge overlays an icon button without intercepting clicks", "[badge]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
 
@@ -359,6 +363,7 @@ TEST_CASE("A standalone badge overlays an icon button without intercepting click
 }
 
 TEST_CASE("A badge attaches through attached properties and paints above the anchor", "[badge]") {
+    JEWEL_SKIP_UNLESS_MD3();
     using jewel::detail::RenderableShapeKind;
 
     const jewel::Theme theme = jewel::Theme::light();

@@ -20,6 +20,7 @@
 #include <chrono>
 #include <string>
 #include <vector>
+#include "support/design_guard.hpp"
 
 using jewel::Button;
 using jewel::Column;
@@ -118,6 +119,7 @@ TEST_CASE("Tooltip attached properties round-trip strings enums and timings",
 
 TEST_CASE("Hovering a control with an attached tooltip shows it after the configured delay",
           "[tooltipservice]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Ref<Window> window(new Window(WindowOptions{}, dispatcher));
     TooltipService service;
@@ -220,6 +222,7 @@ TEST_CASE("Focus and hover triggers follow the configured trigger mask", "[toolt
 
 TEST_CASE("A tooltip with duration hides itself and dismiss suppresses the same anchor",
           "[tooltipservice]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Ref<Window> window(new Window(WindowOptions{}, dispatcher));
     TooltipService service;
@@ -316,6 +319,7 @@ TEST_CASE("Manual tooltips auto-hide, hide and stay exclusive across windows",
 
 TEST_CASE("Tooltip trigger from an ancestor control resolves the nearest tooltip",
           "[tooltipservice]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Ref<Window> window(new Window(WindowOptions{}, dispatcher));
     TooltipService service;

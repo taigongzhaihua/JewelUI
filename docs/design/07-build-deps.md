@@ -265,7 +265,8 @@ dumpbin /symbols jewel_harfbuzz.lib | Select-String 'uniscribe|directwrite|graph
 ```cmake
 jewel_core              # Object/Property/Dispatcher/Task
 jewel_style_api         # DesignPack 契约、token、Theme（公开）
-jewel_style_md3         # 默认 MD3 风格包
+jewel_style_everyday    # 默认 Everyday 风格包
+jewel_style_md3         # 备选 MD3 风格包
 jewel_style_fluent2     # Fluent 2 / fd2 风格包（可选）
 jewel_graphics          # Brush/Shape/Path/SVG/几何
 jewel_text              # FreeType/HarfBuzz 封装 + 布局
@@ -296,7 +297,7 @@ ui + style_<selected> ← jewel
 
 - `jewel` 聚合库只暴露 `include/`；第三方 include 目录为 PRIVATE。
 - `JEWEL_PLATFORM`（`win32`/`linux`/`macos`）与 `JEWEL_RENDERER`（`vulkan`）为缓存变量。
-- `JEWEL_DESIGN`（`md3` 默认 / `fluent2` / `fd2` / `custom`）、`JEWEL_DESIGN_MULTI`、`JEWEL_DESIGN_TARGET` 控制外观风格。
+- `JEWEL_DESIGN`（`everyday` 默认 / `md3` / `fluent2` / `fd2` / `custom`）、`JEWEL_DESIGN_MULTI`、`JEWEL_DESIGN_TARGET` 控制外观风格。
 - `JEWEL_BUILD_TESTS`、`JEWEL_BUILD_SAMPLES`、`JEWEL_ENABLE_VULKAN_VALIDATION`、`JEWEL_ENABLE_ACCESSIBILITY`、`JEWEL_USE_LTO`、`JEWEL_STATIC_CRT` 可配置。
 - `JEWEL_WARNINGS_AS_ERRORS`（默认 `ON`）控制框架代码的 `-Werror` 基线，便于本地临时排查；CI 必须保持 `ON`。
 - 生成头 `jewel/style/active_design.hpp` 只包含所选包的声明；未选中的风格包不参与链接。
@@ -383,7 +384,7 @@ Clang/ClangCL：
 
 ```text
 PR:
-  ├─ windows-msvc Debug + Release 构建（JEWEL_DESIGN=md3）
+  ├─ windows-msvc Debug + Release 构建（JEWEL_DESIGN=everyday）
   ├─ windows-msvc Release 构建（JEWEL_DESIGN=fluent2）
   ├─ windows-clangcl Release 构建
   ├─ 单元测试 + 头文件卫生 + 格式检查

@@ -22,6 +22,31 @@ namespace gallery {
 using namespace jewel;
 using Scale = style::TypeScale;
 
+/// 当前画廊运行在 Everyday 默认设计包还是 MD3 备选包。
+constexpr bool everydayDesign() noexcept {
+#if defined(JEWEL_DESIGN_IS_EVERYDAY)
+    return true;
+#else
+    return false;
+#endif
+}
+
+inline std::string actionButtonVariant() {
+    return everydayDesign() ? std::string{} : std::string("tonal");
+}
+
+inline std::string subtleButtonVariant() {
+    return everydayDesign() ? std::string("subtle") : std::string("text");
+}
+
+inline std::string alternateFieldVariant() {
+    return everydayDesign() ? std::string("subtle") : std::string("outlined");
+}
+
+inline std::string alternateFieldLabel() {
+    return everydayDesign() ? std::string("次级变体 Subtle") : std::string("描边变体 Outlined");
+}
+
 inline Element text(std::string value, Scale scale) {
     return TextBlock(std::move(value))
         .typeScale(scale)
@@ -34,7 +59,7 @@ inline Element text(Binding<std::string> value, Scale scale = Scale::BodyMedium)
 }
 
 inline Element action(std::string label, std::function<void()> handler) {
-    return Element(Button(std::move(label)).variant("tonal"))
+    return Element(Button(std::move(label)).variant(actionButtonVariant()))
         .withCommand(Command(std::move(handler)));
 }
 

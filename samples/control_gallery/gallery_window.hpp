@@ -44,9 +44,9 @@ private:
     }
 
     Element navigation() {
-        std::vector<Ref<ListItem>> items;
+        std::vector<Ref<NavigationItem>> items;
         const auto add = [&](std::string name, style::StandardIcon icon) {
-            Ref<ListItem> item(new ListItem(name));
+            Ref<NavigationItem> item(new NavigationItem(name));
             item->content(Ref<Widget>(new VectorImage(style::standardIcon(icon))));
             item->tooltip(name);
             items.push_back(std::move(item));

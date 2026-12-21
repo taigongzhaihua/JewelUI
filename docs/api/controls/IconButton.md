@@ -1,8 +1,8 @@
-# IconButton：图标内容与可切换状态
+# IconButton：图标动作与可选中形态
 
 [控件概览](../controls.md) · [公开声明](../../../include/jewel/ui/controls/icon_button.hpp) · [Button](Button.md) · [SVG 图像](VectorImage.md)
 
-`jewel::IconButton` 是内容为图标的按钮，同时内置布尔选中状态。它继承 Button 的点击、键盘激活、焦点、禁用、外观变体和命令；图标通常是 `VectorImage`，但内容槽接受任意 `Element`。
+`jewel::IconButton` 是内容为图标的按钮，默认是普通动作按钮：点击、空格或 Enter 只执行动作，不改变选中状态。设置 `toggleable(true)` 后成为可选中形态，用户操作先翻转 `checked()` 与调用 `onToggled(bool)`，再执行点击。它继承 Button 的键盘激活、焦点、禁用、外观变体和命令；图标通常是 `VectorImage`，但内容槽接受任意 `Element`。
 
 ```cpp
 #include <jewel/graphics/svg_document.hpp>
@@ -14,6 +14,7 @@ jewel::Element makePinButton(jewel::SvgDocument pinIcon) {
     using namespace jewel;
     IconButton button;
     button.variant("outlined");
+    button.toggleable(true);
     button.content(Element(VectorImage(std::move(pinIcon))));
     button.onToggled([](bool pinned) {
         // 更新固定状态
@@ -37,11 +38,11 @@ jewel::Element makePinButton(jewel::SvgDocument pinIcon) {
 | `"tonal"` | 次级容器、次级容器文字色 | 次级色容器、反色图标 |
 | `"outlined"` | 透明容器、1 DIP 轮廓 | 反色表面容器和图标，移除轮廓 |
 
-名称由设计包解释；上表是 MD3 行为。点击、空格或 Enter 会先翻转状态，再执行继承的 `onClick`。因此同时设置 `onToggled` 和 `onClick` 时，点击处理器读取到的是新状态。`performClick()` 走同一顺序，禁用时不执行。
+名称由设计包解释；上表是 MD3 行为。`toggleable()` 默认 `false`，写入 `ToggleableKey` 可声明可选中形态。可选中形态下，点击、空格或 Enter 会先翻转状态，再执行继承的 `onClick`；因此同时设置 `onToggled` 和 `onClick` 时，点击处理器读取到的是新状态。`performClick()` 走同一顺序，禁用时不执行。动作形态下用户操作只执行 `onClick` 与命令，`checked()` 不变。
 
-`checked(bool)`、`IsCheckedKey` 和绑定写入只同步状态，不调用 `onToggled`。直接调用 `toggle()` 则是程序化激活，会翻转并调用回调，即使按钮当前禁用；`onToggled` setter 替换旧处理器，传空函数清除。
+`checked(bool)`、`IsCheckedKey` 和绑定写入只同步状态（动作形态可用于由外部模型驱动的选中外观），不调用 `onToggled`。直接调用 `toggle()` 则是显式程序化切换，会翻转并调用回调，即使按钮当前禁用；`onToggled` setter 替换旧处理器，传空函数清除。
 
-通过声明式 `withCommand` 设置的命令接到选中切换回调，而不是替代继承的 `onClick`；点击仍先切换状态，再运行切换命令，之后进入 Button 的点击回调。命令接线会接管声明式控件的 `onToggled` 处理器，但不会清除 `onClick`；若要分别处理状态变化和点击，请使用 `onToggled` 与 `onClick`，不要再叠加 `withCommand`。同一业务动作也不要同时放进多个回调。
+通过声明式 `withCommand` 设置的命令接到点击：可选中形态先切换再执行命令，动作形态直接执行命令。
 
 ## 图标颜色与输入
 

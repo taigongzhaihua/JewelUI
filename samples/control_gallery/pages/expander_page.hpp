@@ -29,7 +29,7 @@ private:
         Element body = Column().spacing(8.0f).children({
             text("内容区由任意元素组成，收起时只折叠宿主，不会卸载内容。", Scale::BodyMedium),
             Element(Button("内容里的按钮"))
-                .withProperty(Button::VariantKey, std::string("tonal"))
+                .withProperty(Button::VariantKey, actionButtonVariant())
                 .withCommand(Command([] {
                     log(LogLevel::Info, "expander content button clicked");
                 })),
@@ -46,10 +46,10 @@ private:
                     text("Expander", Scale::TitleLarge),
                     Row().spacing(8.0f).children({
                         Element(Button("展开 / 收起"))
-                            .withProperty(Button::VariantKey, std::string("tonal"))
+                            .withProperty(Button::VariantKey, actionButtonVariant())
                             .withCommand(Command([this] { expanded_.set(!expanded_.get()); })),
                         Element(Button("切换方向"))
-                            .withProperty(Button::VariantKey, std::string("text"))
+                            .withProperty(Button::VariantKey, subtleButtonVariant())
                             .withCommand(Command([this] {
                                 direction_.set(direction_.get() == ExpanderExpandDirection::Down
                                                    ? ExpanderExpandDirection::Up
@@ -60,6 +60,7 @@ private:
                         .withBinding(Expander::IsExpandedKey, bindTwoWay(expanded_))
                         .withBinding(Expander::ExpandDirectionKey, bind(direction_))
                         .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left)
+                        .withProperty(Widget::MinWidthKey, 480.0f)
                         .withProperty(Widget::MaxWidthKey, 480.0f),
                 }));
     }

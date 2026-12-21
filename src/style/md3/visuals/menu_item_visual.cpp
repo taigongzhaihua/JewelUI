@@ -71,7 +71,9 @@ float leadingSlot(const MenuItemView& view) {
     return 0.0f;
 }
 
-bool isSelected(const MenuItemView& view) { return view.mark != MenuMark::None; }
+bool isSelected(const MenuItemView& view) {
+    return view.selected || view.mark != MenuMark::None;
+}
 
 ColorRole contentRole(const MenuItemView& view, ColorRole unselected) {
     return isSelected(view) ? ColorRole::OnTertiaryContainer : unselected;
@@ -306,7 +308,7 @@ void Md3MenuItemVisual::paint(PaintContext& context, const MenuItemView& view) {
         // 同一条行首槽只画一样：标记（状态）优先于图标（装饰）。
         const Rect slot{shape.x + kItemPaddingX, shape.y + (shape.height - kLeadingSlot) * 0.5f,
                         kLeadingSlot, kLeadingSlot};
-        if (selected) {
+        if (view.mark != MenuMark::None) {
             paintMark(context, view, slot);
         } else {
             paintSvgIcon(context, view, view.icon, slot, trailingRole);
@@ -428,26 +430,25 @@ void Md3MenuItemVisual::paintSvgIcon(PaintContext& context, const MenuItemView& 
         icon.placement(Size{box, box}, SvgAspectRatio{SvgAlign::MidMid, false})
             .then(Transform2D::translation(Point{target.x, target.y}));
     for (const SvgShape& shape : icon.toShapes(SvgPalette{.currentColor = tint})) {
-        const Shape geometry = shape.shape.transformed(transform);
-        if (geometry.isEmpty()) {
+        const SvgShape placed = shape.transformed(transform);
+        if (placed.shape.isEmpty()) {
             continue;
         }
-        Brush fill = shape.fill;
-        StrokeStyle stroke = shape.stroke;
+        Brush fill = placed.fill;
+        StrokeStyle stroke = placed.stroke;
         // 禁用态按整体不透明度压下去，而不是改颜色：多色图标也一起变淡。
-        const float opacity = shape.opacity * (view.enabled ? 1.0f : kDisabledAlpha);
+        const float opacity = placed.opacity * (view.enabled ? 1.0f : kDisabledAlpha);
         if (opacity < 1.0f) {
             fill = fill.withOpacity(opacity);
             if (!stroke.isEmpty()) {
                 stroke.brush = stroke.brush.withOpacity(opacity);
             }
         }
-        const Shape clip = shape.clip.isEmpty() ? Shape{} : shape.clip.transformed(transform);
-        if (!clip.isEmpty()) {
-            context.pushClip(clip);
+        if (!placed.clip.isEmpty()) {
+            context.pushClip(placed.clip);
         }
-        context.drawShape(geometry, fill, stroke);
-        if (!clip.isEmpty()) {
+        context.drawShape(placed.shape, fill, stroke);
+        if (!placed.clip.isEmpty()) {
             context.popClip();
         }
     }

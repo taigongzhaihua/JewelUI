@@ -29,6 +29,7 @@
 #include "ui/input_internal.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
+#include "support/design_guard.hpp"
 
 using jewel::Color;
 using jewel::Column;
@@ -168,6 +169,7 @@ void sendKey(Fab* control, jewel::KeyCode code) {
 } // namespace
 
 TEST_CASE("A FAB measures the MD3 sizes and lays out its icon and extended label", "[fab]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
 
@@ -277,6 +279,7 @@ TEST_CASE("A FAB measures the MD3 sizes and lays out its icon and extended label
 }
 
 TEST_CASE("A FAB clicks, focuses and runs commands like a button", "[fab]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
 
@@ -347,6 +350,7 @@ TEST_CASE("A FAB clicks, focuses and runs commands like a button", "[fab]") {
 
 TEST_CASE("A FAB paints the MD3 variants, shape, elevation, label and disabled state",
           "[fab]") {
+    JEWEL_SKIP_UNLESS_MD3();
     using jewel::detail::RenderableShapeKind;
 
     const jewel::Theme theme = jewel::Theme::light();
@@ -470,6 +474,7 @@ TEST_CASE("A FAB paints the MD3 variants, shape, elevation, label and disabled s
 
 TEST_CASE("A FAB shares the MD3 hover layer, ripple, hover elevation and focus ring",
           "[fab]") {
+    JEWEL_SKIP_UNLESS_MD3();
     const jewel::Theme theme = jewel::Theme::light();
     Dispatcher dispatcher;
     Reconciler reconciler;

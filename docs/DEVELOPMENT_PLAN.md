@@ -933,7 +933,7 @@ JewelUI/
 **验收**
 
 - MD3 Light/Dark/HighContrast Golden 通过。
-- 默认 `JEWEL_DESIGN=md3` 示例外观正确。
+- 默认 `JEWEL_DESIGN=everyday` 示例外观正确（`md3` 仍可显式选择）。
 - token 对比度检查通过。
 
 ### S4.3 基础控件
@@ -2770,7 +2770,7 @@ MD3 实现 `tree_view_item_visual.cpp`：56/72 DIP 行高、每级 24 DIP 缩进
 命令**换掉整套外观与外观行为：
 
 ```powershell
-cmake --preset windows-msvc-release -DJEWEL_DESIGN=md3
+cmake --preset windows-msvc-release -DJEWEL_DESIGN=everyday
 ```
 
 **为什么不做成"效果表"**：一开始的方案是把外观拆成"效果种类 + 参数表"（内外焦点环、蒙版
@@ -3224,7 +3224,7 @@ MD3 外观（`range_slider_visual.cpp`）与 `Slider` 同度量与令牌，逐�
 
 **文本框默认右键菜单的行首图标（2026-12）**：`TextBox::buildDefaultContextMenu()` 给撤销 / 重做 / 剪切 /
 复制 / 粘贴 / 全选六行各配行首图标。图标归设计包：`control_visual.hpp` 新增 `style::StandardIcon` 与
-`style::standardIcon()` 契约，MD3 包在 `src/style/md3/visuals/standard_icons.cpp` 给出六枚 24×24、
+`style::standardIcon()` 契约，MD3 包在 `src/style/standard_icons.cpp` 给出六枚 24×24、
 2 DIP 圆头描边的 `currentColor` 矢量路径（`SvgDocument::parse` 首次用到时解析并缓存；解析失败或包
 不提供时返回空文档，菜单行退回只有文字）；`MenuVisual` 画在行首图标槽里，禁用行随整体不透明度变淡。
 [textbox] 用例核对每行非分隔项有图标、设计包契约对全部六枚语义给出单条无填充描边路径且越界取值为空。

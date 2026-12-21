@@ -14,6 +14,8 @@
 #include "support/ui_probes.hpp"
 #include "ui/scene_builder.hpp"
 
+#if defined(JEWEL_DESIGN_IS_MD3)
+
 using jewel::Brush;
 using jewel::Color;
 using jewel::Dispatcher;
@@ -149,3 +151,12 @@ TEST_CASE("MD3 high contrast flattens the page and darkens the accent", "[golden
     CHECK(image.channel(8, 8, 2) == 255);
     CHECK(image.channel(96, 96, 0) < 120);
 }
+
+#else
+
+// MD3 调色板黄金图只在 MD3 构建里运行；其他构建的默认包不是 MD3（设计 10 §9）。
+TEST_CASE("MD3 palette golden is skipped outside MD3 builds", "[golden][style]") {
+    SUCCEED("active design is not md3");
+}
+
+#endif

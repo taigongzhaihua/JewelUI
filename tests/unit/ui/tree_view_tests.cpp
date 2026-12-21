@@ -27,6 +27,7 @@
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
 #include "ui/widget_factory.hpp"
+#include "support/design_guard.hpp"
 
 using jewel::Color;
 using jewel::Column;
@@ -205,6 +206,7 @@ TEST_CASE("TreeView leaves allocate a host only after gaining items", "[treeview
 }
 
 TEST_CASE("TreeView lays out nested items and expands with depth", "[treeview]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     Ref<TreeViewItem> docs = Ref<TreeViewItem>(new TreeViewItem("文档"));
@@ -286,6 +288,7 @@ TEST_CASE("TreeView lays out nested items and expands with depth", "[treeview]")
 }
 
 TEST_CASE("TreeView selects, invokes and separates chevron from row input", "[treeview]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     Ref<TreeViewItem> docs = Ref<TreeViewItem>(new TreeViewItem("文档"));
@@ -550,6 +553,7 @@ TEST_CASE("TreeView keyboard navigation expands, collapses and roves focus", "[t
 }
 
 TEST_CASE("TreeView animates expansion and keeps items while collapsed", "[treeview]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     jewel::anim::AnimationScheduler scheduler;
@@ -618,6 +622,7 @@ TEST_CASE("TreeView animates expansion and keeps items while collapsed", "[treev
 
 TEST_CASE("A tree view element carries bindings, commands and payload callbacks",
           "[treeview]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     Ref<TreeViewItem> a = Ref<TreeViewItem>(new TreeViewItem("A"));
@@ -744,6 +749,7 @@ TEST_CASE("A tree view element carries bindings, commands and payload callbacks"
 }
 
 TEST_CASE("TreeView paints MD3 rows, chevrons, selection and disabled palette", "[treeview]") {
+    JEWEL_SKIP_UNLESS_MD3();
     const jewel::Theme theme = jewel::Theme::light();
     Dispatcher dispatcher;
     Reconciler reconciler;

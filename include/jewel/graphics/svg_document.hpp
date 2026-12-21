@@ -139,6 +139,14 @@ struct SvgShape {
     StrokeStyle stroke;         ///< 描边样式；`isEmpty()` 表示不描边。
     Shape clip;                 ///< `clip-path` 裁剪，与 `shape` 同一坐标系。
     float opacity = 1.0f;       ///< 整体不透明度，取值 0..1。
+
+    /// @brief 对几何、裁剪与随形描边应用同一个放置变换。
+    ///
+    /// `StrokeScaling::ScaleWithShape` 的线宽、偏移与虚线长度按变换的面积尺度缩放；
+    /// `StrokeScaling::NonScaling`（`vector-effect="non-scaling-stroke"`）保持原宽。
+    /// @param[in] transform 从用户坐标到目标坐标的变换。
+    /// @return 变换后的可绘制条目。
+    SvgShape transformed(const Transform2D& transform) const;
 };
 
 /// @brief `preserveAspectRatio` 的对齐方式。

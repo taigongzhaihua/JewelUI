@@ -314,6 +314,21 @@ protected:
     /// @param[in,out] args 焦点事件参数。
     void onFocusChanged(FocusEventArgs& args) override;
 
+    /// @brief 交给外观实现测量；派生控件可换成自己的外观契约。
+    virtual Size measureVisual(Size availableSize, std::optional<Size> content);
+    /// @brief 通知外观实现状态变化。
+    virtual void stateChangedVisual();
+    /// @brief 交给外观实现绘制这一行。
+    virtual void paintVisual(PaintContext& context);
+    /// @brief 把按压点交给外观实现。
+    virtual void pressedVisual(Point position);
+    /// @brief 通知外观实现指针抬起。
+    virtual void releasedVisual();
+    /// @brief 外观实现给出的前置内容盒。
+    virtual Rect leadingBoundsVisual() const;
+    /// @brief 外观实现给出的前置内容颜色。
+    virtual Color contentColorVisual() const;
+
     /// @brief 把声明的命令接到点击上。
     /// @param[in] command 命令。
     void applyCommand(const Command& command) override;

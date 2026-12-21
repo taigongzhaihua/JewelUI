@@ -2,6 +2,7 @@
 
 #include <jewel/ui/controls/vector_image.hpp>
 
+#include <algorithm>
 #include <string>
 #include <utility>
 
@@ -37,9 +38,25 @@ void ListItem::setCommonState(CommonState value) {
     if (commonState_ != value) {
         commonState_ = value;
         invalidatePaint();
-        visual_->stateChanged(view());
+        stateChangedVisual();
     }
 }
+
+Size ListItem::measureVisual(Size availableSize, std::optional<Size> content) {
+    return visual_->measure(view(), availableSize, content);
+}
+
+void ListItem::stateChangedVisual() { visual_->stateChanged(view()); }
+
+void ListItem::paintVisual(PaintContext& context) { visual_->paint(context, view()); }
+
+void ListItem::pressedVisual(Point position) { visual_->pressed(view(), position); }
+
+void ListItem::releasedVisual() { visual_->released(view()); }
+
+Rect ListItem::leadingBoundsVisual() const { return visual_->leadingBounds(view()); }
+
+Color ListItem::contentColorVisual() const { return visual_->contentColor(view()); }
 
 style::ListItemView ListItem::view() const {
     const CommonState state = commonState();
@@ -152,7 +169,7 @@ void ListItem::writeSelected(bool value) {
     selected_ = value;
     invalidatePaint();
     if (isAttached()) {
-        visual_->stateChanged(view());
+        stateChangedVisual();
     }
 }
 
@@ -196,12 +213,12 @@ Size ListItem::measure(Size availableSize) {
     if (!children().empty()) {
         content = ContentControl::measure(availableSize);
     }
-    return visual_->measure(view(), contentConstraint(availableSize), content);
+    return measureVisual(contentConstraint(availableSize), content);
 }
 
 void ListItem::arrange(Rect finalRect) {
     (void)finalRect;
-    const Rect slot = customBody_ ? contentSlot() : visual_->leadingBounds(view());
+    const Rect slot = customBody_ ? contentSlot() : leadingBoundsVisual();
     for (const Ref<Widget>& child : children()) {
         if (customBody_) {
             disableBodyInteraction(*child);
@@ -215,9 +232,11 @@ void ListItem::arrange(Rect finalRect) {
         if (auto* control = dynamic_cast<Control*>(child.get())) {
             control->focusable(false);
         }
-        // 前置内容按自己的期望尺寸在实现给出的盒子里居中：24 DIP 的图标放进 24 DIP 的槽位
-        // 正好，40 DIP 的头像则把槽位撑成 40，不会缩回 24。
-        const Size wanted = child->margin().grow(child->desiredSize());
+        // 前置内容按自己的期望尺寸在实现给出的盒子里居中；固定槽位（例如导航项的
+        // 16 DIP 图标槽）比内容小时，把内容收进槽位并按自身拉伸策略缩放。
+        Size wanted = child->margin().grow(child->desiredSize());
+        wanted.width = (std::min)(wanted.width, slot.width);
+        wanted.height = (std::min)(wanted.height, slot.height);
         const Rect childSlot{slot.x + (slot.width - wanted.width) * 0.5f,
                              slot.y + (slot.height - wanted.height) * 0.5f,
                              wanted.width,
@@ -230,7 +249,7 @@ void ListItem::applyLeadingColor() {
     if (customBody_) {
         return;
     }
-    const Color color = visual_->contentColor(view());
+    const Color color = contentColorVisual();
     for (const Ref<Widget>& child : children()) {
         auto* icon = dynamic_cast<VectorImage*>(child.get());
         if (icon == nullptr) {
@@ -248,7 +267,7 @@ void ListItem::applyLeadingColor() {
 void ListItem::paint(PaintContext& context) {
     // 先给前置内容上色再画容器：子控件在本控件之后绘制，同一帧就能用上新颜色。
     applyLeadingColor();
-    visual_->paint(context, view());
+    paintVisual(context);
 }
 
 void ListItem::onPointerEvent(PointerEventArgs& args) {
@@ -268,7 +287,7 @@ void ListItem::onPointerEvent(PointerEventArgs& args) {
     if (args.action == PointerAction::Cancel) {
         // 按下被取消了（捕获被收走、Esc、窗口失活）：抬起不会再来，按下态收回去也不算点击。
         setCommonState(isPointerOver() ? CommonState::PointerOver : CommonState::Normal);
-        visual_->released(view());
+        releasedVisual();
         args.handled = true;
         return;
     }
@@ -280,7 +299,7 @@ void ListItem::onPointerEvent(PointerEventArgs& args) {
         args.handled = true;
         setCommonState(CommonState::Pressed);
         // 按压反馈从按点开始，因此把位置交给实现。
-        visual_->pressed(view(), args.position);
+        pressedVisual(args.position);
         return;
     }
     if (args.action == PointerAction::Up) {
@@ -288,7 +307,7 @@ void ListItem::onPointerEvent(PointerEventArgs& args) {
         // whether the press ended on the item.
         const bool inside = localBounds().contains(args.position);
         setCommonState(inside ? CommonState::PointerOver : CommonState::Normal);
-        visual_->released(view());
+        releasedVisual();
         if (inside) {
             performClick();
         }
@@ -313,7 +332,7 @@ void ListItem::onFocusChanged(FocusEventArgs& args) {
     if (focusState_ != next) {
         focusState_ = next;
         invalidatePaint();
-        visual_->stateChanged(view());
+        stateChangedVisual();
     }
 }
 

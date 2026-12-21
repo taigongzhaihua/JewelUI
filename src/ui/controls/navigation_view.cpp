@@ -30,7 +30,6 @@ namespace {
 
 constexpr std::string_view kContentHostPart = "PART_ContentHost";
 constexpr std::string_view kHeaderHostPart = "PART_HeaderHost";
-constexpr std::string_view kContentTogglePart = "PART_ContentToggle";
 constexpr std::string_view kScrimPart = "PART_Scrim";
 constexpr std::string_view kPaneBackdropPart = "PART_PaneBackdrop";
 constexpr std::string_view kPanePart = "PART_Pane";
@@ -178,7 +177,7 @@ private:
     bool pressed_ = false;
 };
 
-// 导航条目宿主：竖排一组 `ListItem`，支持滚轮滚动与把聚焦项滚进可视区。
+// 导航条目宿主：竖排一组 `NavigationItem`，支持滚轮滚动与把聚焦项滚进可视区。
 class NavigationItemHost final : public Control {
 public:
     NavigationItemHost() { init(); }
@@ -188,10 +187,10 @@ public:
     TypeId typeId() const noexcept override { return typeTag(); }
     JEWEL_INSTANCE_FACTORY(NavigationItemHost)
 
-    void setItems(const std::vector<Ref<ListItem>>& items) {
+    void setItems(const std::vector<Ref<NavigationItem>>& items) {
         std::vector<Ref<Widget>> children;
         children.reserve(items.size());
-        for (const Ref<ListItem>& item : items) {
+        for (const Ref<NavigationItem>& item : items) {
             if (item != nullptr) {
                 children.emplace_back(item);
             }
@@ -326,13 +325,11 @@ public:
     TypeId typeId() const noexcept override { return typeTag(); }
     JEWEL_INSTANCE_FACTORY(NavigationPaneHost)
 
-    void bindParts(IconButton* toggle,
-                   PageHost* header,
+    void bindParts(PageHost* header,
                    SearchBox* search,
                    NavigationItemHost* items,
                    NavigationItemHost* footerItems,
                    PageHost* paneFooter) {
-        toggle_ = toggle;
         headerHost_ = header;
         searchBox_ = search;
         itemsHost_ = items;
@@ -355,9 +352,6 @@ protected:
         const float width = std::isfinite(availableSize.width)
                                 ? (std::max)(availableSize.width, 0.0f)
                                 : 0.0f;
-        if (toggle_ != nullptr) {
-            detail::measureWidget(*toggle_, Size{kToggleSize, kToggleSize});
-        }
 
         const bool showHeader = !compact_ && headerHost_ != nullptr &&
                                 headerHost_->activeSlot() != PageHost::kNoSlot;
@@ -427,11 +421,6 @@ protected:
         const float width = (std::max)(localBounds().width, 0.0f);
         const float height = (std::max)(localBounds().height, 0.0f);
         if (compact_) {
-            if (toggle_ != nullptr) {
-                detail::arrangeWidget(*toggle_,
-                                      Rect{(width - kToggleSize) * 0.5f, 8.0f, kToggleSize,
-                                           kToggleSize});
-            }
             const float top = headerHeight_;
             const float footerH =
                 (std::min)(footerItemsHeight_, (std::max)(height - top, 0.0f));
@@ -447,9 +436,6 @@ protected:
             return;
         }
 
-        if (toggle_ != nullptr) {
-            detail::arrangeWidget(*toggle_, Rect{8.0f, 8.0f, kToggleSize, kToggleSize});
-        }
         if (headerHost_ != nullptr && headerHost_->isVisible()) {
             detail::arrangeWidget(
                 *headerHost_,
@@ -484,7 +470,6 @@ protected:
     }
 
 private:
-    IconButton* toggle_ = nullptr;
     PageHost* headerHost_ = nullptr;
     SearchBox* searchBox_ = nullptr;
     NavigationItemHost* itemsHost_ = nullptr;
@@ -514,7 +499,6 @@ public:
     NavigationPaneBackdrop* paneBackdrop = nullptr;
     NavigationPaneScrim* scrim = nullptr;
     IconButton* paneToggle = nullptr;
-    IconButton* contentToggle = nullptr;
     PageHost* paneHeaderHost = nullptr;
     PageHost* paneFooterHost = nullptr;
     SearchBox* searchBox = nullptr;
@@ -647,12 +631,6 @@ void NavigationView::syncVisualState() {
         impl_->paneToggle->visibility(paneToggleVisible_ ? Visibility::Visible
                                                          : Visibility::Collapsed);
     }
-    const bool contentToggleVisible =
-        paneToggleVisible_ && paneWidth <= 0.5f && impl_->contentToggle != nullptr;
-    if (impl_->contentToggle != nullptr) {
-        impl_->contentToggle->visibility(contentToggleVisible ? Visibility::Visible
-                                                              : Visibility::Collapsed);
-    }
     if (impl_->scrim != nullptr) {
         const bool scrimVisible = isOverlayMode() && progress > 0.0f && paneVisible;
         impl_->scrim->visibility(scrimVisible ? Visibility::Visible : Visibility::Collapsed);
@@ -740,7 +718,7 @@ void NavigationView::syncItems() {
 
     const WeakRef<Widget> guard = weakSelf();
     int global = 0;
-    const auto bind = [&guard, &global](const Ref<ListItem>& item) {
+    const auto bind = [&guard, &global](const Ref<NavigationItem>& item) {
         const int index = global++;
         if (item == nullptr) {
             return;
@@ -755,10 +733,10 @@ void NavigationView::syncItems() {
             }
         });
     };
-    for (const Ref<ListItem>& item : items_) {
+    for (const Ref<NavigationItem>& item : items_) {
         bind(item);
     }
-    for (const Ref<ListItem>& item : footerItems_) {
+    for (const Ref<NavigationItem>& item : footerItems_) {
         bind(item);
     }
     applyItemPresentation();
@@ -769,37 +747,36 @@ void NavigationView::syncItems() {
 }
 
 void NavigationView::applyItemPresentation() {
-    const char* variant = compactPresentation_ ? "navigation-compact" : "navigation";
     int global = 0;
-    const auto apply = [this, variant, &global](const Ref<ListItem>& item) {
+    const auto apply = [this, &global](const Ref<NavigationItem>& item) {
         const int index = global++;
         if (item == nullptr) {
             return;
         }
-        item->variant(variant);
+        item->compact(compactPresentation_);
         item->showDivider(false);
         item->selected(index == selectedIndex_);
     };
-    for (const Ref<ListItem>& item : items_) {
+    for (const Ref<NavigationItem>& item : items_) {
         apply(item);
     }
-    for (const Ref<ListItem>& item : footerItems_) {
+    for (const Ref<NavigationItem>& item : footerItems_) {
         apply(item);
     }
 }
 
 void NavigationView::applySelection() {
     int global = 0;
-    const auto apply = [this, &global](const Ref<ListItem>& item) {
+    const auto apply = [this, &global](const Ref<NavigationItem>& item) {
         const int index = global++;
         if (item != nullptr) {
             item->selected(index == selectedIndex_);
         }
     };
-    for (const Ref<ListItem>& item : items_) {
+    for (const Ref<NavigationItem>& item : items_) {
         apply(item);
     }
-    for (const Ref<ListItem>& item : footerItems_) {
+    for (const Ref<NavigationItem>& item : footerItems_) {
         apply(item);
     }
 }
@@ -843,7 +820,7 @@ void NavigationView::activateItem(int index) {
     if (!isEnabled() || index < 0 || static_cast<std::size_t>(index) >= itemCount()) {
         return;
     }
-    ListItem* item = itemAt(static_cast<std::size_t>(index));
+    NavigationItem* item = itemAt(static_cast<std::size_t>(index));
     if (item == nullptr || !item->isEnabled()) {
         return;
     }
@@ -877,21 +854,21 @@ void NavigationView::activateItem(int index) {
     }
 }
 
-void NavigationView::focusItem(ListItem& item) {
+void NavigationView::focusItem(NavigationItem& item) {
     if (InputRouter* router = detail::InputAccess::router(*this); router != nullptr) {
         (void)router->focus().focus(item);
     }
     ensureItemVisible(item);
 }
 
-void NavigationView::ensureItemVisible(ListItem& item) {
+void NavigationView::ensureItemVisible(NavigationItem& item) {
     Widget* parent = item.parent();
     if (auto* host = dynamic_cast<NavigationItemHost*>(parent); host != nullptr) {
         host->ensureVisible(item);
     }
 }
 
-ListItem* NavigationView::itemAt(std::size_t index) const noexcept {
+NavigationItem* NavigationView::itemAt(std::size_t index) const noexcept {
     if (index < items_.size()) {
         return items_[index].get();
     }
@@ -906,7 +883,7 @@ std::size_t NavigationView::itemCount() const noexcept {
     return items_.size() + footerItems_.size();
 }
 
-ListItem* NavigationView::selectedItem() const noexcept {
+NavigationItem* NavigationView::selectedItem() const noexcept {
     if (selectedIndex_ < 0) {
         return nullptr;
     }
@@ -1059,11 +1036,11 @@ void NavigationView::writeContentView(Ref<Widget> value) {
     detail::invalidateMeasureAndPaint(*this);
 }
 
-NavigationView& NavigationView::items(std::vector<Ref<ListItem>> value) {
+NavigationView& NavigationView::items(std::vector<Ref<NavigationItem>> value) {
     return static_cast<NavigationView&>(setProperty(ItemsKey, std::move(value)));
 }
 
-void NavigationView::writeItems(std::vector<Ref<ListItem>> value) {
+void NavigationView::writeItems(std::vector<Ref<NavigationItem>> value) {
     if (items_ == value) {
         return;
     }
@@ -1071,11 +1048,11 @@ void NavigationView::writeItems(std::vector<Ref<ListItem>> value) {
     syncItems();
 }
 
-NavigationView& NavigationView::footerItems(std::vector<Ref<ListItem>> value) {
+NavigationView& NavigationView::footerItems(std::vector<Ref<NavigationItem>> value) {
     return static_cast<NavigationView&>(setProperty(FooterItemsKey, std::move(value)));
 }
 
-void NavigationView::writeFooterItems(std::vector<Ref<ListItem>> value) {
+void NavigationView::writeFooterItems(std::vector<Ref<NavigationItem>> value) {
     if (footerItems_ == value) {
         return;
     }
@@ -1177,7 +1154,6 @@ ControlTemplate NavigationView::buildDefaultTemplate() const {
     };
     NavigationPaneHost pane;
     pane.children({
-        toggleIcon().withPart(std::string(kPaneTogglePart)),
         Element(PageHost()).withPart(std::string(kPaneHeaderHostPart)),
         Element(SearchBox()).withPart(std::string(kSearchBoxPart)),
         Element(NavigationItemHost()).withPart(std::string(kItemsHostPart)),
@@ -1188,16 +1164,16 @@ ControlTemplate NavigationView::buildDefaultTemplate() const {
     stage.children({
         Element(PageHost()).withPart(std::string(kContentHostPart)),
         Element(PageHost()).withPart(std::string(kHeaderHostPart)),
-        toggleIcon().withPart(std::string(kContentTogglePart)),
         Element(NavigationPaneScrim()).withPart(std::string(kScrimPart)),
         Element(NavigationPaneBackdrop()).withPart(std::string(kPaneBackdropPart)),
         Element(std::move(pane)).withPart(std::string(kPanePart)),
+        // 展开与收起共用同一枚开合按钮：放在最上层，位置随面板形态调整。
+        toggleIcon().withPart(std::string(kPaneTogglePart)),
     });
 
     ControlTemplate tmpl{Element(std::move(stage))};
     tmpl.part(std::string(kContentHostPart), PageHost::typeTag());
     tmpl.part(std::string(kHeaderHostPart), PageHost::typeTag(), /*required=*/false);
-    tmpl.part(std::string(kContentTogglePart), IconButton::typeTag(), /*required=*/false);
     tmpl.part(std::string(kScrimPart), NavigationPaneScrim::typeTag());
     tmpl.part(std::string(kPaneBackdropPart), NavigationPaneBackdrop::typeTag());
     tmpl.part(std::string(kPanePart), NavigationPaneHost::typeTag());
@@ -1222,7 +1198,6 @@ void NavigationView::onApplyTemplate() {
     }
     impl_->contentHost = part<PageHost>(kContentHostPart);
     impl_->headerHost = part<PageHost>(kHeaderHostPart);
-    impl_->contentToggle = part<IconButton>(kContentTogglePart);
     impl_->scrim = part<NavigationPaneScrim>(kScrimPart);
     impl_->paneBackdrop = part<NavigationPaneBackdrop>(kPaneBackdropPart);
     impl_->paneHost = part<NavigationPaneHost>(kPanePart);
@@ -1239,9 +1214,8 @@ void NavigationView::onApplyTemplate() {
     impl_->contentSlot = PageHost::kNoSlot;
 
     if (impl_->paneHost != nullptr) {
-        impl_->paneHost->bindParts(impl_->paneToggle, impl_->paneHeaderHost, impl_->searchBox,
-                                   impl_->itemsHost, impl_->footerItemsHost,
-                                   impl_->paneFooterHost);
+        impl_->paneHost->bindParts(impl_->paneHeaderHost, impl_->searchBox, impl_->itemsHost,
+                                   impl_->footerItemsHost, impl_->paneFooterHost);
         impl_->paneHost->clipToBounds(true);
     }
     if (impl_->contentHost != nullptr) {
@@ -1273,7 +1247,6 @@ void NavigationView::onApplyTemplate() {
         });
     };
     wireToggle(impl_->paneToggle);
-    wireToggle(impl_->contentToggle);
 
     if (impl_->searchBox != nullptr) {
         impl_->searchBox->onTextChanged([guard](const std::string& text) {
@@ -1355,7 +1328,7 @@ Size NavigationView::measure(Size availableSize) {
 
     const bool hasHeader = header_.isValid() && impl_->headerHost != nullptr;
     const bool showContentToggle =
-        paneToggleVisible_ && currentPaneWidth() <= 0.5f && impl_->contentToggle != nullptr;
+        paneToggleVisible_ && currentPaneWidth() <= 0.5f && impl_->paneToggle != nullptr;
     impl_->contentHeaderHeight = 0.0f;
     if (hasHeader || showContentToggle) {
         float height = kContentHeaderMinHeight;
@@ -1371,8 +1344,8 @@ Size NavigationView::measure(Size availableSize) {
         }
         impl_->contentHeaderHeight = height;
     }
-    if (impl_->contentToggle != nullptr) {
-        detail::measureWidget(*impl_->contentToggle, Size{kToggleSize, kToggleSize});
+    if (impl_->paneToggle != nullptr) {
+        detail::measureWidget(*impl_->paneToggle, Size{kToggleSize, kToggleSize});
     }
 
     const float bodyHeight =
@@ -1424,18 +1397,26 @@ void NavigationView::arrange(Rect finalRect) {
 
     const bool hasHeader = header_.isValid() && impl_->headerHost != nullptr;
     const bool showContentToggle =
-        paneToggleVisible_ && currentPaneWidth() <= 0.5f && impl_->contentToggle != nullptr;
+        paneToggleVisible_ && currentPaneWidth() <= 0.5f && impl_->paneToggle != nullptr;
     const float headerHeight = impl_->contentHeaderHeight;
 
-    if (impl_->contentToggle != nullptr) {
-        if (showContentToggle) {
-            detail::arrangeWidget(*impl_->contentToggle,
-                                  Rect{contentRect.x + 8.0f,
-                                       contentRect.y + (headerHeight - kToggleSize) * 0.5f,
-                                       kToggleSize, kToggleSize});
+    if (impl_->paneToggle != nullptr) {
+        impl_->paneToggle->visibility(paneToggleVisible_ ? Visibility::Visible
+                                                         : Visibility::Collapsed);
+        if (paneToggleVisible_) {
+            Rect toggleRect;
+            if (paneVisible) {
+                const float x = compactPresentation_
+                                    ? (paneWidth - kToggleSize) * 0.5f
+                                    : 8.0f;
+                toggleRect = Rect{paneRect.x + x, paneRect.y + 8.0f, kToggleSize, kToggleSize};
+            } else {
+                toggleRect = Rect{contentRect.x + 8.0f,
+                                  contentRect.y + (headerHeight - kToggleSize) * 0.5f,
+                                  kToggleSize, kToggleSize};
+            }
+            detail::arrangeWidget(*impl_->paneToggle, toggleRect);
         }
-        impl_->contentToggle->visibility(showContentToggle ? Visibility::Visible
-                                                           : Visibility::Collapsed);
     }
     if (impl_->headerHost != nullptr) {
         impl_->headerHost->visibility(hasHeader ? Visibility::Visible
@@ -1508,9 +1489,9 @@ void NavigationView::onKeyEvent(KeyEventArgs& args) {
     if (focused == nullptr) {
         return;
     }
-    std::vector<ListItem*> order;
-    const auto collect = [&order](const std::vector<Ref<ListItem>>& list) {
-        for (const Ref<ListItem>& item : list) {
+    std::vector<NavigationItem*> order;
+    const auto collect = [&order](const std::vector<Ref<NavigationItem>>& list) {
+        for (const Ref<NavigationItem>& item : list) {
             if (item == nullptr || !item->isVisible() || !item->isEnabled() ||
                 !item->isFocusable()) {
                 continue;

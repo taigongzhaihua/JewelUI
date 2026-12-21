@@ -23,7 +23,10 @@ public:
 
 private:
     Element preview() {
-        return Column().spacing(8.0f).children({
+        return Column()
+            .spacing(8.0f)
+            .padding(Thickness::symmetric(12.0f, 0.0f))
+            .children({
             text("分隔线：通栏（贯穿父控件）/ 缩进到内容区 / 竖线", Scale::BodyMedium),
             Element(Divider()),
             Element(Divider()).withProperty(Divider::VariantKey, std::string("inset")),

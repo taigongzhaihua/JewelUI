@@ -24,6 +24,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "support/design_guard.hpp"
 
 using jewel::Column;
 using jewel::ComboBox;
@@ -149,9 +150,10 @@ TEST_CASE("The dropdown menu marks the selected row and reports a pick", "[combo
     REQUIRE(menu->items()[1] != nullptr);
     REQUIRE(menu->items()[2] != nullptr);
     CHECK(menu->items()[0]->label() == "列表");
-    CHECK(menu->items()[0]->mark() == jewel::MenuMark::None);
-    CHECK(menu->items()[1]->mark() == jewel::MenuMark::Radio);
-    CHECK(menu->items()[2]->mark() == jewel::MenuMark::None);
+    CHECK_FALSE(menu->items()[0]->selected());
+    CHECK(menu->items()[1]->selected());
+    CHECK_FALSE(menu->items()[2]->selected());
+    CHECK(menu->items()[1]->mark() == jewel::MenuMark::None);
     // 打开时落在当前选中项上，而不是第一行。
     CHECK(menu->initialHighlight() == 1);
     // 菜单卡片至少与字段一样宽（两侧阴影留白不算在卡片里）。
@@ -173,14 +175,14 @@ TEST_CASE("The dropdown menu marks the selected row and reports a pick", "[combo
     REQUIRE(reported.size() == 1);
     CHECK(reported[0] == 2);
 
-    // 再要一次菜单：单选标记与"打开时的那一行"都跟着新的选中项挪到第三行。
+    // 再要一次菜单：选中着色与"打开时的那一行"都跟着新的选中项挪到第三行。
     menu = menuOf(combo);
     REQUIRE(menu != nullptr);
     REQUIRE(menu->items().size() == 3);
     REQUIRE(menu->items()[1] != nullptr);
     REQUIRE(menu->items()[2] != nullptr);
-    CHECK(menu->items()[1]->mark() == jewel::MenuMark::None);
-    CHECK(menu->items()[2]->mark() == jewel::MenuMark::Radio);
+    CHECK_FALSE(menu->items()[1]->selected());
+    CHECK(menu->items()[2]->selected());
     CHECK(menu->initialHighlight() == 2);
     layoutMenu(*menu);
     InputRouter again(*menu);
@@ -238,6 +240,7 @@ TEST_CASE("Arrow keys change the selection while the dropdown is closed", "[comb
 }
 
 TEST_CASE("A pick redraws the field text even when the field keeps its size", "[combobox]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     // 高度被上限钉在 40：选中与没选中量出来的自然高度不同（24 行高的文字 + 上下内边距），
@@ -457,6 +460,7 @@ TEST_CASE("A user pick updates a bound source before the declared command runs",
 }
 
 TEST_CASE("The combo field draws its text and flips the arrow when open", "[combobox]") {
+    JEWEL_SKIP_UNLESS_MD3();
     using jewel::render::ShapeItem;
     using jewel::render::ShapePaint;
 

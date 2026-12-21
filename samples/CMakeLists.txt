@@ -24,6 +24,10 @@ jewel_apply_ipo(custom_control)
 target_link_libraries(control_gallery
     PRIVATE JewelUI::jewel JewelUI::link_options JewelUI::warnings)
 jewel_apply_ipo(control_gallery)
+if(MSVC)
+    # 画廊包含全部控件页面与模板，Debug 调试信息会超过对象文件的节数限制。
+    target_compile_options(control_gallery PRIVATE /bigobj)
+endif()
 
 target_link_libraries(animation_showcase
     PRIVATE JewelUI::jewel JewelUI::link_options JewelUI::warnings)

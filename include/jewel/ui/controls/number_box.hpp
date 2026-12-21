@@ -36,9 +36,15 @@ namespace jewel {
 /// @par 取值与提交
 /// `value()` 是唯一的事实来源，总是在 `minimum()`..`maximum()` 里（范围永不倒挂）。
 /// 键入期间不改值：按 `Enter`、失焦或调用 `commit()` 时才把文本解析成数字——合法就夹进
-/// 范围并格式化回文本，非法就退回当前值（不回调）。程序化写入 `value()` 只改值与文本，
-/// **不**回调；`onValueChanged(double)` 只在用户操作（步进按钮、键盘步进、提交文本）真的
-/// 改变了取值之后调用。
+/// 范围并格式化回文本，非法就退回当前值（不回调）。用户键入与粘贴只能产生数字的合法前缀
+/// （数字、正负号、小数点，以及开启千分位后的逗号），非数字字符不会进入文本。程序化写入
+/// `value()` 只改值与文本，**不**回调；`onValueChanged(double)` 只在用户操作（步进按钮、
+/// 键盘步进、提交文本）真的改变了取值之后调用。
+///
+/// @par 千分位
+/// 默认关闭；`thousandsSeparator(true)` 后程序化写入、提交与步进都按三位分组显示整数部分
+/// （如 `1,234,567.5`），输入与粘贴也接受其中的逗号。格式化只影响显示文本，`value()` 始终
+/// 是原始数值。
 ///
 /// @par 键盘
 /// 焦点落在内部文本框上（整只控件只有一个焦点停靠点）。上/下方向键按 `step()` 步进，
@@ -150,6 +156,15 @@ public:
     /// @return 样式名；默认空。
     const std::string& variant() const noexcept { return variant_; }
 
+    /// @brief 设置是否自动显示千分位分组。
+    /// @param value `true` 时整数部分每三位用逗号分组。
+    /// @return 自身引用，便于链式调用。
+    NumberBox& thousandsSeparator(bool value);
+
+    /// @brief 是否自动显示千分位分组。
+    /// @return 开启时为 `true`；默认关闭。
+    bool thousandsSeparator() const noexcept { return thousandsSeparator_; }
+
     /// @brief 内部文本框里此刻的原始文本（可能尚未提交成取值）。
     /// @return 文本框文本的引用。
     const std::string& text() const noexcept;
@@ -174,6 +189,7 @@ private:
     void writeLargeStep(double value);
     void writePlaceholder(std::string value);
     void writeVariant(std::string value);
+    void writeThousandsSeparator(bool value);
     // 范围变化后把取值夹回去；取值变了就同步文本。
     void clampValue();
     // 用户操作改值：走属性通道夹取，真的变了才回调。
@@ -189,6 +205,7 @@ private:
     // 属性键的读取函数必须按值返回（见 `makeProperty` 契约）。
     std::string placeholderValue() const { return placeholder_; }
     std::string variantValue() const { return variant_; }
+    bool thousandsSeparatorValue() const noexcept { return thousandsSeparator_; }
 
     ValueHandler changed_;
     // 文本编辑交给内部文本框；整只控件只有一个焦点停靠点（落在子文本框上）。
@@ -200,6 +217,7 @@ private:
     double largeStep_ = 10.0;
     std::string placeholder_;
     std::string variant_;
+    bool thousandsSeparator_ = false;
     // 步进列上的指针状态：0 上、1 下、-1 无（与 `NumberBoxView` 同一套下标）。
     int hoveredSpin_ = -1;
     int pressedSpin_ = -1;
@@ -265,6 +283,16 @@ public:
     static inline const PropertyKey<std::string> VariantKey = detail::makeProperty<
         std::string, NumberBox, &NumberBox::writeVariant, &NumberBox::variantValue>(
         "NumberBox.Variant", Invalidation::Measure);
+
+    /// @brief 属性标识：自动千分位分组。
+    /// @param ThousandsSeparator 名称实参 `"NumberBox.ThousandsSeparator"` 的末段，
+    /// 仅参与标识比较。
+    /// @param Measure 失效实参：分组后显示文本宽度会变化。
+    /// @return 以 `"NumberBox.ThousandsSeparator"` 为名的属性标识。
+    static inline const PropertyKey<bool> ThousandsSeparatorKey =
+        detail::makeProperty<bool, NumberBox, &NumberBox::writeThousandsSeparator,
+                             &NumberBox::thousandsSeparatorValue>(
+            "NumberBox.ThousandsSeparator", Invalidation::Measure);
 
 protected:
     Size measure(Size availableSize) override;

@@ -43,7 +43,7 @@ void paintCard(jewel::PaintContext& ctx, jewel::Rect bounds) {
 
 1. [Bitmap](../../include/jewel/graphics/bitmap.hpp) 的 `loadFromFile(path)` 接受文件路径，`decode(encoded)` 接受编码字节。两者都返回 `Result<Bitmap>`；读取 `error()` 区分加载失败，成功才将 `value()` 交给图片控件。
 2. 已有原始像素时使用 `fromPixels`，传像素尺寸和逐行紧密排列的 RGBA8 数据，每像素 4 字节。不要把 PNG 文件字节或平台 BGRA 缓冲直接当作 RGBA。用 `isPremultiplied()` 核对透明度约定。`pixelSize()` 不是布局尺寸。
-3. [SvgDocument::parse](../../include/jewel/graphics/svg_document.hpp) 接收 SVG **文本**而非路径，返回 `Result<SvgDocument>`。简单显示使用 [VectorImage](controls/VectorImage.md)；自绘时用 `viewBox()` 查看源坐标，`placement(target)` 计算目标变换，`toShapes(palette)` 解析填充与描边。只应用一次放置变换。
+3. [SvgDocument::parse](../../include/jewel/graphics/svg_document.hpp) 接收 SVG **文本**而非路径，返回 `Result<SvgDocument>`。简单显示使用 [VectorImage](controls/VectorImage.md)；自绘时用 `viewBox()` 查看源坐标，`placement(target)` 计算目标变换，`toShapes(palette)` 解析填充与描边，再用 `SvgShape::transformed(transform)` 应用放置变换——它会同步缩放随形描边的线宽、偏移与虚线长度；`non-scaling-stroke` 保持屏幕宽度。只应用一次放置变换。
 4. 不在每帧 `paint()` 中重复读文件或解析文档。保存成功的资源，源数据改变时替换，并请求重绘。
 
 ## 字体、测量与编辑命中

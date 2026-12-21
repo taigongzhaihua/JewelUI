@@ -59,11 +59,12 @@ namespace jewel {
 /// 有波纹、图标按钮没有"这类分叉。上面那张令牌表通过 `ButtonView::palette` 交给按钮
 /// 视觉，所以共用的只是绘制，配色仍是图标按钮自己的。
 ///
-/// @par 勾选
-/// 与 `ToggleButton` 一样，控件自己保存一个勾选状态：`IsCheckedKey`、`checked()`、
-/// `toggle()` 与 `onToggled()`。`checked(bool)` 是程序化写入（只改状态、不回调）；
-/// `onToggled()` 只在**用户操作**（点击、空格、回车、`performClick()`）之后调用；声明式
-/// `command` 接线到切换上，与 `ToggleButton` 同一条路径。
+/// @par 动作与可选中形态
+/// 默认 `toggleable(false)` 时它是普通动作按钮：用户点击、空格或回车只触发 `onClick()`
+/// 与命令，不会改变 `checked()`；`checked()` / `IsCheckedKey` 仍可由模型驱动，用于由
+/// 外部确定"选中外观"。写入 `toggleable(true)`（`ToggleableKey`）后成为可选中形态：
+/// 用户操作先翻转状态并触发 `onToggled(bool)`，再走点击与命令。`checked(bool)` 是程序化
+/// 写入（只改状态、不回调），`toggle()` 是显式程序化切换。
 ///
 /// @par 图标颜色
 /// 挂着的子控件若是 `VectorImage`，控件会把它的调色板 `currentColor` 写成当前样式的图标色
@@ -112,6 +113,18 @@ public:
     TypeId typeId() const noexcept override { return typeTag(); }
     JEWEL_INSTANCE_FACTORY(IconButton)
 
+    /// @brief 设置是否为可选中形态。
+    ///
+    /// 默认 `false`：点击只执行动作，不改变 `checked()`。设为 `true` 后，用户点击、
+    /// 空格或回车会在执行动作前翻转选中状态并调用 `onToggled()`。
+    /// @param value 可选中时为 `true`。
+    /// @return 自身引用，便于链式调用。
+    IconButton& toggleable(bool value);
+
+    /// @brief 当前是否为可选中形态。
+    /// @return 可选中时为 `true`；默认 `false`。
+    bool toggleable() const noexcept { return toggleable_; }
+
     /// @brief 设置选中状态但不调用切换回调。
     ///
     /// 与绑定属性的写入语义一致，用于程序化同步。
@@ -133,7 +146,7 @@ public:
     /// @return 自身引用，便于链式调用。
     IconButton& onToggled(ToggleHandler handler);
 
-    /// @brief 触发一次点击：先切换状态，再跑点击回调。
+    /// @brief 触发一次点击：可选中形态先切换状态，再跑点击回调。
     ///
     /// 指针与键盘输入都汇聚到基类的这个入口，因此"用户作用于它"只有一条路径。
     void performClick() override;
@@ -143,11 +156,19 @@ public:
     CheckState stateGroup() const { return checked_ ? CheckState::Checked : CheckState::Unchecked; }
 
 private:
+    void writeToggleable(bool value);
     void writeChecked(bool value);
+    bool toggleableValue() const noexcept { return toggleable_; }
     // 属性键的读取函数只能按值返回；`checked` 有两个重载，取地址前得有一个单义的版本。
     bool checkedValue() const noexcept { return checked_; }
 
 public:
+    /// @brief 属性标识：是否为可选中形态。
+    static inline const PropertyKey<bool> ToggleableKey =
+        detail::makeProperty<bool, IconButton, &IconButton::writeToggleable,
+                             &IconButton::toggleableValue>("IconButton.Toggleable",
+                                                           Invalidation::Paint);
+
     // 属性标识（设计 05 §3.4）。
     /// @brief 属性标识：是否选中。
     ///
@@ -187,6 +208,7 @@ private:
     void applyIconColor();
 
     ToggleHandler toggled_;
+    bool toggleable_ = false;
     bool checked_ = false;
     // 外观实现（绘制、度量、动画）由当前设计语言包提供，编译期选定；控件只转发状态。
     detail::VisualSlot<style::createIconButtonVisual> visual_{visualHost()};

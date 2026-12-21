@@ -46,6 +46,7 @@ private:
 
         ImageBrush tiled{.image = checker};
         tiled.stretch = Stretch::None;
+        tiled.tile = TileMode::Tile;
         return Row().spacing(12.0f).children({
             [&checker] {
                 Image image{checker};

@@ -1343,9 +1343,9 @@ std::unique_ptr<TooltipVisual> createTooltipVisual(VisualHost& host);
 /// 菜单项是原子控件：文字、辅助文本、徽标、快捷键、标记/图标、行尾图标、子菜单箭头与
 /// 选中/高亮/焦点状态都在控件里，快照把它们交给包。四个 `Present` 标志由 `Menu` 按整列
 /// 内容算好：只要菜单里有一行带行首图标，整列都留行首图标槽；否则有一行带标记就都留
-/// 标记槽；有一行带子菜单就都留箭头槽；有一行带行尾图标就都留行尾图标槽，各行因此始终
-/// 对齐。`bounds` 是行槽（含行与行、行与容器边的间隔留白），可视化实现在槽内画自己的
-/// 容器形状。
+/// 标记/图标槽——当前未勾选的行即使 `mark == None` 也保留这个槽位，文字不会左右跳动；
+/// 有一行带子菜单就都留箭头槽；有一行带行尾图标就都留行尾图标槽，各行因此始终对齐。
+/// `bounds` 是行槽（含行与行、行与容器边的间隔留白），可视化实现在槽内画自己的容器形状。
 struct MenuItemView {
     const Theme& theme;           ///< 当前主题（配色、字号、形状、动效）。
     Rect bounds;                  ///< 控件本地坐标下的整行矩形。
@@ -1356,6 +1356,7 @@ struct MenuItemView {
     std::string_view badge;       ///< 行尾徽标文字；空表示没有。
     SvgDocument trailingIcon;     ///< 行尾图标；空表示没有。
     bool enabled = true;          ///< 是否可用。
+    bool selected = false;        ///< 是否是当前选中项（如下拉框弹出列表）。
     MenuMark mark = MenuMark::None; ///< 行首标记。
     SvgDocument icon;             ///< 行首图标；空表示没有。
     bool submenu = false;         ///< 是否有下一级菜单（行尾画箭头）。
@@ -1886,6 +1887,88 @@ public:
 /// @param[in] host 控件提供的运行环境；实现可以保存引用，控件保证它活得更久。
 /// @return 新建的实现；包必须返回非空。
 std::unique_ptr<ListItemVisual> createListItemVisual(VisualHost& host);
+
+/// @brief 导航项交给自己外观实现的输入快照。
+///
+/// 导航项继承 `ListItem` 的交互与状态，但拥有独立外观：展开形态是图标 + 文本的导航行，
+/// 收起形态只显示居中图标；`compact` 明确表达当前形态，不依赖宽度猜测。
+struct NavigationItemView {
+    const Theme& theme;              ///< 当前主题（配色、字号、形状、动效）。
+    std::string_view text;           ///< 标题文本。
+    std::string_view supportingText; ///< 辅助文本；空表示单行项。
+    std::string_view trailingText;   ///< 尾部文本；空表示没有。
+    Rect bounds;                     ///< 控件本地坐标下的容器矩形。
+    float dpiScale = 1.0f;           ///< 设备像素比，用于排版与像素对齐。
+    bool compact = false;            ///< 收起形态：只显示居中图标，不排文本。
+    bool hasLeading = false;         ///< 是否挂了前置图标。
+    Size leadingSize;                ///< 前置内容的期望尺寸。
+    bool enabled = true;             ///< 是否可用。
+    bool hovered = false;            ///< 指针是否悬停。
+    bool pressed = false;            ///< 是否被按下。
+    bool focused = false;            ///< 是否持有键盘焦点。
+    bool selected = false;           ///< 是否选中。
+    bool showDivider = false;        ///< 是否在行底部画分隔线。
+    bool customBody = false;         ///< 是否使用整行自定义内容。
+};
+
+/// @brief 导航项的外观实现：展开/收起两种形态、图标槽、文字与交互反馈。
+class NavigationItemVisual {
+public:
+    /// @brief 析构；实现可以在析构时释放自己的动画状态。
+    virtual ~NavigationItemVisual() = default;
+
+    /// @brief 测量这一行的期望尺寸。
+    /// @param[in] view 输入快照；测量阶段 `bounds` 不得依赖。
+    /// @param[in] available 可用尺寸，宽高可能为无穷。
+    /// @param[in] content 已测量的前置内容（或自定义正文）尺寸；没有子内容时为空。
+    /// @return 期望尺寸。
+    virtual Size measure(const NavigationItemView& view,
+                         Size available,
+                         std::optional<Size> content) = 0;
+
+    /// @brief 容器轮廓：命中范围、选中底色、状态层与水波纹都沿它。
+    /// @param[in] view 输入快照。
+    /// @return 容器形状。
+    virtual Shape surface(const NavigationItemView& view) const = 0;
+
+    /// @brief 交互或选中状态变化：实现在这里起过渡。重复调用必须幂等。
+    /// @param[in] view 输入快照。
+    virtual void stateChanged(const NavigationItemView& view) = 0;
+
+    /// @brief 绘制这一行。实现只读快照，动画由 `stateChanged()` 推进。
+    /// @param[in,out] context 绘制上下文。
+    /// @param[in] view 输入快照。
+    virtual void paint(PaintContext& context, const NavigationItemView& view) = 0;
+
+    /// @brief 指针在导航项上按下。
+    /// @param[in] view 输入快照。
+    /// @param[in] position 按压点，控件本地坐标。
+    virtual void pressed(const NavigationItemView& view, Point position) {
+        (void)view;
+        (void)position;
+    }
+
+    /// @brief 指针在导航项上抬起。
+    /// @param[in] view 输入快照。
+    virtual void released(const NavigationItemView& view) { (void)view; }
+
+    /// @brief 前置图标该占的盒子。
+    /// @param[in] view 输入快照。
+    /// @return 前置图标盒；没有前置内容时宽高为 0。
+    virtual Rect leadingBounds(const NavigationItemView& view) const = 0;
+
+    /// @brief 前置图标该用的单色。
+    /// @param[in] view 输入快照。
+    /// @return 前置图标的颜色。
+    virtual Color contentColor(const NavigationItemView& view) const {
+        return view.theme.color(ColorRole::OnSurfaceVariant);
+    }
+};
+
+/// @brief 当前设计语言包提供的导航项外观实现。
+/// @param[in] host 控件提供的运行环境。
+/// @return 新建的实现；包必须返回非空。
+std::unique_ptr<NavigationItemVisual> createNavigationItemVisual(VisualHost& host);
 
 /// @brief 树视图条目交给自己外观实现的输入快照。
 ///

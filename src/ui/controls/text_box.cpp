@@ -245,6 +245,11 @@ TextBox& TextBox::placeholder(std::string value) {
     return *this;
 }
 
+TextBox& TextBox::inputFilter(InputFilter filter) {
+    inputFilter_ = std::move(filter);
+    return *this;
+}
+
 void TextBox::writeText(std::string value) {
     if (text_ == value) {
         return;
@@ -761,7 +766,7 @@ void TextBox::paste() {
     }
     // 粘贴与键入走同一条过滤：单行框里不会凭空出现换行，制表符换成空格。
     std::string filtered = filterInsertion(text, isMultiline(), InsertionSource::Paste);
-    if (filtered.empty()) {
+    if (filtered.empty() || !allowsInsertion(filtered)) {
         return;
     }
     // 粘贴是独立的一步：既不并进前面那串键入，也不被后面的键入吞掉。
@@ -838,6 +843,17 @@ void TextBox::refreshImeAnchor() {
     const Rect caret = layout.caretRect(caret_);
     reportImeCaret(Rect{originX + caret.x, originY + caret.y, 1.0f,
                         (std::max)(caret.height, 1.0f)});
+}
+
+bool TextBox::allowsInsertion(std::string_view inserted) const {
+    if (!inputFilter_) {
+        return true;
+    }
+    const std::size_t start = selectionStart();
+    const std::size_t length = selectionLength();
+    std::string candidate = text_;
+    candidate.replace(start, length, inserted);
+    return inputFilter_(candidate);
 }
 
 void TextBox::insertAtCaret(std::string_view utf8, bool typing) {
@@ -1012,7 +1028,9 @@ void TextBox::onKeyEvent(KeyEventArgs& args) {
         if (!acceptsReturn_) {
             return;
         }
-        insertAtCaret("\n");
+        if (allowsInsertion("\n")) {
+            insertAtCaret("\n");
+        }
         break;
     case KeyCode::Backspace: {
         const bool hadSelection = selectionLength() > 0;
@@ -1130,7 +1148,10 @@ void TextBox::onTextInput(TextInputEventArgs& args) {
     // （0x01/0x08/0x0D）。写进文本就是看不见的垃圾字节——退格时会像是"删了却看不出
     // 删了什么"。
     const std::string filtered = filterInsertion(args.text, isMultiline(), InsertionSource::Typing);
-    if (filtered.empty()) {
+    if (filtered.empty() || !allowsInsertion(filtered)) {
+        if (!composition_.empty()) {
+            setComposition({});
+        }
         args.handled = true;
         return;
     }

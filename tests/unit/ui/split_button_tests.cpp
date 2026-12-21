@@ -26,6 +26,7 @@
 #include "graphics/shape_desc.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/widget_internal.hpp"
+#include "support/design_guard.hpp"
 
 using jewel::Column;
 using jewel::Dispatcher;
@@ -92,6 +93,7 @@ std::optional<jewel::Color> flat(const jewel::Brush& brush) { return brush.flatC
 } // namespace
 
 TEST_CASE("A split button measures its two segments from MD3 tokens", "[splitbutton]") {
+    JEWEL_SKIP_UNLESS_MD3();
     SplitButton empty;
     jewel::detail::measureWidget(empty, jewel::Size{kUnbounded, kUnbounded});
     // 空标签：主段最小 64 DIP + 缝 2 DIP + 下拉段 48 DIP，高 40 DIP。
@@ -110,6 +112,7 @@ TEST_CASE("A split button measures its two segments from MD3 tokens", "[splitbut
 }
 
 TEST_CASE("A split button paints two rounded segments and a dropdown arrow", "[splitbutton]") {
+    JEWEL_SKIP_UNLESS_MD3();
     const jewel::Theme theme = jewel::Theme::light();
     Dispatcher dispatcher;
     Ref<SplitButton> control(new SplitButton(dispatcher));
@@ -179,6 +182,7 @@ TEST_CASE("A split button paints two rounded segments and a dropdown arrow", "[s
 }
 
 TEST_CASE("A split button maps its variants to the MD3 button tokens", "[splitbutton]") {
+    JEWEL_SKIP_UNLESS_MD3();
     const jewel::Theme theme = jewel::Theme::light();
     const auto paint = [](SplitButton& control) {
         layout(control);
@@ -246,6 +250,7 @@ TEST_CASE("A split button maps its variants to the MD3 button tokens", "[splitbu
 }
 
 TEST_CASE("A disabled split button fades both segments and ignores input", "[splitbutton]") {
+    JEWEL_SKIP_UNLESS_MD3();
     const jewel::Theme theme = jewel::Theme::light();
     Dispatcher dispatcher;
     SplitButtonProbe button("保存");
@@ -334,6 +339,7 @@ TEST_CASE("A split button runs the main action when pressed and released on the 
 
 TEST_CASE("A split button opens its dropdown only when pressed and released on the arrow segment",
           "[splitbutton]") {
+    JEWEL_SKIP_UNLESS_MD3();
     SplitButtonProbe button("保存");
     int clicks = 0;
     button.onClick([&clicks](const jewel::RoutedEventArgs&) { ++clicks; });

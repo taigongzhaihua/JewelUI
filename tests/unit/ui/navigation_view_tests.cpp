@@ -31,6 +31,8 @@
 #include "ui/scene_builder.hpp"
 #include "ui/widget_factory.hpp"
 
+#include "support/design_guard.hpp"
+
 using jewel::Color;
 using jewel::Command;
 using jewel::Dispatcher;
@@ -39,6 +41,7 @@ using jewel::InputRouter;
 using jewel::KeyCode;
 using jewel::ListItem;
 using jewel::Modifier;
+using jewel::NavigationItem;
 using jewel::NavigationView;
 using jewel::NavigationViewPaneDisplayMode;
 using jewel::Point;
@@ -60,8 +63,8 @@ namespace {
 constexpr float kWidth = 900.0f;
 constexpr float kHeight = 600.0f;
 
-Ref<ListItem> makeItem(std::string text, StandardIcon icon) {
-    Ref<ListItem> item(new ListItem(std::move(text)));
+Ref<NavigationItem> makeItem(std::string text, StandardIcon icon) {
+    Ref<NavigationItem> item(new NavigationItem(std::move(text)));
     item->content(
         Ref<Widget>(new VectorImage(jewel::style::standardIcon(icon))));
     return item;
@@ -152,13 +155,32 @@ bool hasShadow(const jewel::render::SceneSnapshot& scene) {
 
 } // namespace
 
-TEST_CASE("A navigation view mounts its pane, header, content and item rows",
-          "[navigationview]") {
+TEST_CASE("A navigation item mounts as its own control with explicit forms", "[navigationview]") {
     Dispatcher dispatcher;
     Reconciler reconciler;
-    Ref<ListItem> home = makeItem("主页", StandardIcon::Home);
-    Ref<ListItem> files = makeItem("文件", StandardIcon::Folder);
-    Ref<ListItem> settings = makeItem("设置", StandardIcon::Settings);
+    Ref<Widget> root =
+        reconciler.mount(Element(NavigationItem("Home").compact(true)), dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, Size{200.0f, 100.0f});
+    jewel::detail::arrangeWidget(*root, Rect{0.0f, 0.0f, 200.0f, 100.0f});
+    auto* item = dynamic_cast<NavigationItem*>(root.get());
+    REQUIRE(item != nullptr);
+    CHECK(item->text() == "Home");
+    CHECK(item->compact());
+    CHECK(item->getProperty(NavigationItem::CompactKey));
+    item->compact(false);
+    CHECK_FALSE(item->compact());
+    CHECK_FALSE(item->getProperty(NavigationItem::CompactKey));
+}
+
+TEST_CASE("A navigation view mounts its pane, header, content and item rows",
+          "[navigationview]") {
+    JEWEL_SKIP_UNLESS_MD3();
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<NavigationItem> home = makeItem("主页", StandardIcon::Home);
+    Ref<NavigationItem> files = makeItem("文件", StandardIcon::Folder);
+    Ref<NavigationItem> settings = makeItem("设置", StandardIcon::Settings);
 
     NavigationView nav;
     nav.paneDisplayMode(NavigationViewPaneDisplayMode::Left)
@@ -190,8 +212,8 @@ TEST_CASE("A navigation view mounts its pane, header, content and item rows",
     CHECK(view->selectedItem() == home.get());
     CHECK(home->isSelected());
     CHECK_FALSE(files->isSelected());
-    CHECK(home->variant() == "navigation");
-    CHECK(files->variant() == "navigation");
+    CHECK(!home->compact());
+    CHECK_FALSE(files->compact());
     CHECK_FALSE(home->showsDivider());
 
     // 面板宽 320：开合按钮在顶部 56 的行里，主条目紧随其后；页脚条目贴底，
@@ -223,9 +245,9 @@ TEST_CASE("A navigation view selects and invokes items by pointer and keyboard",
           "[navigationview]") {
     Dispatcher dispatcher;
     Reconciler reconciler;
-    Ref<ListItem> home = makeItem("主页", StandardIcon::Home);
-    Ref<ListItem> files = makeItem("文件", StandardIcon::Folder);
-    Ref<ListItem> settings = makeItem("设置", StandardIcon::Settings);
+    Ref<NavigationItem> home = makeItem("主页", StandardIcon::Home);
+    Ref<NavigationItem> files = makeItem("文件", StandardIcon::Folder);
+    Ref<NavigationItem> settings = makeItem("设置", StandardIcon::Settings);
     std::vector<int> selected;
     std::vector<int> invoked;
     int paneEvents = 0;
@@ -301,8 +323,8 @@ TEST_CASE("A navigation view selects and invokes items by pointer and keyboard",
 TEST_CASE("A navigation view adapts Auto display mode to width", "[navigationview]") {
     Dispatcher dispatcher;
     Reconciler reconciler;
-    Ref<ListItem> home = makeItem("主页", StandardIcon::Home);
-    Ref<ListItem> files = makeItem("文件", StandardIcon::Folder);
+    Ref<NavigationItem> home = makeItem("主页", StandardIcon::Home);
+    Ref<NavigationItem> files = makeItem("文件", StandardIcon::Folder);
     std::vector<bool> paneEvents;
 
     NavigationView nav;
@@ -327,7 +349,7 @@ TEST_CASE("A navigation view adapts Auto display mode to width", "[navigationvie
     relayout(*root, Size{1200.0f, 600.0f});
     CHECK(view->effectivePaneDisplayMode() == NavigationViewPaneDisplayMode::Left);
     CHECK(view->isPaneOpen());
-    CHECK(home->variant() == "navigation");
+    CHECK(!home->compact());
     CHECK(approx(home->boundsInRoot().width, 320.0f));
     CHECK(content->boundsInRoot().x >= 319.0f);
     CHECK(search->isVisible());
@@ -336,21 +358,30 @@ TEST_CASE("A navigation view adapts Auto display mode to width", "[navigationvie
     relayout(*root, Size{800.0f, 600.0f});
     CHECK(view->effectivePaneDisplayMode() == NavigationViewPaneDisplayMode::LeftCompact);
     CHECK_FALSE(view->isPaneOpen());
-    CHECK(home->variant() == "navigation-compact");
+    CHECK(home->compact());
     CHECK(approx(home->boundsInRoot().width, 48.0f));
     CHECK(content->boundsInRoot().x >= 47.0f);
     CHECK(content->boundsInRoot().x < 60.0f);
     CHECK_FALSE(search->isVisible());
     REQUIRE(home->children().size() == 1);
     const Rect iconRect = home->children().front()->boundsInRoot();
+#if defined(JEWEL_DESIGN_IS_EVERYDAY)
+    CHECK(approx(iconRect.width, 16.0f));
+    CHECK(approx(iconRect.x, 16.0f));
+#else
     CHECK(approx(iconRect.width, 24.0f));
     CHECK(approx(iconRect.x, 12.0f));
+#endif
+    // 展开与收起共用同一枚开合按钮，而不是按形态各建一个。
+    std::vector<jewel::IconButton*> toggles;
+    collectAll(*root, toggles);
+    CHECK(toggles.size() == 1);
 
     // 窄屏：LeftMinimal，面板收起不占空间；内容区铺满，开合按钮移到内容标题行。
     relayout(*root, Size{500.0f, 600.0f});
     CHECK(view->effectivePaneDisplayMode() == NavigationViewPaneDisplayMode::LeftMinimal);
     CHECK_FALSE(view->isPaneOpen());
-    CHECK(home->variant() == "navigation");
+    CHECK(!home->compact());
     CHECK(content->boundsInRoot().x < 5.0f);
 
     // 点击内容标题行的开合按钮：浮层打开，触发用户开合回调。
@@ -382,7 +413,7 @@ TEST_CASE("A navigation view toggles with the pane button and closes on Escape",
           "[navigationview]") {
     Dispatcher dispatcher;
     Reconciler reconciler;
-    Ref<ListItem> home = makeItem("主页", StandardIcon::Home);
+    Ref<NavigationItem> home = makeItem("主页", StandardIcon::Home);
     std::vector<bool> paneEvents;
 
     NavigationView nav;
@@ -438,10 +469,11 @@ TEST_CASE("A navigation view toggles with the pane button and closes on Escape",
 
 TEST_CASE("A navigation view pane search box emits live text and submit callbacks",
           "[navigationview]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
-    Ref<ListItem> home = makeItem("主页", StandardIcon::Home);
-    Ref<ListItem> files = makeItem("文件", StandardIcon::Folder);
+    Ref<NavigationItem> home = makeItem("主页", StandardIcon::Home);
+    Ref<NavigationItem> files = makeItem("文件", StandardIcon::Folder);
     std::vector<std::string> edits;
     std::vector<std::string> submits;
 
@@ -514,14 +546,15 @@ TEST_CASE("A navigation view pane search box emits live text and submit callback
 }
 
 TEST_CASE("A navigation view paints MD3 surfaces, pills and scrim", "[navigationview]") {
+    JEWEL_SKIP_UNLESS_MD3();
     const Size size{480.0f, 300.0f};
 
     // 展开的内嵌面板：根底色 Surface、面板 SurfaceContainerLow、右缘分隔线、选中药丸。
     {
         Dispatcher dispatcher;
         Reconciler reconciler;
-        Ref<ListItem> home = makeItem("主页", StandardIcon::Home);
-        Ref<ListItem> files = makeItem("文件", StandardIcon::Folder);
+        Ref<NavigationItem> home = makeItem("主页", StandardIcon::Home);
+        Ref<NavigationItem> files = makeItem("文件", StandardIcon::Folder);
         NavigationView nav;
         nav.paneDisplayMode(NavigationViewPaneDisplayMode::Left)
             .isPaneOpen(true)
@@ -552,7 +585,7 @@ TEST_CASE("A navigation view paints MD3 surfaces, pills and scrim", "[navigation
     {
         Dispatcher dispatcher;
         Reconciler reconciler;
-        Ref<ListItem> home = makeItem("主页", StandardIcon::Home);
+        Ref<NavigationItem> home = makeItem("主页", StandardIcon::Home);
         NavigationView nav;
         nav.paneDisplayMode(NavigationViewPaneDisplayMode::LeftCompact)
             .isPaneOpen(false)
@@ -576,7 +609,7 @@ TEST_CASE("A navigation view paints MD3 surfaces, pills and scrim", "[navigation
     {
         Dispatcher dispatcher;
         Reconciler reconciler;
-        Ref<ListItem> home = makeItem("主页", StandardIcon::Home);
+        Ref<NavigationItem> home = makeItem("主页", StandardIcon::Home);
         NavigationView nav;
         nav.paneDisplayMode(NavigationViewPaneDisplayMode::LeftMinimal)
             .isPaneOpen(true)
@@ -601,8 +634,8 @@ TEST_CASE("A navigation view element carries bindings, commands and payload call
           "[navigationview]") {
     Dispatcher dispatcher;
     Reconciler reconciler;
-    Ref<ListItem> home = makeItem("主页", StandardIcon::Home);
-    Ref<ListItem> files = makeItem("文件", StandardIcon::Folder);
+    Ref<NavigationItem> home = makeItem("主页", StandardIcon::Home);
+    Ref<NavigationItem> files = makeItem("文件", StandardIcon::Folder);
     Property<NavigationViewPaneDisplayMode> mode{NavigationViewPaneDisplayMode::LeftMinimal};
     Property<int> selected{1};
     std::vector<int> selectionEvents;
@@ -648,7 +681,7 @@ TEST_CASE("A navigation view element carries bindings, commands and payload call
     // 声明式命令接到条目激活上。
     int fired = 0;
     int commandSelect = 0;
-    Ref<ListItem> second = makeItem("第二项", StandardIcon::Folder);
+    Ref<NavigationItem> second = makeItem("第二项", StandardIcon::Folder);
     NavigationView commandNav;
     commandNav.paneDisplayMode(NavigationViewPaneDisplayMode::Left)
         .isPaneOpen(true)

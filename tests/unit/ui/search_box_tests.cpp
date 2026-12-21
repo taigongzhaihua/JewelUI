@@ -29,6 +29,7 @@
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
 #include "ui/widget_factory.hpp"
+#include "support/design_guard.hpp"
 
 using jewel::Column;
 using jewel::Command;
@@ -149,6 +150,7 @@ bool hasBorderWithBounds(const jewel::render::SceneSnapshot& scene, const Rect& 
 
 TEST_CASE("A search box lays out a bare field between the leading and trailing insets",
           "[searchbox]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     Ref<Widget> root = reconciler.mount(Element(SearchBox()), dispatcher);
@@ -195,6 +197,7 @@ TEST_CASE("A search box lays out a bare field between the leading and trailing i
 }
 
 TEST_CASE("The search box visual reserves room for the icon and clear button", "[searchbox]") {
+    JEWEL_SKIP_UNLESS_MD3();
     VisualHostProbe host;
     const std::unique_ptr<jewel::style::SearchBoxVisual> visual =
         jewel::style::createSearchBoxVisual(host);
@@ -447,6 +450,7 @@ TEST_CASE("A disabled search box ignores pointer and keys", "[searchbox]") {
 
 TEST_CASE("The search box paints its container, search icon and conditional clear button",
           "[searchbox]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     Ref<Widget> root = reconciler.mount(Element(SearchBox()), dispatcher);

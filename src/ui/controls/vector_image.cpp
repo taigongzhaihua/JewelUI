@@ -171,29 +171,27 @@ void VectorImage::paint(PaintContext& context) {
         context.pushClip(slot);
     }
     for (const SvgShape& shape : shapes_) {
-        Shape geometry = shape.shape.transformed(transform);
-        if (geometry.isEmpty()) {
+        const SvgShape placed = shape.transformed(transform);
+        if (placed.shape.isEmpty()) {
             continue;
         }
-        Brush fill = shape.fill;
-        StrokeStyle stroke = shape.stroke;
+        Brush fill = placed.fill;
+        StrokeStyle stroke = placed.stroke;
         if (!stroke.isEmpty()) {
             stroke.brush = tinted(stroke.brush, tint_);
         }
         fill = tinted(fill, tint_);
-        if (shape.opacity < 1.0f) {
-            fill = fill.withOpacity(shape.opacity);
+        if (placed.opacity < 1.0f) {
+            fill = fill.withOpacity(placed.opacity);
             if (!stroke.isEmpty()) {
-                stroke.brush = stroke.brush.withOpacity(shape.opacity);
+                stroke.brush = stroke.brush.withOpacity(placed.opacity);
             }
         }
-        const Shape clip =
-            shape.clip.isEmpty() ? Shape{} : shape.clip.transformed(transform);
-        if (!clip.isEmpty()) {
-            context.pushClip(clip);
+        if (!placed.clip.isEmpty()) {
+            context.pushClip(placed.clip);
         }
-        context.drawShape(geometry, fill, stroke);
-        if (!clip.isEmpty()) {
+        context.drawShape(placed.shape, fill, stroke);
+        if (!placed.clip.isEmpty()) {
             context.popClip();
         }
     }

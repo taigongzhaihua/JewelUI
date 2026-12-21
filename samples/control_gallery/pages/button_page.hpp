@@ -11,8 +11,11 @@ public:
     static constexpr PageInfo info{
         .name = "Button",
         .group = "按钮",
-        .description = "对比五种按钮样式，点击确定查看计数。",
-        .code = "Button(\"保存\").variant(\"tonal\")",
+        .description = everydayDesign()
+                           ? "对比主按钮、次级、描边与危险按钮样式，点击查看计数。"
+                           : "对比五种按钮样式，点击确定查看计数。",
+        .code = everydayDesign() ? "Button(\"保存\").variant(\"primary\")"
+                                 : "Button(\"保存\").variant(\"tonal\")",
     };
 
     explicit ButtonPage(Dispatcher& dispatcher) : Page(dispatcher) {
@@ -30,15 +33,27 @@ private:
                 clicks.set(clicks.get() + 1);
             }));
         };
-        return Column().spacing(16.0f).children({
-            Row().spacing(12.0f).children({
+        std::vector<Element> buttons;
+        if (everydayDesign()) {
+            buttons = {
+                button("标准", ""),
+                button("主要", "primary"),
+                button("弱化", "subtle"),
+                button("描边", "outline"),
+                button("危险", "danger"),
+            };
+        } else {
+            buttons = {
                 button("确定", "filled"),
                 button("色调", "tonal"),
                 button("轮廓", "outlined"),
                 button("文字", "text"),
                 button("抬升", "elevated"),
-                Button("不可用").enabled(false),
-            }),
+            };
+        }
+        buttons.push_back(Element(Button("不可用").enabled(false)));
+        return Column().spacing(16.0f).children({
+            Row().spacing(12.0f).children(std::move(buttons)),
             text(bind(clicks).map([](int count) {
                 return "已点击 " + std::to_string(count) + " 次";
             })),

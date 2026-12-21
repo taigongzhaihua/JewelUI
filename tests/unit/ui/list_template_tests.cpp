@@ -25,6 +25,7 @@
 
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
+#include "support/design_guard.hpp"
 
 using jewel::Border;
 using jewel::Dispatcher;
@@ -42,15 +43,18 @@ struct Mounted {
     Ref<Widget> control;
 };
 
-Mounted mountSized(Element control, jewel::Size size = jewel::Size{320.0f, 400.0f}) {
-    Dispatcher dispatcher;
-    Reconciler reconciler;
-    Ref<Widget> root = reconciler.mount(jewel::Column().children({std::move(control)}), dispatcher);
-    REQUIRE(root);
-    jewel::detail::measureWidget(*root, size);
-    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, size.width, size.height});
-    REQUIRE(root->children().size() == 1);
-    return Mounted{root, root->children().front()};
+Mounted mountSized(Element control,
+                   Dispatcher& dispatcher,
+                   Reconciler& reconciler,
+                   jewel::Size size = jewel::Size{320.0f, 400.0f}) {
+    Mounted mounted;
+    mounted.root = reconciler.mount(jewel::Column().children({std::move(control)}), dispatcher);
+    REQUIRE(mounted.root);
+    jewel::detail::measureWidget(*mounted.root, size);
+    jewel::detail::arrangeWidget(*mounted.root, jewel::Rect{0.0f, 0.0f, size.width, size.height});
+    REQUIRE(mounted.root->children().size() == 1);
+    mounted.control = mounted.root->children().front();
+    return mounted;
 }
 
 template <class T>
@@ -95,10 +99,12 @@ TEST_CASE("ListItem is a content control with its own click and focus behavior",
     static_assert(std::is_base_of_v<jewel::ContentControl, jewel::ListItem>);
     static_assert(!std::is_base_of_v<jewel::Button, jewel::ListItem>);
 
+    Dispatcher dispatcher;
+    Reconciler reconciler;
     int clicks = 0;
     Element element = Element(jewel::ListItem("标题").onClick(
         [&clicks](const jewel::RoutedEventArgs&) { ++clicks; }));
-    Mounted mounted = mountSized(element);
+    Mounted mounted = mountSized(element, dispatcher, reconciler);
     auto* item = dynamic_cast<jewel::ListItem*>(mounted.control.get());
     REQUIRE(item != nullptr);
     CHECK(item->text() == "标题");
@@ -129,7 +135,8 @@ TEST_CASE("ListItem is a content control with its own click and focus behavior",
 
     // The title is an own property key now, not Button::TextKey.
     Mounted declared = mountSized(
-        Element(jewel::ListItem()).withProperty(jewel::ListItem::TextKey, std::string("声明")));
+        Element(jewel::ListItem()).withProperty(jewel::ListItem::TextKey, std::string("声明")),
+        dispatcher, reconciler);
     auto* declaredItem = dynamic_cast<jewel::ListItem*>(declared.control.get());
     REQUIRE(declaredItem != nullptr);
     CHECK(declaredItem->text() == "声明");
@@ -139,7 +146,7 @@ TEST_CASE("ListItem is a content control with its own click and focus behavior",
     jewel::ListItem disabled("禁用");
     disabled.onClick([&disabledClicks](const jewel::RoutedEventArgs&) { ++disabledClicks; });
     disabled.enabled(false);
-    Mounted disabledMounted = mountSized(Element(disabled));
+    Mounted disabledMounted = mountSized(Element(disabled), dispatcher, reconciler);
     auto* disabledItem = dynamic_cast<jewel::ListItem*>(disabledMounted.control.get());
     REQUIRE(disabledItem != nullptr);
     jewel::InputRouter disabledRouter(*disabledMounted.root);
@@ -154,6 +161,7 @@ TEST_CASE("ListItem is a content control with its own click and focus behavior",
 }
 
 TEST_CASE("List source factory wraps returned elements as ListItem bodies", "[listtemplate]") {
+    JEWEL_SKIP_UNLESS_MD3();
     struct Entry {
         std::string title;
         float height = 0.0f;
@@ -230,10 +238,13 @@ TEST_CASE("List source factory wraps returned elements as ListItem bodies", "[li
 }
 
 TEST_CASE("A list item can host an arbitrary full-row body", "[listtemplate]") {
+    JEWEL_SKIP_UNLESS_MD3();
+    Dispatcher dispatcher;
+    Reconciler reconciler;
     jewel::ListItem item;
     item.body(Element(Border().minHeight(88.0f)));
 
-    Mounted mounted = mountSized(Element(item));
+    Mounted mounted = mountSized(Element(item), dispatcher, reconciler);
     auto* rendered = dynamic_cast<jewel::ListItem*>(mounted.control.get());
     REQUIRE(rendered != nullptr);
     CHECK(rendered->hasCustomBody());
@@ -246,7 +257,8 @@ TEST_CASE("A list item can host an arbitrary full-row body", "[listtemplate]") {
     }
 
     // A body shorter than one line still keeps the MD3 minimum row height.
-    Mounted shortBody = mountSized(Element(jewel::ListItem().body(Element(Border()))));
+    Mounted shortBody =
+        mountSized(Element(jewel::ListItem().body(Element(Border()))), dispatcher, reconciler);
     auto* shortItem = dynamic_cast<jewel::ListItem*>(shortBody.control.get());
     REQUIRE(shortItem != nullptr);
     CHECK(shortItem->desiredSize().height == Catch::Approx(56.0f));
@@ -254,6 +266,7 @@ TEST_CASE("A list item can host an arbitrary full-row body", "[listtemplate]") {
 
 TEST_CASE("A custom-body list item paints container state without default texts",
           "[listtemplate]") {
+    JEWEL_SKIP_UNLESS_MD3();
     using jewel::render::ShapePaint;
     using jewel::style::ColorRole;
 
@@ -297,6 +310,7 @@ TEST_CASE("A custom-body list item paints container state without default texts"
 
 TEST_CASE("A list wraps arbitrary rows in list items and keeps selection working",
           "[listtemplate]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     jewel::List list;
@@ -347,6 +361,7 @@ TEST_CASE("A list wraps arbitrary rows in list items and keeps selection working
 
 TEST_CASE("Repeat source templates produce heterogeneous rows with unequal heights",
           "[listtemplate]") {
+    JEWEL_SKIP_UNLESS_MD3();
     struct Entry {
         bool compact = true;
         float height = 120.0f;
@@ -364,7 +379,9 @@ TEST_CASE("Repeat source templates produce heterogeneous rows with unequal heigh
         return Element(Border().minHeight(entry.height));
     });
 
-    Mounted mounted = mountSized(Element(repeat));
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Mounted mounted = mountSized(Element(repeat), dispatcher, reconciler);
     auto* repeatControl = dynamic_cast<jewel::Repeat*>(mounted.control.get());
     REQUIRE(repeatControl != nullptr);
     CHECK(repeatControl->resolvedLayout() == jewel::ItemsLayout::Stack);
@@ -381,6 +398,7 @@ TEST_CASE("Repeat source templates produce heterogeneous rows with unequal heigh
 
 TEST_CASE("A variable-height virtual list measures rows on demand and keeps selection",
           "[listtemplate]") {
+    JEWEL_SKIP_UNLESS_MD3();
     constexpr int kCount = 100;
     ObservableCollection<int> items;
     for (int index = 0; index < kCount; ++index) {

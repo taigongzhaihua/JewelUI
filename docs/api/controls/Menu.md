@@ -40,7 +40,7 @@ void attachFileMenu(jewel::Button& host) {
 | `Separator` | 同一菜单容器内的分隔线，不可选中 |
 | `Gap` | 分组间隙，可在视觉上形成独立圆角组，不可选中 |
 
-普通行可配置 `label`、`supportingText`、`shortcut`、`badge`、行首 `icon`、行尾 `trailingIcon` 和 `mark`（`None`、`Check`、`Radio`）。行是否保留这些槽由整列内容共同决定，避免各行文字错位。图标参数是 SVG 文档。`command` 是该行实际执行的动作；禁用行不可选择或执行命令。带 `submenu` 的行用于展开子菜单，不执行叶子命令。
+普通行可配置 `label`、`supportingText`、`shortcut`、`badge`、行首 `icon`、行尾 `trailingIcon` 和 `mark`（`None`、`Check`、`Radio`）。行是否保留这些槽由整列内容共同决定，避免各行文字错位。图标参数是 SVG 文档。`selected(bool)` / `SelectedKey` 单独表达“当前选中项”，用整行着色标出且不占行首标记槽；`ComboBox` 弹出列表用它表示选中项。`command` 是该行实际执行的动作；禁用行不可选择或执行命令。带 `submenu` 的行用于展开子菜单，不执行叶子命令。
 
 ## 焦点、导航和激活
 

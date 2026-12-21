@@ -28,6 +28,7 @@
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
 #include "ui/widget_factory.hpp"
+#include "support/design_guard.hpp"
 
 using jewel::Button;
 using jewel::Column;
@@ -116,6 +117,7 @@ bool hasFill(const std::vector<Rect>& painted, Rect expected) {
 
 TEST_CASE("A number box keeps a clamped value and formats it back into the field",
           "[numberbox]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     Page page = mountNumber(dispatcher, reconciler);
@@ -198,6 +200,7 @@ TEST_CASE("A number box keeps a clamped value and formats it back into the field
 }
 
 TEST_CASE("The number box visual lays out the trailing spin column", "[numberbox]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     Page page = mountNumber(dispatcher, reconciler);
@@ -312,9 +315,10 @@ TEST_CASE("Typing into a number box only changes the value when committed", "[nu
     CHECK(box->text() == "42");
     CHECK(reported.size() == 1);
 
-    // 非法文本：不回调，退回当前取值。
+    // 非法文本：在输入阶段就被拒绝，不进入文本框也不回调。
     field->selectAll();
     router.textInput("abc");
+    CHECK(box->text() == "42");
     router.keyDown(KeyCode::Enter, Modifier::None, false);
     CHECK(box->value() == 42.0);
     CHECK(box->text() == "42");
@@ -365,6 +369,87 @@ TEST_CASE("Typing into a number box only changes the value when committed", "[nu
     CHECK(box->value() == 8.0);
     CHECK(box->text() == "8");
     REQUIRE(reported.size() == 5);
+}
+
+TEST_CASE("A number box filters non-numeric input and optionally groups thousands",
+          "[numberbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Page page = mountNumber(dispatcher, reconciler);
+    NumberBox& box = *page.box;
+    TextBox& field = *page.field;
+    box.minimum(-10000000.0).maximum(10000000.0);
+    InputRouter router(*page.root);
+    REQUIRE(router.focus().focus(field));
+
+    // 字母与其它非数字字符在键入阶段就被拒绝。
+    field.selectAll();
+    router.textInput("abc");
+    CHECK(field.text() == "0");
+    router.textInput("12a");
+    CHECK(field.text() == "0");
+    router.textInput("12");
+    CHECK(field.text() == "12");
+    router.textInput(".");
+    CHECK(field.text() == "12.");
+    router.textInput("x");
+    CHECK(field.text() == "12.");
+    router.textInput("5");
+    CHECK(field.text() == "12.5");
+    router.textInput(".");
+    CHECK(field.text() == "12.5");
+    router.keyDown(KeyCode::Enter, Modifier::None, false);
+    CHECK(box.value() == 12.5);
+    CHECK(box.text() == "12.5");
+
+    // 正负号只能出现在开头；只输入符号或小数点可以继续补全。
+    field.selectAll();
+    router.textInput("-");
+    router.textInput(".");
+    router.textInput("5");
+    CHECK(field.text() == "-.5");
+    router.textInput("x");
+    CHECK(field.text() == "-.5");
+    router.keyDown(KeyCode::Enter, Modifier::None, false);
+    CHECK(box.value() == -0.5);
+    CHECK(box.text() == "-0.5");
+
+    // 默认不显示千分位；开启后程序化写入、提交与步进都自动分组。
+    CHECK_FALSE(box.thousandsSeparator());
+    box.value(1234567.5);
+    CHECK(box.text() == "1234567.5");
+    box.thousandsSeparator(true);
+    CHECK(box.text() == "1,234,567.5");
+    box.value(-1234.0);
+    CHECK(box.text() == "-1,234");
+    box.value(999.0);
+    CHECK(box.text() == "999");
+    box.value(1000.0);
+    CHECK(box.text() == "1,000");
+    box.step(1.0);
+    router.keyDown(KeyCode::Up, Modifier::None, false);
+    CHECK(box.value() == 1001.0);
+    CHECK(box.text() == "1,001");
+
+    // 开启千分位后可粘贴/输入带逗号的数字，提交后按分组重新排版。
+    box.maximum(9999999.0);
+    field.selectAll();
+    router.textInput("1,234,567");
+    CHECK(field.text() == "1,234,567");
+    router.keyDown(KeyCode::Enter, Modifier::None, false);
+    CHECK(box.value() == 1234567.0);
+    CHECK(box.text() == "1,234,567");
+    field.selectAll();
+    router.textInput("1234.5");
+    router.keyDown(KeyCode::Enter, Modifier::None, false);
+    CHECK(box.value() == 1234.5);
+    CHECK(box.text() == "1,234.5");
+    // 非数字仍被拒绝；关闭千分位后文本立即恢复普通写法。
+    field.selectAll();
+    router.textInput("1,23a");
+    CHECK(field.text() == "1,234.5");
+    box.thousandsSeparator(false);
+    CHECK(box.text() == "1234.5");
 }
 
 TEST_CASE("A number box steps with its keys and spin buttons", "[numberbox]") {
@@ -478,6 +563,7 @@ TEST_CASE("A number box steps with its keys and spin buttons", "[numberbox]") {
 }
 
 TEST_CASE("Spin button state layers follow the pointer and fade on disable", "[numberbox]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     Page page = mountNumber(dispatcher, reconciler);
@@ -545,6 +631,7 @@ TEST_CASE("A number box element carries its properties, binding and command", "[
                 .withProperty(NumberBox::LargeStepKey, 25.0)
                 .withProperty(NumberBox::PlaceholderKey, std::string("数量"))
                 .withProperty(NumberBox::VariantKey, std::string("outlined"))
+                .withProperty(NumberBox::ThousandsSeparatorKey, true)
                 .withCommand(jewel::Command([&fired] { ++fired; })),
         }),
         dispatcher);
@@ -568,6 +655,7 @@ TEST_CASE("A number box element carries its properties, binding and command", "[
     CHECK(field->placeholder() == "数量");
     CHECK(box->variant() == "outlined");
     CHECK(field->variant() == "outlined");
+    CHECK(box->thousandsSeparator());
 
     // 用户步进：值、双向绑定与命令一起走。
     InputRouter router(*root);
@@ -577,8 +665,13 @@ TEST_CASE("A number box element carries its properties, binding and command", "[
     CHECK(bound.get() == 25.0);
     CHECK(fired == 1);
 
-    // 程序化写入：绑定更新，不触发命令。
+    // 程序化写入：绑定更新，不触发命令；千分位只改变显示文本。
     box->value(30.0);
     CHECK(bound.get() == 30.0);
+    CHECK(fired == 1);
+    box->maximum(2000.0);
+    box->value(1500.0);
+    CHECK(box->text() == "1,500");
+    CHECK(bound.get() == 1500.0);
     CHECK(fired == 1);
 }

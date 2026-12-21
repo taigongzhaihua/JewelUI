@@ -23,8 +23,9 @@ public:
 
 private:
     Element preview() {
-        const Brush accent = SolidBrush{Color::fromArgb(0xFF6750A4)};
-        const Brush tint = SolidBrush{Color::fromArgb(0x336750A4)};
+        const Theme& palette = theme();
+        const Brush accent = palette.brush(style::ColorRole::Primary);
+        const Brush tint = palette.brush(style::ColorRole::PrimaryContainer);
         return Border()
             .cornerRadius(CornerRadii{4.0f, 12.0f, 24.0f, 12.0f}, 0.6f)
             .background(tint)

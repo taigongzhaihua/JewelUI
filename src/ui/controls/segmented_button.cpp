@@ -41,9 +41,13 @@ void SegmentedButton::writeItems(std::vector<std::string> labels) {
     // 段数变了，"有段就恰好一段选中"必须继续成立：空列表是 -1，否则夹回合法范围。
     // 这是程序化写入的一部分，因此不回调。
     const int count = static_cast<int>(items_.size());
+    const int before = selectedIndex_;
     selectedIndex_ = count == 0 ? -1 : std::clamp(selectedIndex_, 0, count - 1);
     // 段数与标签宽度都会改变期望尺寸。
     invalidateMeasure();
+    if (selectedIndex_ != before && isAttached()) {
+        visual_->stateChanged(view());
+    }
 }
 
 SegmentedButton& SegmentedButton::selectedIndex(int index) {
@@ -60,6 +64,9 @@ void SegmentedButton::writeSelectedIndex(int index) {
     selectedIndex_ = next;
     // 对勾从一段挪到另一段，两段的宽度都跟着变，因此不是只重绘。
     invalidateMeasure();
+    if (isAttached()) {
+        visual_->stateChanged(view());
+    }
 }
 
 SegmentedButton& SegmentedButton::onSelectionChanged(SelectionHandler handler) {

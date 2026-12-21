@@ -87,6 +87,94 @@ TEST_CASE("A currentColor icon follows the palette", "[golden][svg]") {
     CHECK(image.mask(124, 124) < 0.05);
 }
 
+TEST_CASE("A scaled SVG stroke keeps its proportional width", "[golden][svg]") {
+    jewel::golden::Fixture& fixture = jewel::golden::fixture();
+    if (!fixture.ready()) {
+        return;
+    }
+
+    Dispatcher dispatcher;
+    Ref<VectorImage> icon(new VectorImage(dispatcher));
+    icon->document(load(R"svg(
+        <svg viewBox="0 0 24 24">
+          <path d="M12 4 V20" fill="none" stroke="currentColor" stroke-width="2"/>
+        </svg>)svg"));
+    SvgPalette palette;
+    palette.currentColor = Color::fromArgb(0xFFFFFFFF);
+    icon->palette(palette);
+    icon->stretch(jewel::Stretch::Fill);
+    icon->horizontalAlignment(jewel::HorizontalAlignment::Stretch);
+    icon->verticalAlignment(jewel::VerticalAlignment::Stretch);
+    jewel::detail::arrangeWidget(*icon, jewel::Rect{0.0f, 0.0f, 96.0f, 96.0f});
+
+    const jewel::golden::Image image = fixture.render(paint(*icon));
+    jewel::golden::dump(image, "svg_icon_scaled_stroke");
+
+    // viewBox 24 → 96 的四倍缩放下，2 DIP 描边应变成 8 像素宽，而不是停在 2 像素。
+    double covered = 0.0;
+    for (std::uint32_t y = 24; y < 72; ++y) {
+        for (std::uint32_t x = 32; x < 64; ++x) {
+            covered += image.mask(static_cast<int>(x), static_cast<int>(y));
+        }
+    }
+    const double expected = 8.0 * 48.0;
+    CHECK(covered == Catch::Approx(expected).epsilon(0.1));
+}
+
+TEST_CASE("A scaled multi-contour SVG stroke stays seamless", "[golden][svg]") {
+    jewel::golden::Fixture& fixture = jewel::golden::fixture();
+    if (!fixture.ready()) {
+        return;
+    }
+
+    Dispatcher dispatcher;
+    Ref<VectorImage> icon(new VectorImage(dispatcher));
+    icon->document(load(R"svg(
+        <svg viewBox="0 0 24 24">
+          <path d="M4 11L12 4l8 7M6 10v9a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-9"
+                fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>)svg"));
+    SvgPalette palette;
+    palette.currentColor = Color::fromArgb(0xFFFFFFFF);
+    icon->palette(palette);
+    icon->stretch(jewel::Stretch::Fill);
+    icon->horizontalAlignment(jewel::HorizontalAlignment::Stretch);
+    icon->verticalAlignment(jewel::VerticalAlignment::Stretch);
+    jewel::detail::arrangeWidget(*icon, jewel::Rect{0.0f, 0.0f, 96.0f, 96.0f});
+
+    const jewel::golden::Image image = fixture.render(paint(*icon));
+    jewel::golden::dump(image, "svg_icon_home_96");
+
+    CHECK(image.mask(24, 60) > 0.9);
+    CHECK(image.mask(48, 55) < 0.05);
+    CHECK(image.mask(48, 80) > 0.9);
+    // 放大后屋顶与屋身的描边在交叉处应是一整块白色；若内部轮廓边仍留在距离场里，
+    // 这些被白色包围的交叉点会变成半覆盖的细接缝。
+    int interiorSeams = 0;
+    for (int y = 2; y + 2 < static_cast<int>(image.height); ++y) {
+        for (int x = 2; x + 2 < static_cast<int>(image.width); ++x) {
+            const double coverage = image.mask(x, y);
+            if (!(coverage > 0.05 && coverage < 0.8)) {
+                continue;
+            }
+            bool surrounded = true;
+            for (int dy = -1; dy <= 1 && surrounded; ++dy) {
+                for (int dx = -1; dx <= 1; ++dx) {
+                    if ((dx != 0 || dy != 0) && image.mask(x + dx, y + dy) <= 0.9) {
+                        surrounded = false;
+                        break;
+                    }
+                }
+            }
+            if (surrounded) {
+                ++interiorSeams;
+            }
+        }
+    }
+    CHECK(interiorSeams == 0);
+}
+
 TEST_CASE("A gradient fill varies along its axis", "[golden][svg]") {
     jewel::golden::Fixture& fixture = jewel::golden::fixture();
     if (!fixture.ready()) {

@@ -30,6 +30,15 @@ style::IconButtonView IconButton::view() const {
     };
 }
 
+IconButton& IconButton::toggleable(bool value) {
+    setProperty(ToggleableKey, value);
+    return *this;
+}
+
+void IconButton::writeToggleable(bool value) {
+    toggleable_ = value;
+}
+
 IconButton& IconButton::checked(bool value) {
     setProperty(IsCheckedKey, value);
     return *this;
@@ -62,8 +71,10 @@ void IconButton::performClick() {
     if (!isEnabled()) {
         return;
     }
-    // 用户作用于图标按钮 = 切换 + 点击：先改状态，点击处理器看到的已经是新状态。
-    toggle();
+    // 只有可选中形态才在用户操作时切换；普通动作按钮只执行点击。
+    if (toggleable_) {
+        toggle();
+    }
     Button::performClick();
 }
 
@@ -134,12 +145,13 @@ void IconButton::applyCommand(const Command& command) {
     if (!command) {
         return;
     }
-    // 命令描述的是"用户作用于它"：图标按钮上这一下就是切换（与 `ToggleButton` 同一条路）。
-    onToggled([command](bool) { command(); });
+    // 命令接到点击：可选中形态先切换再执行，动作形态直接执行。
+    Button::applyCommand(command);
 }
 
 void IconButton::collectProperties(std::vector<PropertyEntry>& properties) const {
     Button::collectProperties(properties);
+    addProperty(properties, ToggleableKey, toggleable_);
     addProperty(properties, IsCheckedKey, checked_);
 }
 

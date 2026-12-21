@@ -36,16 +36,21 @@ private:
                 log(LogLevel::Info, "fab clicked: " + name);
             };
         };
+        const bool everyday = everydayDesign();
         Fab small(iconElement);
         small.size(style::FabSize::Small).variant("primary").onClick(logClick("small"));
         Fab regular(iconElement);
-        regular.size(style::FabSize::Regular).variant("secondary").onClick(logClick("regular"));
+        regular.size(style::FabSize::Regular)
+            .variant(everyday ? "normal" : "secondary")
+            .onClick(logClick("regular"));
         Fab large(iconElement);
-        large.size(style::FabSize::Large).variant("tertiary").onClick(logClick("large"));
+        large.size(style::FabSize::Large)
+            .variant(everyday ? "primary" : "tertiary")
+            .onClick(logClick("large"));
         Fab extended(iconElement, "Compose");
         extended.variant("primary").onClick(logClick("extended"));
         Fab labelOnly("Reroute");
-        labelOnly.variant("surface").onClick(logClick("label-only"));
+        labelOnly.variant(everyday ? "normal" : "surface").onClick(logClick("label-only"));
         Fab disabled(iconElement, "Disabled");
         disabled.variant("primary").enabled(false);
         return Element(Column()

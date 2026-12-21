@@ -11,8 +11,10 @@ public:
     static constexpr PageInfo info{
         .name = "Card",
         .group = "布局",
-        .description = "比较填充、抬升与描边卡片。",
-        .code = "Card().variant(\"outlined\")",
+        .description = everydayDesign() ? "比较描边、填充与抬升卡片。"
+                                        : "比较填充、抬升与描边卡片。",
+        .code = everydayDesign() ? "Card().variant(\"raised\")"
+                                 : "Card().variant(\"outlined\")",
     };
 
     explicit CardPage(Dispatcher& dispatcher) : Page(dispatcher) {
@@ -33,6 +35,13 @@ private:
             }));
             return Element(std::move(card));
         };
+        if (everydayDesign()) {
+            return Row().spacing(12.0f).children({
+                cardOf("outlined", "描边卡片"),
+                cardOf("filled", "填充卡片"),
+                cardOf("raised", "抬升卡片"),
+            });
+        }
         return Row().spacing(12.0f).children({
             cardOf("filled", "填充卡片"),
             cardOf("elevated", "抬升卡片"),

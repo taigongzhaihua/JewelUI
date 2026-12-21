@@ -56,6 +56,19 @@ MenuItem& MenuItem::mark(MenuMark value) {
     return *this;
 }
 
+MenuItem& MenuItem::selected(bool value) {
+    setProperty(SelectedKey, value);
+    return *this;
+}
+
+void MenuItem::writeSelected(bool value) {
+    if (selected_ == value) {
+        return;
+    }
+    selected_ = value;
+    invalidatePaint();
+}
+
 MenuItem& MenuItem::icon(SvgDocument value) {
     setProperty(IconKey, std::move(value));
     return *this;
@@ -152,6 +165,7 @@ style::MenuItemView MenuItem::view() const {
         .badge = badge_,
         .trailingIcon = trailingIcon_,
         .enabled = isEnabled(),
+        .selected = selected_,
         .mark = mark_,
         .icon = icon_,
         .submenu = submenu_ != nullptr,
@@ -198,6 +212,7 @@ void MenuItem::collectProperties(std::vector<PropertyEntry>& properties) const {
                                BadgeKey);
     addProperty(properties, TrailingIconKey, trailingIcon_);
     addProperty(properties, MarkKey, mark_);
+    addProperty(properties, SelectedKey, selected_);
     addProperty(properties, IconKey, icon_);
     addProperty(properties, KindKey, kind_);
     addProperty(properties, SubmenuKey, submenu_);

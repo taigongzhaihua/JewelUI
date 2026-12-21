@@ -22,6 +22,7 @@
 #include "support/ui_probes.hpp"
 #include "render/api/scene_builder.hpp"
 #include "ui/scene_builder.hpp"
+#include "support/design_guard.hpp"
 
 using jewel::AcrylicBrush;
 using jewel::Bitmap;
@@ -309,6 +310,7 @@ TEST_CASE("Acrylic brushes add a tint inside the backdrop layer", "[paint]") {
 }
 
 TEST_CASE("Elevation levels turn into theme shadows", "[paint]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Ref<Border> card(new Border(dispatcher));
     card->background(white());

@@ -44,8 +44,8 @@
 ### 3.1 CMake 选项
 
 ```cmake
-set(JEWEL_DESIGN "md3" CACHE STRING "Design language: md3 | fluent2 | fd2 | custom")
-set_property(CACHE JEWEL_DESIGN PROPERTY STRINGS md3 fluent2 fd2 custom)
+set(JEWEL_DESIGN "everyday" CACHE STRING "Design language: everyday | md3 | fluent2 | fd2 | custom")
+set_property(CACHE JEWEL_DESIGN PROPERTY STRINGS everyday md3 fluent2 fd2 custom)
 
 set(JEWEL_DESIGN_MULTI OFF CACHE BOOL "Compile multiple packs for runtime selection")
 set(JEWEL_DESIGN_TARGET "" CACHE STRING "Custom design pack CMake target")
@@ -57,14 +57,17 @@ set(JEWEL_DESIGN_VISUALS_TARGET "" CACHE STRING "Custom design pack's control-vi
 给出，缺省为 `${JEWEL_DESIGN_TARGET}_visuals`；解析不出结果时 configure 直接报错，绝不
 悄悄退回 MD3 的绘制代码。
 
-已实现的包：**`md3`**（S4.2）。`fluent2`/`fd2` 与 `custom` 会在 configure 阶段明确报错
-（"not implemented yet … arrives in S4.6"），而不是静默退回其它 token 表——选择了一个包就必须
-真的拿到那个包。
+已实现的包：**`everyday`**（默认，设计 10）与 **`md3`**（S4.2，备选）。`fluent2`/`fd2` 会在
+configure 阶段明确报错（"not implemented yet … arrives in S4.6"），而不是静默退回其它 token
+表——选择了一个包就必须真的拿到那个包。
 
 命令：
 
 ```powershell
-# 默认：MD3
+# 默认：Jewel Everyday
+cmake --preset windows-msvc-release -DJEWEL_DESIGN=everyday
+
+# MD3 备选
 cmake --preset windows-msvc-release -DJEWEL_DESIGN=md3
 
 # Fluent 2（fd2 为别名）
@@ -82,10 +85,12 @@ cmake --preset windows-msvc-release -DJEWEL_DESIGN=custom -DJEWEL_DESIGN_TARGET=
 ```text
 jewel_style_api           # 公开 token 类型、Theme、模板契约、控件视觉契约
 jewel_paint               # 绘制记录器 PaintContext 与主题无关的绘制辅助
-jewel_style_md3           # 默认 MD3 包（token 表）
-jewel_style_md3_visuals   # 默认 MD3 包的控件视觉实现
-jewel_style_fluent2       # Fluent 2 / fd2 包
-jewel_style_<custom>      # 第三方/应用自定义包
+jewel_style_everyday         # 默认 Everyday 包（token 表）
+jewel_style_everyday_visuals # 默认 Everyday 包的控件视觉实现
+jewel_style_md3              # MD3 备选包（token 表）
+jewel_style_md3_visuals      # MD3 备选包的控件视觉实现
+jewel_style_fluent2          # Fluent 2 / fd2 包
+jewel_style_<custom>         # 第三方/应用自定义包
 jewel_style_<custom>_visuals
 ```
 
@@ -94,10 +99,10 @@ jewel_style_<custom>_visuals
 ```cpp
 // <binaryDir>/generated/jewel/style/active_design.hpp
 #pragma once
-#include <jewel/style/md3.hpp>
+#include <jewel/style/everyday.hpp>
 
 namespace jewel::style {
-using ActiveDesign = md3::Design;
+using ActiveDesign = everyday::Design;
 inline constexpr std::string_view kActiveDesignName = ActiveDesign::name();
 } // namespace jewel::style
 ```
@@ -329,7 +334,11 @@ struct Theme {
 
 ---
 
-## 5. 默认设计语言：MD3
+## 5. 默认设计语言：Jewel Everyday 与 MD3 备选
+
+> 当前默认外观是 **Jewel Everyday**（`everyday`，规范见分册 10）；MD3 作为备选保留，
+> 通过 `-DJEWEL_DESIGN=md3` 选择。下文 5.1–5.8 记录 MD3 基线；Everyday 的令牌、
+> 度量与视觉实现见 `src/style/everyday` 与设计 10。
 
 ### 5.1 颜色
 
@@ -445,9 +454,10 @@ struct Theme {
     与水波纹各用一份 `interaction_feedback.{hpp,cpp}`（见 05-ui §7.1.23）。
   - `NavigationView`（`navigation_view_visual.cpp`）画整窗 `Surface` 底、`SurfaceContainerLow`
     侧边面板与右缘 1 DIP `OutlineVariant` 分隔线，浮层打开时叠加 level1 抬升阴影与 32% `Scrim`
-    （随打开进度淡入）；导航条目直接复用 `ListItemVisual` 的 `"navigation"` /
-    `"navigation-compact"` 变体（圆角药丸选中容器、窄栏 40×32 指示器，图标/文字令牌与状态层
-    同 `ListItem`），开合按钮是 `IconButton` + `StandardIcon::Menu`（见 05-ui §7.1.24）。
+    （随打开进度淡入）；导航条目使用继承 `ListItem` 的 `NavigationItem` 与独立外观
+    `NavigationItemVisual`（MD3 实现沿用列表项的导航抽屉视觉：圆角药丸选中容器、窄栏
+    40×32 指示器），展开/收起共用同一枚 `IconButton` + `StandardIcon::Menu` 开合按钮
+    （见 05-ui §7.1.24）。
   - `Expander`（`expander_visual.cpp`）画 56 DIP 标题行 + 可折叠内容区：`SurfaceContainerLow`
     容器、1 DIP `OutlineVariant` 边框、`ShapeScale::Medium` 圆角；标题 `TitleMedium`
     `OnSurface` 单行省略，右侧 24 DIP 描边 chevron 随展开进度旋转；展开时标题与内容之间
@@ -685,7 +695,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 - 选择在编译期：这些工厂函数都由选中的视觉实现目标提供，`jewel_ui` 只链接选中的那一个。
 - **标准图标也归包**：框架内置语义图标（`style::StandardIcon`：撤销/重做/剪切/复制/粘贴/全选）
   由设计包通过 `style::standardIcon(StandardIcon)` 给出 24×24 的 `SvgDocument`（`currentColor`
-  由使用处按行的文字色解析）；MD3 包在 `src/style/md3/visuals/standard_icons.cpp` 给出 2 DIP
+  由使用处按行的文字色解析）；当前共享实现在 `src/style/standard_icons.cpp` 给出 2 DIP
   圆头描边的描边路径并缓存解析结果。控件（如文本框默认右键菜单）只认语义、不内嵌 SVG；包
   不提供某枚图标时返回空文档，使用处退回只有文字的菜单行。这回答了开放问题里"是否随框架
   提供图标集"的一半：不绑定某套开源图标资源，只定义设计包可提供的标准语义槽。
@@ -735,7 +745,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | SegmentedButton | Single-select | Full 形状（仅外沿）、Outline、Surface、SecondaryContainer |
 | SplitButton | Filled / Tonal / Outlined / Elevated | Full 外角 + ExtraSmall↔Medium 内角、2 DIP 缝、48 DIP 下拉段、LabelLarge、与 Button 同组令牌 |
 | SplitView | 侧边面板 + 内容区 | SurfaceContainerLow 面板、内缘 1 DIP OutlineVariant 分隔线；浮层打开时 level1 抬升 + Scrim 32% 遮罩随打开进度淡入；开合按 StandardDecelerate / StandardAccelerate 滑动面板宽度；默认面板宽 320 / 窄栏 48 DIP（见 05-ui §7.1.22） |
-| NavigationView | 自适应侧边导航 + 内容区（Left / LeftCompact / LeftMinimal / Auto） | Surface 内容底、SurfaceContainerLow 面板 + 右缘 1 DIP OutlineVariant；浮层 level1 阴影 + 32% Scrim；条目复用 ListItem `"navigation"`（Full 药丸、SecondaryContainer 选中、图标 24）与 `"navigation-compact"`（40×32 指示器）；SearchBox 内嵌展开面板；默认面板宽 320 / 窄栏 48 DIP，Auto 阈值 1000/640（见 05-ui §7.1.24） |
+| NavigationView | 自适应侧边导航 + 内容区（Left / LeftCompact / LeftMinimal / Auto） | Surface 内容底、SurfaceContainerLow 面板 + 右缘 1 DIP OutlineVariant；浮层 level1 阴影 + 32% Scrim；`NavigationItem` 独立外观：展开为 Full 药丸 + SecondaryContainer 选中 + 24 DIP 图标，收起为 40×32 指示器；单一开合按钮随形态调整位置；SearchBox 内嵌展开面板；默认面板宽 320 / 窄栏 48 DIP，Auto 阈值 1000/640（见 05-ui §7.1.24） |
 | Expander | 可展开容器（Down / Up） | 标题行 56 DIP、内容区四边 16 DIP；SurfaceContainerLow 容器 + 1 DIP OutlineVariant 边框、Medium 圆角；TitleMedium OnSurface 标题 + 右侧 24 DIP 旋转描边 chevron；展开分隔线 1 DIP OutlineVariant；标题状态层 hover 8% / focus 12%、水波纹、3.5 DIP 焦点环；禁用容器 4% / 边框 12% / 内容 38%（见 05-ui §7.1.25） |
 | TreeView / TreeViewItem | 层级树（展开/收起、单选/多选/不可选） | 行高 56 / 两行 72 DIP、左右 16 DIP、每级缩进 24 DIP；箭头槽 24 + 间隙 8、可选 24 DIP 图标 + 间隙 12；BodyLarge 标题、BodyMedium 辅助、BodySmall 尾部；箭头 2 DIP 圆头折线随 reveal 从朝右转到朝下；选中行左右内缩 12 DIP 的 Full 药丸 SecondaryContainer + OnSecondaryContainer；交互状态层 hover 8% / focus 12% 与水波纹沿药丸；禁用内容 38% OnSurface（见 05-ui §7.1.26） |
 

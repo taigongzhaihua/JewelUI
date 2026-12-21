@@ -26,6 +26,7 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+#include "support/design_guard.hpp"
 
 using jewel::Button;
 using jewel::CheckBox;
@@ -171,6 +172,7 @@ TEST_CASE("A button keeps hover, press and focus in independent state groups", "
 }
 
 TEST_CASE("A button overlays its state layers on the container fill", "[controlstate]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     StatePage page = mountButtons(dispatcher, reconciler);
@@ -321,6 +323,7 @@ TEST_CASE("A disabled control ignores every pointer state", "[controlstate]") {
 }
 
 TEST_CASE("A switch layers masks and moves its knob from three state groups", "[controlstate]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     Ref<Widget> root = reconciler.mount(Column().children({Element(ToggleSwitch())}), dispatcher);
@@ -414,6 +417,7 @@ TEST_CASE("A switch layers masks and moves its knob from three state groups", "[
 }
 
 TEST_CASE("A check box fills its box under three state groups", "[controlstate]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     Ref<Widget> root =
@@ -485,6 +489,7 @@ TEST_CASE("A check box fills its box under three state groups", "[controlstate]"
 }
 
 TEST_CASE("A radio button grows its dot under three state groups", "[controlstate]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     Ref<Widget> root =
@@ -555,6 +560,7 @@ TEST_CASE("A radio button grows its dot under three state groups", "[controlstat
 }
 
 TEST_CASE("A focused switch draws the MD3 focus ring around its track", "[controlstate]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     Ref<Widget> root = reconciler.mount(Column().children({Element(ToggleSwitch())}), dispatcher);

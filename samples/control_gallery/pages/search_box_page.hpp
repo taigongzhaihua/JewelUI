@@ -12,7 +12,8 @@ public:
         .name = "SearchBox",
         .group = "输入",
         .description = "输入关键词，回车提交或按 Esc 清空。",
-        .code = "SearchBox().variant(\"outlined\")",
+        .code = everydayDesign() ? "SearchBox().variant(\"subtle\")"
+                                 : "SearchBox().variant(\"outlined\")",
     };
 
     explicit SearchBoxPage(Dispatcher& dispatcher) : Page(dispatcher) {
@@ -30,7 +31,7 @@ private:
             log(LogLevel::Info, "searchbox submitted: " + text);
         });
         SearchBox outlined;
-        outlined.placeholder("描边变体 Outlined").variant("outlined");
+        outlined.placeholder(alternateFieldLabel()).variant(alternateFieldVariant());
         return Element(
             Column()
                 .spacing(16.0f)

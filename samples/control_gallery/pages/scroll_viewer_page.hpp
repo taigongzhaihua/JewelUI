@@ -23,8 +23,9 @@ public:
 
 private:
     Element preview() {
-        const Brush accent = SolidBrush{Color::fromArgb(0xFF6750A4)};
-        const Brush tint = SolidBrush{Color::fromArgb(0x336750A4)};
+        const Theme& palette = theme();
+        const Brush accent = palette.brush(style::ColorRole::PrimaryContainer);
+        const Brush tint = palette.brush(style::ColorRole::SurfaceContainerLow);
         const auto scrollRow = [&accent, &tint](int index) -> Element {
             Border row;
             row.cornerRadius(8.0f);

@@ -56,6 +56,8 @@ void checkTextBox() {
 
 输入过滤会丢弃控制字符；单行会去掉换行，多行保留 LF，粘贴的 Tab 会转为空格。IME 预编辑串经 `composition()` 查询且不写入 `text()`，正式提交才改变值。所有返回的字符串引用及输入回调中的 `string_view` 都不适合跨编辑操作持有。
 
+`inputFilter(TextBox::InputFilter)` 可安装额外的用户输入校验回调：参数是按当前选区把待插入文本合入后的完整候选字符串，返回 `false` 时拒绝这次键入、粘贴或回车换行；它不拦截程序化 `text(...)` 写入。`NumberBox` 用该入口把输入限制为数字前缀，普通文本框不设置回调。
+
 ## 绑定和历史记录
 
 声明时用 `Element(TextBox()).withBinding(TextBox::TextKey, bindTwoWay(model))`。有效的双向绑定会把用户编辑和撤销后的文本写回模型。单向或程序化写入只是替换内容，不触发用户编辑回调。重建时需用稳定 key 保留同一实例，否则光标、选择和编辑历史自然丢失。

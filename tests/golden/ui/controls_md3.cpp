@@ -1,14 +1,20 @@
 // 与图库共用页面目录，逐页验证挂载与布局，并对按钮页做离屏渲染检查。
 
+#include <jewel/graphics/image_brush.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/graphics/svg_document.hpp>
 #include <jewel/style/color_role.hpp>
 #include <jewel/style/theme.hpp>
 #include <jewel/ui/controls/border.hpp>
+#include <jewel/ui/controls/expander.hpp>
+#include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/icon_button.hpp>
+#include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
+#include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/vector_image.hpp>
+#include <jewel/ui/controls/virtual_rows_panel.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/widget.hpp>
 
@@ -22,13 +28,17 @@
 #include <cmath>
 #include <cstdint>
 #include <span>
+#include <vector>
 
 using jewel::Border;
 using jewel::Brush;
 using jewel::Color;
 using jewel::Dispatcher;
 using jewel::Element;
+using jewel::ImageBrush;
 using jewel::Ref;
+using jewel::Stretch;
+using jewel::TileMode;
 using jewel::Widget;
 using jewel::detail::Reconciler;
 using jewel::detail::SceneBuildOptions;
@@ -53,6 +63,59 @@ bool hasPreview(const Widget& root) {
         }
     }
     return false;
+}
+
+template <class T>
+T* findDescendant(Widget& root) {
+    for (const auto& child : root.children()) {
+        if (auto* match = dynamic_cast<T*>(child.get()); match != nullptr) {
+            return match;
+        }
+        if (T* nested = findDescendant<T>(*child); nested != nullptr) {
+            return nested;
+        }
+    }
+    return nullptr;
+}
+
+template <class T>
+void collectDescendants(Widget& root, std::vector<T*>& out) {
+    for (const auto& child : root.children()) {
+        if (auto* match = dynamic_cast<T*>(child.get()); match != nullptr) {
+            out.push_back(match);
+        }
+        collectDescendants(*child, out);
+    }
+}
+
+jewel::ScrollViewer* findGridScrollViewer(Widget& root) {
+    if (auto* grid = dynamic_cast<jewel::Grid*>(&root); grid != nullptr) {
+        for (const auto& child : grid->children()) {
+            if (auto* viewer = dynamic_cast<jewel::ScrollViewer*>(child.get());
+                viewer != nullptr) {
+                return viewer;
+            }
+        }
+    }
+    for (const auto& child : root.children()) {
+        if (jewel::ScrollViewer* viewer = findGridScrollViewer(*child); viewer != nullptr) {
+            return viewer;
+        }
+    }
+    return nullptr;
+}
+
+const ImageBrush* findTiledBackground(const Widget& root) {
+    if (const auto* border = dynamic_cast<const Border*>(&root);
+        border != nullptr && border->background().asImage() != nullptr) {
+        return border->background().asImage();
+    }
+    for (const auto& child : root.children()) {
+        if (const ImageBrush* found = findTiledBackground(*child); found != nullptr) {
+            return found;
+        }
+    }
+    return nullptr;
 }
 
 } // namespace
@@ -94,6 +157,58 @@ TEST_CASE("Gallery entries navigate to distinct pages with visible previews", "[
     CHECK(frame.currentPageView() == last);
 }
 
+TEST_CASE("The image gallery preview tiles its painted background", "[golden][ui]") {
+    Dispatcher dispatcher;
+    jewel::Frame frame(dispatcher);
+    REQUIRE(frame.navigateTo<gallery::ImagePage>());
+    jewel::detail::measureWidget(frame, jewel::Size{900.0f, 680.0f});
+    jewel::detail::arrangeWidget(frame, jewel::Rect{0.0f, 0.0f, 900.0f, 680.0f});
+    const ImageBrush* background = findTiledBackground(frame);
+    REQUIRE(background != nullptr);
+    CHECK(background->stretch == Stretch::None);
+    CHECK(background->tile == TileMode::Tile);
+}
+
+TEST_CASE("The virtual rows gallery preview stretches to the page width", "[golden][ui]") {
+    Dispatcher dispatcher;
+    jewel::Frame frame(dispatcher);
+    REQUIRE(frame.navigateTo<gallery::VirtualRowsPanelPage>());
+    jewel::detail::measureWidget(frame, jewel::Size{900.0f, 680.0f});
+    jewel::detail::arrangeWidget(frame, jewel::Rect{0.0f, 0.0f, 900.0f, 680.0f});
+    jewel::ScrollViewer* viewer = findGridScrollViewer(frame);
+    REQUIRE(viewer != nullptr);
+    CHECK(viewer->layoutBounds().width > 500.0f);
+}
+
+TEST_CASE("The text box gallery page keeps its fields at a usable width", "[golden][ui]") {
+    Dispatcher dispatcher;
+    jewel::Frame frame(dispatcher);
+    REQUIRE(frame.navigateTo<gallery::TextBoxPage>());
+    jewel::detail::measureWidget(frame, jewel::Size{900.0f, 680.0f});
+    jewel::detail::arrangeWidget(frame, jewel::Rect{0.0f, 0.0f, 900.0f, 680.0f});
+    std::vector<jewel::TextBox*> fields;
+    collectDescendants(frame, fields);
+    REQUIRE(fields.size() >= 3);
+    for (const jewel::TextBox* field : fields) {
+        CHECK(field->layoutBounds().width == Catch::Approx(360.0f));
+    }
+}
+
+TEST_CASE("The expander gallery preview keeps its width when collapsed", "[golden][ui]") {
+    Dispatcher dispatcher;
+    jewel::Frame frame(dispatcher);
+    REQUIRE(frame.navigateTo<gallery::ExpanderPage>());
+    jewel::detail::measureWidget(frame, jewel::Size{900.0f, 680.0f});
+    jewel::detail::arrangeWidget(frame, jewel::Rect{0.0f, 0.0f, 900.0f, 680.0f});
+    auto* expander = findDescendant<jewel::Expander>(frame);
+    REQUIRE(expander != nullptr);
+    CHECK(expander->layoutBounds().width == Catch::Approx(480.0f));
+    expander->isExpanded(false);
+    jewel::detail::measureWidget(frame, jewel::Size{900.0f, 680.0f});
+    jewel::detail::arrangeWidget(frame, jewel::Rect{0.0f, 0.0f, 900.0f, 680.0f});
+    CHECK(expander->layoutBounds().width == Catch::Approx(480.0f));
+}
+
 TEST_CASE("The control gallery renders with theme colors", "[golden][ui]") {
     jewel::golden::Fixture& fixture = jewel::golden::fixture();
     if (!fixture.ready()) {
@@ -128,7 +243,11 @@ TEST_CASE("The control gallery renders with theme colors", "[golden][ui]") {
     SceneComposer composer;
     const jewel::golden::Image image =
         fixture.render(composer.build(*root, options), kSize, 1.0f);
+#if defined(JEWEL_DESIGN_IS_EVERYDAY)
+    jewel::golden::dump(image, "ui_controls_everyday");
+#else
     jewel::golden::dump(image, "ui_controls_md3");
+#endif
 
     // 背景底色是主题的 surface，而不是渲染目标的清屏颜色。
     const Color surfaceColor = theme.color(jewel::style::ColorRole::Surface);

@@ -20,6 +20,7 @@
 #include "ui/input_internal.hpp"
 #include "ui/scene_builder.hpp"
 #include "ui/widget_internal.hpp"
+#include "support/design_guard.hpp"
 
 using jewel::Color;
 using jewel::Dispatcher;
@@ -129,6 +130,7 @@ struct WindowHost {
 } // namespace
 
 TEST_CASE("A title bar measures its natural width and toggles caption buttons", "[titlebar]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Ref<TitleBar> bar(new TitleBar(dispatcher));
     CHECK_FALSE(jewel::detail::InputAccess::isFocusable(*bar));
@@ -172,6 +174,7 @@ TEST_CASE("A title bar measures its natural width and toggles caption buttons", 
 }
 
 TEST_CASE("A title bar paints caption hover, close error fill and disabled state", "[titlebar]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Ref<TitleBar> bar = makeBar(dispatcher, "JewelUI");
     const auto& theme = bar->theme();

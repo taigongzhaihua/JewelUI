@@ -33,6 +33,7 @@ private:
         return Column().spacing(8.0f).children({
             text("虚拟化列表：5000 条记录，只实例化可视范围", Scale::BodyMedium),
             Grid()
+                .columns({GridLength::star()})
                 .rows({GridLength::pixels(240.0f)})
                 .children({
                     Element(ScrollViewer().content(Element(

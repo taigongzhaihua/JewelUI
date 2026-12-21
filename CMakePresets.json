@@ -14,7 +14,7 @@
             "cacheVariables": {
                 "JEWEL_PLATFORM": "win32",
                 "JEWEL_RENDERER": "vulkan",
-                "JEWEL_DESIGN": "md3",
+                "JEWEL_DESIGN": "everyday",
                 "JEWEL_DESIGN_MULTI": "OFF",
                 "JEWEL_BUILD_TESTS": "ON",
                 "JEWEL_BUILD_SAMPLES": "ON"

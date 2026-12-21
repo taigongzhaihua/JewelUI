@@ -8,6 +8,7 @@ add_executable(jewel_ui_tests
     command_line_tests.cpp
     control_state_tests.cpp
     element_build_tests.cpp
+    everyday_visual_tests.cpp
     expander_tests.cpp
     fab_tests.cpp
     frame_tests.cpp
@@ -54,7 +55,12 @@ target_link_libraries(jewel_ui_tests PRIVATE
 
 jewel_apply_ipo(jewel_ui_tests)
 
-foreach(group application badge behavior commandline combobox controls controlstate dialog elementbuild expander fab frame input layout
+if(MSVC)
+    # 控件测试实例化大量模板，Debug 调试信息会超过对象文件的节数限制。
+    target_compile_options(jewel_ui_tests PRIVATE /bigobj)
+endif()
+
+foreach(group application badge behavior commandline combobox controls controlstate dialog elementbuild everyday expander fab frame input layout
         layoutcontrols listtemplate navigationview numberbox page paint property rangeslider reconciler scenecache searchbox snackbar snackbarservice
         splitbutton splitview statemachine tabcontrol tabitem template textbox titlebar tooltipservice treeview
         visualstates

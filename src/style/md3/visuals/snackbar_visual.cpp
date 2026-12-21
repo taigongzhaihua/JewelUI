@@ -318,16 +318,15 @@ void Md3SnackbarVisual::paintIcon(PaintContext& context, const Rect& box, const 
         icon.placement(Size{size, size}, SvgAspectRatio{SvgAlign::MidMid, false})
             .then(Transform2D::translation(Point{target.x, target.y}));
     for (const SvgShape& shape : icon.toShapes(SvgPalette{.currentColor = tint})) {
-        const Shape geometry = shape.shape.transformed(transform);
-        if (geometry.isEmpty()) {
+        const SvgShape placed = shape.transformed(transform);
+        if (placed.shape.isEmpty()) {
             continue;
         }
-        const Shape clip = shape.clip.isEmpty() ? Shape{} : shape.clip.transformed(transform);
-        if (!clip.isEmpty()) {
-            context.pushClip(clip);
+        if (!placed.clip.isEmpty()) {
+            context.pushClip(placed.clip);
         }
-        context.drawShape(geometry, shape.fill, shape.stroke);
-        if (!clip.isEmpty()) {
+        context.drawShape(placed.shape, placed.fill, placed.stroke);
+        if (!placed.clip.isEmpty()) {
             context.popClip();
         }
     }

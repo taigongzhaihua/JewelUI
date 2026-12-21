@@ -32,7 +32,7 @@ private:
     Element preview() {
         const auto modeButton = [this](std::string label, SplitViewMode mode) {
             return Element(Button(std::move(label)))
-                .withProperty(Button::VariantKey, std::string("tonal"))
+                .withProperty(Button::VariantKey, actionButtonVariant())
                 .withCommand(Command([this, mode] { splitMode_.set(mode); }));
         };
         List navigation;
@@ -78,7 +78,7 @@ private:
                     }),
                     Row().spacing(8.0f).children({
                         Element(Button("切换贴靠侧"))
-                            .withProperty(Button::VariantKey, std::string("text"))
+                            .withProperty(Button::VariantKey, subtleButtonVariant())
                             .withCommand(Command([this] {
                                 splitPlacement_.set(splitPlacement_.get() ==
                                                             SplitViewPanePlacement::Left

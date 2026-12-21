@@ -244,24 +244,23 @@ void Md3TreeViewItemVisual::paintSvgIcon(PaintContext& context, const TreeViewIt
         view.icon.placement(Size{box, box}, SvgAspectRatio{SvgAlign::MidMid, false})
             .then(Transform2D::translation(Point{target.x, target.y}));
     for (const SvgShape& shape : view.icon.toShapes(SvgPalette{.currentColor = tint})) {
-        const Shape geometry = shape.shape.transformed(transform);
-        if (geometry.isEmpty()) {
+        const SvgShape placed = shape.transformed(transform);
+        if (placed.shape.isEmpty()) {
             continue;
         }
-        Brush fill = shape.fill;
-        StrokeStyle stroke = shape.stroke;
-        if (shape.opacity < 1.0f) {
-            fill = fill.withOpacity(shape.opacity);
+        Brush fill = placed.fill;
+        StrokeStyle stroke = placed.stroke;
+        if (placed.opacity < 1.0f) {
+            fill = fill.withOpacity(placed.opacity);
             if (!stroke.isEmpty()) {
-                stroke.brush = stroke.brush.withOpacity(shape.opacity);
+                stroke.brush = stroke.brush.withOpacity(placed.opacity);
             }
         }
-        const Shape clip = shape.clip.isEmpty() ? Shape{} : shape.clip.transformed(transform);
-        if (!clip.isEmpty()) {
-            context.pushClip(clip);
+        if (!placed.clip.isEmpty()) {
+            context.pushClip(placed.clip);
         }
-        context.drawShape(geometry, fill, stroke);
-        if (!clip.isEmpty()) {
+        context.drawShape(placed.shape, fill, stroke);
+        if (!placed.clip.isEmpty()) {
             context.popClip();
         }
     }

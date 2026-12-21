@@ -23,6 +23,7 @@
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
 #include "ui/widget_internal.hpp"
+#include "support/design_guard.hpp"
 
 using jewel::Button;
 using jewel::Control;
@@ -188,6 +189,7 @@ bool hasFill(const std::vector<Rect>& painted, Rect expected) {
 
 TEST_CASE("A tab control selects the first enabled tab and lays out tabs and page",
           "[tabcontrol]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     TabsPage page = mountTabs(
@@ -491,6 +493,7 @@ TEST_CASE("A tab command can be removed without losing the selection handler", "
 
 TEST_CASE("A tab item measures its label and paints its hover state",
           "[tabitem]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     TabItem prototype;

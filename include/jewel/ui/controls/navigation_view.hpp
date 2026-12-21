@@ -16,7 +16,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/ref.hpp>
 #include <jewel/style/control_visual.hpp>
 #include <jewel/ui/control.hpp>
-#include <jewel/ui/controls/list_item.hpp>
+#include <jewel/ui/controls/navigation_item.hpp>
 #include <jewel/ui/controls/search_box.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
@@ -49,8 +49,8 @@ enum class NavigationViewPaneDisplayMode : std::uint8_t {
 
 /// @brief 导航视图（设计 05 §7.1.24）：侧边导航面板 + 内容区。
 ///
-/// 面板里是 `ListItem` 原子控件列表（`items()` 与 `footerItems()`），外观包为它们套上
-/// 导航项样式：展开时是带圆角指示器的图标 + 标签行，图标窄栏里只画居中图标。控件负责
+/// 面板里是 `NavigationItem` 列表（`items()` 与 `footerItems()`），导航项拥有独立外观：
+/// 展开时是带圆角指示器的图标 + 标签行，收起时只画居中图标。控件负责
 /// 单选、行漫游、开合动画、自适应显示方式、遮罩轻触与 `Esc` 收起。
 ///
 /// @par 选中与激活
@@ -210,22 +210,22 @@ public:
     const Element& content() const noexcept { return content_; }
 
     /// @brief 设置主导航条目。
-    /// @param value `ListItem` 列表；控件会接管点击、选中与导航项样式。
+    /// @param value `NavigationItem` 列表；控件会接管点击、选中与展开/收起形态。
     /// @return 自身引用，便于链式调用。
-    NavigationView& items(std::vector<Ref<ListItem>> value);
+    NavigationView& items(std::vector<Ref<NavigationItem>> value);
 
     /// @brief 当前主导航条目。
     /// @return 条目列表引用。
-    const std::vector<Ref<ListItem>>& items() const noexcept { return items_; }
+    const std::vector<Ref<NavigationItem>>& items() const noexcept { return items_; }
 
     /// @brief 设置页脚导航条目（贴在面板底部、`paneFooter` 上方）。
-    /// @param value `ListItem` 列表。
+    /// @param value `NavigationItem` 列表。
     /// @return 自身引用，便于链式调用。
-    NavigationView& footerItems(std::vector<Ref<ListItem>> value);
+    NavigationView& footerItems(std::vector<Ref<NavigationItem>> value);
 
     /// @brief 当前页脚导航条目。
     /// @return 条目列表引用。
-    const std::vector<Ref<ListItem>>& footerItems() const noexcept { return footerItems_; }
+    const std::vector<Ref<NavigationItem>>& footerItems() const noexcept { return footerItems_; }
 
     /// @brief 全部条目数量（主条目 + 页脚条目）。
     /// @return 数量。
@@ -234,7 +234,7 @@ public:
     /// @brief 按下标取条目（统一下标：先主条目，再页脚条目）。
     /// @param index 下标。
     /// @return 条目指针；越界或空引用时为 `nullptr`。
-    ListItem* itemAt(std::size_t index) const noexcept;
+    NavigationItem* itemAt(std::size_t index) const noexcept;
 
     /// @brief 设置选中的统一下标（程序化写入，不回调）。
     ///
@@ -249,7 +249,7 @@ public:
 
     /// @brief 当前选中的条目。
     /// @return 条目指针；没有选中时为 `nullptr`。
-    ListItem* selectedItem() const noexcept;
+    NavigationItem* selectedItem() const noexcept;
 
     /// @brief 设置选中变化回调（只在用户操作真正改变选中后调用）。
     /// @param handler 回调；传空函数清除。
@@ -322,8 +322,8 @@ private:
     void writeSearchVisible(bool value);
     void writeSearchPlaceholder(std::string value);
     void writeSearchText(std::string value);
-    void writeItems(std::vector<Ref<ListItem>> value);
-    void writeFooterItems(std::vector<Ref<ListItem>> value);
+    void writeItems(std::vector<Ref<NavigationItem>> value);
+    void writeFooterItems(std::vector<Ref<NavigationItem>> value);
 
     NavigationViewPaneDisplayMode displayModeValue() const noexcept { return displayMode_; }
     bool paneOpenValue() const noexcept { return paneOpen_; }
@@ -339,8 +339,8 @@ private:
     bool searchVisibleValue() const noexcept { return searchVisible_; }
     std::string searchPlaceholderValue() const { return searchPlaceholder_; }
     std::string searchTextValue() const { return searchText_; }
-    std::vector<Ref<ListItem>> itemsValue() const { return items_; }
-    std::vector<Ref<ListItem>> footerItemsValue() const { return footerItems_; }
+    std::vector<Ref<NavigationItem>> itemsValue() const { return items_; }
+    std::vector<Ref<NavigationItem>> footerItemsValue() const { return footerItems_; }
 
 protected:
     Size measure(Size availableSize) override;
@@ -442,14 +442,14 @@ public:
                                                                Invalidation::Paint);
 
     /// @brief 属性标识：主导航条目。
-    static inline const PropertyKey<std::vector<Ref<ListItem>>> ItemsKey =
-        detail::makeProperty<std::vector<Ref<ListItem>>, NavigationView,
+    static inline const PropertyKey<std::vector<Ref<NavigationItem>>> ItemsKey =
+        detail::makeProperty<std::vector<Ref<NavigationItem>>, NavigationView,
                              &NavigationView::writeItems, &NavigationView::itemsValue>(
             "NavigationView.Items", Invalidation::Measure);
 
     /// @brief 属性标识：页脚导航条目。
-    static inline const PropertyKey<std::vector<Ref<ListItem>>> FooterItemsKey =
-        detail::makeProperty<std::vector<Ref<ListItem>>, NavigationView,
+    static inline const PropertyKey<std::vector<Ref<NavigationItem>>> FooterItemsKey =
+        detail::makeProperty<std::vector<Ref<NavigationItem>>, NavigationView,
                              &NavigationView::writeFooterItems,
                              &NavigationView::footerItemsValue>(
             "NavigationView.FooterItems", Invalidation::Measure);
@@ -475,8 +475,8 @@ private:
     void togglePaneFromUser();
     void dismissPaneFromUser();
     void activateItem(int index);
-    void focusItem(ListItem& item);
-    void ensureItemVisible(ListItem& item);
+    void focusItem(NavigationItem& item);
+    void ensureItemVisible(NavigationItem& item);
     void syncPartState();
     style::NavigationViewView view() const;
 
@@ -494,8 +494,8 @@ private:
     Element header_;
     Element content_;
     Ref<Widget> contentView_;
-    std::vector<Ref<ListItem>> items_;
-    std::vector<Ref<ListItem>> footerItems_;
+    std::vector<Ref<NavigationItem>> items_;
+    std::vector<Ref<NavigationItem>> footerItems_;
     int selectedIndex_ = -1;
     bool compactPresentation_ = false;
     float lastAvailableWidth_ = 0.0f;

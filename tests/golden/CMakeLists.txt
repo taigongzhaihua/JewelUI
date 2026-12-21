@@ -41,6 +41,11 @@ target_link_libraries(jewel_golden_tests PRIVATE
 
 jewel_apply_ipo(jewel_golden_tests)
 
+if(MSVC)
+    # 黄金测试包含全部控件与 Catch2，Debug 调试信息会超过对象文件的节数限制。
+    target_compile_options(jewel_golden_tests PRIVATE /bigobj)
+endif()
+
 foreach(group effects sdf stroke style svg text ui device)
     add_test(NAME "golden.${group}" COMMAND jewel_golden_tests "[golden][${group}]")
 endforeach()

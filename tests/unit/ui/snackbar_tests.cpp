@@ -29,6 +29,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "support/design_guard.hpp"
 
 using jewel::Button;
 using jewel::Column;
@@ -246,6 +247,7 @@ TEST_CASE("Keyboard focus moves between snackbar targets and Escape dismisses it
 
 TEST_CASE("A snackbar sits at the bottom of its host and follows MD3 measurements",
           "[snackbar]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Ref<Snackbar> snackbar(new Snackbar(dispatcher));
     snackbar->text("Single-line snackbar with action");

@@ -28,6 +28,7 @@
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
 #include "ui/widget_factory.hpp"
+#include "support/design_guard.hpp"
 
 using jewel::Button;
 using jewel::Color;
@@ -163,6 +164,7 @@ void registerClockedExpander() {
 
 TEST_CASE("Expander measures and arranges its header and content in both directions",
           "[expander]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     Expander expander("高级设置", Element(TextBlock("内容")).withKey("body"));
@@ -224,6 +226,7 @@ TEST_CASE("Expander measures and arranges its header and content in both directi
 }
 
 TEST_CASE("Expander paints and routes input through one padded template surface", "[expander]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     Expander prototype("Header", Element(Button("Action")).withKey("action"));
@@ -357,6 +360,7 @@ TEST_CASE("Expander toggles from the header and keeps content input separate", "
 
 TEST_CASE("Expander animates reveal, preserves content and clears content focus on collapse",
           "[expander]") {
+    JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
     jewel::anim::AnimationScheduler scheduler;
@@ -495,6 +499,7 @@ TEST_CASE("An expander element carries bindings, commands and payload callbacks"
 
 TEST_CASE("Expander paints the MD3 surface, header, chevron and disabled palette",
           "[expander]") {
+    JEWEL_SKIP_UNLESS_MD3();
     const jewel::Theme theme = jewel::Theme::light();
     Dispatcher dispatcher;
     Reconciler reconciler;

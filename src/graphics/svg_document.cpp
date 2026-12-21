@@ -133,6 +133,23 @@ Transform2D placementOf(Rect box, Size target, SvgAspectRatio ratio) noexcept {
 
 } // namespace
 
+SvgShape SvgShape::transformed(const Transform2D& transform) const {
+    SvgShape result = *this;
+    result.shape = shape.transformed(transform);
+    result.clip = clip.isEmpty() ? Shape{} : clip.transformed(transform);
+    if (stroke.scaling == StrokeScaling::ScaleWithShape) {
+        const float scale = std::sqrt(std::abs(transform.determinant()));
+        const float factor = std::isfinite(scale) ? scale : 1.0f;
+        result.stroke.width = stroke.effectiveWidth() * factor;
+        result.stroke.offset = stroke.offset * factor;
+        result.stroke.dash.offset = stroke.dash.offset * factor;
+        for (float& entry : result.stroke.dash.pattern) {
+            entry *= factor;
+        }
+    }
+    return result;
+}
+
 Rect SvgDocument::viewBox() const noexcept {
     return data_ != nullptr ? spanOf(*data_) : Rect{};
 }

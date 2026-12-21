@@ -270,9 +270,7 @@ Ref<Widget> ComboBox::buildMenu() {
         Ref<MenuItem> item = isAttached() ? Ref<MenuItem>(new MenuItem(dispatcher()))
                                           : Ref<MenuItem>(new MenuItem());
         item->label(items_[index]);
-        if (static_cast<int>(index) == selectedIndex_) {
-            item->mark(MenuMark::Radio);
-        }
+        item->selected(static_cast<int>(index) == selectedIndex_);
         item->command(selectCommand(static_cast<int>(index)));
         entries.push_back(std::move(item));
     }

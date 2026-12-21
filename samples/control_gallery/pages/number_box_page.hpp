@@ -13,7 +13,7 @@ public:
     static constexpr PageInfo info{
         .name = "NumberBox",
         .group = "输入",
-        .description = "使用箭头步进，或输入数字后按回车提交。",
+        .description = "使用箭头步进，或输入数字后按回车提交；第三只演示自动千分位。",
         .code = "NumberBox().minimum(0).maximum(10).step(1)",
     };
 
@@ -47,9 +47,15 @@ private:
             Element(NumberBox())
                 .withProperty(Widget::MinWidthKey, 160.0f)
                 .withProperty(Widget::MaxWidthKey, 160.0f)
-                .withProperty(NumberBox::VariantKey, std::string("outlined"))
+                .withProperty(NumberBox::VariantKey, alternateFieldVariant())
                 .withProperty(NumberBox::ValueKey, 2.5)
-                .withProperty(NumberBox::PlaceholderKey, std::string("数量")),
+                .withProperty(NumberBox::PlaceholderKey, alternateFieldLabel()),
+            Element(NumberBox())
+                .withProperty(Widget::MinWidthKey, 180.0f)
+                .withProperty(Widget::MaxWidthKey, 180.0f)
+                .withProperty(NumberBox::ValueKey, 1234567.5)
+                .withProperty(NumberBox::ThousandsSeparatorKey, true)
+                .withProperty(NumberBox::PlaceholderKey, std::string("千分位")),
             text(bind(caption)),
         });
     }

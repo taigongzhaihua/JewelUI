@@ -27,13 +27,80 @@ double sanitizeStep(double value) noexcept {
     return std::isfinite(value) && value > 0.0 ? value : 0.0;
 }
 
-// 把编辑文本解析成有限数字：允许首尾空白，整段必须是一个合法数字，不接受 nan / inf。
-bool parseNumber(std::string_view text, double& out) noexcept {
-    while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) {
+bool isSpaceChar(char value) noexcept { return value == ' ' || value == '\t'; }
+
+// 用户输入校验：允许空串、待输入的正负号、数字、最多一个小数点，以及启用千分位后的
+// 整数组逗号；不接受字母或其他字符。
+bool isValidPartialNumber(std::string_view text, bool grouping) noexcept {
+    while (!text.empty() && isSpaceChar(text.front())) {
         text.remove_prefix(1);
     }
-    while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) {
+    while (!text.empty() && isSpaceChar(text.back())) {
         text.remove_suffix(1);
+    }
+    if (text.empty()) {
+        return true;
+    }
+    std::size_t index = 0;
+    if (text.front() == '-' || text.front() == '+') {
+        index = 1;
+        if (index == text.size()) {
+            return true;
+        }
+    }
+    bool digits = false;
+    bool dot = false;
+    for (; index < text.size(); ++index) {
+        const char value = text[index];
+        if (value >= '0' && value <= '9') {
+            digits = true;
+            continue;
+        }
+        if (value == '.') {
+            if (dot) {
+                return false;
+            }
+            dot = true;
+            continue;
+        }
+        if (value == ',') {
+            if (!grouping || dot || index == 0 || text[index - 1] < '0' ||
+                text[index - 1] > '9') {
+                return false;
+            }
+            if (index + 1 < text.size() && (text[index + 1] < '0' || text[index + 1] > '9')) {
+                return false;
+            }
+            continue;
+        }
+        return false;
+    }
+    return digits || dot;
+}
+
+// 把编辑文本解析成有限数字：允许首尾空白，整段必须是一个合法数字，不接受 nan / inf。
+bool parseNumber(std::string_view text, double& out, bool grouping) noexcept {
+    while (!text.empty() && isSpaceChar(text.front())) {
+        text.remove_prefix(1);
+    }
+    while (!text.empty() && isSpaceChar(text.back())) {
+        text.remove_suffix(1);
+    }
+    if (text.empty()) {
+        return false;
+    }
+    std::string compact;
+    if (grouping && text.find(',') != std::string_view::npos) {
+        compact.reserve(text.size());
+        for (const char value : text) {
+            if (value != ',') {
+                compact.push_back(value);
+            }
+        }
+        text = compact;
+    }
+    if (!text.empty() && text.front() == '+') {
+        text.remove_prefix(1);
     }
     if (text.empty()) {
         return false;
@@ -50,7 +117,7 @@ bool parseNumber(std::string_view text, double& out) noexcept {
 }
 
 // 最短往返表示：12 → "12"、12.5 → "12.5"；负零归一成 "0"。
-std::string formatNumber(double value) {
+std::string formatNumber(double value, bool grouping) {
     if (value == 0.0) {
         value = 0.0;
     }
@@ -59,7 +126,30 @@ std::string formatNumber(double value) {
     if (result.ec != std::errc{}) {
         return {};
     }
-    return std::string(buffer, result.ptr);
+    const std::string_view plain(buffer, result.ptr);
+    if (!grouping || plain.find_first_of("eE") != std::string_view::npos) {
+        return std::string(plain);
+    }
+    const bool negative = !plain.empty() && plain.front() == '-';
+    const std::size_t digitBegin = negative ? 1 : 0;
+    const std::size_t dot = plain.find('.');
+    const std::size_t digitEnd = dot == std::string_view::npos ? plain.size() : dot;
+    const std::size_t digitCount = digitEnd - digitBegin;
+    std::string grouped;
+    grouped.reserve(plain.size() + digitCount / 3);
+    if (negative) {
+        grouped.push_back('-');
+    }
+    for (std::size_t index = 0; index < digitCount; ++index) {
+        if (index > 0 && (digitCount - index) % 3 == 0) {
+            grouped.push_back(',');
+        }
+        grouped.push_back(plain[digitBegin + index]);
+    }
+    if (dot != std::string_view::npos) {
+        grouped.append(plain.substr(dot));
+    }
+    return grouped;
 }
 
 } // namespace
@@ -90,7 +180,10 @@ void NumberBox::initField(Dispatcher* dispatcher) {
     field_->wrapping(TextWrapping::NoWrap);
     field_->placeholder(placeholder_);
     field_->variant(variant_);
-    field_->text(formatNumber(value_));
+    field_->inputFilter([this](std::string_view candidate) {
+        return isValidPartialNumber(candidate, thousandsSeparator_);
+    });
+    field_->text(formatNumber(value_, thousandsSeparator_));
     detail::WidgetAccess::setChildren(*this, {field_});
 }
 
@@ -112,7 +205,7 @@ void NumberBox::showValue() {
     if (field_.get() == nullptr) {
         return;
     }
-    const std::string formatted = formatNumber(value_);
+    const std::string formatted = formatNumber(value_, thousandsSeparator_);
     if (field_->text() != formatted) {
         field_->text(formatted);
     }
@@ -229,6 +322,20 @@ void NumberBox::writeVariant(std::string value) {
     visual_->stateChanged(view());
 }
 
+NumberBox& NumberBox::thousandsSeparator(bool value) {
+    setProperty(ThousandsSeparatorKey, value);
+    return *this;
+}
+
+void NumberBox::writeThousandsSeparator(bool value) {
+    if (thousandsSeparator_ == value) {
+        return;
+    }
+    thousandsSeparator_ = value;
+    showValue();
+    invalidateMeasure();
+}
+
 void NumberBox::commit() { commitText(); }
 
 void NumberBox::commitText() {
@@ -236,7 +343,7 @@ void NumberBox::commitText() {
         return;
     }
     double parsed = 0.0;
-    if (parseNumber(field_->text(), parsed)) {
+    if (parseNumber(field_->text(), parsed, thousandsSeparator_)) {
         const double clamped = (std::clamp)(parsed, minimum_, maximum_);
         const double before = value_;
         if (clamped != before) {
@@ -266,7 +373,7 @@ void NumberBox::stepBy(double delta) {
     }
     double base = value_;
     double parsed = 0.0;
-    if (parseNumber(field_->text(), parsed)) {
+    if (parseNumber(field_->text(), parsed, thousandsSeparator_)) {
         base = (std::clamp)(parsed, minimum_, maximum_);
     }
     const double next = (std::clamp)(base + delta, minimum_, maximum_);
@@ -449,7 +556,7 @@ void NumberBox::applyCommand(const Command& command) {
 void NumberBox::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
     detail::snapshotProperties(*this, properties, ValueKey, MinimumKey, MaximumKey, StepKey,
-                               LargeStepKey, PlaceholderKey, VariantKey);
+                               LargeStepKey, PlaceholderKey, VariantKey, ThousandsSeparatorKey);
 }
 
 std::shared_ptr<const detail::ElementPayload> NumberBox::snapshotPayload() const {

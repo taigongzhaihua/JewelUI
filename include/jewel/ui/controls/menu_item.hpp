@@ -119,6 +119,15 @@ public:
     /// @return 标记种类。
     MenuMark mark() const noexcept { return mark_; }
 
+    /// @brief 设置这一行是否是当前选中项。
+    /// @param[in] value `true` 时用选中着色标出这一行，不额外占用行首标记槽。
+    /// @return 自身引用，便于链式调用。
+    MenuItem& selected(bool value);
+
+    /// @brief 这一行是否是当前选中项。
+    /// @return 选中时为 `true`。
+    bool selected() const noexcept { return selected_; }
+
     /// @brief 设置行首图标。
     /// @param[in] value 24×24 的 SVG 文档；空文档表示没有图标。
     /// @return 自身引用，便于链式调用。
@@ -182,6 +191,7 @@ private:
     std::string supportingText_;
     std::string badge_;
     MenuMark mark_ = MenuMark::None;
+    bool selected_ = false;
     SvgDocument icon_;
     SvgDocument trailingIcon_;
     MenuItemKind kind_ = MenuItemKind::Item;
@@ -189,6 +199,8 @@ private:
 
     void writeKind(MenuItemKind value);
     MenuItemKind kindValue() const noexcept { return kind_; }
+    void writeSelected(bool value);
+    bool selectedValue() const noexcept { return selected_; }
 
     // 由 `Menu` 按整列内容设置：决定哪一条行首/行尾槽需要留出来。
     void setMenuPresentation(bool icons, bool marks, bool submenus, bool trailingIcons);
@@ -245,6 +257,15 @@ public:
     static inline const PropertyKey<MenuMark> MarkKey =
         detail::makeMeasuredProperty<MenuMark, MenuItem, &MenuItem::mark_>(
             "MenuItem.Mark");
+
+    /// @brief 属性标识：当前选中项着色。
+    /// @param Selected 名称实参，仅参与标识比较。
+    /// @param Paint 失效实参，写入后触发重绘。
+    /// @return 以 `"MenuItem.Selected"` 为名的属性标识。
+    static inline const PropertyKey<bool> SelectedKey =
+        detail::makeProperty<bool, MenuItem, &MenuItem::writeSelected,
+                             &MenuItem::selectedValue>("MenuItem.Selected",
+                                                       Invalidation::Paint);
 
     /// @brief 属性标识：行首图标。
     /// @param Icon 名称实参，仅参与标识比较。

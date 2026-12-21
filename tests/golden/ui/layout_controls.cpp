@@ -18,6 +18,7 @@
 
 #include <catch_amalgamated.hpp>
 
+#include "support/design_guard.hpp"
 #include "support/golden_fixture.hpp"
 #include "support/ui_probes.hpp"
 #include "ui/reconciler.hpp"
@@ -120,6 +121,7 @@ TEST_CASE("Grid star columns split the width evenly", "[golden][ui]") {
 }
 
 TEST_CASE("A divider draws one hairline and honours its insets", "[golden][ui]") {
+    JEWEL_SKIP_UNLESS_MD3();
     jewel::golden::Fixture& fixture = jewel::golden::fixture();
     if (!fixture.ready()) {
         return;
@@ -203,6 +205,7 @@ TEST_CASE("A divider draws one hairline and honours its insets", "[golden][ui]")
 
 TEST_CASE("A list item is a full-bleed row and only a selected item has a container",
           "[golden][ui]") {
+    JEWEL_SKIP_UNLESS_MD3();
     jewel::golden::Fixture& fixture = jewel::golden::fixture();
     if (!fixture.ready()) {
         return;
@@ -279,6 +282,7 @@ TEST_CASE("A list item is a full-bleed row and only a selected item has a contai
 }
 
 TEST_CASE("A list draws one inset hairline between its rows", "[golden][ui]") {
+    JEWEL_SKIP_UNLESS_MD3();
     jewel::golden::Fixture& fixture = jewel::golden::fixture();
     if (!fixture.ready()) {
         return;

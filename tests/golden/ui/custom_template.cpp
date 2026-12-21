@@ -20,6 +20,7 @@
 #include <jewel/ui/templates/control_template.hpp>
 #include <jewel/ui/widget.hpp>
 
+#include "support/design_guard.hpp"
 #include "support/golden_fixture.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
@@ -69,6 +70,7 @@ jewel::Point fillPoint(const Widget& widget) {
 } // namespace
 
 TEST_CASE("A custom template replaces the control's own visuals", "[golden][ui]") {
+    JEWEL_SKIP_UNLESS_MD3();
     jewel::golden::Fixture& target = fixture();
     if (!target.ready()) {
         return;

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <numbers>
 #include <span>
 #include <utility>
@@ -164,8 +165,8 @@ Path Path::stroked(const StrokeStyle& style) const {
     const float rightWidth = halfWidth - style.offset;
     const bool closedOffset = leftWidth > 0.0f && rightWidth > 0.0f;
 
-    detail::PathBuilder builder;
-    bool any = false;
+    detail::PathBuilder combined;
+    std::vector<Path> parts;
     for (std::size_t contourIndex = 0; contourIndex < subpathCount(); ++contourIndex) {
         std::span<const Point> points = subpath(contourIndex);
         const bool closed = isSubpathClosed(contourIndex);
@@ -223,6 +224,7 @@ Path Path::stroked(const StrokeStyle& style) const {
             continue;
         }
 
+        detail::PathBuilder builder;
         if (closed) {
             // 闭合轮廓没有端点：内外两条环各自闭合。两环走向相反，`NonZero` 填充正好
             // 把内部挖空，只留下描边带。
@@ -236,25 +238,60 @@ Path Path::stroked(const StrokeStyle& style) const {
                 builder.lineTo(right[index]);
             }
             builder.close();
-            any = true;
+        } else {
+            // 开放轮廓：一侧正向走完，绕过终点，再从另一侧反向回来，最后绕过起点闭合。
+            builder.moveTo(left.front());
+            for (std::size_t index = 1; index < left.size(); ++index) {
+                builder.lineTo(left[index]);
+            }
+            appendCap(builder, points[count - 1], lastDirection, halfWidth, style.cap);
+            for (std::size_t index = right.size(); index-- > 0;) {
+                builder.lineTo(right[index]);
+            }
+            appendCap(builder, points[0], Point{-firstDirection.x, -firstDirection.y}, halfWidth,
+                      style.cap);
+            builder.close();
+        }
+        Path piece = builder.build(FillRule::NonZero);
+        if (piece.isEmpty()) {
             continue;
         }
-
-        // 开放轮廓：一侧正向走完，绕过终点，再从另一侧反向回来，最后绕过起点闭合。
-        builder.moveTo(left.front());
-        for (std::size_t index = 1; index < left.size(); ++index) {
-            builder.lineTo(left[index]);
+        // 同一路径的多个子路径展开成描边带后可能重叠（例如图标的屋顶与屋身）。不合并时
+        // 距离场会把重叠轮廓的内部边当成真实边界，放大后在那条线上出现半透明接缝；
+        // 只对包围盒相交的块做并集，互不相交的多段/虚线仍走原来的轻量拼接。
+        for (std::size_t index = 0; index < parts.size();) {
+            if (parts[index].bounds().intersects(piece.bounds())) {
+                piece = booleanOp(parts[index], piece, BooleanOp::Union);
+                parts.erase(parts.begin() + static_cast<std::ptrdiff_t>(index));
+                index = 0;
+            } else {
+                ++index;
+            }
         }
-        appendCap(builder, points[count - 1], lastDirection, halfWidth, style.cap);
-        for (std::size_t index = right.size(); index-- > 0;) {
-            builder.lineTo(right[index]);
-        }
-        appendCap(builder, points[0], Point{-firstDirection.x, -firstDirection.y}, halfWidth,
-                  style.cap);
-        builder.close();
-        any = true;
+        parts.push_back(std::move(piece));
     }
-    return any ? builder.build(FillRule::NonZero) : Path{};
+    if (parts.empty()) {
+        return Path{};
+    }
+    if (parts.size() == 1) {
+        return parts.front();
+    }
+    for (const Path& part : parts) {
+        for (std::size_t contourIndex = 0; contourIndex < part.subpathCount(); ++contourIndex) {
+            const std::span<const Point> points = part.subpath(contourIndex);
+            if (points.size() < 2) {
+                continue;
+            }
+            combined.moveTo(points.front());
+            for (std::size_t index = 1; index < points.size(); ++index) {
+                combined.lineTo(points[index]);
+            }
+            if (part.isSubpathClosed(contourIndex)) {
+                combined.close();
+            }
+        }
+    }
+    return combined.build(FillRule::NonZero);
 }
 
 // --- 描边样式 --------------------------------------------------------------

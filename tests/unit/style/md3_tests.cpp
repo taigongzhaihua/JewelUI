@@ -15,6 +15,8 @@
 #include <utility>
 #include <vector>
 
+#if defined(JEWEL_DESIGN_IS_MD3)
+
 using jewel::Color;
 using jewel::Theme;
 using jewel::style::ColorRole;
@@ -70,16 +72,17 @@ std::array<NamedScheme, 3> schemes(const DesignTokens& tokens) {
 
 } // namespace
 
-TEST_CASE("The md3 pack names itself and is the active design", "[md3]") {
+TEST_CASE("The md3 pack names itself and matches the active design when selected", "[md3]") {
     static_assert(DesignPack<jewel::style::md3::Design>);
     CHECK(jewel::style::md3::Design::name() == "md3");
-    CHECK(jewel::style::ActiveDesign::name() == "md3");
-    CHECK(jewel::style::kActiveDesignName == "md3");
     // CMake 选项与生成的头文件必须一致。
     CHECK(jewel::style::kActiveDesignName == JEWEL_DESIGN_NAME);
 
     const DesignTokens& tokens = jewel::style::md3::Design::tokens();
     CHECK(tokens.name == "md3");
+    // MD3 专项断言只在 MD3 构建成立；其他构建的默认包不是 MD3（设计 10 §9）。
+    CHECK(jewel::style::ActiveDesign::name() == "md3");
+    CHECK(jewel::style::kActiveDesignName == "md3");
     // 每个二进制只有一份表：设计包每次都交出同一个实例。
     CHECK(&tokens == &jewel::style::ActiveDesign::tokens());
 }
@@ -144,8 +147,8 @@ TEST_CASE("The MD3 palette is the baseline purple family", "[md3]") {
     CHECK(tokens.accent.g == primary.g);
     CHECK(tokens.accent.b == primary.b);
 
-    // `Theme::light()` 取设计包的浅色方案，而不是中性灰占位。
-    const Theme light = Theme::light();
+    // 直接用 MD3 的 token 表构造主题，结果不随编译期选中的默认包变化。
+    const Theme light = Theme::fromTokens(tokens, jewel::ThemeMode::Light);
     CHECK(light.packName() == "md3");
     CHECK(light.color(ColorRole::Primary).b == primary.b);
 }
@@ -220,7 +223,8 @@ TEST_CASE("MD3 type, shape, elevation and motion match the documented table", "[
 }
 
 TEST_CASE("MD3 surfaces stay flat", "[md3]") {
-    const Theme light = Theme::light();
+    const DesignTokens& tokens = jewel::style::md3::Design::tokens();
+    const Theme light = Theme::fromTokens(tokens, jewel::ThemeMode::Light);
     for (std::size_t index = 0; index < kColorRoleCount; ++index) {
         const ColorRole role = static_cast<ColorRole>(index);
         CHECK_FALSE(light.surfaceMaterial(role).isBackdrop());
@@ -231,9 +235,18 @@ TEST_CASE("MD3 surfaces stay flat", "[md3]") {
     CHECK(surface.asSolid()->color == light.color(ColorRole::Surface));
 
     // 深色快照给自身方案的表面着色，而不是浅色方案的表面。
-    const Theme dark = Theme::dark();
+    const Theme dark = Theme::fromTokens(tokens, jewel::ThemeMode::Dark);
     REQUIRE(light.elevation(ElevationLevel::Level3).surface.asSolid() != nullptr);
     REQUIRE(dark.elevation(ElevationLevel::Level3).surface.asSolid() != nullptr);
     CHECK(dark.elevation(ElevationLevel::Level3).surface.asSolid()->color !=
           light.elevation(ElevationLevel::Level3).surface.asSolid()->color);
 }
+
+#else
+
+// MD3 专项测试只在 MD3 构建运行；其他构建不链接 MD3 设计包（设计 10 §9）。
+TEST_CASE("MD3 pack tests are skipped outside MD3 builds", "[md3]") {
+    SUCCEED("active design is not md3");
+}
+
+#endif

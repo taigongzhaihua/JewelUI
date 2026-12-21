@@ -13,7 +13,8 @@ public:
         .name = "SplitButton",
         .group = "按钮",
         .description = "点击主按钮保存，点击箭头打开菜单。",
-        .code = "SplitButton(\"保存\").variant(\"outlined\")",
+        .code = everydayDesign() ? "SplitButton(\"保存\").variant(\"primary\")"
+                                 : "SplitButton(\"保存\").variant(\"outlined\")",
     };
 
     explicit SplitButtonPage(Dispatcher& dispatcher) : Page(dispatcher) {
@@ -35,6 +36,13 @@ private:
                 .withProperty(Widget::FlyoutKey, Ref<Widget>(menu))
                 .withCommand(Command([this] { result.set("已保存"); }));
         };
+        if (everydayDesign()) {
+            return Column().spacing(12.0f).children({
+                Row().spacing(12.0f).children({save(""), save("primary"), save("danger"),
+                                               SplitButton("不可用").enabled(false)}),
+                text(bind(result)),
+            });
+        }
         return Column().spacing(12.0f).children({
             Row().spacing(12.0f).children({save("filled"),
                                            save("tonal"),
