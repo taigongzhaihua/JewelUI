@@ -59,11 +59,14 @@ void Md3NavigationViewVisual::paintPane(PaintContext& context, const NavigationV
     if (!container.isNone()) {
         context.drawShape(shape, container);
     }
-    if (bounds.width >= kDividerWidth) {
-        context.drawShape(
-            rectShape(Rect{bounds.right() - kDividerWidth, bounds.y, kDividerWidth,
-                           bounds.height}),
-            SolidBrush{view.theme.color(ColorRole::OutlineVariant)});
+    if (bounds.width >= kDividerWidth && bounds.height >= kDividerWidth) {
+        const Rect divider =
+            view.top ? Rect{bounds.x, bounds.bottom() - kDividerWidth, bounds.width,
+                            kDividerWidth}
+                     : Rect{bounds.right() - kDividerWidth, bounds.y, kDividerWidth,
+                            bounds.height};
+        context.drawShape(rectShape(divider),
+                          SolidBrush{view.theme.color(ColorRole::OutlineVariant)});
     }
 }
 

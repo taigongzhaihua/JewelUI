@@ -48,8 +48,8 @@ private:
         Ref<NavigationItem> help = makeItem<style::StandardIcon::CircleHelp>("帮助");
         Ref<NavigationItem> feedback = makeItem<style::StandardIcon::Bell>("通知");
 
-        return NavigationView()
-            .items({overviewHeader, home, documents, separator, recent, favorites})
+        NavigationView view;
+        view.items({overviewHeader, home, documents, separator, recent, favorites})
             .footerItems({help, feedback})
             .settingsVisible(true)
             .paneHeader(Element(TextBlock("JewelUI")))
@@ -61,10 +61,32 @@ private:
             .paneDisplayMode(NavigationViewPaneDisplayMode::Left)
             .openPaneLength(240.0f)
             .selectedIndex(1)
-            .content(text("展开“文档”查看二级导航；底部有页脚项与设置入口。", Scale::BodyMedium))
+            .content(text("展开“文档”查看二级导航；切换顶部模式后条目会横向排列并自动溢出。",
+                          Scale::BodyMedium))
             .minWidth(600.0f)
             .minHeight(320.0f);
+
+        return Column()
+            .spacing(12.0f)
+            .children({
+                Row()
+                    .spacing(8.0f)
+                    .children({
+                        action("左侧", [this] { mode_.set(NavigationViewPaneDisplayMode::Left); }),
+                        action("紧凑", [this] {
+                            mode_.set(NavigationViewPaneDisplayMode::LeftCompact);
+                        }),
+                        action("最小", [this] {
+                            mode_.set(NavigationViewPaneDisplayMode::LeftMinimal);
+                        }),
+                        action("顶部", [this] { mode_.set(NavigationViewPaneDisplayMode::Top); }),
+                    }),
+                Element(std::move(view))
+                    .withBinding(NavigationView::PaneDisplayModeKey, bind(mode_)),
+            });
     }
+
+    Property<NavigationViewPaneDisplayMode> mode_{NavigationViewPaneDisplayMode::Left};
 };
 
 } // namespace gallery

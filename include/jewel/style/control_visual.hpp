@@ -2438,6 +2438,7 @@ struct NavigationViewView {
     bool overlay = false;     ///< 面板是否浮在内容区之上（决定有没有抬升阴影）。
     bool compact = false;     ///< 是否处于图标窄栏形态。
     float reveal = 1.0f;      ///< 面板打开进度：0 收起、1 完全打开。
+    bool top = false;         ///< 面板是否为内容区顶部的横向导航条（内缘分隔线在底部）。
 };
 
 /// @brief 导航视图的外观实现：内容背景、面板表面与模态遮罩都归它画。

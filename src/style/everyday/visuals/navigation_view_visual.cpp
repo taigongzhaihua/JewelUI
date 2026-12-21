@@ -60,14 +60,16 @@ void EverydayNavigationViewVisual::paintPane(PaintContext& context,
     if (!container.isNone()) {
         context.drawShape(shape, container);
     }
-    if (bounds.width >= detail::kStroke) {
+    if (bounds.width >= detail::kStroke && bounds.height >= detail::kStroke) {
         const Color line = detail::isHighContrast(view.theme)
                                ? view.theme.color(ColorRole::Outline)
                                : view.theme.color(ColorRole::OutlineVariant);
-        context.drawShape(
-            rectShape(Rect{bounds.right() - detail::kStroke, bounds.y, detail::kStroke,
-                           bounds.height}),
-            SolidBrush{line});
+        const Rect divider =
+            view.top ? Rect{bounds.x, bounds.bottom() - detail::kStroke, bounds.width,
+                            detail::kStroke}
+                     : Rect{bounds.right() - detail::kStroke, bounds.y, detail::kStroke,
+                            bounds.height};
+        context.drawShape(rectShape(divider), SolidBrush{line});
     }
 }
 

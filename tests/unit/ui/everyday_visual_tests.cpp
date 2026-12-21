@@ -595,6 +595,29 @@ TEST_CASE("Everyday navigation items render headers, separators, levels and chev
     CHECK(findStrokedShape(nestedContext.finish()).has_value());
 }
 
+TEST_CASE("Everyday navigation top bars put their divider on the bottom edge", "[everyday]") {
+    JEWEL_SKIP_UNLESS_EVERYDAY();
+    const Theme theme = Theme::light();
+    VisualHostProbe host;
+    const std::unique_ptr<jewel::style::NavigationViewVisual> visual =
+        jewel::style::createNavigationViewVisual(host);
+    const jewel::style::NavigationViewView view{
+        .theme = theme,
+        .bounds = Rect{0.0f, 0.0f, 200.0f, 48.0f},
+        .dpiScale = 1.0f,
+        .top = true,
+    };
+    PaintContext context(Size{200.0f, 48.0f});
+    visual->paintPane(context, view);
+    const std::optional<PaintCommand> divider =
+        findSolidShape(context.finish(), theme.color(ColorRole::OutlineVariant));
+    REQUIRE(divider.has_value());
+    CHECK(divider->shape.bounds().x == Catch::Approx(0.0f));
+    CHECK(divider->shape.bounds().y == Catch::Approx(47.0f));
+    CHECK(divider->shape.bounds().width == Catch::Approx(200.0f));
+    CHECK(divider->shape.bounds().height == Catch::Approx(1.0f));
+}
+
 TEST_CASE("Everyday number boxes align each spin arrow with its half", "[everyday]") {
     JEWEL_SKIP_UNLESS_EVERYDAY();
     const Theme theme = Theme::light();

@@ -38,13 +38,16 @@ namespace jewel {
 /// - `Left`：展开面板内嵌在左侧，收起时不占空间；
 /// - `LeftCompact`：收起时保留一条图标窄栏，打开时展开并让内容区让位；
 /// - `LeftMinimal`：收起时不占空间，打开时浮在内容区上并带遮罩；
-/// - `Auto`：按可用宽度在三种模式之间自动切换（宽 ≥ 1000 → `Left`，宽 ≥ 640 →
+/// - `Top`：横向导航条固定在内容区上方，条目从左到右排列，放不下的条目收进
+///   右侧的“更多”溢出菜单；不显示开合按钮、面板标题、搜索与面板底栏；
+/// - `Auto`：按可用宽度在三种左侧模式之间自动切换（宽 ≥ 1000 → `Left`，宽 ≥ 640 →
 ///   `LeftCompact`，更窄 → `LeftMinimal`）。
 enum class NavigationViewPaneDisplayMode : std::uint8_t {
     Auto = 0,        ///< 按可用宽度自动选择。
     Left = 1,        ///< 展开面板（内嵌）。
     LeftCompact = 2, ///< 图标窄栏（内嵌）。
     LeftMinimal = 3, ///< 最小形态（浮层）。
+    Top = 4,         ///< 顶部横向导航条（带溢出菜单）。
 };
 
 /// @brief 导航视图（设计 05 §7.1.24）：侧边导航面板 + 内容区。
@@ -551,6 +554,7 @@ private:
     void updateAdaptiveMode(float availableWidth);
     bool isOverlayMode() const noexcept;
     bool isCompactMode() const noexcept;
+    bool isTopMode() const noexcept;
     float currentPaneWidth() const noexcept;
     void animatePaneProgress();
     void onPaneProgressChanged();
@@ -560,7 +564,9 @@ private:
     void syncItems(bool resetScroll = false);
     void applyItemPresentation();
     void applySelection();
-    void setCompactPresentation(bool compact);
+    void syncOverflowPresentation();
+    void rebuildOverflowMenu();
+    void updateOverflowButtonState();
     void togglePaneFromUser();
     void dismissPaneFromUser();
     void activateItem(NavigationItem* item);

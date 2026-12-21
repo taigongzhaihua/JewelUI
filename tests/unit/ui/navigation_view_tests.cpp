@@ -10,6 +10,7 @@
 #include <jewel/ui/command.hpp>
 #include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/list_item.hpp>
+#include <jewel/ui/controls/menu.hpp>
 #include <jewel/ui/controls/navigation_view.hpp>
 #include <jewel/ui/controls/search_box.hpp>
 #include <jewel/ui/controls/text_block.hpp>
@@ -1033,6 +1034,233 @@ TEST_CASE("A compact navigation rail hides headers, separators and nested rows",
     CHECK(separator->parent() != nullptr);
     CHECK(child->parent() != nullptr);
     CHECK(view->settingsItem()->boundsInRoot().height > 0.0f);
+}
+
+TEST_CASE("A navigation view lays out a top bar with overflow, footer and settings",
+          "[navigationview]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<NavigationItem> header(new NavigationItem("分组"));
+    header->kind(NavigationItemKind::Header);
+    Ref<NavigationItem> home = makeItem<StandardIcon::Home>("主页");
+    Ref<NavigationItem> parent = makeItem<StandardIcon::Folder>("文档");
+    Ref<NavigationItem> child = makeItem<StandardIcon::FileText>("指南");
+    Ref<NavigationItem> files = makeItem<StandardIcon::FileText>("文件");
+    Ref<NavigationItem> help = makeItem<StandardIcon::CircleHelp>("帮助");
+    parent->items({child});
+
+    std::vector<int> selectionEvents;
+    std::vector<int> invokeEvents;
+    NavigationView nav;
+    nav.paneDisplayMode(NavigationViewPaneDisplayMode::Top)
+        .paneToggleVisible(true)
+        .searchVisible(true)
+        .paneHeader(Element(TextBlock("PANE")))
+        .paneFooter(Element(TextBlock("FOOT")))
+        .header(Element(TextBlock("TITLE")))
+        .content(Element(TextBlock("BODY")))
+        .items({header, home, parent, files})
+        .footerItems({help})
+        .settingsVisible(true)
+        .backButtonVisible(true)
+        .selectedIndex(1)
+        .onSelectionChanged([&selectionEvents](int index) { selectionEvents.push_back(index); })
+        .onItemInvoked([&invokeEvents](int index) { invokeEvents.push_back(index); });
+
+    Ref<Widget> root = reconciler.mount(Element(std::move(nav)), dispatcher);
+    REQUIRE(root);
+    auto* view = dynamic_cast<NavigationView*>(root.get());
+    REQUIRE(view != nullptr);
+    relayout(*root, Size{kWidth, kHeight});
+
+    CHECK(view->paneDisplayMode() == NavigationViewPaneDisplayMode::Top);
+    CHECK(view->effectivePaneDisplayMode() == NavigationViewPaneDisplayMode::Top);
+    CHECK(header->parent() == nullptr);
+    CHECK(child->parent() == nullptr);
+    REQUIRE(parent->parent() != nullptr);
+
+    const Rect homeRect = home->boundsInRoot();
+    const Rect parentRect = parent->boundsInRoot();
+    const Rect filesRect = files->boundsInRoot();
+    const Rect helpRect = help->boundsInRoot();
+    const Rect settingsRect = view->settingsItem()->boundsInRoot();
+    REQUIRE(homeRect.width > 0.0f);
+    REQUIRE(parentRect.width > 0.0f);
+    CHECK(parentRect.x > homeRect.x);
+    CHECK(filesRect.x > parentRect.x);
+    CHECK(helpRect.x > filesRect.x);
+    CHECK(settingsRect.x > helpRect.x);
+    CHECK(approx(homeRect.y + homeRect.height * 0.5f,
+                 parentRect.y + parentRect.height * 0.5f));
+    CHECK(approx(settingsRect.y + settingsRect.height * 0.5f,
+                 parentRect.y + parentRect.height * 0.5f));
+
+    // 顶部条占满宽度，内容与页面标题区落在它下面，不再给侧栏让位。
+    TextBlock* body = findText(*root, "BODY");
+    REQUIRE(body != nullptr);
+    CHECK(body->boundsInRoot().x < 20.0f);
+    CHECK(body->boundsInRoot().y > homeRect.y + homeRect.height);
+
+    TextBlock* title = findText(*root, "TITLE");
+    REQUIRE(title != nullptr);
+    CHECK(title->boundsInRoot().y >= homeRect.y + homeRect.height - 1.0f);
+    const auto hiddenByAncestor = [](const Widget* widget) {
+        for (const Widget* node = widget; node != nullptr; node = node->parent()) {
+            if (!node->isVisible()) {
+                return true;
+            }
+        }
+        return false;
+    };
+    TextBlock* paneText = findText(*root, "PANE");
+    REQUIRE(paneText != nullptr);
+    CHECK(hiddenByAncestor(paneText));
+    TextBlock* paneFooter = findText(*root, "FOOT");
+    REQUIRE(paneFooter != nullptr);
+    CHECK(hiddenByAncestor(paneFooter));
+
+    // 顶部模式只有返回按钮可见：开合按钮与溢出按钮都隐藏。
+    std::vector<jewel::IconButton*> visibleButtons;
+    std::vector<jewel::IconButton*> allButtons;
+    collectAll(*root, allButtons);
+    for (jewel::IconButton* button : allButtons) {
+        if (button->isVisible()) {
+            visibleButtons.push_back(button);
+        }
+    }
+    REQUIRE(visibleButtons.size() == 1);
+    const Rect backRect = visibleButtons.front()->boundsInRoot();
+    CHECK(approx(backRect.x, 8.0f));
+    CHECK(backRect.y >= homeRect.y + homeRect.height - 1.0f);
+
+    // 点击与键盘都在顶层横向条目上工作。
+    InputRouter router(*root);
+    const auto click = [&router](Widget& item) {
+        const Rect bounds = item.boundsInRoot();
+        const Point point{bounds.x + bounds.width * 0.5f, bounds.y + bounds.height * 0.5f};
+        router.pointerMove(point);
+        router.pointerDown(point);
+        router.pointerUp(point);
+    };
+    click(*files);
+    CHECK(view->selectedIndex() == 4);
+    CHECK(files->isSelected());
+    REQUIRE(selectionEvents.size() == 1);
+    CHECK(selectionEvents.back() == 4);
+    REQUIRE(invokeEvents.size() == 1);
+    CHECK(invokeEvents.back() == 4);
+
+    REQUIRE(router.focus().focus(*home));
+    CHECK(router.keyDown(KeyCode::Right, Modifier::None, false));
+    CHECK(router.focus().focused() == parent.get());
+    CHECK(router.keyDown(KeyCode::Down, Modifier::None, false));
+    CHECK(router.focus().focused() == files.get());
+    CHECK(router.keyDown(KeyCode::Left, Modifier::None, false));
+    CHECK(router.focus().focused() == parent.get());
+    CHECK(router.keyDown(KeyCode::End, Modifier::None, false));
+    CHECK(router.focus().focused() == view->settingsItem().get());
+
+    // 选中折叠中的子项时，顶部条高亮它的顶层祖先。
+    view->selectedIndex(3);
+    CHECK(view->selectedIndex() == 3);
+    CHECK(child->isSelected());
+    CHECK(parent->isSelected());
+
+    // 切回左侧模式后，标题、子项与面板部件恢复挂载。
+    view->paneDisplayMode(NavigationViewPaneDisplayMode::Left);
+    relayout(*root, Size{kWidth, kHeight});
+    CHECK(view->effectivePaneDisplayMode() == NavigationViewPaneDisplayMode::Left);
+    CHECK(header->parent() != nullptr);
+    CHECK(child->parent() != nullptr);
+    CHECK(home->boundsInRoot().y > title->boundsInRoot().y);
+}
+
+TEST_CASE("A top navigation bar moves overflow items into a more menu",
+          "[navigationview]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    std::vector<Ref<NavigationItem>> items{
+        makeItem<StandardIcon::Home>("主页"),
+        makeItem<StandardIcon::Folder>("文件管理"),
+        makeItem<StandardIcon::FileText>("数据统计"),
+        makeItem<StandardIcon::Star>("收藏夹"),
+        makeItem<StandardIcon::Bell>("通知中心"),
+        makeItem<StandardIcon::Clock>("最近访问"),
+    };
+    std::vector<int> selectionEvents;
+    std::vector<int> invokeEvents;
+    NavigationView nav;
+    nav.paneDisplayMode(NavigationViewPaneDisplayMode::Top)
+        .items(items)
+        .selectedIndex(0)
+        .onSelectionChanged([&selectionEvents](int index) { selectionEvents.push_back(index); })
+        .onItemInvoked([&invokeEvents](int index) { invokeEvents.push_back(index); });
+    Ref<Widget> root = reconciler.mount(Element(std::move(nav)), dispatcher);
+    REQUIRE(root);
+    auto* view = dynamic_cast<NavigationView*>(root.get());
+    REQUIRE(view != nullptr);
+    relayout(*root, Size{200.0f, 400.0f});
+
+    REQUIRE(items[0]->boundsInRoot().width > 0.0f);
+    CHECK(items[0]->boundsInRoot().x < 200.0f);
+    std::size_t overflowed = 0;
+    for (const Ref<NavigationItem>& item : items) {
+        if (item->boundsInRoot().x >= 200.0f) {
+            ++overflowed;
+        }
+    }
+    REQUIRE(overflowed > 0);
+
+    jewel::IconButton* overflowButton = nullptr;
+    std::vector<jewel::IconButton*> buttons;
+    collectAll(*root, buttons);
+    for (jewel::IconButton* button : buttons) {
+        if (button->isVisible()) {
+            overflowButton = button;
+            break;
+        }
+    }
+    REQUIRE(overflowButton != nullptr);
+    const Rect overflowRect = overflowButton->boundsInRoot();
+    CHECK(overflowRect.x + overflowRect.width <= 200.0f + 0.6f);
+    CHECK(overflowRect.y < items[0]->boundsInRoot().y + items[0]->boundsInRoot().height);
+    auto* overflowMenu = dynamic_cast<jewel::Menu*>(overflowButton->flyout().get());
+    REQUIRE(overflowMenu != nullptr);
+    CHECK(overflowMenu->itemCount() == overflowed);
+    CHECK(items[0]->isFocusable());
+    REQUIRE(overflowMenu->itemAt(0) != nullptr);
+    CHECK(overflowMenu->itemAt(0)->label() == items[1]->text());
+    overflowMenu->itemAt(0)->performClick();
+    CHECK(view->selectedIndex() == 1);
+    CHECK(items[1]->isSelected());
+    REQUIRE(selectionEvents.size() == 1);
+    CHECK(selectionEvents.back() == 1);
+    REQUIRE(invokeEvents.size() == 1);
+    CHECK(invokeEvents.back() == 1);
+
+    InputRouter router(*root);
+    REQUIRE(router.focus().focus(*items[0]));
+    CHECK(router.keyDown(KeyCode::Right, Modifier::None, false));
+    CHECK(router.focus().focused() == overflowButton);
+    CHECK(router.keyDown(KeyCode::Left, Modifier::None, false));
+    CHECK(router.focus().focused() == items[0].get());
+
+    // 拉宽后所有条目重新回到顶部条，溢出按钮隐藏。
+    relayout(*root, Size{1600.0f, 400.0f});
+    CHECK_FALSE(overflowButton->isVisible());
+    for (const Ref<NavigationItem>& item : items) {
+        CHECK(item->boundsInRoot().width > 0.0f);
+        CHECK(item->boundsInRoot().x < 1600.0f);
+        CHECK(item->isFocusable());
+    }
+
+    // 再次缩窄：溢出菜单按新的可见宽度重建。
+    relayout(*root, Size{200.0f, 400.0f});
+    CHECK(overflowButton->isVisible());
+    REQUIRE(overflowButton->flyout() != nullptr);
+    auto* narrowedMenu = dynamic_cast<jewel::Menu*>(overflowButton->flyout().get());
+    REQUIRE(narrowedMenu != nullptr);
+    CHECK(narrowedMenu->itemCount() > 0);
 }
 
 TEST_CASE("A navigation view paints MD3 nested rows, headers and separators",
