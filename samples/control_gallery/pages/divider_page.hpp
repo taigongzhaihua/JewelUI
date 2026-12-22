@@ -11,31 +11,48 @@ public:
     static constexpr PageInfo info{
         .name = "Divider",
         .group = "布局",
-        .description = "比较通栏、缩进和竖向分隔线。",
-        .code = "Divider().variant(\"inset\")",
+        .description = "演示通栏、缩进与竖向三种分隔线。",
+        .sourcePath = "samples/control_gallery/pages/divider_page.hpp",
     };
 
     explicit DividerPage(Dispatcher& dispatcher) : Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
-        content(exampleLayout(info, preview()));
+        content(exampleLayout(info, examples()));
     }
 
 private:
-    Element preview() {
-        return Column()
-            .spacing(8.0f)
-            .padding(Thickness::symmetric(12.0f, 0.0f))
-            .children({
-            text("分隔线：通栏（贯穿父控件）/ 缩进到内容区 / 竖线", Scale::BodyMedium),
-            Element(Divider()),
-            Element(Divider()).withProperty(Divider::VariantKey, std::string("inset")),
-            Row().spacing(12.0f).children({
-                text("左栏", Scale::BodyMedium),
-                Element(Divider()).withProperty(Divider::VerticalKey, true),
-                text("竖线把两段文字分开", Scale::BodyMedium),
-            }),
-        });
+    std::vector<DemoCase> examples() {
+        return {
+            demoCase(
+                "通栏分隔线",
+                "Divider()",
+                Column().spacing(8.0f).children({
+                    text("上方内容", Scale::BodyMedium),
+                    Element(Divider()),
+                    text("下方内容", Scale::BodyMedium),
+                }),
+                "贯穿父控件宽度的默认分隔线。"),
+            demoCase(
+                "缩进分隔线",
+                "Element(Divider()).withProperty(\n"
+                "    Divider::VariantKey, \"inset\")",
+                Column().spacing(8.0f).children({
+                    text("上方内容", Scale::BodyMedium),
+                    Element(Divider()).withProperty(Divider::VariantKey, std::string("inset")),
+                    text("下方内容", Scale::BodyMedium),
+                }),
+                "inset 变体在左右留出缩进。"),
+            demoCase(
+                "竖向分隔线",
+                "Element(Divider()).withProperty(Divider::VerticalKey, true)",
+                Row().spacing(12.0f).children({
+                    text("左栏", Scale::BodyMedium),
+                    Element(Divider()).withProperty(Divider::VerticalKey, true),
+                    text("右栏", Scale::BodyMedium),
+                }),
+                "在横向布局中分隔两组内容。"),
+        };
     }
 };
 

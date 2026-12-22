@@ -12,19 +12,45 @@ public:
     static constexpr PageInfo info{
         .name = "Frame",
         .group = "导航",
-        .description = "打开另一页，再用上方的后退与前进恢复页面。",
-        .code = "frame()->navigateTo<TabControlPage>();",
+        .description = "演示页面导航与历史后退/前进。",
+        .sourcePath = "samples/control_gallery/pages/frame_page.hpp",
     };
 
     explicit FramePage(Dispatcher& dispatcher) : Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
-        content(exampleLayout(info, preview()));
+        content(exampleLayout(info, examples()));
     }
 
 private:
-    Element preview() {
-        return action("打开 TabControl", [this] { frame()->navigateTo<TabControlPage>(); });
+    std::vector<DemoCase> examples() {
+        return {
+            demoCase(
+                "打开目标页面",
+                "frame()->navigateTo<TabControlPage>();",
+                Row().spacing(12.0f).children({
+                    action("打开 TabControl", [this] { frame()->navigateTo<TabControlPage>(); }),
+                    text("点击后由外层 Frame 切换到 TabControl 页面。", Scale::BodyMedium),
+                }),
+                "Frame 保存历史并将新页面压入后退栈。"),
+            demoCase(
+                "历史后退与前进",
+                "frame()->goBack();\n"
+                "frame()->goForward();",
+                Row().spacing(12.0f).children({
+                    action("后退", [this] {
+                        if (frame() != nullptr) {
+                            frame()->goBack();
+                        }
+                    }),
+                    action("前进", [this] {
+                        if (frame() != nullptr) {
+                            frame()->goForward();
+                        }
+                    }),
+                }),
+                "导航后可用 goBack/goForward 在历史页面间往返。"),
+        };
     }
 };
 

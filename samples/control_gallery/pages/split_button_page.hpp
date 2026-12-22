@@ -12,44 +12,74 @@ public:
     static constexpr PageInfo info{
         .name = "SplitButton",
         .group = "按钮",
-        .description = "点击主按钮保存，点击箭头打开菜单。",
-        .code = everydayDesign() ? "SplitButton(\"保存\").variant(\"primary\")"
-                                 : "SplitButton(\"保存\").variant(\"outlined\")",
+        .description = "演示主操作、下拉菜单、外观变体与禁用状态。",
+        .sourcePath = "samples/control_gallery/pages/split_button_page.hpp",
     };
 
     explicit SplitButtonPage(Dispatcher& dispatcher) : Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
-        content(exampleLayout(info, preview()));
+        content(exampleLayout(info, examples()));
     }
 
 private:
     Property<std::string> result{std::string("尚未保存")};
 
-    Element preview() {
+    Ref<Menu> makeMenu() {
         Ref<Menu> menu(new Menu(dispatcher()));
         Ref<MenuItem> saveAs(new MenuItem("另存为"));
         saveAs->command(Command([this] { result.set("已另存副本"); }));
         menu->items({saveAs});
-        const auto save = [this, menu](const char* variant) {
-            return Element(SplitButton("保存").variant(variant))
-                .withProperty(Widget::FlyoutKey, Ref<Widget>(menu))
-                .withCommand(Command([this] { result.set("已保存"); }));
-        };
+        return menu;
+    }
+
+    Element saveButton(const char* variant) {
+        return Element(SplitButton("保存").variant(variant))
+            .withProperty(Widget::FlyoutKey, Ref<Widget>(makeMenu()))
+            .withCommand(Command([this] { result.set("已保存"); }));
+    }
+
+    std::vector<DemoCase> examples() {
+        std::vector<Element> variants;
+        std::string variantsCode;
+        const std::string mainVariant = everydayDesign() ? "primary" : "filled";
         if (everydayDesign()) {
-            return Column().spacing(12.0f).children({
-                Row().spacing(12.0f).children({save(""), save("primary"), save("danger"),
-                                               SplitButton("不可用").enabled(false)}),
-                text(bind(result)),
-            });
+            variants = {saveButton(""), saveButton("primary"), saveButton("danger")};
+            variantsCode = "Row().spacing(12.0f).children({\n"
+                           "    SplitButton(\"保存\").variant(\"\"),\n"
+                           "    SplitButton(\"保存\").variant(\"primary\"),\n"
+                           "    SplitButton(\"保存\").variant(\"danger\"),\n"
+                           "})";
+        } else {
+            variants = {saveButton("filled"), saveButton("tonal"), saveButton("outlined")};
+            variantsCode = "Row().spacing(12.0f).children({\n"
+                           "    SplitButton(\"保存\").variant(\"filled\"),\n"
+                           "    SplitButton(\"保存\").variant(\"tonal\"),\n"
+                           "    SplitButton(\"保存\").variant(\"outlined\"),\n"
+                           "})";
         }
-        return Column().spacing(12.0f).children({
-            Row().spacing(12.0f).children({save("filled"),
-                                           save("tonal"),
-                                           save("outlined"),
-                                           SplitButton("不可用").enabled(false)}),
-            text(bind(result)),
-        });
+        return {
+            demoCase(
+                "主操作与下拉菜单",
+                "Ref<Menu> menu(new Menu(dispatcher()));\n"
+                "menu->items({Ref<MenuItem>(new MenuItem(\"另存为\"))});\n"
+                "Element(SplitButton(\"保存\").variant(\"" +
+                    mainVariant + "\"))\n"
+                    "    .withProperty(Widget::FlyoutKey, Ref<Widget>(menu))\n"
+                    "    .withCommand(Command([this] { result.set(\"已保存\"); }))",
+                Column().spacing(12.0f).children({
+                    Row().spacing(12.0f).children({saveButton(mainVariant.c_str())}),
+                    text(bind(result)),
+                }),
+                "主段触发保存命令，右侧箭头打开更多操作。"),
+            demoCase("外观变体", std::move(variantsCode),
+                     Row().spacing(12.0f).children(std::move(variants)),
+                     "通过 variant 切换强调级别。"),
+            demoCase("禁用状态", "Element(SplitButton(\"不可用\").enabled(false))",
+                     Row().spacing(12.0f).children(
+                         {Element(SplitButton("不可用").enabled(false))}),
+                     "禁用后主段与下拉段都不响应输入。"),
+        };
     }
 };
 

@@ -10,7 +10,6 @@
 #include "pages/chip_page.hpp"
 #include "pages/column_page.hpp"
 #include "pages/combo_box_page.hpp"
-#include "pages/dialog_action_page.hpp"
 #include "pages/dialog_page.hpp"
 #include "pages/divider_page.hpp"
 #include "pages/dock_page.hpp"
@@ -22,7 +21,6 @@
 #include "pages/image_page.hpp"
 #include "pages/list_item_page.hpp"
 #include "pages/list_page.hpp"
-#include "pages/menu_item_page.hpp"
 #include "pages/menu_page.hpp"
 #include "pages/navigation_view_page.hpp"
 #include "pages/number_box_page.hpp"
@@ -31,10 +29,7 @@
 #include "pages/progress_ring_page.hpp"
 #include "pages/radio_button_page.hpp"
 #include "pages/range_slider_page.hpp"
-#include "pages/repeat_page.hpp"
 #include "pages/row_page.hpp"
-#include "pages/scroll_bar_page.hpp"
-#include "pages/scroll_content_presenter_page.hpp"
 #include "pages/scroll_viewer_page.hpp"
 #include "pages/search_box_page.hpp"
 #include "pages/segmented_button_page.hpp"
@@ -44,7 +39,6 @@
 #include "pages/split_view_page.hpp"
 #include "pages/stack_page.hpp"
 #include "pages/tab_control_page.hpp"
-#include "pages/tab_item_page.hpp"
 #include "pages/text_block_page.hpp"
 #include "pages/text_box_page.hpp"
 #include "pages/title_bar_page.hpp"
@@ -53,7 +47,6 @@
 #include "pages/tooltip_page.hpp"
 #include "pages/tree_view_page.hpp"
 #include "pages/vector_image_page.hpp"
-#include "pages/virtual_rows_panel_page.hpp"
 #include "pages/wrap_page.hpp"
 
 namespace gallery {
@@ -86,20 +79,15 @@ inline constexpr Entry catalog[] = {
     entry<ListPage>(),
     entry<ListItemPage>(),
     entry<TreeViewPage>(),
-    entry<RepeatPage>(),
-    entry<VirtualRowsPanelPage>(),
     entry<NavigationViewPage>(),
     entry<FramePage>(),
     entry<PageDemo>(),
     entry<TabControlPage>(),
-    entry<TabItemPage>(),
     entry<TitleBarPage>(),
     entry<SplitViewPage>(),
     entry<ExpanderPage>(),
     entry<MenuPage>(),
-    entry<MenuItemPage>(),
     entry<DialogPage>(),
-    entry<DialogActionPage>(),
     entry<TooltipPage>(),
     entry<SnackbarPage>(),
     entry<BadgePage>(),
@@ -116,8 +104,6 @@ inline constexpr Entry catalog[] = {
     entry<CanvasPage>(),
     entry<DockPage>(),
     entry<ScrollViewerPage>(),
-    entry<ScrollBarPage>(),
-    entry<ScrollContentPresenterPage>(),
     entry<TextBlockPage>(),
     entry<ImagePage>(),
     entry<VectorImagePage>(),

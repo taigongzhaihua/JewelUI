@@ -1,4 +1,5 @@
 add_executable(jewel_golden_tests
+    "${PROJECT_SOURCE_DIR}/samples/control_gallery/source_link.cpp"
     device/incremental_repaint.cpp
     effects/blur_brush.cpp
     effects/shadow.cpp
@@ -40,6 +41,9 @@ target_link_libraries(jewel_golden_tests PRIVATE
     jewel_warnings)
 
 jewel_apply_ipo(jewel_golden_tests)
+if(WIN32)
+    target_link_libraries(jewel_golden_tests PRIVATE shell32)
+endif()
 
 if(MSVC)
     # 黄金测试包含全部控件与 Catch2，Debug 调试信息会超过对象文件的节数限制。

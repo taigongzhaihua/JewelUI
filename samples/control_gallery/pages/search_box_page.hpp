@@ -11,45 +11,64 @@ public:
     static constexpr PageInfo info{
         .name = "SearchBox",
         .group = "输入",
-        .description = "输入关键词，回车提交或按 Esc 清空。",
-        .code = everydayDesign() ? "SearchBox().variant(\"subtle\")"
-                                 : "SearchBox().variant(\"outlined\")",
+        .description = "演示关键字输入、样式变体与禁用状态。",
+        .sourcePath = "samples/control_gallery/pages/search_box_page.hpp",
     };
 
     explicit SearchBoxPage(Dispatcher& dispatcher) : Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
-        content(exampleLayout(info, preview()));
+        content(exampleLayout(info, examples()));
     }
 
 private:
     Property<std::string> searchQuery_{std::string{}};
 
-    Element preview() {
+    std::vector<DemoCase> examples() {
+        const std::string variant = alternateFieldVariant();
         SearchBox filled;
         filled.placeholder("输入关键词，回车提交").onSubmit([](const std::string& text) {
             log(LogLevel::Info, "searchbox submitted: " + text);
         });
-        SearchBox outlined;
-        outlined.placeholder(alternateFieldLabel()).variant(alternateFieldVariant());
-        return Element(
-            Column()
-                .spacing(16.0f)
-                .padding(Thickness::all(24.0f))
-                .children({
-                    Element(TextBlock("SearchBox"))
-                        .withProperty(TextBlock::TypeScaleKey, Scale::TitleLarge),
+        SearchBox alternate;
+        alternate.placeholder(alternateFieldLabel()).variant(variant);
+        return {
+            demoCase(
+                "输入与提交",
+                "SearchBox().placeholder(\"输入关键词，回车提交\")\n"
+                "    .onSubmit([](const std::string& text) { /* 处理搜索 */ })",
+                Column().spacing(12.0f).children({
                     Element(std::move(filled))
                         .withProperty(Widget::MinWidthKey, 360.0f)
                         .withProperty(Widget::MaxWidthKey, 360.0f)
                         .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left)
                         .withBinding(SearchBox::TextKey, bindTwoWay(searchQuery_)),
-                    Element(std::move(outlined))
+                    text(bind(searchQuery_)),
+                }),
+                "回车提交关键词，按 Esc 清空当前输入。"),
+            demoCase(
+                "样式变体",
+                "SearchBox().placeholder(\"" + alternateFieldLabel() + "\")\n"
+                "    .variant(\"" + variant + "\")",
+                Column().spacing(12.0f).children({
+                    Element(std::move(alternate))
                         .withProperty(Widget::MinWidthKey, 360.0f)
                         .withProperty(Widget::MaxWidthKey, 360.0f)
                         .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left),
-                    text(bind(searchQuery_)),
-                }));
+                }),
+                "通过 variant 切换搜索框的容器样式。"),
+            demoCase(
+                "禁用状态",
+                "Element(SearchBox()).withProperty(Control::EnabledKey, false)",
+                Column().spacing(12.0f).children({
+                    Element(SearchBox())
+                        .withProperty(Widget::MinWidthKey, 360.0f)
+                        .withProperty(Widget::MaxWidthKey, 360.0f)
+                        .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left)
+                        .withProperty(Control::EnabledKey, false),
+                }),
+                "禁用搜索框不响应输入。"),
+        };
     }
 };
 

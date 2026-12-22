@@ -21,7 +21,10 @@ public:
         key(term.empty() ? "Home" : "Search:" + term);
         std::vector<Element> rows{
             text(term.empty() ? "JewelUI Gallery" : "搜索结果 · " + term, Scale::HeadlineMedium),
-            text("选择控件查看交互示例与 C++ 用法。", Scale::BodyMedium),
+            text("选择控件查看不同形态的交互示例与对应 C++ 代码。", Scale::BodyMedium),
+            action("GitHub 仓库", [] {
+                openExternalUrl("https://github.com/taigongzhaihua/JewelUI");
+            }).withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left),
         };
         std::vector<Element> links;
         std::string_view group;

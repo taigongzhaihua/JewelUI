@@ -13,61 +13,69 @@ public:
     static constexpr PageInfo info{
         .name = "Fab",
         .group = "按钮",
-        .description = "比较浮动操作按钮的尺寸、配色、扩展与禁用状态。",
-        .code = "Fab(\"新建\").variant(\"primary\")",
+        .description = "演示浮动操作按钮的尺寸、扩展形态、外观与禁用状态。",
+        .sourcePath = "samples/control_gallery/pages/fab_page.hpp",
     };
 
     explicit FabPage(Dispatcher& dispatcher) : Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
-        content(exampleLayout(info, preview()));
+        content(exampleLayout(info, examples()));
     }
 
 private:
-    Element preview() {
-        const SvgDocument icon = iconDocument();
-        const Element iconElement = Element(VectorImage(icon));
-        const auto place = [](Element element) {
-            return element.withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left)
-                .withProperty(Widget::VerticalAlignmentKey, VerticalAlignment::Center);
-        };
-        const auto logClick = [](std::string name) {
-            return [name = std::move(name)](const RoutedEventArgs&) {
-                log(LogLevel::Info, "fab clicked: " + name);
-            };
-        };
+    Element placed(Element element) {
+        return element.withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left)
+            .withProperty(Widget::VerticalAlignmentKey, VerticalAlignment::Center);
+    }
+
+    Element makeFab(style::FabSize size, const char* variant, bool extended, bool enabled) {
+        const Element iconElement = Element(VectorImage(iconDocument()));
+        Fab fab = extended ? Fab(iconElement, "新建") : Fab(iconElement);
+        fab.size(size).variant(variant).onClick([](const RoutedEventArgs&) {
+            log(LogLevel::Info, "fab clicked");
+        });
+        if (!enabled) {
+            fab.enabled(false);
+        }
+        return placed(Element(std::move(fab)));
+    }
+
+    std::vector<DemoCase> examples() {
         const bool everyday = everydayDesign();
-        Fab small(iconElement);
-        small.size(style::FabSize::Small).variant("primary").onClick(logClick("small"));
-        Fab regular(iconElement);
-        regular.size(style::FabSize::Regular)
-            .variant(everyday ? "normal" : "secondary")
-            .onClick(logClick("regular"));
-        Fab large(iconElement);
-        large.size(style::FabSize::Large)
-            .variant(everyday ? "primary" : "tertiary")
-            .onClick(logClick("large"));
-        Fab extended(iconElement, "Compose");
-        extended.variant("primary").onClick(logClick("extended"));
-        Fab labelOnly("Reroute");
-        labelOnly.variant(everyday ? "normal" : "surface").onClick(logClick("label-only"));
-        Fab disabled(iconElement, "Disabled");
-        disabled.variant("primary").enabled(false);
-        return Element(Column()
-                           .spacing(24.0f)
-                           .padding(Thickness::all(24.0f))
-                           .children({
-                               Row().spacing(24.0f).children({
-                                   place(Element(std::move(small))),
-                                   place(Element(std::move(regular))),
-                                   place(Element(std::move(large))),
-                               }),
-                               Row().spacing(24.0f).children({
-                                   place(Element(std::move(extended))),
-                                   place(Element(std::move(labelOnly))),
-                                   place(Element(std::move(disabled))),
-                               }),
-                           }));
+        const char* regularVariant = everyday ? "normal" : "secondary";
+        const char* largeVariant = everyday ? "primary" : "tertiary";
+        const char* labelVariant = everyday ? "normal" : "surface";
+        const std::string sizeCode =
+            std::string("Fab(icon).size(style::FabSize::Small).variant(\"primary\")\n"
+                        "Fab(icon).size(style::FabSize::Regular).variant(\"") +
+            regularVariant + "\")\nFab(icon).size(style::FabSize::Large).variant(\"" +
+            largeVariant + "\")";
+        const std::string extendedCode =
+            std::string("Fab(icon, \"新建\").variant(\"primary\")\n"
+                        "Fab(\"新建\").variant(\"") +
+            labelVariant + "\")";
+        return {
+            demoCase("尺寸", sizeCode,
+                     Row().spacing(24.0f).children({
+                         makeFab(style::FabSize::Small, "primary", false, true),
+                         makeFab(style::FabSize::Regular, regularVariant, false, true),
+                         makeFab(style::FabSize::Large, largeVariant, false, true),
+                     }),
+                     "同一图标按钮支持 Small / Regular / Large 三种尺寸。"),
+            demoCase("扩展与纯文字", extendedCode,
+                     Row().spacing(24.0f).children({
+                         makeFab(style::FabSize::Regular, "primary", true, true),
+                         placed(Element(Fab("新建").variant(labelVariant))),
+                     }),
+                     "扩展 FAB 同时显示图标与标签，也可以只显示文字。"),
+            demoCase("禁用状态",
+                     "Element(Fab(icon, \"新建\").variant(\"primary\").enabled(false))",
+                     Row().spacing(24.0f).children({
+                         makeFab(style::FabSize::Regular, "primary", true, false),
+                     }),
+                     "禁用后不响应点击。"),
+        };
     }
 };
 

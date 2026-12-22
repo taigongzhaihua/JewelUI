@@ -11,23 +11,39 @@ public:
     static constexpr PageInfo info{
         .name = "ProgressRing",
         .group = "反馈",
-        .description = "比较固定进度与循环圆环。",
-        .code = "ProgressRing().value(70.0f)",
+        .description = "演示确定进度与不定进度圆环。",
+        .sourcePath = "samples/control_gallery/pages/progress_ring_page.hpp",
     };
 
     explicit ProgressRingPage(Dispatcher& dispatcher) : Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
-        content(exampleLayout(info, preview()));
+        content(exampleLayout(info, examples()));
     }
 
 private:
-    Element preview() {
-        return Row().spacing(16.0f).children({
-            Element(ProgressRing()).withProperty(ProgressRing::ValueKey, 70.0f),
-            Element(ProgressRing()).withProperty(ProgressRing::IsIndeterminateKey, true),
-            text("圆环：确定态 / 不定态", Scale::BodyMedium),
-        });
+    std::vector<DemoCase> examples() {
+        return {
+            demoCase(
+                "确定进度",
+                "Element(ProgressRing())\n"
+                "    .withProperty(ProgressRing::ValueKey, 70.0f)",
+                Row().spacing(16.0f).children({
+                    Element(ProgressRing()).withProperty(ProgressRing::ValueKey, 70.0f),
+                    text("已完成 70%", Scale::BodyMedium),
+                }),
+                "用圆环展示确定进度。"),
+            demoCase(
+                "不定进度",
+                "Element(ProgressRing())\n"
+                "    .withProperty(ProgressRing::IsIndeterminateKey, true)",
+                Row().spacing(16.0f).children({
+                    Element(ProgressRing())
+                        .withProperty(ProgressRing::IsIndeterminateKey, true),
+                    text("等待任务完成…", Scale::BodyMedium),
+                }),
+                "总量未知时使用循环圆环。"),
+        };
     }
 };
 

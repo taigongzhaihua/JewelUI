@@ -11,18 +11,33 @@ public:
     static constexpr PageInfo info{
         .name = "TitleBar",
         .group = "导航",
-        .description = "拖动标题栏移动窗口，双击最大化，右键打开系统菜单。",
-        .code = "TitleBar(\"JewelUI\").showMaximize(false)",
+        .description = "演示自定义标题栏与是否显示最大化按钮的差异。",
+        .sourcePath = "samples/control_gallery/pages/title_bar_page.hpp",
     };
 
     explicit TitleBarPage(Dispatcher& dispatcher) : Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
-        content(exampleLayout(info, preview()));
+        content(exampleLayout(info, examples()));
     }
 
 private:
-    Element preview() { return TitleBar("自定义标题栏").showMaximize(false).minWidth(520.0f); }
+    std::vector<DemoCase> examples() {
+        return {
+            demoCase(
+                "自定义标题栏",
+                "TitleBar(\"自定义标题栏\")\n"
+                "    .showMaximize(false)\n"
+                "    .minWidth(520.0f)",
+                TitleBar("自定义标题栏").showMaximize(false).minWidth(520.0f),
+                "用于 WindowMode::TitleBarless 窗口，支持拖动、双击与系统菜单。"),
+            demoCase(
+                "显示最大化按钮",
+                "TitleBar(\"文档\").minWidth(520.0f)",
+                TitleBar("文档").minWidth(520.0f),
+                "默认显示最大化/还原按钮。"),
+        };
+    }
 };
 
 } // namespace gallery

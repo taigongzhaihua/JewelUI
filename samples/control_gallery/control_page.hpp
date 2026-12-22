@@ -10,6 +10,9 @@
 #include <jewel/ui/controls/tab_control.hpp>
 #include <jewel/ui/controls/tab_item.hpp>
 #include <jewel/ui/controls/text_block.hpp>
+#include <jewel/text/font.hpp>
+
+#include "source_link.hpp"
 
 #include <functional>
 #include <string>
@@ -82,31 +85,101 @@ struct PageInfo {
     std::string_view name;
     const char* group;
     const char* description;
-    const char* code;
+    const char* sourcePath;
 };
 
-inline Element exampleLayout(const PageInfo& info, Element preview) {
-    const auto tab = [](const char* label, Element content) {
-        Element body = Column().padding(Thickness::all(24.0f)).children({std::move(content)});
-        ScrollViewer scroll;
-        scroll.horizontalScrollBarVisibility(ScrollBarVisibility::Auto).content(std::move(body));
-        return demoTab(label, page(label, scroll));
-    };
+struct DemoCase {
+    std::string title;
+    std::string description;
+    std::string code;
+    Element preview;
+};
+
+inline DemoCase demoCase(std::string title,
+                         std::string code,
+                         Element preview,
+                         std::string description = {}) {
+    return DemoCase{std::move(title), std::move(description), std::move(code), std::move(preview)};
+}
+
+inline Font codeFont() {
+    return Font::fromFamilies(FontFamilyList{FontFamily::generic(GenericFamily::Monospace),
+                                             FontFamily::systemUI()},
+                              13.0f);
+}
+
+inline Element codeBlock(std::string code) {
+    std::vector<Element> lines;
+    std::size_t start = 0;
+    while (start <= code.size()) {
+        const std::size_t end = code.find('\n', start);
+        std::string line = code.substr(start, end == std::string::npos ? end : end - start);
+        TextBlock block(std::move(line));
+        block.typeScale(Scale::BodySmall)
+            .font(codeFont())
+            .wrapping(TextWrapping::Wrap)
+            .horizontalAlignment(HorizontalAlignment::Left);
+        lines.push_back(Element(std::move(block)));
+        if (end == std::string::npos) {
+            break;
+        }
+        start = end + 1;
+    }
+    Card card;
+    card.variant("filled");
+    card.padding(Thickness::all(12.0f));
+    card.content(Column().spacing(2.0f).children(std::move(lines)));
+    return Element(std::move(card));
+}
+
+inline Element exampleLayout(const PageInfo& info, std::vector<DemoCase> examples) {
+    const std::string url = githubSourceUrl(info.sourcePath);
+    Element sourceLink = Element(Button("在 GitHub 查看源码").variant(subtleButtonVariant()))
+                             .withProperty(Widget::TooltipKey, url)
+                             .withCommand(Command([url] { openExternalUrl(url); }));
     Element header = Column()
                          .spacing(8.0f)
                          .padding(Thickness::all(24.0f))
                          .children({
                              text(std::string("控件  /  ") + info.group, Scale::BodySmall),
-                             text(std::string(info.name), Scale::HeadlineMedium),
+                             Row().spacing(12.0f).children({
+                                 text(std::string(info.name), Scale::HeadlineMedium),
+                                 std::move(sourceLink),
+                             }),
                              text(info.description, Scale::BodyMedium),
                          });
-    Element tabs = TabControl().children({
-        tab("交互示例", Card().variant("outlined").content(std::move(preview))),
-        tab("C++ 用法", Card().variant("filled").content(text(info.code, Scale::BodyLarge))),
-    });
+
+    std::vector<Element> cards;
+    cards.reserve(examples.size());
+    for (DemoCase& example : examples) {
+        std::vector<Element> content{
+            text(std::move(example.title), Scale::TitleMedium),
+        };
+        if (!example.description.empty()) {
+            content.push_back(text(std::move(example.description), Scale::BodySmall));
+        }
+        Card previewCard;
+        previewCard.variant("filled");
+        previewCard.padding(Thickness::all(16.0f));
+        previewCard.content(std::move(example.preview));
+        content.push_back(Element(std::move(previewCard)));
+        content.push_back(codeBlock(std::move(example.code)));
+        Card caseCard;
+        caseCard.variant("outlined");
+        caseCard.padding(Thickness::all(18.0f));
+        caseCard.content(Column().spacing(12.0f).children(std::move(content)));
+        cards.push_back(Element(std::move(caseCard)));
+    }
+
+    ScrollViewer scroll;
+    scroll.horizontalScrollBarVisibility(ScrollBarVisibility::Disabled)
+        .content(Column()
+                     .spacing(16.0f)
+                     .padding(Thickness::all(24.0f))
+                     .children(std::move(cards)));
     return Dock().children({
         Dock::dock(std::move(header), DockSide::Top),
-        Dock::dock(std::move(tabs), DockSide::Fill),
+        Dock::dock(std::move(scroll), DockSide::Fill),
     });
 }
 

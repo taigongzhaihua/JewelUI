@@ -11,33 +11,56 @@ public:
     static constexpr PageInfo info{
         .name = "Chip",
         .group = "按钮",
-        .description = "比较辅助芯片与可选中的筛选芯片。",
-        .code = "Chip(\"筛选\").variant(\"filter\")",
+        .description = "演示辅助芯片、筛选芯片与禁用状态。",
+        .sourcePath = "samples/control_gallery/pages/chip_page.hpp",
     };
 
     explicit ChipPage(Dispatcher& dispatcher) : Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
-        content(exampleLayout(info, preview()));
+        content(exampleLayout(info, examples()));
     }
 
 private:
-    Element preview() {
-        return Row().spacing(12.0f).children({
-            Element(Chip("辅助芯片"))
-                .withProperty(Widget::TooltipKey,
-                              std::string("工具提示：指针停在这里 0.6 秒就弹出来，"
-                                          "它是一块浮层窗口，移开就收起")),
-            Element(Chip("筛选"))
-                .withProperty(Chip::VariantKey, std::string("filter"))
-                .withProperty(Chip::IsCheckedKey, false)
-                .withProperty(Widget::TooltipKey, std::string("筛选：可选中")),
-            Element(Chip("已筛选"))
-                .withProperty(Chip::VariantKey, std::string("filter"))
-                .withProperty(Chip::IsCheckedKey, true)
-                .withProperty(Widget::TooltipKey,
-                              std::string("提示条贴着控件下沿；下面放不下时会翻到上面")),
-        });
+    std::vector<DemoCase> examples() {
+        return {
+            demoCase(
+                "辅助芯片",
+                "Element(Chip(\"辅助芯片\")).withProperty(\n"
+                "    Widget::TooltipKey, \"辅助说明\")",
+                Row().spacing(12.0f).children({
+                    Element(Chip("辅助芯片"))
+                        .withProperty(Widget::TooltipKey,
+                                      std::string("工具提示：指针停留后显示，移开收起")),
+                }),
+                "辅助芯片用于轻量操作或状态提示。"),
+            demoCase(
+                "筛选芯片",
+                "Element(Chip(\"筛选\"))\n"
+                "    .withProperty(Chip::VariantKey, \"filter\")\n"
+                "    .withProperty(Chip::IsCheckedKey, false)\n"
+                "Element(Chip(\"已筛选\"))\n"
+                "    .withProperty(Chip::VariantKey, \"filter\")\n"
+                "    .withProperty(Chip::IsCheckedKey, true)",
+                Row().spacing(12.0f).children({
+                    Element(Chip("筛选"))
+                        .withProperty(Chip::VariantKey, std::string("filter"))
+                        .withProperty(Chip::IsCheckedKey, false),
+                    Element(Chip("已筛选"))
+                        .withProperty(Chip::VariantKey, std::string("filter"))
+                        .withProperty(Chip::IsCheckedKey, true),
+                }),
+                "filter 变体可以显示未选中与已选中两种形态。"),
+            demoCase("禁用状态", "Element(Chip(\"禁用筛选\"))\n"
+                                 "    .withProperty(Chip::VariantKey, \"filter\")\n"
+                                 "    .withProperty(Control::EnabledKey, false)",
+                     Row().spacing(12.0f).children({
+                         Element(Chip("禁用筛选"))
+                             .withProperty(Chip::VariantKey, std::string("filter"))
+                             .withProperty(Control::EnabledKey, false),
+                     }),
+                     "禁用芯片不响应点击。"),
+        };
     }
 };
 

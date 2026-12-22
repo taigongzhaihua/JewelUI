@@ -13,31 +13,47 @@ public:
     static constexpr PageInfo info{
         .name = "ListItem",
         .group = "集合",
-        .description = "比较带图标、辅助文字、尾部文字和禁用状态的行。",
-        .code = "ListItem(\"收件箱\").trailingText(\"24\")",
+        .description = "演示列表行的图标、辅助文字、尾部文字、选中与禁用状态。",
+        .sourcePath = "samples/control_gallery/pages/list_item_page.hpp",
     };
 
     explicit ListItemPage(Dispatcher& dispatcher) : Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
-        content(exampleLayout(info, preview()));
+        content(exampleLayout(info, examples()));
     }
 
 private:
-    Element preview() {
-        const SvgDocument icon = iconDocument();
+    Element row(Element element) {
+        return element.withProperty(Widget::MinWidthKey, 360.0f)
+            .withProperty(Widget::MaxWidthKey, 360.0f)
+            .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left);
+    }
 
-        const auto listItemWithIcon = [&icon](std::string title, std::string supporting) {
-            ListItem item(std::move(title));
-            item.supportingText(std::move(supporting));
-            item.content(Element(VectorImage(icon)));
-            return Element(std::move(item));
+    std::vector<DemoCase> examples() {
+        const SvgDocument icon = iconDocument();
+        ListItem iconRow("相册");
+        iconRow.supportingText("前置图标与辅助文字");
+        iconRow.content(Element(VectorImage(icon)));
+        return {
+            demoCase(
+                "图标与辅助文字",
+                "ListItem(\"相册\")\n"
+                "    .supportingText(\"前置图标与辅助文字\")\n"
+                "    .content(Element(VectorImage(icon)))",
+                row(Element(std::move(iconRow))),
+                "行首内容槽可放图标或头像，辅助文字显示在标题下方。"),
+            demoCase(
+                "尾部文字与选中态",
+                "ListItem(\"收件箱\").trailingText(\"24\").selected(true)",
+                row(Element(ListItem("收件箱").trailingText("24").selected(true))),
+                "尾部文字右对齐，选中状态由列表注入或直接指定。"),
+            demoCase(
+                "禁用状态",
+                "Element(ListItem(\"离线文件\").enabled(false))",
+                row(Element(ListItem("离线文件").enabled(false))),
+                "禁用行不响应点击与键盘激活。"),
         };
-        return Column().spacing(16.0f).children({
-            listItemWithIcon("相册", "前置图标与辅助文字"),
-            ListItem("收件箱").trailingText("24").selected(true),
-            ListItem("离线文件").enabled(false),
-        });
     }
 };
 

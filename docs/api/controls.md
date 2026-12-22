@@ -2,7 +2,7 @@
 
 [使用手册](README.md) · [控件头文件](../../include/jewel/ui/controls) · [图库页面](../../samples/control_gallery/pages)
 
-运行 `control_gallery` 即可在同一窗口中浏览控件，不再通过命令行选项打开单独的演示窗口。
+运行 `control_gallery` 即可在同一窗口中浏览日常开发常用的控件，不再通过命令行选项打开单独的演示窗口。每个控件页用多个示例展示不同代码下的状态与形态，每个示例的预览下方给出对应的 C++ 代码，页眉提供该页源码的 GitHub 链接。
 [GalleryWindow](../../samples/control_gallery/gallery_window.hpp) 继承 `Window`，用 `TitleBar` 和 `NavigationView` 组织窗口。`NavigationView::content(frame)` 接受已有的 `Ref<Frame>`，保留窗口用于导航的同一个实例；传入 `Element` 则由导航视图挂载元素。实例须与宿主使用同一调度器且尚无父节点。
 
 每个控件由一个 `Page` 子类演示，例如 [ButtonPage](../../samples/control_gallery/pages/button_page.hpp)。在[目录](../../samples/control_gallery/catalog.hpp)注册页面后，首页、侧栏与搜索共用该入口。

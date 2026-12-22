@@ -11,14 +11,14 @@ public:
     static constexpr PageInfo info{
         .name = "TabControl",
         .group = "导航",
-        .description = "点击标签或用左右方向键切换页面。",
-        .code = "TabControl().selectedIndex(0)",
+        .description = "演示标签页切换、绑定选中下标与禁用状态。",
+        .sourcePath = "samples/control_gallery/pages/tab_control_page.hpp",
     };
 
     explicit TabControlPage(Dispatcher& dispatcher) : Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
-        content(exampleLayout(info, preview()));
+        content(exampleLayout(info, examples()));
     }
 
 private:
@@ -27,17 +27,44 @@ private:
     Computed<std::string> caption =
         computed([this] { return std::string("当前标签：" + std::to_string(tabIndex.get())); });
 
-    Element preview() {
-        return Column().spacing(16.0f).children({
-            Element(TabControl().children({
-                        demoTab("常规", demoPage("常规设置", "这是第一个标签页的 Page 内容。")),
-                        demoTab("外观", demoPage("外观设置", "这是第二个标签页的 Page 内容。")),
-                        demoTab("关于", demoPage("关于", "这是第三个标签页的 Page 内容。")),
-                    }))
-                .withProperty(Widget::MinHeightKey, 160.0f)
-                .withBinding(TabControl::SelectedIndexKey, bindTwoWay(tabIndex)),
-            text(bind(caption)),
-        });
+    Element tabControl() {
+        return Element(TabControl().children({
+                   demoTab("常规", demoPage("常规设置", "这是第一个标签页的 Page 内容。")),
+                   demoTab("外观", demoPage("外观设置", "这是第二个标签页的 Page 内容。")),
+                   demoTab("关于", demoPage("关于", "这是第三个标签页的 Page 内容。")),
+               }))
+            .withProperty(Widget::MinHeightKey, 160.0f);
+    }
+
+    std::vector<DemoCase> examples() {
+        return {
+            demoCase(
+                "基础标签页",
+                "TabControl().children({\n"
+                "    demoTab(\"常规\", demoPage(\"常规设置\", \"内容\")),\n"
+                "    demoTab(\"外观\", demoPage(\"外观设置\", \"内容\")),\n"
+                "    demoTab(\"关于\", demoPage(\"关于\", \"内容\")),\n"
+                "})",
+                tabControl(),
+                "点击标签或按左右方向键切换当前页面。"),
+            demoCase(
+                "绑定选中项",
+                "Element(TabControl().children({...}))\n"
+                "    .withBinding(TabControl::SelectedIndexKey, bindTwoWay(tabIndex))",
+                Column().spacing(12.0f).children({
+                    tabControl().withBinding(TabControl::SelectedIndexKey, bindTwoWay(tabIndex)),
+                    text(bind(caption)),
+                }),
+                "选中下标写回模型，并驱动页面状态。"),
+            demoCase(
+                "禁用状态",
+                "Element(TabControl().children({...}))\n"
+                "    .withProperty(Control::EnabledKey, false)",
+                Column().spacing(12.0f).children({
+                    tabControl().withProperty(Control::EnabledKey, false),
+                }),
+                "禁用后不能切换标签。"),
+        };
     }
 };
 

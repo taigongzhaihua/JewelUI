@@ -7,14 +7,12 @@
 #include <jewel/style/theme.hpp>
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/expander.hpp>
-#include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/vector_image.hpp>
-#include <jewel/ui/controls/virtual_rows_panel.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/widget.hpp>
 
@@ -88,23 +86,6 @@ void collectDescendants(Widget& root, std::vector<T*>& out) {
     }
 }
 
-jewel::ScrollViewer* findGridScrollViewer(Widget& root) {
-    if (auto* grid = dynamic_cast<jewel::Grid*>(&root); grid != nullptr) {
-        for (const auto& child : grid->children()) {
-            if (auto* viewer = dynamic_cast<jewel::ScrollViewer*>(child.get());
-                viewer != nullptr) {
-                return viewer;
-            }
-        }
-    }
-    for (const auto& child : root.children()) {
-        if (jewel::ScrollViewer* viewer = findGridScrollViewer(*child); viewer != nullptr) {
-            return viewer;
-        }
-    }
-    return nullptr;
-}
-
 const ImageBrush* findTiledBackground(const Widget& root) {
     if (const auto* border = dynamic_cast<const Border*>(&root);
         border != nullptr && border->background().asImage() != nullptr) {
@@ -167,17 +148,6 @@ TEST_CASE("The image gallery preview tiles its painted background", "[golden][ui
     REQUIRE(background != nullptr);
     CHECK(background->stretch == Stretch::None);
     CHECK(background->tile == TileMode::Tile);
-}
-
-TEST_CASE("The virtual rows gallery preview stretches to the page width", "[golden][ui]") {
-    Dispatcher dispatcher;
-    jewel::Frame frame(dispatcher);
-    REQUIRE(frame.navigateTo<gallery::VirtualRowsPanelPage>());
-    jewel::detail::measureWidget(frame, jewel::Size{900.0f, 680.0f});
-    jewel::detail::arrangeWidget(frame, jewel::Rect{0.0f, 0.0f, 900.0f, 680.0f});
-    jewel::ScrollViewer* viewer = findGridScrollViewer(frame);
-    REQUIRE(viewer != nullptr);
-    CHECK(viewer->layoutBounds().width > 500.0f);
 }
 
 TEST_CASE("The text box gallery page keeps its fields at a usable width", "[golden][ui]") {
