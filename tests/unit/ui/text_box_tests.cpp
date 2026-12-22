@@ -166,6 +166,31 @@ TEST_CASE("Wrapping grows the desired height and adds visual lines", "[textbox]"
     CHECK(page.box->desiredSize().height == Catch::Approx(singleLine));
 }
 
+TEST_CASE("A wrapped text box measures height at its max width", "[textbox]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<Widget> root = reconciler.mount(
+        Column().children({Element(TextBox()).withProperty(Widget::MaxWidthKey, 200.0f)}),
+        dispatcher);
+    REQUIRE(root);
+    REQUIRE(root->children().size() == 1);
+    auto* box = dynamic_cast<TextBox*>(root->children()[0].get());
+    REQUIRE(box != nullptr);
+
+    box->wrapping(jewel::TextWrapping::Wrap);
+    box->text("alpha beta gamma delta epsilon zeta");
+    jewel::detail::measureWidget(*root, jewel::Size{600.0f, 400.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 600.0f, 400.0f});
+    CHECK(box->layoutBounds().width == Catch::Approx(200.0f));
+    const float wrappedHeight = box->desiredSize().height;
+
+    box->wrapping(jewel::TextWrapping::NoWrap);
+    jewel::detail::measureWidget(*root, jewel::Size{600.0f, 400.0f});
+    const float singleLineHeight = box->desiredSize().height;
+    // 文本在 600 DIP 内只占一行、在 200 DIP 内必须自动换行；高度必须按最终宽度算。
+    CHECK(wrappedHeight > singleLineHeight + 1.0f);
+}
+
 TEST_CASE("Vertical arrows and Home/End follow the wrapped visual lines", "[textbox]") {
     Dispatcher dispatcher;
     Reconciler reconciler;

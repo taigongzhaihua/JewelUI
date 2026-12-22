@@ -908,7 +908,16 @@ Size measureWidget(Widget& widget, Size availableSize) {
         return widget.margin_.grow(widget.desiredSize_);
     }
 
-    const Size content = widget.measure(widget.margin_.shrink(availableSize));
+    Size constraint = widget.margin_.shrink(availableSize);
+    // 最大尺寸必须在下发约束前生效：折行文本/路径布局按这个宽度排版，若先按父给的
+    // 更大宽度量高、排列时再夹到 maxWidth，自动换行后的行数就会和最终宽度对不上。
+    if (widget.maxWidth_ > 0.0f) {
+        constraint.width = (std::min)(constraint.width, widget.maxWidth_);
+    }
+    if (widget.maxHeight_ > 0.0f) {
+        constraint.height = (std::min)(constraint.height, widget.maxHeight_);
+    }
+    const Size content = widget.measure(constraint);
     ++widget.measureCount_;
     if (LayoutAccess::activeMeasurements != nullptr) {
         ++*LayoutAccess::activeMeasurements;
@@ -939,6 +948,8 @@ void arrangeWidget(Widget& widget, Rect slot) {
         } else if (widget.horizontalAlignment_ == HorizontalAlignment::Right) {
             x += slotWithoutMargin.width - width;
         }
+    } else {
+        width = clampExtent(slotWithoutMargin.width, widget.minWidth_, widget.maxWidth_);
     }
     if (widget.verticalAlignment_ != VerticalAlignment::Stretch) {
         height = std::min(wanted.height, slotWithoutMargin.height);
@@ -947,6 +958,8 @@ void arrangeWidget(Widget& widget, Rect slot) {
         } else if (widget.verticalAlignment_ == VerticalAlignment::Bottom) {
             y += slotWithoutMargin.height - height;
         }
+    } else {
+        height = clampExtent(slotWithoutMargin.height, widget.minHeight_, widget.maxHeight_);
     }
 
     const Rect bounds{x, y, width, height};
