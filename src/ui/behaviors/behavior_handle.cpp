@@ -1,5 +1,3 @@
-#include <algorithm>
-#include <numeric>
 #include <utility>
 
 #include "ui/behaviors/behavior_collection.hpp"
@@ -34,7 +32,7 @@ BehaviorHandle::BehaviorHandle(BehaviorHandle&& other) noexcept
 BehaviorHandle& BehaviorHandle::operator=(BehaviorHandle&& other) noexcept {
     if (this != &other) {
         if (id_ != 0) {
-            if (Control* control = detail::BehaviorAccess::controlOf(*this)) {
+            if (auto control = control_.lock()) {
                 detail::BehaviorAccess::detach(*control, id_);
             }
         }
@@ -48,7 +46,7 @@ BehaviorHandle& BehaviorHandle::operator=(BehaviorHandle&& other) noexcept {
 
 BehaviorHandle::~BehaviorHandle() {
     if (id_ != 0) {
-        if (Control* control = detail::BehaviorAccess::controlOf(*this)) {
+        if (auto control = control_.lock()) {
             detail::BehaviorAccess::detach(*control, id_);
         }
     }

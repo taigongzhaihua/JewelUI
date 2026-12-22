@@ -38,12 +38,11 @@ struct TemplateOverrideValue {
 Control::Control(Dispatcher& dispatcher) : Widget(dispatcher) {}
 
 Control::~Control() {
-    // Remaining behaviors see their control go away, mirroring detach(). The handles
-    // their owners still hold go inert once this control is gone.
-    for (AttachedBehavior& entry : behaviors_) {
-        if (entry.behavior) {
-            entry.behavior->onDetached(*this);
-        }
+    // 先摘下整表，再通知，避免回调重入时重复分离或向析构中的控件附加行为。
+    nextBehaviorId_ = 0;
+    const auto remaining = std::exchange(behaviors_, {});
+    for (const auto& entry : remaining) {
+        entry.behavior->onDetached(*this);
     }
 }
 

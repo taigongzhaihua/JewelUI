@@ -65,44 +65,9 @@ public:
     /// @param[in] id 附加标识。
     static void detach(Control& control, std::uint64_t id);
 
-    /// @brief 句柄指向的控件
-    /// @param[in] handle 行为句柄。
-    /// @return 控件指针；句柄为空或控件已销毁时返回 `nullptr`。
-    static Control* controlOf(const BehaviorHandle& handle);
-
 private:
-    /// @brief 按优先级排序的行为下标
-    ///
-    /// 优先级高的在前，相同优先级保持附加顺序。
-    /// @param[in] behaviors 附加行为列表。
-    /// @return 排序后的下标序列。
-    static std::vector<std::size_t>
-    ordered(const std::vector<Control::AttachedBehavior>& behaviors);
-
-    /// @brief 按排序后的顺序分发事件并收集抑制请求
-    /// @tparam Args 事件参数类型。
-    /// @tparam Call 调用包装类型。
-    /// @param[in,out] control 目标控件。
-    /// @param[in,out] args 事件参数。
-    /// @param[in] call 对单个行为的调用包装。
-    /// @return 处理事件的行为要求抑制控件时为 `true`。
-    template <class Args, class Call>
-    static bool dispatch(Control& control, Args& args, Call call) {
-        const std::vector<std::size_t> order = ordered(control.behaviors_);
-        for (const std::size_t index : order) {
-            Control::AttachedBehavior& entry = control.behaviors_[index];
-            if (entry.behavior == nullptr) {
-                continue;
-            }
-            call(*entry.behavior, args);
-            // 事件一旦被处理，后续行为不能再看到它：两个行为响应同一次按下
-            // 会让手势被应用两次。
-            if (args.handled) {
-                return entry.behavior->suppressDefault();
-            }
-        }
-        return false;
-    }
+    template <class Args>
+    static bool dispatch(Control& control, Args& args, void (Behavior::*call)(Control&, Args&));
 };
 
 } // namespace jewel::detail

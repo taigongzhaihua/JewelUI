@@ -411,13 +411,13 @@ public:
     /// @tparam B 行为类型。
     /// @tparam Args 构造参数类型。
     /// @param[in] args 传给行为构造函数的参数。
-    /// @return 附加句柄；同类型行为已存在时返回空句柄。
+    /// @return 附加句柄；同类型行为已存在或控件正在析构时返回空句柄。
     template <class B, class... Args>
     BehaviorHandle attach(Args&&... args) {
         static_assert(std::is_base_of_v<Behavior, B>, "attach<T> requires a Behavior type");
         // 每种行为只允许一个实例：两个相同手势处理器会看到同一批事件，
         // 且无法确定顺序。
-        if (hasBehaviorType(behaviorTypeOf<B>())) {
+        if (nextBehaviorId_ == 0 || hasBehaviorType(behaviorTypeOf<B>())) {
             return BehaviorHandle{};
         }
         auto behavior = std::make_shared<B>(std::forward<Args>(args)...);

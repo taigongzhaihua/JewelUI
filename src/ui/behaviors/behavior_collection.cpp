@@ -1,25 +1,52 @@
 #include "ui/behaviors/behavior_collection.hpp"
 
 #include <algorithm>
-#include <numeric>
 
 namespace jewel::detail {
 
-std::vector<std::size_t>
-BehaviorAccess::ordered(const std::vector<Control::AttachedBehavior>& behaviors) {
-    std::vector<std::size_t> order(behaviors.size());
-    std::iota(order.begin(), order.end(), std::size_t{0});
-    // Higher priority first; stable_sort keeps attach order for equal priorities, so the
-    // same control always produces the same sequence.
-    std::stable_sort(order.begin(), order.end(), [&behaviors](std::size_t lhs, std::size_t rhs) {
-        const Behavior* left = behaviors[lhs].behavior.get();
-        const Behavior* right = behaviors[rhs].behavior.get();
-        if (left == nullptr || right == nullptr) {
-            return false;
+template <class Args>
+bool BehaviorAccess::dispatch(Control& control, Args& args, void (Behavior::*call)(Control&, Args&)) {
+    const auto& attached = control.behaviors_;
+    if (attached.empty()) {
+        return false;
+    }
+    if (attached.size() == 1) {
+        const auto current = attached.front().behavior;
+        (current.get()->*call)(control, args);
+        return args.handled && current->suppressDefault();
+    }
+
+    // 附加标识单调递增，删除不改变其余项的顺序。即使 priority() 重入也不借用旧下标。
+    struct Pending {
+        std::uint64_t id;
+        int priority;
+    };
+    std::vector<Pending> order;
+    order.reserve(attached.size());
+    for (const auto& entry : attached) {
+        order.push_back({entry.id, 0});
+    }
+    const auto resolve = [&](std::uint64_t id) -> std::shared_ptr<Behavior> {
+        const auto found = std::ranges::lower_bound(attached, id, {}, &Control::AttachedBehavior::id);
+        return found != attached.end() && found->id == id ? found->behavior : nullptr;
+    };
+    for (auto& item : order) {
+        if (const auto current = resolve(item.id)) {
+            item.priority = current->priority();
         }
-        return left->priority() > right->priority();
+    }
+    std::ranges::sort(order, [](const Pending& a, const Pending& b) {
+        return a.priority != b.priority ? a.priority > b.priority : a.id < b.id;
     });
-    return order;
+    for (const auto& item : order) {
+        if (const auto current = resolve(item.id)) {
+            (current.get()->*call)(control, args);
+            if (args.handled) {
+                return current->suppressDefault();
+            }
+        }
+    }
+    return false;
 }
 
 void BehaviorAccess::detach(Control& control, std::uint64_t id) {
@@ -37,32 +64,20 @@ void BehaviorAccess::detach(Control& control, std::uint64_t id) {
     }
 }
 
-Control* BehaviorAccess::controlOf(const BehaviorHandle& handle) {
-    return handle.control_.lock().get();
-}
-
 bool BehaviorAccess::dispatchPointer(Control& control, PointerEventArgs& args) {
-    return dispatch(control, args, [&control](Behavior& behavior, PointerEventArgs& event) {
-        behavior.onPointerEvent(control, event);
-    });
+    return dispatch(control, args, &Behavior::onPointerEvent);
 }
 
 bool BehaviorAccess::dispatchKey(Control& control, KeyEventArgs& args) {
-    return dispatch(control, args, [&control](Behavior& behavior, KeyEventArgs& event) {
-        behavior.onKeyEvent(control, event);
-    });
+    return dispatch(control, args, &Behavior::onKeyEvent);
 }
 
 bool BehaviorAccess::dispatchText(Control& control, TextInputEventArgs& args) {
-    return dispatch(control, args, [&control](Behavior& behavior, TextInputEventArgs& event) {
-        behavior.onTextInput(control, event);
-    });
+    return dispatch(control, args, &Behavior::onTextInput);
 }
 
 bool BehaviorAccess::dispatchFocus(Control& control, FocusEventArgs& args) {
-    return dispatch(control, args, [&control](Behavior& behavior, FocusEventArgs& event) {
-        behavior.onFocusChanged(control, event);
-    });
+    return dispatch(control, args, &Behavior::onFocusChanged);
 }
 
 } // namespace jewel::detail

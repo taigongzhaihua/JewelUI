@@ -8,6 +8,7 @@
 
 #include <catch_amalgamated.hpp>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -123,6 +124,22 @@ struct ChildTag;
 struct OwnedTag;
 struct LateTag;
 
+class Mutator final : public Behavior {
+public:
+    explicit Mutator(std::function<void(Control&, PointerEventArgs&)> action)
+        : action_(std::move(action)) {}
+    ~Mutator() override { g_log.push_back("destroy"); }
+    bool suppressDefault() const override { return true; }
+    void onDetached(Control&) override { g_log.push_back("detach"); }
+    void onPointerEvent(Control& control, PointerEventArgs& args) override {
+        const auto action = action_;
+        action(control, args);
+        g_log.push_back("return");
+    }
+private:
+    std::function<void(Control&, PointerEventArgs&)> action_;
+};
+
 // 在 `onAttached` 中挂载另一个行为，然后再尝试挂载自身一次。
 class ChainBehavior final : public Behavior {
 public:
@@ -179,6 +196,67 @@ TEST_CASE("Behaviors see a routed event in priority order", "[behavior]") {
     // 优先级高的先执行，同级按挂载顺序，控件最后。
     CHECK(joined() == "low:attach,high:attach,same:attach,high,low,same,control");
     CHECK(fixture.control->handled == 1);
+}
+
+TEST_CASE("Replacing a pending behavior only affects subsequent dispatches", "[behavior]") {
+    Fixture fixture;
+    BehaviorHandle pending;
+    bool changed = false;
+    auto mutator = fixture.control->attach<Mutator>([&](Control& control, PointerEventArgs&) {
+        if (!changed) {
+            changed = true;
+            control.detach(std::move(pending));
+            pending = control.attach<Recorder<LateTag, 0>>("new");
+        }
+    });
+    pending = fixture.control->attach<Recorder<LateTag, 0>>("old");
+    auto args = press();
+    jewel::detail::InputAccess::dispatchPointer(*fixture.control, args);
+    CHECK(joined() == "old:attach,old:detach,new:attach,return,control");
+    g_log.clear();
+    args = press();
+    jewel::detail::InputAccess::dispatchPointer(*fixture.control, args);
+    CHECK(joined() == "return,new,control");
+}
+
+TEST_CASE("Self-detach keeps the active behavior alive through suppression", "[behavior]") {
+    Fixture fixture;
+    BehaviorHandle self;
+    self = fixture.control->attach<Mutator>([&](Control& control, PointerEventArgs& args) {
+        control.detach(std::move(self));
+        args.handled = true;
+    });
+    BehaviorHandle other;
+    SECTION("single behavior") {}
+    SECTION("another behavior shifts into its slot") {
+        other = fixture.control->attach<Recorder<LowTag, -1>>("other");
+        g_log.clear();
+    }
+    auto args = press();
+    jewel::detail::InputAccess::dispatchPointer(*fixture.control, args);
+    CHECK(joined() == "detach,return,destroy");
+    CHECK(fixture.control->handled == 0);
+    CHECK(fixture.control->behaviorCount() == (other ? 1 : 0));
+}
+
+TEST_CASE("Control teardown detaches the original set once even under reentry", "[behavior]") {
+    struct Cleanup final : Behavior {
+        explicit Cleanup(std::uint64_t& id) : other(id) {}
+        void onDetached(Control& control) override {
+            control.detachById(other);
+            if (control.attach<Recorder<ChildTag, 0>>("unexpected")) {
+                g_log.push_back("attached");
+            }
+            g_log.push_back("cleanup");
+        }
+        std::uint64_t& other;
+    };
+    std::uint64_t id = 0;
+    Fixture fixture;
+    auto cleanup = fixture.control->attach<Cleanup>(id);
+    id = fixture.control->attach<Recorder<LateTag, 0>>("late").release();
+    fixture.control = nullptr;
+    CHECK(joined() == "late:attach,cleanup,late:detach");
 }
 
 TEST_CASE("A handled event skips the later behaviors", "[behavior]") {
