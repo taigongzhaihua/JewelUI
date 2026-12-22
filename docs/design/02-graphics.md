@@ -12,7 +12,7 @@
 - 渲染时统一乘以窗口缩放因子 `scale`（每显示器 DPI / 96）。
 - 形状的 SDF 在**局部坐标**求值；实例数据携带 2×3 仿射变换（含旋转/缩放/平移）。
 - 变换支持：平移、旋转、缩放、斜切、透视（透视仅用于合成层，不进入 SDF 局部空间）。
-- 非均匀缩放下的 SDF：使用 `fwidth` 自动获得屏幕空间梯度，保证抗锯齿宽度正确；描边宽度在局部空间定义。
+- 非均匀缩放下的 SDF：由屏幕空间导数与实例变换得到局部法向和像素方框内的精确面积覆盖率（`pixelCoverage`），斜边不会随次像素相位产生线宽起伏；描边宽度在局部空间定义。
 
 基础值类型（全部为 DIP/局部单位，POD）：
 
@@ -181,7 +181,7 @@ struct SweepGradientBrush {
     operator Brush() const;
 };
 
-enum class Stretch { None, Fill, Uniform, UniformToFill };
+enum class Stretch { None, Fill, Uniform, UniformToFill, Auto };
 enum class TileMode { None, Tile, Mirror };
 enum class Interpolation { Nearest, Linear, Cubic };
 enum class EdgeMode { Clamp, Mirror, Wrap };
@@ -226,6 +226,7 @@ struct AcrylicBrush {                       // 半透明 + 背景模糊 + 单像
 - 窗口 DWM 边框同样通过 `Brush` 暴露（`Window::borderBrush`）；平台层因 DWM 只接受 `COLORREF` 才在内部解析为纯色，公开 API 不接受 `Color` 作为着色入口。
 - `Color` 仅作为画刷/主题 token 的颜色值存在，不直接出现在绘制入口；`Color` 自身的 alpha 语义由所在画刷定义。
 - `ImageBrush` 是图像绘制的唯一入口：同时封装 `Bitmap`、源矩形、Stretch/Tile/九宫格、tint 与采样方式；绘制 API 只接收 brush + 目标几何，不同时传 bitmap 与 brush。
+- `Stretch` 提供六种绘制结果：`Auto`（两轴均不超过目标时保持原尺寸，否则按 `Uniform` 等比缩小）、`None`（原尺寸）、`Fill`（非等比拉伸填满）、`Uniform`（等比完整放入，可留白）、`UniformToFill`（等比填满，超出裁剪）；平铺由 `TileMode::Tile` 与 `Stretch::None` 组合得到原尺寸重复。`ImageBrush` 自身的默认拉伸仍是 `Fill`（背景与九宫格依赖该默认），图片控件用位图构造时默认改用 `Stretch::Auto`。
 - 具体画刷结构体隐式转换为 `Brush`；`Brush` 为不可变值句柄，可安全跨线程复制。
 - `Brush` 相等性按内容比较，用于管线/材质缓存键。
 - 未来新增画刷（如噪波渐变、着色器画刷）不改变公开入口签名。
@@ -507,7 +508,7 @@ struct BorderStyle {
 
 渲染：
 
-- 规则形状的描边在着色器中解析求值：`coverage = clamp(0.5 - (|sd| - w/2) / fwidth(sd), 0, 1)`。
+- 规则形状的描边在着色器中解析求值：`d = |sd - offset| - w/2`，再按 `pixelCoverage(d, 梯度)` 计算像素方框内的精确面积覆盖率。
 - `offset` 把等宽带整体推到轮廓之外（正值）或之内（负值）：着色器只需判定
   `|sd - offset| - w/2`，因此"外扩一圈描边"不必构造更大的形状、也不用放大变换，边缘
   仍然按距离场抗锯齿。焦点环、发光边与缩放描边都由它表达；`ScaleWithShape`/`NonScaling`
@@ -531,7 +532,7 @@ struct BorderStyle {
 | --- | --- | --- |
 | 数据模型 | `DashStyle`（pattern/offset/adjustToPerimeter，奇数复制、负值钳制、`period()`、`normalizedPattern()`、`adjustedForPerimeter()`、`isOn(arcLength)`）、`StrokeStyle`（width/offset/cap/join/miterLimit/dash/scaling/brush + `outerExtent()`/`effectiveWidth()`/`effectiveMiterLimit()`/`isEmpty()`）、`EdgeStroke`/`BorderStyle`（四边独立 + `edge()`/`innerBounds()`/`innerRadii()`） | — |
 | 闭合轮廓描边 | 片元着色器按 `|sd| - w/2` 求带宽，一次抗锯齿；Box/Ellipse/凸多边形全部支持；`StrokeScaling::NonScaling` 用 `dpiScale * 一像素距离` 换算出局部半宽，屏幕宽度不随形状缩放 | 极细线最小宽度提升 |
-| 任意轮廓描边 | `Path::stroked()`：外侧遵守 `cap`/`join`/`miterLimit`，内侧取偏移线交点（不留假内边），闭合轮廓生成内外双环、方向相反，填充规则 `NonZero` 挖空；结果走 3.9 的距离场烘焙。闭合轮廓若把终点又写了一遍起点（`close()`、椭圆都是这样），那个多余的点先丢掉：留着它，接缝处就是一个几乎反向的顶点，内侧斜接会甩出一根几十倍长的尖刺（带裁剪的圆环轨道描边因此在右边缘多出一根竖直细线）。只有"真的在裁剪"（裁剪栈里存在非空的裁剪形状）或路径形状才需要走这条路：矩形裁剪只收紧条目自带的剪刀矩形，描边仍是解析的那一条 | — |
+| 任意轮廓描边 | `Path::stroked()`：外侧遵守 `cap`/`join`/`miterLimit`，内侧取偏移线交点（不留假内边），闭合轮廓生成内外双环、方向相反，填充规则 `NonZero` 挖空；结果走 3.9 的距离场烘焙。闭合轮廓若把终点又写了一遍起点（`close()`、椭圆都是这样），那个多余的点先丢掉：留着它，接缝处就是一个几乎反向的顶点，内侧斜接会甩出一根几十倍长的尖刺（带裁剪的圆环轨道描边因此在右边缘多出一根竖直细线）。内偏移在曲率半径小于半线宽的圆角上会折成微小的自交环，展开后清理相邻微小步长把折叠收敛成一点，避免路径布尔出现碎面或丢洞。只有"真的在裁剪"（裁剪栈里存在非空的裁剪形状）或路径形状才需要走这条路：矩形裁剪只收紧条目自带的剪刀矩形，描边仍是解析的那一条 | — |
 | 虚线 | 按轮廓弧长求 dash mask：圆角矩形（单一半径、无平滑）走解析分段，多边形按最近边 + `edges[i].w` 的切线原点累加，椭圆按参数角 + Ramanujan 周长近似；dash 相位存在实例里，动画只改数据 | — |
 | 四边独立虚线 | `borderDashPattern[4][4]` / `borderDashInfo[4][4]`，每条边从自己的起点（上 +x、右 +y、下 −x、左 −y）按自己的长度铺排相位，`adjustToPerimeter` 逐边拟合整周期 | — |
 | 任意轮廓虚线 | `Path::dashed()` 按 SVG `stroke-dasharray` 切分（跨界实线段合并成一条环绕子路径），再由 `stroked()` 逐段加端点 | — |

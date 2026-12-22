@@ -148,16 +148,99 @@ float convexPolygonDistance(Instance inst, float2 p) {
 }
 
 // 距离场贴图：贴图覆盖 `sdfRect`，alpha 通道线性存放编码后的有符号距离。
-// 解码与 `render::encodeDistance()` 对称：平方根编码让紧贴边界的一段精度远高于远端，
-// 纹素之间用线性插值还原，因此亚纹素的位置也能拿到连续的距离。
+// 解码与 `render::encodeDistance()` 对称：线性编码让双线性过滤直接插值距离本身，
+// 直边在纹素之间不会产生周期性弯曲或厚度抖动。
 float textureDistance(Instance inst, float2 p) {
     const float2 span = max(inst.sdfRect.zw, 1e-6);
     const float encoded =
         images[constants.imageSlot]
             .SampleLevel(imageSampler, (p - inst.sdfRect.xy) / span, 0.0)
             .a;
-    const float magnitude = (encoded - 0.5) * 2.0;
-    return sign(magnitude) * magnitude * magnitude * inst.sdfInfo.x;
+    return (encoded * 2.0 - 1.0) * inst.sdfInfo.x;
+}
+
+// 像素方框内的精确覆盖率：距离 `distance`（负值在形状内）与屏幕空间梯度
+// `gradient` 给出局部法向。半平面投影到正方形像素上呈梯形分布，中段斜率由较长
+// 轴的投影宽度决定，两端是角部三角形。若仍按 `length(gradient)` 做线性覆盖带，斜边
+// 会因次像素相位不同而出现周期性的表观线宽抖动。
+float pixelCoverage(float distance, float2 gradient) {
+    const float gradientLengthSq = dot(gradient, gradient);
+    if (!(gradientLengthSq > 1e-12)) {
+        return distance < 0.0 ? 1.0 : 0.0;
+    }
+    const float invLength = rsqrt(gradientLengthSq);
+    const float2 normal = abs(gradient) * invLength;
+    const float a = max(normal.x, normal.y);
+    const float b = min(normal.x, normal.y);
+    const float halfSupport = (a + b) * 0.5;
+    const float signedPixels = distance * invLength;
+    if (signedPixels >= halfSupport) {
+        return 0.0;
+    }
+    if (signedPixels <= -halfSupport) {
+        return 1.0;
+    }
+    const float inside = -signedPixels;
+    if (b <= 1e-6) {
+        return saturate(0.5 + inside / a);
+    }
+    const float middle = (a - b) * 0.5;
+    if (abs(inside) <= middle) {
+        return 0.5 + inside / a;
+    }
+    if (inside > middle) {
+        const float delta = halfSupport - inside;
+        return 1.0 - delta * delta / (2.0 * a * b);
+    }
+    const float delta = halfSupport + inside;
+    return delta * delta / (2.0 * a * b);
+}
+
+// 像素级有限差分在 SDF 的尖角或中轴处会跨过法向不连续处，把梯度幅值估大。
+// 用实例变换恢复局部单位法向，再按该方向的实际缩放求正确幅值并封顶；旋转、非均匀
+// 缩放与圆/路径 SDF 都不会因此向外渗出覆盖率。
+float2 correctedCoverageGradient(Instance inst, float2 rawGradient, float dpiScale) {
+    const float lengthSq = dot(rawGradient, rawGradient);
+    if (!(lengthSq > 1e-12)) {
+        return rawGradient;
+    }
+    const float rawLength = sqrt(lengthSq);
+    const float2x2 localToWorld =
+        float2x2(inst.transform.x, inst.transform.z, inst.transform.y, inst.transform.w);
+    const float2 localNormal = normalize(mul(transpose(localToWorld), rawGradient));
+    const float worldScale = max(length(mul(localToWorld, localNormal)), 1e-6);
+    const float expected = 1.0 / max(dpiScale * worldScale, 1e-6);
+    return rawLength > expected ? rawGradient * (expected / rawLength) : rawGradient;
+}
+
+float linearToSrgb(float value) {
+    value = saturate(value);
+    return value <= 0.0031308 ? value * 12.92 : 1.055 * pow(value, 1.0 / 2.4) - 0.055;
+}
+
+float srgbToLinear(float value) {
+    value = saturate(value);
+    return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4);
+}
+
+// 目标表面是 sRGB，而混合硬件在线性空间完成；若按几何覆盖率直接混合，亮色背景上
+// 深色描边的半覆盖像素会被伽马编码抬亮，斜边的表观线宽随次像素相位周期性起伏。
+// 对暗色前景按 sRGB 空间插值反推 alpha，使显示亮度与几何覆盖率一致。亮色前景在
+// 暗色背景上伽马压缩较弱，保持线性覆盖即可。
+float perceptualCoverage(float coverage, float3 foreground) {
+    if (!(coverage > 0.0) || coverage >= 1.0) {
+        return coverage;
+    }
+    const float linearLuma =
+        dot(saturate(foreground), float3(0.2126, 0.7152, 0.0722));
+    const float displayLuma = linearToSrgb(linearLuma);
+    if (displayLuma >= 0.5) {
+        return coverage;
+    }
+    const float targetDisplay = lerp(1.0, displayLuma, coverage);
+    const float targetLinear = srgbToLinear(targetDisplay);
+    const float span = linearLuma - 1.0;
+    return abs(span) > 1e-5 ? saturate((targetLinear - 1.0) / span) : coverage;
 }
 
 float shapeDistance(Instance inst, float2 p, float4 radii) {
@@ -593,7 +676,10 @@ float4 PSMain(VSOutput input) : SV_Target {
     const float sd = shapeDistance(inst, p, input.radii);
     // 距离场的屏幕空间梯度同时驱动覆盖带与不随缩放的描边宽度，
     // 因此旋转与非均匀缩放都能保持正确。
-    const float pixel = max(length(float2(ddx(sd), ddy(sd))), 1e-6);
+    const float2 sdGradient = float2(ddx(sd), ddy(sd));
+    const float2 coverageGradient =
+        correctedCoverageGradient(inst, sdGradient, constants.dpiScale);
+    const float pixel = max(length(sdGradient), 1e-6);
 
     if (PAINT_KIND == 3) {
         // 实例平移已经带上偏移，`p` 因此落在影子的坐标系里：`sd` 就是平移后剪影的距离，
@@ -617,7 +703,8 @@ float4 PSMain(VSOutput input) : SV_Target {
         return float4(tint.rgb, tint.a * shadow * inst.translation.z);
     }
 
-    float distance;
+    float distance = sd;
+    float2 distanceGradient = coverageGradient;
     if (PAINT_KIND == 1) {
         float halfWidth = inst.stroke.x * 0.5;
         if ((uint)inst.stroke.w & 1u) {
@@ -630,13 +717,19 @@ float4 PSMain(VSOutput input) : SV_Target {
             offset *= constants.dpiScale * pixel;
         }
         distance = abs(sd - offset) - halfWidth;
+        distanceGradient = (sd >= offset ? 1.0 : -1.0) * coverageGradient;
     } else if (PAINT_KIND == 2) {
-        distance = max(sd, -innerBorderDistance(inst, p, pixel));
-    } else {
-        distance = sd;
+        const float inner = innerBorderDistance(inst, p, pixel);
+        const float innerDistance = -inner;
+        const float2 innerGradient = -correctedCoverageGradient(
+            inst, float2(ddx(inner), ddy(inner)), constants.dpiScale);
+        if (innerDistance > sd) {
+            distance = innerDistance;
+            distanceGradient = innerGradient;
+        }
     }
 
-    float coverage = saturate(0.5 - distance / pixel);
+    float coverage = pixelCoverage(distance, distanceGradient);
     uint edge = 0;
     if (PAINT_KIND == 2) {
         edge = borderEdge(inst, p, pixel);
@@ -646,7 +739,7 @@ float4 PSMain(VSOutput input) : SV_Target {
             // 填充与边框共享同一次外轮廓覆盖率：边框带区域按边框/填充的叠放顺序
             // 计算颜色，区域之外仍是填充；圆角抗锯齿边缘因此只乘一次外轮廓覆盖率，
             // 不再把填充与边框各自的覆盖率叠成发白的高 alpha 边。
-            const float outerCoverage = saturate(0.5 - sd / pixel);
+            const float outerCoverage = pixelCoverage(sd, coverageGradient);
             const float borderArea = min(coverage * dash, outerCoverage);
             const float4 fill = materialColor(inst, p);
             const float4 border = inst.borderColors[edge];
@@ -670,6 +763,9 @@ float4 PSMain(VSOutput input) : SV_Target {
 
     const float4 color =
         PAINT_KIND == 2 ? inst.borderColors[edge] : materialColor(inst, p);
+    if (MATERIAL_KIND != 3) {
+        coverage = perceptualCoverage(coverage, color.rgb);
+    }
     // 直通 alpha 输出：混合单元会应用 `src.a`。
     return float4(color.rgb, color.a * coverage * inst.translation.z);
 }

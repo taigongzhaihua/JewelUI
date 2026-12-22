@@ -9,7 +9,8 @@ namespace jewel {
 
 Image::Image(ImageBrush source) : source_(std::move(source)) {}
 
-Image::Image(Bitmap source) : source_{.image = std::move(source)} {}
+Image::Image(Bitmap source)
+    : source_{.image = std::move(source), .stretch = Stretch::Auto} {}
 
 Image::Image(Dispatcher& dispatcher) : Control(dispatcher) {}
 

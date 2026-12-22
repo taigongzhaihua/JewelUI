@@ -99,9 +99,10 @@ float encodeDistance(float distance, float range) noexcept {
     if (!(range > 0.0f)) {
         return 0.5f;
     }
-    const float clamped = std::clamp(distance, -range, range);
-    const float magnitude = std::sqrt(std::abs(clamped) / range);
-    return 0.5f + 0.5f * std::copysign(magnitude, clamped);
+    // 线性编码：双线性过滤插值的是有符号距离本身，直边在纹素间的重建不会弯曲；
+    // 平方根编码虽然靠近边界更细，但插值后距离会被系统性地低估，边缘因此出现
+    // 亚像素抖动和波浪状厚度。
+    return 0.5f + 0.5f * std::clamp(distance / range, -1.0f, 1.0f);
 }
 
 std::shared_ptr<const PathSdf> bakePathSdf(const Path& path, float texelDip, float range) {
@@ -171,7 +172,10 @@ std::shared_ptr<const PathSdf> bakePathSdf(const Path& path, float texelDip, flo
     if (sdf->bitmap.isEmpty()) {
         return nullptr;
     }
-    sdf->cover = cover;
+    // 纹素数量按 `ceil` 取整后，贴图实际覆盖范围可能比请求的 `cover` 略大；采样端
+    // 用真实纹素跨度做归一化，保证距离场与几何严格对齐。
+    sdf->cover = Rect{cover.x, cover.y, static_cast<float>(width) * texel,
+                      static_cast<float>(height) * texel};
     sdf->range = range;
     return sdf;
 }

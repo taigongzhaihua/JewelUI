@@ -17,7 +17,9 @@
 
 #include <catch_amalgamated.hpp>
 
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -385,6 +387,7 @@ TEST_CASE("A badge attaches through attached properties and paints above the anc
     const std::optional<BadgeOptions> options = Badge::optionsOf(*anchor);
     REQUIRE(options.has_value());
     CHECK(options->text == "3");
+    CHECK(options->anchor == jewel::BadgeAnchor::TopRight);
     CHECK(options->offset.x == Catch::Approx(0.0f));
     CHECK(options->offset.y == Catch::Approx(0.0f));
 
@@ -396,7 +399,8 @@ TEST_CASE("A badge attaches through attached properties and paints above the anc
     CHECK(anchor->layoutBounds().width == Catch::Approx(40.0f));
     CHECK(anchor->layoutBounds().height == Catch::Approx(40.0f));
 
-    // 徽标在锚点之后绘制（前景层），右上角贴锚点右上角：40×40 锚点上 16×16 徽标落在 (24, 0)。
+    // 徽标在锚点之后绘制（前景层）：中心对准 40×40 锚点的右上角 (40, 0)，
+    // 16×16 徽标因此落在 (32, -8)，一半伸出控件边界。
     const auto errorBadge = [&theme](const SceneSnapshot& scene) -> std::optional<ShapeItem> {
         for (const ShapeItem& item : scene.items) {
             if (item.paint == ShapePaint::Fill &&
@@ -430,8 +434,8 @@ TEST_CASE("A badge attaches through attached properties and paints above the anc
     const std::optional<ShapeItem> badgeItem = errorBadge(attached);
     REQUIRE(badgeItem.has_value());
     const Rect badgeBounds = badgeItem->shape.transformed(badgeItem->transform).bounds();
-    CHECK(badgeBounds.x == Catch::Approx(24.0f));
-    CHECK(badgeBounds.y == Catch::Approx(0.0f));
+    CHECK(badgeBounds.x == Catch::Approx(32.0f));
+    CHECK(badgeBounds.y == Catch::Approx(-8.0f));
     CHECK(badgeBounds.width == Catch::Approx(16.0f));
     CHECK(badgeBounds.height == Catch::Approx(16.0f));
 
@@ -466,8 +470,8 @@ TEST_CASE("A badge attaches through attached properties and paints above the anc
     const std::optional<ShapeItem> movedItem = errorBadge(buildScene(*root));
     REQUIRE(movedItem.has_value());
     const Rect moved = movedItem->shape.transformed(movedItem->transform).bounds();
-    CHECK(moved.x == Catch::Approx(20.0f));
-    CHECK(moved.y == Catch::Approx(4.0f));
+    CHECK(moved.x == Catch::Approx(28.0f));
+    CHECK(moved.y == Catch::Approx(-4.0f));
 
     router.pointerDown(Point{31.0f, 9.0f});
     router.pointerUp(Point{31.0f, 9.0f});
@@ -483,7 +487,7 @@ TEST_CASE("A badge attaches through attached properties and paints above the anc
     relayout(*root);
     CHECK(errorBadge(buildScene(*root)).has_value());
 
-    // 直接逐项附加空字符串也能得到小徽标圆点：6×6 落在右上角 (34, 0)。
+    // 直接逐项附加空字符串也能得到小徽标圆点：6×6 中心在右上角 (40, 0)，落在 (37, -3)。
     Ref<Widget> dotRoot = mountBadge(
         Element(jewel::IconButton())
             .withAttached(Badge::textProperty(), jewel::AttachedValue(std::string{})),
@@ -494,11 +498,12 @@ TEST_CASE("A badge attaches through attached properties and paints above the anc
     const std::optional<BadgeOptions> dotOptions = Badge::optionsOf(*dotAnchor);
     REQUIRE(dotOptions.has_value());
     CHECK(dotOptions->text.empty());
+    CHECK(dotOptions->anchor == jewel::BadgeAnchor::TopRight);
     const std::optional<ShapeItem> dotItem = errorBadge(buildScene(*dotRoot));
     REQUIRE(dotItem.has_value());
     const Rect dotBounds = dotItem->shape.transformed(dotItem->transform).bounds();
-    CHECK(dotBounds.x == Catch::Approx(34.0f));
-    CHECK(dotBounds.y == Catch::Approx(0.0f));
+    CHECK(dotBounds.x == Catch::Approx(37.0f));
+    CHECK(dotBounds.y == Catch::Approx(-3.0f));
     CHECK(dotBounds.width == Catch::Approx(6.0f));
     CHECK(dotBounds.height == Catch::Approx(6.0f));
 
@@ -518,4 +523,62 @@ TEST_CASE("A badge attaches through attached properties and paints above the anc
     REQUIRE(rebuiltAction != nullptr);
     CHECK_FALSE(Badge::optionsOf(*rebuiltAction).has_value());
     CHECK_FALSE(errorBadge(buildScene(*rebuilt)).has_value());
+}
+
+TEST_CASE("A badge centers on the selected anchor point", "[badge]") {
+    JEWEL_SKIP_UNLESS_MD3();
+    using jewel::detail::RenderableShapeKind;
+
+    const jewel::Theme theme = jewel::Theme::light();
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    const auto badgeBounds = [&](jewel::BadgeAnchor anchor) -> Rect {
+        Ref<Widget> root = mountBadge(
+            Element(jewel::IconButton())
+                .withAttached(Badge::textProperty(), jewel::AttachedValue(std::string("3")))
+                .withAttached(Badge::anchorProperty(),
+                              jewel::AttachedValue(static_cast<std::int64_t>(anchor))),
+            dispatcher, reconciler);
+        REQUIRE(root->children().size() == 1);
+        auto* button = dynamic_cast<jewel::IconButton*>(root->children().front().get());
+        REQUIRE(button != nullptr);
+        CHECK(button->layoutBounds().width == Catch::Approx(40.0f));
+        CHECK(button->layoutBounds().height == Catch::Approx(40.0f));
+        const std::optional<BadgeOptions> options = Badge::optionsOf(*button);
+        REQUIRE(options.has_value());
+        CHECK(options->anchor == anchor);
+        const SceneSnapshot scene = buildScene(*root);
+        for (const ShapeItem& item : scene.items) {
+            if (item.paint == ShapePaint::Fill &&
+                jewel::detail::describeShape(item.shape).kind == RenderableShapeKind::Box &&
+                sameColor(item.brush, theme.color(ColorRole::Error))) {
+                return item.shape.transformed(item.transform).bounds();
+            }
+        }
+        return Rect{};
+    };
+
+    struct Expectation {
+        jewel::BadgeAnchor anchor;
+        Point center;
+    };
+    const std::array<Expectation, 9> expectations{{
+        {jewel::BadgeAnchor::TopLeft, Point{0.0f, 0.0f}},
+        {jewel::BadgeAnchor::Top, Point{20.0f, 0.0f}},
+        {jewel::BadgeAnchor::TopRight, Point{40.0f, 0.0f}},
+        {jewel::BadgeAnchor::Left, Point{0.0f, 20.0f}},
+        {jewel::BadgeAnchor::Center, Point{20.0f, 20.0f}},
+        {jewel::BadgeAnchor::Right, Point{40.0f, 20.0f}},
+        {jewel::BadgeAnchor::BottomLeft, Point{0.0f, 40.0f}},
+        {jewel::BadgeAnchor::Bottom, Point{20.0f, 40.0f}},
+        {jewel::BadgeAnchor::BottomRight, Point{40.0f, 40.0f}},
+    }};
+    for (const Expectation& expectation : expectations) {
+        CAPTURE(static_cast<int>(expectation.anchor));
+        const Rect bounds = badgeBounds(expectation.anchor);
+        REQUIRE(bounds.width == Catch::Approx(16.0f));
+        REQUIRE(bounds.height == Catch::Approx(16.0f));
+        CHECK(bounds.x + bounds.width * 0.5f == Catch::Approx(expectation.center.x));
+        CHECK(bounds.y + bounds.height * 0.5f == Catch::Approx(expectation.center.y));
+    }
 }

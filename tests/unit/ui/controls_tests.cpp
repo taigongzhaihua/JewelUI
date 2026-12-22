@@ -6252,10 +6252,10 @@ TEST_CASE("An image control measures to its bitmap and relayouts only on a new b
     const jewel::Bitmap bitmap = jewel::Bitmap::fromPixels(jewel::Size{8.0f, 4.0f}, pixels);
     REQUIRE_FALSE(bitmap.isEmpty());
 
-    // 位图构造只填源，画法保持默认：填充内容盒。
+    // 位图构造默认自动：放得下保持原尺寸，放不下等比缩小。
     jewel::Image image{bitmap};
     CHECK(image.naturalSize() == (jewel::Size{8.0f, 4.0f}));
-    CHECK(image.source().stretch == jewel::Stretch::Fill);
+    CHECK(image.source().stretch == jewel::Stretch::Auto);
 
     const std::uint64_t measure = image.measureVersion();
     const std::uint64_t paint = image.paintVersion();

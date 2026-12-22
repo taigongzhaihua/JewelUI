@@ -18,6 +18,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/property_key.hpp>
 #include <jewel/ui/type_id.hpp>
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -28,24 +29,41 @@ namespace jewel {
 /// @brief 前向声明控件类型；徽标附加属性挂在任意控件上。
 class Widget;
 
+/// @brief 附着徽标的锚点位置：徽标中心对准锚点控件的对应点。
+///
+/// 默认 `TopRight`：徽标中心落在锚点右上角，徽标本体因此有一半伸到控件外。
+enum class BadgeAnchor : std::uint8_t {
+    TopLeft,     ///< 左上角。
+    Top,         ///< 上边中点。
+    TopRight,    ///< 右上角（默认）。
+    Left,        ///< 左边中点。
+    Center,      ///< 控件中心。
+    Right,       ///< 右边中点。
+    BottomLeft,  ///< 左下角。
+    Bottom,      ///< 下边中点。
+    BottomRight  ///< 右下角。
+};
+
 /// @brief 单个控件上的徽标配置（设计 05 §7.1.20）。
 ///
-/// 通过 `Badge::attach()` 写进锚点控件的附加属性，或直接在元素上逐项附加
-/// （`Badge::textProperty()` / `Badge::offsetXProperty()` / `Badge::offsetYProperty()`）。
-/// `text` 为空表示小徽标圆点，非空表示大徽标标签。
+/// 常通过附加属性声明：`Badge::textProperty()` 设置文字、`Badge::anchorProperty()` 选择
+/// 锚点位置、`Badge::offsetXProperty()` / `Badge::offsetYProperty()` 微调偏移。也可用
+/// `Badge::attach()` 一次写入全部字段。`text` 为空表示小徽标圆点，非空表示大徽标标签。
 struct BadgeOptions {
     std::string text; ///< 徽标文字，UTF-8 编码；空串表示小徽标圆点。
-    Point offset{};   ///< 相对锚点右上角的偏移，单位 DIP；默认 `(0, 0)`。
+    BadgeAnchor anchor = BadgeAnchor::TopRight; ///< 徽标中心对准的锚点位置。
+    Point offset{}; ///< 徽标中心相对锚点的偏移，单位 DIP；默认 `(0, 0)`。
 };
 
 /// @brief 徽标（设计 05 §7.1.20）。
 ///
 /// 两种用法：
 ///
-/// - **附着到其它控件**：`Badge::attach(anchor, BadgeOptions{...})` 给锚点元素写入附加
-///   属性（也可直接 `withAttached(Badge::textProperty(), ...)`）。任意 `Control` 带徽标
-///   附加属性时，会在子内容之后的前景层绘制徽标：锚点照常布局、命中与持有焦点，徽标贴
-///   锚点右上角并可溢出边界；`offsetXProperty()` / `offsetYProperty()` 继续平移。
+/// - **附着到其它控件**：直接在元素上逐项附加 `Badge::textProperty()` /
+///   `Badge::anchorProperty()` / `offsetXProperty()` / `offsetYProperty()`（或用
+///   `Badge::attach()` 一次写入）即可。任意 `Control` 带徽标附加属性时，会在子内容之后
+///   的前景层绘制徽标：锚点照常布局、命中与持有焦点；徽标中心落在所选 `BadgeAnchor`
+///   对应的控件点位上（默认右上角），可溢出边界，偏移属性在此基础上继续平移。
 /// - **独立徽标**：`Badge()` 是 6×6 圆点，`Badge(std::string)` 是大徽标，可单独放进布局。
 ///
 /// 空文字是小徽标（6×6 DIP 圆点），非空文字是大徽标（高 16、最小宽 16、最大宽 34、左右
@@ -58,10 +76,12 @@ struct BadgeOptions {
 /// 宽度做字符省略；常见的 `99+` / `999+` 写法会完整显示。
 ///
 /// @code{.cpp}
-/// jewel::Element badged = jewel::Badge::attach(
-///     jewel::Element(jewel::IconButton(icon)),
-///     jewel::BadgeOptions{.text = "3"}); // 附着到图标按钮
-/// jewel::Badge dot;                        // 6×6 独立小徽标
+/// jewel::Element badged = jewel::Element(jewel::IconButton(icon))
+///     .withAttached(jewel::Badge::textProperty(), jewel::AttachedValue(std::string("3")))
+///     .withAttached(jewel::Badge::anchorProperty(),
+///                   jewel::AttachedValue(
+///                       static_cast<std::int64_t>(jewel::BadgeAnchor::TopRight)));
+/// jewel::Badge dot; // 6×6 独立小徽标
 /// @endcode
 ///
 /// @par 生命周期
@@ -87,11 +107,17 @@ public:
     /// @return 属性标识。
     static TypeId textProperty() noexcept;
 
-    /// @brief 附加属性标识：徽标相对锚点右上角的水平偏移（实数 DIP，默认 0）。
+    /// @brief 附加属性标识：徽标锚点位置（`BadgeAnchor`，默认 `TopRight`）。
+    ///
+    /// 徽标中心对准锚点控件上该位置对应的点；写入未知枚举值时按 `TopRight` 处理。
+    /// @return 属性标识。
+    static TypeId anchorProperty() noexcept;
+
+    /// @brief 附加属性标识：徽标中心相对锚点的水平偏移（实数 DIP，默认 0）。
     /// @return 属性标识。
     static TypeId offsetXProperty() noexcept;
 
-    /// @brief 附加属性标识：徽标相对锚点右上角的垂直偏移（实数 DIP，默认 0）。
+    /// @brief 附加属性标识：徽标中心相对锚点的垂直偏移（实数 DIP，默认 0）。
     /// @return 属性标识。
     static TypeId offsetYProperty() noexcept;
 

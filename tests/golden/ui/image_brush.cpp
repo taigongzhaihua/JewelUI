@@ -95,6 +95,36 @@ TEST_CASE("Stretch resolves to none keeps the natural size", "[golden][ui]") {
     CHECK(image.mask(63, 63) > 0.9);
 }
 
+TEST_CASE("Stretch resolves to auto fits oversized images without distortion", "[golden][ui]") {
+    constexpr int width = 256;
+    constexpr int height = 128;
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(width) * height * 4u);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const std::size_t index = (static_cast<std::size_t>(y) * width + x) * 4u;
+            pixels[index + 0] = x < width / 2 ? 255 : 0;
+            pixels[index + 1] = x < width / 2 ? 0 : 255;
+            pixels[index + 2] = 0;
+            pixels[index + 3] = 255;
+        }
+    }
+    ImageBrush brush;
+    brush.image = Bitmap::fromPixels(Size{256.0f, 128.0f}, pixels);
+    brush.stretch = Stretch::Auto;
+
+    const Image image = fixture().render(imageScene(brush, Rect{0.0f, 0.0f, 128.0f, 128.0f}));
+    dump(image, "ui_image_auto_fit");
+
+    // 256×128 放不进 128×128：等比缩成 128×64 居中，上下各 32 像素应透明。
+    CHECK(image.mask(64, 16) < 0.02);
+    CHECK(image.mask(64, 112) < 0.02);
+    CHECK(image.mask(64, 64) > 0.9);
+    CHECK(image.channel(32, 64, 0) > 200);
+    CHECK(image.channel(32, 64, 1) < 40);
+    CHECK(image.channel(96, 64, 0) < 40);
+    CHECK(image.channel(96, 64, 1) > 200);
+}
+
 TEST_CASE("A tiled image repeats at its natural size", "[golden][ui]") {
     // 2x2 棋盘：同一行上相隔 2 像素的颜色应当周期重复。
     const std::vector<std::uint8_t> pixels{255, 0, 0, 255, 0, 255, 0, 255,

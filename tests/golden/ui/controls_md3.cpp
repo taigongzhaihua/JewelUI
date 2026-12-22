@@ -8,6 +8,7 @@
 #include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/expander.hpp>
 #include <jewel/ui/controls/icon_button.hpp>
+#include <jewel/ui/controls/image.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_block.hpp>
@@ -86,19 +87,6 @@ void collectDescendants(Widget& root, std::vector<T*>& out) {
     }
 }
 
-const ImageBrush* findTiledBackground(const Widget& root) {
-    if (const auto* border = dynamic_cast<const Border*>(&root);
-        border != nullptr && border->background().asImage() != nullptr) {
-        return border->background().asImage();
-    }
-    for (const auto& child : root.children()) {
-        if (const ImageBrush* found = findTiledBackground(*child); found != nullptr) {
-            return found;
-        }
-    }
-    return nullptr;
-}
-
 } // namespace
 
 TEST_CASE("Gallery labels center vertically in a taller row", "[golden][ui]") {
@@ -138,16 +126,54 @@ TEST_CASE("Gallery entries navigate to distinct pages with visible previews", "[
     CHECK(frame.currentPageView() == last);
 }
 
-TEST_CASE("The image gallery preview tiles its painted background", "[golden][ui]") {
+TEST_CASE("The image gallery previews every bitmap mode at a fixed size", "[golden][ui]") {
     Dispatcher dispatcher;
     jewel::Frame frame(dispatcher);
     REQUIRE(frame.navigateTo<gallery::ImagePage>());
     jewel::detail::measureWidget(frame, jewel::Size{900.0f, 680.0f});
     jewel::detail::arrangeWidget(frame, jewel::Rect{0.0f, 0.0f, 900.0f, 680.0f});
-    const ImageBrush* background = findTiledBackground(frame);
-    REQUIRE(background != nullptr);
-    CHECK(background->stretch == Stretch::None);
-    CHECK(background->tile == TileMode::Tile);
+
+    std::vector<jewel::Image*> images;
+    collectDescendants(frame, images);
+    REQUIRE(images.size() == 7);
+    int autoCount = 0;
+    bool tiled = false;
+    bool stretched = false;
+    bool uniform = false;
+    bool original = false;
+    bool cover = false;
+    for (const jewel::Image* image : images) {
+        CHECK(image->layoutBounds().width == Catch::Approx(168.0f));
+        CHECK(image->layoutBounds().height == Catch::Approx(96.0f));
+        const ImageBrush& source = image->source();
+        switch (source.stretch) {
+        case Stretch::Auto:
+            ++autoCount;
+            break;
+        case Stretch::Fill:
+            stretched = true;
+            break;
+        case Stretch::Uniform:
+            uniform = true;
+            break;
+        case Stretch::UniformToFill:
+            cover = true;
+            break;
+        case Stretch::None:
+            if (source.tile == TileMode::Tile) {
+                tiled = true;
+            } else {
+                original = true;
+            }
+            break;
+        }
+    }
+    CHECK(autoCount == 2);
+    CHECK(tiled);
+    CHECK(stretched);
+    CHECK(uniform);
+    CHECK(original);
+    CHECK(cover);
 }
 
 TEST_CASE("The text box gallery page keeps its fields at a usable width", "[golden][ui]") {

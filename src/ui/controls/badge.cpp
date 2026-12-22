@@ -4,6 +4,7 @@
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/widget.hpp>
 
+#include <cstdint>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -15,6 +16,7 @@ namespace jewel {
 
 namespace detail {
 inline const char kBadgeTextTag = 0;
+inline const char kBadgeAnchorTag = 0;
 inline const char kBadgeOffsetXTag = 0;
 inline const char kBadgeOffsetYTag = 0;
 } // namespace detail
@@ -27,6 +29,8 @@ Badge::Badge(Dispatcher& dispatcher) : Control(dispatcher) { focusable(false); }
 
 TypeId Badge::textProperty() noexcept { return TypeId{&detail::kBadgeTextTag}; }
 
+TypeId Badge::anchorProperty() noexcept { return TypeId{&detail::kBadgeAnchorTag}; }
+
 TypeId Badge::offsetXProperty() noexcept { return TypeId{&detail::kBadgeOffsetXTag}; }
 
 TypeId Badge::offsetYProperty() noexcept { return TypeId{&detail::kBadgeOffsetYTag}; }
@@ -36,6 +40,8 @@ Element Badge::attach(Element child, const BadgeOptions& options) {
         return child;
     }
     child = child.withAttached(textProperty(), AttachedValue(options.text));
+    child = child.withAttached(anchorProperty(),
+                               AttachedValue(static_cast<std::int64_t>(options.anchor)));
     child = child.withAttached(offsetXProperty(), AttachedValue(options.offset.x));
     child = child.withAttached(offsetYProperty(), AttachedValue(options.offset.y));
     return child;
@@ -43,12 +49,14 @@ Element Badge::attach(Element child, const BadgeOptions& options) {
 
 void Badge::attach(Widget& widget, const BadgeOptions& options) {
     widget.attached(textProperty(), options.text);
+    widget.attached(anchorProperty(), static_cast<std::int64_t>(options.anchor));
     widget.attached(offsetXProperty(), options.offset.x);
     widget.attached(offsetYProperty(), options.offset.y);
 }
 
 void Badge::detach(Widget& widget) {
     widget.clearAttached(textProperty());
+    widget.clearAttached(anchorProperty());
     widget.clearAttached(offsetXProperty());
     widget.clearAttached(offsetYProperty());
 }
@@ -59,6 +67,13 @@ std::optional<BadgeOptions> Badge::optionsOf(const Widget& widget) {
     }
     BadgeOptions options;
     options.text = widget.attachedOr<std::string>(textProperty(), std::string{});
+    const std::int64_t anchor = widget.attachedOr<std::int64_t>(
+        anchorProperty(), static_cast<std::int64_t>(BadgeAnchor::TopRight));
+    options.anchor =
+        anchor >= static_cast<std::int64_t>(BadgeAnchor::TopLeft) &&
+                anchor <= static_cast<std::int64_t>(BadgeAnchor::BottomRight)
+            ? static_cast<BadgeAnchor>(anchor)
+            : BadgeAnchor::TopRight;
     options.offset.x = widget.attachedOr<float>(offsetXProperty(), 0.0f);
     options.offset.y = widget.attachedOr<float>(offsetYProperty(), 0.0f);
     return options;
@@ -136,6 +151,34 @@ public:
     Font resolveVisualFont(const Font& token) const override { return token; }
 };
 
+Point anchorPoint(const Rect& bounds, BadgeAnchor anchor) noexcept {
+    const float centerX = bounds.x + bounds.width * 0.5f;
+    const float centerY = bounds.y + bounds.height * 0.5f;
+    const float right = bounds.x + bounds.width;
+    const float bottom = bounds.y + bounds.height;
+    switch (anchor) {
+    case BadgeAnchor::TopLeft:
+        return Point{bounds.x, bounds.y};
+    case BadgeAnchor::Top:
+        return Point{centerX, bounds.y};
+    case BadgeAnchor::Left:
+        return Point{bounds.x, centerY};
+    case BadgeAnchor::Center:
+        return Point{centerX, centerY};
+    case BadgeAnchor::Right:
+        return Point{right, centerY};
+    case BadgeAnchor::BottomLeft:
+        return Point{bounds.x, bottom};
+    case BadgeAnchor::Bottom:
+        return Point{centerX, bottom};
+    case BadgeAnchor::BottomRight:
+        return Point{right, bottom};
+    case BadgeAnchor::TopRight:
+    default:
+        return Point{right, bounds.y};
+    }
+}
+
 } // namespace
 
 bool hasAttachedBadge(const Widget& widget) { return Badge::optionsOf(widget).has_value(); }
@@ -157,8 +200,9 @@ void paintAttachedBadge(PaintContext& context, const Widget& widget) {
     if (!(badgeSize.width > 0.0f) || !(badgeSize.height > 0.0f)) {
         return;
     }
-    const Rect bounds{anchor.x + anchor.width - badgeSize.width + options->offset.x,
-                      anchor.y + options->offset.y,
+    const Point attachment = anchorPoint(anchor, options->anchor);
+    const Rect bounds{attachment.x - badgeSize.width * 0.5f + options->offset.x,
+                      attachment.y - badgeSize.height * 0.5f + options->offset.y,
                       badgeSize.width,
                       badgeSize.height};
     const style::BadgeView view{widget.theme(), options->text, bounds, widget.dpiScale()};

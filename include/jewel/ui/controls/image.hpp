@@ -43,9 +43,10 @@ public:
     /// @param source 图像画刷，按值接管。
     explicit Image(ImageBrush source);
 
-    /// @brief 以位图构造图像控件，按 `Stretch::Fill` 填充内容盒。
+    /// @brief 以位图构造图像控件，默认按 `Stretch::Auto` 绘制。
     ///
-    /// 常见用法不必先拼一个画刷；需要平铺、九宫格或色调时改用画刷构造。
+    /// 位图两轴都不超过边界时保持原尺寸，否则等比缩小到完整放入内容盒。常见用法
+    /// 不必先拼一个画刷；需要拉伸、等比裁剪、平铺、九宫格或色调时改用画刷构造。
     /// @param source 已解码的位图。
     explicit Image(Bitmap source);
 

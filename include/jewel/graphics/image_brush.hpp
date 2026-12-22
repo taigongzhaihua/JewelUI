@@ -23,7 +23,8 @@ enum class Stretch {
     None,          ///< 保持原始尺寸。
     Fill,          ///< 拉伸填满，可能改变长宽比。
     Uniform,       ///< 等比缩放至完整放入。
-    UniformToFill  ///< 等比缩放至填满，可能裁剪。
+    UniformToFill, ///< 等比缩放至填满，可能裁剪。
+    Auto           ///< 自动：两轴均不超过目标时保持原尺寸，否则按 `Uniform` 等比缩小。
 };
 
 /// @brief 图像超出目标区域时的平铺方式。

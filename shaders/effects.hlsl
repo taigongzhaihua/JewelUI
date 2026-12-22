@@ -69,13 +69,11 @@ float MaskCoverage(float2 pixel) {
     const float2 halfSize = max(constants.maskHalfSize, float2(0.5, 0.5));
     if (constants.maskKind > 1.5) {
         // 路径距离场：贴图覆盖 `maskCover`，alpha 通道线性存放编码后的有符号距离。
-        // 解码与 `render::encodeDistance()` 对称：平方根编码让紧贴边界的一段精度更高。
+        // 解码与 `render::encodeDistance()` 对称。
         const float2 span = max(constants.maskCoverSize, float2(1e-6, 1e-6));
         const float2 uv = (pixel - constants.maskCoverOrigin) / span;
         const float encoded = maskTexture.SampleLevel(linearSampler, uv, 0).a;
-        const float magnitude = (encoded - 0.5) * 2.0;
-        const float distanceDip =
-            sign(magnitude) * magnitude * magnitude * constants.maskRange;
+        const float distanceDip = (encoded * 2.0 - 1.0) * constants.maskRange;
         return saturate(0.5 - distanceDip * constants.maskDipToPixel);
     }
     if (constants.maskKind > 0.5) {

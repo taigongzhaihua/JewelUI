@@ -62,11 +62,21 @@ std::optional<ImageSampling> describeImageSampling(const ImageBrush& brush, Rect
         fillY = ratio(imageHeight, destination.height);
         break;
     case Stretch::Uniform:
-    case Stretch::UniformToFill: {
+    case Stretch::UniformToFill:
+    case Stretch::Auto: {
+        if (brush.stretch == Stretch::Auto &&
+            imageWidth <= destination.width &&
+            imageHeight <= destination.height) {
+            // 两轴都放得下时保留自然尺寸，不放大。
+            fillX = ratio(imageWidth, destination.width);
+            fillY = ratio(imageHeight, destination.height);
+            break;
+        }
         const float fitX = ratio(destination.width, imageWidth);
         const float fitY = ratio(destination.height, imageHeight);
-        const float fit = brush.stretch == Stretch::Uniform ? (std::min)(fitX, fitY)
-                                                            : (std::max)(fitX, fitY);
+        const float fit = brush.stretch == Stretch::UniformToFill
+                              ? (std::max)(fitX, fitY)
+                              : (std::min)(fitX, fitY);
         fillX = ratio(imageWidth * fit, destination.width);
         fillY = ratio(imageHeight * fit, destination.height);
         break;

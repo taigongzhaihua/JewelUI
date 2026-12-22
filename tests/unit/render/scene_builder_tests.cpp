@@ -799,6 +799,36 @@ TEST_CASE("Uniform stretch letterboxes the image inside the destination", "[scen
           0u);
 }
 
+TEST_CASE("Auto stretch keeps small images natural and fits large ones", "[scenebuilder]") {
+    const std::vector<std::uint8_t> smallPixels(4 * 2 * 4, 255);
+    jewel::ImageBrush small;
+    small.image = jewel::Bitmap::fromPixels(Size{4.0f, 2.0f}, smallPixels);
+    small.stretch = jewel::Stretch::Auto;
+
+    // 4×2 放进 16×16：保留原尺寸并居中，不放大。
+    const std::optional<jewel::render::ImageSampling> natural =
+        jewel::render::describeImageSampling(small, jewel::Rect{0.0f, 0.0f, 16.0f, 16.0f});
+    REQUIRE(natural.has_value());
+    CHECK(natural->scale[0] == Catch::Approx(4.0f));
+    CHECK(natural->scale[1] == Catch::Approx(8.0f));
+    CHECK((static_cast<std::uint32_t>(natural->scale[3]) & jewel::render::kImageFlagClipToSource) !=
+          0u);
+
+    const std::vector<std::uint8_t> largePixels(32 * 16 * 4, 255);
+    jewel::ImageBrush large;
+    large.image = jewel::Bitmap::fromPixels(Size{32.0f, 16.0f}, largePixels);
+    large.stretch = jewel::Stretch::Auto;
+
+    // 32×16 放进 16×16：超过边界，按 Uniform 缩成 16×8，上下居中留白。
+    const std::optional<jewel::render::ImageSampling> fitted =
+        jewel::render::describeImageSampling(large, jewel::Rect{0.0f, 0.0f, 16.0f, 16.0f});
+    REQUIRE(fitted.has_value());
+    CHECK(fitted->scale[0] == Catch::Approx(1.0f));
+    CHECK(fitted->scale[1] == Catch::Approx(2.0f));
+    CHECK((static_cast<std::uint32_t>(fitted->scale[3]) & jewel::render::kImageFlagClipToSource) !=
+          0u);
+}
+
 TEST_CASE("Tiling repeats the image at its natural size", "[scenebuilder]") {
     const std::vector<std::uint8_t> pixels(4 * 4 * 4, 255);
     jewel::ImageBrush brush;
@@ -851,6 +881,41 @@ TEST_CASE("A source rectangle narrows the sampled region", "[scenebuilder]") {
     CHECK(sampling->rect[1] == Catch::Approx(0.25f));
     CHECK(sampling->rect[2] == Catch::Approx(0.75f));
     CHECK(sampling->rect[3] == Catch::Approx(0.75f));
+}
+
+TEST_CASE("Path SDF distances are encoded linearly for bilinear filtering", "[scenebuilder]") {
+    const auto encode = [](float distance) {
+        return jewel::render::encodeDistance(distance, 2.0f);
+    };
+    CHECK(encode(0.0f) == Catch::Approx(0.5f));
+    CHECK(encode(1.0f) == Catch::Approx(0.75f));
+    CHECK(encode(-1.0f) == Catch::Approx(0.25f));
+    CHECK(encode(4.0f) == Catch::Approx(1.0f));
+    // 边界两侧的编码值直接线性插值时，中点必须还原成 0 距离；平方根编码做不到。
+    const float midpoint = (encode(-0.5f) + encode(0.5f)) * 0.5f;
+    CHECK((midpoint * 2.0f - 1.0f) * 2.0f == Catch::Approx(0.0f).margin(1e-6f));
+}
+
+TEST_CASE("Path SDF cover spans the full texel grid", "[scenebuilder]") {
+    jewel::detail::PathBuilder builder;
+    builder.moveTo(Point{10.3f, 10.7f});
+    builder.lineTo(Point{20.9f, 10.1f});
+    builder.lineTo(Point{12.4f, 18.3f});
+    builder.close();
+    const jewel::Path path = builder.build();
+
+    const float texel = 0.3f;
+    const std::shared_ptr<const jewel::render::PathSdf> sdf =
+        jewel::render::bakePathSdf(path, texel, 2.0f);
+    REQUIRE(sdf != nullptr);
+    const Size pixels = sdf->bitmap.pixelSize();
+    // 纹素数量向上取整后，实际覆盖范围必须等于完整纹素网格的跨度，否则采样会
+    // 相对几何发生缩放/偏移，直线会因归一化误差出现厚度波动。
+    CHECK(sdf->cover.width == Catch::Approx(pixels.width * texel).margin(1e-4f));
+    CHECK(sdf->cover.height == Catch::Approx(pixels.height * texel).margin(1e-4f));
+    const jewel::Rect bounds = path.bounds();
+    CHECK(sdf->cover.width >= bounds.width + 4.0f);
+    CHECK(sdf->cover.height >= bounds.height + 4.0f);
 }
 
 TEST_CASE("An empty bitmap or destination has nothing to sample", "[scenebuilder]") {

@@ -1,9 +1,11 @@
 #include <jewel/ui/controls/vector_image.hpp>
 
 #include <jewel/graphics/box_shape.hpp>
+#include <jewel/graphics/detail/path_builder.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 
 #include <algorithm>
+#include <span>
 #include <utility>
 
 #include "ui/property_snapshot.hpp"
@@ -43,6 +45,26 @@ Brush tinted(const Brush& brush, Color tint) {
         return static_cast<Brush>(copy);
     }
     return brush;
+}
+
+// 收集一个形状的全部轮廓到同一个路径。相邻的纯描边元素若样式相同，合并成一条路径
+// 再交给 `Path::stroked()`，其内部的并集步骤会消除重叠描边的抗锯齿接缝（例如 Home
+// 图标门框与屋身底部重合时，两条独立描边各自混合会在底线上叠出两个暗凸起）。
+void appendContours(detail::PathBuilder& builder, const Shape& shape) {
+    const Path path = shape.toPath();
+    for (std::size_t contour = 0; contour < path.subpathCount(); ++contour) {
+        const std::span<const Point> points = path.subpath(contour);
+        if (points.size() < 2) {
+            continue;
+        }
+        builder.moveTo(points.front());
+        for (std::size_t index = 1; index < points.size(); ++index) {
+            builder.lineTo(points[index]);
+        }
+        if (path.isSubpathClosed(contour)) {
+            builder.close();
+        }
+    }
 }
 
 } // namespace
@@ -150,9 +172,18 @@ void VectorImage::paint(PaintContext& context) {
         transform = transform.then(Transform2D::translation(Point{slot.x, slot.y}));
         break;
     case Stretch::Uniform:
+    case Stretch::Auto: {
+        const Size natural = naturalSize();
+        if (stretch_ == Stretch::Auto && natural.width <= target.width &&
+            natural.height <= target.height) {
+            const Rect box = document_.viewBox();
+            transform = Transform2D::translation(Point{slot.x - box.x, slot.y - box.y});
+            break;
+        }
         transform = document_.placement(target, SvgAspectRatio{SvgAlign::MidMid, false});
         transform = transform.then(Transform2D::translation(Point{slot.x, slot.y}));
         break;
+    }
     case Stretch::UniformToFill:
         transform = document_.placement(target, SvgAspectRatio{SvgAlign::MidMid, true});
         transform = transform.then(Transform2D::translation(Point{slot.x, slot.y}));
@@ -170,6 +201,21 @@ void VectorImage::paint(PaintContext& context) {
     } else {
         context.pushClip(slot);
     }
+    bool hasPendingStroke = false;
+    StrokeStyle pendingStroke;
+    detail::PathBuilder pendingShape;
+    const auto flushPendingStroke = [&] {
+        if (!hasPendingStroke) {
+            return;
+        }
+        const Path merged = pendingShape.build(FillRule::NonZero);
+        if (!merged.isEmpty()) {
+            context.drawShape(static_cast<Shape>(merged), Brush::none(), pendingStroke);
+        }
+        hasPendingStroke = false;
+        pendingStroke = StrokeStyle{};
+        pendingShape = detail::PathBuilder{};
+    };
     for (const SvgShape& shape : shapes_) {
         const SvgShape placed = shape.transformed(transform);
         if (placed.shape.isEmpty()) {
@@ -187,6 +233,20 @@ void VectorImage::paint(PaintContext& context) {
                 stroke.brush = stroke.brush.withOpacity(placed.opacity);
             }
         }
+        const bool strokeOnly = fill.isNone() && !stroke.isEmpty() && placed.clip.isEmpty();
+        if (strokeOnly) {
+            if (hasPendingStroke && !(pendingStroke == stroke)) {
+                flushPendingStroke();
+            }
+            if (!hasPendingStroke) {
+                pendingStroke = stroke;
+                pendingShape = detail::PathBuilder{};
+                hasPendingStroke = true;
+            }
+            appendContours(pendingShape, placed.shape);
+            continue;
+        }
+        flushPendingStroke();
         if (!placed.clip.isEmpty()) {
             context.pushClip(placed.clip);
         }
@@ -195,6 +255,7 @@ void VectorImage::paint(PaintContext& context) {
             context.popClip();
         }
     }
+    flushPendingStroke();
     context.popClip();
 }
 

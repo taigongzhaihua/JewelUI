@@ -166,6 +166,26 @@ bool samePoint(Point a, Point b) noexcept {
     return vectorLength(Point{a.x - b.x, a.y - b.y}) <= scale * 1e-6f;
 }
 
+// 内侧偏移在曲率半径小于半线宽的圆角上会折成一个极小的自交环（例如半径等于
+// 半线宽的圆角内沿只剩一个点，偏移线交点却围绕它抖出一圈亚百分之一 DIP 的
+// 碎点）。这些碎点不会被肉眼看见，却会让路径布尔产生大量微小面并在放大时丢掉
+// 洞。清理掉相邻的微小步长，把折叠处收敛成一个点。
+void removeTinySteps(std::vector<Point>& points, float epsilon) {
+    if (points.size() < 2) {
+        return;
+    }
+    std::vector<Point> kept;
+    kept.reserve(points.size());
+    kept.push_back(points.front());
+    for (std::size_t index = 1; index < points.size(); ++index) {
+        if (vectorLength(Point{points[index].x - kept.back().x,
+                               points[index].y - kept.back().y}) > epsilon) {
+            kept.push_back(points[index]);
+        }
+    }
+    points.swap(kept);
+}
+
 } // namespace
 
 Path Path::stroked(const StrokeStyle& style) const {
@@ -241,6 +261,10 @@ Path Path::stroked(const StrokeStyle& style) const {
             right.push_back(Point{points[count - 1].x + lastDirection.y * halfWidth,
                                   points[count - 1].y - lastDirection.x * halfWidth});
         }
+
+        const float cleanupEpsilon = (std::max)(halfWidth * 0.005f, 1e-4f);
+        removeTinySteps(left, cleanupEpsilon);
+        removeTinySteps(right, cleanupEpsilon);
 
         if (left.empty() || right.empty()) {
             continue;

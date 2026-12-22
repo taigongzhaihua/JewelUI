@@ -962,7 +962,7 @@ JewelUI/
 - `TextBlock`：font/family/fallback/style/decorations/foreground。
 - `Button`：content/command/click/state。
 - `Border`：background/border/corner/padding。
-- `Image`：`ImageBrush`（位图 + 拉伸/平铺/九宫格/色调），控件自身只提供几何与圆角。
+- `Image`：`ImageBrush`（位图 + 拉伸/平铺/九宫格/色调），控件自身只提供几何与圆角；`Image(Bitmap)` 默认 `Stretch::Auto`（放不下时等比缩小，放得下保持原尺寸）。
 - `TextBox`：文本、选择、光标、IME 占位。
 - `ToggleSwitch`：checked/state。
 
@@ -1164,8 +1164,8 @@ JewelUI/
 
 **类/函数**
 
-- 距离场编码：距离写在 alpha 通道（颜色纹理是 sRGB，只有 alpha 线性），幅值开方
-  存储；外扩 2 DIP、每个设备像素 2×2 纹素、单边上限 512。
+- 距离场编码：距离写在 alpha 通道（颜色纹理是 sRGB，只有 alpha 线性），线性映射
+  到 `[0, 1]` 存储；外扩 2 DIP、每个设备像素 2×2 纹素、单边上限 512。
 - 缓存：32 条 LRU，键 = 形状几何哈希 + 缩放桶；贴图槽位与图像画刷共用。
 - `describeShape`：布尔组合与 `PathShape` → `Path`；空路径 → `Empty`。
 
@@ -1179,13 +1179,17 @@ JewelUI/
 
 - `RenderableShapeKind::Unsupported` 现在只表示「新增节点忘了实现 `toPath()`」；
   布尔组合、凹多边形、`PathShape` 都经 `toPath()` 落到 `RenderableShapeKind::Path`。
-- 距离编码：`0.5 + 0.5 * sign(d) * sqrt(|d| / range)`，`range = 2 DIP`；解码在片元
+- 距离编码：`0.5 + 0.5 * clamp(d / range, -1, 1)`，`range = 2 DIP`；解码在片元
   着色器中对称完成，纹素之间线性插值。距离写在 alpha 通道，因为颜色纹理是 sRGB，
-  RGB 会被硬件解码。
+  RGB 会被硬件解码。贴图覆盖范围按向上取整后的完整纹素跨度记录，采样归一化不会
+  相对几何产生缩放或偏移。
 - 贴图覆盖包围盒外各 2 DIP，纹素边长 = 1 /（累计缩放 × DPI × 2），单边上限 512 纹素；
   缓存 32 条 LRU，贴图槽位与图像画刷共用（`batch.cpp` 原先只给图像材质绑槽位）。
   小图标（16/24 DIP）的 1～2 像素描边在一纹素一像素时，双线性距离插值会把边缘糊成
   两像素过渡；2×2 纹素超采样降低插值误差，使小尺寸 SVG 与文字笔画边缘保持清晰。
+- 抗锯齿覆盖率改为像素方框内的精确面积积分（`pixelCoverage`，并按实例变换修正尖角处
+  的梯度幅值）；亮底深色前景额外做 sRGB 感知的 alpha 补偿，消除线性空间混合导致的
+  斜线次像素相位线宽波动。
 - 验收实测：`A filled path covers exactly its area`（鞋带面积 vs 渲染面积）、
   `A path can carry a hole`（`EvenOdd` 挖洞）、`A boolean result renders like its
   operand geometry`（布尔结果面积与路径鞋带面积一致）三个 Golden 通过。
@@ -2136,10 +2140,11 @@ UI 线程级服务，配置以附加属性写在控件上。
 
 - 新增 `include/jewel/ui/controls/badge.hpp` / `src/ui/controls/badge.cpp`：
   `Badge : Control` 作为独立徽标（`Badge()` / `Badge(std::string)`、`text()` 与
-  `Badge::TextKey`）及附着徽标的外观承载；`BadgeOptions { text, offset }` 通过
-  `Badge::attach(Element, options)` / `Badge::attach(Widget&, options)` 写入附加属性：
-  `Badge::textProperty()`（字符串；设置过即显示，空串=小徽标圆点）、
-  `Badge::offsetXProperty()` / `Badge::offsetYProperty()`（实数 DIP）；`Badge::optionsOf()`
+  `Badge::TextKey`）及附着徽标的外观承载；`BadgeOptions { text, anchor, offset }` 写入附加
+  属性：`Badge::textProperty()`（字符串；设置过即显示，空串=小徽标圆点）、
+  `Badge::anchorProperty()`（`BadgeAnchor` 九种方位，默认 `TopRight`，徽标中心对准锚点控件
+  对应点）、`Badge::offsetXProperty()` / `Badge::offsetYProperty()`（在锚点上平移徽标中心）。
+  声明式元素推荐直接逐项附加；`Badge::attach()` 作为批量写入便捷入口，`Badge::optionsOf()`
   读取，`Badge::detach()` 移除。附着在任意 `Control` 上，不改锚点控件类型与布局。
 - 框架：`Widget` 新增 `hasAttached()` / `clearAttached()` 与
   `paintsOverChildren()` / `paintOverChildren()` 前景层钩子；`Control` 在前景层用
@@ -2150,11 +2155,12 @@ UI 线程级服务，配置以附加属性写在控件上。
   最大宽 34、左右各 4 DIP、`LabelSmall` 单行字符省略、Full 圆角 8；容器 `Error`、标签
   `OnError`；独立徽标上的 `background()` / `foreground()` / `cornerRadius()` 覆盖经
   `VisualHost` 生效。
-- 测试：新增 `tests/unit/ui/badge_tests.cpp`（`[badge]` 4 例）覆盖小徽标 6×6、大徽标 16×16 /
+- 测试：新增 `tests/unit/ui/badge_tests.cpp`（`[badge]` 5 例）覆盖小徽标 6×6、大徽标 16×16 /
   最大宽 34、动态与声明式 `TextKey`、不可聚焦、Error/OnError 与形状绘制、外观覆盖、独立徽标
-  点击穿透，以及附加属性附着（`Badge::attach`、`offsetX/Y`、`optionsOf`、`detach`、重建清除、
-  前景层次序、偏移与点击穿透）；`controls_tests.cpp` 公共控件挂载表与
-  `header_hygiene/include_all.cpp` 纳入新头；`control_gallery --badge` 增加实机演示。
+  点击穿透、九种 `BadgeAnchor` 的中心定位，以及附加属性附着（`Badge::attach`、`anchorProperty`、
+  `offsetX/Y`、`optionsOf`、`detach`、重建清除、前景层次序、偏移与点击穿透）；
+  `controls_tests.cpp` 公共控件挂载表与 `header_hygiene/include_all.cpp` 纳入新头；
+  `control_gallery` 的 Badge 页演示独立徽标、默认右上角与多种附着方位。
 - 文档：05-ui §7.1.20、08-design-language Badge 映射同步。
 
 **TitleBar 控件与窗口状态操作（2026-12）**：为 `WindowMode::TitleBarless` 落地自绘标题栏与

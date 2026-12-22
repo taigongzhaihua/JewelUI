@@ -360,15 +360,15 @@ S1.4 打通 `Shape` + `Brush` → GPU 绘制，CPU 侧 `buildScene()` 与 GPU �
 ### 6.1 解析 SDF
 
 - Box/Ellipse/胶囊等在片元着色器中直接计算局部距离。
-- 抗锯齿（`shaders/ui.hlsl` 的实现）：
+- 抗锯齿（`shaders/ui.hlsl` 的 `pixelCoverage()`）：覆盖率按像素方框对局部半平面求**精确面积积分**，而不是把覆盖率当成一维线性覆盖带。给定局部有符号距离 `d` 与屏幕空间梯度 `gradient = float2(ddx(d), ddy(d))`，把局部法向投影到像素正方形上：覆盖率是梯形分布，中段线性、两端为角部三角形：
 
 ```hlsl
-float d = shapeDistance(inst, local);
-float width = max(length(float2(ddx(d), ddy(d))), 1e-6);
-float coverage = saturate(0.5 - d / width);
+float2 gradient = correctedCoverageGradient(inst, float2(ddx(d), ddy(d)), dpiScale);
+float coverage = pixelCoverage(d, gradient);
 ```
 
-- 距离在**局部空间**求值，导数取同一局部空间的屏幕导数，因此旋转与非均匀缩放都自动得到正确的一像素过渡带；`fwidth(d)` 与 `length(float2(ddx(d), ddy(d)))` 在此等价，后者省去一次 `abs`。
+- 距离在**局部空间**求值，导数取同一局部空间的屏幕导数；`pixel = length(gradient)` 仍用于描边宽度、阴影过渡与虚线弧长步长。`pixelCoverage()` 用归一化后的分量计算像素方框内的梯形分布，并通过实例变换恢复局部单位法向、对有限差分在尖角处高估的梯度幅值封顶（`correctedCoverageGradient`）。这样斜边不会因次像素相位不同出现周期性的表观线宽起伏，尖角像素也不会向外渗出覆盖率。
+- 亮色背景上的深色前景另做感知补偿（`perceptualCoverage()`）：渲染目标带 sRGB 编码，而硬件混合在线性空间进行；直接把几何覆盖率当 alpha 会把半覆盖像素的显示亮度按伽马曲线抬亮，导致亮底斜线出现肉眼可见的粗细波动。按前景显示亮度推断对比背景，并用 sRGB 空间插值反推 alpha，使显示亮度重新与几何覆盖率一致；亮色前景在暗色背景上伽马压缩较弱，保持线性覆盖。
 - 描边（`PAINT_KIND=Stroke`）在同一带宽公式上换成 `d = |sd| - w/2`；`StrokeScaling::NonScaling` 时半宽乘 `dpiScale * 一像素距离`，把 DIP 宽度换算成局部宽度，因此屏幕宽度不随形状缩放。
 - 四边边框（`PAINT_KIND=Border`）先算外层 SDF，再用"逐边内缩的矩形 + 逐角收缩的半径"算内层 SDF，取 `max(sdOuter, -sdInner)`，按最近边（`qx > qy`）选边色。`brush` 带纯色填充时（UI 侧把同形状、紧邻的填充与边框合并为一条）在同一次片元里用外轮廓覆盖率、边框带面积与填充/边框透明度合成颜色与 alpha，外轮廓抗锯齿覆盖率只乘一次，圆角边缘不会因填充与边框各叠一次覆盖率而发白。
 - 虚线用轮廓弧长 `s` 做 mask：像素对应的弧长步长取 `length(float2(ddx(s), ddy(s)))`，段两端各有一像素的软过渡；`offset` 只改实例数据。
@@ -379,17 +379,18 @@ float coverage = saturate(0.5 - d / width);
 
 - 路径在 CPU 工作线程生成距离场，存入 R8 图集（4096²，LRU 分页）；默认策略见分册 02 §3.9。
 - GPU compute 可用且路径大/动态/冷启动批量时，可改用 GPU 生成，输出同一编码与图集页；失败回退 CPU。
-- 纹素编码：`value = clamp(sd / (2 * range) + 0.5, 0, 1)`，`range` 默认 16 纹素。
+- 纹素编码：`value = clamp(sd / (2 * range) + 0.5, 0, 1)`，`range` 默认 2 DIP。采用线性编码而不是平方根编码：双线性过滤插值的就是有符号距离本身，直边在纹素之间不会出现周期性厚度抖动。
 - 当前 CPU 烘焙按每个设备像素 2×2 纹素（受单边 512 纹素上限约束）：小尺寸图标里 1～2 像素宽的描边若只放一个纹素，双线性距离插值会把边缘糊成两像素过渡；2×2 超采样降低插值误差，边缘抗锯齿仍收在一像素内。
+- 贴图实际跨度取 `ceil(cover / texel) * texel`，`sdfRect` 保存真实纹素网格跨度而不是取整前的包围盒；否则采样归一化会相对几何产生缩放或偏移，表现为直线厚度周期性波动。
 - 片元：
 
 ```hlsl
-float d = (texture(sdfAtlas, uv).r * 2.0 - 1.0) * range;
-float localPerPixel = sdfScreenScale;      // 由变换矩阵最大奇异值推导
-float coverage = saturate(0.5 - d / max(localPerPixel, 1e-5));
+float d = (texture(sdfAtlas, uv).a * 2.0 - 1.0) * range;
+float2 gradient = correctedCoverageGradient(inst, float2(ddx(d), ddy(d)), dpiScale);
+float coverage = pixelCoverage(d, gradient);
 ```
 
-- 不使用 `fwidth(纹理采样)`，避免图集边界与 mip 造成梯度错误。
+- 不使用纹理采样的 `fwidth` 直接求覆盖率：先用屏幕导数与实例变换修正梯度幅值，再交给与解析 SDF 相同的像素方框精确覆盖率公式，避免纹理采样与尖角处梯度误差造成边缘抖动。
 - 纹理过滤：线性；边缘留至少 `range` 纹素的 padding（默认 16），避免距离场在边界被截断；不生成 mip（或使用保距 mip，见 8.3）。
 - LOD：按屏幕缩放选择缓存桶（1.0、1.25、1.5625…）；放大超过阈值时后台重建更高分辨率。
 - 超大路径：分块 SDF（1024² 页 + 1 纹素边界）或退化为解析基元组合。
@@ -422,7 +423,7 @@ float coverage = saturate(0.5 + inside / gradient);
 ### 6.4 图像
 
 - `ImageBrush` 直接采样纹理：压平期算出逐实例采样参数（源矩形、拉伸适配缩放、九宫格断点、平铺方式、UV 变换），片元着色器只做算术，因此同一笔结果可以缓存与单测。
-- `Stretch`：`Fill` 直接把目标归一化坐标映射到图像；`None`/`Uniform`/`UniformToFill` 折算成 `s = 0.5 + (t - 0.5) / f`，图像只占据目标的一部分时由 `kImageFlagClipToSource` 让外部片元透明，而不是拉长边缘像素。
+- `Stretch`：`Fill` 直接把目标归一化坐标映射到图像；`None`/`Uniform`/`UniformToFill`/`Auto` 折算成 `s = 0.5 + (t - 0.5) / f`，图像只占据目标的一部分时由 `kImageFlagClipToSource` 让外部片元透明，而不是拉长边缘像素。`Auto` 在图像两轴均不超过目标时按 `None` 处理，否则按 `Uniform` 处理。
 - `Tile`：`Tile` 取 `frac(s)`，`Mirror` 取三角波；平铺与 `Stretch::None` 组合时按图像原始尺寸重复。
 - 九宫格：只在 `Stretch::Fill` 下生效，四角保持源像素尺寸，两条边与中心拉伸，实现为每轴一条分段线性映射。
 - 位图按身份缓存（`Bitmap::hash()`，并保留位图本身用于碰撞校验），上传走一次性提交；纹理格式为 `R8G8B8A8_SRGB`，采样时硬件转线性，与其他实例字段的线性空间一致。
