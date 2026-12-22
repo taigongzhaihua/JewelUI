@@ -1,8 +1,69 @@
 #include "ui/behaviors/behavior_collection.hpp"
 
+#include <jewel/core/log.hpp>
+
 #include <algorithm>
 
 namespace jewel::detail {
+
+void BehaviorAccess::reconcile(Widget& widget, std::shared_ptr<const Declarations> declarations) {
+    auto* control = dynamic_cast<Control*>(&widget);
+    if (!control) {
+        log(LogLevel::Warning, "withBehavior requires a Control");
+        return;
+    }
+    auto& attached = control->behaviors_;
+    // 用户回调可以改变附加表；仅按稳定标识摘除，不跨回调持有迭代器。
+    const auto limit = control->nextBehaviorId_;
+    for (std::size_t i = 0; i < attached.size() && attached[i].id < limit;) {
+        const auto id = attached[i].id;
+        const auto current = attached[i].declaration;
+        if (!current) {
+            ++i;
+            continue;
+        }
+        bool keep = false;
+        if (declarations) {
+            const auto next = std::ranges::find(*declarations, current->type, &BehaviorDeclaration::type);
+            keep = next != declarations->end() && current->matches(**next);
+        }
+        if (widget.getProperty(declarationsKey) != declarations) {
+            return;
+        }
+        if (!keep) {
+            detach(*control, id);
+            if (widget.getProperty(declarationsKey) != declarations) {
+                return;
+            }
+        }
+        if (i < attached.size() && attached[i].id == id) {
+            ++i;
+        } else {
+            i = std::ranges::upper_bound(attached, id, {}, &Control::AttachedBehavior::id)
+                - attached.begin();
+        }
+    }
+    if (!declarations) {
+        return;
+    }
+    for (const auto& config : *declarations) {
+        if (control->nextBehaviorId_ == 0 || control->hasBehaviorType(config->type)) {
+            continue;
+        }
+        auto behavior = config->create();
+        if (widget.getProperty(declarationsKey) != declarations) {
+            return;
+        }
+        if (!control->hasBehaviorType(config->type)) {
+            control->adoptBehavior(config->type, behavior).release();
+            attached.back().declaration = config;
+            behavior->onAttached(*control);
+            if (widget.getProperty(declarationsKey) != declarations) {
+                return;
+            }
+        }
+    }
+}
 
 template <class Args>
 bool BehaviorAccess::dispatch(Control& control, Args& args, void (Behavior::*call)(Control&, Args&)) {

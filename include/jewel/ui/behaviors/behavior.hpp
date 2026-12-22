@@ -14,7 +14,11 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/type_id.hpp>
 
+#include <concepts>
+#include <memory>
+#include <tuple>
 #include <type_traits>
+#include <utility>
 
 namespace jewel {
 
@@ -116,4 +120,59 @@ TypeId behaviorTypeOf() noexcept {
     return TypeId(&tag);
 }
 
+/// @brief 声明式行为的不可变构造配置。
+namespace detail {
+
+/// @brief 只共享构造参数，不跨控件共享运行中的行为。
+struct BehaviorDeclaration {
+    TypeId type; ///< 行为类型。
+    /// @brief 销毁声明。
+    virtual ~BehaviorDeclaration() = default;
+    /// @brief 为一次附加创建新实例。
+    /// @return 独立的行为实例。
+    virtual std::shared_ptr<Behavior> create() const = 0;
+    /// @brief 比较同一行为的构造配置。
+    /// @param[in] other 新声明。
+    /// @return 可保留原实例时为真。
+    virtual bool matches(const BehaviorDeclaration& other) const = 0;
+};
+
+/// @brief 按值保存可重复使用的行为参数。
+/// @tparam B 行为类型。
+/// @tparam Args 参数的存储类型。
+template <class B, class... Args>
+class BehaviorConfig final : public BehaviorDeclaration {
+public:
+    /// @brief 保存构造参数。
+    /// @param[in] args 行为参数。
+    explicit BehaviorConfig(Args... args) : args_(std::move(args)...) {
+        type = behaviorTypeOf<B>();
+    }
+
+    /// @brief 用保存的参数构造行为。
+    /// @return 新实例。
+    std::shared_ptr<Behavior> create() const override {
+        return std::apply([](const auto&... args) { return std::make_shared<B>(args...); }, args_);
+    }
+
+    /// @brief 不可比较的参数只在复用同一声明时匹配。
+    /// @param[in] other 待比较的声明。
+    /// @return 是否可复用。
+    bool matches(const BehaviorDeclaration& other) const override {
+        if (this == &other) {
+            return true;
+        }
+        if constexpr ((std::equality_comparable<Args> && ...)) {
+            const auto* config = dynamic_cast<const BehaviorConfig*>(&other);
+            return config && args_ == config->args_;
+        } else {
+            return false;
+        }
+    }
+
+private:
+    std::tuple<Args...> args_;
+};
+
+} // namespace detail
 } // namespace jewel

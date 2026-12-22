@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "ui/behaviors/behavior_collection.hpp"
 #include "ui/element_internal.hpp"
 #include "ui/templates/template_instantiation.hpp"
 #include "ui/widget_internal.hpp"
@@ -141,9 +142,17 @@ Widget* childHost(Widget& widget) {
 // 挂载和更新保持相同顺序：先恢复声明回调，最后按最终属性映射命令。
 bool applyDeclaration(Widget& widget, const Element& element) {
     const bool applied = WidgetAccess::applyPayload(widget, element);
+    const bool hadBehaviors = WidgetAccess::hasAttachments(widget) &&
+                              widget.hasAttached(BehaviorAccess::declarationsKey);
     applyProperties(widget, element);
     if (const Command* command = element.command(); command && *command) {
         WidgetAccess::applyCommand(widget, *command);
+    }
+    if (hadBehaviors || WidgetAccess::hasAttachments(widget)) {
+        auto behaviors = widget.getProperty(BehaviorAccess::declarationsKey);
+        if (hadBehaviors || behaviors) {
+            BehaviorAccess::reconcile(widget, std::move(behaviors));
+        }
     }
     return applied;
 }

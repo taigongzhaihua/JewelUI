@@ -201,6 +201,13 @@ public:
         widget.restoreDeclaredBindings_ = false;
     }
 
+    /// @brief 判断是否需要检查附加配置。
+    /// @param[in] widget 目标控件。
+    /// @return 至少存在一项附加值时为真。
+    static bool hasAttachments(const Widget& widget) noexcept {
+        return !widget.attached_.empty();
+    }
+
     /// @brief 仅清理旧声明拥有、本次已删除的附加属性。
     /// @param[in,out] widget 目标控件。
     /// @param[in] previous 上一次声明。

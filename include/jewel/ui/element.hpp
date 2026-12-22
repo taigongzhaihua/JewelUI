@@ -11,6 +11,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #endif
 
 #include <jewel/core/export.hpp>
+#include <jewel/ui/behaviors/behavior.hpp>
 #include <jewel/ui/command.hpp>
 #include <jewel/ui/property_key.hpp>
 #include <jewel/ui/type_id.hpp>
@@ -116,6 +117,19 @@ public:
         return withBindingValue(key, std::make_shared<const Binding<T>>(std::move(binding)));
     }
 
+    /// @brief 为目标 Control 声明行为，同类型以最后一次配置为准。
+    ///
+    /// 参数按值保存，指针和视图不延长所指对象的生命周期。
+    /// @tparam B 行为类型。
+    /// @tparam Args 构造参数类型。
+    /// @param[in] args 每次创建实例时复用的参数。
+    /// @return 带行为声明的新元素。
+    template <class B, class... Args>
+    Element withBehavior(Args&&... args) const {
+        using Config = detail::BehaviorConfig<B, std::decay_t<Args>...>;
+        return withBehaviorConfig(std::make_shared<const Config>(std::forward<Args>(args)...));
+    }
+
     /// @brief 复制并携带一个命令。
     ///
     /// 控件挂载时接收该命令（设计 05 §7.5）。命令属于行为，因此不进入属性表。
@@ -151,6 +165,7 @@ private:
     // 不知道其布局，因此定义在实现文件中。
     Element withPropertyValue(const PropertyKeyBase& key, std::shared_ptr<const void> value) const;
     Element withBindingValue(const PropertyKeyBase& key, std::shared_ptr<const void> binding) const;
+    Element withBehaviorConfig(std::shared_ptr<const detail::BehaviorDeclaration> config) const;
 };
 
 } // namespace jewel

@@ -36,6 +36,7 @@ void checkDeclarations() {
 | `withBinding(key, binding)` | 挂载时读取并订阅 | 用模型持续提供值，详见 [PropertyKey](PropertyKey.md) |
 | `withProperty(Grid::RowKey, 2)` | 挂载后 `getProperty(Grid::RowKey)` | 附加键与普通键共用属性表，也可以用 `withBinding` |
 | `withCommand(command)` | `command()`，未指定时为空指针 | [控件激活时执行的动作](Command.md) |
+| `withBehavior<B>(args...)` | 挂载后 `hasBehaviorType(behaviorTypeOf<B>())` | [声明控件行为](Control.md)，同类型最后一次配置生效 |
 
 `Element{}` 表示无内容，`isValid()` 为假，不能用 `withKey` 把空元素变成控件。`type()` 是控件类型标识；`version()` 来自原型自身的属性版本，分离构建器通常为 0。两个快照的版本相同不代表回调相同，单独替换或清空回调也会在下次协调时生效。`children()` 返回声明顺序的只读视图，保存视图时必须保留对应快照。
 

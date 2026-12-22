@@ -26,6 +26,17 @@ namespace jewel::detail {
 /// 仅限 UI 线程。
 class BehaviorAccess {
 public:
+    /// @brief 不可变行为声明列表。
+    using Declarations = std::vector<std::shared_ptr<const BehaviorDeclaration>>;
+    /// @brief 声明随属性表快照和移除，不单独维护上一次声明。
+    static inline const AttachedProperty<std::shared_ptr<const Declarations>> declarationsKey{
+        "Control.Behaviors", {}, Invalidation::None};
+
+    /// @brief 协调行为，保留手动附加或配置未变的实例。
+    /// @param[in,out] widget 已应用属性和命令的控件。
+    /// @param[in] declarations 本次声明，空表示移除。
+    static void reconcile(Widget& widget, std::shared_ptr<const Declarations> declarations);
+
     /// @brief 按优先级顺序把指针事件交给行为
     ///
     /// 某个行为处理事件并要求抑制控件自身的处理器时返回 `true`。

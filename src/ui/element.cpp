@@ -5,6 +5,7 @@
 #include <unordered_set>
 #include <utility>
 
+#include "ui/behaviors/behavior_collection.hpp"
 #include "ui/element_internal.hpp"
 
 namespace jewel {
@@ -41,6 +42,24 @@ Element Element::withKey(std::string_view key) const {
 
 Element Element::withPart(std::string_view name) const {
     return detail::ElementAccess::withPart(*this, name);
+}
+
+Element Element::withBehaviorConfig(std::shared_ptr<const detail::BehaviorDeclaration> config) const {
+    using Access = detail::BehaviorAccess;
+    const auto entries = detail::ElementAccess::properties(*this);
+    const auto found = std::ranges::find(entries, &Access::declarationsKey, &PropertyEntry::key);
+    auto list = std::make_shared<Access::Declarations>();
+    if (found != entries.end()) {
+        *list = **static_cast<const std::shared_ptr<const Access::Declarations>*>(found->value.get());
+    }
+    const auto existing = std::ranges::find(*list, config->type, &detail::BehaviorDeclaration::type);
+    if (existing == list->end()) {
+        list->push_back(std::move(config));
+    } else {
+        *existing = std::move(config);
+    }
+    return withProperty<std::shared_ptr<const Access::Declarations>>(Access::declarationsKey,
+                                                                     std::move(list));
 }
 
 Element Element::withCommand(Command command) const {

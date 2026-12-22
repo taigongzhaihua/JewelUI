@@ -592,6 +592,7 @@ private:
         std::uint64_t id = 0;
         TypeId type;
         std::shared_ptr<Behavior> behavior;
+        std::shared_ptr<const detail::BehaviorDeclaration> declaration;
     };
 
     BehaviorHandle adoptBehavior(TypeId type, std::shared_ptr<Behavior> behavior);

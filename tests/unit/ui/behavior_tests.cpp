@@ -5,6 +5,7 @@
 #include <jewel/ui/behaviors/behavior.hpp>
 #include <jewel/ui/behaviors/behavior_handle.hpp>
 #include <jewel/ui/control.hpp>
+#include <jewel/ui/controls/button.hpp>
 
 #include <catch_amalgamated.hpp>
 #include <cstdint>
@@ -15,6 +16,7 @@
 
 #include "ui/behaviors/behavior_collection.hpp"
 #include "ui/input_internal.hpp"
+#include "ui/reconciler.hpp"
 
 using jewel::Behavior;
 using jewel::BehaviorHandle;
@@ -183,6 +185,83 @@ struct Fixture {
 };
 
 } // namespace
+
+TEST_CASE("Declarative behaviors reconcile by type and constructor configuration", "[behavior]") {
+    using First = Recorder<struct FirstTag, 1>;
+    using Second = Recorder<struct SecondTag, 2>;
+    Dispatcher dispatcher;
+    jewel::detail::Reconciler reconciler;
+    const jewel::Element plain = jewel::Button("Save");
+    const auto initial = plain.withBehavior<First>("ignored")
+                             .withBehavior<First>(std::string("A"))
+                             .withBehavior<Second>(std::string("B"));
+    g_log.clear();
+    auto widget = reconciler.mount(initial, dispatcher);
+    REQUIRE(widget);
+    CHECK(g_log == std::vector<std::string>{"A:attach", "B:attach"});
+    g_log.clear();
+    reconciler.reconcile(initial, *widget);
+    reconciler.reconcile(plain.withBehavior<First>(std::string("A"))
+                             .withBehavior<Second>(std::string("B")), *widget);
+    CHECK(g_log.empty());
+    reconciler.reconcile(initial.withBehavior<First>(std::string("C")), *widget);
+    CHECK(g_log == std::vector<std::string>{"A:detach", "C:attach"});
+    g_log.clear();
+    reconciler.reconcile(plain, *widget);
+    CHECK(g_log == std::vector<std::string>{"B:detach", "C:detach"});
+}
+
+TEST_CASE("Manual attachments win until released and declarations survive snapshots", "[behavior]") {
+    using Log = Recorder<struct LogTag, 0>;
+    Dispatcher dispatcher;
+    jewel::detail::Reconciler reconciler;
+    const jewel::Element plain = jewel::Button("Save");
+    const auto declared = plain.withBehavior<Log>("declared");
+    auto widget = reconciler.mount(plain, dispatcher);
+    auto& control = dynamic_cast<Control&>(*widget);
+    g_log.clear();
+    auto manual = control.attach<Log>("manual");
+    reconciler.reconcile(declared, control);
+    reconciler.reconcile(plain, control);
+    reconciler.reconcile(declared, control);
+    CHECK(g_log == std::vector<std::string>{"manual:attach"});
+    control.detach(std::move(manual));
+    reconciler.reconcile(declared, control);
+    CHECK(g_log.back() == "declared:attach");
+    g_log.clear();
+    {
+        const jewel::Element snapshot = control;
+        auto copy = reconciler.mount(snapshot, dispatcher);
+        CHECK(g_log == std::vector<std::string>{"declared:attach"});
+    }
+    CHECK(g_log.back() == "declared:detach");
+    PointerEventArgs args{};
+    jewel::detail::BehaviorAccess::dispatchPointer(control, args);
+    CHECK(g_log.back() == "declared");
+}
+
+TEST_CASE("Callback behavior replacements take effect on the next event", "[behavior]") {
+    Dispatcher dispatcher;
+    jewel::detail::Reconciler reconciler;
+    const jewel::Element plain = jewel::Button("Save");
+    const auto replacement = plain.withBehavior<Mutator>(
+        [](Control&, PointerEventArgs&) { g_log.push_back("new"); });
+    const auto initial = plain.withBehavior<Mutator>([&](Control& control, PointerEventArgs&) {
+        reconciler.reconcile(replacement, control);
+        g_log.push_back("old");
+    });
+    auto widget = reconciler.mount(initial, dispatcher);
+    auto& control = dynamic_cast<Control&>(*widget);
+    g_log.clear();
+    reconciler.reconcile(initial, control);
+    CHECK(g_log.empty());
+    PointerEventArgs args{};
+    jewel::detail::BehaviorAccess::dispatchPointer(control, args);
+    CHECK(g_log == std::vector<std::string>{"detach", "old", "return", "destroy"});
+    g_log.clear();
+    jewel::detail::BehaviorAccess::dispatchPointer(control, args);
+    CHECK(g_log == std::vector<std::string>{"new", "return"});
+}
 
 TEST_CASE("Behaviors see a routed event in priority order", "[behavior]") {
     Fixture fixture;
