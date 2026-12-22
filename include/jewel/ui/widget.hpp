@@ -421,47 +421,20 @@ public:
     /// @param[in] key 属性键。
     void notifyPropertyChanged(const PropertyKeyBase& key);
 
-    // 附加布局属性（设计 05 §5.2）。
-    /// @brief 读取容器设置的附加属性。
-    /// @tparam T 属性值类型。
-    /// @param[in] property 标识属性的类型标签。
-    /// @param[in] fallback 属性未设置时返回的取值。
-    /// @return 已设置的取值；未设置时返回 `fallback`。
-    template <class T>
-    T attachedOr(TypeId property, const T& fallback = T{}) const {
-        return fromAttached(property, fallback);
-    }
-
-    /// @brief 写入一个附加属性并安排一次布局。
-    ///
-    /// 失效沿树向上传播，读取该属性的容器因此会重新测量；重复写入相同取值
-    /// 不做任何事。
-    /// @tparam T 属性值类型。
-    /// @param[in] property 标识属性的类型标签。
-    /// @param value 新取值。
-    /// @return 控件自身，便于链式调用。
-    template <class T>
-    Widget& attached(TypeId property, T value) {
-        storeAttachedValue(property, toAttached(value));
-        return *this;
-    }
-
     /// @brief 是否设置过某个附加属性。
     ///
     /// 空字符串与 0 也是已设置的有效取值，与"从未设置"不同；徽标等附着控件用它区分
     /// "空标签大徽标/小徽标"与"没有附着"。
     /// @param[in] property 属性标识。
     /// @return 已设置时为 `true`。
-    bool hasAttached(TypeId property) const noexcept {
-        return !storedAttached(property).isEmpty();
-    }
+    bool hasAttached(const PropertyKeyBase& property) const noexcept;
 
-    /// @brief 移除一个附加属性并安排一次布局。
+    /// @brief 移除一个附加属性，按键声明的通道失效并通知观察者。
     ///
     /// 属性本来就不存在时不做任何事。
     /// @param[in] property 属性标识。
     /// @return 控件自身，便于链式调用。
-    Widget& clearAttached(TypeId property);
+    Widget& clearAttached(const PropertyKeyBase& property);
 
     // 标识与登记。
     /// @brief 设置兄弟之间的稳定标识，供协调器使用（M3-S3.2）。
@@ -1092,46 +1065,11 @@ private:
     // 只更新本节点，批量切换主题时不逐个后代回溯祖先。
     void markMeasureDirty();
     void propagateInvalidation(LayoutChange layout);
-    // 写入一个附加属性；只有取值变化时才失效。
-    void storeAttachedValue(TypeId property, AttachedValue value);
-    // `property` 的存储值；未设置时为空。
-    AttachedValue storedAttached(TypeId property) const noexcept;
-
-    // 把带类型的附加属性值映射为可比较的存储形式。
     template <class T>
-    static AttachedValue toAttached(T value) {
-        if constexpr (std::is_same_v<T, std::string>) {
-            return AttachedValue(static_cast<std::string&&>(value));
-        } else if constexpr (std::is_enum_v<T>) {
-            return AttachedValue(
-                static_cast<std::int64_t>(static_cast<std::underlying_type_t<T>>(value)));
-        } else if constexpr (std::is_floating_point_v<T>) {
-            return AttachedValue(static_cast<float>(value));
-        } else {
-            return AttachedValue(static_cast<std::int64_t>(value));
-        }
-    }
-
-    // 把附加属性值读回为 `T`；未设置或种类不符时返回 `fallback`。
-    template <class T>
-    T fromAttached(TypeId property, const T& fallback) const {
-        const AttachedValue stored = storedAttached(property);
-        if (stored.isEmpty()) {
-            return fallback;
-        }
-        if constexpr (std::is_same_v<T, std::string>) {
-            const std::string_view value = stored.asString();
-            return stored.isString() ? std::string(value) : fallback;
-        } else if constexpr (std::is_enum_v<T>) {
-            using Underlying = std::underlying_type_t<T>;
-            const auto fallbackValue = static_cast<std::int64_t>(static_cast<Underlying>(fallback));
-            return static_cast<T>(static_cast<Underlying>(stored.asInteger(fallbackValue)));
-        } else if constexpr (std::is_floating_point_v<T>) {
-            return static_cast<T>(stored.asReal(static_cast<float>(fallback)));
-        } else {
-            return static_cast<T>(stored.asInteger(static_cast<std::int64_t>(fallback)));
-        }
-    }
+    friend class AttachedProperty;
+    const void* attachedValue(const PropertyKeyBase& key) const noexcept;
+    bool storeAttached(const PropertyKeyBase& key, std::shared_ptr<const void> value);
+    void invalidateAttached(const PropertyKeyBase& key);
     // 把 `paint()` 录制到 `ownDisplayList_`，并写入缓存键。
     void recordOwnDisplayList();
     // 仅在显示列表的输入变化时重新录制。
@@ -1151,7 +1089,7 @@ private:
     std::string key_;
     std::any tag_;
     // 容器设置的附加布局属性（网格单元、停靠边等）。
-    std::vector<std::pair<TypeId, AttachedValue>> attached_;
+    std::vector<PropertyEntry> attached_;
     // 构建器上声明的子元素；已挂载的控件改用 `children_`。
     std::vector<Element> declaredChildren_;
 
@@ -1221,9 +1159,6 @@ private:
     std::shared_ptr<const std::vector<PropertyEntry>> declaredProperties_;
     // 同表再次协调时仍需写入的条目；全 1 表示尚未记录或走通用路径。
     std::uint64_t propertyReplayMask_ = UINT64_MAX;
-    // 上一次由元素声明并应用到本控件的附加属性；协调器据此清除已从声明中删掉的项。
-    std::vector<TypeId> declaredAttachments_;
-
     // 本控件所在窗口的路由器；只有根控件持有，
     // 子控件通过 `parent()` 取得。
     InputRouter* inputRouter_ = nullptr;
@@ -1612,6 +1547,44 @@ void Widget::installBinding(const PropertyKey<T>& key, const Binding<T>& binding
         }));
     }
 }
+
+/// @brief 以键本身为身份、按需存储在目标控件上的属性。
+///
+/// 与普通属性共用声明、绑定和观察入口。键须具有静态存储期，未设置时读取默认值。
+/// @tparam T 可复制的属性值类型。
+template <class T>
+class AttachedProperty final : public PropertyKey<T> {
+public:
+    /// @brief 创建可用于任意控件的附加属性键。
+    /// @param[in] name 含提供者前缀的属性名。
+    /// @param[in] fallback 未设置时的默认值。
+    /// @param[in] invalidation 取值变化时需要失效的通道。
+    AttachedProperty(std::string_view name, T fallback, Invalidation invalidation)
+        : PropertyKey<T>(name, nullptr, nullptr, &detail::bindPropertyThrough<T>, invalidation),
+          fallback_(std::move(fallback)) {}
+
+    /// @brief 读取当前值，未设置时返回默认值。
+    /// @param[in] widget 值所在的控件。
+    /// @return 当前值或默认值。
+    T read(const Widget& widget) const override {
+        const auto* value = static_cast<const T*>(widget.attachedValue(*this));
+        return value ? *value : fallback_;
+    }
+
+    /// @brief 首次显式写入即使等于默认值也保留存在性。
+    /// @param[in,out] widget 目标控件。
+    /// @param[in] value 新值。
+    /// @return 存在性或取值变化时为真。
+    bool write(Widget& widget, const T& value) const override {
+        if (this->equals(widget.attachedValue(*this), &value)) {
+            return false;
+        }
+        return widget.storeAttached(*this, std::make_shared<const T>(value));
+    }
+
+private:
+    T fallback_;
+};
 
 } // namespace jewel
 

@@ -853,7 +853,7 @@ JewelUI/
 **新增/修改文件**
 
 - `include/jewel/core/dispatcher_object.hpp`：脱离模式（`isAttached()`）。
-- `include/jewel/ui/element.hpp`：`AttachedValue`、`Element::withAttached/attached`。
+- `include/jewel/ui/element.hpp`：附加属性共用 `Element::withProperty/withBinding`。
 - `include/jewel/ui/widget.hpp`：`children({...})`、`declaredChildren_`、通用附件存储。
 - `src/ui/element_payloads.hpp`：容器与行为的 `ElementPayload`。
 - `src/ui/controls/builtin_factories.{hpp,cpp}` + `src/ui/widget_factory.cpp`：内置工厂表（后于
@@ -2093,14 +2093,12 @@ JewelUI/
 **TooltipService：提示条服务与附加属性（2026-12）**：把悬停提示条从窗口里的私有计时器提升为
 UI 线程级服务，配置以附加属性写在控件上。
 
-- `AttachedValue` 扩展字符串形态（`isString()` / `asString()`，共享不可变字符串、保持相等比较），
-  `Widget::attachedOr<std::string>()` 与 `Element::withAttached()` 因此可承载文本配置；整数/实数
-  布局附加属性行为不变。
+- 提示服务与容器布局共用 `AttachedProperty<T>`，文本、枚举和时间按原生类型存储。
 - 新增 `include/jewel/ui/tooltip_service.hpp` / `src/ui/tooltip_service.cpp`：
   `TooltipTrigger { Hover, Focus, HoverOrFocus }`、`TooltipOptions`（`text`、`placement`、
   `trigger`、`showDelay` 默认 600 ms、`duration` 默认 0 = 一直显示、`gap` 默认 6 DIP）；
-  六把附加属性标识 `textProperty()` / `placementProperty()` / `triggerProperty()` /
-  `showDelayProperty()` / `durationProperty()` / `gapProperty()`；`attach(Element/Widget, options)`、
+  七把附加属性键 `TextKey` / `PlacementKey` / `TriggerKey` / `ShowDelayKey` /
+  `DurationKey` / `GapKey` / `ConstrainToOwnerKey`；`attach(Element/Widget, options)`、
   `optionsOf()`、`show()` / `hide()` / `hideAll()` / `dismiss()`、`isShowing()` /
   `currentOptions()`、`tick()`；`Application::tooltipService()` 提供应用级实例。
 - 触发与计时：从悬停/焦点控件沿父链找最近一个带非空提示文字的祖先，按 `trigger` 过滤；
@@ -2141,9 +2139,9 @@ UI 线程级服务，配置以附加属性写在控件上。
 - 新增 `include/jewel/ui/controls/badge.hpp` / `src/ui/controls/badge.cpp`：
   `Badge : Control` 作为独立徽标（`Badge()` / `Badge(std::string)`、`text()` 与
   `Badge::TextKey`）及附着徽标的外观承载；`BadgeOptions { text, anchor, offset }` 写入附加
-  属性：`Badge::textProperty()`（字符串；设置过即显示，空串=小徽标圆点）、
-  `Badge::anchorProperty()`（`BadgeAnchor` 九种方位，默认 `TopRight`，徽标中心对准锚点控件
-  对应点）、`Badge::offsetXProperty()` / `Badge::offsetYProperty()`（在锚点上平移徽标中心）。
+  属性：`Badge::AttachedTextKey`（字符串；设置过即显示，空串=小徽标圆点）、
+  `Badge::AnchorKey`（`BadgeAnchor` 九种方位，默认 `TopRight`，徽标中心对准锚点控件
+  对应点）、`Badge::OffsetXKey` / `Badge::OffsetYKey`（在锚点上平移徽标中心）。
   声明式元素推荐直接逐项附加；`Badge::attach()` 作为批量写入便捷入口，`Badge::optionsOf()`
   读取，`Badge::detach()` 移除。附着在任意 `Control` 上，不改锚点控件类型与布局。
 - 框架：`Widget` 新增 `hasAttached()` / `clearAttached()` 与

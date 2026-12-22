@@ -51,6 +51,10 @@ void checkVisibility() {
 
 `transform` 和 `transformOrigin` 改变呈现而非布局请求。`clipToBounds` 按边界裁剪，`clip(shape)` 设置局部形状裁剪，`hitTestShape(shape)` 设置独立命中形状。使用 `hitTest(localPoint, options)` 时先把查询点放在调用节点的局部空间。检查 `result.target`，再读 `localPoint`、`inside` 和 `part`。`tolerance` 使用 DIP，`includeInvisible` 仅用于调试。
 
+## 附加属性
+
+用 `setProperty` / `getProperty` 写入或读取[附加键](./PropertyKey.md)。`hasAttached` 判断是否显式设置，`clearAttached` 移除值并通知观察者重新读取默认值。例如 `Badge::AttachedTextKey` 显式设为空字符串显示圆点，清除后不显示徽标。
+
 ## 自定义控件何时请求刷新
 
 | 方法 | 典型变化 | 影响 |

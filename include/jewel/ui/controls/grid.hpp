@@ -185,17 +185,21 @@ public:
     /// @return 列数；未设置或小于 1 时为 1。
     static int columnSpan(const Widget& child);
 
+    /// @brief Grid 子项的 Row 附加属性。
+    static inline const AttachedProperty<int> RowKey{"Grid.Row", 0, Invalidation::Measure};
+    /// @brief Grid 子项的 Column 附加属性。
+    static inline const AttachedProperty<int> ColumnKey{"Grid.Column", 0, Invalidation::Measure};
+    /// @brief Grid 子项的 RowSpan 附加属性。
+    static inline const AttachedProperty<int> RowSpanKey{"Grid.RowSpan", 1, Invalidation::Measure};
+    /// @brief Grid 子项的 ColumnSpan 附加属性。
+    static inline const AttachedProperty<int> ColumnSpanKey{"Grid.ColumnSpan", 1, Invalidation::Measure};
+
 protected:
     Size measure(Size availableSize) override;
     void arrange(Rect finalRect) override;
     void collectProperties(std::vector<PropertyEntry>& properties) const override;
 
 private:
-    static TypeId rowProperty() noexcept;
-    static TypeId columnProperty() noexcept;
-    static TypeId rowSpanProperty() noexcept;
-    static TypeId columnSpanProperty() noexcept;
-
     // 属性键下方的原始写入函数与按值读取函数：公开 getter 返回引用，
     // 而键的读取函数只能按值返回。
     void writeColumns(std::vector<GridLength> value);

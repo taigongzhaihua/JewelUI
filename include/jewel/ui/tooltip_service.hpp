@@ -14,7 +14,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/frame_clock.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/popup.hpp>
-#include <jewel/ui/type_id.hpp>
+#include <jewel/ui/widget.hpp>
 
 #include <chrono>
 #include <cstdint>
@@ -61,7 +61,7 @@ struct TooltipOptions {
 ///
 /// `Application::tooltipService()` 提供应用级实例，窗口把悬停、焦点与输入事件转给它；
 /// 同一时刻只显示一条提示条。提示文字与显示参数来自控件的附加属性
-/// （`TooltipService::textProperty()` 等）或兼容的 `Widget::tooltip()`：
+/// （`TooltipService::TextKey` 等）或兼容的 `Widget::tooltip()`：
 ///
 /// @code{.cpp}
 /// Element button = TooltipService::attach(
@@ -96,33 +96,27 @@ public:
     /// @brief 禁止复制赋值：服务独占计时与展示状态。
     TooltipService& operator=(const TooltipService&) = delete;
 
-    /// @brief 附加属性标识：提示文字（字符串）。
-    /// @return 属性标识。
-    static TypeId textProperty() noexcept;
-
-    /// @brief 附加属性标识：相对锚点的首选方向（`PopupPlacement` 的整数底层值）。
-    /// @return 属性标识。
-    static TypeId placementProperty() noexcept;
-
-    /// @brief 附加属性标识：触发条件（`TooltipTrigger` 的整数底层值）。
-    /// @return 属性标识。
-    static TypeId triggerProperty() noexcept;
-
-    /// @brief 附加属性标识：触发后多久显示（实数毫秒）。
-    /// @return 属性标识。
-    static TypeId showDelayProperty() noexcept;
-
-    /// @brief 附加属性标识：显示后多久自动收起（实数毫秒，0 表示一直显示）。
-    /// @return 属性标识。
-    static TypeId durationProperty() noexcept;
-
-    /// @brief 附加属性标识：与锚点控件的间距（实数 DIP）。
-    /// @return 属性标识。
-    static TypeId gapProperty() noexcept;
-
-    /// @brief 附加属性标识：是否限制在归属窗口客户区内摆放（布尔值）。
-    /// @return 属性标识。
-    static TypeId constrainToOwnerProperty() noexcept;
+    /// @brief TooltipService 的 Text 附加属性。
+    static inline const AttachedProperty<std::string> TextKey{
+        "TooltipService.Text", {}, Invalidation::None};
+    /// @brief TooltipService 的 Placement 附加属性。
+    static inline const AttachedProperty<PopupPlacement> PlacementKey{
+        "TooltipService.Placement", PopupPlacement::Below, Invalidation::None};
+    /// @brief TooltipService 的 Trigger 附加属性。
+    static inline const AttachedProperty<TooltipTrigger> TriggerKey{
+        "TooltipService.Trigger", TooltipTrigger::Hover, Invalidation::None};
+    /// @brief TooltipService 的 ShowDelay 附加属性。
+    static inline const AttachedProperty<std::chrono::milliseconds> ShowDelayKey{
+        "TooltipService.ShowDelay", kDefaultShowDelay, Invalidation::None};
+    /// @brief TooltipService 的 Duration 附加属性。
+    static inline const AttachedProperty<std::chrono::milliseconds> DurationKey{
+        "TooltipService.Duration", {}, Invalidation::None};
+    /// @brief TooltipService 的 Gap 附加属性。
+    static inline const AttachedProperty<float> GapKey{
+        "TooltipService.Gap", kDefaultGap, Invalidation::None};
+    /// @brief TooltipService 的 ConstrainToOwner 附加属性。
+    static inline const AttachedProperty<bool> ConstrainToOwnerKey{
+        "TooltipService.ConstrainToOwner", false, Invalidation::None};
 
     /// @brief 给元素附加一份提示条配置。
     /// @param[in] child 目标元素。

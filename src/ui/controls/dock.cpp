@@ -8,25 +8,18 @@
 
 namespace jewel {
 
-TypeId Dock::sideProperty() noexcept {
-    static const char tag = 0;
-    return TypeId(&tag);
-}
-
 Dock::Dock(Dispatcher& dispatcher) : Panel(dispatcher) {}
 
 Element Dock::dock(Element child, DockSide side) {
-    return child.withAttached(
-        sideProperty(),
-        AttachedValue(static_cast<std::int64_t>(static_cast<std::uint8_t>(side))));
+    return child.withProperty(SideKey, side);
 }
 
 void Dock::side(Widget& child, DockSide value) {
-    child.attached(sideProperty(), value);
+    child.setProperty(SideKey, value);
 }
 
 DockSide Dock::side(const Widget& child) {
-    return child.attachedOr(sideProperty(), DockSide::Left);
+    return child.getProperty(SideKey);
 }
 
 Size Dock::measure(Size availableSize) {

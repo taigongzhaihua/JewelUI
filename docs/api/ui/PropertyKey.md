@@ -46,6 +46,17 @@ void checkPropertyKey() {
 
 `read(widget)` 返回值副本，`write(widget, value)` 返回应用器的变化标记。应用代码优先用控件 setter 或 `setProperty`，避免跳过通知。`PropertyEntry` 和无类型的 `apply`、`applyBinding`、`equals` 供属性表装配使用，不要把任意地址传给它们。动画目标和观察登记会使用键的地址，使用框架提供的静态键，不要保存指向临时键的引用。
 
+## 为任意控件定义附加属性
+
+包含 `jewel/ui/widget.hpp`，为键提供静态存储期。身份由键对象决定，不按名字查找。
+
+```cpp
+inline const jewel::AttachedProperty<std::string> HelpKey{
+    "Editor.Help", {}, jewel::Invalidation::None};
+```
+
+`AttachedProperty<T>` 复用 `PropertyKey<T>` 的读写、观察、绑定和声明比较。值按需存放在目标控件上。选择 `None` 只推进属性版本，`Visual` 更新视觉状态，`Paint` 使绘制内容失效，`Measure` 请求重新测量。相等的重复写入不失效；不可比较的值每次写入都视为变化。
+
 ## 绑定后谁拥有订阅
 
 控件按键持有订阅。重新绑定时先断开旧订阅，再推入新值，避免新值写回旧数据源。元素重建时，改成普通值或省略该键都会解除原声明绑定；省略键不会重置控件当前值，也不会移除后来通过 `widget.bindProperty` 安装的实例绑定。

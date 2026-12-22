@@ -1585,13 +1585,13 @@ void NavigationView::syncCompactTooltips() {
             continue;
         }
         if (item != nullptr) {
-            item->clearAttached(TooltipService::textProperty());
-            item->clearAttached(TooltipService::placementProperty());
-            item->clearAttached(TooltipService::triggerProperty());
-            item->clearAttached(TooltipService::showDelayProperty());
-            item->clearAttached(TooltipService::durationProperty());
-            item->clearAttached(TooltipService::gapProperty());
-            item->clearAttached(TooltipService::constrainToOwnerProperty());
+            item->clearAttached(TooltipService::TextKey);
+            item->clearAttached(TooltipService::PlacementKey);
+            item->clearAttached(TooltipService::TriggerKey);
+            item->clearAttached(TooltipService::ShowDelayKey);
+            item->clearAttached(TooltipService::DurationKey);
+            item->clearAttached(TooltipService::GapKey);
+            item->clearAttached(TooltipService::ConstrainToOwnerKey);
         }
         it = impl_->managedTooltipItems.erase(it);
     }
@@ -1617,13 +1617,13 @@ void NavigationView::clearManagedItemState() {
         if (item == nullptr) {
             continue;
         }
-        item->clearAttached(TooltipService::textProperty());
-        item->clearAttached(TooltipService::placementProperty());
-        item->clearAttached(TooltipService::triggerProperty());
-        item->clearAttached(TooltipService::showDelayProperty());
-        item->clearAttached(TooltipService::durationProperty());
-        item->clearAttached(TooltipService::gapProperty());
-        item->clearAttached(TooltipService::constrainToOwnerProperty());
+        item->clearAttached(TooltipService::TextKey);
+        item->clearAttached(TooltipService::PlacementKey);
+        item->clearAttached(TooltipService::TriggerKey);
+        item->clearAttached(TooltipService::ShowDelayKey);
+        item->clearAttached(TooltipService::DurationKey);
+        item->clearAttached(TooltipService::GapKey);
+        item->clearAttached(TooltipService::ConstrainToOwnerKey);
     }
     impl_->managedTooltipItems.clear();
 }

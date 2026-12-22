@@ -15,19 +15,6 @@
 
 namespace jewel {
 
-namespace detail {
-
-// 附加属性的身份标签：与 PropertyKey 的值标签同一套按地址区分身份的做法。
-inline const char kTooltipTextTag = 0;
-inline const char kTooltipPlacementTag = 0;
-inline const char kTooltipTriggerTag = 0;
-inline const char kTooltipShowDelayTag = 0;
-inline const char kTooltipDurationTag = 0;
-inline const char kTooltipGapTag = 0;
-inline const char kTooltipConstrainTag = 0;
-
-} // namespace detail
-
 namespace {
 
 using std::chrono::milliseconds;
@@ -523,84 +510,41 @@ std::optional<milliseconds> TooltipService::Impl::nextWake(const Window& window)
     return millisecondsUntil(FrameClock::now(), *deadline);
 }
 
-TypeId TooltipService::textProperty() noexcept { return TypeId{&detail::kTooltipTextTag}; }
-
-TypeId TooltipService::placementProperty() noexcept {
-    return TypeId{&detail::kTooltipPlacementTag};
-}
-
-TypeId TooltipService::triggerProperty() noexcept { return TypeId{&detail::kTooltipTriggerTag}; }
-
-TypeId TooltipService::showDelayProperty() noexcept {
-    return TypeId{&detail::kTooltipShowDelayTag};
-}
-
-TypeId TooltipService::durationProperty() noexcept {
-    return TypeId{&detail::kTooltipDurationTag};
-}
-
-TypeId TooltipService::gapProperty() noexcept { return TypeId{&detail::kTooltipGapTag}; }
-
-TypeId TooltipService::constrainToOwnerProperty() noexcept {
-    return TypeId{&detail::kTooltipConstrainTag};
-}
-
 Element TooltipService::attach(Element child, const TooltipOptions& options) {
     if (!child.isValid()) {
         return child;
     }
-    child = child.withAttached(textProperty(), AttachedValue(options.text));
-    child = child.withAttached(placementProperty(),
-                               AttachedValue(static_cast<std::int64_t>(options.placement)));
-    child = child.withAttached(
-        triggerProperty(),
-        AttachedValue(static_cast<std::int64_t>(static_cast<std::uint8_t>(options.trigger))));
-    child = child.withAttached(
-        showDelayProperty(),
-        AttachedValue(static_cast<float>(nonNegative(options.showDelay).count())));
-    child = child.withAttached(
-        durationProperty(),
-        AttachedValue(static_cast<float>(nonNegative(options.duration).count())));
-    child = child.withAttached(gapProperty(),
-                               AttachedValue((std::max)(options.gap, 0.0f)));
-    child = child.withAttached(constrainToOwnerProperty(),
-                               AttachedValue(options.constrainToOwner ? std::int64_t{1}
-                                                                      : std::int64_t{0}));
-    return child;
+    return child.withProperty(TextKey, options.text)
+        .withProperty(PlacementKey, options.placement)
+        .withProperty(TriggerKey, options.trigger)
+        .withProperty(ShowDelayKey, nonNegative(options.showDelay))
+        .withProperty(DurationKey, nonNegative(options.duration))
+        .withProperty(GapKey, (std::max)(options.gap, 0.0f))
+        .withProperty(ConstrainToOwnerKey, options.constrainToOwner);
 }
 
 void TooltipService::attach(Widget& widget, const TooltipOptions& options) {
-    widget.attached(textProperty(), options.text);
-    widget.attached(placementProperty(), options.placement);
-    widget.attached(triggerProperty(), options.trigger);
-    widget.attached(showDelayProperty(),
-                    static_cast<float>(nonNegative(options.showDelay).count()));
-    widget.attached(durationProperty(),
-                    static_cast<float>(nonNegative(options.duration).count()));
-    widget.attached(gapProperty(), (std::max)(options.gap, 0.0f));
-    widget.attached(constrainToOwnerProperty(), options.constrainToOwner);
+    widget.setProperty(TextKey, options.text)
+        .setProperty(PlacementKey, options.placement)
+        .setProperty(TriggerKey, options.trigger)
+        .setProperty(ShowDelayKey, nonNegative(options.showDelay))
+        .setProperty(DurationKey, nonNegative(options.duration))
+        .setProperty(GapKey, (std::max)(options.gap, 0.0f))
+        .setProperty(ConstrainToOwnerKey, options.constrainToOwner);
 }
 
 TooltipOptions TooltipService::optionsOf(const Widget& widget) {
     TooltipOptions options;
-    options.text = widget.attachedOr<std::string>(textProperty(), std::string{});
+    options.text = widget.getProperty(TextKey);
     if (options.text.empty()) {
         options.text = widget.tooltip();
     }
-    options.placement =
-        widget.attachedOr<PopupPlacement>(placementProperty(), PopupPlacement::Below);
-    options.trigger =
-        widget.attachedOr<TooltipTrigger>(triggerProperty(), TooltipTrigger::Hover);
-    const float delayMs = widget.attachedOr<float>(
-        showDelayProperty(), static_cast<float>(kDefaultShowDelay.count()));
-    options.showDelay = milliseconds(
-        static_cast<std::int64_t>((std::max)(delayMs, 0.0f) + 0.5f));
-    const float durationMs = widget.attachedOr<float>(durationProperty(), 0.0f);
-    options.duration = milliseconds(
-        static_cast<std::int64_t>((std::max)(durationMs, 0.0f) + 0.5f));
-    const float gap = widget.attachedOr<float>(gapProperty(), kDefaultGap);
-    options.gap = (std::max)(gap, 0.0f);
-    options.constrainToOwner = widget.attachedOr<bool>(constrainToOwnerProperty(), false);
+    options.placement = widget.getProperty(PlacementKey);
+    options.trigger = widget.getProperty(TriggerKey);
+    options.showDelay = nonNegative(widget.getProperty(ShowDelayKey));
+    options.duration = nonNegative(widget.getProperty(DurationKey));
+    options.gap = (std::max)(widget.getProperty(GapKey), 0.0f);
+    options.constrainToOwner = widget.getProperty(ConstrainToOwnerKey);
     return options;
 }
 

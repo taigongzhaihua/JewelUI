@@ -19,28 +19,6 @@ namespace jewel::detail {
 
 namespace {
 
-// 把元素携带的附加布局属性写入为它创建或匹配的控件。控件会忽略未变化的值，
-// 因此重复声明相同内容不会造成失效；上一次由元素声明、这次删掉的项会被清除。
-void applyAttachments(Widget& widget, const Element& element) {
-    const auto attachments = ElementAccess::attachments(element);
-    std::vector<TypeId> declared;
-    declared.reserve(attachments.size());
-    for (const auto& entry : attachments) {
-        declared.push_back(entry.first);
-    }
-    const std::vector<TypeId>& previous = WidgetAccess::declaredAttachments(widget);
-    for (TypeId property : previous) {
-        if (std::find(declared.begin(), declared.end(), property) == declared.end()) {
-            widget.clearAttached(property);
-        }
-    }
-    for (const auto& entry : attachments) {
-        WidgetAccess::applyAttachment(widget, entry.first, entry.second);
-    }
-    WidgetAccess::setDeclaredAttachments(widget, std::move(declared));
-}
-
-// 普通协调和同表重放共用写入及通知路径。
 void applyEntry(Widget& widget, const PropertyEntry& entry) {
     if (entry.isBinding()) {
         entry.key->applyBinding(widget, entry.binding.get());
@@ -99,6 +77,9 @@ void applyProperties(Widget& widget, const Element& element) {
     const bool sameTable = data && data->properties == previousOwner;
     auto replay = WidgetAccess::propertyReplayMask(widget);
     WidgetAccess::prepareDeclaredBindings(widget, declared, sameTable);
+    if (!sameTable && previousOwner) {
+        WidgetAccess::clearRemovedAttachments(widget, *previousOwner, declared);
+    }
     if (sameTable && replay != UINT64_MAX) {
         for (auto pending = replay; pending != 0; pending &= pending - 1) {
             applyEntry(widget, declared[std::countr_zero(pending)]);
@@ -161,7 +142,6 @@ Widget* childHost(Widget& widget) {
 bool applyDeclaration(Widget& widget, const Element& element) {
     const bool applied = WidgetAccess::applyPayload(widget, element);
     applyProperties(widget, element);
-    applyAttachments(widget, element);
     if (const Command* command = element.command(); command && *command) {
         WidgetAccess::applyCommand(widget, *command);
     }

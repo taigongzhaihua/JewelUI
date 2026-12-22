@@ -34,7 +34,7 @@ void checkDeclarations() {
 | `withPart(name)` | `part()`、`Control::part<T>` | 模板内部约定的部件名，不参与列表项身份匹配 |
 | `withProperty(key, value)` | 挂载后 `getProperty(key)` | 已知类型的立即值，同一键重复声明时后者覆盖前者 |
 | `withBinding(key, binding)` | 挂载时读取并订阅 | 用模型持续提供值，详见 [PropertyKey](PropertyKey.md) |
-| `withAttached(id, value)` | `attached(id)`、`attachmentCount()` | 由父容器解释的位置等附加信息；同一标识覆盖，不增加数量 |
+| `withProperty(Grid::RowKey, 2)` | 挂载后 `getProperty(Grid::RowKey)` | 附加键与普通键共用属性表，也可以用 `withBinding` |
 | `withCommand(command)` | `command()`，未指定时为空指针 | [控件激活时执行的动作](Command.md) |
 
 `Element{}` 表示无内容，`isValid()` 为假，不能用 `withKey` 把空元素变成控件。`type()` 是控件类型标识；`version()` 来自原型自身的属性版本，分离构建器通常为 0。两个快照的版本相同不代表回调相同，单独替换或清空回调也会在下次协调时生效。`children()` 返回声明顺序的只读视图，保存视图时必须保留对应快照。
@@ -47,4 +47,4 @@ void checkDeclarations() {
 - 没有键时按类型和顺序向前匹配。两个同类型行交换后，原位置的编辑状态可能对应了另一条业务记录。
 - 同一键从输入框换成标签时，因类型不同会重新挂载。键不能把旧类型的内部状态转换成新类型。
 
-`AttachedValue` 不是通用对象容器。它区分整数、浮点、字符串与空值，`asInteger`、`asReal`、`asString` 在类型不符时返回给定回退。优先用 `Grid::cell` 等封装写入正确的键和值。不要将 `attached(id).asString()` 得到的视图当作长期拥有的字符串。
+附加属性不再使用 `TypeId` 和 `AttachedValue`。把旧的 `withAttached` 调用改为 `withProperty`，直接传入键要求的类型。例如徽标使用 `Badge::AttachedTextKey` 和 `Badge::AnchorKey`，提示延迟使用 `TooltipService::ShowDelayKey` 和 `std::chrono::milliseconds`。`Grid::cell` 等便捷入口仍可用。移除声明时只清除原声明附加的键，不影响其他实例附加值。

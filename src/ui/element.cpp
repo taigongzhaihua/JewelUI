@@ -56,21 +56,6 @@ const Command* Element::command() const noexcept {
     return detail::ElementAccess::command(*this);
 }
 
-Element Element::withAttached(TypeId property, AttachedValue value) const {
-    if (data_ == nullptr || !property.isValid()) {
-        return *this;
-    }
-    auto data = std::make_shared<detail::ElementData>(*data_);
-    for (auto& entry : data->attachments) {
-        if (entry.first == property) {
-            entry.second = value;
-            return detail::ElementAccess::adopt(std::move(data));
-        }
-    }
-    data->attachments.emplace_back(property, value);
-    return detail::ElementAccess::adopt(std::move(data));
-}
-
 namespace detail {
 
 std::shared_ptr<const std::vector<PropertyEntry>>
@@ -154,20 +139,6 @@ Element Element::withPropertyValue(const PropertyKeyBase& key,
 Element Element::withBindingValue(const PropertyKeyBase& key,
                                   std::shared_ptr<const void> binding) const {
     return detail::ElementAccess::withProperty(*this, key, nullptr, std::move(binding));
-}
-
-AttachedValue Element::attached(TypeId property) const noexcept {    if (data_ != nullptr) {
-        for (const auto& entry : data_->attachments) {
-            if (entry.first == property) {
-                return entry.second;
-            }
-        }
-    }
-    return AttachedValue{};
-}
-
-std::size_t Element::attachmentCount() const noexcept {
-    return data_ != nullptr ? data_->attachments.size() : 0u;
 }
 
 } // namespace jewel

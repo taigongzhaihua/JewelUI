@@ -40,12 +40,9 @@ private:
         button.onClick(
             [](const RoutedEventArgs&) { log(LogLevel::Info, "badged icon clicked"); });
         Element element = Element(std::move(button))
-                              .withAttached(Badge::textProperty(),
-                                            AttachedValue(std::move(label)));
+                              .withProperty(Badge::AttachedTextKey, std::move(label));
         if (anchor.has_value()) {
-            element = element.withAttached(
-                Badge::anchorProperty(),
-                AttachedValue(static_cast<std::int64_t>(*anchor)));
+            element = element.withProperty(Badge::AnchorKey, *anchor);
         }
         return element;
     }
@@ -76,14 +73,11 @@ private:
                 "附着到右上角（默认）",
                 "Row().spacing(32.0f).children({\n"
                 "    Element(iconButton)\n"
-                "        .withAttached(Badge::textProperty(),\n"
-                "                      AttachedValue(std::string(\"3\"))),\n"
+                "        .withProperty(Badge::AttachedTextKey, std::string(\"3\")),\n"
                 "    Element(iconButton)\n"
-                "        .withAttached(Badge::textProperty(),\n"
-                "                      AttachedValue(std::string{})),\n"
+                "        .withProperty(Badge::AttachedTextKey, std::string{}),\n"
                 "    Element(iconButton)\n"
-                "        .withAttached(Badge::textProperty(),\n"
-                "                      AttachedValue(std::string(\"99+\"))),\n"
+                "        .withProperty(Badge::AttachedTextKey, std::string(\"99+\")),\n"
                 "})",
                 Row().spacing(32.0f).children({
                     place(badgedIcon("3")),
@@ -96,11 +90,8 @@ private:
                 "auto badged = [](IconButton button, std::string text,\n"
                 "                 BadgeAnchor anchor) {\n"
                 "    return Element(std::move(button))\n"
-                "        .withAttached(Badge::textProperty(),\n"
-                "                      AttachedValue(std::move(text)))\n"
-                "        .withAttached(Badge::anchorProperty(),\n"
-                "                      AttachedValue(\n"
-                "                          static_cast<std::int64_t>(anchor)));\n"
+                "        .withProperty(Badge::AttachedTextKey, std::move(text))\n"
+                "        .withProperty(Badge::AnchorKey, anchor);\n"
                 "};\n"
                 "Row().spacing(48.0f).children({\n"
                 "    badged(iconButton, \"3\", BadgeAnchor::TopLeft),\n"

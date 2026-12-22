@@ -7,6 +7,7 @@
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/ui/controls/border.hpp>
+#include <jewel/ui/controls/badge.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
@@ -24,6 +25,7 @@
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/panel.hpp>
 #include <jewel/ui/property_key.hpp>
+#include <jewel/ui/tooltip_service.hpp>
 
 #include <catch_amalgamated.hpp>
 #include <thread>
@@ -62,6 +64,80 @@ Brush colour(std::uint32_t argb) {
 }
 
 } // namespace
+
+TEST_CASE("Attached keys accept user types and distinguish equal names", "[property]") {
+    struct Marker {
+        std::string label;
+        bool operator==(const Marker&) const = default;
+    };
+    static const jewel::AttachedProperty<Marker> first{
+        "Test.Marker", {"default"}, jewel::Invalidation::Visual};
+    static const jewel::AttachedProperty<Marker> second{
+        "Test.Marker", {"other"}, jewel::Invalidation::Visual};
+    Dispatcher dispatcher;
+    const Element plain = Border();
+    auto widget = mount(plain.withProperty(first, Marker{"one"}).withProperty(first, Marker{"two"}),
+                        dispatcher);
+    CHECK(widget->getProperty(first).label == "two");
+    CHECK(widget->getProperty(second).label == "other");
+    const auto visual = widget->visualVersion();
+    widget->clearAttached(first);
+    CHECK(widget->visualVersion() == visual + 1);
+    CHECK(widget->getProperty(first).label == "default");
+}
+
+TEST_CASE("Attached keys share binding, observation and declaration removal", "[property]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Property<int> row{2};
+    const Element plain = Border();
+    const auto bound = plain.withBinding(jewel::Grid::RowKey, jewel::bindTwoWay(row));
+    auto widget = mount(bound, dispatcher);
+    CHECK(jewel::Grid::row(*widget) == 2);
+    std::vector<int> changes;
+    auto observer = widget->observeProperty(jewel::Grid::RowKey,
+                                             [&](int value) { changes.push_back(value); });
+    jewel::Grid::column(*widget, 7);
+    const auto measure = widget->measureVersion();
+    row.set(3);
+    CHECK(widget->measureVersion() == measure + 1);
+    jewel::Grid::row(*widget, 4);
+    CHECK(row.get() == 4);
+    reconciler.reconcile(bound, *widget);
+    reconciler.reconcile(plain, *widget);
+    CHECK_FALSE(widget->hasAttached(jewel::Grid::RowKey));
+    CHECK(jewel::Grid::row(*widget) == 0);
+    CHECK(row.get() == 4);
+    CHECK(jewel::Grid::column(*widget) == 7);
+    row.set(5);
+    CHECK(changes == std::vector<int>{3, 4, 0});
+}
+
+TEST_CASE("Attached keys preserve typed snapshots and invalidate only their own channel", "[property]") {
+    using jewel::Badge;
+    using jewel::TooltipService;
+    using Delay = std::chrono::milliseconds;
+    Dispatcher dispatcher;
+    auto widget = mount(Element(jewel::Button("Save")), dispatcher);
+    const auto measure = widget->measureVersion();
+    const auto paint = widget->paintVersion();
+    jewel::detail::WidgetAccess::takeFrameRequest(*widget);
+    widget->setProperty(TooltipService::ShowDelayKey, Delay{16777217});
+    CHECK_FALSE(jewel::detail::WidgetAccess::takeFrameRequest(*widget));
+    CHECK(widget->paintVersion() == paint);
+    widget->setProperty(Badge::AttachedTextKey, std::string{});
+    CHECK(widget->hasAttached(Badge::AttachedTextKey));
+    CHECK(widget->paintVersion() == paint + 1);
+    widget->setProperty(Badge::AttachedTextKey, std::string{});
+    CHECK(widget->paintVersion() == paint + 1);
+    const Element snapshot = *widget;
+    widget->clearAttached(Badge::AttachedTextKey);
+    CHECK(widget->paintVersion() == paint + 2);
+    CHECK(widget->measureVersion() == measure);
+    auto copy = mount(snapshot, dispatcher);
+    CHECK(copy->hasAttached(Badge::AttachedTextKey));
+    CHECK(TooltipService::optionsOf(*copy).showDelay == Delay{16777217});
+}
 
 TEST_CASE("A builder emits its properties on the element it produces", "[property]") {
     // 构建器保存值，`operator Element` 通过键对它做快照，协调器再把它写回

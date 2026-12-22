@@ -4,38 +4,26 @@
 
 namespace jewel {
 
-TypeId Canvas::leftProperty() noexcept {
-    // A function local static has a unique address, which is what a property tag is.
-    static const char tag = 0;
-    return TypeId(&tag);
-}
-
-TypeId Canvas::topProperty() noexcept {
-    static const char tag = 0;
-    return TypeId(&tag);
-}
-
 Canvas::Canvas(Dispatcher& dispatcher) : Panel(dispatcher) {}
 
 Element Canvas::place(Element child, float left, float top) {
-    return child.withAttached(leftProperty(), AttachedValue(left))
-        .withAttached(topProperty(), AttachedValue(top));
+    return child.withProperty(LeftKey, left).withProperty(TopKey, top);
 }
 
 void Canvas::left(Widget& child, float value) {
-    child.attached(leftProperty(), value);
+    child.setProperty(LeftKey, value);
 }
 
 void Canvas::top(Widget& child, float value) {
-    child.attached(topProperty(), value);
+    child.setProperty(TopKey, value);
 }
 
 float Canvas::left(const Widget& child) {
-    return child.attachedOr(leftProperty(), 0.0f);
+    return child.getProperty(LeftKey);
 }
 
 float Canvas::top(const Widget& child) {
-    return child.attachedOr(topProperty(), 0.0f);
+    return child.getProperty(TopKey);
 }
 
 Size Canvas::measure(Size availableSize) {

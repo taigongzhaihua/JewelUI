@@ -39,97 +39,6 @@ class ElementAccess;
 template <class T>
 class Binding;
 
-/// @brief 附加布局属性携带的值（`Grid::row`、`Canvas::left` 等）。
-///
-/// 可承载整数（轨道下标、跨度或枚举底层值）、实数（DIP 偏移与毫秒数）与字符串
-/// （提示文字一类文本配置）。值保持可比较，使携带相同附加属性的重建声明不会造成失效。
-class AttachedValue {
-public:
-    /// @brief 构造空值。
-    constexpr AttachedValue() noexcept = default;
-
-    /// @brief 构造整数值。
-    /// @param[in] value 整数值。
-    constexpr explicit AttachedValue(std::int64_t value) noexcept
-        : integer_(value), kind_(Kind::Integer) {}
-
-    /// @brief 构造实数值。
-    /// @param[in] value 实数值，通常为 DIP 偏移。
-    constexpr explicit AttachedValue(float value) noexcept : real_(value), kind_(Kind::Real) {}
-
-    /// @brief 构造字符串值。
-    /// @param[in] value 字符串值。
-    explicit AttachedValue(std::string value)
-        : text_(std::make_shared<const std::string>(std::move(value))), kind_(Kind::String) {}
-
-    /// @brief 判断是否为空值。
-    /// @return 未携带值时为 `true`。
-    bool isEmpty() const noexcept { return kind_ == Kind::Empty; }
-
-    /// @brief 判断是否携带整数。
-    /// @return 类型为整数时为 `true`。
-    bool isInteger() const noexcept { return kind_ == Kind::Integer; }
-
-    /// @brief 判断是否携带实数。
-    /// @return 类型为实数时为 `true`。
-    bool isReal() const noexcept { return kind_ == Kind::Real; }
-
-    /// @brief 判断是否携带字符串。
-    /// @return 类型为字符串时为 `true`。
-    bool isString() const noexcept { return kind_ == Kind::String; }
-
-    /// @brief 读取整数值。
-    /// @param[in] fallback 不是整数时返回的回退值。
-    /// @return 整数值或回退值。
-    std::int64_t asInteger(std::int64_t fallback = 0) const noexcept {
-        return kind_ == Kind::Integer ? integer_ : fallback;
-    }
-
-    /// @brief 读取实数值。
-    /// @param[in] fallback 不是实数时返回的回退值。
-    /// @return 实数值或回退值。
-    float asReal(float fallback = 0.0f) const noexcept {
-        return kind_ == Kind::Real ? static_cast<float>(real_) : fallback;
-    }
-
-    /// @brief 读取字符串值。
-    /// @param[in] fallback 不是字符串时返回的回退值。
-    /// @return 字符串视图或回退值。
-    std::string_view asString(std::string_view fallback = {}) const noexcept {
-        return kind_ == Kind::String && text_ != nullptr ? std::string_view(*text_) : fallback;
-    }
-
-    /// @brief 比较两个附加值的类型与内容。
-    /// @param[in] lhs 左值。
-    /// @param[in] rhs 右值。
-    /// @return 类型与内容都相同为 `true`。
-    friend bool operator==(const AttachedValue& lhs, const AttachedValue& rhs) {
-        if (lhs.kind_ != rhs.kind_) {
-            return false;
-        }
-        switch (lhs.kind_) {
-        case Kind::Empty:
-            return true;
-        case Kind::Integer:
-            return lhs.integer_ == rhs.integer_;
-        case Kind::Real:
-            return lhs.real_ == rhs.real_;
-        case Kind::String:
-            return lhs.text_ == rhs.text_ ||
-                   (lhs.text_ != nullptr && rhs.text_ != nullptr && *lhs.text_ == *rhs.text_);
-        }
-        return false;
-    }
-
-private:
-    enum class Kind : std::uint8_t { Empty, Integer, Real, String };
-
-    Kind kind_ = Kind::Empty;
-    std::int64_t integer_ = 0;
-    double real_ = 0.0;
-    std::shared_ptr<const std::string> text_;
-};
-
 /// @brief 声明式控件树中一个控件的不可变描述。
 ///
 /// 元素是共享载荷的廉价值，因此重建的树可以在旧树仍被读取时交给另一个
@@ -207,15 +116,6 @@ public:
         return withBindingValue(key, std::make_shared<const Binding<T>>(std::move(binding)));
     }
 
-    /// @brief 复制并携带一个附加布局属性。
-    ///
-    /// 容器用它给子元素附加 `Grid::row`/`Dock::side`/`Canvas::left`；协调器
-    /// 把附加属性写回已挂载的子控件。
-    /// @param[in] property 附加属性标识。
-    /// @param[in] value 附加属性值。
-    /// @return 新元素。
-    Element withAttached(TypeId property, AttachedValue value) const;
-
     /// @brief 复制并携带一个命令。
     ///
     /// 控件挂载时接收该命令（设计 05 §7.5）。命令属于行为，因此不进入属性表。
@@ -226,15 +126,6 @@ public:
     /// @brief 元素携带的命令。
     /// @return 命令指针；未携带时返回 `nullptr`。
     const Command* command() const noexcept;
-
-    /// @brief 读取附加布局属性。
-    /// @param[in] property 附加属性标识。
-    /// @return 属性值；未设置时为空值。
-    AttachedValue attached(TypeId property) const noexcept;
-
-    /// @brief 携带的附加属性数量。
-    /// @return 附加属性数量。
-    std::size_t attachmentCount() const noexcept;
 
     /// @brief 比较两个元素是否描述同一快照。
     /// @param[in] lhs 左值。

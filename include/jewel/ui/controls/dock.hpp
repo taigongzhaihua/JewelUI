@@ -73,12 +73,12 @@ public:
     /// @return 吸附的边；未设置时为 `DockSide::Left`。
     static DockSide side(const Widget& child);
 
+    /// @brief Dock 子项的 Side 附加属性。
+    static inline const AttachedProperty<DockSide> SideKey{"Dock.Side", DockSide::Left, Invalidation::Measure};
+
 protected:
     Size measure(Size availableSize) override;
     void arrange(Rect finalRect) override;
-
-private:
-    static TypeId sideProperty() noexcept;
 };
 
 } // namespace jewel

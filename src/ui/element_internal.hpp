@@ -81,8 +81,6 @@ struct ElementData {
     ///
     /// 共享持有，使元素复制保持廉价。
     std::shared_ptr<const Command> command;
-    /// @brief 附加布局属性，按声明顺序（设计 05 §5.2）
-    std::vector<std::pair<TypeId, AttachedValue>> attachments;
 };
 
 /// @brief 元素数据的类型擦除访问入口
@@ -112,17 +110,6 @@ public:
     /// @return 工厂；`create` 为空时只能靠注册表。
     static ElementData::Factory factory(const Element& element) noexcept {
         return element.data_ != nullptr ? element.data_->factory : ElementData::Factory{};
-    }
-
-    /// @brief 元素的附加布局属性
-    /// @param[in] element 目标元素。
-    /// @return 属性视图，按声明顺序；空元素返回空视图。
-    static std::span<const std::pair<TypeId, AttachedValue>>
-    attachments(const Element& element) noexcept {
-        if (element.data_ == nullptr) {
-            return {};
-        }
-        return element.data_->attachments;
     }
 
     /// @brief 元素携带的命令

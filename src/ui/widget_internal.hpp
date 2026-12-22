@@ -11,6 +11,7 @@
 #include <jewel/ui/component.hpp>
 #include <jewel/ui/widget.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -167,16 +168,6 @@ public:
         return true;
     }
 
-    /// @brief 把一条附加布局属性写入已挂载的控件
-    ///
-    /// `storeAttachedValue` 会忽略未变化的值，因此完全相同的重建不会触发失效。
-    /// @param[in,out] widget 目标控件。
-    /// @param[in] property 属性标识。
-    /// @param[in] value 属性值。
-    static void applyAttachment(Widget& widget, TypeId property, AttachedValue value) {
-        widget.storeAttachedValue(property, value);
-    }
-
     /// @brief 先断开失效的声明订阅，保留实例绑定，暂停可复用的声明订阅。
     /// @param[in,out] widget 目标控件。
     /// @param[in] declared 本次声明的属性表。
@@ -210,18 +201,21 @@ public:
         widget.restoreDeclaredBindings_ = false;
     }
 
-    /// @brief 上一次应用的元素附加属性声明
-    /// @param[in] widget 目标控件。
-    /// @return 附加属性标识列表；从未应用过时为空。
-    static const std::vector<TypeId>& declaredAttachments(const Widget& widget) noexcept {
-        return widget.declaredAttachments_;
-    }
-
-    /// @brief 记下这次应用的元素附加属性声明
+    /// @brief 仅清理旧声明拥有、本次已删除的附加属性。
     /// @param[in,out] widget 目标控件。
-    /// @param[in] properties 附加属性标识列表。
-    static void setDeclaredAttachments(Widget& widget, std::vector<TypeId> properties) {
-        widget.declaredAttachments_ = std::move(properties);
+    /// @param[in] previous 上一次声明。
+    /// @param[in] declared 本次声明。
+    static void clearRemovedAttachments(Widget& widget, std::span<const PropertyEntry> previous,
+                                        std::span<const PropertyEntry> declared) {
+        if (widget.attached_.empty()) {
+            return;
+        }
+        for (const auto& entry : previous) {
+            if (widget.hasAttached(*entry.key) &&
+                std::ranges::find(declared, entry.key, &PropertyEntry::key) == declared.end()) {
+                widget.clearAttached(*entry.key);
+            }
+        }
     }
 
     /// @brief 应用元素命令

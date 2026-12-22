@@ -46,8 +46,8 @@ enum class BadgeAnchor : std::uint8_t {
 
 /// @brief 单个控件上的徽标配置（设计 05 §7.1.20）。
 ///
-/// 常通过附加属性声明：`Badge::textProperty()` 设置文字、`Badge::anchorProperty()` 选择
-/// 锚点位置、`Badge::offsetXProperty()` / `Badge::offsetYProperty()` 微调偏移。也可用
+/// 常通过附加属性声明：`Badge::AttachedTextKey` 设置文字、`Badge::AnchorKey` 选择
+/// 锚点位置、`Badge::OffsetXKey` / `Badge::OffsetYKey` 微调偏移。也可用
 /// `Badge::attach()` 一次写入全部字段。`text` 为空表示小徽标圆点，非空表示大徽标标签。
 struct BadgeOptions {
     std::string text; ///< 徽标文字，UTF-8 编码；空串表示小徽标圆点。
@@ -59,8 +59,8 @@ struct BadgeOptions {
 ///
 /// 两种用法：
 ///
-/// - **附着到其它控件**：直接在元素上逐项附加 `Badge::textProperty()` /
-///   `Badge::anchorProperty()` / `offsetXProperty()` / `offsetYProperty()`（或用
+/// - **附着到其它控件**：直接在元素上逐项附加 `Badge::AttachedTextKey` /
+///   `Badge::AnchorKey` / `OffsetXKey` / `OffsetYKey`（或用
 ///   `Badge::attach()` 一次写入）即可。任意 `Control` 带徽标附加属性时，会在子内容之后
 ///   的前景层绘制徽标：锚点照常布局、命中与持有焦点；徽标中心落在所选 `BadgeAnchor`
 ///   对应的控件点位上（默认右上角），可溢出边界，偏移属性在此基础上继续平移。
@@ -77,10 +77,8 @@ struct BadgeOptions {
 ///
 /// @code{.cpp}
 /// jewel::Element badged = jewel::Element(jewel::IconButton(icon))
-///     .withAttached(jewel::Badge::textProperty(), jewel::AttachedValue(std::string("3")))
-///     .withAttached(jewel::Badge::anchorProperty(),
-///                   jewel::AttachedValue(
-///                       static_cast<std::int64_t>(jewel::BadgeAnchor::TopRight)));
+///     .withProperty(jewel::Badge::AttachedTextKey, std::string("3"))
+///     .withProperty(jewel::Badge::AnchorKey, jewel::BadgeAnchor::TopRight);
 /// jewel::Badge dot; // 6×6 独立小徽标
 /// @endcode
 ///
@@ -101,25 +99,18 @@ public:
     /// @param[in] dispatcher 绑定到 UI 线程的调度器。
     explicit Badge(Dispatcher& dispatcher);
 
-    /// @brief 附加属性标识：徽标文字（字符串）。
-    ///
-    /// 只要设置过该属性就会显示徽标；空字符串表示小徽标圆点。未设置表示没有徽标。
-    /// @return 属性标识。
-    static TypeId textProperty() noexcept;
-
-    /// @brief 附加属性标识：徽标锚点位置（`BadgeAnchor`，默认 `TopRight`）。
-    ///
-    /// 徽标中心对准锚点控件上该位置对应的点；写入未知枚举值时按 `TopRight` 处理。
-    /// @return 属性标识。
-    static TypeId anchorProperty() noexcept;
-
-    /// @brief 附加属性标识：徽标中心相对锚点的水平偏移（实数 DIP，默认 0）。
-    /// @return 属性标识。
-    static TypeId offsetXProperty() noexcept;
-
-    /// @brief 附加属性标识：徽标中心相对锚点的垂直偏移（实数 DIP，默认 0）。
-    /// @return 属性标识。
-    static TypeId offsetYProperty() noexcept;
+    /// @brief Badge 的 Text 附加属性。
+    static inline const AttachedProperty<std::string> AttachedTextKey{
+        "Badge.AttachedText", {}, Invalidation::Paint};
+    /// @brief Badge 的 Anchor 附加属性。
+    static inline const AttachedProperty<BadgeAnchor> AnchorKey{
+        "Badge.Anchor", BadgeAnchor::TopRight, Invalidation::Paint};
+    /// @brief Badge 的 OffsetX 附加属性。
+    static inline const AttachedProperty<float> OffsetXKey{
+        "Badge.OffsetX", 0.0f, Invalidation::Paint};
+    /// @brief Badge 的 OffsetY 附加属性。
+    static inline const AttachedProperty<float> OffsetYKey{
+        "Badge.OffsetY", 0.0f, Invalidation::Paint};
 
     /// @brief 给元素附加一份徽标配置。
     /// @param[in] child 锚点元素；无效元素原样返回。

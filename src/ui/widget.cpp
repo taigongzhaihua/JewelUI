@@ -498,40 +498,41 @@ void Widget::propagateInvalidation(LayoutChange layout) {
     node->frameRequested_ = true;
 }
 
-void Widget::storeAttachedValue(TypeId property, AttachedValue value) {
-    if (!property.isValid()) {
-        return;
-    }
-    for (auto& entry : attached_) {
-        if (entry.first == property) {
-            if (entry.second == value) {
-                return;
-            }
-            entry.second = value;
-            detail::invalidateMeasureAndPaint(*this);
-            return;
-        }
-    }
-    attached_.emplace_back(property, value);
-    detail::invalidateMeasureAndPaint(*this);
+const void* Widget::attachedValue(const PropertyKeyBase& key) const noexcept {
+    const auto found = std::ranges::find(attached_, &key, &PropertyEntry::key);
+    return found == attached_.end() ? nullptr : found->value.get();
 }
 
-AttachedValue Widget::storedAttached(TypeId property) const noexcept {
-    for (const auto& entry : attached_) {
-        if (entry.first == property) {
-            return entry.second;
-        }
-    }
-    return AttachedValue{};
+bool Widget::hasAttached(const PropertyKeyBase& property) const noexcept {
+    return attachedValue(property) != nullptr;
 }
 
-Widget& Widget::clearAttached(TypeId property) {
-    for (auto entry = attached_.begin(); entry != attached_.end(); ++entry) {
-        if (entry->first == property) {
-            attached_.erase(entry);
-            detail::invalidateMeasureAndPaint(*this);
-            break;
-        }
+void Widget::invalidateAttached(const PropertyKeyBase& key) {
+    switch (key.invalidation()) {
+    case Invalidation::None: ++propertyVersion_; break;
+    case Invalidation::Visual: invalidateVisual(); break;
+    case Invalidation::Paint: invalidatePaint(); break;
+    case Invalidation::Measure: invalidateMeasure(); break;
+    }
+}
+
+bool Widget::storeAttached(const PropertyKeyBase& key, std::shared_ptr<const void> value) {
+    const auto found = std::ranges::find(attached_, &key, &PropertyEntry::key);
+    if (found == attached_.end()) {
+        attached_.push_back({&key, std::move(value), {}});
+    } else {
+        found->value = std::move(value);
+    }
+    invalidateAttached(key);
+    return true;
+}
+
+Widget& Widget::clearAttached(const PropertyKeyBase& property) {
+    const auto found = std::ranges::find(attached_, &property, &PropertyEntry::key);
+    if (found != attached_.end()) {
+        attached_.erase(found);
+        invalidateAttached(property);
+        notifyPropertyChanged(property);
     }
     return *this;
 }
@@ -863,19 +864,15 @@ Widget::operator Element() const {
     const std::uint64_t version = isAttached() ? propertyVersion_ : 0u;
     std::vector<PropertyEntry> properties;
     collectProperties(properties);
+    properties.insert(properties.end(), attached_.begin(), attached_.end());
     // 工厂只在它造的类型与元素自己一致时才带上：子类会继承基类的 override，
     // 那样造出来的是基类（测试替身、需要构造参数的子类都会踩到），退回注册表更安全。
     Widget::InstanceFactory factory = instanceFactory();
     if (factory.create == nullptr || factory.type != typeId()) {
         factory = Widget::InstanceFactory{};
     }
-    Element element = detail::ElementAccess::make(typeId(), key_, version, std::move(elements),
-                                                  snapshotPayload(), std::move(properties),
-                                                  factory);
-    for (const auto& entry : attached_) {
-        element = element.withAttached(entry.first, entry.second);
-    }
-    return element;
+    return detail::ElementAccess::make(typeId(), key_, version, std::move(elements),
+                                       snapshotPayload(), std::move(properties), factory);
 }
 
 Widget& Widget::children(std::initializer_list<Element> value) {

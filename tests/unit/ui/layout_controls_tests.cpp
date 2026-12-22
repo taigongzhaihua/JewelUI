@@ -379,13 +379,16 @@ TEST_CASE("Attached layout properties survive and invalidate", "[layoutcontrols]
     CHECK(Grid::rowSpan(*child) == 1);
     CHECK(Grid::columnSpan(*child) == 1);
 
+    layout(column, Size{100.0f, 100.0f});
+    REQUIRE_FALSE(column.isMeasureDirty());
     const auto version = child->measureVersion();
     const auto paint = child->paintVersion();
     const auto property = child->propertyVersion();
     Grid::row(*child, 2);
     CHECK(Grid::row(*child) == 2);
     CHECK(child->measureVersion() == version + 1);
-    CHECK(child->paintVersion() == paint + 1);
+    CHECK(column.isMeasureDirty());
+    CHECK(child->paintVersion() == paint);
     CHECK(child->propertyVersion() == property + 1);
     Grid::row(*child, 2);
     CHECK(child->propertyVersion() == property + 1);

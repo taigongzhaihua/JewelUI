@@ -177,39 +177,13 @@ TrackRequirements collectRequirements(const Grid& grid, Size constraint, bool me
 
 } // namespace
 
-TypeId Grid::rowProperty() noexcept {
-    static const char tag = 0;
-    return TypeId(&tag);
-}
-
-TypeId Grid::columnProperty() noexcept {
-    static const char tag = 0;
-    return TypeId(&tag);
-}
-
-TypeId Grid::rowSpanProperty() noexcept {
-    static const char tag = 0;
-    return TypeId(&tag);
-}
-
-TypeId Grid::columnSpanProperty() noexcept {
-    static const char tag = 0;
-    return TypeId(&tag);
-}
-
 Grid::Grid(Dispatcher& dispatcher) : Panel(dispatcher) {}
 
 Element Grid::cell(Element child, int row, int column, int rowSpan, int columnSpan) {
-    const auto indexOf = [](int value) {
-        return AttachedValue(static_cast<std::int64_t>((std::max)(value, 0)));
-    };
-    const auto spanOf = [](int value) {
-        return AttachedValue(static_cast<std::int64_t>(spanValue(value)));
-    };
-    return child.withAttached(rowProperty(), indexOf(row))
-        .withAttached(columnProperty(), indexOf(column))
-        .withAttached(rowSpanProperty(), spanOf(rowSpan))
-        .withAttached(columnSpanProperty(), spanOf(columnSpan));
+    return child.withProperty(RowKey, (std::max)(row, 0))
+        .withProperty(ColumnKey, (std::max)(column, 0))
+        .withProperty(RowSpanKey, spanValue(rowSpan))
+        .withProperty(ColumnSpanKey, spanValue(columnSpan));
 }
 
 void Grid::collectProperties(std::vector<PropertyEntry>& properties) const {
@@ -264,35 +238,35 @@ void Grid::writeRowSpacing(float value) {
 }
 
 void Grid::row(Widget& child, int value) {
-    child.attached(rowProperty(), (std::max)(value, 0));
+    child.setProperty(RowKey, (std::max)(value, 0));
 }
 
 void Grid::column(Widget& child, int value) {
-    child.attached(columnProperty(), (std::max)(value, 0));
+    child.setProperty(ColumnKey, (std::max)(value, 0));
 }
 
 void Grid::rowSpan(Widget& child, int value) {
-    child.attached(rowSpanProperty(), spanValue(value));
+    child.setProperty(RowSpanKey, spanValue(value));
 }
 
 void Grid::columnSpan(Widget& child, int value) {
-    child.attached(columnSpanProperty(), spanValue(value));
+    child.setProperty(ColumnSpanKey, spanValue(value));
 }
 
 int Grid::row(const Widget& child) {
-    return (std::max)(child.attachedOr(rowProperty(), 0), 0);
+    return (std::max)(child.getProperty(RowKey), 0);
 }
 
 int Grid::column(const Widget& child) {
-    return (std::max)(child.attachedOr(columnProperty(), 0), 0);
+    return (std::max)(child.getProperty(ColumnKey), 0);
 }
 
 int Grid::rowSpan(const Widget& child) {
-    return spanValue(child.attachedOr(rowSpanProperty(), 1));
+    return spanValue(child.getProperty(RowSpanKey));
 }
 
 int Grid::columnSpan(const Widget& child) {
-    return spanValue(child.attachedOr(columnSpanProperty(), 1));
+    return spanValue(child.getProperty(ColumnSpanKey));
 }
 
 Size Grid::measure(Size availableSize) {

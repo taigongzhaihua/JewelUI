@@ -148,7 +148,7 @@ struct PropertyEntry {
 /// @par 线程安全
 /// 调用方负责同步；内部不加锁。
 template <class T>
-class PropertyKey final : public PropertyKeyBase {
+class PropertyKey : public PropertyKeyBase {
 public:
     /// @brief 写入函数：返回取值是否发生变化。
     using Applier = bool (*)(Widget& widget, const T& value);
@@ -180,7 +180,7 @@ public:
     /// @param[in] value 指向 `T` 的指针。
     /// @return 取值发生变化时为 `true`。
     bool apply(Widget& widget, const void* value) const override {
-        return apply_(widget, *static_cast<const T*>(value));
+        return write(widget, *static_cast<const T*>(value));
     }
 
     /// @brief 类型擦除绑定。
@@ -213,12 +213,12 @@ public:
     /// @param[in,out] widget 接收取值的控件。
     /// @param[in] value 新取值。
     /// @return 取值实际发生变化时为 `true`。
-    bool write(Widget& widget, const T& value) const { return apply_(widget, value); }
+    virtual bool write(Widget& widget, const T& value) const { return apply_(widget, value); }
 
     /// @brief 读取 `widget` 上该属性的当前取值；协调器用它做快照。
     /// @param[in] widget 待读取的控件。
     /// @return 当前取值。
-    T read(const Widget& widget) const { return read_(widget); }
+    virtual T read(const Widget& widget) const { return read_(widget); }
 
 private:
     Applier apply_;

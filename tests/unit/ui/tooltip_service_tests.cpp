@@ -112,10 +112,10 @@ TEST_CASE("Tooltip attached properties round-trip strings enums and timings",
 
     // 字符串附加属性可写、可读、可比较；重复写入相同值不会造成失效。
     TooltipService::attach(*button, options);
-    button->attached(TooltipService::textProperty(), std::string("新提示"));
-    CHECK(button->attachedOr<std::string>(TooltipService::textProperty()) == "新提示");
+    button->setProperty(TooltipService::TextKey, std::string("新提示"));
+    CHECK(button->getProperty(TooltipService::TextKey) == "新提示");
     const auto measure = button->measureVersion();
-    button->attached(TooltipService::gapProperty(), 8.0f);
+    button->setProperty(TooltipService::GapKey, 8.0f);
     CHECK(button->measureVersion() == measure);
     CHECK(TooltipService::optionsOf(*button).text == "新提示");
 }
@@ -355,7 +355,7 @@ TEST_CASE("Tooltip trigger from an ancestor control resolves the nearest tooltip
 
     // 去掉子控件的提示后，最近的带提示祖先（列容器）接手。
     TooltipService::attach(*child, TooltipOptions{});
-    child->attached(TooltipService::textProperty(), std::string{});
+    child->setProperty(TooltipService::TextKey, std::string{});
     router->pointerMove(Point{2.0f, 2.0f});
     router->pointerMove(centreOf(*child));
     CHECK(service.isShowing(*window));

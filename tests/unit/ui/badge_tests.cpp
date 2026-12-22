@@ -458,8 +458,8 @@ TEST_CASE("A badge attaches through attached properties and paints above the anc
     relayout(*root);
 
     // 逐项写偏移附加属性：只平移徽标，不改变锚点布局尺寸。
-    anchor->attached(Badge::offsetXProperty(), -4.0f);
-    anchor->attached(Badge::offsetYProperty(), 4.0f);
+    anchor->setProperty(Badge::OffsetXKey, -4.0f);
+    anchor->setProperty(Badge::OffsetYKey, 4.0f);
     relayout(*root);
     CHECK(anchor->desiredSize().width == Catch::Approx(40.0f));
     CHECK(anchor->desiredSize().height == Catch::Approx(40.0f));
@@ -490,7 +490,7 @@ TEST_CASE("A badge attaches through attached properties and paints above the anc
     // 直接逐项附加空字符串也能得到小徽标圆点：6×6 中心在右上角 (40, 0)，落在 (37, -3)。
     Ref<Widget> dotRoot = mountBadge(
         Element(jewel::IconButton())
-            .withAttached(Badge::textProperty(), jewel::AttachedValue(std::string{})),
+            .withProperty(Badge::AttachedTextKey, std::string{}),
         dispatcher, reconciler);
     REQUIRE(dotRoot->children().size() == 1);
     auto* dotAnchor = dynamic_cast<jewel::IconButton*>(dotRoot->children().front().get());
@@ -535,9 +535,8 @@ TEST_CASE("A badge centers on the selected anchor point", "[badge]") {
     const auto badgeBounds = [&](jewel::BadgeAnchor anchor) -> Rect {
         Ref<Widget> root = mountBadge(
             Element(jewel::IconButton())
-                .withAttached(Badge::textProperty(), jewel::AttachedValue(std::string("3")))
-                .withAttached(Badge::anchorProperty(),
-                              jewel::AttachedValue(static_cast<std::int64_t>(anchor))),
+                .withProperty(Badge::AttachedTextKey, std::string("3"))
+                .withProperty(Badge::AnchorKey, anchor),
             dispatcher, reconciler);
         REQUIRE(root->children().size() == 1);
         auto* button = dynamic_cast<jewel::IconButton*>(root->children().front().get());

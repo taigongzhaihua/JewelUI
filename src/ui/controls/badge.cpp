@@ -14,68 +14,47 @@
 
 namespace jewel {
 
-namespace detail {
-inline const char kBadgeTextTag = 0;
-inline const char kBadgeAnchorTag = 0;
-inline const char kBadgeOffsetXTag = 0;
-inline const char kBadgeOffsetYTag = 0;
-} // namespace detail
-
 Badge::Badge() { focusable(false); }
 
 Badge::Badge(std::string text) : text_(std::move(text)) { focusable(false); }
 
 Badge::Badge(Dispatcher& dispatcher) : Control(dispatcher) { focusable(false); }
 
-TypeId Badge::textProperty() noexcept { return TypeId{&detail::kBadgeTextTag}; }
-
-TypeId Badge::anchorProperty() noexcept { return TypeId{&detail::kBadgeAnchorTag}; }
-
-TypeId Badge::offsetXProperty() noexcept { return TypeId{&detail::kBadgeOffsetXTag}; }
-
-TypeId Badge::offsetYProperty() noexcept { return TypeId{&detail::kBadgeOffsetYTag}; }
-
 Element Badge::attach(Element child, const BadgeOptions& options) {
     if (!child.isValid()) {
         return child;
     }
-    child = child.withAttached(textProperty(), AttachedValue(options.text));
-    child = child.withAttached(anchorProperty(),
-                               AttachedValue(static_cast<std::int64_t>(options.anchor)));
-    child = child.withAttached(offsetXProperty(), AttachedValue(options.offset.x));
-    child = child.withAttached(offsetYProperty(), AttachedValue(options.offset.y));
-    return child;
+    return child.withProperty(AttachedTextKey, options.text)
+        .withProperty(AnchorKey, options.anchor)
+        .withProperty(OffsetXKey, options.offset.x)
+        .withProperty(OffsetYKey, options.offset.y);
 }
 
 void Badge::attach(Widget& widget, const BadgeOptions& options) {
-    widget.attached(textProperty(), options.text);
-    widget.attached(anchorProperty(), static_cast<std::int64_t>(options.anchor));
-    widget.attached(offsetXProperty(), options.offset.x);
-    widget.attached(offsetYProperty(), options.offset.y);
+    widget.setProperty(AttachedTextKey, options.text)
+        .setProperty(AnchorKey, options.anchor)
+        .setProperty(OffsetXKey, options.offset.x)
+        .setProperty(OffsetYKey, options.offset.y);
 }
 
 void Badge::detach(Widget& widget) {
-    widget.clearAttached(textProperty());
-    widget.clearAttached(anchorProperty());
-    widget.clearAttached(offsetXProperty());
-    widget.clearAttached(offsetYProperty());
+    widget.clearAttached(AttachedTextKey);
+    widget.clearAttached(AnchorKey);
+    widget.clearAttached(OffsetXKey);
+    widget.clearAttached(OffsetYKey);
 }
 
 std::optional<BadgeOptions> Badge::optionsOf(const Widget& widget) {
-    if (!widget.hasAttached(textProperty())) {
+    if (!widget.hasAttached(AttachedTextKey)) {
         return std::nullopt;
     }
     BadgeOptions options;
-    options.text = widget.attachedOr<std::string>(textProperty(), std::string{});
-    const std::int64_t anchor = widget.attachedOr<std::int64_t>(
-        anchorProperty(), static_cast<std::int64_t>(BadgeAnchor::TopRight));
-    options.anchor =
-        anchor >= static_cast<std::int64_t>(BadgeAnchor::TopLeft) &&
-                anchor <= static_cast<std::int64_t>(BadgeAnchor::BottomRight)
-            ? static_cast<BadgeAnchor>(anchor)
-            : BadgeAnchor::TopRight;
-    options.offset.x = widget.attachedOr<float>(offsetXProperty(), 0.0f);
-    options.offset.y = widget.attachedOr<float>(offsetYProperty(), 0.0f);
+    options.text = widget.getProperty(AttachedTextKey);
+    const auto anchor = widget.getProperty(AnchorKey);
+    options.anchor = anchor >= BadgeAnchor::TopLeft && anchor <= BadgeAnchor::BottomRight
+                         ? anchor : BadgeAnchor::TopRight;
+    options.offset.x = widget.getProperty(OffsetXKey);
+    options.offset.y = widget.getProperty(OffsetYKey);
     return options;
 }
 
