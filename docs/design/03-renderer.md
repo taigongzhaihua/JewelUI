@@ -242,7 +242,7 @@ struct InstanceData {           // 480 字节，16 字节对齐
 };
 ```
 
-标志位：bit 0 表示描边宽度不随形状缩放，bit 1..4 分别是上/右/下/左四条边框的非缩放标志。
+标志位：bit 0 表示描边宽度不随形状缩放，bit 1..4 分别是上/右/下/左四条边框的非缩放标志，bit 5 表示边框条目携带纯色填充。
 
 - 后续里程碑增补 `lutOffset`、`textureIndex`、`clipState`、`edgeBrush` 等字段时按 16 字节对齐追加，`static_assert` 同步更新。
 - 实例写入**每帧环形缓冲**（host-visible + 持久映射，`VK_BUFFER_USAGE_STORAGE_BUFFER_BIT`），三帧在飞各持一个槽位，避免每帧分配。
@@ -370,7 +370,7 @@ float coverage = saturate(0.5 - d / width);
 
 - 距离在**局部空间**求值，导数取同一局部空间的屏幕导数，因此旋转与非均匀缩放都自动得到正确的一像素过渡带；`fwidth(d)` 与 `length(float2(ddx(d), ddy(d)))` 在此等价，后者省去一次 `abs`。
 - 描边（`PAINT_KIND=Stroke`）在同一带宽公式上换成 `d = |sd| - w/2`；`StrokeScaling::NonScaling` 时半宽乘 `dpiScale * 一像素距离`，把 DIP 宽度换算成局部宽度，因此屏幕宽度不随形状缩放。
-- 四边边框（`PAINT_KIND=Border`）先算外层 SDF，再用"逐边内缩的矩形 + 逐角收缩的半径"算内层 SDF，取 `max(sdOuter, -sdInner)`，按最近边（`qx > qy`）选边色。
+- 四边边框（`PAINT_KIND=Border`）先算外层 SDF，再用"逐边内缩的矩形 + 逐角收缩的半径"算内层 SDF，取 `max(sdOuter, -sdInner)`，按最近边（`qx > qy`）选边色。`brush` 带纯色填充时（UI 侧把同形状、紧邻的填充与边框合并为一条）在同一次片元里用外轮廓覆盖率、边框带面积与填充/边框透明度合成颜色与 alpha，外轮廓抗锯齿覆盖率只乘一次，圆角边缘不会因填充与边框各叠一次覆盖率而发白。
 - 虚线用轮廓弧长 `s` 做 mask：像素对应的弧长步长取 `length(float2(ddx(s), ddy(s)))`，段两端各有一像素的软过渡；`offset` 只改实例数据。
 - 四边形在顶点着色器按 `局部包围盒 + 2 设备像素（+ 描边半宽）` 外扩，保证过渡带不会被几何裁掉；外扩量按线性部分的最小列长换算到局部空间（保守）。
 - 极细描边：`width = max(width, aa)`，并按比例降低 alpha（S1.5 未实现）。
@@ -380,6 +380,7 @@ float coverage = saturate(0.5 - d / width);
 - 路径在 CPU 工作线程生成距离场，存入 R8 图集（4096²，LRU 分页）；默认策略见分册 02 §3.9。
 - GPU compute 可用且路径大/动态/冷启动批量时，可改用 GPU 生成，输出同一编码与图集页；失败回退 CPU。
 - 纹素编码：`value = clamp(sd / (2 * range) + 0.5, 0, 1)`，`range` 默认 16 纹素。
+- 当前 CPU 烘焙按每个设备像素 2×2 纹素（受单边 512 纹素上限约束）：小尺寸图标里 1～2 像素宽的描边若只放一个纹素，双线性距离插值会把边缘糊成两像素过渡；2×2 超采样降低插值误差，边缘抗锯齿仍收在一像素内。
 - 片元：
 
 ```hlsl
@@ -439,6 +440,8 @@ float coverage = saturate(0.5 + inside / gradient);
 6. **限制**：单路径 dash 段数上限（如 100k）与每帧重建预算；超出时合并/降级为实线并告警。
 
 四边独立边框默认每边独立排版；需要连续环绕时使用闭合轮廓的 `StrokeStyle`。SVG 的 `stroke-dasharray`/`stroke-dashoffset` 直接映射到 `DashStyle`。
+
+描边转填充遇到相邻段方向反向（180° 折返）时没有有限的斜接交点：`Path::stroked` 对圆角连接在该顶点补半圆端帽，斜接/斜切退化为两侧法向端点，避免弧线切线与折返直线产生甩出视口的尖刺。
 
 ### 6.6 变换与 SDF
 

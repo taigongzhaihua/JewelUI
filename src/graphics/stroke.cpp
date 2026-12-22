@@ -54,6 +54,28 @@ void appendSide(std::vector<Point>& target,
     // 半角余弦：cos(θ/2) = sqrt((1 + cosθ) / 2)，斜接长度是半宽的 1/cos(θ/2) 倍。
     const float dot = previousDirection.x * nextDirection.x +
                       previousDirection.y * nextDirection.y;
+    // 180° 折返（例如路径沿来路返回，或弧的切线恰好与下一段反向）没有有限的
+    // 斜接交点：按法向求交会把 miterFactor 推到几十倍，线头于是甩出视口。圆角
+    // 连接在这里应当绕顶点画半圆端帽，其余连接退化为斜切。
+    if (dot <= -0.9995f) {
+        if (join == LineJoin::Round) {
+            const float startAngle = std::atan2(previousNormal.y, previousNormal.x);
+            const float sweep = -side * kPi;
+            constexpr int kSteps = 16;
+            for (int index = 0; index <= kSteps; ++index) {
+                const float angle =
+                    startAngle + sweep * static_cast<float>(index) / static_cast<float>(kSteps);
+                target.push_back(Point{vertex.x + std::cos(angle) * halfWidth,
+                                       vertex.y + std::sin(angle) * halfWidth});
+            }
+            return;
+        }
+        target.push_back(Point{vertex.x + previousNormal.x * halfWidth,
+                               vertex.y + previousNormal.y * halfWidth});
+        target.push_back(
+            Point{vertex.x + nextNormal.x * halfWidth, vertex.y + nextNormal.y * halfWidth});
+        return;
+    }
     const float cosineHalf = std::sqrt((std::max)((1.0f + dot) * 0.5f, 1e-8f));
     const float miterFactor = 1.0f / cosineHalf;
     const Point miter =

@@ -542,6 +542,11 @@ void Widget::setChildren(std::vector<Ref<Widget>> children) {
 }
 
 void Widget::setChildrenQuiet(std::vector<Ref<Widget>> children) {
+    std::vector<bool> newlyAttached(children.size(), false);
+    for (std::size_t index = 0; index < children.size(); ++index) {
+        const Ref<Widget>& child = children[index];
+        newlyAttached[index] = child != nullptr && child->parent_ != this;
+    }
     auto previous = std::move(children_);
     for (const Ref<Widget>& child : previous) {
         if (child->parent_ == this) {
@@ -549,8 +554,20 @@ void Widget::setChildrenQuiet(std::vector<Ref<Widget>> children) {
         }
     }
     children_ = std::move(children);
-    for (const Ref<Widget>& child : children_) {
+    for (std::size_t index = 0; index < children_.size(); ++index) {
+        const Ref<Widget>& child = children_[index];
+        if (child == nullptr) {
+            continue;
+        }
         child->parent_ = this;
+        if (newlyAttached[index] && !child->theme_) {
+            // 脱离控件树的条目收不到主题切换：重新挂回时可能已换了继承主题，旧的
+            // 显示列表和场景缓存片段都必须失效，否则颜色要等一次交互重绘才更新。
+            ++child->propertyVersion_;
+            ++child->subtreeStamp_;
+            ++child->contentStamp_;
+            child->invalidateThemeTree();
+        }
     }
     // 先安装完整的父子链，再通知真正离开的节点。重排保留的节点仍指向本控件。
     for (const auto& child : previous) {

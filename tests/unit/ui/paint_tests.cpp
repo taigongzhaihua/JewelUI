@@ -1,5 +1,6 @@
 #include <jewel/graphics/acrylic_brush.hpp>
 #include <jewel/graphics/blur_brush.hpp>
+#include <jewel/graphics/border_style.hpp>
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/image_brush.hpp>
 #include <jewel/graphics/shadow_style.hpp>
@@ -28,6 +29,8 @@ using jewel::AcrylicBrush;
 using jewel::Bitmap;
 using jewel::BlurBrush;
 using jewel::Border;
+using jewel::BorderEdge;
+using jewel::BorderStyle;
 using jewel::BoxShape;
 using jewel::Brush;
 using jewel::Color;
@@ -594,6 +597,31 @@ TEST_CASE("Images paint as an ordinary shape command", "[paint]") {
     CHECK(scene.items[0].shape.bounds() == (Rect{5.0f, 5.0f, 30.0f, 20.0f}));
     CHECK(scene.items[0].brush.type() == jewel::BrushType::Image);
     CHECK(composer.stats().shapes == 1);
+}
+
+TEST_CASE("A solid fill directly followed by its border merges into one item", "[paint]") {
+    const Shape box =
+        rectShape(Rect{5.5f, 5.5f, 30.0f, 20.0f}, CornerRadii::uniform(6.0f));
+    BorderStyle border;
+    for (const BorderEdge edge :
+         {BorderEdge::Top, BorderEdge::Right, BorderEdge::Bottom, BorderEdge::Left}) {
+        border.edge(edge).width = 1.0f;
+        border.edge(edge).brush = red();
+    }
+
+    PaintContext context(Size{100.0f, 100.0f});
+    context.drawShape(box, white());
+    context.drawBorder(box, border);
+    const DisplayList list = context.finish();
+    REQUIRE(list.size() == 2);
+
+    SceneComposer composer;
+    const jewel::render::SceneSnapshot scene = composer.build(list, options());
+    REQUIRE(scene.items.size() == 1);
+    CHECK(scene.items[0].paint == jewel::render::ShapePaint::Border);
+    REQUIRE(scene.items[0].brush.asSolid() != nullptr);
+    CHECK(composer.stats().shapes == 1);
+    CHECK(composer.stats().borders == 1);
 }
 
 TEST_CASE("Text commands rasterize into glyph runs", "[paint]") {

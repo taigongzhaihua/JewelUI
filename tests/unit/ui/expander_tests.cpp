@@ -102,7 +102,11 @@ jewel::render::SceneSnapshot buildScene(Widget& root, Size viewport) {
 std::optional<jewel::render::ShapeItem> findFill(const jewel::render::SceneSnapshot& scene,
                                                  const Rect& bounds, const Color& color) {
     for (const jewel::render::ShapeItem& item : scene.items) {
-        if (item.paint != jewel::render::ShapePaint::Fill) {
+        // 与边框合并后的纯色底填充改由 Border 条目携带，仍按填充条目检查。
+        const bool fill = item.paint == jewel::render::ShapePaint::Fill ||
+                          (item.paint == jewel::render::ShapePaint::Border &&
+                           item.brush.asSolid() != nullptr);
+        if (!fill) {
             continue;
         }
         if (!approxRect(item.shape.transformed(item.transform).bounds(), bounds)) {

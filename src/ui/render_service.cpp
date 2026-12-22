@@ -82,20 +82,37 @@ void SurfaceFrame::accept(render::SceneSnapshot next) {
     pending = true;
 }
 
-std::uint8_t premultipliedSrgbChannel(std::uint8_t encoded, std::uint8_t alpha) {
+LayeredWindowPixel layeredWindowPixel(std::uint8_t red,
+                                      std::uint8_t green,
+                                      std::uint8_t blue,
+                                      std::uint8_t alpha) {
     if (alpha == 0) {
-        return 0;
+        return {};
     }
     if (alpha == 255) {
-        return encoded;
+        return {red, green, blue, 255};
     }
     const float coverage = static_cast<float>(alpha) / 255.0f;
-    const float linearPremultiplied =
-        linearFromSrgb(static_cast<float>(encoded) / 255.0f);
-    const float linearStraight = std::clamp(linearPremultiplied / coverage, 0.0f, 1.0f);
-    const float srgbStraight = srgbFromLinear(linearStraight);
-    return static_cast<std::uint8_t>(
-        std::lround(std::clamp(srgbStraight * coverage, 0.0f, 1.0f) * 255.0f));
+    const float linearRed = linearFromSrgb(static_cast<float>(red) / 255.0f);
+    const float linearGreen = linearFromSrgb(static_cast<float>(green) / 255.0f);
+    const float linearBlue = linearFromSrgb(static_cast<float>(blue) / 255.0f);
+    const float peak = (std::max)({linearRed, linearGreen, linearBlue});
+    // DWM 在线性混合的两端（黑底与白底）必须分别等于线性结果的端点：
+    // 黑底决定预乘颜色本身，白底决定颜色与背景各占的比例，由此反推出等效 alpha。
+    const float peakSrgb = srgbFromLinear(std::clamp(peak, 0.0f, 1.0f));
+    const float coveredSrgb =
+        srgbFromLinear(std::clamp(peak + (1.0f - coverage), 0.0f, 1.0f));
+    const float outputCoverage = 1.0f - (coveredSrgb - peakSrgb);
+    const auto channel = [](float linear) {
+        return static_cast<std::uint8_t>(std::lround(
+            std::clamp(srgbFromLinear(std::clamp(linear, 0.0f, 1.0f)), 0.0f, 1.0f) * 255.0f));
+    };
+    const std::uint8_t outputAlpha = static_cast<std::uint8_t>(
+        std::lround(std::clamp(outputCoverage, 0.0f, 1.0f) * 255.0f));
+    return {static_cast<std::uint8_t>((std::min)(channel(linearRed), outputAlpha)),
+            static_cast<std::uint8_t>((std::min)(channel(linearGreen), outputAlpha)),
+            static_cast<std::uint8_t>((std::min)(channel(linearBlue), outputAlpha)),
+            outputAlpha};
 }
 
 class RenderService::Impl {
@@ -474,14 +491,15 @@ void RenderService::Impl::handle(render::IRenderDevice& device, Command& command
             complete(command, false, read.error().message);
             return;
         }
-        // RGBA → BGRA：离屏读回的是线性预乘色的 sRGB 编码，先换算成 sRGB 字节空间的
-        // 预乘色（见 premultipliedSrgbChannel），再交换红蓝通道交给分层窗口。
+        // RGBA → BGRA：离屏读回的是线性预乘色的 sRGB 编码，先换算成能在 DWM 的
+        // sRGB 字节空间合成中复现线性结果的像素（见 layeredWindowPixel），再交给分层窗口。
         for (std::size_t index = 0; index + 3 < pixels.size(); index += 4) {
-            const std::uint8_t alpha = pixels[index + 3];
-            pixels[index] = premultipliedSrgbChannel(pixels[index], alpha);
-            pixels[index + 1] = premultipliedSrgbChannel(pixels[index + 1], alpha);
-            pixels[index + 2] = premultipliedSrgbChannel(pixels[index + 2], alpha);
-            std::swap(pixels[index], pixels[index + 2]);
+            const LayeredWindowPixel pixel = layeredWindowPixel(
+                pixels[index], pixels[index + 1], pixels[index + 2], pixels[index + 3]);
+            pixels[index] = pixel.blue;
+            pixels[index + 1] = pixel.green;
+            pixels[index + 2] = pixel.red;
+            pixels[index + 3] = pixel.alpha;
         }
         {
             std::lock_guard lock(mutex_);

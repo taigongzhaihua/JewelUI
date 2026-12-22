@@ -344,7 +344,11 @@ TEST_CASE("A switch layers masks and moves its knob from three state groups", "[
         std::vector<jewel::Rect> rects;
         std::vector<float> alphas;
         for (const jewel::render::ShapeItem& item : composer.build(*root, options).items) {
-            if (item.paint != jewel::render::ShapePaint::Fill) {
+            // 与边框合并后的纯色底填充改由 Border 条目携带，仍按填充条目检查。
+            const bool fill = item.paint == jewel::render::ShapePaint::Fill ||
+                              (item.paint == jewel::render::ShapePaint::Border &&
+                               item.brush.asSolid() != nullptr);
+            if (!fill) {
                 continue;
             }
             rects.push_back(item.shape.bounds());

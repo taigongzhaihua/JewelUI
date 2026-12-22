@@ -892,17 +892,17 @@ TEST_CASE("A path bakes a distance field texture", "[scenebuilder]") {
     CHECK(built.batches.front().key.sdfKind == jewel::render::SdfKind::Texture);
     CHECK(built.batches.front().key.paint == jewel::render::ShapePaint::Fill);
 
-    // 贴图覆盖包围盒外各 2 DIP，一个纹素一个设备像素。
+    // 贴图覆盖包围盒外各 2 DIP，每个设备像素 2×2 个纹素。
     const jewel::render::InstanceData& instance = built.instances.front();
     CHECK(instance.sdfRect[0] == Catch::Approx(18.0f));
     CHECK(instance.sdfRect[1] == Catch::Approx(18.0f));
     CHECK(instance.sdfRect[2] == Catch::Approx(92.0f));
     CHECK(instance.sdfRect[3] == Catch::Approx(84.0f));
     CHECK(instance.sdfInfo[0] == Catch::Approx(2.0f));
-    CHECK(instance.sdfInfo[1] == Catch::Approx(1.0f));
+    CHECK(instance.sdfInfo[1] == Catch::Approx(0.5f));
     REQUIRE(built.images.size() == 1);
-    CHECK(built.images.front().pixelSize().width == Catch::Approx(92.0f));
-    CHECK(built.images.front().pixelSize().height == Catch::Approx(84.0f));
+    CHECK(built.images.front().pixelSize().width == Catch::Approx(184.0f));
+    CHECK(built.images.front().pixelSize().height == Catch::Approx(168.0f));
 
     // 同一路径再次压平命中缓存，贴图不重建。
     CHECK(jewel::render::pathSdfCacheSize() == 1);

@@ -640,7 +640,27 @@ float4 PSMain(VSOutput input) : SV_Target {
     uint edge = 0;
     if (PAINT_KIND == 2) {
         edge = borderEdge(inst, p, pixel);
-        coverage *= borderDashCoverage(inst, p, edge);
+        const float dash = borderDashCoverage(inst, p, edge);
+        const bool hasFill = ((uint)inst.stroke.w & 32u) != 0;
+        if (hasFill) {
+            // 填充与边框共享同一次外轮廓覆盖率：边框带区域按边框/填充的叠放顺序
+            // 计算颜色，区域之外仍是填充；圆角抗锯齿边缘因此只乘一次外轮廓覆盖率，
+            // 不再把填充与边框各自的覆盖率叠成发白的高 alpha 边。
+            const float outerCoverage = saturate(0.5 - sd / pixel);
+            const float borderArea = min(coverage * dash, outerCoverage);
+            const float4 fill = materialColor(inst, p);
+            const float4 border = inst.borderColors[edge];
+            const float fillWeight = outerCoverage * fill.a;
+            const float borderWeight = borderArea * border.a;
+            const float alpha = fillWeight + borderWeight * (1.0 - fill.a);
+            if (alpha <= 0.0) {
+                return float4(0.0, 0.0, 0.0, 0.0);
+            }
+            const float3 premul = fill.rgb * (fillWeight - borderWeight * fill.a) +
+                                  border.rgb * borderWeight;
+            return float4(premul / alpha, alpha * inst.translation.z);
+        }
+        coverage *= dash;
     } else if (inst.stroke.y > 0.0) {
         coverage *= dashCoverage(inst, p);
     }

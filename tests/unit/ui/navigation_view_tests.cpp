@@ -1371,3 +1371,58 @@ TEST_CASE("A navigation view paints MD3 nested rows, headers and separators",
     CHECK(hasFill(scene, Rect{16.0f, 212.0f, 288.0f, 1.0f},
                   theme.color(ColorRole::OutlineVariant)));
 }
+
+TEST_CASE("A navigation child row refreshes its theme after being reattached", "[navigationview]") {
+    const Size size{480.0f, 300.0f};
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Ref<NavigationItem> parent = makeItem<StandardIcon::Folder>("文档");
+    Ref<NavigationItem> child = makeItem<StandardIcon::FileText>("指南");
+    parent->items({child});
+    parent->isExpanded(true);
+
+    NavigationView nav;
+    nav.paneDisplayMode(NavigationViewPaneDisplayMode::Left)
+        .isPaneOpen(true)
+        .items({parent});
+    Ref<Widget> root = reconciler.mount(Element(std::move(nav)), dispatcher);
+    REQUIRE(root);
+    relayout(*root, size);
+    auto* view = dynamic_cast<NavigationView*>(root.get());
+    REQUIRE(view != nullptr);
+    REQUIRE(child->parent() != nullptr);
+
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {size.width, size.height};
+    jewel::detail::SceneComposer composer;
+    const jewel::Theme& light = view->theme();
+    const Color lightText = light.color(ColorRole::OnSurface);
+    const jewel::render::SceneSnapshot lightScene = composer.build(*root, options);
+    REQUIRE_FALSE(lightScene.glyphs.empty());
+
+    // 折叠后二级项被移出控件树，收不到随后的主题失效。
+    parent->isExpanded(false);
+    relayout(*root, size);
+    CHECK(child->parent() == nullptr);
+    composer.build(*root, options);
+
+    root->theme(jewel::Theme::dark());
+    const Color darkText = view->theme().color(ColorRole::OnSurface);
+    CHECK_FALSE(approxColor(darkText, lightText));
+
+    parent->isExpanded(true);
+    relayout(*root, size);
+    REQUIRE(child->parent() != nullptr);
+    const jewel::render::SceneSnapshot darkScene = composer.build(*root, options);
+
+    bool foundLightText = false;
+    bool foundDarkText = false;
+    for (const jewel::render::GlyphItem& run : darkScene.glyphs) {
+        for (const jewel::render::GlyphQuad& quad : run.glyphs) {
+            foundLightText = foundLightText || approxColor(quad.color, lightText);
+            foundDarkText = foundDarkText || approxColor(quad.color, darkText);
+        }
+    }
+    CHECK_FALSE(foundLightText);
+    CHECK(foundDarkText);
+}

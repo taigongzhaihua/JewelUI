@@ -46,7 +46,8 @@ struct ShapeItem {
     Shape shape; ///< 形状几何，单位 DIP。
     /// @brief 直通 alpha 画刷
     ///
-    /// 画刷为 `Brush::None` 时该条目被剔除。
+    /// 画刷为 `Brush::None` 时该条目被剔除。`ShapePaint::Border` 可选带一个纯色
+    /// 填充画刷，让边框与填充在同一次覆盖计算中合成，避免圆角抗锯齿边缘叠加两次。
     Brush brush;
     Transform2D transform = Transform2D::identity(); ///< 形状空间到场景空间，单位 DIP。
     float opacity = 1.0f;     ///< 与画刷不透明度相乘，0 会剔除该条目。

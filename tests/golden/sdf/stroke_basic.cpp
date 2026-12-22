@@ -241,6 +241,42 @@ TEST_CASE("Translucent border edges blend once", "[golden][stroke]") {
     CHECK(image.coverage(64, 64) < 0.02);
 }
 
+TEST_CASE("A filled border applies its outer antialias coverage once", "[golden][stroke]") {
+    Fixture& g = fixture();
+    if (!g.ready()) {
+        return;
+    }
+
+    // 左边界落在像素中间：边框与填充若分两次绘制，半覆盖像素会先叠白色填充，
+    // 再叠红色边框，绿色通道被抬成 0.25（发白）；合并后这里应只显示半边红色。
+    const Color pureRed{1.0f, 0.0f, 0.0f, 1.0f};
+    BorderStyle border;
+    for (jewel::BorderEdge which : {jewel::BorderEdge::Top, jewel::BorderEdge::Right,
+                                    jewel::BorderEdge::Bottom, jewel::BorderEdge::Left}) {
+        border.edge(which).width = 8.0f;
+        border.edge(which).brush = SolidBrush{pureRed};
+    }
+
+    ShapeItem bordered = item(box({20.5f, 20.5f, 68.0f, 68.0f}, 12.0f), SolidBrush{kWhite});
+    bordered.paint = ShapePaint::Border;
+    bordered.border = border;
+
+    SceneSnapshot scene;
+    scene.items.push_back(bordered);
+    const Image image = g.render(scene);
+    dump(image, "border_fill_antialias");
+
+    checkChannel(image.channel(20, 64, 0), 0.5f, 2);
+    CHECK(image.channel(20, 64, 1) <= 2);
+    CHECK(image.channel(20, 64, 2) <= 2);
+    // 边框带内部保持红色，内框内部保持填充白色。
+    checkChannel(image.channel(24, 64, 0), 1.0f, 2);
+    CHECK(image.channel(24, 64, 1) <= 2);
+    checkChannel(image.channel(64, 64, 0), 1.0f, 2);
+    checkChannel(image.channel(64, 64, 1), 1.0f, 2);
+    checkChannel(image.channel(64, 64, 2), 1.0f, 2);
+}
+
 TEST_CASE("A non-scaling stroke keeps its DIP width under scale", "[golden][stroke]") {
     Fixture& g = fixture();
     if (!g.ready()) {

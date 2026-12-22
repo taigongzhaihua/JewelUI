@@ -62,15 +62,29 @@ struct SurfaceFrame {
     }
 };
 
-/// @brief 把线性预乘色的 sRGB 编码换算为分层窗口的 sRGB 预乘通道
+/// @brief 分层窗口像素：sRGB 字节空间里的预乘颜色与校准后的 alpha。
+struct LayeredWindowPixel {
+    std::uint8_t red = 0;   ///< sRGB 字节空间的预乘红通道。
+    std::uint8_t green = 0; ///< sRGB 字节空间的预乘绿通道。
+    std::uint8_t blue = 0;  ///< sRGB 字节空间的预乘蓝通道。
+    std::uint8_t alpha = 0; ///< DWM 按 sRGB 字节空间合成时使用的等效 alpha。
+};
+
+/// @brief 把离屏目标读回的线性预乘像素换算为分层窗口像素
 ///
-/// 离屏目标按 sRGB 编码写回 GPU 在线性空间合成的预乘色；系统分层窗口（`AC_SRC_ALPHA`）
-/// 却按 sRGB 字节空间解释预乘色。直接交出会让半透明边缘比正确值更亮，在桌面上形成发白
-/// 的锯齿边；这里按 alpha 还原线性直通色，编码回 sRGB 后再按原 alpha 预乘。
-/// @param[in] encoded sRGB 编码的线性预乘通道值。
+/// 离屏目标按 sRGB 编码写回 GPU 在线性空间合成的预乘色；DWM 的 `AC_SRC_ALPHA`
+/// 却按 sRGB 字节空间合成。只做 alpha 空间预乘仍会把黑色阴影压得过重，浅色浮层的
+/// 阴影与圆角边缘因此无法和窗口内直出的结果一致。这里同时校准颜色与 alpha，使 DWM
+/// 在纯黑与纯白背景上的合成结果分别等于线性空间合成的对应端点。
+/// @param[in] red sRGB 编码的线性预乘红通道值。
+/// @param[in] green sRGB 编码的线性预乘绿通道值。
+/// @param[in] blue sRGB 编码的线性预乘蓝通道值。
 /// @param[in] alpha 该像素的原始 alpha。
-/// @return 分层窗口期望的 sRGB 预乘通道值。
-std::uint8_t premultipliedSrgbChannel(std::uint8_t encoded, std::uint8_t alpha);
+/// @return 分层窗口期望的预乘像素。
+LayeredWindowPixel layeredWindowPixel(std::uint8_t red,
+                                      std::uint8_t green,
+                                      std::uint8_t blue,
+                                      std::uint8_t alpha);
 
 /// @brief 拥有渲染线程的服务：设备创建、每窗口一条交换链与帧循环
 ///

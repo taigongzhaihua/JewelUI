@@ -245,6 +245,37 @@ TEST_CASE("Joins decide how far the corner reaches", "[dash]") {
     CHECK(roundArea < miterArea + 0.5);
 }
 
+TEST_CASE("A rounded join at a 180-degree reversal forms a cap", "[dash]") {
+    // 原路折返：弧线或折线在顶点处方向正好相反。斜接交点在无穷远，圆角连接必须
+    // 退化成半圆端帽，不能甩出几十倍长的尖刺。
+    jewel::detail::PathBuilder builder;
+    builder.moveTo(Point{0.0f, 0.0f});
+    builder.lineTo(Point{0.0f, 100.0f});
+    builder.lineTo(Point{0.0f, 20.0f});
+    const Path cusp = builder.build();
+
+    const Path round = cusp.stroked(strokeWith(10.0f, LineCap::Butt, LineJoin::Round));
+    REQUIRE_FALSE(round.isEmpty());
+    CHECK(round.bounds().x == Catch::Approx(-5.0f).margin(0.05f));
+    CHECK(round.bounds().width == Catch::Approx(10.0f).margin(0.05f));
+    CHECK(round.bounds().y == Catch::Approx(0.0f).margin(0.05f));
+    CHECK(round.bounds().height == Catch::Approx(105.0f).margin(0.05f));
+    CHECK(round.contains(Point{0.0f, 104.0f}));
+    CHECK_FALSE(round.contains(Point{0.0f, 106.0f}));
+    CHECK(coveredArea(round, Rect{-10.0f, -10.0f, 20.0f, 125.0f}) ==
+          Catch::Approx(1000.0 + kPi * 25.0f * 0.5f).epsilon(0.03));
+
+    // 斜接与斜切在折返处也保持有限范围。
+    for (const LineJoin join : {LineJoin::Miter, LineJoin::Bevel}) {
+        const Path outline = cusp.stroked(strokeWith(10.0f, LineCap::Butt, join, 100.0f));
+        REQUIRE_FALSE(outline.isEmpty());
+        CHECK(outline.bounds().x == Catch::Approx(-5.0f).margin(0.05f));
+        CHECK(outline.bounds().right() == Catch::Approx(5.0f).margin(0.05f));
+        CHECK(outline.bounds().y == Catch::Approx(0.0f).margin(0.05f));
+        CHECK(outline.bounds().bottom() == Catch::Approx(100.0f).margin(0.05f));
+    }
+}
+
 TEST_CASE("The miter limit falls back to a bevel", "[dash]") {
     // 很尖的角：折回 20 度的折线，斜接因子约 10，远超默认的 4。
     jewel::detail::PathBuilder builder;

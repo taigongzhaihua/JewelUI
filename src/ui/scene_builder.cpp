@@ -21,6 +21,7 @@
 #include "text/glyph_cache.hpp"
 #include "text/text_scene.hpp"
 #include "graphics/shape_desc.hpp"
+#include "graphics/shape_internal.hpp"
 #include "ui/paint_internal.hpp"
 #include "ui/widget_internal.hpp"
 
@@ -218,6 +219,9 @@ public:
         float foldedOpacity = 1.0f;
         // 所有打开组的透明度乘积：整组不可见时直接跳过它的条目。
         float layerOpacity = 1.0f;
+        // 上一条指令是否为可合并的纯色填充；紧随其后的边框会与它合成一次绘制，
+        // 避免填充与边框各自在圆角抗锯齿边缘叠一次覆盖率而发白。
+        bool mergeableFill = false;
 
         const auto currentClip = [&clips]() -> std::optional<Rect> {
             if (clips.empty()) {
@@ -293,6 +297,7 @@ public:
             }
             switch (command.kind) {
             case PaintCommandKind::PushClip: {
+                mergeableFill = false;
                 const Shape shape = command.shape.transformed(command.transform);
                 Rect rect = shape.bounds();
                 if (!clips.empty()) {
@@ -305,6 +310,7 @@ public:
                 break;
             }
             case PaintCommandKind::PopClip: {
+                mergeableFill = false;
                 if (!clips.empty()) {
                     clips.pop_back();
                 }
@@ -315,15 +321,18 @@ public:
             }
             case PaintCommandKind::PushLayer: {
                 // 超出嵌套深度或每帧总数上限的组由 `openLayer` 把透明度折进条目。
+                mergeableFill = false;
                 openLayer(command.opacity, command.blurRadius, 0.0f, currentClip(),
                           currentClipShape());
                 break;
             }
             case PaintCommandKind::PopLayer: {
+                mergeableFill = false;
                 closeLayer();
                 break;
             }
             case PaintCommandKind::Shape: {
+                mergeableFill = false;
                 if (clippedOut() || layerOpacity <= 0.0f) {
                     ++stats_.clippedOut;
                     break;
@@ -375,6 +384,11 @@ public:
                     }
                     scene.items.push_back(std::move(fill));
                     ++stats_.shapes;
+                    // 只合并不透明纯色底填充：半透明状态层叠在底填充之上，直接并进
+                    // 边框会改变它与下层内容的合成关系（也会把状态层从场景里抹掉）。
+                    const SolidBrush* solid = base.brush.asSolid();
+                    mergeableFill = !command.stroked && solid != nullptr &&
+                                    solid->color.a >= 1.0f && base.brush.opacity() >= 1.0f;
                 }
                 if (command.stroked) {
                     render::ShapeItem stroke = base;
@@ -414,6 +428,8 @@ public:
                 break;
             }
             case PaintCommandKind::Border: {
+                const bool mergeWithFill = mergeableFill;
+                mergeableFill = false;
                 if (clippedOut() || layerOpacity <= 0.0f) {
                     ++stats_.clippedOut;
                     break;
@@ -422,11 +438,27 @@ public:
                 item.brush = Brush::none();
                 item.paint = render::ShapePaint::Border;
                 item.border = command.border;
+                if (mergeWithFill && scene.items.tailMutable()) {
+                    render::ShapeItem& fill = scene.items.tailBack();
+                    const bool sameShape =
+                        jewel::detail::ShapeAccess::get(fill.shape) ==
+                        jewel::detail::ShapeAccess::get(item.shape);
+                    if (fill.paint == render::ShapePaint::Fill &&
+                        fill.brush.asSolid() != nullptr && sameShape &&
+                        fill.opacity == item.opacity && fill.clip == item.clip &&
+                        fill.transform == item.transform) {
+                        fill.paint = render::ShapePaint::Border;
+                        fill.border = command.border;
+                        ++stats_.borders;
+                        break;
+                    }
+                }
                 scene.items.push_back(std::move(item));
                 ++stats_.borders;
                 break;
             }
             case PaintCommandKind::Shadow: {
+                mergeableFill = false;
                 if (clippedOut() || layerOpacity <= 0.0f) {
                     ++stats_.clippedOut;
                     break;
@@ -442,6 +474,7 @@ public:
                 break;
             }
             case PaintCommandKind::Text: {
+                mergeableFill = false;
                 if (clippedOut() || layerOpacity <= 0.0f) {
                     ++stats_.clippedOut;
                     break;
@@ -1011,9 +1044,12 @@ private:
             segment.visitedFrame = owner_.frame_;
             // 段内出现过图层时不能整段拼接：图层的条目区间与下标都记在场景里。
             const bool layered = owner_.stats_.layers != frame.stats.layers;
+            // 裁剪把这段内容整个裁掉时不能缓存：片段本身已经缺少真实条目，裁剪恢复后
+            // 若整段复用，缺失的图标/文字就永远不会回来。
+            const bool clippedOut = owner_.stats_.clippedOut != frame.stats.clippedOut;
             const std::size_t itemCount = scene_.items.size() - frame.firstItem;
-            if (layered || itemCount > kMaxSegmentItems) {
-                // 大树和图层只保留增量判定所需的元数据，不缓存绘制块。
+            if (layered || clippedOut || itemCount > kMaxSegmentItems) {
+                // 大树、图层与被裁空的段只保留增量判定所需的元数据，不缓存绘制块。
                 if (owner_.trackDamage_) {
                     segment.pages.clear();
                 } else {

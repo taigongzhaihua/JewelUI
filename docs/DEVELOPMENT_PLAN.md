@@ -1165,7 +1165,7 @@ JewelUI/
 **类/函数**
 
 - 距离场编码：距离写在 alpha 通道（颜色纹理是 sRGB，只有 alpha 线性），幅值开方
-  存储；外扩 2 DIP、纹素一设备像素、单边上限 512。
+  存储；外扩 2 DIP、每个设备像素 2×2 纹素、单边上限 512。
 - 缓存：32 条 LRU，键 = 形状几何哈希 + 缩放桶；贴图槽位与图像画刷共用。
 - `describeShape`：布尔组合与 `PathShape` → `Path`；空路径 → `Empty`。
 
@@ -1182,8 +1182,10 @@ JewelUI/
 - 距离编码：`0.5 + 0.5 * sign(d) * sqrt(|d| / range)`，`range = 2 DIP`；解码在片元
   着色器中对称完成，纹素之间线性插值。距离写在 alpha 通道，因为颜色纹理是 sRGB，
   RGB 会被硬件解码。
-- 贴图覆盖包围盒外各 2 DIP，纹素边长 = 1 /（累计缩放 × DPI），单边上限 512 纹素；
+- 贴图覆盖包围盒外各 2 DIP，纹素边长 = 1 /（累计缩放 × DPI × 2），单边上限 512 纹素；
   缓存 32 条 LRU，贴图槽位与图像画刷共用（`batch.cpp` 原先只给图像材质绑槽位）。
+  小图标（16/24 DIP）的 1～2 像素描边在一纹素一像素时，双线性距离插值会把边缘糊成
+  两像素过渡；2×2 纹素超采样降低插值误差，使小尺寸 SVG 与文字笔画边缘保持清晰。
 - 验收实测：`A filled path covers exactly its area`（鞋带面积 vs 渲染面积）、
   `A path can carry a hole`（`EvenOdd` 挖洞）、`A boolean result renders like its
   operand geometry`（布尔结果面积与路径鞋带面积一致）三个 Golden 通过。
@@ -1206,7 +1208,9 @@ JewelUI/
 **类/函数**
 
 - `Path::stroked`：外侧遵守 `cap`/`join`/`miterLimit`，内侧取偏移线交点；闭合轮廓
-  生成内外双环、方向相反，填充规则 `NonZero` 挖空。
+  生成内外双环、方向相反，填充规则 `NonZero` 挖空。相邻段方向反向（180° 折返，点积
+  ≤ -0.9995）时没有有限的斜接交点：圆角连接在顶点补半圆端帽，斜接/斜切退化为两侧法向
+  端点，避免弧线切线与下一段折返时线头甩出视口。
 - `Path::dashed`：与 SVG `stroke-dasharray` 一致，闭合子路径上跨界实线段合并。
 - 任意形状的描边：`Path::stroked()` 展开成轮廓后走 S5.2 的贴图通道，与解析描边
   共用同一个 `StrokeStyle`。
@@ -1977,14 +1981,46 @@ JewelUI/
 药丸。视觉核对 `control_gallery --textbox` 的默认右键菜单，Gap 两侧圆弧和悬停行圆角在 1x 下
 均清晰可辨，外层大圆角与小圆角的层级不变。
 
-**分层窗口边缘 sRGB 预乘修正（2026-12）**：窗口内/离屏直出时圆角平滑，实机分层浮层上却出现
+**分层窗口边缘与阴影合成修正（2026-12）**：窗口内/离屏直出时圆角平滑，实机分层浮层上却出现
 发白的锯齿边。排查读回的 BGRA 像素发现：离屏目标 `R8G8B8A8_SRGB` 在线性空间混合后写回的是
 `sRGB(linear(C) × alpha)`；分层窗口按 sRGB 字节空间解释预乘色，直接合成会对背景做
 `P_stored + bg × (1 - a)`，白色半透明边缘因此被抬亮（alpha 128 的白色边缘存 188 而非 128）。
-`RenderService::renderLayer()` 现在逐通道经 `premultipliedSrgbChannel()`：alpha 0/255 直接返回，
-其余按 alpha 反预乘回线性直通色、编码回 sRGB、再按原始 alpha 预乘，最后交换 R/B；`[window]`
-新增 "Layered window edges are premultiplied in sRGB byte space" 覆盖白边与任意半透明色的量化
-误差。实机 `control_gallery --textbox` 右键菜单外缘不再发白，圆角轮廓与窗口内一致。
+只按 alpha 做 sRGB 字节空间预乘虽然能修正亮底上的白边，却会让黑色阴影按原 alpha 与亮背景混合，
+比窗口内线性结果更黑更硬。`RenderService::renderLayer()` 现在逐像素经 `layeredWindowPixel()`：
+颜色取 `sRGB(linear(C))`，再按峰值通道要求 DWM 在纯黑与纯白背景上的合成结果分别等于线性合成
+端点，反推出等效 alpha 并夹取到合法预乘范围，最后交换 R/B；`[window]`
+"Layered window pixels match linear compositing in DWM sRGB space" 覆盖白边、黑色阴影与各覆盖率
+中性色的量化误差。实机 `control_gallery --textbox` 右键菜单外缘与阴影不再与窗口内偏离。
+
+**圆角边框外发白光晕（2026-12）**：Everyday 菜单、卡片、对话框等表面把纯色填充与 1 DIP 边框
+作为两条独立条目先后绘制。圆角抗锯齿像素上填充与边框有相同覆盖率，先填充后边框会把 alpha 叠成
+`a + a(1-a)`，颜色也更偏向白色填充，在灰色边框外形成一层发白的高 alpha 像素（直边因对齐像素
+格点不显现，暗色因为填充与阴影都深而不明显）。现在 UI `SceneComposer` 在边框紧跟同形状纯色填充
+时把两条合并为一条 `ShapePaint::Border` 条目（`brush` 携带填充色）；片元着色器在边框分支用外轮廓
+覆盖率、边框带面积和填充/边框透明度一次算出合成颜色与 alpha（含虚线），外轮廓覆盖率只乘一次。
+新增 golden "A filled border applies its outer antialias coverage once" 与 `[paint]` 合并用例。
+
+**脱离控件树条目的主题刷新（2026-12）**：`NavigationView` 折叠带子项的条目时，子项会被
+`NavigationItemHost` 用 `setChildrenQuiet` 暂时移出控件树（`parent()` 为空），切换主题只遍历
+当前树，脱树的二级项收不到失效；展开重挂后场景片段仍按未变的 `contentStamp` 复用旧主题的
+字形颜色，要等悬停改状态才重绘。`Widget::setChildrenQuiet` 现在识别新挂回的子控件：自身没有
+独立 `theme_` 覆盖时递增 `propertyVersion_`/`subtreeStamp_`/`contentStamp_` 并向下
+`invalidateThemeTree()`，重新挂载即重新继承当前祖先主题并丢弃旧显示列表与场景缓存。新增
+`[navigationview]` 用例 "A navigation child row refreshes its theme after being reattached"
+核对折叠→换主题→展开后全部字形使用新主题色。
+
+**SVG 小尺寸路径描边清晰度（2026-12）**：路径距离场原来按每个设备像素 1 纹素烘焙，16/24 DIP
+图标里 1～2 像素宽的描边经片元双线性距离插值后边缘被抹成约两像素过渡，小尺寸显得发糊。
+`render::scene_builder` 将路径 SDF 烘焙提高到每个设备像素 2×2 纹素，轮廓采样距离更接近
+真实值、抗锯齿过渡收窄到约一像素；`[scenebuilder]` 同步核对 `sdfInfo[1]` 与贴图像素尺寸。
+
+**SVG 放大描边折返尖刺（2026-12）**：放大渲染标准图标时 `GitBranch`/`GitMerge` 的线头会
+冒出 24×24 视口。根因是 `Path::stroked` 的 `appendSide()` 对内侧总取斜接交点：椭圆弧末端
+切线与下一段直线方向相反（点积约 -0.9997），`cos(θ/2) ≈ 0.008` 把斜接长度放大到半宽的
+数十倍（描边后墨迹 y 到 -65/88）。现在折返处（点积 ≤ -0.9995）圆角连接按 incoming 方向
+补 16 段半圆端帽，斜接/斜切连接退化为两侧法向端点，线头不再越界。`[dash]` 新增
+"A rounded join at a 180-degree reversal forms a cap"，`[icons]` 对全部标准图标核对描边后
+墨迹包围盒仍落在 24 单位 viewBox 内。
 
 **菜单容器圆角平滑过渡（2026-12）**：打开子菜单时父菜单从 `corner-large`（16 DIP）回落到
 `corner-medium`（12 DIP），原本在 `MenuVisual::paint()` 里按 `MenuView::active` 直接二选一导致
@@ -2892,9 +2928,9 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
   提示条外围多出一圈发白的光晕，看着像窗口自带的边框，内容里的阴影也变成亮的。这条规则现在
   只在 `detail::clearColorFor()` 里写一遍。
 - 离屏目标带 sRGB 编码，线性预乘写回后是 `sRGB(linear(C) × alpha)`；`UpdateLayeredWindowIndirect`
-  的 `AC_SRC_ALPHA` 按 sRGB 字节空间解释预乘色，直接交出会让半透明边缘偏亮（窗口内直出看不到
-  的桌面锯齿边）。`renderLayer()` 读回后必须经 `detail::premultipliedSrgbChannel()` 反预乘回线性
-  直通色、编码回 sRGB 再按原 alpha 预乘，然后才换 RGBA→BGRA。
+  的 `AC_SRC_ALPHA` 按 sRGB 字节空间解释预乘色，直接交出会让半透明边缘偏亮、阴影又偏黑（窗口内
+  直出看不到的桌面锯齿边与硬阴影）。`renderLayer()` 读回后必须经 `detail::layeredWindowPixel()`
+  同时校准颜色与等效 alpha，使 DWM 在纯黑/纯白背景端点上匹配线性合成，然后才换 RGBA→BGRA。
 - 普通 HWND 的交换链会忽略 alpha（即使 `VK_COMPOSITE_ALPHA_PRE_MULTIPLIED` 也不会合成），
   逐像素透明必须走分层窗口或 DComp。
 - 透明窗口没有交换链，`present()` 的守卫必须同时接受"有 surface"和"有 layer"两种窗口。

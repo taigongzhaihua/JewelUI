@@ -229,23 +229,60 @@ TEST_CASE("A transparent window clears to nothing at all", "[window]") {
     CHECK(clear.a == 0.0f);
 }
 
-TEST_CASE("Layered window edges are premultiplied in sRGB byte space", "[window]") {
-    // 离屏目标写回的是线性预乘色的 sRGB 编码；系统分层窗口按 sRGB 字节解释预乘色。
-    // 白色半透明边缘的存储值约 188（sRGB(0.5)），直接交出会形成发白亮边；换算后应
-    // 回到 128（255 × 0.5），与常规 sRGB 抗锯齿边缘一致。
-    CHECK(jewel::detail::premultipliedSrgbChannel(0, 0) == 0);
-    CHECK(jewel::detail::premultipliedSrgbChannel(247, 255) == 247);
-    CHECK(jewel::detail::premultipliedSrgbChannel(188, 128) == 128);
+TEST_CASE("Layered window pixels match linear compositing in DWM sRGB space", "[window]") {
+    using jewel::detail::LayeredWindowPixel;
+    // DWM 在 sRGB 字节空间做预乘合成：out = C + (1 - a) * bg。
+    const auto dwmComposite = [](std::uint8_t channel, std::uint8_t alpha, std::uint8_t background) {
+        const double a = static_cast<double>(alpha) / 255.0;
+        return static_cast<double>(channel) + (1.0 - a) * static_cast<double>(background);
+    };
 
-    // 任意直通 sRGB 颜色与覆盖率：先按线性空间预乘再编码成 sRGB，是渲染器的真实输出；
-    // 换算后应回到 sRGB 字节空间的预乘值（允许 1 个字节的量化误差）。
-    const float straightSrgb = 128.0f / 255.0f;
+    // 全透明保持清零，不透明保留原始字节。
+    const LayeredWindowPixel transparent = jewel::detail::layeredWindowPixel(12, 34, 56, 0);
+    CHECK(transparent.red == 0);
+    CHECK(transparent.green == 0);
+    CHECK(transparent.blue == 0);
+    CHECK(transparent.alpha == 0);
+    const LayeredWindowPixel opaque = jewel::detail::layeredWindowPixel(12, 34, 56, 255);
+    CHECK(opaque.red == 12);
+    CHECK(opaque.green == 34);
+    CHECK(opaque.blue == 56);
+    CHECK(opaque.alpha == 255);
+
+    // 黑色阴影 alpha 约 0.18：DWM 若直接按原始 alpha 叠加，浅色背景上的阴影会比窗口内
+    // 线性混合深得多；校准后的等效 alpha 应让合成结果回到线性混合的值。
+    const LayeredWindowPixel shadow = jewel::detail::layeredWindowPixel(0, 0, 0, 46);
+    CHECK(shadow.red == 0);
+    CHECK(shadow.green == 0);
+    CHECK(shadow.blue == 0);
+    CHECK(shadow.alpha == Catch::Approx(21).margin(1));
+    const float background = 250.0f / 255.0f;
+    const float linearShadow =
+        jewel::srgbFromLinear(jewel::linearFromSrgb(background) * (1.0f - 46.0f / 255.0f));
+    CHECK(dwmComposite(shadow.red, shadow.alpha, 250) ==
+          Catch::Approx(linearShadow * 255.0f).margin(2.0));
+
+    // 白色 50% 覆盖率：原始读回值约 188（sRGB(0.5)）、alpha 128；换算后 RGB 与 alpha
+    // 必须保持有效的预乘关系，并在黑底上还原线性混合的 sRGB 结果。
+    const LayeredWindowPixel edge = jewel::detail::layeredWindowPixel(188, 188, 188, 128);
+    CHECK(edge.red == Catch::Approx(188).margin(1));
+    CHECK(edge.alpha == Catch::Approx(188).margin(1));
+    CHECK(dwmComposite(edge.red, edge.alpha, 0) ==
+          Catch::Approx(jewel::srgbFromLinear(0.5f) * 255.0f).margin(2.0));
+
+    // 中性色在各个覆盖率下，黑底与白底两端的 DWM 合成结果都要与线性混合一致。
+    const float straightLinear = jewel::linearFromSrgb(128.0f / 255.0f);
     for (const std::uint8_t alpha : {std::uint8_t{64}, std::uint8_t{128}, std::uint8_t{192}}) {
         const float coverage = static_cast<float>(alpha) / 255.0f;
         const std::uint8_t encoded = static_cast<std::uint8_t>(std::lround(
-            jewel::srgbFromLinear(jewel::linearFromSrgb(straightSrgb) * coverage) * 255.0f));
-        CHECK(jewel::detail::premultipliedSrgbChannel(encoded, alpha) ==
-              Catch::Approx(straightSrgb * coverage * 255.0f).margin(1.0));
+            jewel::srgbFromLinear(straightLinear * coverage) * 255.0f));
+        const LayeredWindowPixel pixel =
+            jewel::detail::layeredWindowPixel(encoded, encoded, encoded, alpha);
+        const float overBlack = jewel::srgbFromLinear(straightLinear * coverage) * 255.0f;
+        const float overWhite =
+            jewel::srgbFromLinear(straightLinear * coverage + (1.0f - coverage)) * 255.0f;
+        CHECK(dwmComposite(pixel.red, pixel.alpha, 0) == Catch::Approx(overBlack).margin(2.0));
+        CHECK(dwmComposite(pixel.red, pixel.alpha, 255) == Catch::Approx(overWhite).margin(2.0));
     }
 }
 

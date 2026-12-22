@@ -24,6 +24,9 @@ constexpr float kAaPaddingPixels = 2.0f;
 
 // // 距离场贴图在包围盒之外额外覆盖的 DIP：抗锯齿与贴图插值都在这个范围内完成。
 constexpr float kPathSdfPaddingDip = 2.0f;
+// 路径距离场每个设备像素按 2×2 纹素烘焙（超大路径受 512 纹素上限钳制）：小图标里
+// 1～2 像素宽的描边如果只有一纹素一个像素，双线性采样后的距离会把边缘糊成两像素过渡。
+constexpr float kPathSdfTexelsPerPixel = 2.0f;
 
 // // 让未使用的多边形半平面不参与片元着色器中的最大值计算。
 constexpr float kUnusedEdgeOffset = 1e20f;
@@ -34,6 +37,7 @@ constexpr std::uint32_t kFlagBorderNonScalingTop = 1u << 1;
 constexpr std::uint32_t kFlagBorderNonScalingRight = 1u << 2;
 constexpr std::uint32_t kFlagBorderNonScalingBottom = 1u << 3;
 constexpr std::uint32_t kFlagBorderNonScalingLeft = 1u << 4;
+constexpr std::uint32_t kFlagBorderHasFill = 1u << 5;
 
 // // 在钳制 spread 后按 `t` 采样归一化色标。
 jewel::Color sampleStops(const std::vector<jewel::GradientStop>& stops, float t) {
@@ -366,7 +370,9 @@ void flattenShapes(const ShapeItem* items, std::size_t count, std::size_t firstI
                 ++built.stats.dropped;
                 continue;
             }
-            paintOpacity *= item.border.opacity;
+            if (item.brush.asSolid() == nullptr) {
+                paintOpacity *= item.border.opacity;
+            }
             break;
         case ShapePaint::Shadow:
             if (item.shadow.isEmpty()) {
@@ -521,7 +527,7 @@ void flattenShapes(const ShapeItem* items, std::size_t count, std::size_t firstI
                 ++built.stats.dropped;
                 continue;
             }
-            const float texel = 1.0f / (std::max)(scale * dpiScale, 1e-3f);
+            const float texel = 1.0f / (std::max)(scale * dpiScale * kPathSdfTexelsPerPixel, 1e-3f);
             const std::shared_ptr<const PathSdf> sdf =
                 pathSdfFor(target, texel, kPathSdfPaddingDip);
             const std::optional<std::uint32_t> slot =
@@ -546,6 +552,8 @@ void flattenShapes(const ShapeItem* items, std::size_t count, std::size_t firstI
                 std::uint32_t flag;
             };
 
+            const SolidBrush* fillBrush = item.brush.asSolid();
+            const bool hasFill = fillBrush != nullptr;
             const EdgeSource edges[4] = {
                 {&item.border.top, kFlagBorderNonScalingTop},
                 {&item.border.right, kFlagBorderNonScalingRight},
@@ -561,6 +569,10 @@ void flattenShapes(const ShapeItem* items, std::size_t count, std::size_t firstI
                 // // 不透明度。
                 jewel::Color color = edge.brush.flatColor().value_or(jewel::Color{});
                 color.a *= edge.brush.opacity();
+                if (hasFill) {
+                    // 与填充合并时实例级不透明度留给整个绘制，边框自身的透明度一并折进颜色。
+                    color.a *= item.border.opacity;
+                }
                 writeColor(instance.borderColors[index], color);
                 if (width > 0.0f && edge.scaling == jewel::StrokeScaling::NonScaling) {
                     flags |= edges[index].flag;
@@ -573,6 +585,12 @@ void flattenShapes(const ShapeItem* items, std::size_t count, std::size_t firstI
                 const std::uint32_t runs = packDash(dash, instance.borderDashPattern[index]);
                 instance.borderDashInfo[index][0] = static_cast<float>(runs);
                 instance.borderDashInfo[index][1] = runs > 0 ? dash.offset : 0.0f;
+            }
+            if (hasFill) {
+                jewel::Color fillColor = fillBrush->color;
+                fillColor.a *= item.brush.opacity();
+                writeColor(instance.stopColors[0], fillColor);
+                flags |= kFlagBorderHasFill;
             }
             instance.stroke[3] = static_cast<float>(flags);
             key.materialKind = MaterialKind::Solid;

@@ -762,7 +762,9 @@ TEST_CASE("A chip paints the assist and filter palettes and only marks selection
     const auto fills = [](const jewel::render::SceneSnapshot& scene) {
         std::vector<jewel::render::ShapeItem> items;
         for (const jewel::render::ShapeItem& item : scene.items) {
-            if (item.paint == ShapePaint::Fill) {
+            // 与边框合并后的纯色底填充改由 Border 条目携带，仍按填充条目检查。
+            if (item.paint == ShapePaint::Fill ||
+                (item.paint == ShapePaint::Border && item.brush.asSolid() != nullptr)) {
                 items.push_back(item);
             }
         }
@@ -3685,7 +3687,9 @@ TEST_CASE("Each card variant paints the container, outline and elevation its tok
     const auto fills = [](const jewel::render::SceneSnapshot& scene) {
         std::vector<jewel::render::ShapeItem> items;
         for (const jewel::render::ShapeItem& item : scene.items) {
-            if (item.paint == ShapePaint::Fill) {
+            // 与边框合并后的纯色底填充改由 Border 条目携带，仍按填充条目检查。
+            if (item.paint == ShapePaint::Fill ||
+                (item.paint == ShapePaint::Border && item.brush.asSolid() != nullptr)) {
                 items.push_back(item);
             }
         }

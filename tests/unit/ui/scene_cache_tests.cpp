@@ -616,6 +616,39 @@ TEST_CASE("A moved subtree reuses its cache when the ancestor clip changes", "[s
     CHECK(signature(shrunk) == signature(freshShrunk.build(*host, options())));
 }
 
+TEST_CASE("A subtree clipped out entirely rebuilds when it scrolls back", "[scenecache]") {
+    Dispatcher dispatcher;
+    Ref<ClipHost> host(new ClipHost(dispatcher));
+    Ref<Box> box(
+        new Box(dispatcher, Size{80.0f, 30.0f}, SolidBrush{Color::fromHex(0xFF6750A4)}));
+    box->horizontalAlignment(jewel::HorizontalAlignment::Left);
+    // 图标槽这类自身带裁剪的子控件：滚出外层裁剪后交集为空，整段绘制被跳过。
+    box->clipToBounds(true);
+    host->add(Ref<Widget>(box));
+    const auto layoutHost = [&host] {
+        jewel::detail::measureWidget(*host, kViewport);
+        jewel::detail::arrangeWidget(
+            *host, Rect{0.0f, 0.0f, kViewport.width, kViewport.height});
+    };
+    layoutHost();
+
+    SceneComposer incremental;
+    REQUIRE(incremental.build(*host, options()).items.size() == 1);
+
+    // 子控件完全滚出裁剪区：这一帧它没有条目，但片段缓存不能把“空”记成有效内容。
+    host->update(200.0f, 240.0f);
+    layoutHost();
+    CHECK(incremental.build(*host, options()).items.empty());
+
+    // 滚回来以后必须重新绘制，并与从未缓存过的全量构建一致。
+    host->update(200.0f, 4.0f);
+    layoutHost();
+    const jewel::render::SceneSnapshot restored = incremental.build(*host, options());
+    REQUIRE(restored.items.size() == 1);
+    SceneComposer fresh;
+    CHECK(signature(restored) == signature(fresh.build(*host, options())));
+}
+
 TEST_CASE("Visible child changes survive parent cache rebuilds", "[scenecache]") {
     Dispatcher dispatcher;
     Tree tree(dispatcher, textStyle());
