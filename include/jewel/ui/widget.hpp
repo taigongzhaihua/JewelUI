@@ -890,9 +890,8 @@ protected:
 
     /// @brief 是否在子控件之后绘制前景层。
     ///
-    /// 前景层用于必须压在子控件之上的装饰（例如附着在锚点上的徽标）。返回 `false`
-    /// 时框架不录制前景列表；返回 `true` 时框架在录制 `paint()` 的同时调用
-    /// `paintOverChildren()`。
+    /// 返回 `true` 时框架在录制 `paint()` 的同时调用 `paintOverChildren()`。
+    /// 附加的装饰独立于此开关，在控件自身的前景之后绘制。
     /// @return 需要绘制前景层时为 `true`。
     virtual bool paintsOverChildren() const { return false; }
 
@@ -1071,7 +1070,7 @@ private:
     bool storeAttached(const PropertyKeyBase& key, std::shared_ptr<const void> value);
     void invalidateAttached(const PropertyKeyBase& key);
     // 把 `paint()` 录制到 `ownDisplayList_`，并写入缓存键。
-    void recordOwnDisplayList();
+    void recordOwnDisplayList(bool ownOverlay);
     // 仅在显示列表的输入变化时重新录制。
     void ensureOwnDisplayList();
     // 使本控件及继承本主题的后代失效，独立主题是传播边界。
@@ -1088,7 +1087,7 @@ private:
 
     std::string key_;
     std::any tag_;
-    // 容器设置的附加布局属性（网格单元、停靠边等）。
+    // 显式附加值，顺序也是装饰的绘制顺序。
     std::vector<PropertyEntry> attached_;
     // 构建器上声明的子元素；已挂载的控件改用 `children_`。
     std::vector<Element> declaredChildren_;
@@ -1171,7 +1170,7 @@ private:
     // 不必反复构造绘制上下文。
     DisplayListKey displayListKey_;
     bool hasOwnDisplayList_ = false;
-    bool hasOverlayDisplayList_ = false;
+    bool recordedOwnOverlay_ = false;
     // 树上发生过变化：窗口取走后才会产出新的一帧。只有根控件用得到。
     bool frameRequested_ = false;
 
@@ -1553,7 +1552,7 @@ void Widget::installBinding(const PropertyKey<T>& key, const Binding<T>& binding
 /// 与普通属性共用声明、绑定和观察入口。键须具有静态存储期，未设置时读取默认值。
 /// @tparam T 可复制的属性值类型。
 template <class T>
-class AttachedProperty final : public PropertyKey<T> {
+class AttachedProperty : public PropertyKey<T> {
 public:
     /// @brief 创建可用于任意控件的附加属性键。
     /// @param[in] name 含提供者前缀的属性名。
@@ -1584,6 +1583,49 @@ public:
 
 private:
     T fallback_;
+};
+
+/// @brief 装饰键的内部绘制入口。
+namespace detail {
+
+/// @brief 供显示列表录制时识别附加值中的前景装饰。
+class Decoration {
+public:
+    /// @brief 用键对应的显式值录制装饰。
+    /// @param[in,out] context 锚点的前景绘制上下文。
+    /// @param[in] widget 锚点控件。
+    /// @param[in] value 由当前键写入的取值。
+    virtual void paintDecoration(PaintContext& context, const Widget& widget,
+                                 const void* value) const = 0;
+
+protected:
+    ~Decoration() = default;
+};
+
+} // namespace detail
+
+/// @brief 按首次附加顺序绘制的前景装饰键，显式设置才绘制，不参与布局和命中。
+/// @tparam T 装饰配置类型。
+template <class T>
+class DecorationKey final : public AttachedProperty<T>, public detail::Decoration {
+public:
+    /// @brief 在控件本地坐标中录制前景的无状态函数。
+    using Painter = void(PaintContext&, const Widget&, const T&);
+
+    /// @brief 创建具有静态存储期的装饰键。
+    /// @param[in] name 含提供者前缀的键名。
+    /// @param[in] fallback 未附加时的读取默认值。
+    /// @param[in] painter 接收绘制上下文、锚点和配置的函数。
+    DecorationKey(std::string_view name, T fallback, Painter& painter)
+        : AttachedProperty<T>(name, std::move(fallback), Invalidation::Paint), painter_(painter) {}
+
+private:
+    void paintDecoration(PaintContext& context, const Widget& widget,
+                         const void* value) const override {
+        painter_(context, widget, *static_cast<const T*>(value));
+    }
+
+    Painter& painter_;
 };
 
 } // namespace jewel

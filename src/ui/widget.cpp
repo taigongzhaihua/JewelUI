@@ -1020,7 +1020,7 @@ void WidgetAccess::visitPaint(Widget& widget, PaintVisitor& visitor) {
     for (Widget* child : paintOrder(widget.children_)) {
         visitPaint(*child, visitor);
     }
-    if (widget.hasOverlayDisplayList_) {
+    if (!widget.overlayDisplayList_.empty()) {
         visitor.play(widget.overlayDisplayList_);
     }
     if (layered) {
@@ -1049,7 +1049,7 @@ std::size_t paintCommandEstimate(Widget& widget) {
     widget.ensureOwnDisplayList();
     // 每个控件最多附带两个裁剪与一个图层的标记指令，这份余量覆盖它们。
     std::size_t total = widget.ownDisplayList_.size() + 5;
-    if (widget.hasOverlayDisplayList_) {
+    if (!widget.overlayDisplayList_.empty()) {
         total += widget.overlayDisplayList_.size();
     }
     for (const Ref<Widget>& child : widget.children_) {
@@ -1060,7 +1060,7 @@ std::size_t paintCommandEstimate(Widget& widget) {
 
 } // namespace detail
 
-void Widget::recordOwnDisplayList() {
+void Widget::recordOwnDisplayList(bool ownOverlay) {
     const Rect local = localBounds();
     const DisplayListKey key{paintVersion_, arrangeVersion_, dpiScale_, local.width, local.height};
     displayListKey_ = key;
@@ -1072,15 +1072,29 @@ void Widget::recordOwnDisplayList() {
         ownDisplayList_ = DisplayList{};
     }
     hasOwnDisplayList_ = true;
-    if (paintsOverChildren()) {
-        PaintContext overlay(Size{local.width, local.height}, dpiScale_, key);
-        paintOverChildren(overlay);
-        overlayDisplayList_ = overlay.finish();
-        hasOverlayDisplayList_ = true;
-    } else {
-        overlayDisplayList_ = DisplayList{};
-        hasOverlayDisplayList_ = false;
+    recordedOwnOverlay_ = ownOverlay;
+    // 只在重录时解析装饰。回调可能修改附加表，先保留本次录制的配置快照。
+    std::vector<std::pair<const detail::Decoration*, std::shared_ptr<const void>>> decorations;
+    for (const auto& entry : attached_) {
+        if (entry.key->invalidation() == Invalidation::Paint) {
+            if (const auto* decoration = dynamic_cast<const detail::Decoration*>(entry.key)) {
+                decorations.emplace_back(decoration, entry.value);
+            }
+        }
     }
+    if (!ownOverlay && decorations.empty()) {
+        overlayDisplayList_ = DisplayList{};
+        return;
+    }
+    PaintContext overlay(Size{local.width, local.height}, dpiScale_, key);
+    if (ownOverlay) {
+        paintOverChildren(overlay);
+    }
+    for (const auto& [decoration, value] : decorations) {
+        detail::PaintAccess::closeBlocks(overlay);
+        decoration->paintDecoration(overlay, *this, value.get());
+    }
+    overlayDisplayList_ = overlay.finish();
 }
 
 void Widget::ensureOwnDisplayList() {
@@ -1089,10 +1103,10 @@ void Widget::ensureOwnDisplayList() {
     const bool wantsOverlay = paintsOverChildren();
     // 主体与前景同时录制，共用主体列表中保存的输入键。
     if (hasOwnDisplayList_ && displayListKey_ == key &&
-        wantsOverlay == hasOverlayDisplayList_) {
+        wantsOverlay == recordedOwnOverlay_) {
         return;
     }
-    recordOwnDisplayList();
+    recordOwnDisplayList(wantsOverlay);
 }
 
 } // namespace jewel

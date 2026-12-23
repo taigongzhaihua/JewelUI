@@ -291,12 +291,11 @@ std::size_t PaintContext::layerDepth() const noexcept {
     return recorder_ != nullptr ? recorder_->layerDepth() : 0;
 }
 
-DisplayList PaintContext::finish() {
-    DisplayList list;
-    if (recorder_ == nullptr) {
-        return list;
+void detail::PaintAccess::closeBlocks(PaintContext& context) {
+    if (!context.recorder_) {
+        return;
     }
-    PaintRecorder& recorder = *recorder_;
+    PaintRecorder& recorder = *context.recorder_;
     // A paint that left a clip or layer open would otherwise leak into the next
     // recording; closing in reverse keeps the list replayable.
     while (!recorder.blocks.empty()) {
@@ -311,6 +310,15 @@ DisplayList PaintContext::finish() {
             recorder.clips.pop_back();
         }
     }
+}
+
+DisplayList PaintContext::finish() {
+    DisplayList list;
+    if (recorder_ == nullptr) {
+        return list;
+    }
+    detail::PaintAccess::closeBlocks(*this);
+    PaintRecorder& recorder = *recorder_;
     auto data = std::make_shared<detail::DisplayListData>();
     data->commands = std::move(recorder.commands);
     data->key = recorder.key;

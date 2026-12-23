@@ -1,11 +1,14 @@
 // 场景片段缓存的等价性检查：缓存命中时拼进来的是上一帧的条目，因此"增量构建"与
 // "全新构建"必须产出同一份场景。每个用例都拿一个从未构建过的合成器当预言机。
 
+#include <jewel/core/binding.hpp>
+#include <jewel/core/property.hpp>
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/text/font.hpp>
 #include <jewel/text/text_layout.hpp>
 #include <jewel/text/text_style.hpp>
+#include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/widget.hpp>
 
@@ -17,6 +20,7 @@
 #include <vector>
 
 #include "support/test_font.hpp"
+#include "ui/reconciler.hpp"
 #include "ui/render_service.hpp"
 #include "ui/scene_builder.hpp"
 #include "ui/widget_internal.hpp"
@@ -311,7 +315,82 @@ private:
     float offsetX_ = 10.0f;
 };
 
+void drawMarker(jewel::PaintContext& context, const Widget&, const float& width) {
+    context.drawShape(rectShape(Rect{0, 0, width, 10}), SolidBrush{Color::fromHex(0xFFFFFFFF)});
+}
+
 } // namespace
+
+TEST_CASE("Decorations follow children and own overlay in stable attachment order", "[scenecache]") {
+    static int calls;
+    calls = 0;
+    struct Host final : Column {
+        using Column::Column;
+        bool paintsOverChildren() const override { return true; }
+        void paintOverChildren(jewel::PaintContext& context) override {
+            context.drawShape(rectShape(Rect{0, 0, 20, 10}), SolidBrush{Color::fromHex(0xFFFFFFFF)});
+        }
+        static void marker(jewel::PaintContext& context, const Widget& widget, const float& width) {
+            ++calls;
+            drawMarker(context, widget, width);
+            context.pushClip(Rect{0, 0, 1, 1});
+        }
+    };
+    static const jewel::DecorationKey<float> first{"Test.First", 30.0f, Host::marker};
+    static const jewel::DecorationKey<float> second{"Test.Second", 40.0f, Host::marker};
+    Dispatcher dispatcher;
+    Host root(dispatcher);
+    root.add(Ref<Widget>(new Box(dispatcher, Size{10, 10}, SolidBrush{Color::fromHex(0xFFFFFFFF)})));
+    jewel::detail::measureWidget(root, kViewport);
+    jewel::detail::arrangeWidget(root, Rect{0, 0, 100, 50});
+    const auto measure = root.measureVersion();
+    SceneComposer composer;
+    const auto widths = [&] {
+        std::vector<float> result;
+        const auto scene = composer.build(root, options());
+        for (const auto& item : scene.items) {
+            CHECK_FALSE(item.clip.has_value());
+            result.push_back(item.shape.bounds().width);
+        }
+        return result;
+    };
+    root.setProperty(first, 30.0f).setProperty(second, 40.0f);
+    CHECK(widths() == std::vector<float>{10, 20, 30, 40});
+    root.setProperty(first, 30.0f);
+    CHECK(widths() == std::vector<float>{10, 20, 30, 40});
+    CHECK(calls == 2);
+    root.setProperty(first, 35.0f);
+    CHECK(widths() == std::vector<float>{10, 20, 35, 40});
+    root.clearAttached(first).setProperty(first, 25.0f);
+    CHECK(widths() == std::vector<float>{10, 20, 40, 25});
+    root.clearAttached(first).clearAttached(second);
+    CHECK(widths() == std::vector<float>{10, 20});
+    CHECK(root.measureVersion() == measure);
+}
+
+TEST_CASE("Bound decoration removal clears the cached foreground and subscription", "[scenecache]") {
+    static const jewel::DecorationKey<float> marker{"Test.Marker", 0.0f, drawMarker};
+    Dispatcher dispatcher;
+    jewel::detail::Reconciler reconciler;
+    jewel::Property<float> width{12.0f};
+    const jewel::Element plain = jewel::Stack();
+    auto root = reconciler.mount(plain.withBinding(marker, jewel::bind(width)), dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, kViewport);
+    jewel::detail::arrangeWidget(*root, Rect{0, 0, 100, 50});
+    SceneComposer composer;
+    const auto initial = composer.build(*root, options());
+    REQUIRE(initial.items.size() == 1);
+    CHECK(initial.items[0].shape.bounds().width == 12.0f);
+    width.set(24.0f);
+    const auto changed = composer.build(*root, options());
+    REQUIRE(changed.items.size() == 1);
+    CHECK(changed.items[0].shape.bounds().width == 24.0f);
+    reconciler.reconcile(plain, *root);
+    width.set(48.0f);
+    CHECK_FALSE(root->hasAttached(marker));
+    CHECK(composer.build(*root, options()).items.empty());
+}
 
 TEST_CASE("A cached scene matches a fresh build after a repaint", "[scenecache]") {
     Dispatcher dispatcher;

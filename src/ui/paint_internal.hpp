@@ -193,6 +193,10 @@ private:
 /// 传入的 `DisplayList` 必须在调用期间保持存活。
 class PaintAccess {
 public:
+    /// @brief 在独立绘制回调之间逆序闭合未结束的裁剪和图层。
+    /// @param[in,out] context 目标绘制上下文。
+    static void closeBlocks(PaintContext& context);
+
     /// @brief 压入一层变换
     /// @param[in,out] context 目标绘制上下文。
     /// @param[in] transform 要压入的变换。
