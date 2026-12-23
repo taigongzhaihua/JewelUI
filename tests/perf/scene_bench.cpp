@@ -12,6 +12,7 @@
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/search_box.hpp>
+#include <jewel/ui/controls/slider.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/toggle_button.hpp>
@@ -283,6 +284,28 @@ TEST_CASE("Building button declarations without mounting", "[perf][scene]") {
     CHECK(owners.size() * 2 < properties.size());
 }
 
+namespace {
+
+// 仅供实验：复用一次性提取的工厂和默认回调，不复制默认属性表。
+jewel::Element sparseSeed(const jewel::Element& prototype) {
+    using jewel::detail::ElementAccess;
+    return ElementAccess::make(prototype.type(), {}, 0, {}, ElementAccess::payload(prototype),
+                               {}, ElementAccess::factory(prototype));
+}
+
+// 模拟在协调前补齐默认值；只用于下方同一控件类型的非空实验快照。
+jewel::Element expandDefaults(const jewel::Element& sparse, const jewel::Element& prototype) {
+    using jewel::detail::ElementAccess;
+    auto data = std::make_shared<jewel::detail::ElementData>(*ElementAccess::get(sparse));
+    const auto defaults = ElementAccess::properties(prototype);
+    const auto overrides = ElementAccess::properties(sparse);
+    std::vector<jewel::PropertyEntry> changes(overrides.begin(), overrides.end());
+    data->properties = ElementAccess::freezeProperties({defaults.begin(), defaults.end()}, changes);
+    return ElementAccess::adopt(std::move(data));
+}
+
+} // namespace
+
 TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
     using jewel::Button;
     using jewel::Element;
@@ -295,6 +318,21 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
         const char* name;
         std::function<Element()> build;
         std::array<double, 12> samples{};
+
+        double median() {
+            std::sort(samples.begin(), samples.end());
+            const auto mid = samples.size() / 2;
+            return (samples[mid - 1] + samples[mid]) / 2;
+        }
+    };
+    const auto measure = [](auto& paths, auto batch) {
+        // 每轮轮换起点，让每条路径在每个位置出现相同次数。
+        for (std::size_t pass = 0; pass < paths.front().samples.size(); ++pass) {
+            for (std::size_t i = 0; i < paths.size(); ++i) {
+                auto& path = paths[(pass + i) % paths.size()];
+                path.samples[pass] = batch(path);
+            }
+        }
     };
     const auto compare = [&](auto paths, auto verify) {
         std::vector<Element> elements;
@@ -309,22 +347,15 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
         };
         for (const auto& path : paths) {
             batch(path);
+            WARN(path.name << " entries: "
+                 << jewel::detail::ElementAccess::properties(elements.back()).size());
             const auto root = reconciler.mount(elements.back(), dispatcher);
             REQUIRE(root);
             verify(*root);
         }
-        // 每轮轮换起点，让每条路径在每个位置出现相同次数。
-        for (std::size_t pass = 0; pass < paths.front().samples.size(); ++pass) {
-            for (std::size_t i = 0; i < paths.size(); ++i) {
-                auto& path = paths[(pass + i) % paths.size()];
-                path.samples[pass] = batch(path);
-            }
-        }
+        measure(paths, batch);
         for (auto& path : paths) {
-            auto& samples = path.samples;
-            std::sort(samples.begin(), samples.end());
-            const auto mid = samples.size() / 2;
-            WARN(path.name << " 2000 declarations (ms): " << (samples[mid - 1] + samples[mid]) / 2);
+            WARN(path.name << " 2000 declarations (ms): " << path.median());
 #if defined(_MSC_VER)
             // 在计时之外测量，保留容器容量，不把活跃堆块误作累计分配次数。
             batch(path);
@@ -350,28 +381,26 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
             .setProperty(Widget::ClipToBoundsProperty, true)
             .setProperty(Widget::ZIndexProperty, 3);
     };
-    const auto declaration = [] {
+    const auto declaration = [](auto&& start) {
         using namespace jewel::properties;
-        return Button() | Text << "Save" | Variant << "outlined"
+        return std::move(start) | Text << "Save" | Variant << "outlined"
             | MinWidth << 120.0f | MinHeight << 40.0f | MaxWidth << 240.0f
             | Opacity << 0.75f | ClipToBounds << true | ZIndex << 3;
     };
-    const auto pipe = [&]() -> Element { return declaration(); };
+    const auto pipe = [&]() -> Element { return declaration(Button()); };
     const auto saved = [&]() -> Element {
-        const auto value = declaration();
+        const auto value = declaration(Button());
         return value;
     };
     const Element prototype = Button();
+    const Element seed = sparseSeed(prototype);
     const auto derived = [&]() -> Element {
-        return prototype | jewel::as<Button> | jewel::properties::Text << "Save"
-            | jewel::properties::Variant << "outlined"
-            | jewel::properties::MinWidth << 120.0f
-            | jewel::properties::MinHeight << 40.0f
-            | jewel::properties::MaxWidth << 240.0f
-            | jewel::properties::Opacity << 0.75f
-            | jewel::properties::ClipToBounds << true
-            | jewel::properties::ZIndex << 3;
+        return declaration(prototype | jewel::as<Button>);
     };
+    const auto sparse = [&]() -> Element {
+        return declaration(seed | jewel::as<Button>);
+    };
+    REQUIRE(jewel::detail::ElementAccess::properties(sparse()).size() == 8);
     const auto verifyButton = [](const Widget& root) {
         CHECK(root.getProperty(Button::TextProperty) == "Save");
         CHECK(root.getProperty(Button::VariantProperty) == "outlined");
@@ -384,7 +413,26 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
     };
     compare(std::array{Path{"Setters", setters}, Path{"setProperty", direct},
                        Path{"Pipe", pipe}, Path{"Derived pipe", derived}}, verifyButton);
-    compare(std::array{Path{"Temporary pipe", pipe}, Path{"Saved pipe", saved}}, verifyButton);
+    compare(std::array{Path{"Temporary pipe", pipe}, Path{"Saved pipe", saved},
+                       Path{"Cached defaults", derived}, Path{"Sparse", sparse}}, verifyButton);
+
+    // 稀疏快照在交给协调器时才展开，计入还原成本，堆采样仍只统计声明。
+    std::array patchPaths{Path{"Pipe", pipe}, Path{"Cached defaults", derived},
+                          Path{"Expanded sparse", [&] { return expandDefaults(sparse(), prototype); }}};
+    measure(patchPaths, [&](const Path& path) {
+        auto root = reconciler.mount(prototype, dispatcher);
+        REQUIRE(root);
+        const auto start = std::chrono::steady_clock::now();
+        for (int j = 0; j < count; ++j) {
+            reconciler.reconcile(path.build(), *root);
+        }
+        const auto elapsed = milliseconds(std::chrono::steady_clock::now() - start);
+        verifyButton(*root);
+        return elapsed;
+    });
+    for (auto& path : patchPaths) {
+        WARN(path.name << " 2000 build + patch (ms): " << path.median());
+    }
 
     const std::string label = "Save the current document";
     jewel::Property<std::string> source{std::string("Help")};
@@ -394,12 +442,16 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
                            .setProperty(Grid::ColumnProperty, 2).minWidth(120.0f))
             | jewel::TooltipService::Text << tip;
     };
-    const auto mixedPipe = [&]() -> Element {
+    const auto mixedDeclaration = [&](auto&& start) -> Element {
         using namespace jewel::properties;
-        return Button() | Text << label | Grid::Row << 1 | Grid::Column << 2
+        return std::move(start) | Text << label | Grid::Row << 1 | Grid::Column << 2
             | MinWidth << 120.0f | TooltipService::Text << tip;
     };
-    compare(std::array{Path{"Mixed derived", mixed}, Path{"Mixed pipe", mixedPipe}},
+    const auto mixedPipe = [&] { return mixedDeclaration(Button()); };
+    const auto mixedSparse = [&] { return mixedDeclaration(seed | jewel::as<Button>); };
+    REQUIRE(jewel::detail::ElementAccess::properties(mixedSparse()).size() == 5);
+    compare(std::array{Path{"Mixed derived", mixed}, Path{"Mixed pipe", mixedPipe},
+                       Path{"Mixed sparse", mixedSparse}},
             [&](const Widget& root) {
         CHECK(root.getProperty(Button::TextProperty) == label);
         CHECK(Grid::row(root) == 1);
@@ -409,6 +461,61 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
         source.set(source.get() == "Help" ? "More" : "Help");
         CHECK(root.getProperty(TooltipService::Text) == source.get());
     });
+}
+
+TEST_CASE("Comparing sparse declaration semantics", "[perf][scene]") {
+    using jewel::Button;
+    using jewel::Element;
+    using jewel::Slider;
+    using jewel::detail::ElementAccess;
+    namespace p = jewel::properties;
+    Dispatcher dispatcher;
+    jewel::detail::Reconciler reconciler;
+    const Element full = Button();
+    const Element sparse = sparseSeed(full);
+    const Element factoryOnly = ElementAccess::make(full.type(), {}, 0, {}, nullptr, {},
+                                                     ElementAccess::factory(full));
+    const auto reset = [&](const Element& base) {
+        int clicks = 0;
+        const Element active = base | p::Opacity << 0.25f | p::OnCommand << [&] { ++clicks; };
+        auto root = reconciler.mount(active, dispatcher);
+        auto* button = dynamic_cast<Button*>(root.get());
+        REQUIRE(button);
+        REQUIRE(button->opacity() == 0.25f);
+        button->performClick();
+        REQUIRE(clicks == 1);
+        reconciler.reconcile(base, *button);
+        button->performClick();
+        return std::pair{button->opacity(), clicks};
+    };
+    const auto baseline = reset(full);
+    const auto cached = reset(sparse);
+    const auto bare = reset(factoryOnly);
+    CHECK(baseline.first == 1.0f);
+    CHECK(baseline.second == 1);
+    CHECK(cached.second == baseline.second);
+    CHECK(reset(expandDefaults(sparse, full)) == baseline);
+    // 输出候选方案与正式语义的差异，不把候选方案的错误结果固化为契约。
+    WARN("After omission (opacity, clicks): full " << baseline.first << ", " << baseline.second
+         << "; sparse " << cached.first << ", " << cached.second
+         << "; factory only " << bare.first << ", " << bare.second);
+
+    const auto range = [](const Element& base) -> Element {
+        return base | jewel::as<Slider> | p::Value << 150.0f | p::Maximum << 200.0f;
+    };
+    const auto value = [&](const Element& declaration) {
+        auto root = reconciler.mount(declaration, dispatcher);
+        REQUIRE(root);
+        REQUIRE(root->getProperty(Slider::MaximumProperty) == 200.0f);
+        return root->getProperty(Slider::ValueProperty);
+    };
+    const Element slider = Slider();
+    const auto expected = value(range(slider));
+    const Element outOfOrder = range(sparseSeed(slider));
+    const auto actual = value(outOfOrder);
+    CHECK(expected == 150.0f);
+    CHECK(value(expandDefaults(outOfOrder, slider)) == expected);
+    WARN("Value before Maximum: full " << expected << "; sparse " << actual);
 }
 
 TEST_CASE("Reconciling wide sibling lists", "[perf][scene]") {
