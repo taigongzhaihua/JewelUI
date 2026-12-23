@@ -37,11 +37,6 @@ Border& Border::background(Brush value) {
     return *this;
 }
 
-Border& Border::border(StrokeStyle value) {
-    Control::border(std::move(value));
-    return *this;
-}
-
 Border& Border::borderBrush(Brush value) {
     Control::borderBrush(std::move(value));
     return *this;
@@ -113,7 +108,7 @@ void Border::paint(PaintContext& context) {
     }
     if (!shape_.isEmpty()) {
         // 自定义几何可能不是盒形，逐边边框只对盒形成立，退回统一宽度的描边。
-        const StrokeStyle stroke = resolveBorder(StrokeStyle{});
+        const StrokeStyle stroke = resolveBorder(StrokeStyle{.brush = Brush::none()});
         if (!stroke.isEmpty()) {
             context.drawShape(bounds, Brush{}, stroke);
         }

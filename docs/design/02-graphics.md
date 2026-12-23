@@ -947,23 +947,11 @@ struct SvgImage {
 ```cpp
 using namespace jewel;
 
-// 1) 四边四角不一致的卡片
-auto card = Border()
-    .background(AcrylicBrush{
-        .tint = Color::fromArgb(0xCC1E1E1E),
-        .blurRadius = 30.0f,
-        .noiseOpacity = 0.03f,
-    })
-    .shape(BoxShape{
-        .size = {320.0f, 180.0f},
-        .corners = {.topLeft = 8.0f, .topRight = 32.0f,
-                    .bottomRight = 8.0f, .bottomLeft = 0.0f},
-        .edgeInsets = {.left = 0.0f, .top = 0.0f,
-                       .right = 6.0f, .bottom = 0.0f},
-    })
-    .border(BorderStyle{
+// 1) 四边画刷不一致时在 paint(PaintContext& ctx) 中直接绘制
+const auto card = rectShape(Rect{0, 0, 320, 180}, CornerRadii{8, 32, 8, 0});
+ctx.drawBorder(card, BorderStyle{
         .top    = {.width = 1.0f, .brush = SolidBrush{Color::fromArgb(0x33FFFFFF)}},
-        .right  = {.width = 2.0f, .brush = LinearGradientBrush{ /* ... */ }},
+        .right  = {.width = 2.0f, .brush = SolidBrush{Color::fromArgb(0x66FFFFFF)}},
         .bottom = {.width = 1.0f, .brush = SolidBrush{Color::fromArgb(0x22000000)}},
         .left   = {.width = 1.0f, .brush = SolidBrush{Color::fromArgb(0x22FFFFFF)}},
     });

@@ -3414,7 +3414,8 @@ TEST_CASE("Appearance properties fall back until they are set", "[controls]") {
     // 尚未覆盖时，每一项外观属性都为空值。
     CHECK(button->background().isNone());
     CHECK(button->foreground().isNone());
-    CHECK(button->border().isEmpty());
+    CHECK(button->borderBrush().isNone());
+    CHECK_FALSE(button->borderThickness().has_value());
     CHECK_FALSE(button->cornerRadii().has_value());
     CHECK_FALSE(button->font().isValid());
 
@@ -3486,6 +3487,51 @@ TEST_CASE("Granular font properties refine the base font", "[controls]") {
     const jewel::Font relaxed = block->textLayout().style().font;
     CHECK(relaxed.size() == 30.0f);
     CHECK(relaxed.weight() == jewel::FontWeight::Bold);
+}
+
+TEST_CASE("Custom border shapes paint only explicit strokes using the largest edge", "[controls]") {
+    Dispatcher dispatcher;
+    Ref<Border> border(new Border(dispatcher));
+    border->shape(jewel::rectShape(jewel::Rect{0, 0, 100, 60}));
+    jewel::detail::measureWidget(*border, jewel::Size{100, 60});
+    jewel::detail::arrangeWidget(*border, jewel::Rect{0, 0, 100, 60});
+    const auto stroke = [&]() -> std::optional<jewel::StrokeStyle> {
+        jewel::PaintContext context{jewel::Size{100, 60}};
+        jewel::detail::paintWidget(*border, context);
+        const auto list = context.finish();
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            if (list[i].kind == jewel::PaintCommandKind::Shape && list[i].stroked) {
+                return list[i].stroke;
+            }
+        }
+        return std::nullopt;
+    };
+    CHECK_FALSE(stroke());
+    const jewel::Brush accent = jewel::SolidBrush{jewel::Color::fromArgb(0xFF3366CC)};
+    border->borderBrush(accent);
+    const auto single = stroke();
+    REQUIRE(single);
+    CHECK(single->width == 1.0f);
+    border->borderThickness(jewel::Thickness{1, 2, 6, 3});
+    const jewel::DashStyle dash{.pattern = {4, 2}};
+    border->setProperty(Border::BorderDashProperty, dash);
+    border->setProperty(Border::BorderLineCapProperty, jewel::LineCap::Round);
+    border->setProperty(Border::BorderLineJoinProperty, jewel::LineJoin::Bevel);
+    border->setProperty(Border::BorderMiterLimitProperty, 6.0f);
+    border->setProperty(Border::BorderOffsetProperty, -1.0f);
+    border->setProperty(Border::BorderScalingProperty, jewel::StrokeScaling::NonScaling);
+    const auto styled = stroke();
+    REQUIRE(styled);
+    CHECK(styled->width == 6.0f);
+    CHECK(styled->brush == accent);
+    CHECK(styled->dash == dash);
+    CHECK(styled->cap == jewel::LineCap::Round);
+    CHECK(styled->join == jewel::LineJoin::Bevel);
+    CHECK(styled->miterLimit == 6.0f);
+    CHECK(styled->offset == -1.0f);
+    CHECK(styled->scaling == jewel::StrokeScaling::NonScaling);
+    border->borderWidth(0.0f);
+    CHECK_FALSE(stroke());
 }
 
 TEST_CASE("Border thickness and brush are per edge", "[controls]") {

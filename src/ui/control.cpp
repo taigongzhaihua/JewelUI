@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <initializer_list>
 #include <memory>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -12,6 +14,7 @@
 #include "ui/input_internal.hpp"
 #include "ui/property_snapshot.hpp"
 #include "ui/templates/template_instantiation.hpp"
+#include "ui/widget_internal.hpp"
 
 namespace jewel {
 
@@ -212,18 +215,6 @@ void Control::writeElevation(style::ElevationLevel value) {
     invalidatePaint();
 }
 
-Control& Control::border(StrokeStyle value) {
-    return static_cast<Control&>(setProperty(BorderProperty, std::move(value)));
-}
-
-void Control::writeBorder(StrokeStyle value) {
-    if (border_ == value) {
-        return;
-    }
-    border_ = std::move(value);
-    invalidatePaint();
-}
-
 Control& Control::borderBrush(Brush value) {
     return static_cast<Control&>(setProperty(BorderBrushProperty, std::move(value)));
 }
@@ -353,8 +344,8 @@ void Control::writeFontStyle(std::optional<FontStyle> value) {
 }
 
 void Control::collectProperties(std::vector<PropertyEntry>& properties) const {
-    // 基类共 44 项，给常见派生控件留出少量追加空间。
-    properties.reserve(properties.size() + 48);
+    // 基类共 43 项，给常见派生控件留出少量追加空间。
+    properties.reserve(properties.size() + 47);
     Widget::collectProperties(properties);
     // 先暂存实例覆盖，再解析模板键。协调器在属性写完后统一挂载，避免先装一次中间模板。
     static const PropertyDescriptor<TemplateOverrideValue> overrideProperty{
@@ -386,7 +377,7 @@ void Control::collectProperties(std::vector<PropertyEntry>& properties) const {
     };
     detail::snapshotBaseProperties(
         *this, properties, !focusable_, defaults, TemplateKeyProperty, EnabledProperty, FocusableProperty,
-        FocusOnPressProperty, TabIndexProperty, NameProperty, BackgroundProperty, ForegroundProperty, BorderProperty, ShadowProperty,
+        FocusOnPressProperty, TabIndexProperty, NameProperty, BackgroundProperty, ForegroundProperty, ShadowProperty,
         BorderBrushProperty, BorderThicknessProperty, CornerRadiiProperty, CornerSmoothingProperty, ElevationProperty,
         FontProperty, FontFamilyProperty, FontSizeProperty, FontWeightProperty, FontStyleProperty);
 }
@@ -399,8 +390,50 @@ Brush Control::resolveForeground(const Brush& tokenForeground) const {
     return foreground_.isNone() ? tokenForeground : foreground_;
 }
 
+namespace {
+
+template <class Stroke>
+void applyBorderOverrides(const Control& control, std::initializer_list<Stroke*> strokes, bool emptyToken) {
+    if (!control.borderBrush().isNone()) {
+        for (auto* stroke : strokes) {
+            stroke->brush = control.borderBrush();
+            if (emptyToken && !control.borderThickness()) {
+                stroke->width = 1.0f;
+            }
+        }
+    }
+    if (!detail::WidgetAccess::hasAttachments(control)) {
+        return;
+    }
+    // 未指定时保留每条边自己的主题值，显式指定默认值也算覆盖。
+    const auto apply = [&](const auto& property, auto member) {
+        if (control.hasAttached(property)) {
+            const auto value = control.getProperty(property);
+            for (auto* stroke : strokes) {
+                stroke->*member = value;
+            }
+        }
+    };
+    apply(Control::BorderDashProperty, &Stroke::dash);
+    apply(Control::BorderLineCapProperty, &Stroke::cap);
+    apply(Control::BorderLineJoinProperty, &Stroke::join);
+    apply(Control::BorderMiterLimitProperty, &Stroke::miterLimit);
+    apply(Control::BorderScalingProperty, &Stroke::scaling);
+    if constexpr (std::is_same_v<Stroke, StrokeStyle>) {
+        apply(Control::BorderOffsetProperty, &Stroke::offset);
+    }
+}
+
+} // namespace
+
 StrokeStyle Control::resolveBorder(const StrokeStyle& tokenBorder) const {
-    return border_.isEmpty() ? tokenBorder : border_;
+    StrokeStyle result = tokenBorder;
+    if (borderThickness_) {
+        const auto& t = *borderThickness_;
+        result.width = (std::max)({0.0f, t.left, t.top, t.right, t.bottom});
+    }
+    applyBorderOverrides(*this, {&result}, tokenBorder.isEmpty());
+    return result;
 }
 
 ShadowStyle Control::resolveShadow(const ShadowStyle& tokenShadow) const {
@@ -413,29 +446,17 @@ ShadowStyle Control::elevationShadow() const {
 
 BorderStyle Control::resolveBorderStyle(const BorderStyle& tokenBorder) const {
     // 没有任何覆盖时直接用令牌：设计语言给的边框可能带各边不同的画刷。
-    if (border_.isEmpty() && borderBrush_.isNone() && !borderThickness_) {
+    if (borderBrush_.isNone() && !borderThickness_ && !cornerRadii_ && !detail::WidgetAccess::hasAttachments(*this)) {
         return tokenBorder;
     }
     BorderStyle result = tokenBorder;
-    const bool hasThickness = borderThickness_.has_value();
-    const bool hasBrush = !borderBrush_.isNone();
-    // 四边顺序与 `BorderStyle::edge()` 一致，逐边取 `Thickness` 的对应分量。
-    const std::pair<BorderEdge, float Thickness::*> edges[] = {
-        {BorderEdge::Top, &Thickness::top},
-        {BorderEdge::Right, &Thickness::right},
-        {BorderEdge::Bottom, &Thickness::bottom},
-        {BorderEdge::Left, &Thickness::left},
-    };
-    for (const auto& [edge, width] : edges) {
-        EdgeStroke& target = result.edge(edge);
-        target.width = hasThickness ? (*borderThickness_).*width : border_.width;
-        target.brush = hasBrush ? borderBrush_ : border_.brush;
-        target.cap = border_.cap;
-        target.join = border_.join;
-        target.miterLimit = border_.miterLimit;
-        target.dash = border_.dash;
-        target.scaling = border_.scaling;
+    if (borderThickness_) {
+        result.top.width = borderThickness_->top;
+        result.right.width = borderThickness_->right;
+        result.bottom.width = borderThickness_->bottom;
+        result.left.width = borderThickness_->left;
     }
+    applyBorderOverrides(*this, {&result.top, &result.right, &result.bottom, &result.left}, tokenBorder.isEmpty());
     if (cornerRadii_) {
         result.radii = *cornerRadii_;
     }

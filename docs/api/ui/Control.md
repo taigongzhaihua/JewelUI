@@ -54,7 +54,7 @@ void checkControl() {
 
 `SearchBox`、`NumberBox`、`Menu`、`TreeView` 和 `TreeViewItem` 自行管理内部子树。会替换该子树的模板会被拒绝并记录警告；请使用控件自身的属性配置内容。
 
-`background`、`foreground`、`border`、`shadow` 等是控件级覆盖。自绘时使用对应的 `resolve…` 方法把设计包默认值与覆盖合并。`resolveFont(tokenFont)` 先取有效的完整 `font()` 或默认字体，再逐项应用 `fontFamily`、`fontSize`、`fontWeight`、`fontStyle`。将可选项设为 `std::nullopt` 可撤回该项，而非设置一个零值。
+`background`、`foreground`、`borderBrush`、`borderThickness`、`shadow` 等是控件级覆盖。自绘时使用对应的 `resolve…` 方法把设计包默认值与覆盖合并。盒形边框使用 `resolveBorderStyle`，自定义几何使用 `resolveBorder`，两者共享[边框覆盖规则](../controls/Border.md)。`resolveFont(tokenFont)` 先取有效的完整 `font()` 或默认字体，再逐项应用 `fontFamily`、`fontSize`、`fontWeight`、`fontStyle`。将可选项设为 `std::nullopt` 可撤回该项，而非设置一个零值。
 
 `templateKey` 指定注册名称，`templateOverride` 提供实例模板。`hasTemplateInstance()` 为真时，框架跳过控件自身主体的 `paint()`。在 `onApplyTemplate()` 里重新查找 `part<T>("名称")`，名称缺失或类型不符会返回空指针。模板一旦替换，不能继续依赖旧部件地址。
 

@@ -159,13 +159,6 @@ public:
     /// @return 自身引用。
     Control& foreground(Brush value);
 
-    /// @brief 设置边框描边覆盖。
-    ///
-    /// 空描边（宽度不大于 0，或画刷为空）表示不覆盖。
-    /// @param[in] value 描边样式，宽度单位 DIP。
-    /// @return 自身引用。
-    Control& border(StrokeStyle value);
-
     /// @brief 设置阴影覆盖。
     ///
     /// 颜色全透明的样式表示不覆盖，控件回退到主题给的阴影（多数控件为空）。
@@ -248,15 +241,14 @@ public:
 
     /// @brief 设置边框画刷覆盖，四边共用。
     ///
-    /// 空画刷表示不覆盖：画刷取 `border()` 的 `StrokeStyle::brush`。
+    /// 空画刷沿用主题；无主题边框且未指定宽度时，显式画刷使用 1 DIP。
     /// @param[in] value 画刷。
     /// @return 自身引用。
     Control& borderBrush(Brush value);
 
     /// @brief 设置四边各不相同的边框宽度。
     ///
-    /// 与 `border()` 的单一宽度相比，本属性逐边生效；两条同时设置时以本属性
-    /// 为准。空表示不覆盖。
+    /// 空表示沿用主题，显式零宽度隐藏边框。自定义几何使用四边最大宽度。
     /// @param[in] value 左、上、右、下四边的宽度，单位 DIP。
     /// @return 自身引用。
     Control& borderThickness(std::optional<Thickness> value);
@@ -276,10 +268,6 @@ public:
     /// @brief 读取前景覆盖。
     /// @return 前景画刷；未覆盖时为空画刷。
     const Brush& foreground() const noexcept { return foreground_; }
-
-    /// @brief 读取边框覆盖。
-    /// @return 描边样式；未覆盖时为空描边。
-    const StrokeStyle& border() const noexcept { return border_; }
 
     /// @brief 读取圆角覆盖。
     /// @return 四角半径；未覆盖时为空。
@@ -510,8 +498,7 @@ protected:
     /// `shadow()` 没有覆盖时，控件把它作为 `resolveShadow()` 的令牌参数。
     /// @return 主题给的阴影；`Level0` 返回空样式。
     ShadowStyle elevationShadow() const;
-    /// @brief 组装逐边边框：宽度取 `borderThickness()`，画刷取 `borderBrush()`，
-    /// 端点/连接/虚线取 `border()`；未覆盖的项回退到 `tokenBorder`。
+    /// @brief 在各边的主题值上独立应用画刷、宽度和线型覆盖。
     /// @param[in] tokenBorder 设计语言或控件默认给的边框。
     /// @return 可直接交给 `PaintContext::drawBorder` 的逐边样式。
     BorderStyle resolveBorderStyle(const BorderStyle& tokenBorder) const;
@@ -596,7 +583,6 @@ private:
     void writeTabIndex(int value);
     void writeBackground(Brush value);
     void writeForeground(Brush value);
-    void writeBorder(StrokeStyle value);
     void writeShadow(ShadowStyle value);
     void writeElevation(style::ElevationLevel value);
     void writeBorderBrush(Brush value);
@@ -615,7 +601,6 @@ private:
 
     Brush foregroundValue() const { return foreground_; }
 
-    StrokeStyle borderValue() const { return border_; }
     ShadowStyle shadowValue() const { return shadow_; }
     style::ElevationLevel elevationValue() const { return elevation_; }
 
@@ -703,14 +688,24 @@ public:
         detail::makeProperty<style::ElevationLevel, Control, &Control::writeElevation,
                               &Control::elevationValue>("Control.Elevation", Invalidation::Paint);
 
-    /// @brief 边框属性键。
-    ///
-    /// 描边只影响绘制，写入后只使绘制失效。
-    static inline const PropertyDescriptor<StrokeStyle> BorderProperty = detail::makeProperty<
-        StrokeStyle,
-        Control,
-        &Control::writeBorder,
-        &Control::borderValue>("Control.Border", Invalidation::Paint);
+    /// @brief 边框虚线覆盖；显式空模式表示实线。
+    static inline const AttachedProperty<DashStyle> BorderDashProperty{
+        "Control.BorderDash", {}, Invalidation::Paint};
+    /// @brief 边框端点覆盖。
+    static inline const AttachedProperty<LineCap> BorderLineCapProperty{
+        "Control.BorderLineCap", LineCap::Butt, Invalidation::Paint};
+    /// @brief 边框连接方式覆盖。
+    static inline const AttachedProperty<LineJoin> BorderLineJoinProperty{
+        "Control.BorderLineJoin", LineJoin::Miter, Invalidation::Paint};
+    /// @brief 斜接长度限制覆盖。
+    static inline const AttachedProperty<float> BorderMiterLimitProperty{
+        "Control.BorderMiterLimit", 4.0f, Invalidation::Paint};
+    /// @brief 自定义几何的描边中线偏移，单位 DIP。
+    static inline const AttachedProperty<float> BorderOffsetProperty{
+        "Control.BorderOffset", 0.0f, Invalidation::Paint};
+    /// @brief 边框随几何缩放的方式。
+    static inline const AttachedProperty<StrokeScaling> BorderScalingProperty{
+        "Control.BorderScaling", StrokeScaling::ScaleWithShape, Invalidation::Paint};
 
     /// @brief 逐边边框画刷属性键。
     ///
@@ -815,9 +810,6 @@ private:
     ControlTemplate templateOverride_;
     Brush background_;
     Brush foreground_;
-    // 空表示不覆盖。默认构造的 `StrokeStyle` 是 1 DIP 黑色实线而不是空描边，
-    // 因此用空画刷显式构造初值。
-    StrokeStyle border_ = StrokeStyle{.brush = Brush::none()};
     ShadowStyle shadow_;
     style::ElevationLevel elevation_ = style::ElevationLevel::Level0;
     Brush borderBrush_;

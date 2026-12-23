@@ -1,6 +1,7 @@
 #pragma once
 
 #include <jewel/ui/controls/border.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../control_page.hpp"
 
@@ -23,39 +24,43 @@ public:
 
 private:
     std::vector<DemoCase> examples() {
+        namespace p = jewel::properties;
         const Theme& palette = theme();
         const Brush accent = palette.brush(style::ColorRole::Primary);
         const Brush tint = palette.brush(style::ColorRole::PrimaryContainer);
         return {
             demoCase(
                 "圆角背景与边框",
+                "namespace p = jewel::properties;\n"
                 "Border()\n"
-                "    .cornerRadius(16.0f)\n"
-                "    .background(tint)\n"
-                "    .borderBrush(accent)\n"
-                "    .borderThickness(Thickness::all(1.0f))\n"
-                "    .padding(Thickness::all(16.0f))",
+                "    | p::CornerRadii << CornerRadii::uniform(16.0f)\n"
+                "    | p::Background << tint\n"
+                "    | p::BorderBrush << accent\n"
+                "    | p::BorderThickness << 1.0f\n"
+                "    | p::Padding << Thickness::all(16.0f)",
                 Border()
-                    .cornerRadius(16.0f)
-                    .background(tint)
-                    .borderBrush(accent)
-                    .borderThickness(Thickness::all(1.0f))
-                    .padding(Thickness::all(16.0f))
-                    .children({text("圆角背景、1 DIP 边框与内边距", Scale::BodyMedium)}),
+                    | p::CornerRadii << CornerRadii::uniform(16.0f)
+                    | p::Background << tint
+                    | p::BorderBrush << accent
+                    | p::BorderThickness << 1.0f
+                    | p::Padding << Thickness::all(16.0f)
+                    | p::Children << Elements{text("圆角背景、1 DIP 边框与内边距", Scale::BodyMedium)},
                 "表面容器最常用的圆角边框形态。"),
             demoCase(
                 "非等宽边框",
+                "namespace p = jewel::properties;\n"
                 "Border()\n"
-                "    .borderBrush(accent)\n"
-                "    .borderThickness(Thickness{6.0f, 1.0f, 1.0f, 1.0f})\n"
-                "    .padding(Thickness::all(16.0f))",
+                "    | p::CornerRadii << CornerRadii::uniform(12.0f)\n"
+                "    | p::BorderBrush << accent\n"
+                "    | p::BorderThickness << Thickness{6.0f, 1.0f, 1.0f, 1.0f}\n"
+                "    | p::Padding << Thickness::all(16.0f)",
                 Border()
-                    .cornerRadius(12.0f)
-                    .borderBrush(accent)
-                    .borderThickness(Thickness{6.0f, 1.0f, 1.0f, 1.0f})
-                    .padding(Thickness::all(16.0f))
-                    .children({text("左边框 6 DIP，其余三边 1 DIP", Scale::BodyMedium)}),
-                "四边可以分别设置边框宽度与颜色。"),
+                    | p::CornerRadii << CornerRadii::uniform(12.0f)
+                    | p::BorderBrush << accent
+                    | p::BorderThickness << Thickness{6.0f, 1.0f, 1.0f, 1.0f}
+                    | p::Padding << Thickness::all(16.0f)
+                    | p::Children << Elements{text("左边框 6 DIP，其余三边 1 DIP", Scale::BodyMedium)},
+                "四边共用画刷，宽度可以分别设置。"),
             demoCase(
                 "连续圆角与抬升",
                 "Border()\n"

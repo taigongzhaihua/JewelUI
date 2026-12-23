@@ -46,7 +46,7 @@ struct ButtonPayload;
 ///
 /// @code{.cpp}
 /// Button("Save").variant("outlined");
-/// Button("Save").border(StrokeStyle{.width = 2.0f, .brush = outline});
+/// Button("Save").borderBrush(outline).borderWidth(2.0f);
 /// @endcode
 ///
 /// 内容有两种形式：`text()` 让外观实现按主题字号自绘标签；

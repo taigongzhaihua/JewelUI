@@ -93,7 +93,8 @@ ControlTemplate pillButton() {
         .build = [](const Control& control, const Theme& theme) {
             return Border()
                 .background(TemplateBinding<Brush>{ Button::Background })
-                .border(TemplateBinding<BorderStyle>{ Button::Border })
+                .borderBrush(TemplateBinding<Brush>{ Button::BorderBrushProperty })
+                .borderThickness(TemplateBinding<std::optional<Thickness>>{ Button::BorderThicknessProperty })
                 .shape(BoxShape{
                     .size = {},
                     .corners = { theme.cornerRadius(style::ShapeScale::Full),

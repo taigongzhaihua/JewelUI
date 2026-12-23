@@ -321,9 +321,35 @@ JEWEL_PROPERTY_SELECTOR(BackButtonVisible)
 JEWEL_PROPERTY_SELECTOR(Background)
 JEWEL_PROPERTY_SELECTOR(Badge)
 JEWEL_PROPERTY_SELECTOR(Blur)
-JEWEL_PROPERTY_SELECTOR(Border)
 JEWEL_PROPERTY_SELECTOR(BorderBrush)
-JEWEL_PROPERTY_SELECTOR(BorderThickness)
+JEWEL_PROPERTY_SELECTOR(BorderDash)
+JEWEL_PROPERTY_SELECTOR(BorderLineCap)
+JEWEL_PROPERTY_SELECTOR(BorderLineJoin)
+JEWEL_PROPERTY_SELECTOR(BorderMiterLimit)
+JEWEL_PROPERTY_SELECTOR(BorderOffset)
+JEWEL_PROPERTY_SELECTOR(BorderScaling)
+
+/// @brief 统一宽度简写与逐边宽度共用同一个属性。
+struct BorderThicknessSelector {
+    /// @brief 传递逐边宽度、空值或绑定，单个浮点宽度展开为四边同宽。
+    /// @tparam V 声明值类型。
+    /// @param[in] value 宽度或绑定。
+    /// @return 逐边宽度声明。
+    template <class V>
+    auto operator<<(V value) const {
+        constexpr detail::PropertySelector<
+            []<class C>(std::type_identity<C>) -> decltype((C::BorderThicknessProperty)) {
+                return C::BorderThicknessProperty;
+            }> selector;
+        if constexpr (std::same_as<V, float>) {
+            return selector << Thickness::all(value < 0.0f ? 0.0f : value);
+        } else {
+            return selector << std::move(value);
+        }
+    }
+};
+
+inline constexpr BorderThicknessSelector BorderThickness{}; ///< 逐边宽度或统一宽度。
 JEWEL_PROPERTY_SELECTOR(CheckState)
 JEWEL_PROPERTY_SELECTOR(Checked)
 JEWEL_PROPERTY_SELECTOR(ClientSize)

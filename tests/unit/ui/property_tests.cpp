@@ -48,7 +48,6 @@ using jewel::rectShape;
 using jewel::Ref;
 using jewel::Size;
 using jewel::SolidBrush;
-using jewel::StrokeStyle;
 using jewel::Widget;
 using jewel::detail::Reconciler;
 
@@ -92,6 +91,46 @@ Brush colour(std::uint32_t argb) {
 }
 
 } // namespace
+
+TEST_CASE("Border overrides inherit untouched theme edges and release removed bindings", "[property]") {
+    struct Probe : Border {
+        using Border::resolveBorderStyle;
+    };
+    const auto red = colour(0xFFFF0000);
+    const auto blue = colour(0xFF0000FF);
+    jewel::BorderStyle token;
+    token.top = {2.0f, red};
+    token.top.cap = jewel::LineCap::Round;
+    token.left = {3.0f, blue};
+    Probe probe;
+    probe.borderBrush(blue);
+    auto resolved = probe.resolveBorderStyle(token);
+    CHECK(resolved.top.width == 2.0f);
+    CHECK(resolved.top.cap == jewel::LineCap::Round);
+    CHECK(resolved.top.brush == blue);
+    CHECK(resolved.bottom.width == 0.0f);
+    CHECK(probe.resolveBorderStyle({}).top.width == 1.0f);
+    probe.borderWidth(0.0f);
+    CHECK(probe.resolveBorderStyle({}).isEmpty());
+    probe.borderBrush(Brush{}).borderWidth(5.0f);
+    resolved = probe.resolveBorderStyle(token);
+    CHECK(resolved.top.brush == red);
+    CHECK(resolved.left.brush == blue);
+
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Property<float> limit(7.0f);
+    const auto base = Border() | p::BorderBrush << red | p::BorderThickness << 2.0f;
+    const auto root = reconciler.mount(base | p::BorderMiterLimit << jewel::bind(limit), dispatcher);
+    REQUIRE(root);
+    CHECK(root->getProperty(Border::BorderThicknessProperty) == jewel::Thickness::all(2.0f));
+    CHECK(root->getProperty(Border::BorderMiterLimitProperty) == 7.0f);
+    limit.set(8.0f);
+    CHECK(root->getProperty(Border::BorderMiterLimitProperty) == 8.0f);
+    reconciler.reconcile(base, *root);
+    limit.set(9.0f);
+    CHECK_FALSE(root->hasAttached(Border::BorderMiterLimitProperty));
+}
 
 TEST_CASE("Structural pipes own names and isolate key and part overrides", "[property]") {
     const auto key = [] {

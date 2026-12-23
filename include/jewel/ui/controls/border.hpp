@@ -29,7 +29,7 @@ namespace jewel {
 /// 路径。四角是普通几何：四个值彼此独立，`cornerRadius(float)` 只是同时写入
 /// 四个值。
 ///
-/// `background()`、`border()` 与 `cornerRadius()` 是 `Control` 外观属性的类型化
+/// `background()`、`borderBrush()` 与 `cornerRadius()` 是 `Control` 外观属性的类型化
 /// 入口（设计 05 §8.3）：值存在控件的外观属性里，本类不保留第二份副本。
 /// `shape()` 是唯一自有成员，因为几何不属于外观属性。描边以边界为中心，即
 /// 一半位于包围盒内部。
@@ -65,19 +65,13 @@ public:
     /// @return 自身引用。
     Border& background(Brush value);
 
-    /// @brief 设置轮廓几何与绘制方式。
-    /// @param[in] value 描边样式；线宽为 0 或画刷为空时不绘制。
-    /// @return 自身引用。
-    Border& border(StrokeStyle value);
-
     /// @brief 设置边框画刷，四边共用。
-    /// @param[in] value 画刷；空表示回退到 `border()` 的画刷。
+    /// @param[in] value 画刷；空表示沿用主题。
     /// @return 自身引用。
     Border& borderBrush(Brush value);
 
     /// @brief 设置四边各不相同的边框宽度。
-    /// @param[in] value 左、上、右、下四边的宽度，单位 DIP；空表示回退到
-    /// `border()` 的单一宽度。
+    /// @param[in] value 左、上、右、下四边的宽度，单位 DIP；空表示沿用主题。
     /// @return 自身引用。
     Border& borderThickness(std::optional<Thickness> value);
 
@@ -116,9 +110,12 @@ public:
     /// @return 当前填充画刷；未覆盖时为空画刷。
     const Brush& background() const noexcept { return Control::background(); }
 
-    /// @brief 读取轮廓样式。
-    /// @return 当前描边样式；未覆盖时为空描边。
-    using Control::border;
+    /// @brief 读取边框画刷覆盖。
+    /// @return 为空时沿用主题画刷。
+    const Brush& borderBrush() const noexcept { return Control::borderBrush(); }
+    /// @brief 读取逐边宽度覆盖。
+    /// @return 为空时沿用主题宽度。
+    const std::optional<Thickness>& borderThickness() const noexcept { return Control::borderThickness(); }
 
     /// @brief 读取四角半径。
     /// @return 四角半径；未覆盖时全为 0。

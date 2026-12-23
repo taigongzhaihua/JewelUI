@@ -209,7 +209,7 @@ const PropertyDescriptor<std::vector<TextDecoration>> TextBlock::DecorationsProp
 
 void TextBlock::collectProperties(std::vector<PropertyEntry>& properties) const {
     // 属性表会由挂载节点长期共享，避免在基类预留容量末尾触发扩容。
-    properties.reserve(properties.size() + 53);
+    properties.reserve(properties.size() + 52);
     Control::collectProperties(properties);
     detail::snapshotProperties(*this, properties, TextProperty, TypeScaleProperty, LineHeightProperty,
                                LetterSpacingProperty, AlignmentProperty, WrappingProperty, TrimmingProperty,
