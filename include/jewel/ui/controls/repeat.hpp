@@ -98,7 +98,7 @@ private:
 /// @brief 从一个可观察集合构造数据源。
 ///
 /// `factory` 拿到元素副本与下标，返回这一行的元素。集合每次结构变更都会让重复器重建，
-/// 而行元素带 `withKey()` 时协调器按 key 复用控件，因此插入、删除与重排都不会把整列
+/// 而行元素带 `properties::Key << key` 时协调器按 key 复用控件，因此插入、删除与重排都不会把整列
 /// 控件重建一遍。
 /// @tparam T 元素类型。
 /// @tparam Factory 行构建函数：`Element(const T&, std::size_t)`。

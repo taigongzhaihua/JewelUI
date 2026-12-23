@@ -19,7 +19,7 @@ namespace jewel {
 
 /// @brief 控件模板向控件承诺的一个具名部件（设计 05 §7.3）。
 ///
-/// 模板用 `Element::withPart` 标记元素；实例化模板时把挂载的控件记录在该
+/// 模板用 `properties::Part << name` 标记元素；实例化模板时把挂载的控件记录在该
 /// 名称下，控件通过 `Control::part<T>()` 取得。声明期望类型使查找类型安全：
 /// 部件解析到错误控件类型时返回空，而不是返回错误对象。
 struct JEWEL_API TemplatePart {

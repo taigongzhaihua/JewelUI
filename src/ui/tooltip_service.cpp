@@ -1,6 +1,7 @@
 #include <jewel/ui/tooltip_service.hpp>
 
 #include <jewel/core/result.hpp>
+#include <jewel/ui/properties.hpp>
 #include <jewel/ui/widget.hpp>
 #include <jewel/ui/window.hpp>
 
@@ -469,13 +470,14 @@ Element TooltipService::attach(Element child, const TooltipOptions& options) {
     if (!child.isValid()) {
         return child;
     }
-    return child.withProperty(TextProperty, options.text)
-        .withProperty(PlacementProperty, options.placement)
-        .withProperty(TriggerProperty, options.trigger)
-        .withProperty(ShowDelayProperty, nonNegative(options.showDelay))
-        .withProperty(DurationProperty, nonNegative(options.duration))
-        .withProperty(GapProperty, (std::max)(options.gap, 0.0f))
-        .withProperty(ConstrainToOwnerProperty, options.constrainToOwner);
+    return child
+        | TooltipService::Text << options.text
+        | TooltipService::Placement << options.placement
+        | TooltipService::Trigger << options.trigger
+        | TooltipService::ShowDelay << nonNegative(options.showDelay)
+        | TooltipService::Duration << nonNegative(options.duration)
+        | TooltipService::Gap << (std::max)(options.gap, 0.0f)
+        | TooltipService::ConstrainToOwner << options.constrainToOwner;
 }
 
 void TooltipService::attach(Widget& widget, const TooltipOptions& options) {

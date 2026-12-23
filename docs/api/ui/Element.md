@@ -138,4 +138,6 @@ void checkDeclarations() {
 - 没有键时按类型和顺序向前匹配。两个同类型行交换后，原位置的编辑状态可能对应了另一条业务记录。
 - 同一键从输入框换成标签时，因类型不同会重新挂载。键不能把旧类型的内部状态转换成新类型。
 
-附加属性不再使用 `TypeId` 和 `AttachedValue`。把旧的 `withAttached` 调用改为 `withProperty`，直接传入键要求的类型。例如徽标使用 `Badge::AttachedTextProperty` 和 `Badge::AnchorProperty`，提示延迟使用 `TooltipService::ShowDelayProperty` 和 `std::chrono::milliseconds`。`Grid::cell` 等便捷入口仍可用。移除声明时只清除原声明附加的键，不影响其他实例附加值。
+附加属性不再使用 `TypeId` 和 `AttachedValue`。只改一项时，直接写 `child | Grid::Row << 2` 或 `child | TooltipService::ShowDelay << std::chrono::milliseconds{200}`，其余配置保持不变。移除声明时只清除原声明附加的键，不影响其他实例附加值。
+
+`Dock::dock` 等价于设置 `Dock::Side`，`Canvas::place` 同时设置两个坐标。`Grid::cell` 会写入行、列和两个跨度（包括默认值），将行列限制到非负、跨度限制到至少 1。`Badge::attach` 和 `TooltipService::attach` 会写入整份选项，包括未指定字段的默认值，适合整体替换配置。

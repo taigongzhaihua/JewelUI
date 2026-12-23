@@ -6,11 +6,13 @@
 #include <jewel/ui/control_paint.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/panel.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <memory>
 #include <utility>
+#include <vector>
 
 #include "ui/controls/panel_support.hpp"
 #include "ui/templates/template_instantiation.hpp"
@@ -43,18 +45,14 @@ ScrollViewer::~ScrollViewer() = default;
 
 ControlTemplate ScrollViewer::buildDefaultTemplate() const {
     // 结构属于控件：正文容器在 (0,0)，竖直条占右列，水平条占底行，右下角空着。
-    Element presenter = Element(ScrollContentPresenter()).withPart(std::string(kContentPart));
-    Element verticalBar = Element(ScrollBar()).withPart(std::string(kVerticalBarPart));
-    Element horizontalBar = Element(ScrollBar()).withPart(std::string(kHorizontalBarPart));
-
-    Grid grid;
-    grid.columns({GridLength::star(), GridLength::automatic()});
-    grid.rows({GridLength::star(), GridLength::automatic()});
-    grid.children({Grid::cell(std::move(presenter), 0, 0),
-                   Grid::cell(std::move(verticalBar), 0, 1),
-                   Grid::cell(std::move(horizontalBar), 1, 0)});
-
-    ControlTemplate tmpl{Element(grid)};
+    ControlTemplate tmpl{Grid()
+        | properties::Columns << std::vector{GridLength::star(), GridLength::automatic()}
+        | properties::Rows << std::vector{GridLength::star(), GridLength::automatic()}
+        | properties::Children << Elements{
+            ScrollContentPresenter() | properties::Part << kContentPart,
+            ScrollBar() | properties::Part << kVerticalBarPart | Grid::Column << 1,
+            ScrollBar() | properties::Part << kHorizontalBarPart | Grid::Row << 1,
+        }};
     tmpl.part(std::string(kContentPart), ScrollContentPresenter::typeTag());
     tmpl.part(std::string(kVerticalBarPart), ScrollBar::typeTag(), /*required=*/false);
     tmpl.part(std::string(kHorizontalBarPart), ScrollBar::typeTag(), /*required=*/false);

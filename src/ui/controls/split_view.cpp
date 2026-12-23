@@ -4,6 +4,7 @@
 #include <jewel/style/control_visual.hpp>
 #include <jewel/ui/control_paint.hpp>
 #include <jewel/ui/panel.hpp>
+#include <jewel/ui/properties.hpp>
 #include <jewel/ui/templates/control_template.hpp>
 #include <jewel/ui/templates/template_part.hpp>
 #include <jewel/ui/widget.hpp>
@@ -425,14 +426,12 @@ void SplitView::dismissPaneFromUser() {
 }
 
 ControlTemplate SplitView::buildDefaultTemplate() const {
-    SplitViewStage stage;
-    stage.children({
-        Element(PageHost()).withPart(std::string(kContentHostPart)),
-        Element(SplitViewScrim()).withPart(std::string(kScrimPart)),
-        Element(SplitViewPaneBackdrop()).withPart(std::string(kPaneBackdropPart)),
-        Element(PageHost()).withPart(std::string(kPaneHostPart)),
-    });
-    ControlTemplate tmpl{Element(stage)};
+    ControlTemplate tmpl{SplitViewStage() | properties::Children << Elements{
+        PageHost() | properties::Part << kContentHostPart,
+        SplitViewScrim() | properties::Part << kScrimPart,
+        SplitViewPaneBackdrop() | properties::Part << kPaneBackdropPart,
+        PageHost() | properties::Part << kPaneHostPart,
+    }};
     tmpl.part(std::string(kContentHostPart), PageHost::typeTag());
     tmpl.part(std::string(kScrimPart), SplitViewScrim::typeTag());
     tmpl.part(std::string(kPaneBackdropPart), SplitViewPaneBackdrop::typeTag());

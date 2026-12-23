@@ -15,6 +15,7 @@
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
+#include <jewel/ui/properties.hpp>
 #include <jewel/ui/widget.hpp>
 
 #include <catch_amalgamated.hpp>
@@ -306,6 +307,36 @@ TEST_CASE("A custom-body list item paints container state without default texts"
         }
     }
     CHECK(selectedContainer);
+}
+
+TEST_CASE("Removing list activation restores a keyed row's own command", "[listtemplate]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    int rowCalls = 0;
+    int listCalls = 0;
+    const Element row = jewel::ListItem("native") | jewel::properties::Key << "row"
+        | jewel::properties::OnCommand << [&] { ++rowCalls; };
+    jewel::List list;
+    list.source(jewel::rowsSource({row}));
+    list.selectionMode(jewel::SelectionMode::None);
+    auto mounted = mountSized(Element(list), dispatcher, reconciler);
+    auto& host = dynamic_cast<jewel::List&>(*mounted.control);
+    auto* item = findWidget<jewel::ListItem>(host);
+    REQUIRE(item);
+    item->performClick();
+    CHECK(rowCalls == 1);
+    host.onActivated([&](std::size_t) { ++listCalls; });
+    reconciler.pumpRebuilds(*mounted.root);
+    REQUIRE(findWidget<jewel::ListItem>(host) == item);
+    item->performClick();
+    CHECK(listCalls == 1);
+    CHECK(rowCalls == 1);
+    host.onActivated({});
+    reconciler.pumpRebuilds(*mounted.root);
+    REQUIRE(findWidget<jewel::ListItem>(host) == item);
+    item->performClick();
+    CHECK(listCalls == 1);
+    CHECK(rowCalls == 2);
 }
 
 TEST_CASE("A list wraps arbitrary rows in list items and keeps selection working",

@@ -76,9 +76,10 @@ struct BadgeOptions {
 /// 宽度做字符省略；常见的 `99+` / `999+` 写法会完整显示。
 ///
 /// @code{.cpp}
-/// jewel::Element badged = jewel::Element(jewel::IconButton(icon))
-///     .withProperty(jewel::Badge::AttachedTextProperty, std::string("3"))
-///     .withProperty(jewel::Badge::AnchorProperty, jewel::BadgeAnchor::TopRight);
+/// #include <jewel/ui/properties.hpp>
+/// jewel::Element badged = jewel::IconButton(icon)
+///     | jewel::Badge::AttachedText << "3"
+///     | jewel::Badge::Anchor << jewel::BadgeAnchor::TopRight;
 /// jewel::Badge dot; // 6×6 独立小徽标
 /// @endcode
 ///

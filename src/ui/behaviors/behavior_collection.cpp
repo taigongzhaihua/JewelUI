@@ -9,7 +9,7 @@ namespace jewel::detail {
 void BehaviorAccess::reconcile(Widget& widget, std::shared_ptr<const Declarations> declarations) {
     auto* control = dynamic_cast<Control*>(&widget);
     if (!control) {
-        log(LogLevel::Warning, "withBehavior requires a Control");
+        log(LogLevel::Warning, "Declarative behaviors require a Control");
         return;
     }
     auto& attached = control->behaviors_;

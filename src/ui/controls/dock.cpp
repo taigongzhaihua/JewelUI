@@ -1,4 +1,5 @@
 #include <jewel/ui/controls/dock.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <algorithm>
 #include <cstdint>
@@ -11,7 +12,7 @@ namespace jewel {
 Dock::Dock(Dispatcher& dispatcher) : Panel(dispatcher) {}
 
 Element Dock::dock(Element child, DockSide side) {
-    return child.withProperty(SideProperty, side);
+    return child | Dock::Side << side;
 }
 
 void Dock::side(Widget& child, DockSide value) {

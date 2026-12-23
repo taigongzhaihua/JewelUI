@@ -4,6 +4,7 @@
 #include <jewel/ui/controls/scroll_content_presenter.hpp>
 #include <jewel/ui/controls/virtual_rows_panel.hpp>
 #include <jewel/ui/controls/wrap.hpp>
+#include <jewel/ui/properties.hpp>
 #include <jewel/ui/widget.hpp>
 
 #include <algorithm>
@@ -252,18 +253,17 @@ Element Repeat::build() {
         if (auto* rows = panel()) {
             rows->invalidateRealization();
         }
-        return Element(VirtualRowsPanel()).withProperty(VirtualRowsPanel::GenerationProperty,
-                                                        realizeGeneration_);
+        return VirtualRowsPanel() | properties::Generation << realizeGeneration_;
     }
     const std::size_t total = source_ ? source_.count() : 0u;
     std::vector<Element> decorated = buildDecoratedRows(0u, total);
     if (layout == ItemsLayout::Wrap) {
-        return Element(Wrap().spacing(spacing_).children(std::move(decorated)));
+        return Wrap() | properties::Spacing << spacing_ | properties::Children << std::move(decorated);
     }
     if (axis_ == StackAxis::Horizontal) {
-        return Element(Row().spacing(spacing_).children(std::move(decorated)));
+        return Row() | properties::Spacing << spacing_ | properties::Children << std::move(decorated);
     }
-    return Element(Column().spacing(spacing_).children(std::move(decorated)));
+    return Column() | properties::Spacing << spacing_ | properties::Children << std::move(decorated);
 }
 
 void Repeat::onViewportChanged() {

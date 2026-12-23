@@ -1,4 +1,5 @@
 #include <jewel/ui/controls/canvas.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "ui/controls/panel_support.hpp"
 
@@ -7,7 +8,7 @@ namespace jewel {
 Canvas::Canvas(Dispatcher& dispatcher) : Panel(dispatcher) {}
 
 Element Canvas::place(Element child, float left, float top) {
-    return child.withProperty(LeftProperty, left).withProperty(TopProperty, top);
+    return child | Canvas::Left << left | Canvas::Top << top;
 }
 
 void Canvas::left(Widget& child, float value) {

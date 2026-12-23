@@ -4,6 +4,7 @@
 #include <jewel/style/control_visual.hpp>
 #include <jewel/ui/control_paint.hpp>
 #include <jewel/ui/panel.hpp>
+#include <jewel/ui/properties.hpp>
 #include <jewel/ui/templates/control_template.hpp>
 #include <jewel/ui/templates/template_part.hpp>
 
@@ -287,9 +288,9 @@ void Expander::onApplyTemplate() {
 }
 
 ControlTemplate Expander::buildDefaultTemplate() const {
-    Impl::Surface surface;
-    surface.children({Element(PageHost()).withPart(std::string(kContentHostPart))});
-    ControlTemplate tmpl{Element(surface).withPart(std::string(kSurfacePart))};
+    ControlTemplate tmpl{Impl::Surface()
+        | properties::Part << kSurfacePart
+        | properties::Children << Elements{PageHost() | properties::Part << kContentHostPart}};
     tmpl.part(std::string(kSurfacePart), Impl::Surface::typeTag());
     tmpl.part(std::string(kContentHostPart), PageHost::typeTag());
     return tmpl;

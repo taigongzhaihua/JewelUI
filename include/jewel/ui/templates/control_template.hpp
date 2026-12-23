@@ -48,7 +48,7 @@ public:
 
     /// @brief 声明一个具名部件。
     ///
-    /// `name` 必须与携带 `Element::withPart` 的元素一致。
+    /// `name` 必须与元素通过 `properties::Part << name` 声明的部件名一致。
     /// @param[in] name 部件名。
     /// @param[in] type 期望的控件类型。
     /// @param[in] required 是否为必需部件。

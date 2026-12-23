@@ -1,7 +1,7 @@
 #include <jewel/ui/controls/list.hpp>
 
 #include <jewel/ui/controls/list_item.hpp>
-#include <jewel/ui/command.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <algorithm>
 #include <utility>
@@ -101,11 +101,11 @@ void List::writeActivated(ActivateHandler value) {
     if (activated_ == value) {
         return;
     }
-    // 行上注入的是"调 `activate()`"而不是处理器本身，`activate()` 读的是当下的成员，
-    // 因此换处理器不必重建行——只有"原来不需要命令、现在需要"才要补一次。
-    const bool rowsHadCommand = selectionMode_ != SelectionMode::None || activated_;
+    // 行命令读取当前处理器；只有接管或归还行的激活动作时才需要重新装饰。
+    const bool ownershipChanged = selectionMode_ == SelectionMode::None &&
+                                  static_cast<bool>(activated_) != static_cast<bool>(value);
     activated_ = std::move(value);
-    if (selectionMode_ == SelectionMode::None && !rowsHadCommand) {
+    if (ownershipChanged) {
         invalidate();
     }
 }
@@ -167,24 +167,19 @@ Element List::decorateRow(Element row, std::size_t index) {
     if (!row.isValid()) {
         return row;
     }
-    if (row.type() != ListItem::typeTag()) {
-        // 任意元素都能当列表行：套上整行自定义正文的列表项外壳，选中、激活、漫游与
-        // 分隔线因此对所有行类型一视同仁。原行的键留给外壳，协调器仍能按 key 复用。
-        const std::string key(row.key());
-        ListItem wrapper;
-        row = Element(wrapper.body(std::move(row)));
-        if (!key.empty()) {
-            row = row.withKey(key);
-        }
-    }
+    // 自定义正文的外壳沿用原行的键，协调器仍能按 key 复用。
+    auto item = row.type() == ListItem::typeTag()
+        ? row | as<ListItem>
+        : ListItem(row) | properties::Key << row.key();
     const bool hasNext = index + 1 < source().count();
-    row = row.withProperty(ListItem::ShowDividerProperty, hasNext)
-              .withProperty(ListItem::SelectedProperty, isSelected(index));
+    auto decorated = std::move(item)
+        | properties::ShowDivider << hasNext
+        | properties::Selected << isSelected(index);
     // 行的激活归列表：点击/空格/回车都回到 `activate(index)`。
     if (selectionMode_ != SelectionMode::None || activated_) {
-        row = row.withCommand(Command([this, index] { activate(index); }));
+        return std::move(decorated) | properties::OnCommand << [this, index] { activate(index); };
     }
-    return row;
+    return decorated;
 }
 
 void List::onKeyEvent(KeyEventArgs& args) {

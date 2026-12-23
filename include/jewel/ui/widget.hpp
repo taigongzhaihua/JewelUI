@@ -375,10 +375,10 @@ public:
 
     /// @brief 把一个绑定挂到属性上（设计 05 §3.4）。
     ///
-    /// `Element::withBinding` 是声明式写法，但只覆盖由元素树创建的控件。命令式创建
+    /// 属性管道可直接声明绑定，但只覆盖由元素树创建的控件。命令式创建
     /// 的对象（窗口根、宿主内自建的控件）用这个入口，写入路径与声明式完全一致：
     /// 只经属性键、只走键声明的失效通道，可写绑定还会把控件侧的变化写回来源。
-    /// 实例必须已关联调度器，但不必已进入控件树。分离构建器请用 `Element::withBinding`。
+    /// 实例必须已关联调度器，但不必已进入控件树。分离构建器请用 `属性 << 绑定` 管道。
     /// @tparam T 属性值类型。
     /// @param[in] key 属性键。
     /// @param[in] binding 值来源。
@@ -1506,7 +1506,7 @@ void bindPropertyThrough(Widget& widget, const PropertyDescriptor<T>& key, const
 template <class T>
 void Widget::installBinding(const PropertyDescriptor<T>& key, const Binding<T>& binding, bool declared) {
     if (!isAttached()) {
-        throw LogicError("Widget binding requires a dispatcher; use Element::withBinding on a builder");
+        throw LogicError("Widget binding requires a dispatcher; use a property pipe on a builder");
     }
     const auto link = beginBinding(key, declared ? &binding : nullptr);
     const auto initial = binding.value();

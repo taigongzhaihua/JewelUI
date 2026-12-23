@@ -1,4 +1,5 @@
 #include <jewel/ui/controls/grid.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -180,10 +181,11 @@ TrackRequirements collectRequirements(const Grid& grid, Size constraint, bool me
 Grid::Grid(Dispatcher& dispatcher) : Panel(dispatcher) {}
 
 Element Grid::cell(Element child, int row, int column, int rowSpan, int columnSpan) {
-    return child.withProperty(RowProperty, (std::max)(row, 0))
-        .withProperty(ColumnProperty, (std::max)(column, 0))
-        .withProperty(RowSpanProperty, spanValue(rowSpan))
-        .withProperty(ColumnSpanProperty, spanValue(columnSpan));
+    return child
+        | Grid::Row << (std::max)(row, 0)
+        | Grid::Column << (std::max)(column, 0)
+        | Grid::RowSpan << spanValue(rowSpan)
+        | Grid::ColumnSpan << spanValue(columnSpan);
 }
 
 void Grid::collectProperties(std::vector<PropertyEntry>& properties) const {

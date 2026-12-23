@@ -4,6 +4,7 @@
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/tab_item.hpp>
+#include <jewel/ui/properties.hpp>
 #include <jewel/ui/templates/control_template.hpp>
 #include <jewel/ui/templates/template_part.hpp>
 
@@ -262,23 +263,17 @@ ControlTemplate TabControl::buildDefaultTemplate() const {
     // 标签条与背景层叠在同一个 Stack 里：背景层在下、Row 承载 TabItem 子项在上；
     // 背景层把选中标签的矩形交给设计包的 `TabBackgroundVisual`（MD3 在包里画滑动的
     // 选中指示条）。
-    Element background = Element(TabBackground()).withPart(std::string(kTabBackgroundPart));
-    Element strip = Element(Row()).withPart(std::string(kItemsPart));
-    Stack header;
-    header.children({std::move(background), std::move(strip)});
-    Element divider = Element(Divider());
-    Element host = Element(PageHost()).withPart(std::string(kPageHostPart));
-
-    Grid grid;
-    grid.columns({GridLength::star()});
-    grid.rows({GridLength::automatic(), GridLength::automatic(), GridLength::star()});
-    grid.children({
-        Grid::cell(Element(header), 0, 0),
-        Grid::cell(std::move(divider), 1, 0),
-        Grid::cell(std::move(host), 2, 0),
-    });
-
-    ControlTemplate tmpl{Element(grid)};
+    ControlTemplate tmpl{Grid()
+        | properties::Columns << std::vector{GridLength::star()}
+        | properties::Rows << std::vector{GridLength::automatic(), GridLength::automatic(), GridLength::star()}
+        | properties::Children << Elements{
+            Stack() | properties::Children << Elements{
+                TabBackground() | properties::Part << kTabBackgroundPart,
+                Row() | properties::Part << kItemsPart,
+            },
+            Divider() | Grid::Row << 1,
+            PageHost() | properties::Part << kPageHostPart | Grid::Row << 2,
+        }};
     tmpl.part(std::string(kItemsPart), Row::typeTag());
     tmpl.part(std::string(kTabBackgroundPart), TabBackground::typeTag(), /*required=*/false);
     tmpl.part(std::string(kPageHostPart), PageHost::typeTag());

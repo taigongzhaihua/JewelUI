@@ -2,6 +2,7 @@
 
 #include <jewel/animation/animated_value.hpp>
 #include <jewel/ui/paint_context.hpp>
+#include <jewel/ui/properties.hpp>
 #include <jewel/ui/widget.hpp>
 
 #include <limits>
@@ -21,10 +22,11 @@ Element Badge::attach(Element child, const BadgeOptions& options) {
     if (!child.isValid()) {
         return child;
     }
-    return child.withProperty(AttachedTextProperty, options.text)
-        .withProperty(AnchorProperty, options.anchor)
-        .withProperty(OffsetXProperty, options.offset.x)
-        .withProperty(OffsetYProperty, options.offset.y);
+    return child
+        | Badge::AttachedText << options.text
+        | Badge::Anchor << options.anchor
+        | Badge::OffsetX << options.offset.x
+        | Badge::OffsetY << options.offset.y;
 }
 
 void Badge::attach(Widget& widget, const BadgeOptions& options) {

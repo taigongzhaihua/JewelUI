@@ -1,6 +1,7 @@
 #include <jewel/ui/controls/frame.hpp>
 #include <jewel/core/result.hpp>
 
+#include <jewel/ui/properties.hpp>
 #include <jewel/ui/templates/control_template.hpp>
 #include <jewel/ui/templates/template_part.hpp>
 
@@ -95,8 +96,7 @@ Frame::Frame(Dispatcher& dispatcher) : Control(dispatcher), impl_(std::make_uniq
 Frame::~Frame() = default;
 
 ControlTemplate Frame::buildDefaultTemplate() const {
-    Element host = Element(PageHost()).withPart(std::string(kPageHostPart));
-    ControlTemplate tmpl{std::move(host)};
+    ControlTemplate tmpl{PageHost() | properties::Part << kPageHostPart};
     tmpl.part(std::string(kPageHostPart), PageHost::typeTag());
     return tmpl;
 }

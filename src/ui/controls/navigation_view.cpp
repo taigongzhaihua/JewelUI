@@ -11,6 +11,7 @@
 #include <jewel/ui/controls/menu_item.hpp>
 #include <jewel/ui/controls/vector_image.hpp>
 #include <jewel/ui/panel.hpp>
+#include <jewel/ui/properties.hpp>
 #include <jewel/ui/templates/control_template.hpp>
 #include <jewel/ui/templates/template_part.hpp>
 #include <jewel/ui/tooltip_service.hpp>
@@ -2105,48 +2106,29 @@ NavigationView& NavigationView::onSearchSubmitted(TextHandler handler) {
 }
 
 ControlTemplate NavigationView::buildDefaultTemplate() const {
-    const auto toggleIcon = [] {
-        const SvgDocument document = style::standardIcon<style::StandardIcon::Menu>();
-        VectorImage image(document);
-        Element icon{std::move(image)};
-        return Element(IconButton(std::move(icon)));
+    using properties::Part;
+    const auto iconButton = [](const SvgDocument& document) {
+        return IconButton(Element(VectorImage(document)));
     };
-    const auto backIcon = [] {
-        const SvgDocument document = style::standardIcon<style::StandardIcon::ArrowLeft>();
-        VectorImage image(document);
-        Element icon{std::move(image)};
-        return Element(IconButton(std::move(icon)));
-    };
-    const auto overflowIcon = [] {
-        const SvgDocument document = style::standardIcon<style::StandardIcon::MoreHorizontal>();
-        VectorImage image(document);
-        Element icon{std::move(image)};
-        return Element(IconButton(std::move(icon)));
-    };
-    NavigationPaneHost pane;
-    pane.children({
-        Element(PageHost()).withPart(std::string(kPaneHeaderHostPart)),
-        Element(SearchBox()).withPart(std::string(kSearchBoxPart)),
-        Element(NavigationItemHost()).withPart(std::string(kItemsHostPart)),
-        Element(NavigationItemHost()).withPart(std::string(kFooterItemsHostPart)),
-        Element(NavigationItemHost()).withPart(std::string(kSettingsHostPart)),
-        Element(NavigationTopBarHost()).withPart(std::string(kTopHostPart)),
-        Element(PageHost()).withPart(std::string(kPaneFooterHostPart)),
-    });
-    NavigationViewStage stage;
-    stage.children({
-        Element(PageHost()).withPart(std::string(kContentHostPart)),
-        Element(PageHost()).withPart(std::string(kHeaderHostPart)),
-        backIcon().withPart(std::string(kBackButtonPart)),
-        Element(NavigationPaneScrim()).withPart(std::string(kScrimPart)),
-        Element(NavigationPaneBackdrop()).withPart(std::string(kPaneBackdropPart)),
-        Element(std::move(pane)).withPart(std::string(kPanePart)),
+    ControlTemplate tmpl{NavigationViewStage() | properties::Children << Elements{
+        PageHost() | Part << kContentHostPart,
+        PageHost() | Part << kHeaderHostPart,
+        iconButton(style::standardIcon<style::StandardIcon::ArrowLeft>()) | Part << kBackButtonPart,
+        NavigationPaneScrim() | Part << kScrimPart,
+        NavigationPaneBackdrop() | Part << kPaneBackdropPart,
+        NavigationPaneHost() | Part << kPanePart | properties::Children << Elements{
+            PageHost() | Part << kPaneHeaderHostPart,
+            SearchBox() | Part << kSearchBoxPart,
+            NavigationItemHost() | Part << kItemsHostPart,
+            NavigationItemHost() | Part << kFooterItemsHostPart,
+            NavigationItemHost() | Part << kSettingsHostPart,
+            NavigationTopBarHost() | Part << kTopHostPart,
+            PageHost() | Part << kPaneFooterHostPart,
+        },
         // 展开与收起共用同一枚开合按钮：放在最上层，位置随面板形态调整。
-        toggleIcon().withPart(std::string(kPaneTogglePart)),
-        overflowIcon().withPart(std::string(kOverflowButtonPart)),
-    });
-
-    ControlTemplate tmpl{Element(std::move(stage))};
+        iconButton(style::standardIcon<style::StandardIcon::Menu>()) | Part << kPaneTogglePart,
+        iconButton(style::standardIcon<style::StandardIcon::MoreHorizontal>()) | Part << kOverflowButtonPart,
+    }};
     tmpl.part(std::string(kContentHostPart), PageHost::typeTag());
     tmpl.part(std::string(kHeaderHostPart), PageHost::typeTag(), /*required=*/false);
     tmpl.part(std::string(kBackButtonPart), IconButton::typeTag(), /*required=*/false);

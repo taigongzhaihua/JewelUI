@@ -64,9 +64,10 @@ struct TooltipOptions {
 /// （`TooltipService::TextProperty` 等）或兼容的 `Widget::tooltip()`：
 ///
 /// @code{.cpp}
-/// Element button = Element(Button("删除"))
-///     .withProperty(TooltipService::TextProperty, std::string("删除所选项目"))
-///     .withProperty(TooltipService::PlacementProperty, PopupPlacement::Above);
+/// #include <jewel/ui/properties.hpp>
+/// Element button = Button("删除")
+///     | TooltipService::Text << "删除所选项目"
+///     | TooltipService::Placement << PopupPlacement::Above;
 /// @endcode
 ///
 /// @par 计时与触发

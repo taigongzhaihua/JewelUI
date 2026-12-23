@@ -45,7 +45,7 @@ namespace jewel {
 /// 没有选中（选项为空时一律是 `-1`）。写入是**程序化写入**：夹到合法范围、改状态、不回调，
 /// 与 `SegmentedButton::selectedIndex()` 同一个语义。`onSelectionChanged()` 只在**用户操作**
 /// （点菜单、上下键、`Home`/`End`）真的换了一项之后调用，参数是新的下标；换到同一项什么
-/// 也不发生。声明式的 `.withCommand()` 是同一件事的命令形式。
+/// 也不发生。声明式的 `properties::OnCommand << action` 是同一件事的命令形式。
 ///
 /// @par 键盘与焦点
 /// 指针按下就把焦点交给它（`focusOnPress`：与文本框同属输入型控件），因此点开菜单选完
