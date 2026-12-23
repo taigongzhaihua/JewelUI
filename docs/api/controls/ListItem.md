@@ -9,6 +9,7 @@
 #include <jewel/ui/command.hpp>
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/vector_image.hpp>
+#include <jewel/ui/properties.hpp>
 #include <utility>
 
 jewel::Element networkRow(jewel::SvgDocument icon) {
@@ -16,10 +17,9 @@ jewel::Element networkRow(jewel::SvgDocument icon) {
     ListItem item("Wi-Fi");
     item.supportingText("已连接").trailingText("5 GHz").selected(true).showDivider(true);
     item.content(Element(VectorImage(std::move(icon))));
-    return Element(std::move(item))
-        .withCommand(Command([] {
-            // 打开 Wi-Fi 详情
-        }));
+    return std::move(item) | properties::OnCommand << [] {
+        // 打开 Wi-Fi 详情
+    };
 }
 ```
 

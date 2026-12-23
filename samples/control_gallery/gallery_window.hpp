@@ -3,6 +3,7 @@
 #include <jewel/ui/controls/navigation_view.hpp>
 #include <jewel/ui/controls/title_bar.hpp>
 #include <jewel/ui/controls/vector_image.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "pages/home_page.hpp"
 #include "pages/settings_page.hpp"
@@ -273,10 +274,8 @@ private:
             .onItemInvoked([this](int index) { invoke(index); })
             .header(toolbar())
             .content(frame_);
-        Element element(view);
-        element.withBinding(NavigationView::SelectedIndexProperty, bindTwoWay(selected_))
-            .withBinding(NavigationView::BackButtonEnabledProperty, bind(back_));
-        return element;
+        return std::move(view) | properties::SelectedIndex << bindTwoWay(selected_)
+            | properties::BackButtonEnabled << bind(back_);
     }
 
     Element toolbar() {
@@ -285,7 +284,7 @@ private:
             .padding(Thickness::all(8.0f))
             .children({
                 action("前进", [this] { frame_->goForward(); })
-                    .withBinding(Control::EnabledProperty, bind(forward_)),
+                    | jewel::as<jewel::Button> | properties::Enabled << bind(forward_),
                 action("切换主题", [this] { toggleTheme(); }),
             });
     }

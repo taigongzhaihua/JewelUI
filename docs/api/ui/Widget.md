@@ -67,7 +67,7 @@ void drawMark(jewel::PaintContext& context, const jewel::Widget&,
 inline const jewel::DecorationProperty<jewel::Brush> MarkProperty{"Editor.Mark", {}, drawMark};
 ```
 
-用 `element.withProperty(MarkProperty, brush)`、`element.withBinding(MarkProperty, source)` 或 `widget.setProperty(MarkProperty, brush)` 附加，`widget.clearAttached(MarkProperty)` 移除。只有显式设置才绘制，包括显式设置默认值。装饰在子控件和控件自身前景之后按首次附加顺序绘制；改值不换位，移除再添加排到最后。
+用 `element | MarkProperty << brush`、`element | MarkProperty << source` 或 `widget.setProperty(MarkProperty, brush)` 附加，`widget.clearAttached(MarkProperty)` 移除。只有显式设置才绘制，包括显式设置默认值。装饰在子控件和控件自身前景之后按首次附加顺序绘制；改值不换位，移除再添加排到最后。
 
 绘制函数使用锚点本地坐标，受锚点裁剪、透明度和变换约束，不改变布局或命中区域。它只在显示列表重录时运行，不是逐帧回调。不要在函数内调用 `finish()` 或修改控件树。
 

@@ -20,6 +20,7 @@
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/tooltip_service.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -658,9 +659,9 @@ TEST_CASE("A navigation view element carries bindings, commands and payload call
         .onSelectionChanged([&selectionEvents](int index) { selectionEvents.push_back(index); })
         .onItemInvoked([&invokeEvents](int index) { invokeEvents.push_back(index); });
     Ref<Widget> root = reconciler.mount(
-        Element(std::move(nav))
-            .withBinding(NavigationView::PaneDisplayModeProperty, jewel::bind(mode))
-            .withBinding(NavigationView::SelectedIndexProperty, jewel::bindTwoWay(selected)),
+        std::move(nav)
+            | jewel::properties::PaneDisplayMode << jewel::bind(mode)
+            | jewel::properties::SelectedIndex << jewel::bindTwoWay(selected),
         dispatcher);
     REQUIRE(root);
     auto* view = dynamic_cast<NavigationView*>(root.get());
@@ -700,7 +701,7 @@ TEST_CASE("A navigation view element carries bindings, commands and payload call
         .items({second})
         .onSelectionChanged([&commandSelect](int) { ++commandSelect; });
     Ref<Widget> commandRoot = reconciler.mount(
-        Element(std::move(commandNav)).withCommand(Command([&fired] { ++fired; })),
+        std::move(commandNav) | jewel::properties::OnCommand << [&fired] { ++fired; },
         dispatcher);
     REQUIRE(commandRoot);
     relayout(*commandRoot, Size{600.0f, 400.0f});

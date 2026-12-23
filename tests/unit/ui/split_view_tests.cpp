@@ -14,6 +14,7 @@
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <catch_amalgamated.hpp>
 
@@ -139,8 +140,8 @@ TEST_CASE("SplitView arranges pane and content for every mode and placement", "[
     Dispatcher dispatcher;
     Reconciler reconciler;
     SplitView split;
-    split.pane(Element(Border()).withKey("pane"))
-        .content(Element(Border()).withKey("content"));
+    split.pane(Border() | jewel::properties::Key << "pane")
+        .content(Border() | jewel::properties::Key << "content");
     Ref<Widget> root = reconciler.mount(Element(split), dispatcher);
     REQUIRE(root);
     auto* view = dynamic_cast<SplitView*>(root.get());
@@ -254,8 +255,8 @@ TEST_CASE("SplitView light dismiss closes overlay panes only for user actions", 
     SplitView split;
     split.mode(SplitViewMode::Overlay)
         .isPaneOpen(true)
-        .pane(Element(Button("pane")).withKey("paneButton"))
-        .content(Element(Button("content")).withKey("contentButton"))
+        .pane(Button("pane") | jewel::properties::Key << "paneButton")
+        .content(Button("content") | jewel::properties::Key << "contentButton")
         .onPaneOpenChanged([&closes](bool open) {
             if (!open) {
                 ++closes;
@@ -367,17 +368,17 @@ TEST_CASE("SplitView declarative bindings and payloads keep working", "[splitvie
     int closeNotifications = 0;
     SplitView prototype;
     prototype
-        .pane(Element(Button("pane")).withKey("paneButton"))
-        .content(Element(Button("content")).withKey("contentButton"))
+        .pane(Button("pane") | jewel::properties::Key << "paneButton")
+        .content(Button("content") | jewel::properties::Key << "contentButton")
         .onPaneOpenChanged([&closeNotifications](bool openState) {
             if (!openState) {
                 ++closeNotifications;
             }
         });
-    Element element = Element(std::move(prototype))
-                          .withBinding(SplitView::ModeProperty, jewel::bind(mode))
-                          .withBinding(SplitView::IsPaneOpenProperty, jewel::bind(open))
-                          .withBinding(SplitView::PanePlacementProperty, jewel::bind(placement));
+    Element element = std::move(prototype)
+                          | jewel::properties::Mode << jewel::bind(mode)
+                          | jewel::properties::IsPaneOpen << jewel::bind(open)
+                          | jewel::properties::PanePlacement << jewel::bind(placement);
     Ref<Widget> root = reconciler.mount(element, dispatcher);
     REQUIRE(root);
     auto* view = dynamic_cast<SplitView*>(root.get());
@@ -420,7 +421,7 @@ TEST_CASE("A disabled SplitView ignores scrim and Escape dismissal", "[splitview
     SplitView split;
     split.mode(SplitViewMode::Overlay)
         .isPaneOpen(true)
-        .pane(Element(Button("pane")).withKey("paneButton"))
+        .pane(Button("pane") | jewel::properties::Key << "paneButton")
         .content(Element(Border()));
     Ref<Widget> root = reconciler.mount(Element(split), dispatcher);
     REQUIRE(root);

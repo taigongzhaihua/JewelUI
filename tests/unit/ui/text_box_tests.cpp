@@ -15,6 +15,7 @@
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "ui/clipboard.hpp"
 #include "ui/reconciler.hpp"
@@ -170,7 +171,7 @@ TEST_CASE("A wrapped text box measures height at its max width", "[textbox]") {
     Dispatcher dispatcher;
     Reconciler reconciler;
     Ref<Widget> root = reconciler.mount(
-        Column().children({Element(TextBox()).withProperty(Widget::MaxWidthProperty, 200.0f)}),
+        Column().children({TextBox() | jewel::properties::MaxWidth << 200.0f}),
         dispatcher);
     REQUIRE(root);
     REQUIRE(root->children().size() == 1);
@@ -1127,7 +1128,7 @@ TEST_CASE("Undo writes the restored text back through a two-way binding", "[text
     jewel::Property<std::string> shared{std::string("abc")};
     auto build = [&shared] {
         return Element(Column().children(
-            {Element(TextBox()).withBinding(TextBox::TextProperty, jewel::bindTwoWay(shared))}));
+            {TextBox() | jewel::properties::Text << jewel::bindTwoWay(shared)}));
     };
     Ref<Widget> root = reconciler.mount(build(), dispatcher);
     REQUIRE(root);
@@ -1161,8 +1162,8 @@ TEST_CASE("Rebuilding the tree keeps what the user typed", "[textbox]") {
     int clicks = 0;
     auto build = [&shared, &clicks] {
         return Element(Column().spacing(8.0f).children({
-            Element(TextBox()).withBinding(TextBox::TextProperty, jewel::bindTwoWay(shared)),
-            Element(TextBox()).withProperty(TextBox::AcceptsReturnProperty, true),
+            TextBox() | jewel::properties::Text << jewel::bindTwoWay(shared),
+            TextBox() | jewel::properties::AcceptsReturn << true,
             jewel::Element(jewel::TextBlock("已点击 " + std::to_string(clicks) + " 次")),
         }));
     };

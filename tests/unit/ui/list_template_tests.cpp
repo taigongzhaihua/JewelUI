@@ -90,7 +90,7 @@ void relayout(Widget& root, Reconciler& reconciler, jewel::Size size) {
 }
 
 Element keyedRow(Element row, std::size_t index) {
-    return row.withKey(std::to_string(index));
+    return row | jewel::properties::Key << std::to_string(index);
 }
 
 } // namespace
@@ -136,7 +136,7 @@ TEST_CASE("ListItem is a content control with its own click and focus behavior",
 
     // The title is an own property key now, not Button::TextProperty.
     Mounted declared = mountSized(
-        Element(jewel::ListItem()).withProperty(jewel::ListItem::TextProperty, std::string("声明")),
+        jewel::ListItem() | jewel::properties::Text << "声明",
         dispatcher, reconciler);
     auto* declaredItem = dynamic_cast<jewel::ListItem*>(declared.control.get());
     REQUIRE(declaredItem != nullptr);

@@ -2,6 +2,7 @@
 
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/vector_image.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../control_page.hpp"
 #include "../icons.hpp"
@@ -25,9 +26,9 @@ public:
 
 private:
     Element row(Element element) {
-        return element.withProperty(Widget::MinWidthProperty, 360.0f)
-            .withProperty(Widget::MaxWidthProperty, 360.0f)
-            .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left);
+        return element | properties::MinWidth << 360.0f
+            | properties::MaxWidth << 360.0f
+            | properties::HorizontalAlignment << HorizontalAlignment::Left;
     }
 
     std::vector<DemoCase> examples() {

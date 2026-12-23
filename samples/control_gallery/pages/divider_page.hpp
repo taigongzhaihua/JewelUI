@@ -1,6 +1,7 @@
 #pragma once
 
 #include <jewel/ui/controls/divider.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../control_page.hpp"
 
@@ -35,20 +36,19 @@ private:
                 "贯穿父控件宽度的默认分隔线。"),
             demoCase(
                 "缩进分隔线",
-                "Element(Divider()).withProperty(\n"
-                "    Divider::VariantProperty, \"inset\")",
+                "Divider() | properties::Variant << \"inset\"",
                 Column().spacing(8.0f).children({
                     text("上方内容", Scale::BodyMedium),
-                    Element(Divider()).withProperty(Divider::VariantProperty, std::string("inset")),
+                    Divider() | properties::Variant << "inset",
                     text("下方内容", Scale::BodyMedium),
                 }),
                 "inset 变体在左右留出缩进。"),
             demoCase(
                 "竖向分隔线",
-                "Element(Divider()).withProperty(Divider::VerticalProperty, true)",
+                "Divider() | properties::Vertical << true",
                 Row().spacing(12.0f).children({
                     text("左栏", Scale::BodyMedium),
-                    Element(Divider()).withProperty(Divider::VerticalProperty, true),
+                    Divider() | properties::Vertical << true,
                     text("右栏", Scale::BodyMedium),
                 }),
                 "在横向布局中分隔两组内容。"),

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <jewel/ui/controls/check_box.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../control_page.hpp"
 
@@ -33,34 +34,34 @@ private:
         return {
             demoCase(
                 "两态复选",
-                "Element(CheckBox(\"接收通知\"))\n"
-                "    .withBinding(CheckBox::CheckStateProperty, bindTwoWay(notify))",
+                "CheckBox(\"接收通知\")\n"
+                "    | properties::CheckState << bindTwoWay(notify)",
                 Row().spacing(16.0f).children({
-                    Element(CheckBox("接收通知"))
-                        .withBinding(CheckBox::CheckStateProperty, bindTwoWay(notify)),
+                    CheckBox("接收通知")
+                        | properties::CheckState << bindTwoWay(notify),
                     text(bind(caption)),
                 }),
                 "在未选中与选中之间切换，并写回状态属性。"),
             demoCase(
                 "三态复选",
-                "Element(CheckBox(\"三态（不确定）\"))\n"
-                "    .withBinding(CheckBox::CheckStateProperty, bindTwoWay(triState))\n"
-                "    .withProperty(CheckBox::IsThreeStateProperty, true)",
+                "CheckBox(\"三态（不确定）\")\n"
+                "    | properties::CheckState << bindTwoWay(triState)\n"
+                "    | properties::IsThreeState << true",
                 Row().spacing(16.0f).children({
-                    Element(CheckBox("三态（不确定）"))
-                        .withBinding(CheckBox::CheckStateProperty, bindTwoWay(triState))
-                        .withProperty(CheckBox::IsThreeStateProperty, true),
+                    CheckBox("三态（不确定）")
+                        | properties::CheckState << bindTwoWay(triState)
+                        | properties::IsThreeState << true,
                 }),
                 "IsThreeState 开启后可在未选、不确定与选中之间循环。"),
             demoCase(
                 "禁用状态",
-                "Element(CheckBox(\"已选中但禁用\"))\n"
-                "    .withProperty(CheckBox::CheckStateProperty, CheckBox::CheckState::Checked)\n"
-                "    .withProperty(Control::EnabledProperty, false)",
+                "CheckBox(\"已选中但禁用\")\n"
+                "    | properties::CheckState << CheckBox::CheckState::Checked\n"
+                "    | properties::Enabled << false",
                 Row().spacing(16.0f).children({
-                    Element(CheckBox("已选中但禁用"))
-                        .withProperty(CheckBox::CheckStateProperty, CheckBox::CheckState::Checked)
-                        .withProperty(Control::EnabledProperty, false),
+                    CheckBox("已选中但禁用")
+                        | properties::CheckState << CheckBox::CheckState::Checked
+                        | properties::Enabled << false,
                 }),
                 "禁用后保留显示状态，但不响应点击。"),
         };

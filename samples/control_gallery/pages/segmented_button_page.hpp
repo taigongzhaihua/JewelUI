@@ -1,6 +1,7 @@
 #pragma once
 
 #include <jewel/ui/controls/segmented_button.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../control_page.hpp"
 
@@ -34,38 +35,35 @@ private:
         return {
             demoCase(
                 "基础分段选择",
-                "Element(SegmentedButton())\n"
-                "    .withProperty(SegmentedButton::ItemsProperty, {\"日\", \"周\", \"月\"})\n"
-                "    .withProperty(SegmentedButton::IsSelectedIndexProperty, 1)",
+                "SegmentedButton()\n"
+                "    | properties::Items << std::vector<std::string>{\"日\", \"周\", \"月\"}\n"
+                "    | properties::IsSelectedIndex << 1",
                 Row().spacing(12.0f).children({
-                    Element(SegmentedButton())
-                        .withProperty(SegmentedButton::ItemsProperty,
-                                      std::vector<std::string>{"日", "周", "月"})
-                        .withProperty(SegmentedButton::IsSelectedIndexProperty, 1),
+                    SegmentedButton()
+                        | properties::Items << std::vector<std::string>{"日", "周", "月"}
+                        | properties::IsSelectedIndex << 1,
                 }),
                 "一组分段按钮中只保留一个选中项。"),
             demoCase(
                 "绑定选中项",
-                "Element(SegmentedButton())\n"
-                "    .withProperty(SegmentedButton::ItemsProperty, {\"日\", \"周\", \"月\"})\n"
-                "    .withBinding(SegmentedButton::IsSelectedIndexProperty, bindTwoWay(selected))",
+                "SegmentedButton()\n"
+                "    | properties::Items << std::vector<std::string>{\"日\", \"周\", \"月\"}\n"
+                "    | properties::IsSelectedIndex << bindTwoWay(selected)",
                 Row().spacing(12.0f).children({
-                    Element(SegmentedButton())
-                        .withProperty(SegmentedButton::ItemsProperty,
-                                      std::vector<std::string>{"日", "周", "月"})
-                        .withBinding(SegmentedButton::IsSelectedIndexProperty, bindTwoWay(selected)),
+                    SegmentedButton()
+                        | properties::Items << std::vector<std::string>{"日", "周", "月"}
+                        | properties::IsSelectedIndex << bindTwoWay(selected),
                     text(bind(caption)),
                 }),
                 "选中项写回模型并驱动说明文本。"),
-            demoCase("禁用状态", "Element(SegmentedButton())\n"
-                                 "    .withProperty(SegmentedButton::ItemsProperty, {\"日\", \"周\", \"月\"})\n"
-                                 "    .withProperty(Control::EnabledProperty, false)",
+            demoCase("禁用状态", "SegmentedButton()\n"
+                                 "    | properties::Items << std::vector<std::string>{\"日\", \"周\", \"月\"}\n"
+                                 "    | properties::Enabled << false",
                      Row().spacing(12.0f).children({
-                         Element(SegmentedButton())
-                             .withProperty(SegmentedButton::ItemsProperty,
-                                           std::vector<std::string>{"日", "周", "月"})
-                             .withProperty(SegmentedButton::IsSelectedIndexProperty, 0)
-                             .withProperty(Control::EnabledProperty, false),
+                         SegmentedButton()
+                             | properties::Items << std::vector<std::string>{"日", "周", "月"}
+                             | properties::IsSelectedIndex << 0
+                             | properties::Enabled << false,
                      }),
                      "禁用后不能切换选项。"),
         };

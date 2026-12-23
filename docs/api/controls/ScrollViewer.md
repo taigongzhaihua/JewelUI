@@ -9,6 +9,7 @@
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/repeat.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
+#include <jewel/ui/properties.hpp>
 #include <cassert>
 #include <string>
 
@@ -16,7 +17,7 @@ void configureLongList(jewel::ScrollViewer& viewer,
                        jewel::ObservableCollection<int>& rows) {
     using namespace jewel;
     auto source = itemsSource(rows, [](int id, std::size_t) {
-        return Element(ListItem("记录 " + std::to_string(id))).withKey(std::to_string(id));
+        return ListItem("记录 " + std::to_string(id)) | properties::Key << std::to_string(id);
     });
     auto body = Element(Repeat().source(std::move(source))
                             .itemExtent(56.0f).overscan(3));

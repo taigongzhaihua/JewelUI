@@ -3,6 +3,7 @@
 #include <jewel/ui/controls/badge.hpp>
 #include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/vector_image.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <cstdint>
 #include <optional>
@@ -30,8 +31,8 @@ public:
 
 private:
     Element place(Element element) {
-        return element.withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left)
-            .withProperty(Widget::VerticalAlignmentProperty, VerticalAlignment::Center);
+        return element | properties::HorizontalAlignment << HorizontalAlignment::Left
+            | properties::VerticalAlignment << VerticalAlignment::Center;
     }
 
     Element badgedIcon(std::string label, std::optional<BadgeAnchor> anchor = std::nullopt) {
@@ -39,10 +40,10 @@ private:
         button.content(Element(VectorImage(iconDocument())));
         button.onClick(
             [](const RoutedEventArgs&) { log(LogLevel::Info, "badged icon clicked"); });
-        Element element = Element(std::move(button))
-                              .withProperty(Badge::AttachedTextProperty, std::move(label));
+        Element element = std::move(button)
+                              | Badge::AttachedText << std::move(label);
         if (anchor.has_value()) {
-            element = element.withProperty(Badge::AnchorProperty, *anchor);
+            element = element | Badge::Anchor << *anchor;
         }
         return element;
     }
@@ -73,11 +74,11 @@ private:
                 "附着到右上角（默认）",
                 "Row().spacing(32.0f).children({\n"
                 "    Element(iconButton)\n"
-                "        .withProperty(Badge::AttachedTextProperty, std::string(\"3\")),\n"
+                "        | Badge::AttachedText << std::string(\"3\"),\n"
                 "    Element(iconButton)\n"
-                "        .withProperty(Badge::AttachedTextProperty, std::string{}),\n"
+                "        | Badge::AttachedText << std::string{},\n"
                 "    Element(iconButton)\n"
-                "        .withProperty(Badge::AttachedTextProperty, std::string(\"99+\")),\n"
+                "        | Badge::AttachedText << std::string(\"99+\"),\n"
                 "})",
                 Row().spacing(32.0f).children({
                     place(badgedIcon("3")),
@@ -89,9 +90,9 @@ private:
                 "选择附着方位",
                 "auto badged = [](IconButton button, std::string text,\n"
                 "                 BadgeAnchor anchor) {\n"
-                "    return Element(std::move(button))\n"
-                "        .withProperty(Badge::AttachedTextProperty, std::move(text))\n"
-                "        .withProperty(Badge::AnchorProperty, anchor);\n"
+                "    return std::move(button)\n"
+                "        | Badge::AttachedText << std::move(text)\n"
+                "        | Badge::Anchor << anchor;\n"
                 "};\n"
                 "Row().spacing(48.0f).children({\n"
                 "    badged(iconButton, \"3\", BadgeAnchor::TopLeft),\n"

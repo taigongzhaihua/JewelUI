@@ -7,6 +7,7 @@
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <string>
 
@@ -62,7 +63,7 @@ TEST_CASE("A page carries a title and lays out its content inside padding", "[pa
 
     // 标题是属性键：元素重建后取值仍在。
     Ref<Widget> pageRoot = reconciler.mount(
-        Column().children({Element(Page()).withProperty(Page::TitleProperty, std::string("设置"))}),
+        Column().children({Page() | jewel::properties::Title << "设置"}),
         dispatcher);
     REQUIRE(pageRoot);
     REQUIRE(pageRoot->children().size() == 1);
@@ -76,10 +77,9 @@ TEST_CASE("A page paints an explicit background", "[page]") {
     Reconciler reconciler;
     const jewel::Color color = jewel::Color::fromArgb(0xFF203040);
     Ref<Widget> root = reconciler.mount(
-        Column().children({Element(Page())
-                               .withProperty(Control::BackgroundProperty,
-                                             jewel::Brush(jewel::SolidBrush{color}))
-                               .withProperty(jewel::Widget::MinHeightProperty, 80.0f)}),
+        Column().children({Page()
+                               | jewel::properties::Background << jewel::Brush(jewel::SolidBrush{color})
+                               | jewel::properties::MinHeight << 80.0f}),
         dispatcher);
     REQUIRE(root);
     jewel::detail::measureWidget(*root, jewel::Size{kWidth, 120.0f});

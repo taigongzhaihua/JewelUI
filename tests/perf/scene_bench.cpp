@@ -361,15 +361,16 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
         const auto value = declaration();
         return value;
     };
-    const auto immutable = [] {
-        return Element(Button()).withProperty(Button::TextProperty, std::string("Save"))
-            .withProperty(Button::VariantProperty, std::string("outlined"))
-            .withProperty(Widget::MinWidthProperty, 120.0f)
-            .withProperty(Widget::MinHeightProperty, 40.0f)
-            .withProperty(Widget::MaxWidthProperty, 240.0f)
-            .withProperty(Widget::OpacityProperty, 0.75f)
-            .withProperty(Widget::ClipToBoundsProperty, true)
-            .withProperty(Widget::ZIndexProperty, 3);
+    const Element prototype = Button();
+    const auto derived = [&]() -> Element {
+        return prototype | jewel::as<Button> | jewel::properties::Text << "Save"
+            | jewel::properties::Variant << "outlined"
+            | jewel::properties::MinWidth << 120.0f
+            | jewel::properties::MinHeight << 40.0f
+            | jewel::properties::MaxWidth << 240.0f
+            | jewel::properties::Opacity << 0.75f
+            | jewel::properties::ClipToBounds << true
+            | jewel::properties::ZIndex << 3;
     };
     const auto verifyButton = [](const Widget& root) {
         CHECK(root.getProperty(Button::TextProperty) == "Save");
@@ -382,23 +383,23 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
         CHECK(root.zIndex() == 3);
     };
     compare(std::array{Path{"Setters", setters}, Path{"setProperty", direct},
-                       Path{"Pipe", pipe}, Path{"withProperty", immutable}}, verifyButton);
+                       Path{"Pipe", pipe}, Path{"Derived pipe", derived}}, verifyButton);
     compare(std::array{Path{"Temporary pipe", pipe}, Path{"Saved pipe", saved}}, verifyButton);
 
     const std::string label = "Save the current document";
     jewel::Property<std::string> source{std::string("Help")};
     const auto tip = jewel::bind(source);
-    const auto mixed = [&] {
+    const auto mixed = [&]() -> Element {
         return Element(Button(label).setProperty(Grid::RowProperty, 1)
                            .setProperty(Grid::ColumnProperty, 2).minWidth(120.0f))
-            .withBinding(TooltipService::TextProperty, tip);
+            | jewel::TooltipService::Text << tip;
     };
     const auto mixedPipe = [&]() -> Element {
         using namespace jewel::properties;
         return Button() | Text << label | Grid::Row << 1 | Grid::Column << 2
             | MinWidth << 120.0f | TooltipService::Text << tip;
     };
-    compare(std::array{Path{"Mixed explicit", mixed}, Path{"Mixed pipe", mixedPipe}},
+    compare(std::array{Path{"Mixed derived", mixed}, Path{"Mixed pipe", mixedPipe}},
             [&](const Widget& root) {
         CHECK(root.getProperty(Button::TextProperty) == label);
         CHECK(Grid::row(root) == 1);
@@ -469,7 +470,7 @@ TEST_CASE("Reconciling stable control property tables", "[perf][scene]") {
     const jewel::Element shared = jewel::Button("Save");
     WARN("10000 shared Button patches (ms): " << measure(shared, shared));
     jewel::Property<std::string> source{std::string("Save")};
-    const auto bound = shared.withBinding(jewel::Button::TextProperty, jewel::bind(source));
+    const jewel::Element bound = shared | jewel::as<jewel::Button> | jewel::properties::Text << jewel::bind(source);
     WARN("10000 bound Button patches (ms): " << measure(bound, bound));
 }
 

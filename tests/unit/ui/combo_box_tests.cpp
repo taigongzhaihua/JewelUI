@@ -14,6 +14,7 @@
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
@@ -246,13 +247,11 @@ TEST_CASE("A pick redraws the field text even when the field keeps its size", "[
     // 高度被上限钉在 40：选中与没选中量出来的自然高度不同（24 行高的文字 + 上下内边距），
     // 但窗口排出来的尺寸一样，只有画的字变了。
     Ref<Widget> root = reconciler.mount(
-        Column().children({Element(ComboBox())
-                               .withProperty(ComboBox::ItemsProperty,
-                                             std::vector<std::string>{"列表", "网格"})
-                               .withProperty(jewel::Widget::MaxWidthProperty, 240.0f)
-                               .withProperty(jewel::Widget::MaxHeightProperty, 40.0f)
-                               .withProperty(jewel::Widget::HorizontalAlignmentProperty,
-                                             jewel::HorizontalAlignment::Left)}),
+        Column().children({ComboBox()
+                               | jewel::properties::Items << std::vector<std::string>{"列表", "网格"}
+                               | jewel::properties::MaxWidth << 240.0f
+                               | jewel::properties::MaxHeight << 40.0f
+                               | jewel::properties::HorizontalAlignment << jewel::HorizontalAlignment::Left}),
         dispatcher);
     REQUIRE(root);
     jewel::detail::measureWidget(*root, jewel::Size{240.0f, 80.0f});
@@ -384,11 +383,10 @@ TEST_CASE("A declared command runs when the user picks a row", "[combobox]") {
     Reconciler reconciler;
     int fired = 0;
     Ref<Widget> root = reconciler.mount(
-        Column().children({Element(ComboBox())
-                               .withProperty(ComboBox::ItemsProperty,
-                                             std::vector<std::string>{"列表", "网格"})
-                               .withProperty(ComboBox::PlaceholderProperty, std::string("请选择"))
-                               .withCommand(jewel::Command([&fired] { ++fired; }))}),
+        Column().children({ComboBox()
+                               | jewel::properties::Items << std::vector<std::string>{"列表", "网格"}
+                               | jewel::properties::Placeholder << "请选择"
+                               | jewel::properties::OnCommand << [&fired] { ++fired; }}),
         dispatcher);
     REQUIRE(root);
     jewel::detail::measureWidget(*root, jewel::Size{240.0f, 80.0f});
@@ -424,13 +422,12 @@ TEST_CASE("A user pick updates a bound source before the declared command runs",
     jewel::Property<int> bound{-1};
     int commandSaw = -2;
     Ref<Widget> root = reconciler.mount(
-        Column().children({Element(ComboBox())
-                               .withProperty(ComboBox::ItemsProperty,
-                                             std::vector<std::string>{"列表", "网格", "紧凑"})
-                               .withBinding(ComboBox::SelectedIndexProperty, jewel::bindTwoWay(bound))
-                               .withCommand(jewel::Command([&bound, &commandSaw] {
+        Column().children({ComboBox()
+                               | jewel::properties::Items << std::vector<std::string>{"列表", "网格", "紧凑"}
+                               | jewel::properties::SelectedIndex << jewel::bindTwoWay(bound)
+                               | jewel::properties::OnCommand << [&bound, &commandSaw] {
                                    commandSaw = bound.get();
-                               }))}),
+                               }}),
         dispatcher);
     REQUIRE(root);
     jewel::detail::measureWidget(*root, jewel::Size{240.0f, 80.0f});

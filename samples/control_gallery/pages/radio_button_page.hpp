@@ -1,6 +1,7 @@
 #pragma once
 
 #include <jewel/ui/controls/radio_button.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../control_page.hpp"
 
@@ -25,8 +26,8 @@ private:
     Property<std::string> density{std::string("标准")};
 
     Element option(std::string label) {
-        return Element(RadioButton(label).checked(density.get() == label))
-            .withCommand(Command([this, label] { density.set(label); }));
+        return RadioButton(label) | properties::IsChecked << (density.get() == label)
+            | properties::OnCommand << [this, label] { density.set(label); };
     }
 
     Computed<std::string> caption =
@@ -36,8 +37,8 @@ private:
         return {
             demoCase(
                 "分组单选",
-                "Element(RadioButton(\"标准\").checked(density == \"标准\"))\n"
-                "    .withCommand(Command([this] { density.set(\"标准\"); }))",
+                "RadioButton(\"标准\") | properties::IsChecked << (density.get() == \"标准\")\n"
+                "    | properties::OnCommand << [this] { density.set(\"标准\"); }",
                 Row().spacing(16.0f).children({
                     option(std::string("紧凑")),
                     option(std::string("标准")),
@@ -47,13 +48,13 @@ private:
                 "同一组单选按钮共享一个选择值。"),
             demoCase(
                 "禁用选项",
-                "Element(RadioButton(\"禁用选项\").checked(true))\n"
-                "    .withProperty(Control::EnabledProperty, false)",
+                "RadioButton(\"禁用选项\") | properties::IsChecked << true\n"
+                "    | properties::Enabled << false",
                 Row().spacing(16.0f).children({
-                    Element(RadioButton("禁用选项"))
-                        .withProperty(RadioButton::IsCheckedProperty, true)
-                        .withProperty(Control::EnabledProperty, false),
-                    Element(RadioButton("可用选项")).withProperty(RadioButton::IsCheckedProperty, false),
+                    RadioButton("禁用选项")
+                        | properties::IsChecked << true
+                        | properties::Enabled << false,
+                    RadioButton("可用选项") | properties::IsChecked << false,
                 }),
                 "禁用项保留选中外观但不响应输入。"),
         };

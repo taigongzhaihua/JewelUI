@@ -1,6 +1,7 @@
 #pragma once
 
 #include <jewel/ui/controls/progress_ring.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../control_page.hpp"
 
@@ -26,20 +27,20 @@ private:
         return {
             demoCase(
                 "确定进度",
-                "Element(ProgressRing())\n"
-                "    .withProperty(ProgressRing::ValueProperty, 70.0f)",
+                "ProgressRing()\n"
+                "    | properties::Value << 70.0f",
                 Row().spacing(16.0f).children({
-                    Element(ProgressRing()).withProperty(ProgressRing::ValueProperty, 70.0f),
+                    ProgressRing() | properties::Value << 70.0f,
                     text("已完成 70%", Scale::BodyMedium),
                 }),
                 "用圆环展示确定进度。"),
             demoCase(
                 "不定进度",
-                "Element(ProgressRing())\n"
-                "    .withProperty(ProgressRing::IsIndeterminateProperty, true)",
+                "ProgressRing()\n"
+                "    | properties::IsIndeterminate << true",
                 Row().spacing(16.0f).children({
-                    Element(ProgressRing())
-                        .withProperty(ProgressRing::IsIndeterminateProperty, true),
+                    ProgressRing()
+                        | properties::IsIndeterminate << true,
                     text("等待任务完成…", Scale::BodyMedium),
                 }),
                 "总量未知时使用循环圆环。"),

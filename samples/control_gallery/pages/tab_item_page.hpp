@@ -1,6 +1,7 @@
 #pragma once
 
 #include <jewel/ui/controls/tab_item.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../control_page.hpp"
 
@@ -12,13 +13,15 @@ public:
         .name = "TabItem",
         .group = "导航",
         .description = "比较选中、禁用和普通标签头。",
-        .code = "TabItem(\"详情\").page(Element(Page()))",
+        .sourcePath = "samples/control_gallery/pages/tab_item_page.hpp",
     };
 
     explicit TabItemPage(Dispatcher& dispatcher) : Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
-        content(exampleLayout(info, preview()));
+        content(exampleLayout(info, {demoCase(
+            "禁用标签", "demoTab(\"不可用\", demoPage(\"不可用\", \"禁用项\"))\n"
+                        "    | as<TabItem> | properties::Enabled << false", preview())}));
     }
 
 private:
@@ -27,7 +30,7 @@ private:
             .children({
                 demoTab("概览", demoPage("概览", "标签头与对应页面由同一个 TabItem 提供。")),
                 demoTab("不可用", demoPage("不可用", "禁用项"))
-                    .withProperty(Control::EnabledProperty, false),
+                    | as<TabItem> | properties::Enabled << false,
                 demoTab("详情", demoPage("详情", "方向键会跳过禁用的标签。")),
             })
             .minHeight(160.0f);

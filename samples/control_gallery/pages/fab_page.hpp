@@ -2,6 +2,7 @@
 
 #include <jewel/ui/controls/fab.hpp>
 #include <jewel/ui/controls/vector_image.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../control_page.hpp"
 #include "../icons.hpp"
@@ -25,8 +26,8 @@ public:
 
 private:
     Element placed(Element element) {
-        return element.withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left)
-            .withProperty(Widget::VerticalAlignmentProperty, VerticalAlignment::Center);
+        return element | properties::HorizontalAlignment << HorizontalAlignment::Left
+            | properties::VerticalAlignment << VerticalAlignment::Center;
     }
 
     Element makeFab(style::FabSize size, const char* variant, bool extended, bool enabled) {

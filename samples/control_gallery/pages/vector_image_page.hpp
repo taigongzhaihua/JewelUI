@@ -1,6 +1,7 @@
 #pragma once
 
 #include <jewel/ui/controls/vector_image.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../control_page.hpp"
 
@@ -53,11 +54,11 @@ private:
                 "    .palette(SvgPalette{.currentColor = Color::fromArgb(0xFF6750A4)})\n"
                 "    .tint(Color::fromArgb(0xFFEADDFF))",
                 Row().spacing(24.0f).children({
-                    Element(std::move(tinted))
-                        .withProperty(Widget::MinWidthProperty, 48.0f)
-                        .withProperty(Widget::MaxWidthProperty, 48.0f)
-                        .withProperty(Widget::MinHeightProperty, 48.0f)
-                        .withProperty(Widget::MaxHeightProperty, 48.0f),
+                    std::move(tinted)
+                        | properties::MinWidth << 48.0f
+                        | properties::MaxWidth << 48.0f
+                        | properties::MinHeight << 48.0f
+                        | properties::MaxHeight << 48.0f,
                 }),
                 "currentColor 由调色板解析，tint 统一乘色。"),
         };

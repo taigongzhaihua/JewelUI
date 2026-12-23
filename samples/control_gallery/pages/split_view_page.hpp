@@ -4,6 +4,7 @@
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/split_view.hpp>
 #include <jewel/ui/controls/wrap.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../control_page.hpp"
 
@@ -42,10 +43,10 @@ private:
         List navigation;
         navigation
             .source(rowsSource({
-                Element(ListItem("收件箱").trailingText("24")).withKey("inbox"),
-                Element(ListItem("已发送")).withKey("sent"),
-                Element(ListItem("草稿").supportingText("3 封待发")).withKey("drafts"),
-                Element(ListItem("废纸篓")).withKey("trash"),
+                Element(ListItem("收件箱").trailingText("24")) | properties::Key << "inbox",
+                ListItem("已发送") | properties::Key << "sent",
+                Element(ListItem("草稿").supportingText("3 封待发")) | properties::Key << "drafts",
+                ListItem("废纸篓") | properties::Key << "trash",
             }))
             .selectedIndex(0);
         Element pane = Column()
@@ -55,19 +56,17 @@ private:
                                text("导航", Scale::TitleMedium),
                                Element(std::move(navigation)),
                            });
-        return Element(SplitView()
-                           .pane(std::move(pane))
-                           .content(makeContent(body))
-                           .onPaneOpenChanged([](bool openNow) {
-                               log(LogLevel::Info,
-                                   std::string("splitview pane open: ") +
-                                       (openNow ? "true" : "false"));
-                           }))
-            .withProperty(SplitView::ModeProperty, mode)
-            .withProperty(SplitView::IsPaneOpenProperty, open)
-            .withProperty(SplitView::PanePlacementProperty, placement)
-            .withProperty(Widget::MinWidthProperty, 760.0f)
-            .withProperty(Widget::MinHeightProperty, 260.0f);
+        return SplitView()
+            | properties::Pane << std::move(pane)
+            | properties::Content << makeContent(body)
+            | properties::OnPaneOpenChanged << [](bool openNow) {
+                log(LogLevel::Info, std::string("splitview pane open: ") + (openNow ? "true" : "false"));
+            }
+            | properties::Mode << mode
+            | properties::IsPaneOpen << open
+            | properties::PanePlacement << placement
+            | properties::MinWidth << 760.0f
+            | properties::MinHeight << 260.0f;
     }
 
     std::vector<DemoCase> examples() {

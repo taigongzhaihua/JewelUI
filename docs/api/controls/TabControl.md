@@ -8,6 +8,7 @@
 #include <jewel/ui/controls/tab_control.hpp>
 #include <jewel/ui/controls/tab_item.hpp>
 #include <jewel/ui/controls/text_block.hpp>
+#include <jewel/ui/properties.hpp>
 #include <cassert>
 
 void checkTabDeclaration() {
@@ -17,8 +18,8 @@ void checkTabDeclaration() {
     TabItem details("详情");
     details.page(Element(TextBlock("配置内容")));
     Element tabs = Element(TabControl().children({
-        Element(overview).withKey("overview"),
-        Element(details).withKey("details")
+        Element(overview) | properties::Key << "overview",
+        Element(details) | properties::Key << "details"
     }));
     assert(tabs.children().size() == 2);
     assert(tabs.children()[0].key() == "overview");

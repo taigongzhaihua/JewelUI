@@ -2,6 +2,7 @@
 
 #include <jewel/ui/controls/menu.hpp>
 #include <jewel/ui/controls/split_button.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../control_page.hpp"
 
@@ -34,9 +35,9 @@ private:
     }
 
     Element saveButton(const char* variant) {
-        return Element(SplitButton("保存").variant(variant))
-            .withProperty(Widget::FlyoutProperty, Ref<Widget>(makeMenu()))
-            .withCommand(Command([this] { result.set("已保存"); }));
+        return SplitButton("保存") | properties::Variant << variant
+            | properties::Flyout << Ref<Widget>(makeMenu())
+            | properties::OnCommand << [this] { result.set("已保存"); };
     }
 
     std::vector<DemoCase> examples() {
@@ -63,10 +64,10 @@ private:
                 "主操作与下拉菜单",
                 "Ref<Menu> menu(new Menu(dispatcher()));\n"
                 "menu->items({Ref<MenuItem>(new MenuItem(\"另存为\"))});\n"
-                "Element(SplitButton(\"保存\").variant(\"" +
-                    mainVariant + "\"))\n"
-                    "    .withProperty(Widget::FlyoutProperty, Ref<Widget>(menu))\n"
-                    "    .withCommand(Command([this] { result.set(\"已保存\"); }))",
+                "SplitButton(\"保存\") | properties::Variant << \"" +
+                    mainVariant + "\"\n"
+                    "    | properties::Flyout << Ref<Widget>(menu)\n"
+                    "    | properties::OnCommand << [this] { result.set(\"已保存\"); }",
                 Column().spacing(12.0f).children({
                     Row().spacing(12.0f).children({saveButton(mainVariant.c_str())}),
                     text(bind(result)),

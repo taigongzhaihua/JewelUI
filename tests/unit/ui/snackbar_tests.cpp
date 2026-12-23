@@ -19,6 +19,7 @@
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/widget.hpp>
 #include <jewel/ui/window.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "ui/input_internal.hpp"
 #include "ui/internal.hpp"
@@ -357,7 +358,7 @@ TEST_CASE("Snackbar properties drive measurement, payloads and commands", "[snac
 
     int runs = 0;
     Ref<Widget> commandedRoot = reconciler.mount(
-        Column().children({Element(Snackbar()).withCommand(Command([&runs] { ++runs; }))}),
+        Column().children({Snackbar() | jewel::properties::OnCommand << [&runs] { ++runs; }}),
         dispatcher);
     REQUIRE(commandedRoot != nullptr);
     auto* commanded = dynamic_cast<Snackbar*>(commandedRoot->children()[0].get());

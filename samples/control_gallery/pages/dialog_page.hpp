@@ -1,6 +1,7 @@
 #pragma once
 
 #include <jewel/ui/controls/dialog.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../control_page.hpp"
 
@@ -43,8 +44,8 @@ private:
                        std::string title,
                        std::string message,
                        std::vector<DialogAction> actions) {
-        return Element(Button(std::move(label)))
-            .withCommand(Command([this, title = std::move(title), message = std::move(message),
+        return Button(std::move(label))
+            | properties::OnCommand << [this, title = std::move(title), message = std::move(message),
                                    actions = std::move(actions)]() mutable {
                 Ref<Dialog> dialog(new Dialog(dispatcher()));
                 dialog->title(title).message(message).actions(actions);
@@ -54,7 +55,7 @@ private:
                 if (rootWindow() != nullptr) {
                     rootWindow()->presentDialog(dialog);
                 }
-            }));
+            };
     }
 
     std::vector<DemoCase> examples() {

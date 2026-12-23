@@ -12,6 +12,7 @@
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/tooltip_service.hpp>
 #include <jewel/text/font.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "source_link.hpp"
 
@@ -59,12 +60,12 @@ inline Element text(std::string value, Scale scale) {
 }
 
 inline Element text(Binding<std::string> value, Scale scale = Scale::BodyMedium) {
-    return text(std::string{}, scale).withBinding(TextBlock::TextProperty, std::move(value));
+    return text(std::string{}, scale) | jewel::as<jewel::TextBlock> | properties::Text << std::move(value);
 }
 
 inline Element action(std::string label, std::function<void()> handler) {
-    return Element(Button(std::move(label)).variant(actionButtonVariant()))
-        .withCommand(Command(std::move(handler)));
+    return Button(std::move(label)) | properties::Variant << actionButtonVariant()
+        | properties::OnCommand << std::move(handler);
 }
 
 inline Element page(std::string title, Element content) {
@@ -135,9 +136,10 @@ inline Element codeBlock(std::string code) {
 
 inline Element exampleLayout(const PageInfo& info, std::vector<DemoCase> examples) {
     const std::string url = githubSourceUrl(info.sourcePath);
-    Element sourceLink = Element(Button("在 GitHub 查看源码").variant(subtleButtonVariant()))
-                             .withProperty(TooltipService::TextProperty, url)
-                             .withCommand(Command([url] { openExternalUrl(url); }));
+    Element sourceLink = Button("在 GitHub 查看源码")
+        | properties::Variant << subtleButtonVariant()
+        | TooltipService::Text << url
+        | properties::OnCommand << [url] { openExternalUrl(url); };
     Element header = Column()
                          .spacing(8.0f)
                          .padding(Thickness::all(24.0f))

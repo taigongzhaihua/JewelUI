@@ -27,7 +27,7 @@ void checkCommand() {
 
 ## 应选命令还是事件
 
-- 不依赖事件细节的保存、刷新、打开文件等操作，使用 `OnCommand << save` 或 `OnCommand << [] { /* ... */ }`。已有不可变元素仍可用 `withCommand`。控件按最终属性通过 `applyCommand` 决定触发方式；`Widget` 基类不映射命令。
+- 不依赖事件细节的保存、刷新、打开文件等操作，使用 `OnCommand << save` 或 `OnCommand << [] { /* ... */ }`。已有不可变元素可直接用 `base | OnCommand << save`。控件按最终属性通过 `applyCommand` 决定触发方式；`Widget` 基类不映射命令。
 - 需要事件来源、选择下标或当前输入值时，使用对应的 `OnXxx`，签名与控件原有 `onXxx` 一致。例如 `OnClick` 接收 `const RoutedEventArgs&`，`OnActivated` 接收行下标。没有相应方法的控件不接受该事件。列表的 `OnActivated` 直接复用 `Activated` 属性。
 - 对按钮而言，非空命令最终安装到点击处理器。不要同时设置命令和 `onClick` 并期待两者顺序执行。若需要先校验再保存，放进同一个动作。下次协调时省略命令或传入 `Command{}`，会恢复快照中的原始回调；快照没有回调时，旧命令不再执行。
 

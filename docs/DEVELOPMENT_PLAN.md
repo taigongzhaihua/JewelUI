@@ -693,7 +693,7 @@ JewelUI/
 
 **类/函数**
 
-- `Element`：不可变值、type/key/children/version、`withKey`。
+- `Element`：不可变值、type/key/children/version、`Key << id`。
 - `Widget`：视觉属性、`measure/arrange/paint`、`invalidate*`、`hitTest`、`hitTestShape`、`hitTestCore`。
 - `Control`：enabled/tabIndex/focusable/templateOverride/behaviors。
 - `ContentControl`：单一内容、内容模板。
@@ -853,7 +853,7 @@ JewelUI/
 **新增/修改文件**
 
 - `include/jewel/core/dispatcher_object.hpp`：脱离模式（`isAttached()`）。
-- `include/jewel/ui/element.hpp`：附加属性共用 `Element::withProperty/withBinding`。
+- `include/jewel/ui/element.hpp`：附加属性共用 属性管道（`Grid::Row << value` 或 `Grid::Row << binding`）。
 - `include/jewel/ui/widget.hpp`：`children({...})`、`declaredChildren_`、通用附件存储。
 - `src/ui/element_payloads.hpp`：容器与行为的 `ElementPayload`。
 - `src/ui/controls/builtin_factories.{hpp,cpp}` + `src/ui/widget_factory.cpp`：内置工厂表（后于
@@ -2555,7 +2555,7 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
    等不到。新增 `Reconciler::pumpRebuilds(root)`：先序遍历整棵树把待重建的组件都重建掉。
    只在真要出帧时跑，O(节点数)，与随后的布局同阶。
 
-行的复用交给协调器：行带 `withKey()` 按 key 匹配，插入/删除/重排不重建没变的行（选中态、
+行的复用交给协调器：行带 `Key << id` 按 key 匹配，插入/删除/重排不重建没变的行（选中态、
 动画、滚动位置都留着）；不带 key 按位置匹配，数量不变时改属性。数据源捕获的是集合的引用，
 集合必须活得比重复器久；集合变更只请求重建、不驱动帧，所以在事件回调里改最省事（那一帧
 本来就要出）。
@@ -2646,7 +2646,7 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
    建"的一帧空白。容器侧还做了一次去重：新窗口和上次构建的相同就不重建——一帧里滚几个
    像素不该重来一趟。
 
-行元素的 `withKey()` 是复用的关键：窗口挪动时重叠的行按 key 匹配，滚出去的卸下、滚进来的
+行元素的 `Key << id` 是复用的关键：窗口挪动时重叠的行按 key 匹配，滚出去的卸下、滚进来的
 新建，中间那些原样保留（悬停、动画、选中态都留着）。不带 key 也能用，只是每次窗口挪动都
 换一遍控件状态。
 
@@ -2694,7 +2694,7 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
    分隔线，正文由子控件自己画，行高为 `max(56, 正文高)`。正文子树不参与命中与焦点（整行仍
    是一个可交互控件，Tab 只有一个停靠点）。列表项因此既保留默认 MD3 外观，又可以完全自定义。
 2. **List 的任意行包装**：`decorateRow()` 遇到非 `ListItem` 行时先套一层 `ListItem` 外壳
-   （`body(原行)`，保留原 `withKey()`），再注入选中态、分隔线与激活命令。`TextBlock`、
+   （`body(原行)`，保留原 `Key << id`），再注入选中态、分隔线与激活命令。`TextBlock`、
    `Card`、不同条目返回不同类型 Element 都能统一选中、激活、漫游并画分隔线；直接返回
    `ListItem().body(...)` 则省掉外壳。
 3. **模板式数据源接口**：`Repeat`/`List` 增加 `source(ObservableCollection<T>&, Factory)`
@@ -3029,7 +3029,7 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
 - 控件（`include/jewel/ui/controls/combo_box.hpp`）：`items()` / `selectedIndex()`（夹到
   `[-1, 选项数 - 1]`，`-1` 清掉选中、显示占位文本）/ `placeholder()` / `variant()` / `selectedText()`，四个
   属性键（`ItemsProperty`、`SelectedIndexProperty`、`PlaceholderProperty`、`VariantProperty`，前三个触发重测，样式名只重绘）。
-  `onSelectionChanged()` 与声明式 `.withCommand()` 只在**用户操作**换项时触发（点菜单行、上下键、
+  `onSelectionChanged()` 与声明式 `OnCommand << action` 只在**用户操作**换项时触发（点菜单行、上下键、
   `Home`/`End`）；用户换项走属性通道（`selectedIndex(index)`），双向绑定因此收得到写回。
 - 菜单在 `flyoutForOpening()` 里现配：每行一个选项、选中项带 `MenuMark::Radio`，`minWidth` 设成
   "字段宽 + 两侧阴影留白"让卡片与字段等宽；命令拿控件的弱引用（浮层可能比控件活得久）。菜单
@@ -3175,7 +3175,7 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
 
 - 窗口内 overlay：`Dialog`（`include/jewel/ui/controls/dialog.hpp`）铺满窗口的遮罩 + 居中卡片，标题 / 正文 /
   动作（`DialogAction{label, result, enabled}`，`DialogResult` 见 `dialog_action.hpp`）都走属性键
-  （`TitleProperty`/`MessageProperty`/`ActionsProperty`，触发重测）；`onClosed(DialogResult)` 与 `.withCommand()` 结束
+  （`TitleProperty`/`MessageProperty`/`ActionsProperty`，触发重测）；`onClosed(DialogResult)` 与 `OnCommand << action` 结束
   时回调一次。MD3 外观（`dialog_visual.cpp`）：`Scrim` 32%、`SurfaceContainerHigh`、`corner-extra-large`
   28、24 内边距、宽 280..560，浮层同套柔和阴影；动作是文本按钮（`LabelLarge`/`Primary`，复用
   `InteractionFeedback`）。`DialogVisual` 另外提供 `cardBounds()` / `actionBounds()` / `actionAt()`，命中与
@@ -3239,7 +3239,7 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
 默认 double 最小/最大有限值，初始 0、`step()` 1、`largeStep()` 10）；键入只改草稿，`Enter` / 失焦 /
 `commit()` 才用 `std::from_chars` 解析（允许首尾空格、拒绝 `nan`/`inf`/尾部垃圾），合法就夹进范围并
 按最短往返格式化回文本，非法退回当前取值；程序化写入不回调，`onValueChanged(double)` 只在用户操作
-（步进按钮、键盘步进、提交文本）真的改值后调用一次，`.withCommand()` 接到它上面。键盘在捕获阶段由
+（步进按钮、键盘步进、提交文本）真的改值后调用一次，`OnCommand << action` 接到它上面。键盘在捕获阶段由
 `NumberBox` 拦截 `↑`/`↓`（`step`）、`PageUp`/`PageDown`（`largeStep`）、`Enter`/小键盘 `Enter`（提交）、
 `Esc`（丢弃草稿），其余归文本框；焦点落在子文本框（整只控件唯一停靠点）。右侧步进列由设计包画
 （新增 `NumberBoxView` / `NumberBoxVisual` / `createNumberBoxVisual` 契约，`number_box_visual.cpp`）：
@@ -3253,7 +3253,7 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
 
 **范围滑杆 `RangeSlider`（2026-12）**：`RangeSlider`（`include/jewel/ui/controls/range_slider.hpp`）
 在 `minimum()`..`maximum()` 之间用 `low()` / `high()` 夹出一段区间（始终 `low <= high`，程序化写入
-不回调，用户操作最多回调一次 `onValueChanged(low, high)`，`.withCommand()` 接到它上面）。指针按下
+不回调，用户操作最多回调一次 `onValueChanged(low, high)`，`OnCommand << action` 接到它上面）。指针按下
 把离指针更近的拇指挪到指针处并 1:1 拖拽（拖拽不推对方；两拇指重合时中心左侧拖下界、右侧拖上界；
 松在控件外也算，取消停在原处）；键盘单焦点停靠点 + 活动拇指：方向键/PageUp/PageDown/Home/End 步进
 （碰到另一个拇指停下），`Tab`/`Shift+Tab` 在两拇指之间漫游（末端才放行焦点）。新增

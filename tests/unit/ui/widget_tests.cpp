@@ -6,6 +6,7 @@
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <algorithm>
 #include <catch_amalgamated.hpp>
@@ -439,8 +440,8 @@ TEST_CASE("Widgets snapshot into elements", "[widget]") {
     CHECK(element.children()[0].type() == first->typeId());
     CHECK(element.children()[1].version() == second->propertyVersion());
 
-    // `withKey` 只复制并修改键。
-    const Element renamed = element.withKey("other");
+    // 派生时只修改键。
+    const Element renamed = element | jewel::properties::Key << "other";
     CHECK(renamed.key() == "other");
     CHECK(renamed.type() == element.type());
     CHECK(renamed.children().size() == element.children().size());
@@ -456,7 +457,7 @@ TEST_CASE("Widgets snapshot into elements", "[widget]") {
     CHECK_FALSE(empty.isValid());
     CHECK_FALSE(empty.type().isValid());
     CHECK(empty.children().empty());
-    CHECK(empty.withKey("x").isValid() == false);
+    CHECK(Element(empty | jewel::properties::Key << "x").isValid() == false);
 }
 
 TEST_CASE("Control properties and behaviors", "[widget]") {

@@ -134,7 +134,7 @@ TEST_CASE("Replacing a template detaches the old instance", "[template]") {
     auto* oldLabel = button->part<TextBlock>("PART_Label");
     REQUIRE(oldLabel != nullptr);
 
-    Element replacement = Border().children({Element(TextBox()).withPart("PART_Input")});
+    Element replacement = Border().children({TextBox() | jewel::properties::Part << "PART_Input"});
     button->templateOverride(
         ControlTemplate(replacement).part<Border>("PART_Frame", false).part<TextBox>("PART_Input"));
 
@@ -166,9 +166,9 @@ TEST_CASE("Template priority is instance, then keyed registry, then the default"
     // 对选择了带键条目的控件而言，带键条目优先于默认模板。
     registry.add(Button::typeTag(),
                  "plain",
-                 ControlTemplate(Element(Border()).withPart("PART_Box")).part<Border>("PART_Box"));
+                 ControlTemplate(Border() | jewel::properties::Part << "PART_Box").part<Border>("PART_Box"));
     Ref<Widget> keyed = mount(
-        Element(Button("b")).withProperty(jewel::Control::TemplateKeyProperty, std::string("plain")),
+        Button("b") | jewel::properties::TemplateKey << "plain",
         dispatcher);
     auto* keyedButton = dynamic_cast<Button*>(keyed.get());
     REQUIRE(keyedButton != nullptr);
@@ -202,7 +202,7 @@ TEST_CASE("Unrelated registry changes preserve the active template and edited co
     RegistryGuard guard;
     Dispatcher dispatcher;
     auto& registry = jewel::defaultTemplateRegistry();
-    const ControlTemplate content(Element(Border()).withPart("PART_Content"));
+    const ControlTemplate content(Border() | jewel::properties::Part << "PART_Content");
     Button prototype("Save");
     prototype.templateKey("editor");
     prototype.content(TextBox("initial"));
@@ -274,10 +274,10 @@ TEST_CASE("Replacing or removing the selected registry entry updates the templat
     auto& button = dynamic_cast<Button&>(*root);
     REQUIRE(button.part<TextBlock>("PART_Label"));
     Reconciler reconciler;
-    registry.add(Button::typeTag(), "editor", ControlTemplate(Element(TextBox()).withPart("PART_Input")));
+    registry.add(Button::typeTag(), "editor", ControlTemplate(TextBox() | jewel::properties::Part << "PART_Input"));
     reconciler.reconcile(element, button);
     REQUIRE(button.part<TextBox>("PART_Input"));
-    registry.add(Button::typeTag(), "editor", ControlTemplate(Element(Border()).withPart("PART_Frame")));
+    registry.add(Button::typeTag(), "editor", ControlTemplate(Border() | jewel::properties::Part << "PART_Frame"));
     reconciler.reconcile(element, button);
     CHECK(button.part<Border>("PART_Frame"));
     REQUIRE(registry.remove(Button::typeTag(), "editor"));
@@ -301,7 +301,7 @@ TEST_CASE("Prototype templates survive snapshots, reuse and clearing", "[templat
     REQUIRE(button->part<TextBlock>("PART_Label") != nullptr);
 
     Reconciler reconciler;
-    prototype.templateOverride(ControlTemplate(Element(TextBox()).withPart("PART_Input")));
+    prototype.templateOverride(ControlTemplate(TextBox() | jewel::properties::Part << "PART_Input"));
     reconciler.reconcile(Element(prototype), *button);
     auto* input = button->part<TextBox>("PART_Input");
     REQUIRE(input != nullptr);
@@ -365,8 +365,8 @@ TEST_CASE("Loaded template hosts propagate attachment and disconnect retained co
     Border parent(dispatcher);
     jewel::detail::WidgetAccess::setLoaded(parent, true);
     Border prototype;
-    prototype.templateOverride(ControlTemplate(Element(Border()).withPart("PART_Content")));
-    prototype.children({Element(TextBox()).withBinding(Widget::OpacityProperty, jewel::bindTwoWay(source))});
+    prototype.templateOverride(ControlTemplate(Border() | jewel::properties::Part << "PART_Content"));
+    prototype.children({TextBox() | jewel::properties::Opacity << jewel::bindTwoWay(source)});
     Reconciler reconciler;
     reconciler.reconcileChild(Element(prototype), parent);
     REQUIRE(parent.children().size() == 1);
@@ -402,7 +402,7 @@ TEST_CASE("Mounted template snapshots round trip only declared content", "[templ
     Dispatcher dispatcher;
     Border prototype;
     prototype.templateOverride(ControlTemplate(
-        Border().children({Element(Border()).withPart("PART_Content")})));
+        Border().children({Border() | jewel::properties::Part << "PART_Content"})));
     prototype.children({TextBlock("body")});
     auto root = mount(Element(prototype), dispatcher);
     REQUIRE(root);
@@ -423,14 +423,14 @@ TEST_CASE("Mounted template snapshots round trip only declared content", "[templ
 TEST_CASE("Nested content redirection preserves the declaring template's part scope", "[template]") {
     RegistryGuard guard;
     Dispatcher dispatcher;
-    Element frame = Border().children({Element(Border()).withPart("PART_Content")});
+    Element frame = Border().children({Border() | jewel::properties::Part << "PART_Content"});
     jewel::defaultTemplateRegistry().add(
-        Border::typeTag(), "nested", ControlTemplate(frame.withPart("PART_Label")));
+        Border::typeTag(), "nested", ControlTemplate(frame | jewel::properties::Part << "PART_Label"));
     Border nested;
     nested.templateKey("nested");
-    nested.children({Element(TextBlock()).withPart("PART_Label")});
+    nested.children({TextBlock() | jewel::properties::Part << "PART_Label"});
     Button prototype("Outer");
-    prototype.templateOverride(ControlTemplate(Element(nested).withPart("PART_Nested"))
+    prototype.templateOverride(ControlTemplate(Element(nested) | jewel::properties::Part << "PART_Nested")
                                    .part<TextBlock>("PART_Label")
                                    .bind(Button::TextProperty, "PART_Label", TextBlock::TextProperty));
     Ref<Widget> root = mount(Element(prototype), dispatcher);
@@ -459,20 +459,20 @@ TEST_CASE("Rejected templates preserve the live tree and its bindings", "[templa
         button->templateOverride(ControlTemplate(Element(Border())).part<TextBlock>("PART_Label"));
     }
     SECTION("wrong part type") {
-        button->templateOverride(ControlTemplate(Element(Border()).withPart("PART_Label"))
+        button->templateOverride(ControlTemplate(Border() | jewel::properties::Part << "PART_Label")
                                      .part<TextBlock>("PART_Label"));
     }
     SECTION("duplicate name") {
-        Element tree = Border().children({Element(TextBlock()).withPart("PART_Label")});
-        button->templateOverride(ControlTemplate(tree.withPart("PART_Label")));
+        Element tree = Border().children({TextBlock() | jewel::properties::Part << "PART_Label"});
+        button->templateOverride(ControlTemplate(tree | jewel::properties::Part << "PART_Label"));
     }
     SECTION("binding without a target") {
         button->templateOverride(ControlTemplate(Element(Border()))
                                      .bind(Button::TextProperty, "PART_Label", TextBlock::TextProperty));
     }
     SECTION("binding target inside replaceable content") {
-        Element host = Border().children({Element(TextBlock()).withPart("PART_Label")});
-        button->templateOverride(ControlTemplate(host.withPart("PART_Content"))
+        Element host = Border().children({TextBlock() | jewel::properties::Part << "PART_Label"});
+        button->templateOverride(ControlTemplate(host | jewel::properties::Part << "PART_Content")
                                      .bind(Button::TextProperty, "PART_Label", TextBlock::TextProperty));
     }
     REQUIRE(button->part<TextBlock>("PART_Label") == label);
@@ -486,7 +486,7 @@ TEST_CASE("Direct template changes move live content without remounting", "[temp
     jewel::Property<float> source{0.25f};
     TemplateProbe::mounts = TemplateProbe::unmounts = 0;
     Border prototype;
-    prototype.children({Element(TextBox("initial")).withBinding(Widget::OpacityProperty, jewel::bind(source)),
+    prototype.children({TextBox("initial") | jewel::properties::Opacity << jewel::bind(source),
                         Element(TemplateProbe(dispatcher))});
     auto root = mount(Element(prototype), dispatcher);
     auto& owner = dynamic_cast<Border&>(*root);
@@ -506,13 +506,13 @@ TEST_CASE("Direct template changes move live content without remounting", "[temp
         CHECK(TemplateProbe::mounts == 1);
         CHECK(TemplateProbe::unmounts == 0);
     };
-    owner.templateOverride(ControlTemplate(Element(Border()).withPart("PART_Content")));
+    owner.templateOverride(ControlTemplate(Border() | jewel::properties::Part << "PART_Content"));
     check(owner.part<Border>("PART_Content"));
     const auto old = root->children().front();
     owner.templateOverride(ControlTemplate(Element(Border())).part<Border>("missing"));
     check(old.get());
-    Element frame = Border().children({Element(Border()).withPart("PART_Content"),
-                                       Element(Border()).withPart("PART_Items")});
+    Element frame = Border().children({Border() | jewel::properties::Part << "PART_Content",
+                                       Border() | jewel::properties::Part << "PART_Items"});
     owner.templateOverride(ControlTemplate(frame));
     check(owner.part<Border>("PART_Items"));
     CHECK(old->children().empty());
@@ -535,7 +535,7 @@ TEST_CASE("Registry changes preserve edited content across nested hosts and remo
     RegistryGuard guard;
     Dispatcher dispatcher;
     auto& registry = jewel::defaultTemplateRegistry();
-    const ControlTemplate content(Element(Border()).withPart("PART_Content"));
+    const ControlTemplate content(Border() | jewel::properties::Part << "PART_Content");
     registry.add(Button::typeTag(), "editor", content);
     Button prototype;
     prototype.templateKey("editor");
@@ -551,7 +551,7 @@ TEST_CASE("Registry changes preserve edited content across nested hosts and remo
 
     Border nested;
     nested.templateOverride(content);
-    registry.add(Button::typeTag(), "editor", ControlTemplate(Element(nested).withPart("PART_Items")));
+    registry.add(Button::typeTag(), "editor", ControlTemplate(Element(nested) | jewel::properties::Part << "PART_Items"));
     Reconciler reconciler;
     reconciler.reconcile(element, button);
     auto* outer = button.part<Border>("PART_Items");

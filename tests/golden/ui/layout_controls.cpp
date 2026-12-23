@@ -15,6 +15,7 @@
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/templates/control_template.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <catch_amalgamated.hpp>
 
@@ -366,7 +367,7 @@ TEST_CASE("A virtualizing repeat paints only the window and shifts it with the s
                     // 这里要验的那件事。
                     row.minHeight(32.0f);
                     row.background(SolidBrush{palette[static_cast<std::size_t>(value) % 3u]});
-                    return Element(std::move(row)).withKey(std::to_string(value));
+                    return std::move(row) | jewel::properties::Key << std::to_string(value);
                 }))
                 .itemExtent(32.0f)
                 .overscan(1)))),

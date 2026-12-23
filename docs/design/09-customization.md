@@ -48,9 +48,9 @@
 button.background(SolidBrush{Color::fromHex(0xFFB3261E)});
 button.cornerRadii(CornerRadii::uniform(20.0f));
 // 声明式等价写法，可逐项绑定：
-Element(Button("删除"))
-    .withProperty(Control::BackgroundProperty, dangerBrush)
-    .withProperty(Control::CornerRadiiProperty, std::optional<CornerRadii>(CornerRadii::uniform(20.0f)));
+Element danger = Button("删除")
+    | properties::Background << dangerBrush
+    | properties::CornerRadii << CornerRadii::uniform(20.0f);
 ```
 
 - 只覆盖写过的项；未覆盖部分继续使用控件默认值与 Theme token。

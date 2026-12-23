@@ -67,6 +67,7 @@ endif()
 #include <jewel/ui/window.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/command.hpp>
+#include <jewel/ui/properties.hpp>
 
 class Demo final : public jewel::Application {
     jewel::Ref<jewel::Window> main_;
@@ -74,10 +75,8 @@ class Demo final : public jewel::Application {
     void onStart() override {
         main_ = jewel::Ref<jewel::Window>(new jewel::Window());
         main_->title("JewelUI").resize(480.0f, 320.0f);
-        main_->content(jewel::Element(jewel::Button("更改标题"))
-            .withCommand(jewel::Command([this] {
-                main_->title("已收到点击");
-            })));
+        main_->content(jewel::Button("更改标题")
+            | jewel::properties::OnCommand << [this] { main_->title("已收到点击"); });
         main_->show();
     }
 };

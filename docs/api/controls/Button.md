@@ -9,10 +9,11 @@
 ```cpp
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/command.hpp>
+#include <jewel/ui/properties.hpp>
 
 jewel::Element saveButton(jewel::Command save) {
-    return jewel::Element(jewel::Button("保存").variant("outlined"))
-        .withCommand(save);
+    return jewel::Button("保存") | jewel::properties::Variant << "outlined"
+        | jewel::properties::OnCommand << save;
 }
 
 jewel::Ref<jewel::Button> retryButton(jewel::Button::ClickHandler retry) {

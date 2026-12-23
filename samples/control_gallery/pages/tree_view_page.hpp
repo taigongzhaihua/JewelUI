@@ -2,6 +2,7 @@
 
 #include <jewel/style/control_visual.hpp>
 #include <jewel/ui/controls/tree_view.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../control_page.hpp"
 #include "../icons.hpp"
@@ -30,9 +31,9 @@ private:
 
     Element treeElement(TreeView& tree) {
         return Element(tree)
-            .withProperty(Widget::MinWidthProperty, 360.0f)
-            .withProperty(Widget::MaxWidthProperty, 480.0f)
-            .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left);
+            | properties::MinWidth << 360.0f
+            | properties::MaxWidth << 480.0f
+            | properties::HorizontalAlignment << HorizontalAlignment::Left;
     }
 
     std::vector<DemoCase> examples() {

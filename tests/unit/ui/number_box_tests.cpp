@@ -16,6 +16,7 @@
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <algorithm>
 #include <limits>
@@ -623,16 +624,16 @@ TEST_CASE("A number box element carries its properties, binding and command", "[
     jewel::Property<double> bound{20.0};
     Ref<Widget> root = reconciler.mount(
         Column().children({
-            Element(NumberBox())
-                .withProperty(NumberBox::MinimumProperty, 0.0)
-                .withProperty(NumberBox::MaximumProperty, 100.0)
-                .withBinding(NumberBox::ValueProperty, jewel::bindTwoWay(bound))
-                .withProperty(NumberBox::StepProperty, 5.0)
-                .withProperty(NumberBox::LargeStepProperty, 25.0)
-                .withProperty(NumberBox::PlaceholderProperty, std::string("数量"))
-                .withProperty(NumberBox::VariantProperty, std::string("outlined"))
-                .withProperty(NumberBox::ThousandsSeparatorProperty, true)
-                .withCommand(jewel::Command([&fired] { ++fired; })),
+            NumberBox()
+                | jewel::properties::Minimum << 0.0
+                | jewel::properties::Maximum << 100.0
+                | jewel::properties::Value << jewel::bindTwoWay(bound)
+                | jewel::properties::Step << 5.0
+                | jewel::properties::LargeStep << 25.0
+                | jewel::properties::Placeholder << "数量"
+                | jewel::properties::Variant << "outlined"
+                | jewel::properties::ThousandsSeparator << true
+                | jewel::properties::OnCommand << [&fired] { ++fired; },
         }),
         dispatcher);
     REQUIRE(root);

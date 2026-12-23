@@ -15,12 +15,12 @@
 
 | 对象 | 适用场景 | 修改方式 |
 | --- | --- | --- |
-| [Element](../../include/jewel/ui/element.hpp) | 在函数中声明一棵可重建的子树 | `withKey`、`withProperty`、`withBinding`、`withCommand` 返回新的描述，必须使用返回值 |
+| [Element](../../include/jewel/ui/element.hpp) | 在函数中声明一棵可重建的子树 | `Key << id`、属性值、绑定和 `OnCommand << action` 通过管道组合成新声明，必须使用返回值 |
 | [Widget](../../include/jewel/ui/widget.hpp) | 需要长期访问实例、读取布局或观察属性 | `getProperty`、`setProperty`、`bindProperty`、`observeProperty` 作用于当前节点；保存观察返回的订阅 |
 | [Component](../../include/jewel/ui/component.hpp) | 拥有局部状态并由状态生成子树 | 实现 `build()` 返回 `Element`；`setState(mutate)` 先改状态再请求重建 |
 | [Control](../../include/jewel/ui/control.hpp) | 自己实现交互、绘制、模板或行为 | 在控件实例处理输入，按需要请求重绘、重新排列或重新测量 |
 
-`Element(Button("保存"))` 中的临时按钮不是随后挂载的按钮实例。不要在回调中捕获这个临时对象。把状态放进寿命足够长的模型，通过[绑定](core.md)同步；需要保留同级节点身份时，给每项设置稳定且唯一的 `withKey`。可排序集合应使用业务 ID，而非排序后的下标。
+`Element(Button("保存"))` 中的临时按钮不是随后挂载的按钮实例。不要在回调中捕获这个临时对象。把状态放进寿命足够长的模型，通过[绑定](core.md)同步；需要保留同级节点身份时，给每项设置稳定且唯一的 `Key << id`。可排序集合应使用业务 ID，而非排序后的下标。
 
 在 `Component::onMounted()` 建立依赖挂载状态的订阅，在 `onUnmounted()` 解除。`build()` 可能多次执行，不要在里面重复发请求或累加监听器。
 
@@ -59,7 +59,7 @@ jewel::Element formRow() {
 
 ## 输入和命令
 
-通用操作用 `Element::withCommand(Command(...))`，需要新值或下标时用对应控件的变化回调。自定义控件在 `onPointerEvent`、`onKeyEvent` 等入口处理[路由事件](../../include/jewel/ui/input.hpp)。只有消费了事件才设 `args.handled = true`，否则父控件仍有机会处理，例如外层滚动容器。
+通用操作用 `OnCommand << action`，需要新值或下标时用对应控件的变化回调。自定义控件在 `onPointerEvent`、`onKeyEvent` 等入口处理[路由事件](../../include/jewel/ui/input.hpp)。只有消费了事件才设 `args.handled = true`，否则父控件仍有机会处理，例如外层滚动容器。
 
 键盘导航需要可聚焦目标；用 `focusable(true)` 和 `tabIndex(...)` 设置。点击与取得键盘焦点是不同动作，不能用焦点状态代替按下状态。只变颜色用 `invalidatePaint()`，只变摆放用 `invalidateArrange()`，文本或内容使期望尺寸变化用 `invalidateMeasure()`。
 
@@ -89,12 +89,13 @@ jewel::Element formRow() {
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/repeat.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
+#include <jewel/ui/properties.hpp>
 
 jewel::Element eventsView(jewel::ObservableCollection<int>& ids) {
     using namespace jewel;
     auto rows = itemsSource(ids, [](int id, std::size_t) {
         auto key = std::to_string(id);
-        return Element(ListItem("事件 " + key)).withKey(key);
+        return ListItem("事件 " + key) | properties::Key << key;
     });
     auto content = Element(Repeat().source(rows).itemExtent(56.0f).overscan(2));
     return Grid().rows({GridLength::pixels(240.0f)}).children({

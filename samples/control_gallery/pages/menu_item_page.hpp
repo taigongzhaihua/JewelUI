@@ -2,6 +2,7 @@
 
 #include <jewel/ui/controls/menu.hpp>
 #include <jewel/ui/controls/menu_item.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../control_page.hpp"
 
@@ -13,13 +14,14 @@ public:
         .name = "MenuItem",
         .group = "浮层",
         .description = "查看标题、分隔线、单选、勾选、快捷键和禁用行。",
-        .code = "MenuItem(\"属性\").shortcut(\"Alt+Enter\")",
+        .sourcePath = "samples/control_gallery/pages/menu_item_page.hpp",
     };
 
     explicit MenuItemPage(Dispatcher& dispatcher) : Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
-        content(exampleLayout(info, preview()));
+        content(exampleLayout(info, {demoCase(
+            "菜单项", "Button(\"查看菜单项\") | properties::Flyout << Ref<Widget>(menu)", preview())}));
     }
 
 private:
@@ -39,7 +41,7 @@ private:
         Ref<MenuItem> properties(new MenuItem("属性"));
         properties->shortcut("Alt+Enter").enabled(false);
         menu->items({heading, grid, ruler, separator, properties});
-        return Element(Button("查看菜单项")).withProperty(Widget::FlyoutProperty, Ref<Widget>(menu));
+        return Button("查看菜单项") | properties::Flyout << Ref<Widget>(menu);
     }
 };
 

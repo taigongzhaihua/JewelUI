@@ -13,6 +13,7 @@
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <string>
 #include <utility>
@@ -430,7 +431,7 @@ TEST_CASE("A tab control element carries selected index, binding and command",
         tabsElement({
             tabElement("一", pageElement("页一", "1")),
             tabElement("二", pageElement("页二", "2")),
-        }).withProperty(TabControl::SelectedIndexProperty, 1));
+        }) | jewel::as<TabControl> | jewel::properties::SelectedIndex << 1);
     CHECK(declared.tabs->selectedIndex() == 1);
     CHECK(declared.tabs->selectedItem() == declared.tabs->itemAt(1));
     CHECK(visiblePage(*declared.tabs)->title() == "页二");
@@ -444,8 +445,9 @@ TEST_CASE("A tab control element carries selected index, binding and command",
             tabElement("一", pageElement("页一", "1")),
             tabElement("二", pageElement("页二", "2")),
         })
-            .withBinding(TabControl::SelectedIndexProperty, jewel::bindTwoWay(bound))
-            .withCommand(jewel::Command([&fired] { ++fired; })));
+            | jewel::as<TabControl>
+            | jewel::properties::SelectedIndex << jewel::bindTwoWay(bound)
+            | jewel::properties::OnCommand << [&fired] { ++fired; });
     TabControl& tabs = *page.tabs;
     CHECK(tabs.selectedIndex() == 0);
     CHECK(bound.get() == 0);
@@ -474,7 +476,7 @@ TEST_CASE("A tab command can be removed without losing the selection handler", "
                         tabElement("B", pageElement("B", "2"))});
     prototype.onSelectionChanged([&](int index) { result = index + 1; });
     const Element plain = prototype;
-    auto page = mountTabs(dispatcher, reconciler, plain.withCommand([&] { result = 3; }));
+    auto page = mountTabs(dispatcher, reconciler, plain | jewel::properties::OnCommand << [&] { result = 3; });
     InputRouter router(*page.root);
     const auto click = [&](int index) {
         auto* item = page.tabs->itemAt(index);

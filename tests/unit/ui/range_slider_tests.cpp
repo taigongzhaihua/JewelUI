@@ -14,6 +14,7 @@
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <string>
 #include <utility>
@@ -81,9 +82,9 @@ TEST_CASE("A range slider keeps two ordered values inside its range", "[rangesli
     Dispatcher dispatcher;
     Reconciler reconciler;
     Ref<Widget> mounted = reconciler.mount(
-        Column().children({Element(RangeSlider())
-                               .withProperty(RangeSlider::LowProperty, 25.0f)
-                               .withProperty(RangeSlider::HighProperty, 75.0f)}),
+        Column().children({RangeSlider()
+                               | jewel::properties::Low << 25.0f
+                               | jewel::properties::High << 75.0f}),
         dispatcher);
     REQUIRE(mounted);
     jewel::detail::measureWidget(*mounted, jewel::Size{kWidth, kHeight});
@@ -252,9 +253,9 @@ TEST_CASE("A range slider steps its active thumb and roves between thumbs with T
     Ref<Widget> root = reconciler.mount(
         Column().children({
             Element(Button("前")),
-            Element(RangeSlider())
-                .withProperty(RangeSlider::LowProperty, 25.0f)
-                .withProperty(RangeSlider::HighProperty, 75.0f),
+            RangeSlider()
+                | jewel::properties::Low << 25.0f
+                | jewel::properties::High << 75.0f,
             Element(Button("后")),
         }),
         dispatcher);
@@ -337,13 +338,13 @@ TEST_CASE("A range slider element carries its properties, command and callback",
     int fired = 0;
     jewel::Property<float> boundLow{20.0f};
     Ref<Widget> root = reconciler.mount(
-        Column().children({Element(RangeSlider())
-                               .withProperty(RangeSlider::MaximumProperty, 200.0f)
-                               .withBinding(RangeSlider::LowProperty, jewel::bindTwoWay(boundLow))
-                               .withProperty(RangeSlider::HighProperty, 80.0f)
-                               .withProperty(RangeSlider::StepProperty, 5.0f)
-                               .withProperty(RangeSlider::LargeStepProperty, 25.0f)
-                               .withCommand(jewel::Command([&fired] { ++fired; }))}),
+        Column().children({RangeSlider()
+                               | jewel::properties::Maximum << 200.0f
+                               | jewel::properties::Low << jewel::bindTwoWay(boundLow)
+                               | jewel::properties::High << 80.0f
+                               | jewel::properties::Step << 5.0f
+                               | jewel::properties::LargeStep << 25.0f
+                               | jewel::properties::OnCommand << [&fired] { ++fired; }}),
         dispatcher);
     REQUIRE(root);
     jewel::detail::measureWidget(*root, jewel::Size{kWidth, kHeight});

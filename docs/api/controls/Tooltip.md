@@ -20,7 +20,7 @@ jewel::Element removeButton() {
 }
 ```
 
-动态值可用 `TooltipService::Text << binding`。短名和完整的 `TooltipService::TextProperty` 是同一个描述符，已有 `Element` 可用 `withProperty` 或 `withBinding`，已挂载控件可用 `setProperty` 单独更新。`TooltipService::attach` 是批量写入接口，会显式设置全部七个附加属性，包括 `TooltipOptions` 中未指定的默认值。若要保留其他配置或让宿主提供默认值，请只设置需要的键。
+动态值可用 `TooltipService::Text << binding`。短名和完整的 `TooltipService::TextProperty` 是同一个描述符，已有 `Element` 可直接用 `element | TooltipService::Text << binding`，已挂载控件可用 `setProperty` 单独更新。`TooltipService::attach` 是批量写入接口，会显式设置全部七个附加属性，包括 `TooltipOptions` 中未指定的默认值。若要保留其他配置或让宿主提供默认值，请只设置需要的键。
 
 等待中的同一锚点保留原显示截止时间。到点时服务重新检查控件是否仍在该窗口内、触发方式是否匹配，并读取最新文字和显示时长。更改 `showDelay` 不会重新启动本次等待。
 

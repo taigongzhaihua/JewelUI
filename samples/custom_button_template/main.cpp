@@ -10,18 +10,18 @@
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/templates/template_registry.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <iostream>
 
 namespace {
 
 jewel::ControlTemplate flatButtonTemplate() {
-    // 构建器会追加子元素；部件名随 `Element` 一起传递，因此先构建框架，
-    // 之后再为它（及其标签）命名。
-    jewel::Element label = jewel::Element(jewel::TextBlock()).withPart("PART_Label");
-    jewel::Element frame =
-        jewel::Border().padding(jewel::Thickness{12.0f, 8.0f, 12.0f, 8.0f}).children({label});
-    frame = frame.withPart("PART_Background");
+    using namespace jewel::properties;
+    jewel::Element frame = jewel::Border()
+        | Part << "PART_Background"
+        | Padding << jewel::Thickness{12.0f, 8.0f, 12.0f, 8.0f}
+        | Children << jewel::Elements{jewel::TextBlock() | Part << "PART_Label"};
 
     return jewel::ControlTemplate(frame)
         .part<jewel::Border>("PART_Background")

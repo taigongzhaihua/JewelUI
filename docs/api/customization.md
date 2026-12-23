@@ -32,7 +32,7 @@ void useDarkTheme(jewel::Application& app) {
 
 ## 模板与行为
 
-1. 用 `Element::withPart("PART_Label")` 给模板树中的元素命名，名称须和宿主使用的部件名一致。
+1. 用 `Part << "PART_Label"` 给模板树中的元素命名，名称须和宿主使用的部件名一致。
 2. 用 [ControlTemplate](../../include/jewel/ui/templates/control_template.hpp) 的 `part<TextBlock>("PART_Label")` 声明类型，再用 `bind(Button::TextProperty, "PART_Label", TextBlock::TextProperty)` 将宿主文字送入标签。属性类型应一致。
 3. 在创建页面前，通过 `app.templates().add(Button::typeTag(), "flat", value)` 注册。需要该模板的实例调用 `templateKey("flat")`。空键是类型默认项；只改一个实例用 `templateOverride`。完整部件和绑定见[按钮模板](../../samples/custom_button_template/main.cpp)。
 4. [TemplateRegistry](../../include/jewel/ui/templates/template_registry.hpp) 持有模板副本，仅在 UI 线程修改。`find()` 返回的指针只在注册表下次变更前有效，不要长期缓存。

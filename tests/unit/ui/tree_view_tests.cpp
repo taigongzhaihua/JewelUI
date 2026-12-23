@@ -14,6 +14,7 @@
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/properties.hpp>
 #include <render/api/scene.hpp>
 
 #include <chrono>
@@ -636,10 +637,10 @@ TEST_CASE("A tree view element carries bindings, commands and payload callbacks"
     prototype.onSelectionChanged([&selections](TreeViewItem* item) { selections.push_back(item); })
         .onItemInvoked([&invokes](TreeViewItem* item) { invokes.push_back(item); });
     Ref<Widget> root = reconciler.mount(
-        Element(std::move(prototype))
-            .withBinding(TreeView::RootsProperty, jewel::bind(roots))
-            .withBinding(TreeView::SelectionModeProperty, jewel::bind(mode))
-            .withBinding(TreeView::SelectedItemProperty, jewel::bindTwoWay(selected)),
+        std::move(prototype)
+            | jewel::properties::Roots << jewel::bind(roots)
+            | jewel::properties::SelectionMode << jewel::bind(mode)
+            | jewel::properties::SelectedItem << jewel::bindTwoWay(selected),
         dispatcher);
     REQUIRE(root);
     auto* view = dynamic_cast<TreeView*>(root.get());
@@ -682,9 +683,9 @@ TEST_CASE("A tree view element carries bindings, commands and payload callbacks"
     Ref<TreeViewItem> d = Ref<TreeViewItem>(new TreeViewItem("D"));
     TreeView commandPrototype;
     Ref<Widget> commandRoot = reconciler.mount(
-        Element(std::move(commandPrototype))
-            .withProperty(TreeView::RootsProperty, std::vector<Ref<TreeViewItem>>{c, d})
-            .withCommand(Command([&fired] { ++fired; })),
+        std::move(commandPrototype)
+            | jewel::properties::Roots << std::vector<Ref<TreeViewItem>>{c, d}
+            | jewel::properties::OnCommand << [&fired] { ++fired; },
         dispatcher);
     REQUIRE(commandRoot);
     auto* commandView = dynamic_cast<TreeView*>(commandRoot.get());
@@ -703,9 +704,9 @@ TEST_CASE("A tree view element carries bindings, commands and payload callbacks"
     TreeView multiPrototype;
     multiPrototype.selectionMode(SelectionMode::Multiple);
     Ref<Widget> multiRoot = reconciler.mount(
-        Element(std::move(multiPrototype))
-            .withProperty(TreeView::RootsProperty, std::vector<Ref<TreeViewItem>>{e, f})
-            .withBinding(TreeView::SelectedItemsProperty, jewel::bindTwoWay(multiSelection)),
+        std::move(multiPrototype)
+            | jewel::properties::Roots << std::vector<Ref<TreeViewItem>>{e, f}
+            | jewel::properties::SelectedItems << jewel::bindTwoWay(multiSelection),
         dispatcher);
     REQUIRE(multiRoot);
     auto* multiView = dynamic_cast<TreeView*>(multiRoot.get());

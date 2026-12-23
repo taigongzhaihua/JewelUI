@@ -1,6 +1,7 @@
 #pragma once
 
 #include <jewel/ui/controls/range_slider.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../control_page.hpp"
 
@@ -34,42 +35,42 @@ private:
         return {
             demoCase(
                 "区间选择",
-                "Element(RangeSlider())\n"
-                "    .withBinding(RangeSlider::LowProperty, bindTwoWay(rangeLow))\n"
-                "    .withBinding(RangeSlider::HighProperty, bindTwoWay(rangeHigh))",
+                "RangeSlider()\n"
+                "    | properties::Low << bindTwoWay(rangeLow)\n"
+                "    | properties::High << bindTwoWay(rangeHigh)",
                 Row().spacing(16.0f).children({
-                    Element(RangeSlider())
-                        .withProperty(Widget::MinWidthProperty, 240.0f)
-                        .withProperty(Widget::MaxWidthProperty, 240.0f)
-                        .withBinding(RangeSlider::LowProperty, bindTwoWay(rangeLow))
-                        .withBinding(RangeSlider::HighProperty, bindTwoWay(rangeHigh)),
+                    RangeSlider()
+                        | properties::MinWidth << 240.0f
+                        | properties::MaxWidth << 240.0f
+                        | properties::Low << bindTwoWay(rangeLow)
+                        | properties::High << bindTwoWay(rangeHigh),
                     text(bind(caption)),
                 }),
                 "两个端点共同表达一个有序区间，Tab 可切换活动端点。"),
             demoCase(
                 "初始范围",
-                "Element(RangeSlider())\n"
-                "    .withProperty(RangeSlider::LowProperty, 20.0f)\n"
-                "    .withProperty(RangeSlider::HighProperty, 80.0f)",
+                "RangeSlider()\n"
+                "    | properties::Low << 20.0f\n"
+                "    | properties::High << 80.0f",
                 Row().spacing(16.0f).children({
-                    Element(RangeSlider())
-                        .withProperty(Widget::MinWidthProperty, 240.0f)
-                        .withProperty(Widget::MaxWidthProperty, 240.0f)
-                        .withProperty(RangeSlider::LowProperty, 20.0f)
-                        .withProperty(RangeSlider::HighProperty, 80.0f),
+                    RangeSlider()
+                        | properties::MinWidth << 240.0f
+                        | properties::MaxWidth << 240.0f
+                        | properties::Low << 20.0f
+                        | properties::High << 80.0f,
                     text("初始区间：20–80", Scale::BodyMedium),
                 }),
                 "直接设置下界与上界。"),
             demoCase("禁用状态",
-                     "Element(RangeSlider())\n"
-                     "    .withProperty(Control::EnabledProperty, false)",
+                     "RangeSlider()\n"
+                     "    | properties::Enabled << false",
                      Row().spacing(16.0f).children({
-                         Element(RangeSlider())
-                             .withProperty(Widget::MinWidthProperty, 240.0f)
-                             .withProperty(Widget::MaxWidthProperty, 240.0f)
-                             .withProperty(RangeSlider::LowProperty, 25.0f)
-                             .withProperty(RangeSlider::HighProperty, 75.0f)
-                             .withProperty(Control::EnabledProperty, false),
+                         RangeSlider()
+                             | properties::MinWidth << 240.0f
+                             | properties::MaxWidth << 240.0f
+                             | properties::Low << 25.0f
+                             | properties::High << 75.0f
+                             | properties::Enabled << false,
                      }),
                      "禁用后不响应拖动与键盘调节。"),
         };

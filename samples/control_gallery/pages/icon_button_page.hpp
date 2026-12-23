@@ -2,6 +2,7 @@
 
 #include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/vector_image.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../control_page.hpp"
 #include "../icons.hpp"
@@ -78,9 +79,8 @@ private:
                 }),
                 "toggleable(true) 让点击在选中与未选中之间切换。"),
             demoCase("禁用状态",
-                     std::string("Element(IconButton().variant(\"") + disabledStyle +
-                         "\")).withProperty(\n"
-                         "    Control::EnabledProperty, false)",
+                     std::string("IconButton() | properties::Variant << \"") + disabledStyle +
+                         "\" | properties::Enabled << false",
                      Row().spacing(12.0f).children(
                          {make(disabledStyle, false, false, false)}),
                      "禁用图标按钮不响应输入。"),

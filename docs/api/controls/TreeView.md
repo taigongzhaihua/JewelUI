@@ -57,7 +57,7 @@ jewel::Element folderTree() {
 | `onSelectionChanged(TreeViewItem*)` | 用户操作改变选中后调用 |
 | `onItemInvoked(TreeViewItem*)` | 用户激活条目时调用 |
 
-程序化写入选中集合或切换选择模式不触发回调；模式切换会裁剪过多的选中项（`None` 清空，`Single` 只保留第一项）。多选模式下写入 `SelectedItemProperty` 会替换为只含该条目的集合；条目本来就在选中集合里时保持不变，避免双向绑定回写首个选中项时把多选裁成单选。用户点击标题行、聚焦后按空格/回车，或 `withCommand` 命令，都会走同一条激活路径：先按选择模式更新选中并通知 `onSelectionChanged(item)`，再通知 `onItemInvoked(item)`。回调随 `TreeViewPayload` 穿过元素快照；条目自己的展开回调随 `TreeViewItemPayload` 往返。
+程序化写入选中集合或切换选择模式不触发回调；模式切换会裁剪过多的选中项（`None` 清空，`Single` 只保留第一项）。多选模式下写入 `SelectedItemProperty` 会替换为只含该条目的集合；条目本来就在选中集合里时保持不变，避免双向绑定回写首个选中项时把多选裁成单选。用户点击标题行、聚焦后按空格/回车，或 `OnCommand << action` 命令，都会走同一条激活路径：先按选择模式更新选中并通知 `onSelectionChanged(item)`，再通知 `onItemInvoked(item)`。回调随 `TreeViewPayload` 穿过元素快照；条目自己的展开回调随 `TreeViewItemPayload` 往返。
 
 ## 指针与键盘
 

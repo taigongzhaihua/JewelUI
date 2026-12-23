@@ -2,6 +2,7 @@
 
 #include <jewel/ui/controls/wrap.hpp>
 #include <jewel/ui/tooltip_service.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../catalog.hpp"
 
@@ -25,7 +26,7 @@ public:
             text("选择控件查看不同形态的交互示例与对应 C++ 代码。", Scale::BodyMedium),
             action("GitHub 仓库", [] {
                 openExternalUrl("https://github.com/taigongzhaihua/JewelUI");
-            }).withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left),
+            }) | properties::HorizontalAlignment << HorizontalAlignment::Left,
         };
         std::vector<Element> links;
         std::string_view group;
@@ -47,7 +48,7 @@ public:
             }
             links.push_back(action(std::string(entry.name), [this, &entry] {
                                 entry.navigate(*frame());
-                            }).withProperty(TooltipService::TextProperty, std::string(entry.description)));
+                            }) | TooltipService::Text << std::string(entry.description));
         }
         flush();
         if (group.empty()) {

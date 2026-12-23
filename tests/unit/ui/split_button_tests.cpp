@@ -15,6 +15,7 @@
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <chrono>
 #include <cmath>
@@ -441,11 +442,11 @@ TEST_CASE("A split button exposes its flyout and survives the element snapshot",
     int fired = 0;
     Reconciler reconciler;
     Ref<Widget> root = reconciler.mount(
-        Column().children({Element(SplitButton("保存"))
-                               .withProperty(SplitButton::TextProperty, std::string("另存为"))
-                               .withProperty(SplitButton::VariantProperty, std::string("tonal"))
-                               .withProperty(Widget::FlyoutProperty, Ref<Widget>(menu))
-                               .withCommand(jewel::Command([&fired] { ++fired; }))}),
+        Column().children({SplitButton("保存")
+                               | jewel::properties::Text << "另存为"
+                               | jewel::properties::Variant << "tonal"
+                               | jewel::properties::Flyout << Ref<Widget>(menu)
+                               | jewel::properties::OnCommand << [&fired] { ++fired; }}),
         dispatcher);
     REQUIRE(root);
     jewel::detail::measureWidget(*root, jewel::Size{kWidth, 120.0f});

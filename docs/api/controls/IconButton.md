@@ -42,7 +42,7 @@ jewel::Element makePinButton(jewel::SvgDocument pinIcon) {
 
 `checked(bool)`、`IsCheckedProperty` 和绑定写入只同步状态（动作形态可用于由外部模型驱动的选中外观），不调用 `onToggled`。直接调用 `toggle()` 则是显式程序化切换，会翻转并调用回调，即使按钮当前禁用；`onToggled` setter 替换旧处理器，传空函数清除。
 
-通过声明式 `withCommand` 设置的命令接到点击：可选中形态先切换再执行命令，动作形态直接执行命令。
+通过声明式 `OnCommand << action` 设置的命令接到点击：可选中形态先切换再执行命令，动作形态直接执行命令。
 
 ## 图标颜色与输入
 

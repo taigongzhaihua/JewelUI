@@ -455,7 +455,7 @@ TEST_CASE("Attached keys accept user types and distinguish equal names", "[prope
         "Test.Marker", {"other"}, jewel::Invalidation::Visual};
     Dispatcher dispatcher;
     const Element plain = Border();
-    auto widget = mount(plain.withProperty(first, Marker{"one"}).withProperty(first, Marker{"two"}),
+    auto widget = mount(plain | first << Marker{"one"} | first << Marker{"two"},
                         dispatcher);
     CHECK(widget->getProperty(first).label == "two");
     CHECK(widget->getProperty(second).label == "other");
@@ -470,7 +470,7 @@ TEST_CASE("Attached keys share binding, observation and declaration removal", "[
     Reconciler reconciler;
     Property<int> row{2};
     const Element plain = Border();
-    const auto bound = plain.withBinding(jewel::Grid::RowProperty, jewel::bindTwoWay(row));
+    const jewel::Element bound = plain | jewel::Grid::Row << jewel::bindTwoWay(row);
     auto widget = mount(bound, dispatcher);
     CHECK(jewel::Grid::row(*widget) == 2);
     std::vector<int> changes;
@@ -583,12 +583,12 @@ TEST_CASE("Mounted widgets share only immutable property tables until redeclared
     Dispatcher dispatcher;
     Reconciler reconciler;
     Element original = jewel::Button("Save");
-    const auto changed = original.withProperty(Widget::OpacityProperty, 0.5f);
+    const jewel::Element changed = original | jewel::properties::Opacity << 0.5f;
     auto mounted = mount(original, dispatcher);
     REQUIRE(mounted);
     CHECK(mounted->opacity() == 1.0f);
     const std::weak_ptr table = ElementAccess::get(original)->properties;
-    CHECK(table.lock() == ElementAccess::get(original.withKey("other"))->properties);
+    CHECK(table.lock() == ElementAccess::get(original | jewel::properties::Key << "other")->properties);
     original = {};
     REQUIRE_FALSE(table.expired());
     CHECK(table.lock() == WidgetAccess::declaredProperties(*mounted));
@@ -604,10 +604,10 @@ TEST_CASE("Replacing one snapshot entry keeps sibling values alive after the pro
     const Element declaration = [&] {
         jewel::Button prototype("Original");
         prototype.variant("outlined").name("Long accessible button name").blur(4.0f);
-        return Element(prototype)
-            .withProperty(Widget::OpacityProperty, 0.5f)
-            .withProperty(jewel::Control::TabIndexProperty, 7)
-            .withBinding(jewel::Button::TextProperty, jewel::bind(source));
+        return std::move(prototype)
+            | jewel::properties::Opacity << 0.5f
+            | jewel::properties::TabIndex << 7
+            | jewel::properties::Text << jewel::bind(source);
     }();
     const auto mounted = mount(declaration, dispatcher);
     auto* button = dynamic_cast<jewel::Button*>(mounted.get());
@@ -630,10 +630,10 @@ TEST_CASE("Replacing popup references releases them independently of the snapsho
         weak = jewel::WeakRef<Widget>(popup);
         jewel::Button prototype("Open");
         prototype.flyout(popup).contextMenu(popup);
-        return Element(prototype).withProperty(Widget::FlyoutProperty, Ref<Widget>{});
+        return Element(prototype) | jewel::properties::Flyout << Ref<Widget>{};
     }();
     REQUIRE_FALSE(weak.expired());
-    declaration = declaration.withProperty(Widget::ContextMenuProperty, Ref<Widget>{});
+    declaration = declaration | jewel::properties::ContextMenu << Ref<Widget>{};
     CHECK(weak.expired());
     const auto mounted = mount(declaration, dispatcher);
     CHECK_FALSE(mounted->flyout());
@@ -675,7 +675,7 @@ TEST_CASE("An element property value goes through the key", "[property]") {
     const CornerRadii corners = CornerRadii::uniform(6.0f);
     const std::optional<CornerRadii> overridden = corners;
     const Element element =
-        Element(Border()).withProperty(jewel::Control::CornerRadiiProperty, overridden);
+        Border() | jewel::properties::CornerRadii << overridden;
 
     Dispatcher dispatcher;
     Ref<Widget> mounted = mount(element, dispatcher);
@@ -689,8 +689,7 @@ TEST_CASE("An element property value goes through the key", "[property]") {
 TEST_CASE("Measured fields invalidate once for bindings and setters", "[property]") {
     Dispatcher dispatcher;
     Property<std::string> source{std::string("Save")};
-    const auto element = Element(jewel::Button()).withBinding(jewel::Button::TextProperty,
-                                                             jewel::bind(source));
+    const jewel::Element element = jewel::Button() | jewel::properties::Text << jewel::bind(source);
     Ref<Widget> mounted = mount(element, dispatcher);
     auto* button = dynamic_cast<jewel::Button*>(mounted.get());
     REQUIRE(button != nullptr);
@@ -728,7 +727,7 @@ TEST_CASE("Detached builders reject live bindings before changing either endpoin
     CHECK(builder->getProperty(jewel::TooltipService::TextProperty) == "local");
 
     const Element declaration = *builder;
-    auto mounted = mount(declaration.withBinding(jewel::TooltipService::TextProperty, binding), dispatcher);
+    auto mounted = mount(declaration | jewel::TooltipService::Text << binding, dispatcher);
     CHECK(mounted->getProperty(jewel::TooltipService::TextProperty) == "updated");
     mounted->setProperty(jewel::TooltipService::TextProperty, std::string("edited"));
     CHECK(source.get() == "edited");
@@ -747,7 +746,7 @@ TEST_CASE("A dispatcher-owned instance can bind before entering a tree", "[prope
 TEST_CASE("A binding pushes its value and follows the source", "[property]") {
     Property<Brush> source{colour(0xFF00FF00)};
     const Element element =
-        Element(Border()).withBinding(Border::BackgroundProperty, jewel::bind(source));
+        Border() | jewel::properties::Background << jewel::bind(source);
 
     Dispatcher dispatcher;
     Ref<Widget> mounted = mount(element, dispatcher);
@@ -779,7 +778,7 @@ TEST_CASE("Shared tables replay bindings and non-comparable shapes at the mask b
     jewel::addProperty(properties, Widget::ClipProperty, rectShape(Rect{0, 0, 10, 10}));
     const auto bound = jewel::detail::ElementAccess::make(
         plain.type(), {}, 0, {}, nullptr, std::move(properties),
-        jewel::detail::ElementAccess::factory(plain)).withBinding(Widget::OpacityProperty, jewel::bind(source));
+        jewel::detail::ElementAccess::factory(plain)) | jewel::properties::Opacity << jewel::bind(source);
     REQUIRE(jewel::detail::ElementAccess::properties(bound).size() == static_cast<std::size_t>(count));
     auto widget = reconciler.mount(bound, dispatcher);
     REQUIRE(widget);
@@ -803,8 +802,8 @@ TEST_CASE("Shadowed two-way bindings never subscribe or write back", "[property]
     Reconciler reconciler;
     Property<float> source{0.25f};
     const Element plain = Border();
-    const auto bound = ElementAccess::make(plain.type(), {}, 0, {}, nullptr)
-                           .withBinding(Widget::OpacityProperty, jewel::bindTwoWay(source));
+    const jewel::Element bound = ElementAccess::make(plain.type(), {}, 0, {}, nullptr)
+                           | jewel::properties::Opacity << jewel::bindTwoWay(source);
     const auto binding = ElementAccess::properties(bound).front();
     const auto make = [&](std::vector<jewel::PropertyEntry> entries) {
         return ElementAccess::make(plain.type(), {}, 0, {}, nullptr, std::move(entries),
@@ -828,7 +827,7 @@ TEST_CASE("Shadowed two-way bindings never subscribe or write back", "[property]
     CHECK(source.get() == 0.125f);
     source.set(0.25f);
     CHECK(widget->opacity() == 0.75f);
-    auto rebound = fixed.withBinding(Widget::OpacityProperty, jewel::bindTwoWay(source));
+    jewel::Element rebound = fixed | jewel::properties::Opacity << jewel::bindTwoWay(source);
     reconciler.reconcile(rebound, *widget);
     CHECK(widget->opacity() == 0.25f);
 }
@@ -846,9 +845,9 @@ TEST_CASE("Rebinding a key replaces the subscription instead of stacking it", "[
 
     // 对同一控件用不同数据源做两次协调：第二个绑定必须替换第一个，
     // 而不是叠加。
-    Element bound = Element(Border()).withBinding(Border::BackgroundProperty, jewel::bind(first));
+    Element bound = Border() | jewel::properties::Background << jewel::bind(first);
     reconciler.reconcile(bound, *widget);
-    bound = Element(Border()).withBinding(Border::BackgroundProperty, jewel::bind(second));
+    bound = Border() | jewel::properties::Background << jewel::bind(second);
     reconciler.reconcile(bound, *widget);
 
     first.set(colour(0xFF112233));
@@ -866,12 +865,12 @@ TEST_CASE("Replacing a two-way declaration disconnects both directions before wr
     Property<float> first{0.25f};
     Property<float> second{0.75f};
     const Element plain = Border();
-    const auto bound = plain.withBinding(Widget::OpacityProperty, jewel::bindTwoWay(first));
+    const jewel::Element bound = plain | jewel::properties::Opacity << jewel::bindTwoWay(first);
     auto widget = reconciler.mount(bound, dispatcher);
     REQUIRE(widget);
     REQUIRE(widget->opacity() == 0.25f);
     SECTION("another source") {
-        reconciler.reconcile(plain.withBinding(Widget::OpacityProperty, jewel::bindTwoWay(second)), *widget);
+        reconciler.reconcile(plain | jewel::properties::Opacity << jewel::bindTwoWay(second), *widget);
         CHECK(widget->opacity() == 0.75f);
         CHECK(first.get() == 0.25f);
         widget->opacity(0.5f);
@@ -917,7 +916,7 @@ TEST_CASE("Reusing a binding refreshes its value without resubscribing or writin
     Reconciler reconciler;
     auto source = std::make_shared<Source>();
     const auto binding = jewel::detail::BindingAccess::make<float>(source, jewel::BindingMode::TwoWay);
-    const auto bound = Element(Border()).withBinding(Widget::OpacityProperty, binding);
+    const jewel::Element bound = Border() | jewel::properties::Opacity << binding;
     auto widget = reconciler.mount(bound, dispatcher);
     REQUIRE(widget);
     REQUIRE(source->subscriptions == 1);
@@ -925,7 +924,7 @@ TEST_CASE("Reusing a binding refreshes its value without resubscribing or writin
     reconciler.reconcile(bound, *widget);
     CHECK(widget->opacity() == 0.75f);
     source->value = 0.5f;
-    reconciler.reconcile(bound.withProperty(Widget::ZIndexProperty, 3), *widget);
+    reconciler.reconcile(bound | jewel::properties::ZIndex << 3, *widget);
     CHECK(widget->opacity() == 0.5f);
     CHECK(source->subscriptions == 1);
     CHECK(source->writes == 0);
@@ -940,7 +939,7 @@ TEST_CASE("A binding refresh supersedes queued values without losing later updat
     Dispatcher dispatcher;
     Reconciler reconciler;
     Property<float> source{0.25f};
-    const auto bound = Element(Border()).withBinding(Widget::OpacityProperty, jewel::bindTwoWay(source));
+    const jewel::Element bound = Border() | jewel::properties::Opacity << jewel::bindTwoWay(source);
     auto widget = reconciler.mount(bound, dispatcher);
     REQUIRE(widget);
     std::thread worker([&] { source.set(0.5f); });
@@ -1008,8 +1007,7 @@ TEST_CASE("Leaving the tree drops the binding", "[property]") {
     Reconciler reconciler;
     column->setChildren({});
 
-    const Element child = Element(Border()).withBinding(Border::BackgroundProperty,
-                                                        jewel::bind(source));
+    const Element child = Border() | jewel::properties::Background << jewel::bind(source);
     reconciler.reconcile(Column().children({child}), *root);
     REQUIRE(column->children().size() == 1);
 
@@ -1059,8 +1057,7 @@ TEST_CASE("A TwoWay binding writes control changes back to the source", "[proper
     widget->addRef();
 
     Reconciler reconciler;
-    reconciler.reconcile(Element(Border()).withBinding(jewel::Control::CornerRadiiProperty,
-                                                       jewel::bindTwoWay(source)),
+    reconciler.reconcile(Border() | jewel::properties::CornerRadii << jewel::bindTwoWay(source),
                          *widget);
 
     // 挂载时：数据源 -> 控件。
@@ -1148,10 +1145,10 @@ TEST_CASE("Control data properties are keys, so elements carry them", "[property
 TEST_CASE("Every widget visual property is a key an element can carry", "[property]") {
     // 控件的视觉部分过去放在 `VisualPayload` 中；现在它是一张键表，
     // 因此声明式写法可以按身份访问其中任意一项。
-    const Element element = Element(Border())
-                                .withProperty(Widget::MarginProperty, jewel::Thickness{1, 2, 3, 4})
-                                .withProperty(Widget::OpacityProperty, 0.5f)
-                                .withProperty(Widget::ZIndexProperty, 7);
+    const Element element = Border()
+                                | jewel::properties::Margin << jewel::Thickness{1, 2, 3, 4}
+                                | jewel::properties::Opacity << 0.5f
+                                | jewel::properties::ZIndex << 7;
 
     Dispatcher dispatcher;
     Ref<Widget> mounted = mount(element, dispatcher);
@@ -1164,10 +1161,10 @@ TEST_CASE("Every widget visual property is a key an element can carry", "[proper
 TEST_CASE("Control state properties are keys, so an element can disable a control", "[property]") {
     // 控件、控制类与具体控制类的键表必须串成一条链：混合使用三者的声明
     // 必须能触达全部三张表。
-    const Element element = Element(jewel::Button("Save"))
-                                .withProperty(Widget::MarginProperty, jewel::Thickness{5, 0, 0, 0})
-                                .withProperty(jewel::Control::EnabledProperty, false)
-                                .withProperty(jewel::Control::TabIndexProperty, 3);
+    const Element element = jewel::Button("Save")
+                                | jewel::properties::Margin << jewel::Thickness{5, 0, 0, 0}
+                                | jewel::properties::Enabled << false
+                                | jewel::properties::TabIndex << 3;
 
     Dispatcher dispatcher;
     Ref<Widget> mounted = mount(element, dispatcher);
@@ -1180,10 +1177,10 @@ TEST_CASE("Control state properties are keys, so an element can disable a contro
 
 TEST_CASE("A text block carries its typography through the keys", "[property]") {
     const Element element =
-        Element(jewel::TextBlock("label"))
-            .withProperty(jewel::TextBlock::TextProperty, std::string("other"))
-            .withProperty(jewel::TextBlock::AlignmentProperty, jewel::TextAlignment::Center)
-            .withProperty(jewel::TextBlock::MaxLinesProperty, 2u);
+        jewel::TextBlock("label")
+            | jewel::properties::Text << "other"
+            | jewel::properties::Alignment << jewel::TextAlignment::Center
+            | jewel::properties::MaxLines << 2u;
 
     Dispatcher dispatcher;
     Ref<Widget> mounted = mount(element, dispatcher);

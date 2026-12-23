@@ -15,6 +15,7 @@
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <catch_amalgamated.hpp>
 
@@ -68,8 +69,7 @@ Element iconElement() {
 
 Ref<Widget> mountFab(Element element, Dispatcher& dispatcher, Reconciler& reconciler) {
     Ref<Widget> root = reconciler.mount(
-        Column().children({element.withProperty(Widget::HorizontalAlignmentProperty,
-                                                HorizontalAlignment::Left)}),
+        Column().children({element | jewel::properties::HorizontalAlignment << HorizontalAlignment::Left}),
         dispatcher);
     REQUIRE(root);
     jewel::detail::measureWidget(*root, Size{400.0f, 200.0f});
@@ -176,7 +176,7 @@ TEST_CASE("A FAB measures the MD3 sizes and lays out its icon and extended label
     // Small 40×40、Regular 56×56、Large 96×96；图标槽分别居中为 24 / 24 / 36。
     {
         Ref<Widget> root =
-            mountFab(Element(Fab(iconElement())).withProperty(Fab::SizeProperty, FabSize::Small),
+            mountFab(Fab(iconElement()) | jewel::properties::Size << FabSize::Small,
                      dispatcher, reconciler);
         Fab* fab = fabOf(root);
         REQUIRE(fab != nullptr);
@@ -203,7 +203,7 @@ TEST_CASE("A FAB measures the MD3 sizes and lays out its icon and extended label
     }
     {
         Ref<Widget> root =
-            mountFab(Element(Fab(iconElement())).withProperty(Fab::SizeProperty, FabSize::Large),
+            mountFab(Fab(iconElement()) | jewel::properties::Size << FabSize::Large,
                      dispatcher, reconciler);
         Fab* fab = fabOf(root);
         REQUIRE(fab != nullptr);
@@ -233,7 +233,7 @@ TEST_CASE("A FAB measures the MD3 sizes and lays out its icon and extended label
     }
     {
         Ref<Widget> root =
-            mountFab(Element(Fab(iconElement())).withProperty(Fab::SizeProperty, FabSize::Extended),
+            mountFab(Fab(iconElement()) | jewel::properties::Size << FabSize::Extended,
                      dispatcher, reconciler);
         Fab* fab = fabOf(root);
         REQUIRE(fab != nullptr);
@@ -319,10 +319,10 @@ TEST_CASE("A FAB clicks, focuses and runs commands like a button", "[fab]") {
     // 声明式：属性、工厂类型与命令都穿过元素快照。
     int commands = 0;
     Ref<Widget> declared = mountFab(
-        Element(Fab(iconElement()))
-            .withProperty(Fab::SizeProperty, FabSize::Large)
-            .withProperty(Fab::VariantProperty, std::string("secondary"))
-            .withCommand([&commands] { ++commands; }),
+        Fab(iconElement())
+            | jewel::properties::Size << FabSize::Large
+            | jewel::properties::Variant << "secondary"
+            | jewel::properties::OnCommand << [&commands] { ++commands; },
         dispatcher, reconciler);
     Fab* large = fabOf(declared);
     REQUIRE(large != nullptr);
@@ -339,7 +339,7 @@ TEST_CASE("A FAB clicks, focuses and runs commands like a button", "[fab]") {
 
     // 标签走 Button::TextProperty：声明式写入后同样被识别为扩展 FAB。
     Ref<Widget> labelled = mountFab(
-        Element(Fab(iconElement())).withProperty(Fab::TextProperty, std::string("新建")),
+        Fab(iconElement()) | jewel::properties::Text << "新建",
         dispatcher, reconciler);
     Fab* labelledFab = fabOf(labelled);
     REQUIRE(labelledFab != nullptr);

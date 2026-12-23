@@ -1,6 +1,7 @@
 #pragma once
 
 #include <jewel/ui/controls/text_box.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../control_page.hpp"
 
@@ -25,12 +26,12 @@ private:
     Property<std::string> typed{std::string("可编辑文本")};
 
     Element inputBox() {
-        return Element(TextBox())
-            .withProperty(TextBox::PlaceholderProperty, std::string("在这里输入…"))
-            .withProperty(Widget::MinWidthProperty, 360.0f)
-            .withProperty(Widget::MaxWidthProperty, 360.0f)
-            .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left)
-            .withBinding(TextBox::TextProperty, bindTwoWay(typed));
+        return TextBox()
+            | properties::Placeholder << "在这里输入…"
+            | properties::MinWidth << 360.0f
+            | properties::MaxWidth << 360.0f
+            | properties::HorizontalAlignment << HorizontalAlignment::Left
+            | properties::Text << bindTwoWay(typed);
     }
 
     std::vector<DemoCase> examples() {
@@ -38,9 +39,9 @@ private:
         return {
             demoCase(
                 "单行输入",
-                "Element(TextBox())\n"
-                "    .withProperty(TextBox::PlaceholderProperty, \"在这里输入…\")\n"
-                "    .withBinding(TextBox::TextProperty, bindTwoWay(typed))",
+                "TextBox()\n"
+                "    | properties::Placeholder << \"在这里输入…\"\n"
+                "    | properties::Text << bindTwoWay(typed)",
                 Column().spacing(12.0f).children({
                     inputBox(),
                     text(bind(typed), Scale::BodyLarge),
@@ -48,47 +49,46 @@ private:
                 "单行输入框支持占位符、双向绑定和默认编辑菜单。"),
             demoCase(
                 "样式变体",
-                "Element(TextBox())\n"
-                "    .withProperty(TextBox::VariantProperty, \"" + variant + "\")\n"
-                "    .withProperty(TextBox::PlaceholderProperty, \"" + alternateFieldLabel() + "\")",
+                "TextBox()\n"
+                "    | properties::Variant << \"" + variant + "\"\n"
+                "    | properties::Placeholder << \"" + alternateFieldLabel() + "\"",
                 Column().spacing(12.0f).children({
-                    Element(TextBox())
-                        .withProperty(TextBox::VariantProperty, variant)
-                        .withProperty(TextBox::PlaceholderProperty, alternateFieldLabel())
-                        .withProperty(Widget::MinWidthProperty, 360.0f)
-                        .withProperty(Widget::MaxWidthProperty, 360.0f)
-                        .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left),
+                    TextBox()
+                        | properties::Variant << variant
+                        | properties::Placeholder << alternateFieldLabel()
+                        | properties::MinWidth << 360.0f
+                        | properties::MaxWidth << 360.0f
+                        | properties::HorizontalAlignment << HorizontalAlignment::Left,
                 }),
-                "通过 VariantProperty 切换输入框的容器样式。"),
+                "通过 Variant 切换输入框的容器样式。"),
             demoCase(
                 "多行输入",
-                "Element(TextBox())\n"
-                "    .withProperty(TextBox::PlaceholderProperty, \"多行输入：回车换行\")\n"
-                "    .withProperty(TextBox::AcceptsReturnProperty, true)\n"
-                "    .withProperty(TextBox::WrappingProperty, TextWrapping::Wrap)",
+                "TextBox()\n"
+                "    | properties::Placeholder << \"多行输入：回车换行，超出高度滚动\"\n"
+                "    | properties::AcceptsReturn << true\n"
+                "    | properties::Wrapping << TextWrapping::Wrap",
                 Column().spacing(12.0f).children({
-                    Element(TextBox())
-                        .withProperty(TextBox::PlaceholderProperty,
-                                      std::string("多行输入：回车换行，超出高度滚动"))
-                        .withProperty(TextBox::AcceptsReturnProperty, true)
-                        .withProperty(TextBox::WrappingProperty, TextWrapping::Wrap)
-                        .withProperty(Widget::MinWidthProperty, 360.0f)
-                        .withProperty(Widget::MaxWidthProperty, 360.0f)
-                        .withProperty(Widget::MaxHeightProperty, 96.0f)
-                        .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left),
+                    TextBox()
+                        | properties::Placeholder << "多行输入：回车换行，超出高度滚动"
+                        | properties::AcceptsReturn << true
+                        | properties::Wrapping << TextWrapping::Wrap
+                        | properties::MinWidth << 360.0f
+                        | properties::MaxWidth << 360.0f
+                        | properties::MaxHeight << 96.0f
+                        | properties::HorizontalAlignment << HorizontalAlignment::Left,
                 }),
                 "打开回车换行后，文本框随内容滚动。"),
             demoCase("禁用状态",
-                     "Element(TextBox())\n"
-                     "    .withProperty(TextBox::TextProperty, \"只读内容\")\n"
-                     "    .withProperty(Control::EnabledProperty, false)",
+                     "TextBox()\n"
+                     "    | properties::Text << \"只读内容\"\n"
+                     "    | properties::Enabled << false",
                      Column().spacing(12.0f).children({
-                         Element(TextBox())
-                             .withProperty(TextBox::TextProperty, std::string("只读内容"))
-                             .withProperty(Widget::MinWidthProperty, 360.0f)
-                             .withProperty(Widget::MaxWidthProperty, 360.0f)
-                             .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left)
-                             .withProperty(Control::EnabledProperty, false),
+                         TextBox()
+                             | properties::Text << "只读内容"
+                             | properties::MinWidth << 360.0f
+                             | properties::MaxWidth << 360.0f
+                             | properties::HorizontalAlignment << HorizontalAlignment::Left
+                             | properties::Enabled << false,
                      }),
                      "禁用文本框不响应输入与焦点。"),
         };

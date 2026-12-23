@@ -11,6 +11,7 @@
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <catch_amalgamated.hpp>
 #include <cmath>
@@ -374,7 +375,7 @@ TEST_CASE("Bound decoration removal clears the cached foreground and subscriptio
     jewel::detail::Reconciler reconciler;
     jewel::Property<float> width{12.0f};
     const jewel::Element plain = jewel::Stack();
-    auto root = reconciler.mount(plain.withBinding(marker, jewel::bind(width)), dispatcher);
+    auto root = reconciler.mount(plain | marker << jewel::bind(width), dispatcher);
     REQUIRE(root);
     jewel::detail::measureWidget(*root, kViewport);
     jewel::detail::arrangeWidget(*root, Rect{0, 0, 100, 50});

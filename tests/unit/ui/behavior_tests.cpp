@@ -282,7 +282,7 @@ TEST_CASE("Behavior pipes own configurations and isolate declaration branches", 
     CHECK(joined() == "C:attach,B:attach,A:attach,B:attach");
     g_log.clear();
     reconciler.reconcile(base | log, *two);
-    reconciler.reconcile(jewel::Element(base).withBehavior<First>(std::string("A")), *two);
+    reconciler.reconcile(base | jewel::behavior<First>(std::string("A")), *two);
     CHECK(g_log.empty());
     const jewel::Element frozen = base;
     const auto updated = frozen | jewel::as<jewel::Button> | jewel::behavior<First>(std::string("C"));
@@ -303,19 +303,19 @@ TEST_CASE("Declarative behaviors reconcile by type and constructor configuration
     Dispatcher dispatcher;
     jewel::detail::Reconciler reconciler;
     const jewel::Element plain = jewel::Button("Save");
-    const auto initial = plain.withBehavior<First>("ignored")
-                             .withBehavior<First>(std::string("A"))
-                             .withBehavior<Second>(std::string("B"));
+    const jewel::Element initial = plain | jewel::as<jewel::Button> | jewel::behavior<First>("ignored")
+                             | jewel::behavior<First>(std::string("A"))
+                             | jewel::behavior<Second>(std::string("B"));
     g_log.clear();
     auto widget = reconciler.mount(initial, dispatcher);
     REQUIRE(widget);
     CHECK(g_log == std::vector<std::string>{"A:attach", "B:attach"});
     g_log.clear();
     reconciler.reconcile(initial, *widget);
-    reconciler.reconcile(plain.withBehavior<First>(std::string("A"))
-                             .withBehavior<Second>(std::string("B")), *widget);
+    reconciler.reconcile(plain | jewel::as<jewel::Button> | jewel::behavior<First>(std::string("A"))
+                             | jewel::behavior<Second>(std::string("B")), *widget);
     CHECK(g_log.empty());
-    reconciler.reconcile(initial.withBehavior<First>(std::string("C")), *widget);
+    reconciler.reconcile(initial | jewel::as<jewel::Button> | jewel::behavior<First>(std::string("C")), *widget);
     CHECK(g_log == std::vector<std::string>{"A:detach", "C:attach"});
     g_log.clear();
     reconciler.reconcile(plain, *widget);
@@ -355,9 +355,8 @@ TEST_CASE("Callback behavior replacements take effect on the next event", "[beha
     Dispatcher dispatcher;
     jewel::detail::Reconciler reconciler;
     const jewel::Element plain = jewel::Button("Save");
-    const auto replacement = plain.withBehavior<Mutator>(
-        [](Control&, PointerEventArgs&) { g_log.push_back("new"); });
-    const auto initial = plain.withBehavior<Mutator>([&](Control& control, PointerEventArgs&) {
+    const jewel::Element replacement = plain | jewel::as<jewel::Button> | jewel::behavior<Mutator>([](Control&, PointerEventArgs&) { g_log.push_back("new"); });
+    const jewel::Element initial = plain | jewel::as<jewel::Button> | jewel::behavior<Mutator>([&](Control& control, PointerEventArgs&) {
         reconciler.reconcile(replacement, control);
         g_log.push_back("old");
     });

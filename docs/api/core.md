@@ -52,13 +52,12 @@ void checkQuantity() {
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/text_block.hpp>
+#include <jewel/ui/properties.hpp>
 
 jewel::Element editorView(jewel::Property<std::string>& name) {
     return jewel::Column().spacing(8.0f).children({
-        jewel::Element(jewel::TextBox())
-            .withBinding(jewel::TextBox::TextProperty, jewel::bindTwoWay(name)),
-        jewel::Element(jewel::TextBlock())
-            .withBinding(jewel::TextBlock::TextProperty, jewel::bind(name))
+        jewel::TextBox() | jewel::properties::Text << jewel::bindTwoWay(name),
+        jewel::TextBlock() | jewel::properties::Text << jewel::bind(name)
     });
 }
 ```

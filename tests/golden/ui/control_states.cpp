@@ -25,6 +25,7 @@
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "support/design_guard.hpp"
 #include "support/golden_fixture.hpp"
@@ -228,8 +229,7 @@ TEST_CASE("A pressed button shows a ripple circle, not a flat mask", "[golden][u
     Reconciler reconciler(registry);
 
     ClockedColumn host(dispatcher);
-    host.children({Element(Button("Ripple")).withProperty(Widget::HorizontalAlignmentProperty,
-                                                          jewel::HorizontalAlignment::Left)});
+    host.children({Button("Ripple") | jewel::properties::HorizontalAlignment << jewel::HorizontalAlignment::Left});
     Ref<Widget> root = reconciler.mount(host, dispatcher);
     REQUIRE(root);
     jewel::detail::measureWidget(*root, jewel::Size{320.0f, 80.0f});
@@ -268,8 +268,7 @@ TEST_CASE("A focused switch draws the MD3 ring outside its track", "[golden][ui]
             .background(theme.brush(jewel::style::ColorRole::Surface))
             .children({Column()
                            .padding(jewel::Thickness::all(16.0f))
-                           .children({Element(jewel::ToggleSwitch()).withProperty(
-                               Widget::HorizontalAlignmentProperty, jewel::HorizontalAlignment::Left)})}),
+                           .children({jewel::ToggleSwitch() | jewel::properties::HorizontalAlignment << jewel::HorizontalAlignment::Left})}),
         dispatcher);
     REQUIRE(root);
     jewel::detail::measureWidget(*root, jewel::Size{static_cast<float>(kSize),
@@ -343,22 +342,22 @@ TEST_CASE("A toggle button paints exactly like the button variant it forwards to
     };
 
     const Image buttonIdle =
-        renderControl(Element(Button("Toggle"))
-                          .withProperty(Button::VariantProperty, std::string("tonal")),
+        renderControl(Button("Toggle")
+                          | jewel::properties::Variant << "tonal",
                       false)
             .first;
     const Image toggleIdle =
-        renderControl(Element(jewel::ToggleButton("Toggle"))
-                          .withProperty(jewel::ToggleButton::IsCheckedProperty, true),
+        renderControl(jewel::ToggleButton("Toggle")
+                          | jewel::properties::IsChecked << true,
                       false)
             .first;
     const auto [buttonPressed, box] =
-        renderControl(Element(Button("Toggle"))
-                          .withProperty(Button::VariantProperty, std::string("tonal")),
+        renderControl(Button("Toggle")
+                          | jewel::properties::Variant << "tonal",
                       true);
     const Image togglePressed =
-        renderControl(Element(jewel::ToggleButton("Toggle"))
-                          .withProperty(jewel::ToggleButton::IsCheckedProperty, true),
+        renderControl(jewel::ToggleButton("Toggle")
+                          | jewel::properties::IsChecked << true,
                       true)
             .first;
 
@@ -415,9 +414,7 @@ TEST_CASE("A reused composer still repaints the hovered icon button", "[golden][
             .background(theme.brush(jewel::style::ColorRole::Surface))
             .children({Column()
                            .padding(jewel::Thickness::all(16.0f))
-                           .children({Element(std::move(button)).withProperty(
-                               Widget::HorizontalAlignmentProperty,
-                               jewel::HorizontalAlignment::Left)})}),
+                           .children({std::move(button) | jewel::properties::HorizontalAlignment << jewel::HorizontalAlignment::Left})}),
         dispatcher);
     REQUIRE(root);
     jewel::detail::measureWidget(*root, jewel::Size{static_cast<float>(kSize),
@@ -471,10 +468,9 @@ TEST_CASE("Everyday buttons paint a ripple from the press point in every variant
         registry.add<ClockedColumn>(ClockedColumn::typeTag(), "ClockedColumn");
         Reconciler reconciler(registry);
         ClockedColumn host(dispatcher);
-        host.children({Element(Button("标准"))
-                           .withProperty(Button::VariantProperty, variant)
-                           .withProperty(Widget::HorizontalAlignmentProperty,
-                                         jewel::HorizontalAlignment::Left)});
+        host.children({Button("标准")
+                           | jewel::properties::Variant << variant
+                           | jewel::properties::HorizontalAlignment << jewel::HorizontalAlignment::Left});
         Ref<Widget> root = reconciler.mount(
             Border()
                 .background(jewel::Theme::light().brush(jewel::style::ColorRole::Surface))
@@ -560,9 +556,7 @@ TEST_CASE("An icon button paints its state layers across the whole container", "
                 .background(theme.brush(jewel::style::ColorRole::Surface))
                 .children({Column()
                                .padding(jewel::Thickness::all(16.0f))
-                               .children({Element(std::move(button)).withProperty(
-                                   Widget::HorizontalAlignmentProperty,
-                                   jewel::HorizontalAlignment::Left)})}),
+                               .children({std::move(button) | jewel::properties::HorizontalAlignment << jewel::HorizontalAlignment::Left})}),
             dispatcher);
         REQUIRE(root);
         jewel::detail::measureWidget(*root, jewel::Size{static_cast<float>(kSize),

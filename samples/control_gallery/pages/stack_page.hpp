@@ -1,6 +1,7 @@
 #pragma once
 
 #include <jewel/ui/controls/stack.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../control_page.hpp"
 
@@ -39,15 +40,15 @@ private:
                 "已对齐到右上角",
                 "Stack().children({\n"
                 "    Card().minWidth(240.0f).minHeight(96.0f),\n"
-                "    Element(TextBlock(\"右上角标签\"))\n"
-                "        .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Right)\n"
-                "        .withProperty(Widget::VerticalAlignmentProperty, VerticalAlignment::Top),\n"
+                "    TextBlock(\"右上角标签\")\n"
+                "        | properties::HorizontalAlignment << HorizontalAlignment::Right\n"
+                "        | properties::VerticalAlignment << VerticalAlignment::Top,\n"
                 "})",
                 Stack().children({
                     Card().minWidth(240.0f).minHeight(96.0f),
                     Element(text("右上角标签", Scale::BodySmall))
-                        .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Right)
-                        .withProperty(Widget::VerticalAlignmentProperty, VerticalAlignment::Top),
+                        | properties::HorizontalAlignment << HorizontalAlignment::Right
+                        | properties::VerticalAlignment << VerticalAlignment::Top,
                 }),
                 "利用对齐属性把前景放到背景的指定角落。"),
         };

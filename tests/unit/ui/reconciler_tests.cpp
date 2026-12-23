@@ -1,6 +1,7 @@
 #include <jewel/ui/component.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <catch_amalgamated.hpp>
 #include <memory>
@@ -166,17 +167,21 @@ TEST_CASE("Repeated immutable tables stop comparing stable values and reset on r
     Dispatcher dispatcher;
     auto registry = makeRegistry();
     Reconciler reconciler(registry);
-    const auto first = ElementAccess::make(Panel::typeTag(), {}, 0, {}, nullptr)
-                           .withProperty(key, Counted{3});
+    const auto counted = [](int value) {
+        std::vector<jewel::PropertyEntry> entries;
+        jewel::addProperty(entries, key, Counted{value});
+        return ElementAccess::make(Panel::typeTag(), {}, 0, {}, nullptr, std::move(entries));
+    };
+    const Element first = counted(3);
     auto panel = reconciler.mount(first, dispatcher);
     REQUIRE(panel);
     reconciler.reconcile(first, *panel);
     const int warm = comparisons;
     panel->zIndex(7);
-    reconciler.reconcile(first.withPart("PART_Test"), *panel);
+    reconciler.reconcile(first | jewel::properties::Part << "PART_Test", *panel);
     CHECK(comparisons == warm);
     CHECK(panel->zIndex() == 7);
-    reconciler.reconcile(first.withProperty(key, Counted{9}), *panel);
+    reconciler.reconcile(counted(9), *panel);
     CHECK(panel->zIndex() == 9);
     reconciler.reconcile(first, *panel);
     CHECK(panel->zIndex() == 3);
@@ -204,16 +209,16 @@ TEST_CASE("Property matching uses the last prior key across reordered and large 
     REQUIRE(root->opacity() == 0.75f);
     const int declaredIndex = root->zIndex();
     root->zIndex(42);
-    const auto next = ElementAccess::make(Panel::typeTag(), {}, 0, {}, nullptr)
-                          .withProperty(Widget::OpacityProperty, 0.25f)
-                          .withProperty(Widget::ZIndexProperty, declaredIndex);
+    const jewel::Element next = ElementAccess::make(Panel::typeTag(), {}, 0, {}, nullptr)
+                          | jewel::properties::Opacity << 0.25f
+                          | jewel::properties::ZIndex << declaredIndex;
     reconciler.reconcile(next, *root);
     CHECK(root->opacity() == 0.25f);
     CHECK(root->zIndex() == 42);
     root->opacity(0.5f);
-    const auto reordered = ElementAccess::make(Panel::typeTag(), {}, 0, {}, nullptr)
-                               .withProperty(Widget::ZIndexProperty, 7)
-                               .withProperty(Widget::OpacityProperty, 0.25f);
+    const jewel::Element reordered = ElementAccess::make(Panel::typeTag(), {}, 0, {}, nullptr)
+                               | jewel::properties::ZIndex << 7
+                               | jewel::properties::Opacity << 0.25f;
     reconciler.reconcile(reordered, *root);
     CHECK(root->opacity() == 0.5f);
     CHECK(root->zIndex() == 7);
@@ -237,7 +242,7 @@ TEST_CASE("Duplicate declarations keep only the last write in its original order
     root->opacity(0.5f);
     reconciler.reconcile(element, *root);
     CHECK(root->opacity() == 0.5f);
-    const auto changed = element.withProperty(Widget::OpacityProperty, 0.125f);
+    const jewel::Element changed = element | jewel::properties::Opacity << 0.125f;
     reconciler.reconcile(changed, *root);
     CHECK(root->opacity() == 0.125f);
     auto fresh = reconciler.mount(changed, dispatcher);

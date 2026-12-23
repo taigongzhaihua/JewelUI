@@ -57,7 +57,7 @@ jewel::Element labelFrame() {
 
 ## 行为修饰项
 
-`Button("保存") | OnCommand << save | behavior<ActivationBehavior>(record)` 让附加行为先观察激活手势，再由按钮执行默认命令。`behavior<B>(args...)` 位于 `jewel` 命名空间，只保存构造配置，可在管道之间复用。已有 `Element` 仍可用 `withBehavior<B>(args...)` 派生。详见[声明行为与手动附加](Control.md#声明行为与手动附加)。
+`Button("保存") | OnCommand << save | behavior<ActivationBehavior>(record)` 让附加行为先观察激活手势，再由按钮执行默认命令。`behavior<B>(args...)` 位于 `jewel` 命名空间，只保存构造配置，可在管道之间复用。已有按钮快照可用 `base | as<Button> | behavior<B>(args...)` 派生。详见[声明行为与手动附加](Control.md#声明行为与手动附加)。
 
 ## 用 auto 保存和派生声明
 
@@ -116,19 +116,19 @@ void checkDeclarations() {
 
 派生不修改原快照。仅改键、部件名、命令或子树时共享原属性表；修改属性或行为时才复制表。控件自行管理的内部子树仍不允许用 `Children` 替换。
 
-`operator==` 判断是否共享同一个快照，不做整棵树的内容比较。两个分别构造的按钮即使文字一样也未必相等。`with…` 方法返回新元素，忽略返回值不会修改原描述。
+`operator==` 判断是否共享同一个快照，不做整棵树的内容比较。两个分别构造的按钮即使文字一样也未必相等。管道返回新声明，忽略返回值不会修改原描述。
 
 | 写入方式 | 读取或消费方式 | 适合保存什么 |
 | --- | --- | --- |
-| `withKey(std::string_view)` | `key()` | 在同一父节点下保持身份的业务键 |
-| `withPart(name)` | `part()`、`Control::part<T>` | 模板内部约定的部件名，不参与列表项身份匹配 |
-| `withProperty(key, value)` | 挂载后 `getProperty(key)` | 已知类型的立即值，同一键重复声明时后者覆盖前者 |
-| `withBinding(key, binding)` | 挂载时读取并订阅 | 用模型持续提供值，详见 [PropertyDescriptor](PropertyDescriptor.md) |
-| `withProperty(Grid::RowProperty, 2)` | 挂载后 `getProperty(Grid::RowProperty)` | 附加键与普通键共用属性表，也可以用 `withBinding` |
-| `withCommand(command)` | `command()`，未指定时为空指针 | [控件激活时执行的动作](Command.md) |
-| `withBehavior<B>(args...)` | 挂载后 `hasBehaviorType(behaviorTypeOf<B>())` | [声明控件行为](Control.md)，同类型最后一次配置生效 |
+| `Key << id` | `key()` | 在同一父节点下保持身份的业务键 |
+| `Part << name` | `part()`、`Control::part<T>` | 模板内部约定的部件名，不参与列表项身份匹配 |
+| `Text << value` | 挂载后 `getProperty(Button::TextProperty)`（以按钮为例） | 已知类型的立即值，同一键重复声明时后者覆盖前者 |
+| `Text << binding` | 挂载时读取并订阅 | 用模型持续提供值，详见 [PropertyDescriptor](PropertyDescriptor.md) |
+| `Grid::Row << 2` | 挂载后 `getProperty(Grid::RowProperty)` | 附加键与普通键共用属性表，也可以写 `Grid::Row << binding` |
+| `OnCommand << command` | `command()`，未指定时为空指针 | [控件激活时执行的动作](Command.md) |
+| `behavior<B>(args...)` | 挂载后 `hasBehaviorType(behaviorTypeOf<B>())` | [声明控件行为](Control.md)，同类型最后一次配置生效 |
 
-`Element{}` 表示无内容，`isValid()` 为假，不能用 `withKey` 把空元素变成控件。`type()` 是控件类型标识；`version()` 来自原型自身的属性版本，分离构建器通常为 0。两个快照的版本相同不代表回调相同，单独替换或清空回调也会在下次协调时生效。`children()` 返回声明顺序的只读视图，保存视图时必须保留对应快照。
+`Element{}` 表示无内容，`isValid()` 为假，不能用 `Key << id` 把空元素变成控件。`type()` 是控件类型标识；`version()` 来自原型自身的属性版本，分离构建器通常为 0。两个快照的版本相同不代表回调相同，单独替换或清空回调也会在下次协调时生效。`children()` 返回声明顺序的只读视图，保存视图时必须保留对应快照。
 
 ## 更新列表时怎样复用实例
 

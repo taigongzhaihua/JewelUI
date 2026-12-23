@@ -19,6 +19,7 @@
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/templates/control_template.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "support/design_guard.hpp"
 #include "support/golden_fixture.hpp"
@@ -49,8 +50,8 @@ ControlTemplate badgeTemplate(const Brush& fill) {
     Element root = Border()
                        .background(fill)
                        .padding(Thickness::symmetric(24.0f, 12.0f))
-                       .children({Element(TextBlock()).withPart("PART_Label")});
-    root = root.withPart("PART_Background");
+                       .children({TextBlock() | jewel::properties::Part << "PART_Label"});
+    root = root | jewel::properties::Part << "PART_Background";
     return ControlTemplate(root)
         .part<Border>("PART_Background")
         .part<TextBlock>("PART_Label")

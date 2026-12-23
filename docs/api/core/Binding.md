@@ -10,7 +10,7 @@
 | --- | --- | --- | --- |
 | `OneWay` | 持续 | 否 | `bind(property)` 显示只读状态 |
 | `TwoWay` | 持续 | 是，要求源可写 | `bindTwoWay(property)` 编辑文字 |
-| `OneTime` | 当前仍持续订阅 | 否 | 真正只初始化一次时用 `withProperty(key, property.get())` |
+| `OneTime` | 当前仍持续订阅 | 否 | 真正只初始化一次时用 `Text << property.get()` |
 | `OneWayToSource` | 当前仍初始化并订阅 | 是，要求源可写 | 只要目标到源时改用 `observeProperty`，并保存订阅句柄 |
 
 上表是[控件绑定入口](../../../include/jewel/ui/widget.hpp)的实际行为。`OneTime` 和 `OneWayToSource` 的枚举描述表达了预期方向，但当前控件装配都会先读 `value()` 并订阅源，只在反向写回时检查 `canWrite()`。不要依靠这两个模式阻止后续源更新。
@@ -46,4 +46,4 @@ void detachedBinding() {
 | `write(value)` | 尝试更新源，不返回成功标志。只读源或不允许写回的模式不会更新 |
 | `subscribe(handler)` | 订阅源变化，必须保存返回句柄。无源或常量不提供持续变化事件 |
 
-成员绑定使用 `bind(owner, &Model::field)`；要双向写入可观察属性时使用 `bindTwoWay(owner, &Model::field)`。模型由别处保存强引用。控件的属性键和绑定必须具有相同 `T`：声明树用 `Element::withBinding`，已有实例用 `Widget::bindProperty`。具体应用见[标题和尺寸绑定](../ui/Window.md)。
+成员绑定使用 `bind(owner, &Model::field)`；要双向写入可观察属性时使用 `bindTwoWay(owner, &Model::field)`。模型由别处保存强引用。控件的属性键和绑定必须具有相同 `T`：声明树用 `属性 << 绑定`，已有实例用 `Widget::bindProperty`。具体应用见[标题和尺寸绑定](../ui/Window.md)。

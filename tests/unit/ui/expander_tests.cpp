@@ -7,6 +7,7 @@
 #include <jewel/core/binding.hpp>
 #include <jewel/core/property.hpp>
 #include <jewel/graphics/box_shape.hpp>
+#include <jewel/ui/properties.hpp>
 #include <render/api/scene.hpp>
 #include <jewel/style/theme.hpp>
 #include <jewel/ui/command.hpp>
@@ -74,7 +75,7 @@ Widget* findByKey(Widget& widget, std::string_view key) {
 }
 
 Element columnWith(Element child, std::string_view key) {
-    return Element(Column().children({std::move(child).withKey(std::string(key))}));
+    return Element(Column().children({std::move(child) | jewel::properties::Key << std::string(key)}));
 }
 
 bool approx(float lhs, float rhs, float tolerance = 0.6f) {
@@ -171,9 +172,9 @@ TEST_CASE("Expander measures and arranges its header and content in both directi
     JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
-    Expander expander("高级设置", Element(TextBlock("内容")).withKey("body"));
+    Expander expander("高级设置", TextBlock("内容") | jewel::properties::Key << "body");
     Ref<Widget> root = reconciler.mount(
-        Column().children({Element(std::move(expander)).withKey("expander")}), dispatcher);
+        Column().children({std::move(expander) | jewel::properties::Key << "expander"}), dispatcher);
     REQUIRE(root);
     auto* view = dynamic_cast<Expander*>(findByKey(*root, "expander"));
     REQUIRE(view != nullptr);
@@ -223,7 +224,7 @@ TEST_CASE("Expander measures and arranges its header and content in both directi
     CHECK(findByKey(*root, "body") == body);
 
     // 替换内容会释放旧槽并挂载新内容。
-    view->content(Element(TextBlock("新内容")).withKey("replacement"));
+    view->content(TextBlock("新内容") | jewel::properties::Key << "replacement");
     relayout(*root, size);
     CHECK(findByKey(*root, "body") == nullptr);
     CHECK(findByKey(*root, "replacement") != nullptr);
@@ -233,7 +234,7 @@ TEST_CASE("Expander paints and routes input through one padded template surface"
     JEWEL_SKIP_UNLESS_MD3();
     Dispatcher dispatcher;
     Reconciler reconciler;
-    Expander prototype("Header", Element(Button("Action")).withKey("action"));
+    Expander prototype("Header", Button("Action") | jewel::properties::Key << "action");
     prototype.padding(jewel::Thickness::all(8.0f));
     Ref<Widget> root = reconciler.mount(columnWith(Element(prototype), "expander"), dispatcher);
     REQUIRE(root);
@@ -267,7 +268,7 @@ TEST_CASE("Expander paints and routes input through one padded template surface"
 TEST_CASE("Expander rejects templates that omit its internal hosts", "[expander]") {
     Dispatcher dispatcher;
     Reconciler reconciler;
-    Expander prototype("Header", Element(TextBlock("content")).withKey("body"));
+    Expander prototype("Header", TextBlock("content") | jewel::properties::Key << "body");
     prototype.isExpanded(true);
     prototype.templateOverride(jewel::ControlTemplate(Element(Column())));
     Ref<Widget> root = reconciler.mount(Element(prototype), dispatcher);
@@ -290,12 +291,12 @@ TEST_CASE("Expander toggles from the header and keeps content input separate", "
     int innerClicks = 0;
     Expander expander(
         "设置",
-        Element(Button("内部按钮")).withKey("innerButton").withCommand([&innerClicks] {
+        Button("内部按钮") | jewel::properties::Key << "innerButton" | jewel::properties::OnCommand << [&innerClicks] {
             ++innerClicks;
-        }));
+        });
     expander.onExpandedChanged([&events](bool expanded) { events.push_back(expanded); });
     Ref<Widget> root = reconciler.mount(
-        Column().children({Element(std::move(expander)).withKey("expander")}), dispatcher);
+        Column().children({std::move(expander) | jewel::properties::Key << "expander"}), dispatcher);
     REQUIRE(root);
     auto* view = dynamic_cast<Expander*>(findByKey(*root, "expander"));
     REQUIRE(view != nullptr);
@@ -373,11 +374,11 @@ TEST_CASE("Expander animates reveal, preserves content and clears content focus 
     int clicks = 0;
     ClockedExpander expander("动画");
     expander.content(
-        Element(Button("内部按钮")).withKey("innerButton").withCommand([&clicks] {
+        Button("内部按钮") | jewel::properties::Key << "innerButton" | jewel::properties::OnCommand << [&clicks] {
             ++clicks;
-        }));
+        });
     Ref<Widget> root = reconciler.mount(
-        Column().children({Element(std::move(expander)).withKey("expander")}), dispatcher);
+        Column().children({std::move(expander) | jewel::properties::Key << "expander"}), dispatcher);
     REQUIRE(root);
     auto* view = dynamic_cast<ClockedExpander*>(findByKey(*root, "expander"));
     REQUIRE(view != nullptr);
@@ -434,13 +435,13 @@ TEST_CASE("An expander element carries bindings, commands and payload callbacks"
     Property<ExpanderExpandDirection> direction{ExpanderExpandDirection::Down};
     int events = 0;
     Expander prototype("高级");
-    prototype.content(Element(TextBlock("内容")).withKey("body"))
+    prototype.content(TextBlock("内容") | jewel::properties::Key << "body")
         .onExpandedChanged([&events](bool) { ++events; });
     Ref<Widget> root = reconciler.mount(
-        Element(std::move(prototype))
-            .withKey("expander")
-            .withBinding(Expander::IsExpandedProperty, jewel::bindTwoWay(expanded))
-            .withBinding(Expander::ExpandDirectionProperty, jewel::bind(direction)),
+        std::move(prototype)
+            | jewel::properties::Key << "expander"
+            | jewel::properties::IsExpanded << jewel::bindTwoWay(expanded)
+            | jewel::properties::ExpandDirection << jewel::bind(direction),
         dispatcher);
     REQUIRE(root);
     auto* view = dynamic_cast<Expander*>(root.get());
@@ -473,9 +474,9 @@ TEST_CASE("An expander element carries bindings, commands and payload callbacks"
     Expander commandPrototype("命令");
     commandPrototype.content(Element(TextBlock("内容")));
     Ref<Widget> commandRoot = reconciler.mount(
-        Element(std::move(commandPrototype))
-            .withKey("commandExpander")
-            .withCommand(Command([&fired] { ++fired; })),
+        std::move(commandPrototype)
+            | jewel::properties::Key << "commandExpander"
+            | jewel::properties::OnCommand << [&fired] { ++fired; },
         dispatcher);
     REQUIRE(commandRoot);
     auto* commandView = dynamic_cast<Expander*>(commandRoot.get());
@@ -507,9 +508,9 @@ TEST_CASE("Expander paints the MD3 surface, header, chevron and disabled palette
     const jewel::Theme theme = jewel::Theme::light();
     Dispatcher dispatcher;
     Reconciler reconciler;
-    Expander expander("高级设置", Element(TextBlock("内容")).withKey("body"));
+    Expander expander("高级设置", TextBlock("内容") | jewel::properties::Key << "body");
     Ref<Widget> root = reconciler.mount(
-        Column().children({Element(std::move(expander)).withKey("expander")}), dispatcher);
+        Column().children({std::move(expander) | jewel::properties::Key << "expander"}), dispatcher);
     REQUIRE(root);
     auto* view = dynamic_cast<Expander*>(findByKey(*root, "expander"));
     REQUIRE(view != nullptr);

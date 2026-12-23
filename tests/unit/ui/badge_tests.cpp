@@ -14,6 +14,7 @@
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <catch_amalgamated.hpp>
 
@@ -64,10 +65,8 @@ jewel::SvgDocument iconDocument() {
 Ref<Widget> mountBadge(Element element, Dispatcher& dispatcher, Reconciler& reconciler) {
     Ref<Widget> root = reconciler.mount(
         Column().children({element
-                               .withProperty(Widget::HorizontalAlignmentProperty,
-                                             HorizontalAlignment::Left)
-                               .withProperty(Widget::VerticalAlignmentProperty,
-                                             VerticalAlignment::Top)}),
+                               | jewel::properties::HorizontalAlignment << HorizontalAlignment::Left
+                               | jewel::properties::VerticalAlignment << VerticalAlignment::Top}),
         dispatcher);
     REQUIRE(root);
     jewel::detail::measureWidget(*root, Size{200.0f, 100.0f});
@@ -196,7 +195,7 @@ TEST_CASE("A badge measures small dots and large labels within MD3 bounds", "[ba
     // 声明式属性走 TextProperty，挂载后类型仍是 Badge。
     {
         Ref<Widget> root = mountBadge(
-            Element(Badge()).withProperty(Badge::TextProperty, std::string("99+")),
+            Badge() | jewel::properties::Text << "99+",
             dispatcher, reconciler);
         Badge* badge = badgeOf(root);
         REQUIRE(badge != nullptr);
@@ -322,19 +321,17 @@ TEST_CASE("A standalone badge overlays an icon button without intercepting click
         .minHeight(40.0f)
         .maxHeight(40.0f)
         .children({
-            Element(std::move(button))
-                .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Center)
-                .withProperty(Widget::VerticalAlignmentProperty, VerticalAlignment::Center),
-            Element(Badge("3"))
-                .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Right)
-                .withProperty(Widget::VerticalAlignmentProperty, VerticalAlignment::Top),
+            std::move(button)
+                | jewel::properties::HorizontalAlignment << HorizontalAlignment::Center
+                | jewel::properties::VerticalAlignment << VerticalAlignment::Center,
+            Badge("3")
+                | jewel::properties::HorizontalAlignment << HorizontalAlignment::Right
+                | jewel::properties::VerticalAlignment << VerticalAlignment::Top,
         });
     Ref<Widget> root = reconciler.mount(
-        Column().children({Element(std::move(stack))
-                               .withProperty(Widget::HorizontalAlignmentProperty,
-                                             HorizontalAlignment::Left)
-                               .withProperty(Widget::VerticalAlignmentProperty,
-                                             VerticalAlignment::Top)}),
+        Column().children({std::move(stack)
+                               | jewel::properties::HorizontalAlignment << HorizontalAlignment::Left
+                               | jewel::properties::VerticalAlignment << VerticalAlignment::Top}),
         dispatcher);
     REQUIRE(root);
     jewel::detail::measureWidget(*root, Size{200.0f, 100.0f});
@@ -519,8 +516,8 @@ TEST_CASE("A badge attaches through attached properties and paints above the anc
 
     // 直接逐项附加空字符串也能得到小徽标圆点：6×6 中心在右上角 (40, 0)，落在 (37, -3)。
     Ref<Widget> dotRoot = mountBadge(
-        Element(jewel::IconButton())
-            .withProperty(Badge::AttachedTextProperty, std::string{}),
+        jewel::IconButton()
+            | jewel::Badge::AttachedText << std::string{},
         dispatcher, reconciler);
     REQUIRE(dotRoot->children().size() == 1);
     auto* dotAnchor = dynamic_cast<jewel::IconButton*>(dotRoot->children().front().get());
@@ -564,9 +561,9 @@ TEST_CASE("A badge centers on the selected anchor point", "[badge]") {
     Reconciler reconciler;
     const auto badgeBounds = [&](jewel::BadgeAnchor anchor) -> Rect {
         Ref<Widget> root = mountBadge(
-            Element(jewel::IconButton())
-                .withProperty(Badge::AttachedTextProperty, std::string("3"))
-                .withProperty(Badge::AnchorProperty, anchor),
+            jewel::IconButton()
+                | jewel::Badge::AttachedText << "3"
+                | jewel::Badge::Anchor << anchor,
             dispatcher, reconciler);
         REQUIRE(root->children().size() == 1);
         auto* button = dynamic_cast<jewel::IconButton*>(root->children().front().get());

@@ -16,6 +16,7 @@
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <algorithm>
 #include <limits>
@@ -374,11 +375,11 @@ TEST_CASE("A search box element carries bindings and a command", "[searchbox]") 
     int fired = 0;
     Ref<Widget> root = reconciler.mount(
         Column().children({
-            Element(SearchBox())
-                .withBinding(SearchBox::TextProperty, jewel::bindTwoWay(query))
-                .withBinding(SearchBox::VariantProperty, jewel::bind(variant))
-                .withProperty(SearchBox::PlaceholderProperty, std::string("搜索"))
-                .withCommand(Command([&fired] { ++fired; })),
+            SearchBox()
+                | jewel::properties::Text << jewel::bindTwoWay(query)
+                | jewel::properties::Variant << jewel::bind(variant)
+                | jewel::properties::Placeholder << "搜索"
+                | jewel::properties::OnCommand << [&fired] { ++fired; },
         }),
         dispatcher);
     REQUIRE(root);
