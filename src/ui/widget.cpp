@@ -875,8 +875,10 @@ std::shared_ptr<detail::ElementData> Widget::snapshot(std::vector<PropertyEntry>
     if (factory.create == nullptr || factory.type != typeId()) {
         factory = Widget::InstanceFactory{};
     }
-    return detail::ElementAccess::makeData(typeId(), key_, version, std::move(elements),
-                                           snapshotPayload(), factory);
+    auto data = detail::ElementAccess::makeData(typeId(), key_, version, std::move(elements),
+                                                snapshotPayload(), factory);
+    data->ownsChildTree = ownsChildTree_;
+    return data;
 }
 
 Widget::operator Element() const {
@@ -886,11 +888,31 @@ Widget::operator Element() const {
     return detail::ElementAccess::adopt(std::move(data));
 }
 
-detail::PropertyPipe::PropertyPipe(const Widget& widget) : ownsChildTree_(widget.ownsChildTree_) {
+detail::PropertyPipe::PropertyPipe(const Widget& widget) {
     if (widget.isAttached()) {
         throw LogicError("A property pipe requires a detached widget builder");
     }
     data_ = widget.snapshot(entries_);
+}
+
+detail::PropertyPipe::PropertyPipe(const Element& element) : empty_(!element.isValid()) {
+    if (const auto* original = ElementAccess::get(element)) {
+        data_ = std::make_shared<ElementData>(*original);
+    }
+}
+
+void detail::PropertyPipe::checkType(TypeId expected) const {
+    if (!data_ || data_->type != expected) {
+        throw LogicError("Cannot restore the requested control type from an empty or mismatched element");
+    }
+}
+
+void detail::PropertyPipe::prepareEntries() {
+    auto& data = edit();
+    if (data.properties) {
+        entries_ = *data.properties;
+        data.properties.reset();
+    }
 }
 
 detail::ElementData& detail::PropertyPipe::edit() {
@@ -904,13 +926,18 @@ detail::ElementData& detail::PropertyPipe::edit() {
 }
 
 void detail::PropertyPipe::name(NameAssignment assignment) {
+    if (empty_) {
+        return;
+    }
     auto& data = edit();
     auto& target = assignment.field == ElementName::Key ? data.key : data.part;
     target = std::move(assignment.value);
 }
 
 void detail::PropertyPipe::command(Command command) {
-    edit().command = std::make_shared<const Command>(std::move(command));
+    if (!empty_) {
+        edit().command = std::make_shared<const Command>(std::move(command));
+    }
 }
 
 void detail::PropertyPipe::event(TypeId key, std::function<void(Widget&)> install) {
@@ -932,13 +959,25 @@ void detail::PropertyPipe::event(TypeId key, std::function<void(Widget&)> instal
 }
 
 void detail::PropertyPipe::children(Elements elements) {
-    if (!ownsChildTree_) {
-        edit().children = std::move(elements);
+    if (!empty_) {
+        auto& data = edit();
+        if (!data.ownsChildTree) {
+            data.children = std::move(elements);
+        }
     }
 }
 
 Element detail::PropertyPipe::finish(std::span<PropertyEntry> changes) && {
-    edit().properties = ElementAccess::freezeProperties(std::move(entries_), changes);
+    if (empty_) {
+        return {};
+    }
+    if (!data_) {
+        throw LogicError("A consumed declaration cannot be reused");
+    }
+    if (!changes.empty() || !entries_.empty()) {
+        prepareEntries();
+        data_->properties = ElementAccess::freezeProperties(std::move(entries_), changes);
+    }
     return ElementAccess::adopt(std::move(data_));
 }
 

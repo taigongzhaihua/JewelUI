@@ -97,6 +97,7 @@ struct ElementData {
     ///
     /// 共享持有，使元素复制保持廉价。
     std::shared_ptr<const Command> command;
+    bool ownsChildTree = false; ///< 控件自行管理的子树不接受外部 Children 替换。
 };
 
 /// @brief 元素数据的类型擦除访问入口

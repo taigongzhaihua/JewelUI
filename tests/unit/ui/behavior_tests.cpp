@@ -284,7 +284,9 @@ TEST_CASE("Behavior pipes own configurations and isolate declaration branches", 
     reconciler.reconcile(base | log, *two);
     reconciler.reconcile(jewel::Element(base).withBehavior<First>(std::string("A")), *two);
     CHECK(g_log.empty());
-    reconciler.reconcile(branch, *two);
+    const jewel::Element frozen = base;
+    const auto updated = frozen | jewel::as<jewel::Button> | jewel::behavior<First>(std::string("C"));
+    reconciler.reconcile(updated, *two);
     CHECK(joined() == "A:detach,C:attach");
     g_log.clear();
     reconciler.reconcile(jewel::Button(), *one);

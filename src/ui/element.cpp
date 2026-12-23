@@ -73,6 +73,7 @@ BehaviorList mergeBehavior(const void* value, std::shared_ptr<const detail::Beha
 } // namespace
 
 void detail::PropertyPipe::addBehavior(std::shared_ptr<const BehaviorDeclaration> config) {
+    prepareEntries();
     const auto found = std::ranges::find(entries_, &behaviorKey, &PropertyEntry::key);
     const auto* previous = found == entries_.end() ? nullptr : found->value.get();
     auto value = std::make_shared<const BehaviorList>(mergeBehavior(previous, std::move(config)));

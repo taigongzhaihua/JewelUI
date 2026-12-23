@@ -21,6 +21,7 @@
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/list_item.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
+#include <jewel/ui/controls/search_box.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
@@ -79,6 +80,10 @@ static_assert(!AcceptsProperty<jewel::Button, decltype(p::Value << 1.0f)>);
 static_assert(!AcceptsProperty<jewel::Button, decltype(p::Enabled << "false")>);
 static_assert(!AcceptsProperty<jewel::Slider, decltype(p::Value << "wrong")>);
 static_assert(!AcceptsProperty<jewel::Button&, decltype(p::Text << "Save")>);
+static_assert(!AcceptsProperty<Element, decltype(p::Text << "Save")>);
+static_assert(!AcceptsProperty<Element, decltype(p::OnClick << [](const jewel::RoutedEventArgs&) {})>);
+static_assert(!AcceptsProperty<Element, decltype(p::Enabled << true)>);
+static_assert(!AcceptsProperty<decltype(std::declval<Element>() | p::Key << "a"), decltype(p::Text << "x")>);
 static_assert(!AcceptsProperty<jewel::Button, decltype(p::OnClick << [] {})>);
 static_assert(!AcceptsProperty<Border, decltype(p::OnClick << [](const jewel::RoutedEventArgs&) {})>);
 static_assert(!AcceptsProperty<jewel::Slider, decltype(p::OnValueChanged << [](float, float) {})>);
@@ -136,6 +141,57 @@ TEST_CASE("Border overrides inherit untouched theme edges and release removed bi
     reconciler.reconcile(base, *root);
     limit.set(9.0f);
     CHECK_FALSE(root->hasAttached(Border::BorderMiterLimitProperty));
+}
+
+TEST_CASE("Erased elements restore exact hosts without mutating the shared snapshot", "[property]") {
+    using jewel::Button;
+    using jewel::as;
+    Dispatcher dispatcher;
+    Property<std::string> label(std::string("old"));
+    int clicks = 0;
+    const Element base = Button() | p::Text << jewel::bind(label)
+        | p::OnClick << [&](const auto&) { ++clicks; };
+    const Element renamed = base | p::Key << "copy" | p::Part << "PART_Button";
+    CHECK(jewel::detail::ElementAccess::get(renamed)->properties ==
+          jewel::detail::ElementAccess::get(base)->properties);
+    CHECK(base.key().empty());
+    CHECK(renamed.part() == "PART_Button");
+    const auto draft = renamed | jewel::Grid::Row << 2 | p::MinWidth << 120.0f | as<Button>;
+    const Element changed = draft | p::Text << "fixed" | p::OnCommand << [&] { clicks += 10; };
+    const auto first = mount(draft, dispatcher);
+    const auto second = mount(changed, dispatcher);
+    label.set("new");
+    CHECK(first->getProperty(Button::TextProperty) == "new");
+    CHECK(second->getProperty(Button::TextProperty) == "fixed");
+    CHECK(second->minWidth() == 120.0f);
+    CHECK(jewel::Grid::row(*second) == 2);
+    CHECK(changed.key() == "copy");
+    dynamic_cast<Button&>(*first).performClick();
+    dynamic_cast<Button&>(*second).performClick();
+    CHECK(clicks == 11);
+
+    const Element restored = base | as<Button> | p::Text << "other"
+        | p::OnClick << [&](const auto&) { clicks += 100; };
+    const auto third = mount(restored, dispatcher);
+    dynamic_cast<Button&>(*third).performClick();
+    CHECK(clicks == 111);
+    CHECK_THROWS_AS(base | as<CaptionButton>, jewel::LogicError);
+    CHECK_THROWS_AS(base | as<jewel::TextBlock>, jewel::LogicError);
+    CHECK_THROWS_AS(Element(jewel::Chip()) | as<Button>, jewel::LogicError);
+}
+
+TEST_CASE("Element pipes preserve empty elements and internal child ownership", "[property]") {
+    const Element missing = Element{} | p::Key << "unused" | p::OnCommand << [] {}
+        | p::Children << jewel::Elements{Border()} | jewel::Grid::Row << 1;
+    CHECK_FALSE(missing.isValid());
+    CHECK_THROWS_AS(missing | jewel::as<jewel::Button>, jewel::LogicError);
+    const Element search = jewel::SearchBox();
+    const Element internal = search | p::Children << jewel::Elements{Border()};
+    CHECK(internal.children().empty());
+    const Element column = Column();
+    const Element external = column | p::Children << jewel::Elements{Border()};
+    CHECK(external.children().size() == 1);
+    CHECK(column.children().empty());
 }
 
 TEST_CASE("Piped commands override the final chip action and restore independent events", "[property]") {

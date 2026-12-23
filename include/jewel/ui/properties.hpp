@@ -24,6 +24,11 @@ using Elements = std::vector<Element>;
 
 namespace detail {
 
+/// @brief 恢复元素的精确宿主类型。
+/// @tparam C 预期控件类型。
+template <class C>
+struct ElementHost {};
+
 /// @brief 独立于属性表的命令声明。
 struct CommandAssignment {
     Command command; ///< 控件主动作。
@@ -102,6 +107,18 @@ public:
     /// @throws LogicError 目标不是分离构建器。
     explicit PropertyPipe(const Widget& widget);
 
+    /// @brief 从不可变快照派生，保留原属性表直到首次修改。
+    /// @param[in] element 原元素，允许为空。
+    explicit PropertyPipe(const Element& element);
+
+    /// @brief 按控件自身的类型标识检查，不使用可能继承自基类的 typeTag。
+    /// @tparam C 预期控件类型。
+    /// @throws LogicError 元素为空或类型不匹配。
+    template <class C>
+    void requireHost() const {
+        checkType(Widget::typeIdOf<C>());
+    }
+
     /// @brief 将构建结果冻结为不可变元素。
     /// @param[in] changes 按管道顺序排列的属性声明。
     /// @return 可以独立保存的快照。
@@ -158,9 +175,11 @@ public:
 
 private:
     ElementData& edit();
+    void checkType(TypeId expected) const;
+    void prepareEntries();
     std::shared_ptr<ElementData> data_;
     std::vector<PropertyEntry> entries_;
-    bool ownsChildTree_;
+    bool empty_ = false;
 };
 
 /// @brief 在左侧控件类型确定后才解析普通属性。
@@ -187,6 +206,12 @@ struct PropertySelector {
 };
 
 } // namespace detail
+
+/// @brief 检查已冻结元素的实际类型并恢复该类型的属性及事件选择器。
+/// @tparam C 精确控件类型，不匹配时管道抛出 LogicError。
+template <std::derived_from<Widget> C>
+    requires std::same_as<C, std::remove_cv_t<C>>
+inline constexpr detail::ElementHost<C> as{};
 
 /// @brief 指定附加属性的值或绑定，描述符须具有静态存储期。
 /// @tparam T 附加属性类型。
@@ -220,6 +245,23 @@ public:
     /// @brief 从临时控件提取初始状态。
     /// @param[in] widget 分离构建器。
     explicit Declaration(C&& widget) requires (sizeof...(Values) == 0) : pipe_(widget) {}
+
+    /// @brief 从已有元素开始通用派生，不假定具体控件类型。
+    /// @param[in] element 原元素。
+    explicit Declaration(const Element& element)
+        requires (std::same_as<C, Widget> && sizeof...(Values) == 0) : pipe_(element) {}
+
+    /// @brief 保留已追加的通用声明，检查并恢复具体宿主类型。
+    /// @tparam Host 精确控件类型。
+    /// @param[in] declaration 通用声明。
+    /// @param[in] host 目标类型标记。
+    /// @return 已验证的类型化声明。
+    /// @throws LogicError 元素为空或类型不匹配。
+    template <class Host>
+    friend auto operator|(Declaration declaration, detail::ElementHost<Host> host)
+        requires std::same_as<C, Widget> {
+        return declaration.restore(host);
+    }
 
     /// @brief 冻结副本，保留原声明。
     /// @return 不可变元素。
@@ -297,6 +339,15 @@ private:
     template <class, class...>
     friend class Declaration;
 
+    Declaration(detail::PropertyPipe&& pipe, std::tuple<Values...>&& values)
+        : pipe_(std::move(pipe)), values_(std::move(values)) {}
+
+    template <class Host>
+    auto restore(detail::ElementHost<Host>) {
+        pipe_.template requireHost<Host>();
+        return Declaration<Host, Values...>(std::move(pipe_), std::move(values_));
+    }
+
     // 继承事件属于声明该方法的基类，挂载工厂不一定构造临时构建器的派生类型。
     template <class Host, class Result, class Handler>
     static auto installer(Result (Host::*setter)(Handler), std::type_identity_t<Handler> handler) {
@@ -350,6 +401,22 @@ template <std::derived_from<Widget> C, class Assignment>
     })
 auto operator|(C&& widget, Assignment assignment) {
     return Declaration<C>(std::move(widget)) | std::move(assignment);
+}
+
+/// @brief 从已有不可变元素开始管道，只开放通用声明和显式类型检查。
+/// @tparam E 元素引用或值类型。
+/// @tparam Assignment 声明类型。
+/// @param[in] element 原元素。
+/// @param[in] assignment 通用声明或宿主类型标记。
+/// @return 不修改原元素的派生声明。
+/// @throws LogicError 显式恢复的宿主类型与原元素不符。
+template <class E, class Assignment>
+    requires (std::same_as<std::remove_cvref_t<E>, Element> &&
+              requires(Declaration<Widget> declaration, Assignment assignment) {
+                  std::move(declaration) | std::move(assignment);
+              })
+auto operator|(E&& element, Assignment assignment) {
+    return Declaration<Widget>(element) | std::move(assignment);
 }
 
 /// @brief 结构声明与普通属性短名；与类型名冲突时使用 `properties::` 限定。

@@ -29,7 +29,7 @@ jewel::Element actions(jewel::Binding<std::string> label) {
 - 普通属性按左侧具体类型查找，包括继承的属性。`Text` 在按钮上选择 `Button::TextProperty`。遇到类型同名时可用 `namespace p = jewel::properties;` 和 `p::Text` 等限定名。
 - 附加属性由提供者限定，例如 `Grid::Column` 是 `Grid::ColumnProperty` 的引用，不会创建新属性。自定义 `AttachedProperty<T>` 和 `DecorationProperty<T>` 也可直接使用 `<<`。
 - 字符串字面量可直接传给字符串属性。数值应避免窄化，例如透明度用 `0.8f`。绑定类型必须与属性一致，挂载时才读取并订阅。同一属性的最后一次声明生效。
-- 管道只接受未关联调度器的控件右值。第一次 `|` 提取控件的初始快照，后续操作记录覆盖项，不再引用原控件。转换到 `Element` 时合并属性；控件写入函数在挂载或协调时应用声明，原有属性按控件的快照顺序应用，新增装饰按首次声明顺序排列。
+- 从控件开始管道时，只接受未关联调度器的控件右值。第一次 `|` 提取控件的初始快照，后续操作记录覆盖项，不再引用原控件。也可以从已有 `Element` 派生。转换到 `Element` 时合并属性；控件写入函数在挂载或协调时应用声明，原有属性按控件的快照顺序应用，新增装饰按首次声明顺序排列。
 
 ## 协调键、模板部件与子树
 
@@ -81,31 +81,40 @@ void buildButtons() {
 
 `auto` 保存的是拥有数据的声明值，不是控件引用。字符串属性在加入管道时就复制字符内容，绑定则在挂载时才订阅。属性描述符仍须长期有效；保存尚未加入管道的 `Text << pointer` 或使用视图、自定义回调时，调用者负责其引用的对象寿命。
 
-继续管道可能改变声明的 C++ 类型，派生时使用新变量。需要跨类型存储、重复挂载或复用同一不可变快照时，先保存为 `Element`；每次从具名声明转换都会生成新快照。已有 `Element` 用 `withProperty`、`withBinding` 派生；已挂载控件用 `setProperty`、`bindProperty` 更新。
+继续管道可能改变声明的 C++ 类型，派生时使用新变量。需要跨类型存储、重复挂载或复用同一不可变快照时，先保存为 `Element`；每次从具名声明转换都会生成新快照。已挂载控件用 `setProperty`、`bindProperty` 更新。
 
 自定义控件若已有 `CaptionProperty` 静态描述符，可在自己的命名空间写 `JEWEL_PROPERTY_SELECTOR(Caption)`，再用 `MyControl() | my_ui::Caption << "标题"`。同名选择器可复用，不必修改框架或维护运行时注册表。
 
-## 从一份描述派生两项
+## 从已有 Element 派生
+
+`Element` 不保留静态控件类型。`Widget` 通用属性、附加属性、结构声明和 `OnCommand` 可直接追加；控件专属属性、事件和行为则先用 `as<T>` 检查实际宿主。检查前已追加的通用项会保留。
 
 ```cpp
 #include <jewel/ui/controls/button.hpp>
+#include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/stack.hpp>
+#include <jewel/ui/properties.hpp>
 #include <cassert>
 
 void checkDeclarations() {
     using namespace jewel;
+    using namespace jewel::properties;
     Element base = Button("打开");
     auto copy = base;
-    auto recent = base.withKey("recent");
-    auto other = base.withKey("other")
-        .withProperty(Button::TextProperty, std::string("浏览…"));
-    Element row = Row().spacing(8.0f).children({recent, other});
+    Element recent = base | Key << "recent" | Grid::Row << 0 | MinWidth << 120.0f;
+    Element other = base | as<Button> | Key << "other" | Text << "浏览…";
+    Element row = Row() | Spacing << 8.0f | Children << Elements{recent, other};
     assert(base == copy && base.key().empty());
     assert(base != recent && base.type() == recent.type());
     assert(row.children().size() == 2 && row.children()[1].key() == "other");
-    assert(!Element{}.withKey("missing").isValid());
+    Element missing = Element{} | Key << "missing";
+    assert(!missing.isValid());
 }
 ```
+
+`as<T>` 在组合时精确比较 `Widget::typeIdOf<T>()`，不会创建控件或查找继承关系。`Chip` 不能用 `as<Button>`，自定义控件需用自己的 `typeIdOf<T>()` 作为类型标识。类型不匹配或对空元素使用 `as<T>` 会抛出 `LogicError`；空元素经过通用派生仍为空。未恢复类型时，`base | Text << "内容"` 在编译期被拒绝。
+
+派生不修改原快照。仅改键、部件名、命令或子树时共享原属性表；修改属性或行为时才复制表。控件自行管理的内部子树仍不允许用 `Children` 替换。
 
 `operator==` 判断是否共享同一个快照，不做整棵树的内容比较。两个分别构造的按钮即使文字一样也未必相等。`with…` 方法返回新元素，忽略返回值不会修改原描述。
 
