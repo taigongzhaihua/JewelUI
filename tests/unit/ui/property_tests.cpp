@@ -577,6 +577,43 @@ TEST_CASE("Stable declarations do not invalidate visuals for empty shapes", "[pr
     CHECK(widget->hitTestShape().isEmpty());
 }
 
+TEST_CASE("Sparse declarations preserve edits and reset removed values across table formats", "[property]") {
+    using jewel::Button;
+    using jewel::detail::PropertyDefaults;
+    namespace p = jewel::properties;
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    const auto& base = PropertyDefaults::seed<Button>();
+    Property<std::string> source{std::string("one")};
+    const Element bound = base | jewel::as<Button> | p::Text << jewel::bind(source)
+        | p::Opacity << 0.25f | jewel::Grid::Row << 2;
+    auto root = mount(Button("old"), dispatcher);
+    auto* button = dynamic_cast<Button*>(root.get());
+    REQUIRE(button);
+    reconciler.reconcile(bound, *button);
+    REQUIRE(button->text() == "one");
+    REQUIRE(jewel::Grid::row(*button) == 2);
+    for (int i = 0; i < 3; ++i) {
+        button->text("edit");
+        reconciler.reconcile(bound, *button);
+        CHECK(button->text() == "one");
+    }
+    source.set("two");
+    CHECK(button->text() == "two");
+    reconciler.reconcile(base, *button);
+    CHECK(button->opacity() == 1.0f);
+    CHECK_FALSE(button->hasAttached(jewel::Grid::RowProperty));
+    source.set("stale");
+    CHECK(button->text().empty());
+    button->text("local");
+    reconciler.reconcile(Button(), *button);
+    CHECK(button->text() == "local");
+    reconciler.reconcile(bound, *button);
+    reconciler.reconcile(Button(), *button);
+    CHECK(button->text().empty());
+    CHECK(button->opacity() == 1.0f);
+}
+
 TEST_CASE("Mounted widgets share only immutable property tables until redeclared", "[property]") {
     using jewel::detail::ElementAccess;
     using jewel::detail::WidgetAccess;

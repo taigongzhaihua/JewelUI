@@ -30,8 +30,36 @@ void applyEntry(Widget& widget, const PropertyEntry& entry) {
 
 // 只比较声明，不拿控件当前值作基准，否则重建会覆盖用户输入。
 template <bool Record>
-std::uint64_t compareProperties(Widget& widget, std::span<const PropertyEntry> declared,
-                                std::span<const PropertyEntry> previous) {
+std::uint64_t compareProperties(Widget& widget, const PropertyTable& next, const PropertyTable& prior) {
+    std::uint64_t replay = Record ? 0 : UINT64_MAX;
+    const auto compare = [&]([[maybe_unused]] std::size_t index, const PropertyEntry& entry,
+                             const PropertyEntry* applied) {
+        if (!entry.isBinding() && applied && !applied->isBinding() && applied->value &&
+            entry.key->equals(applied->value.get(), entry.value.get())) {
+            return;
+        }
+        if constexpr (Record) {
+            replay |= std::uint64_t{1} << index;
+        }
+        applyEntry(widget, entry);
+    };
+    const bool shared = next.defaults && next.defaults == prior.defaults;
+    std::size_t start = 0;
+    std::span<const PropertyEntry> previous = prior.entries;
+    if (shared) {
+        // 新旧覆盖的并集包含本轮省略、需要恢复默认值的槽位。
+        auto pending = next.overrides | prior.overrides | next.defaults->replay;
+        while (pending) {
+            const auto i = std::countr_zero(pending);
+            compare(i, next[i], &prior[i]);
+            pending &= pending - 1;
+        }
+        start = ElementAccess::properties(next.defaults->prototype).size();
+        previous = previous.subspan(std::popcount(prior.overrides));
+        if (start == next.size()) {
+            return replay;
+        }
+    }
     PropertySlots slots;
     const bool indexed = previous.size() <= PropertySlots::capacity;
     if (indexed) {
@@ -39,78 +67,56 @@ std::uint64_t compareProperties(Widget& widget, std::span<const PropertyEntry> d
             slots.slot(previous, previous[i].key) = static_cast<std::uint8_t>(i + 1);
         }
     }
-    const auto unchanged = [&](const PropertyEntry& entry) {
+    const auto lookup = [&](const PropertyEntry& entry) -> const PropertyEntry* {
         std::size_t end = indexed ? slots.slot(previous, entry.key) : previous.size();
         if (!indexed) {
             while (end && previous[end - 1].key != entry.key) {
                 --end;
             }
         }
-        if (!end) {
-            return false;
+        if (end) {
+            return &previous[end - 1];
         }
-        const auto& applied = previous[end - 1];
-        return !applied.isBinding() && applied.value != nullptr &&
-               entry.key->equals(applied.value.get(), entry.value.get());
+        if (!shared && prior.defaults) {
+            const auto base = ElementAccess::properties(prior.defaults->prototype);
+            const auto slot = prior.defaults->positions.find(base, entry.key);
+            return slot ? &base[slot - 1] : nullptr;
+        }
+        return nullptr;
     };
-    // 首次同表比较仍处理不可比较值和绑定。换表即丢弃结果。
-    std::uint64_t replay = Record ? 0 : UINT64_MAX;
-    for (const auto& entry : declared) {
-        if (entry.key == nullptr) {
-            continue;
-        }
-        if (!entry.isBinding() && (!entry.value || unchanged(entry))) {
-            continue;
-        }
-        if constexpr (Record) {
-            replay |= std::uint64_t{1} << (&entry - declared.data());
-        }
-        applyEntry(widget, entry);
+    for (std::size_t i = start, count = next.size(); i < count; ++i) {
+        const auto& entry = next[i];
+        compare(i, entry, lookup(entry));
     }
     return replay;
-}
-
-std::span<const PropertyEntry> expandTable(const PropertyTable* table, std::vector<PropertyEntry>& storage) {
-    if (!table) {
-        return {};
-    }
-    if (!table->defaults) {
-        return table->entries;
-    }
-    storage.reserve(table->size());
-    for (std::size_t i = 0; i < table->size(); ++i) {
-        storage.push_back((*table)[i]);
-    }
-    return storage;
 }
 
 // 同表第一次复用时记录实际写入的位置，后续只按声明顺序重放这些条目。
 void applyProperties(Widget& widget, const Element& element) {
     const auto previousOwner = WidgetAccess::declaredProperties(widget);
     const auto* data = ElementAccess::get(element);
-    std::vector<PropertyEntry> nextStorage, previousStorage;
-    const auto declared = expandTable(data ? data->properties.get() : nullptr, nextStorage);
+    const auto* next = data ? data->properties.get() : nullptr;
+    const auto declared = ElementAccess::properties(element);
     const bool sameTable = data && data->properties == previousOwner;
-    const auto previous = sameTable ? declared : expandTable(previousOwner.get(), previousStorage);
     auto replay = WidgetAccess::propertyReplayMask(widget);
+    // 默认表不含绑定与附加项，生命周期处理只需查看显式声明。
     WidgetAccess::prepareDeclaredBindings(widget, declared, sameTable);
     if (!sameTable && previousOwner) {
-        WidgetAccess::clearRemovedAttachments(widget, previous, declared);
+        WidgetAccess::clearRemovedAttachments(widget, previousOwner->entries, declared);
     }
-    if (sameTable && replay != UINT64_MAX) {
+    if (!next) {
+        replay = 0;
+    } else if (sameTable && replay != UINT64_MAX) {
         for (auto pending = replay; pending != 0; pending &= pending - 1) {
-            applyEntry(widget, declared[std::countr_zero(pending)]);
+            applyEntry(widget, (*next)[std::countr_zero(pending)]);
         }
-    } else if (sameTable && declared.size() <= 64) {
-        replay = compareProperties<true>(widget, declared, declared);
-    } else if (previousOwner && !declared.empty()) {
-        replay = compareProperties<false>(widget, declared, previous);
+    } else if (sameTable && next->size() <= 64) {
+        replay = compareProperties<true>(widget, *next, *next);
+    } else if (previousOwner) {
+        replay = compareProperties<false>(widget, *next, *previousOwner);
     } else {
-        // 首次挂载或清空声明不需要旧值索引。
-        for (const auto& entry : declared) {
-            if (entry.key && (entry.value || entry.isBinding())) {
-                applyEntry(widget, entry);
-            }
+        for (std::size_t i = 0, count = next->size(); i < count; ++i) {
+            applyEntry(widget, (*next)[i]);
         }
         replay = UINT64_MAX;
     }

@@ -257,6 +257,7 @@ public:
 struct PropertyDefaults {
     Element prototype;
     PropertySlots positions;
+    std::uint64_t replay = 0; ///< 自比较也不相等的默认项仍须重放。
 
     /// @brief 仅为已核对默认构造语义的类型创建一次元数据。
     /// @tparam T 不依赖实例环境的控件类型。
@@ -277,6 +278,10 @@ struct PropertyDefaults {
                     throw LogicError("Control defaults cannot contain bindings");
                 }
                 result.positions.slot(entries, entries[i].key) = static_cast<std::uint8_t>(i + 1);
+                const auto& entry = entries[i];
+                if (!entry.key->equals(entry.value.get(), entry.value.get())) {
+                    result.replay |= std::uint64_t{1} << i;
+                }
             }
             return result;
         }();
