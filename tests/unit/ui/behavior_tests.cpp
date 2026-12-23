@@ -7,6 +7,7 @@
 #include <jewel/ui/behaviors/behavior_handle.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/controls/button.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <catch_amalgamated.hpp>
 #include <cstdint>
@@ -124,6 +125,16 @@ struct SecondTag;
 struct SwallowTag;
 struct DupTag;
 struct ChildTag;
+
+template <class C, class B, class... Args>
+concept AcceptsBehavior = requires(C&& host, Args&&... args) {
+    std::move(host) | jewel::behavior<B>(std::forward<Args>(args)...);
+};
+
+static_assert(!AcceptsBehavior<jewel::Widget, Recorder<LowTag, 0>, std::string>);
+static_assert(!AcceptsBehavior<jewel::Button, int>);
+static_assert(!AcceptsBehavior<jewel::Button, jewel::ActivationBehavior, int>);
+static_assert(!AcceptsBehavior<jewel::Button, Recorder<LowTag, 0>>);
 struct OwnedTag;
 struct LateTag;
 
@@ -191,9 +202,9 @@ TEST_CASE("Activation observes a gesture before the button's default action", "[
     Dispatcher dispatcher;
     jewel::detail::Reconciler reconciler;
     std::string order;
-    const auto declaration = jewel::Element(jewel::Button("Save").onClick(
-        [&](const jewel::RoutedEventArgs&) { order += 'B'; }))
-        .withBehavior<jewel::ActivationBehavior>([&] { order += 'A'; });
+    const auto declaration = jewel::Button("Save")
+        | jewel::properties::OnCommand << [&] { order += 'B'; }
+        | jewel::behavior<jewel::ActivationBehavior>([&] { order += 'A'; });
     auto button = reconciler.mount(declaration, dispatcher);
     REQUIRE(button);
     jewel::detail::measureWidget(*button, {120.0f, 40.0f});
@@ -253,6 +264,37 @@ TEST_CASE("Activation requires a matching target press and leaves routing untouc
     CHECK(calls == 2);
 }
 
+TEST_CASE("Behavior pipes own configurations and isolate declaration branches", "[behavior]") {
+    using First = Recorder<FirstTag, 0>;
+    using Second = Recorder<SecondTag, 0>;
+    Dispatcher dispatcher;
+    jewel::detail::Reconciler reconciler;
+    g_log.clear();
+    const auto log = jewel::behavior<First>(std::string("A"));
+    const auto base = jewel::Button() | log | jewel::properties::Text << "Save"
+        | jewel::behavior<Second>(std::string("B"));
+    const auto branch = base | jewel::behavior<First>(std::string("C"));
+    CHECK(g_log.empty());
+    auto one = reconciler.mount(branch, dispatcher);
+    auto two = reconciler.mount(base, dispatcher);
+    REQUIRE(one);
+    REQUIRE(two);
+    CHECK(joined() == "C:attach,B:attach,A:attach,B:attach");
+    g_log.clear();
+    reconciler.reconcile(base | log, *two);
+    reconciler.reconcile(jewel::Element(base).withBehavior<First>(std::string("A")), *two);
+    CHECK(g_log.empty());
+    reconciler.reconcile(branch, *two);
+    CHECK(joined() == "A:detach,C:attach");
+    g_log.clear();
+    reconciler.reconcile(jewel::Button(), *one);
+    CHECK(joined() == "C:detach,B:detach");
+    g_log.clear();
+    auto args = press();
+    jewel::detail::BehaviorAccess::dispatchPointer(dynamic_cast<Control&>(*two), args);
+    CHECK(joined() == "B,C");
+}
+
 TEST_CASE("Declarative behaviors reconcile by type and constructor configuration", "[behavior]") {
     using First = Recorder<struct FirstTag, 1>;
     using Second = Recorder<struct SecondTag, 2>;
@@ -283,7 +325,7 @@ TEST_CASE("Manual attachments win until released and declarations survive snapsh
     Dispatcher dispatcher;
     jewel::detail::Reconciler reconciler;
     const jewel::Element plain = jewel::Button("Save");
-    const auto declared = plain.withBehavior<Log>("declared");
+    const auto declared = jewel::Button("Save") | jewel::behavior<Log>("declared");
     auto widget = reconciler.mount(plain, dispatcher);
     auto& control = dynamic_cast<Control&>(*widget);
     g_log.clear();

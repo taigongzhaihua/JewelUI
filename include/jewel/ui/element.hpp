@@ -126,8 +126,7 @@ public:
     /// @return 带行为声明的新元素。
     template <class B, class... Args>
     Element withBehavior(Args&&... args) const {
-        using Config = detail::BehaviorConfig<B, std::decay_t<Args>...>;
-        return withBehaviorConfig(std::make_shared<const Config>(std::forward<Args>(args)...));
+        return withBehaviorConfig(jewel::behavior<B>(std::forward<Args>(args)...).config);
     }
 
     /// @brief 复制并携带一个命令。

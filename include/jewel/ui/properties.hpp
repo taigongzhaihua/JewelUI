@@ -115,6 +115,10 @@ public:
     /// @param[in] command 命令，空命令撤销覆盖。
     void command(Command command);
 
+    /// @brief 按类型合并行为配置，不附加运行中的实例。
+    /// @param[in] config 不可变的构造配置。
+    void addBehavior(std::shared_ptr<const BehaviorDeclaration> config);
+
     /// @brief 替换同一事件的处理器，不影响其他事件。
     /// @param[in] key 事件选择器身份。
     /// @param[in] install 挂载或更新时安装处理器。
@@ -256,6 +260,16 @@ public:
     /// @return 更新命令的声明。
     friend Declaration operator|(Declaration declaration, detail::CommandAssignment assignment) {
         declaration.pipe_.command(std::move(assignment.command));
+        return declaration;
+    }
+
+    /// @brief 在支持附加行为的控件上声明行为。
+    /// @param[in] declaration 原声明。
+    /// @param[in] assignment 行为配置。
+    /// @return 同类型配置被替换、其他行为保持不变的声明。
+    friend Declaration operator|(Declaration declaration, detail::BehaviorAssignment assignment)
+        requires std::derived_from<C, Control> {
+        declaration.pipe_.addBehavior(std::move(assignment.config));
         return declaration;
     }
 

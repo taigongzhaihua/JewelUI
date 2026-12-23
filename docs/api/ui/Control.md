@@ -69,11 +69,14 @@ void checkControl() {
 ```cpp
 #include <jewel/ui/behaviors/activation_behavior.hpp>
 #include <jewel/ui/controls/button.hpp>
+#include <jewel/ui/properties.hpp>
 
 jewel::Element saveButton(jewel::Command save, jewel::Command recordActivation) {
-    return jewel::Element(jewel::Button("Save"))
-        .withCommand(save)
-        .withBehavior<jewel::ActivationBehavior>(recordActivation);
+    using namespace jewel;
+    using namespace jewel::properties;
+    return Button("Save")
+        | OnCommand << save
+        | behavior<ActivationBehavior>(recordActivation);
 }
 ```
 
@@ -82,11 +85,12 @@ jewel::Element saveButton(jewel::Command save, jewel::Command recordActivation) 
 自定义行为也遵循相同的附加和协调规则：
 
 ```cpp
-auto save = jewel::Element(jewel::Button("Save"))
-                .withBehavior<ClickLog>(std::string("save"));
+const auto logSave = jewel::behavior<ClickLog>(std::string("save"));
+const auto save = jewel::Button("Save") | logSave;
+jewel::Element secondary = save | jewel::properties::Variant << "outlined";
 ```
 
-`ClickLog` 是应用定义的 `Behavior` 子类。每个挂载的控件独立构造行为实例；快照只携带声明，不复制运行状态和手动附加的实例。相同类型最后一次声明生效。重新协调时，构造参数类型相同且逐项相等就保留实例，配置改变只替换对应行为，删除声明则分离。不可比较的参数（例如捕获式 lambda）只有复用同一份声明才保留实例。参数按值保存，文本建议用 `std::string`，裸指针按地址比较且不延长对象寿命。
+`ClickLog` 是应用定义的 `Behavior` 子类。管道只接受 `Control` 及其派生类作为行为宿主。每个挂载的控件独立构造行为实例；快照只携带声明，不复制运行状态和手动附加的实例。相同类型最后一次声明生效，保留该类型首次声明的位置。重新协调时，构造参数类型相同且逐项相等就保留实例，配置改变只替换对应行为，删除声明则分离。不可比较的参数（例如捕获式 lambda）只有复用同一份声明才保留实例。参数按值保存，文本建议用 `std::string`，裸指针按地址比较且不延长对象寿命。
 
 `attach<B>(args...)` 返回可移动的 [BehaviorHandle](../../../include/jewel/ui/behaviors/behavior_handle.hpp)。同类型重复附加返回空句柄。必须保存句柄，丢弃临时返回值会立即分离。提前结束用 `detach(std::move(handle))`；`release()` 则**放弃自动分离**并返回标识，之后可 `detachById(id)`。在控件所属 UI 线程管理这些关系。
 

@@ -55,6 +55,10 @@ jewel::Element labelFrame() {
 
 用 `Button("保存") | OnCommand << save` 声明无参主动作；需要事件参数时用 `Button("保存") | OnClick << [](const RoutedEventArgs& args) { /* ... */ }`。事件名和签名由具体控件决定，不会自动给控件添加新事件。非空命令只覆盖对应的主事件，移除命令后恢复快照中的处理器。详见[命令与事件](Command.md)。
 
+## 行为修饰项
+
+`Button("保存") | OnCommand << save | behavior<ActivationBehavior>(record)` 让附加行为先观察激活手势，再由按钮执行默认命令。`behavior<B>(args...)` 位于 `jewel` 命名空间，只保存构造配置，可在管道之间复用。已有 `Element` 仍可用 `withBehavior<B>(args...)` 派生。详见[声明行为与手动附加](Control.md#声明行为与手动附加)。
+
 ## 用 auto 保存和派生声明
 
 ```cpp

@@ -1,4 +1,5 @@
 #include <jewel/ui/element.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <algorithm>
 #include <iterator>
@@ -45,13 +46,20 @@ Element Element::withPart(std::string_view name) const {
     return detail::ElementAccess::withPart(*this, name);
 }
 
-Element Element::withBehaviorConfig(std::shared_ptr<const detail::BehaviorDeclaration> config) const {
-    using Access = detail::BehaviorAccess;
-    const auto entries = detail::ElementAccess::properties(*this);
-    const auto found = std::ranges::find(entries, &Access::declarationsProperty, &PropertyEntry::key);
-    auto list = std::make_shared<Access::Declarations>();
-    if (found != entries.end()) {
-        *list = **static_cast<const std::shared_ptr<const Access::Declarations>*>(found->value.get());
+namespace {
+
+using BehaviorList = std::shared_ptr<const detail::BehaviorAccess::Declarations>;
+const auto& behaviorKey = detail::BehaviorAccess::declarationsProperty;
+
+BehaviorList mergeBehavior(const void* value, std::shared_ptr<const detail::BehaviorDeclaration> config) {
+    if (!config) {
+        throw LogicError("A consumed behavior declaration cannot be reused");
+    }
+    auto list = std::make_shared<detail::BehaviorAccess::Declarations>();
+    if (const auto* stored = static_cast<const BehaviorList*>(value); stored && *stored) {
+        const auto& previous = *stored;
+        list->reserve(previous->size() + 1);
+        list->assign(previous->begin(), previous->end());
     }
     const auto existing = std::ranges::find(*list, config->type, &detail::BehaviorDeclaration::type);
     if (existing == list->end()) {
@@ -59,8 +67,27 @@ Element Element::withBehaviorConfig(std::shared_ptr<const detail::BehaviorDeclar
     } else {
         *existing = std::move(config);
     }
-    return withProperty<std::shared_ptr<const Access::Declarations>>(Access::declarationsProperty,
-                                                                     std::move(list));
+    return list;
+}
+
+} // namespace
+
+void detail::PropertyPipe::addBehavior(std::shared_ptr<const BehaviorDeclaration> config) {
+    const auto found = std::ranges::find(entries_, &behaviorKey, &PropertyEntry::key);
+    const auto* previous = found == entries_.end() ? nullptr : found->value.get();
+    auto value = std::make_shared<const BehaviorList>(mergeBehavior(previous, std::move(config)));
+    if (found == entries_.end()) {
+        entries_.push_back({&behaviorKey, std::move(value), {}});
+    } else {
+        found->value = std::move(value);
+    }
+}
+
+Element Element::withBehaviorConfig(std::shared_ptr<const detail::BehaviorDeclaration> config) const {
+    const auto entries = detail::ElementAccess::properties(*this);
+    const auto found = std::ranges::find(entries, &behaviorKey, &PropertyEntry::key);
+    const auto* previous = found == entries.end() ? nullptr : found->value.get();
+    return withProperty<BehaviorList>(behaviorKey, mergeBehavior(previous, std::move(config)));
 }
 
 Element Element::withCommand(Command command) const {

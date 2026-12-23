@@ -174,5 +174,26 @@ private:
     std::tuple<Args...> args_;
 };
 
+/// @brief 可重复应用于不同控件的行为修饰项。
+struct BehaviorAssignment {
+    std::shared_ptr<const BehaviorDeclaration> config; ///< 共享配置，不共享实例。
+};
+
 } // namespace detail
+
+/// @brief 为控件管道保存行为配置，挂载时再创建实例。
+///
+/// 参数按值保存；指针和视图不延长所指对象的生命周期。
+/// @tparam B 行为类型。
+/// @tparam Args 构造参数类型。
+/// @param[in] args 每次创建实例时复用的参数。
+/// @return 可保存、复制并用于多个控件的行为声明。
+template <std::derived_from<Behavior> B, class... Args>
+auto behavior(Args&&... args)
+    requires (std::constructible_from<B, const std::decay_t<Args>&...> &&
+              (std::constructible_from<std::decay_t<Args>, Args&&> && ...)) {
+    using Config = detail::BehaviorConfig<B, std::decay_t<Args>...>;
+    return detail::BehaviorAssignment{std::make_shared<const Config>(std::forward<Args>(args)...)};
+}
+
 } // namespace jewel

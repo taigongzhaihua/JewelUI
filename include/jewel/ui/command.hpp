@@ -13,6 +13,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 
 #include <functional>
+#include <type_traits>
 #include <utility>
 
 namespace jewel {
@@ -20,7 +21,7 @@ namespace jewel {
 /// @brief 声明式元素交给控件的动作回调（设计 05 §7.5）。
 ///
 /// 命令是行为而不是值：`std::function` 不支持相等比较，因此不能作为属性键，
-/// 而是像行为载荷那样随元素与属性表并列传递。`Element::withCommand` 负责附加，
+/// 而是像行为载荷那样随元素与属性表并列传递。用 `properties::OnCommand << action` 声明，
 /// 能响应它的控件（点击时的 `Button`、切换时的 `ToggleSwitch`）在元素挂载时取用，
 /// 于是纯声明也能驱动状态，无需命令式接线。
 ///
@@ -39,7 +40,9 @@ public:
     /// @tparam Fn 无参数的可调用类型，不能是 `Command` 自身。
     /// @param[in] handler 被调用的处理函数。
     template <class Fn>
-        requires(!std::is_same_v<std::decay_t<Fn>, Command>)
+        requires(!std::is_same_v<std::decay_t<Fn>, Command> &&
+                 std::is_copy_constructible_v<std::decay_t<Fn>> &&
+                 std::is_constructible_v<std::function<void()>, Fn>)
     Command(Fn&& handler) : handler_(std::forward<Fn>(handler)) {}
 
     /// @brief 是否持有处理函数。
