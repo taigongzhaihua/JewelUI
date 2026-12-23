@@ -1,65 +1,87 @@
 #pragma once
 
+#include <jewel/ui/controls/vector_image.hpp>
 #include <jewel/ui/controls/wrap.hpp>
-#include <jewel/ui/tooltip_service.hpp>
-#include <jewel/ui/properties.hpp>
 
 #include "../catalog.hpp"
 
 namespace gallery {
-inline std::string fold(std::string value) {
-    for (auto& ch : value) {
-        if (ch >= 'A' && ch <= 'Z') {
-            ch = static_cast<char>(ch - 'A' + 'a');
-        }
-    }
-    return value;
-}
 
 class HomePage final : public Page {
 public:
     explicit HomePage(Dispatcher& dispatcher, const std::string& term = {}) : Page(dispatcher) {
-        title("首页");
-        key(term.empty() ? "Home" : "Search:" + term);
-        std::vector<Element> rows{
-            text(term.empty() ? "JewelUI Gallery" : "搜索结果 · " + term, Scale::HeadlineMedium),
-            text("选择控件查看不同形态的交互示例与对应 C++ 代码。", Scale::BodyMedium),
-            action("GitHub 仓库", [] {
-                openExternalUrl("https://github.com/taigongzhaihua/JewelUI");
-            }) | properties::HorizontalAlignment << HorizontalAlignment::Left,
-        };
-        std::vector<Element> links;
-        std::string_view group;
-        const auto flush = [&] {
+        const auto query = normalizeSearch(term);
+        const auto results = searchCatalog(query);
+        const bool home = query.empty();
+        title(home ? "首页" : "搜索结果");
+        key(home ? "Home" : "Search:" + query);
+        Elements sections;
+        if (home) {
+            sections = {
+                text("JewelUI Gallery", Scale::DisplaySmall),
+                text("从一个交互开始，调整参数，再把对应的 C++ 代码带回项目。", Scale::BodyLarge),
+                text("入门练习", Scale::TitleLarge),
+                tiles({
+                    lesson<ButtonPage>("01   响应点击", "用命令更新计数器"),
+                    lesson<TextBoxPage>("02   编辑文本", "观察双向绑定如何同步"),
+                    lesson<SliderPage>("03   调整数值", "比较连续拖动与键盘步长"),
+                }),
+                text("全部控件  ·  " + std::to_string(results.size()), Scale::HeadlineSmall),
+            };
+        } else {
+            sections = {
+                text("搜索结果  ·  " + std::to_string(results.size()), Scale::HeadlineMedium),
+                TextBlock("“" + query + "”") | properties::Wrapping << TextWrapping::Wrap,
+                action("浏览全部控件", [this] { frame()->navigateTo<HomePage>(); })
+                    | properties::HorizontalAlignment << HorizontalAlignment::Left,
+            };
+            if (results.empty()) {
+                sections.push_back(text("没有匹配项。试试「输入」「按钮」或 Slider。", Scale::BodyLarge));
+            }
+        }
+        for (const auto group : kGroupOrder) {
+            Elements links;
+            for (const auto* item : results) {
+                if (item->group != group) {
+                    continue;
+                }
+                ListItem link(std::string(item->name));
+                link.content(VectorImage(pageIcon(item->name)));
+                links.push_back(Card().variant("outlined").content(
+                    std::move(link) | properties::SupportingText << item->description
+                    | properties::MinWidth << 250.0f | properties::MaxWidth << 250.0f
+                    | TooltipService::Text << item->description
+                    | properties::OnCommand << [this, item] { item->navigate(*frame()); }));
+            }
             if (!links.empty()) {
-                rows.push_back(Wrap().spacing(10.0f).lineSpacing(10.0f).children(std::move(links)));
-                links.clear();
+                sections.push_back(text(std::string(group) + "  ·  " + std::to_string(links.size()),
+                                        Scale::TitleMedium));
+                sections.push_back(tiles(std::move(links)));
             }
-        };
-        for (const auto& entry : catalog) {
-            if (fold(std::string(entry.name) + entry.group + entry.description).find(term) ==
-                std::string::npos) {
-                continue;
-            }
-            if (group != entry.group) {
-                flush();
-                group = entry.group;
-                rows.push_back(text(entry.group, Scale::TitleMedium));
-            }
-            links.push_back(action(std::string(entry.name), [this, &entry] {
-                                entry.navigate(*frame());
-                            }) | TooltipService::Text << std::string(entry.description));
         }
-        flush();
-        if (group.empty()) {
-            rows.push_back(text("没有匹配的控件。试试 Button 或「布局」。", Scale::BodyMedium));
-        }
-        content(ScrollViewer()
-                    .horizontalScrollBarVisibility(ScrollBarVisibility::Disabled)
-                    .content(Column()
-                                 .spacing(16.0f)
-                                 .padding(Thickness::all(24.0f))
-                                 .children(std::move(rows))));
+        sections.push_back(action("在 GitHub 查看 JewelUI", [] {
+            openExternalUrl("https://github.com/taigongzhaihua/JewelUI");
+        }) | properties::HorizontalAlignment << HorizontalAlignment::Left);
+        content(ScrollViewer().horizontalScrollBarVisibility(ScrollBarVisibility::Disabled)
+            .content(Column().spacing(16.0f).padding(Thickness::all(24.0f)).children(std::move(sections))));
+    }
+
+private:
+    static Element tiles(Elements items) {
+        return Wrap() | properties::Spacing << 12.0f | properties::LineSpacing << 12.0f
+            | properties::Children << std::move(items);
+    }
+
+    template <class T>
+    Element lesson(std::string heading, std::string goal) {
+        return Card().variant("filled").padding(Thickness::all(16.0f)).children({
+            Column().spacing(10.0f).minWidth(218.0f).children({
+                text(std::move(heading), Scale::TitleMedium),
+                text(std::move(goal), Scale::BodyMedium),
+                action(std::string(T::info.name) + "  →", [this] { frame()->navigateTo<T>(); })
+                    | properties::HorizontalAlignment << HorizontalAlignment::Left,
+            }),
+        });
     }
 };
 

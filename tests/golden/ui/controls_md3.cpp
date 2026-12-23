@@ -20,6 +20,7 @@
 #include <catch_amalgamated.hpp>
 
 #include "catalog.hpp"
+#include "pages/home_page.hpp"
 #include "support/golden_fixture.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
@@ -106,6 +107,35 @@ TEST_CASE("Gallery labels center vertically in a taller row", "[golden][ui]") {
         CHECK(bounds.y > 0.0f);
         CHECK(std::abs(bounds.y + bounds.height * 0.5f - 32.0f) < 0.01f);
     }
+}
+
+TEST_CASE("Gallery search combines terms and opens the matching example", "[golden][ui]") {
+    CHECK(gallery::searchCatalog(" \t ").size() == std::size(gallery::catalog));
+    CHECK(gallery::searchCatalog("not-a-control").empty());
+    const auto results = gallery::searchCatalog("  输入   tExTbOx ");
+    REQUIRE(results.size() == 1);
+    CHECK(results.front()->name == "TextBox");
+    Dispatcher dispatcher;
+    jewel::Frame frame(dispatcher);
+    REQUIRE(frame.navigateTo<gallery::HomePage>());
+    const auto layout = [&] {
+        jewel::detail::measureWidget(frame, jewel::Size{900, 680});
+        jewel::detail::arrangeWidget(frame, jewel::Rect{0, 0, 900, 680});
+    };
+    layout();
+    std::vector<jewel::ListItem*> links;
+    collectDescendants(*frame.currentPageView(), links);
+    REQUIRE(links.size() == std::size(gallery::catalog));
+    CHECK(links.front()->layoutBounds().width > 0);
+    REQUIRE(frame.navigateTo<gallery::HomePage>(std::string("输入 textbox")));
+    layout();
+    links.clear();
+    collectDescendants(*frame.currentPageView(), links);
+    REQUIRE(links.size() == 1);
+    links.front()->performClick();
+    CHECK(frame.currentPageView()->key() == "TextBox");
+    REQUIRE(frame.goBack());
+    CHECK(frame.currentPageView()->key() == "Search:输入 textbox");
 }
 
 TEST_CASE("Gallery entries navigate to distinct pages with visible previews", "[golden][ui]") {

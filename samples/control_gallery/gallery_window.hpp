@@ -36,161 +36,6 @@ public:
     }
 
 private:
-    static constexpr std::string_view kGroupOrder[] = {
-        "按钮", "选择", "输入", "集合", "导航", "浮层", "反馈", "滚动", "布局", "媒体",
-    };
-
-    static SvgDocument groupIcon(std::string_view group) {
-        using style::StandardIcon;
-        if (group == "按钮") {
-            return style::standardIcon<StandardIcon::MousePointer>();
-        }
-        if (group == "选择") {
-            return style::standardIcon<StandardIcon::Check>();
-        }
-        if (group == "输入") {
-            return style::standardIcon<StandardIcon::Keyboard>();
-        }
-        if (group == "集合") {
-            return style::standardIcon<StandardIcon::List>();
-        }
-        if (group == "导航") {
-            return style::standardIcon<StandardIcon::Compass>();
-        }
-        if (group == "浮层") {
-            return style::standardIcon<StandardIcon::Menu>();
-        }
-        if (group == "反馈") {
-            return style::standardIcon<StandardIcon::Bell>();
-        }
-        if (group == "滚动") {
-            return style::standardIcon<StandardIcon::ArrowUpDown>();
-        }
-        if (group == "布局") {
-            return style::standardIcon<StandardIcon::LayoutGrid>();
-        }
-        if (group == "媒体") {
-            return style::standardIcon<StandardIcon::Image>();
-        }
-        return style::standardIcon<StandardIcon::Folder>();
-    }
-
-    static SvgDocument pageIcon(std::string_view name) {
-        using style::StandardIcon;
-        if (name == "Button" || name == "SplitButton" || name == "IconButton") {
-            return style::standardIcon<StandardIcon::MousePointer>();
-        }
-        if (name == "ToggleButton" || name == "CheckBox") {
-            return style::standardIcon<StandardIcon::Check>();
-        }
-        if (name == "SegmentedButton" || name == "LayoutList") {
-            return style::standardIcon<StandardIcon::LayoutList>();
-        }
-        if (name == "Chip" || name == "TabItem") {
-            return style::standardIcon<StandardIcon::Tag>();
-        }
-        if (name == "Fab") {
-            return style::standardIcon<StandardIcon::Plus>();
-        }
-        if (name == "RadioButton") {
-            return style::standardIcon<StandardIcon::CircleCheck>();
-        }
-        if (name == "ToggleSwitch" || name == "Slider" || name == "RangeSlider") {
-            return style::standardIcon<StandardIcon::SlidersHorizontal>();
-        }
-        if (name == "ComboBox" || name == "Expander") {
-            return style::standardIcon<StandardIcon::ChevronDown>();
-        }
-        if (name == "TextBox") {
-            return style::standardIcon<StandardIcon::Pencil>();
-        }
-        if (name == "NumberBox") {
-            return style::standardIcon<StandardIcon::Calculator>();
-        }
-        if (name == "SearchBox") {
-            return style::standardIcon<StandardIcon::Search>();
-        }
-        if (name == "List" || name == "ListItem" || name == "Wrap") {
-            return style::standardIcon<StandardIcon::List>();
-        }
-        if (name == "TreeView") {
-            return style::standardIcon<StandardIcon::GitBranch>();
-        }
-        if (name == "Repeat") {
-            return style::standardIcon<StandardIcon::RefreshCw>();
-        }
-        if (name == "VirtualRowsPanel" || name == "Row" || name == "Divider") {
-            return style::standardIcon<StandardIcon::Rows2>();
-        }
-        if (name == "NavigationView") {
-            return style::standardIcon<StandardIcon::Compass>();
-        }
-        if (name == "Frame" || name == "Border") {
-            return style::standardIcon<StandardIcon::Box>();
-        }
-        if (name == "PageDemo") {
-            return style::standardIcon<StandardIcon::FileText>();
-        }
-        if (name == "TabControl" || name == "Column") {
-            return style::standardIcon<StandardIcon::Columns2>();
-        }
-        if (name == "TitleBar") {
-            return style::standardIcon<StandardIcon::Monitor>();
-        }
-        if (name == "SplitView") {
-            return style::standardIcon<StandardIcon::PanelLeft>();
-        }
-        if (name == "Menu" || name == "MenuItem") {
-            return style::standardIcon<StandardIcon::Menu>();
-        }
-        if (name == "Dialog" || name == "DialogAction" || name == "Snackbar") {
-            return style::standardIcon<StandardIcon::MessageSquare>();
-        }
-        if (name == "Tooltip") {
-            return style::standardIcon<StandardIcon::Info>();
-        }
-        if (name == "Badge") {
-            return style::standardIcon<StandardIcon::Flag>();
-        }
-        if (name == "ProgressBar") {
-            return style::standardIcon<StandardIcon::Activity>();
-        }
-        if (name == "ProgressRing") {
-            return style::standardIcon<StandardIcon::Loader>();
-        }
-        if (name == "Stack" || name == "ScrollContentPresenter") {
-            return style::standardIcon<StandardIcon::LayoutDashboard>();
-        }
-        if (name == "Grid") {
-            return style::standardIcon<StandardIcon::Grid3x3>();
-        }
-        if (name == "Canvas") {
-            return style::standardIcon<StandardIcon::Paintbrush>();
-        }
-        if (name == "Dock") {
-            return style::standardIcon<StandardIcon::PanelBottom>();
-        }
-        if (name == "ScrollViewer") {
-            return style::standardIcon<StandardIcon::Move>();
-        }
-        if (name == "ScrollBar") {
-            return style::standardIcon<StandardIcon::GripVertical>();
-        }
-        if (name == "TextBlock") {
-            return style::standardIcon<StandardIcon::Type>();
-        }
-        if (name == "Image") {
-            return style::standardIcon<StandardIcon::Image>();
-        }
-        if (name == "VectorImage") {
-            return style::standardIcon<StandardIcon::FileImage>();
-        }
-        if (name == "Card") {
-            return style::standardIcon<StandardIcon::LayoutGrid>();
-        }
-        return style::standardIcon<StandardIcon::FileText>();
-    }
-
     int indexOf(std::string_view name) const {
         if (name == "Settings") {
             return settingsIndex_;
@@ -250,7 +95,7 @@ private:
 
         NavigationView view;
         view.openPaneLength(280.0f)
-            .paneHeader(text("JewelUI 图库", Scale::TitleMedium))
+            .paneHeader(text("JewelUI Gallery", Scale::TitleMedium))
             .paneFooter(Element(Column()
                                     .spacing(2.0f)
                                     .padding(Thickness::all(12.0f))
@@ -258,12 +103,12 @@ private:
                                         text(everydayDesign() ? "JewelUI · Everyday"
                                                               : "JewelUI · MD3",
                                              Scale::BodySmall),
-                                        text("控件图库 · v0.1", Scale::BodySmall),
+                                        text("C++  ·  控件与示例", Scale::BodySmall),
                                     })))
             .items(std::move(items))
             .settingsVisible(true)
             .searchVisible(true)
-            .searchPlaceholder("搜索控件，回车打开")
+            .searchPlaceholder("搜索名称、分类或用途")
             .backButtonVisible(true)
             .onBackRequested([this] {
                 if (frame_->canGoBack()) {
@@ -334,9 +179,9 @@ private:
     }
 
     void search(const std::string& query) {
-        const auto term = fold(query);
+        const auto term = normalizeSearch(query);
         for (const auto& item : catalog) {
-            if (fold(std::string(item.name)) == term) {
+            if (normalizeSearch(item.name) == term) {
                 open(item);
                 return;
             }
