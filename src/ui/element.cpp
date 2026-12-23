@@ -78,7 +78,8 @@ void detail::PropertyPipe::addBehavior(std::shared_ptr<const BehaviorDeclaration
 namespace detail {
 
 std::shared_ptr<const PropertyTable>
-ElementAccess::freezeProperties(std::vector<PropertyEntry> entries, std::span<PropertyEntry> changes) {
+ElementAccess::freezeProperties(std::vector<PropertyEntry> entries, std::span<PropertyEntry> changes,
+                                const PropertyDefaults* defaults) {
     // 逆序只保留每个键最后一项，标记完成后再压实，避免改变有效声明的相对顺序。
     const auto mark = [&](auto firstSeen) {
         bool compact = false;
@@ -138,10 +139,27 @@ ElementAccess::freezeProperties(std::vector<PropertyEntry> entries, std::span<Pr
         entries.reserve(entries.size() + extra.size());
         std::move(extra.begin(), extra.end(), std::back_inserter(entries));
     }
-    if (entries.empty()) {
+    if (entries.empty() && !defaults) {
         return {};
     }
-    return std::make_shared<const PropertyTable>(std::move(entries));
+    std::uint64_t overrides = 0;
+    if (defaults) {
+        const auto base = properties(defaults->prototype);
+        // 在已处理的前缀内插入普通属性，额外声明保留原始相对顺序。
+        for (auto it = entries.begin(); it != entries.end(); ++it) {
+            const auto slot = defaults->positions.find(base, it->key);
+            if (!slot) {
+                continue;
+            }
+            const auto bit = std::uint64_t{1} << (slot - 1);
+            auto target = entries.begin() + std::popcount(overrides & (bit - 1));
+            if (target != it) {
+                std::rotate(target, it, it + 1);
+            }
+            overrides |= bit;
+        }
+    }
+    return std::make_shared<const PropertyTable>(std::move(entries), defaults, overrides);
 }
 
 } // namespace detail

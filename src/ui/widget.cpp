@@ -909,9 +909,8 @@ void detail::PropertyPipe::checkType(TypeId expected) const {
 
 void detail::PropertyPipe::prepareEntries() {
     auto& data = edit();
-    if (data.properties) {
+    if (data.properties && entries_.empty()) {
         entries_ = data.properties->entries;
-        data.properties.reset();
     }
 }
 
@@ -976,7 +975,8 @@ Element detail::PropertyPipe::finish(std::span<PropertyEntry> changes) && {
     }
     if (!changes.empty() || !entries_.empty()) {
         prepareEntries();
-        data_->properties = ElementAccess::freezeProperties(std::move(entries_), changes);
+        const auto* defaults = data_->properties ? data_->properties->defaults : nullptr;
+        data_->properties = ElementAccess::freezeProperties(std::move(entries_), changes, defaults);
     }
     return ElementAccess::adopt(std::move(data_));
 }

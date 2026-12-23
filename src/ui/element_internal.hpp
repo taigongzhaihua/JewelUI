@@ -11,6 +11,7 @@
 #include <jewel/ui/element.hpp>
 
 #include <array>
+#include <bit>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -93,9 +94,23 @@ private:
     std::array<std::uint8_t, capacity + 1> slots_{};
 };
 
+/// @brief 只读默认声明与属性索引。
+struct PropertyDefaults;
+
 /// @brief 实例声明的属性值，不持有子树、命令或事件载荷。
 struct PropertyTable {
     std::vector<PropertyEntry> entries;
+    const PropertyDefaults* defaults = nullptr; ///< 仅引用按类型静态存储的元数据。
+    std::uint64_t overrides = 0; ///< 置位项按默认槽位升序紧排在附加项之前。
+
+    /// @brief 获取包含默认项的逻辑长度。
+    /// @return 默认项与额外声明的总数。
+    std::size_t size() const noexcept;
+
+    /// @brief 获取指定位置的有效声明，不复制值。
+    /// @param[in] index 小于逻辑长度的位置。
+    /// @return 覆盖值、默认值或附加值。
+    const PropertyEntry& operator[](std::size_t index) const noexcept;
 };
 
 /// @brief 元素持有的不可变声明式数据
@@ -164,7 +179,7 @@ public:
         return element.data_->part;
     }
 
-    /// @brief 元素的属性表
+    /// @brief 元素实际存储的声明，不展开共享默认项。
     /// @param[in] element 目标元素。
     /// @return 属性视图，按声明顺序；空元素返回空视图。
     static std::span<const PropertyEntry> properties(const Element& element) noexcept {
@@ -231,9 +246,11 @@ public:
     /// @brief 冻结属性表，每个描述符只保留最后一个有效声明。
     /// @param[in] entries 待冻结的属性条目。
     /// @param[in,out] changes 管道覆盖项；冻结时转移所有权。
+    /// @param[in] defaults 可选的静态控件默认元数据。
     /// @return 共享的不可变属性表。
     static std::shared_ptr<const PropertyTable>
-    freezeProperties(std::vector<PropertyEntry> entries, std::span<PropertyEntry> changes = {});
+    freezeProperties(std::vector<PropertyEntry> entries, std::span<PropertyEntry> changes = {},
+                     const PropertyDefaults* defaults = nullptr);
 };
 
 /// @brief 默认值与声明次序来自独立的空构建器，不采样用户实例。
@@ -265,6 +282,39 @@ struct PropertyDefaults {
         }();
         return defaults;
     }
+
+    /// @brief 复用空声明的工厂与回调，仅复制后续显式覆盖。
+    /// @tparam T 已核对默认语义的控件类型。
+    /// @return 可通过现有管道派生的不可变起点。
+    template <class T>
+    static const Element& seed() {
+        static const Element base = [] {
+            const auto& defaults = forType<T>();
+            auto data = std::make_shared<ElementData>(*ElementAccess::get(defaults.prototype));
+            data->properties = ElementAccess::freezeProperties({}, {}, &defaults);
+            return ElementAccess::adopt(std::move(data));
+        }();
+        return base;
+    }
 };
+
+inline std::size_t PropertyTable::size() const noexcept {
+    if (!defaults) {
+        return entries.size();
+    }
+    return ElementAccess::properties(defaults->prototype).size() + entries.size() - std::popcount(overrides);
+}
+
+inline const PropertyEntry& PropertyTable::operator[](std::size_t index) const noexcept {
+    if (!defaults) {
+        return entries[index];
+    }
+    const auto base = ElementAccess::properties(defaults->prototype);
+    if (index >= base.size()) {
+        return entries[index - base.size() + std::popcount(overrides)];
+    }
+    const auto bit = std::uint64_t{1} << index;
+    return overrides & bit ? entries[std::popcount(overrides & (bit - 1))] : base[index];
+}
 
 } // namespace jewel::detail

@@ -496,6 +496,29 @@ TEST_CASE("Comparing sparse declaration semantics", "[perf][scene]") {
     CHECK(baseline.second == 1);
     CHECK(cached.second == baseline.second);
     CHECK(reset(expandDefaults(sparse, full)) == baseline);
+    const auto& shared = jewel::detail::PropertyDefaults::seed<Button>();
+    REQUIRE(ElementAccess::properties(shared).empty());
+    CHECK(reset(shared) == baseline);
+    const Element first = shared | jewel::as<Button> | jewel::Grid::Row << 3
+        | p::Text << "old" | jewel::Grid::Column << 4;
+    const Element next = first | jewel::as<Button> | p::Opacity << 0.5f
+        | p::Text << "new" | p::Text << "final";
+    const auto stored = ElementAccess::properties(next);
+    REQUIRE(stored.size() == 4);
+    CHECK(stored[0].key == &Button::OpacityProperty);
+    CHECK(stored[1].key == &Button::TextProperty);
+    CHECK(stored[2].key == &jewel::Grid::RowProperty);
+    CHECK(stored[3].key == &jewel::Grid::ColumnProperty);
+    auto button = reconciler.mount(first, dispatcher);
+    REQUIRE(button);
+    CHECK(button->getProperty(Button::TextProperty) == "old");
+    reconciler.reconcile(next, *button);
+    CHECK(button->getProperty(Button::TextProperty) == "final");
+    CHECK(jewel::Grid::row(*button) == 3);
+    reconciler.reconcile(shared, *button);
+    CHECK(button->opacity() == 1.0f);
+    CHECK(button->getProperty(Button::TextProperty).empty());
+    CHECK_FALSE(button->hasAttached(jewel::Grid::RowProperty));
     // 输出候选方案与正式语义的差异，不把候选方案的错误结果固化为契约。
     WARN("After omission (opacity, clicks): full " << baseline.first << ", " << baseline.second
          << "; sparse " << cached.first << ", " << cached.second
@@ -521,6 +544,7 @@ TEST_CASE("Comparing sparse declaration semantics", "[perf][scene]") {
     const auto actual = value(outOfOrder);
     CHECK(expected == 150.0f);
     CHECK(value(expandDefaults(outOfOrder, slider)) == expected);
+    CHECK(value(range(jewel::detail::PropertyDefaults::seed<Slider>())) == expected);
     WARN("Value before Maximum: full " << expected << "; sparse " << actual);
 }
 

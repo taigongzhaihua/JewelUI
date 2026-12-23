@@ -70,16 +70,32 @@ std::uint64_t compareProperties(Widget& widget, std::span<const PropertyEntry> d
     return replay;
 }
 
+std::span<const PropertyEntry> expandTable(const PropertyTable* table, std::vector<PropertyEntry>& storage) {
+    if (!table) {
+        return {};
+    }
+    if (!table->defaults) {
+        return table->entries;
+    }
+    storage.reserve(table->size());
+    for (std::size_t i = 0; i < table->size(); ++i) {
+        storage.push_back((*table)[i]);
+    }
+    return storage;
+}
+
 // 同表第一次复用时记录实际写入的位置，后续只按声明顺序重放这些条目。
 void applyProperties(Widget& widget, const Element& element) {
-    const auto declared = ElementAccess::properties(element);
     const auto previousOwner = WidgetAccess::declaredProperties(widget);
     const auto* data = ElementAccess::get(element);
+    std::vector<PropertyEntry> nextStorage, previousStorage;
+    const auto declared = expandTable(data ? data->properties.get() : nullptr, nextStorage);
     const bool sameTable = data && data->properties == previousOwner;
+    const auto previous = sameTable ? declared : expandTable(previousOwner.get(), previousStorage);
     auto replay = WidgetAccess::propertyReplayMask(widget);
     WidgetAccess::prepareDeclaredBindings(widget, declared, sameTable);
     if (!sameTable && previousOwner) {
-        WidgetAccess::clearRemovedAttachments(widget, previousOwner->entries, declared);
+        WidgetAccess::clearRemovedAttachments(widget, previous, declared);
     }
     if (sameTable && replay != UINT64_MAX) {
         for (auto pending = replay; pending != 0; pending &= pending - 1) {
@@ -88,7 +104,7 @@ void applyProperties(Widget& widget, const Element& element) {
     } else if (sameTable && declared.size() <= 64) {
         replay = compareProperties<true>(widget, declared, declared);
     } else if (previousOwner && !declared.empty()) {
-        replay = compareProperties<false>(widget, declared, previousOwner->entries);
+        replay = compareProperties<false>(widget, declared, previous);
     } else {
         // 首次挂载或清空声明不需要旧值索引。
         for (const auto& entry : declared) {
