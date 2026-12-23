@@ -39,7 +39,7 @@ void SearchBox::initField(Dispatcher* dispatcher) {
     field_->variant("bare");
     detail::WidgetAccess::setChildren(*this, {field_});
     fieldTextSubscription_ =
-        field_->observeProperty(TextBox::TextKey, [this](const std::string& value) {
+        field_->observeProperty(TextBox::TextProperty, [this](const std::string& value) {
             onFieldTextEdited(value);
         });
 }
@@ -66,7 +66,7 @@ bool SearchBox::hasText() const noexcept {
 }
 
 SearchBox& SearchBox::text(std::string value) {
-    setProperty(TextKey, std::move(value));
+    setProperty(TextProperty, std::move(value));
     return *this;
 }
 
@@ -97,7 +97,7 @@ void SearchBox::onFieldTextEdited(const std::string& value) {
         clearPressed_ = false;
     }
     syncVisual();
-    notifyPropertyChanged(TextKey);
+    notifyPropertyChanged(TextProperty);
     if (changed_) {
         changed_(current);
     }
@@ -108,14 +108,14 @@ void SearchBox::clearFromUser() {
         return;
     }
     applyFieldText(std::string{});
-    notifyPropertyChanged(TextKey);
+    notifyPropertyChanged(TextProperty);
     if (changed_) {
         changed_(std::string{});
     }
 }
 
 SearchBox& SearchBox::placeholder(std::string value) {
-    setProperty(PlaceholderKey, std::move(value));
+    setProperty(PlaceholderProperty, std::move(value));
     return *this;
 }
 
@@ -131,7 +131,7 @@ void SearchBox::writePlaceholder(std::string value) {
 }
 
 SearchBox& SearchBox::variant(std::string value) {
-    setProperty(VariantKey, std::move(value));
+    setProperty(VariantProperty, std::move(value));
     return *this;
 }
 
@@ -332,7 +332,7 @@ void SearchBox::onEnabledChanged(bool enabled) {
 
 void SearchBox::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, TextKey, PlaceholderKey, VariantKey);
+    detail::snapshotProperties(*this, properties, TextProperty, PlaceholderProperty, VariantProperty);
 }
 
 void SearchBox::applyCommand(const Command& command) {

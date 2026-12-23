@@ -12,7 +12,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 #include <jewel/core/export.hpp>
 #include <jewel/ui/control.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstddef>
 #include <functional>
@@ -28,7 +28,7 @@ class TabItem;
 /// `TabControl` 的元素子节点是 `TabItem` 原子控件：它们被排在标签条里，每个标签项携带
 /// 一个页面元素（通常是 `Page`）。控件负责单选、键盘漫游、指针切换与页面承载：
 ///
-/// - 程序化写入 `selectedIndex()` / `SelectedIndexKey` 只改选中，不回调；
+/// - 程序化写入 `selectedIndex()` / `SelectedIndexProperty` 只改选中，不回调；
 /// - 用户切换标签后触发 `onSelectionChanged` 回调，也可通过 `Element::withCommand()` 处理；
 /// - 有任何可用标签时始终恰好选中一个；没有标签或全部禁用时选中为 `-1`；
 /// - 标签条只有一个 Tab 停靠点（当前选中的标签），`←`/`→`/`Home`/`End` 在可用标签之间
@@ -101,7 +101,7 @@ public:
     /// @param SelectedIndex 名称实参 `"TabControl.SelectedIndex"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后切换页面并重新布局。
     /// @return 以 `"TabControl.SelectedIndex"` 为名的属性标识。
-    static inline const PropertyKey<int> SelectedIndexKey =
+    static inline const PropertyDescriptor<int> SelectedIndexProperty =
         detail::makeProperty<int, TabControl, &TabControl::writeSelectedIndex,
                              &TabControl::selectedIndexValue>(
             "TabControl.SelectedIndex", Invalidation::Measure);

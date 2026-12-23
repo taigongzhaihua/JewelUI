@@ -21,7 +21,7 @@ float ProgressBar::progress() const noexcept {
 }
 
 ProgressBar& ProgressBar::minimum(float value) {
-    setProperty(MinimumKey, value);
+    setProperty(MinimumProperty, value);
     return *this;
 }
 
@@ -36,7 +36,7 @@ void ProgressBar::writeMinimum(float value) {
 }
 
 ProgressBar& ProgressBar::maximum(float value) {
-    setProperty(MaximumKey, value);
+    setProperty(MaximumProperty, value);
     return *this;
 }
 
@@ -52,7 +52,7 @@ void ProgressBar::writeMaximum(float value) {
 }
 
 ProgressBar& ProgressBar::value(float value) {
-    setProperty(ValueKey, value);
+    setProperty(ValueProperty, value);
     return *this;
 }
 
@@ -67,7 +67,7 @@ void ProgressBar::writeValue(float value) {
 }
 
 ProgressBar& ProgressBar::isIndeterminate(bool value) {
-    setProperty(IsIndeterminateKey, value);
+    setProperty(IsIndeterminateProperty, value);
     return *this;
 }
 
@@ -115,8 +115,8 @@ void ProgressBar::paint(PaintContext& context) {
 
 void ProgressBar::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, MinimumKey, MaximumKey, ValueKey,
-                               IsIndeterminateKey);
+    detail::snapshotProperties(*this, properties, MinimumProperty, MaximumProperty, ValueProperty,
+                               IsIndeterminateProperty);
 }
 
 } // namespace jewel

@@ -116,7 +116,7 @@ void Expander::init() {
 }
 
 Expander& Expander::header(std::string value) {
-    return static_cast<Expander&>(setProperty(HeaderKey, std::move(value)));
+    return static_cast<Expander&>(setProperty(HeaderProperty, std::move(value)));
 }
 
 void Expander::writeHeader(std::string value) {
@@ -129,7 +129,7 @@ void Expander::writeHeader(std::string value) {
 }
 
 Expander& Expander::content(Element value) {
-    return static_cast<Expander&>(setProperty(ContentKey, std::move(value)));
+    return static_cast<Expander&>(setProperty(ContentProperty, std::move(value)));
 }
 
 void Expander::writeContent(Element value) {
@@ -144,7 +144,7 @@ void Expander::writeContent(Element value) {
 }
 
 Expander& Expander::isExpanded(bool value) {
-    return static_cast<Expander&>(setProperty(IsExpandedKey, value));
+    return static_cast<Expander&>(setProperty(IsExpandedProperty, value));
 }
 
 void Expander::writeExpanded(bool value) {
@@ -158,7 +158,7 @@ void Expander::writeExpanded(bool value) {
 }
 
 Expander& Expander::expandDirection(ExpanderExpandDirection value) {
-    return static_cast<Expander&>(setProperty(ExpandDirectionKey, value));
+    return static_cast<Expander&>(setProperty(ExpandDirectionProperty, value));
 }
 
 void Expander::writeExpandDirection(ExpanderExpandDirection value) {
@@ -297,9 +297,9 @@ ControlTemplate Expander::buildDefaultTemplate() const {
 
 void Expander::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, HeaderKey, HeaderKey.read(*this));
-    addProperty(properties, ContentKey, ContentKey.read(*this));
-    detail::snapshotProperties(*this, properties, IsExpandedKey, ExpandDirectionKey);
+    addProperty(properties, HeaderProperty, HeaderProperty.read(*this));
+    addProperty(properties, ContentProperty, ContentProperty.read(*this));
+    detail::snapshotProperties(*this, properties, IsExpandedProperty, ExpandDirectionProperty);
 }
 
 void Expander::applyCommand(const Command& command) {

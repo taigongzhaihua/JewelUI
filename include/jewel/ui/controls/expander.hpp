@@ -18,7 +18,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -153,25 +153,25 @@ private:
 
 public:
     /// @brief 属性标识：标题文字。
-    static inline const PropertyKey<std::string> HeaderKey =
+    static inline const PropertyDescriptor<std::string> HeaderProperty =
         detail::makeProperty<std::string, Expander, &Expander::writeHeader,
                              &Expander::headerValue>("Expander.Header",
                                                      Invalidation::Measure);
 
     /// @brief 属性标识：内容元素。
-    static inline const PropertyKey<Element> ContentKey =
+    static inline const PropertyDescriptor<Element> ContentProperty =
         detail::makeProperty<Element, Expander, &Expander::writeContent,
                              &Expander::contentValue>("Expander.Content",
                                                       Invalidation::Measure);
 
     /// @brief 属性标识：是否展开。
-    static inline const PropertyKey<bool> IsExpandedKey =
+    static inline const PropertyDescriptor<bool> IsExpandedProperty =
         detail::makeProperty<bool, Expander, &Expander::writeExpanded,
                              &Expander::expandedValue>("Expander.IsExpanded",
                                                        Invalidation::Measure);
 
     /// @brief 属性标识：展开方向。
-    static inline const PropertyKey<ExpanderExpandDirection> ExpandDirectionKey =
+    static inline const PropertyDescriptor<ExpanderExpandDirection> ExpandDirectionProperty =
         detail::makeProperty<ExpanderExpandDirection, Expander,
                              &Expander::writeExpandDirection,
                              &Expander::expandDirectionValue>(

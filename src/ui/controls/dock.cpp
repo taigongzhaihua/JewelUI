@@ -11,15 +11,15 @@ namespace jewel {
 Dock::Dock(Dispatcher& dispatcher) : Panel(dispatcher) {}
 
 Element Dock::dock(Element child, DockSide side) {
-    return child.withProperty(SideKey, side);
+    return child.withProperty(SideProperty, side);
 }
 
 void Dock::side(Widget& child, DockSide value) {
-    child.setProperty(SideKey, value);
+    child.setProperty(SideProperty, value);
 }
 
 DockSide Dock::side(const Widget& child) {
-    return child.getProperty(SideKey);
+    return child.getProperty(SideProperty);
 }
 
 Size Dock::measure(Size availableSize) {

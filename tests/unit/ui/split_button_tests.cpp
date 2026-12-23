@@ -442,9 +442,9 @@ TEST_CASE("A split button exposes its flyout and survives the element snapshot",
     Reconciler reconciler;
     Ref<Widget> root = reconciler.mount(
         Column().children({Element(SplitButton("保存"))
-                               .withProperty(SplitButton::TextKey, std::string("另存为"))
-                               .withProperty(SplitButton::VariantKey, std::string("tonal"))
-                               .withProperty(Widget::FlyoutKey, Ref<Widget>(menu))
+                               .withProperty(SplitButton::TextProperty, std::string("另存为"))
+                               .withProperty(SplitButton::VariantProperty, std::string("tonal"))
+                               .withProperty(Widget::FlyoutProperty, Ref<Widget>(menu))
                                .withCommand(jewel::Command([&fired] { ++fired; }))}),
         dispatcher);
     REQUIRE(root);

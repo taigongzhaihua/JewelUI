@@ -43,4 +43,4 @@ TitleBar 本身与内部按钮都不进入 Tab 焦点链，行为与原生标题
 
 按钮必须在同一目标处释放才会激活；指针取消会清除按下态。关闭按钮悬停时使用 error 容器与 on-error 图标，普通按钮悬停使用状态层。标题栏背景、底部分隔线和所有系统图标都由 `TitleBarVisual` 绘制。
 
-`TitleKey`、`ShowMinimizeKey`、`ShowMaximizeKey` 和 `ShowCloseKey` 都可以声明式设置或绑定，改变显示按钮会触发重新测量。所有窗口状态和指针操作仅限 UI 线程。
+`TitleProperty`、`ShowMinimizeProperty`、`ShowMaximizeProperty` 和 `ShowCloseProperty` 都可以声明式设置或绑定，改变显示按钮会触发重新测量。所有窗口状态和指针操作仅限 UI 线程。

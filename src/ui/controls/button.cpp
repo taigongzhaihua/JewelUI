@@ -45,7 +45,7 @@ style::ButtonView Button::view() const {
 }
 
 Button& Button::text(std::string value) {
-    setProperty(TextKey, std::move(value));
+    setProperty(TextProperty, std::move(value));
     return *this;
 }
 
@@ -55,7 +55,7 @@ Button& Button::onClick(ClickHandler handler) {
 }
 
 Button& Button::variant(std::string value) {
-    setProperty(VariantKey, std::move(value));
+    setProperty(VariantProperty, std::move(value));
     return *this;
 }
 
@@ -126,7 +126,7 @@ void Button::applyCommand(const Command& command) {
 
 void Button::collectProperties(std::vector<PropertyEntry>& properties) const {
     ContentControl::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, TextKey, VariantKey);
+    detail::snapshotProperties(*this, properties, TextProperty, VariantProperty);
 }
 
 } // namespace jewel

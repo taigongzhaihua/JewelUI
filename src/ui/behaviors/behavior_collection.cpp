@@ -27,12 +27,12 @@ void BehaviorAccess::reconcile(Widget& widget, std::shared_ptr<const Declaration
             const auto next = std::ranges::find(*declarations, current->type, &BehaviorDeclaration::type);
             keep = next != declarations->end() && current->matches(**next);
         }
-        if (widget.getProperty(declarationsKey) != declarations) {
+        if (widget.getProperty(declarationsProperty) != declarations) {
             return;
         }
         if (!keep) {
             detach(*control, id);
-            if (widget.getProperty(declarationsKey) != declarations) {
+            if (widget.getProperty(declarationsProperty) != declarations) {
                 return;
             }
         }
@@ -51,14 +51,14 @@ void BehaviorAccess::reconcile(Widget& widget, std::shared_ptr<const Declaration
             continue;
         }
         auto behavior = config->create();
-        if (widget.getProperty(declarationsKey) != declarations) {
+        if (widget.getProperty(declarationsProperty) != declarations) {
             return;
         }
         if (!control->hasBehaviorType(config->type)) {
             control->adoptBehavior(config->type, behavior).release();
             attached.back().declaration = config;
             behavior->onAttached(*control);
-            if (widget.getProperty(declarationsKey) != declarations) {
+            if (widget.getProperty(declarationsProperty) != declarations) {
                 return;
             }
         }

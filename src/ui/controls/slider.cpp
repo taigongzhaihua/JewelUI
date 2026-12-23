@@ -54,7 +54,7 @@ float Slider::progress() const noexcept {
 }
 
 Slider& Slider::minimum(float value) {
-    setProperty(MinimumKey, value);
+    setProperty(MinimumProperty, value);
     return *this;
 }
 
@@ -68,7 +68,7 @@ void Slider::writeMinimum(float value) {
 }
 
 Slider& Slider::maximum(float value) {
-    setProperty(MaximumKey, value);
+    setProperty(MaximumProperty, value);
     return *this;
 }
 
@@ -82,7 +82,7 @@ void Slider::writeMaximum(float value) {
 }
 
 Slider& Slider::value(float value) {
-    setProperty(ValueKey, value);
+    setProperty(ValueProperty, value);
     return *this;
 }
 
@@ -96,7 +96,7 @@ void Slider::writeValue(float value) {
 }
 
 Slider& Slider::step(float value) {
-    setProperty(StepKey, value);
+    setProperty(StepProperty, value);
     return *this;
 }
 
@@ -105,7 +105,7 @@ void Slider::writeStep(float value) {
 }
 
 Slider& Slider::largeStep(float value) {
-    setProperty(LargeStepKey, value);
+    setProperty(LargeStepProperty, value);
     return *this;
 }
 
@@ -268,8 +268,8 @@ void Slider::applyCommand(const Command& command) {
 
 void Slider::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, MinimumKey, MaximumKey, ValueKey, StepKey,
-                               LargeStepKey);
+    detail::snapshotProperties(*this, properties, MinimumProperty, MaximumProperty, ValueProperty, StepProperty,
+                               LargeStepProperty);
 }
 
 std::shared_ptr<const detail::ElementPayload> Slider::snapshotPayload() const {

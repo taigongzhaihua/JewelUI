@@ -17,7 +17,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/command.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -178,7 +178,7 @@ public:
     /// @param Text 名称实参 `"RadioButton.Text"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"RadioButton.Text"` 为名的属性标识。
-    static inline const PropertyKey<std::string> TextKey =
+    static inline const PropertyDescriptor<std::string> TextProperty =
         detail::makeProperty<std::string,
                              RadioButton,
                              &RadioButton::writeText,
@@ -191,7 +191,7 @@ public:
     /// @param GroupName 名称实参 `"RadioButton.GroupName"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参：改名本身不改布局。
     /// @return 以 `"RadioButton.GroupName"` 为名的属性标识。
-    static inline const PropertyKey<std::string> GroupNameKey =
+    static inline const PropertyDescriptor<std::string> GroupNameProperty =
         detail::makeProperty<std::string,
                              RadioButton,
                              &RadioButton::writeGroupName,
@@ -204,7 +204,7 @@ public:
     /// @param IsChecked 名称实参 `"RadioButton.IsChecked"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"RadioButton.IsChecked"` 为名的属性标识。
-    static inline const PropertyKey<bool> IsCheckedKey =
+    static inline const PropertyDescriptor<bool> IsCheckedProperty =
         detail::makeProperty<bool,
                              RadioButton,
                              &RadioButton::writeChecked,

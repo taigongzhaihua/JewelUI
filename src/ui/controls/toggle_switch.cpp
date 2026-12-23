@@ -32,7 +32,7 @@ style::ToggleSwitchView ToggleSwitch::view() const {
 }
 
 ToggleSwitch& ToggleSwitch::checked(bool value) {
-    setProperty(CheckedKey, value);
+    setProperty(CheckedProperty, value);
     return *this;
 }
 
@@ -98,7 +98,7 @@ void ToggleSwitch::applyCommand(const Command& command) {
 
 void ToggleSwitch::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, CheckedKey, checked_);
+    addProperty(properties, CheckedProperty, checked_);
 }
 
 std::shared_ptr<const detail::ElementPayload> ToggleSwitch::snapshotPayload() const {

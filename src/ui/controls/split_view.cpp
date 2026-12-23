@@ -253,7 +253,7 @@ void SplitView::onPaneProgressChanged() {
 }
 
 SplitView& SplitView::mode(SplitViewMode value) {
-    return static_cast<SplitView&>(setProperty(ModeKey, value));
+    return static_cast<SplitView&>(setProperty(ModeProperty, value));
 }
 
 void SplitView::writeMode(SplitViewMode value) {
@@ -265,7 +265,7 @@ void SplitView::writeMode(SplitViewMode value) {
 }
 
 SplitView& SplitView::isPaneOpen(bool value) {
-    return static_cast<SplitView&>(setProperty(IsPaneOpenKey, value));
+    return static_cast<SplitView&>(setProperty(IsPaneOpenProperty, value));
 }
 
 void SplitView::writePaneOpen(bool value) {
@@ -278,7 +278,7 @@ void SplitView::writePaneOpen(bool value) {
 }
 
 SplitView& SplitView::openPaneLength(float value) {
-    return static_cast<SplitView&>(setProperty(OpenPaneLengthKey, value));
+    return static_cast<SplitView&>(setProperty(OpenPaneLengthProperty, value));
 }
 
 void SplitView::writeOpenPaneLength(float value) {
@@ -291,7 +291,7 @@ void SplitView::writeOpenPaneLength(float value) {
 }
 
 SplitView& SplitView::compactPaneLength(float value) {
-    return static_cast<SplitView&>(setProperty(CompactPaneLengthKey, value));
+    return static_cast<SplitView&>(setProperty(CompactPaneLengthProperty, value));
 }
 
 void SplitView::writeCompactPaneLength(float value) {
@@ -304,7 +304,7 @@ void SplitView::writeCompactPaneLength(float value) {
 }
 
 SplitView& SplitView::panePlacement(SplitViewPanePlacement value) {
-    return static_cast<SplitView&>(setProperty(PanePlacementKey, value));
+    return static_cast<SplitView&>(setProperty(PanePlacementProperty, value));
 }
 
 void SplitView::writePanePlacement(SplitViewPanePlacement value) {
@@ -316,7 +316,7 @@ void SplitView::writePanePlacement(SplitViewPanePlacement value) {
 }
 
 SplitView& SplitView::lightDismissEnabled(bool value) {
-    return static_cast<SplitView&>(setProperty(LightDismissEnabledKey, value));
+    return static_cast<SplitView&>(setProperty(LightDismissEnabledProperty, value));
 }
 
 void SplitView::writeLightDismissEnabled(bool value) {
@@ -328,7 +328,7 @@ void SplitView::writeLightDismissEnabled(bool value) {
 }
 
 SplitView& SplitView::pane(Element value) {
-    return static_cast<SplitView&>(setProperty(PaneKey, std::move(value)));
+    return static_cast<SplitView&>(setProperty(PaneProperty, std::move(value)));
 }
 
 void SplitView::writePane(Element value) {
@@ -341,7 +341,7 @@ void SplitView::writePane(Element value) {
 }
 
 SplitView& SplitView::content(Element value) {
-    return static_cast<SplitView&>(setProperty(ContentKey, std::move(value)));
+    return static_cast<SplitView&>(setProperty(ContentProperty, std::move(value)));
 }
 
 void SplitView::writeContent(Element value) {
@@ -588,10 +588,10 @@ void SplitView::onEnabledChanged(bool enabled) {
 
 void SplitView::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, ModeKey, IsPaneOpenKey, OpenPaneLengthKey,
-                               CompactPaneLengthKey, PanePlacementKey, LightDismissEnabledKey);
-    addProperty(properties, PaneKey, pane_);
-    addProperty(properties, ContentKey, content_);
+    detail::snapshotProperties(*this, properties, ModeProperty, IsPaneOpenProperty, OpenPaneLengthProperty,
+                               CompactPaneLengthProperty, PanePlacementProperty, LightDismissEnabledProperty);
+    addProperty(properties, PaneProperty, pane_);
+    addProperty(properties, ContentProperty, content_);
 }
 
 } // namespace jewel

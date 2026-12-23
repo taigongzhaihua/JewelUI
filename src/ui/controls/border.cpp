@@ -20,7 +20,7 @@ Shape Border::readShape(const Widget& widget) {
     return static_cast<const Border&>(widget).shape();
 }
 
-const PropertyKey<Shape> Border::ShapeKey{"Border.Shape",
+const PropertyDescriptor<Shape> Border::ShapeProperty{"Border.Shape",
                                           &Border::applyShape,
                                           &Border::readShape,
                                           &detail::bindPropertyThrough<Shape>,
@@ -78,7 +78,7 @@ Border& Border::borderWidth(float value) {
 }
 
 Border& Border::shape(Shape value) {
-    return static_cast<Border&>(setProperty(ShapeKey, std::move(value)));
+    return static_cast<Border&>(setProperty(ShapeProperty, std::move(value)));
 }
 
 void Border::writeShape(Shape value) {
@@ -130,7 +130,7 @@ void Border::collectProperties(std::vector<PropertyEntry>& properties) const {
     // 填充、描边与圆角由 `Control::collectProperties()` 提供，这里只补自有几何。
     // 空形状是默认值，写入它只会让每次属性对比都触发重绘。
     if (!shape_.isEmpty()) {
-        addProperty(properties, ShapeKey, shape_);
+        addProperty(properties, ShapeProperty, shape_);
     }
 }
 

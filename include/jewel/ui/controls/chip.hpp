@@ -16,7 +16,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/command.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -33,7 +33,7 @@ namespace jewel {
 /// 不同，而这是包表达不了的：
 ///
 /// - `"assist"`（默认，以及空字符串与不认识的名字）：只触发点击，不保存状态。
-/// - `"filter"`：可以在选中与未选中之间切换，多出 `IsCheckedKey`、`checked()`、
+/// - `"filter"`：可以在选中与未选中之间切换，多出 `IsCheckedProperty`、`checked()`、
 ///   `toggle()` 与 `onToggled()`。
 ///
 /// 样式名归设计包解释（设计 08 §5.9），"能不能切换"却是行为，包没有地方表达它，因此
@@ -149,7 +149,7 @@ public:
     /// @param IsChecked 名称实参 `"Chip.IsChecked"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Chip.IsChecked"` 为名的属性标识。
-    static inline const PropertyKey<bool> IsCheckedKey =
+    static inline const PropertyDescriptor<bool> IsCheckedProperty =
         detail::makeProperty<bool, Chip, &Chip::writeChecked, &Chip::checkedValue>(
             "Chip.IsChecked", Invalidation::Measure);
 

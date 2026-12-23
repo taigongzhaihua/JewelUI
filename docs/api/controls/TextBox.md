@@ -1,8 +1,8 @@
 # TextBox：UTF-8 编辑、选择和输入法
 
-[公开声明](../../../include/jewel/ui/controls/text_box.hpp) · [PropertyKey](../ui/PropertyKey.md) · [单元测试](../../../tests/unit/ui/text_box_tests.cpp)
+[公开声明](../../../include/jewel/ui/controls/text_box.hpp) · [PropertyDescriptor](../ui/PropertyDescriptor.md) · [单元测试](../../../tests/unit/ui/text_box_tests.cpp)
 
-`jewel::TextBox` 是单行或多行输入控件。它按 UTF-8 保存实际文本；空内容时可显示 `placeholder`。占位文字不是文本值，不参与 `TextKey` 的模型回写。
+`jewel::TextBox` 是单行或多行输入控件。它按 UTF-8 保存实际文本；空内容时可显示 `placeholder`。占位文字不是文本值，不参与 `TextProperty` 的模型回写。
 
 ## 把真实用户输入与程序赋值区分开
 
@@ -37,7 +37,7 @@ void checkTextBox() {
 }
 ```
 
-`text(value)` 是程序化替换：清除选择、把光标放到末尾，并开始新的编辑历史。上例的退格则走用户输入路径，会按一个 UTF-8 字符簇删除。文本框必须属于真实控件树，输入路由器才能找到它；只在声明上设置 `withProperty(TextBox::TextKey, …)` 不会让临时构建器成为可编辑的实例。
+`text(value)` 是程序化替换：清除选择、把光标放到末尾，并开始新的编辑历史。上例的退格则走用户输入路径，会按一个 UTF-8 字符簇删除。文本框必须属于真实控件树，输入路由器才能找到它；只在声明上设置 `withProperty(TextBox::TextProperty, …)` 不会让临时构建器成为可编辑的实例。
 
 ## 输入与光标边界
 
@@ -60,6 +60,6 @@ void checkTextBox() {
 
 ## 绑定和历史记录
 
-声明时用 `Element(TextBox()).withBinding(TextBox::TextKey, bindTwoWay(model))`。有效的双向绑定会把用户编辑和撤销后的文本写回模型。单向或程序化写入只是替换内容，不触发用户编辑回调。重建时需用稳定 key 保留同一实例，否则光标、选择和编辑历史自然丢失。
+声明时用 `Element(TextBox()).withBinding(TextBox::TextProperty, bindTwoWay(model))`。有效的双向绑定会把用户编辑和撤销后的文本写回模型。单向或程序化写入只是替换内容，不触发用户编辑回调。重建时需用稳定 key 保留同一实例，否则光标、选择和编辑历史自然丢失。
 
 键盘编辑的撤销最多保存 100 步快照。连续键入在光标移动前合并为一次；删除、剪切和粘贴独立成步。设置新的 `text(...)` 会清空旧历史。标准右键菜单按打开时的选区、剪贴板和撤销状态更新：用户提供的 `contextMenu` 优先替换内置菜单，而不是叠加显示。文本框解绑或禁用时不要继续向它派发输入事件。

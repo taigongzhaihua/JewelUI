@@ -29,7 +29,7 @@
 | [Window](ui/Window.md) · [WindowOptions](ui/WindowOptions.md) | 生命周期、窗口所有权、尺寸绑定、模态任务、屏幕坐标 |
 | [TitleBar](controls/TitleBar.md) · [Tooltip](controls/Tooltip.md) | 无系统标题栏窗口操作、悬停与焦点提示 |
 | [Element](ui/Element.md) · [Widget](ui/Widget.md) · [Component](ui/Component.md) | 从声明到实例、同级身份、状态更新和重建 |
-| [PropertyKey](ui/PropertyKey.md) · [Command](ui/Command.md) | 控件属性读写、观察、绑定与命令调用 |
+| [PropertyDescriptor](ui/PropertyDescriptor.md) · [Command](ui/Command.md) | 控件属性读写、观察、绑定与命令调用 |
 | [Control](ui/Control.md) · [ContentControl](ui/ContentControl.md) · [Panel](ui/Panel.md) | 可交互控件、单内容宿主和多子节点容器 |
 | [LayoutEngine](ui/LayoutEngine.md) · [布局快照和结果](ui/LayoutSnapshot.md) | 约束、期望尺寸、排列、缓存和跨线程诊断 |
 | [Row / Column / Stack](controls/Stack.md) · [Grid](controls/Grid.md) · [Dock](controls/Dock.md) · [Canvas](controls/Canvas.md) · [Wrap](controls/Wrap.md) | 线性排列、叠放、轨道分配、吸附、定位与折行 |

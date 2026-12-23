@@ -39,11 +39,11 @@ private:
 
     Element combo() {
         return Element(ComboBox())
-            .withProperty(ComboBox::ItemsKey, comboOptions())
-            .withProperty(ComboBox::PlaceholderKey, std::string("请选择…"))
-            .withProperty(Widget::MaxWidthKey, 200.0f)
-            .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left)
-            .withBinding(ComboBox::SelectedIndexKey, bindTwoWay(comboIndex));
+            .withProperty(ComboBox::ItemsProperty, comboOptions())
+            .withProperty(ComboBox::PlaceholderProperty, std::string("请选择…"))
+            .withProperty(Widget::MaxWidthProperty, 200.0f)
+            .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left)
+            .withBinding(ComboBox::SelectedIndexProperty, bindTwoWay(comboIndex));
     }
 
     std::vector<DemoCase> examples() {
@@ -51,36 +51,36 @@ private:
             demoCase(
                 "下拉选择",
                 "Element(ComboBox())\n"
-                "    .withProperty(ComboBox::ItemsKey, {\"列表\", \"网格\", \"紧凑\"})\n"
-                "    .withProperty(ComboBox::PlaceholderKey, \"请选择…\")\n"
-                "    .withBinding(ComboBox::SelectedIndexKey, bindTwoWay(comboIndex))",
+                "    .withProperty(ComboBox::ItemsProperty, {\"列表\", \"网格\", \"紧凑\"})\n"
+                "    .withProperty(ComboBox::PlaceholderProperty, \"请选择…\")\n"
+                "    .withBinding(ComboBox::SelectedIndexProperty, bindTwoWay(comboIndex))",
                 Row().spacing(12.0f).children({combo(), text(bind(caption))}),
                 "展开后选择一项，或按 Esc 取消。"),
             demoCase(
                 "初始选中项",
                 "Element(ComboBox())\n"
-                "    .withProperty(ComboBox::ItemsKey, {\"列表\", \"网格\", \"紧凑\"})\n"
-                "    .withProperty(ComboBox::SelectedIndexKey, 1)",
+                "    .withProperty(ComboBox::ItemsProperty, {\"列表\", \"网格\", \"紧凑\"})\n"
+                "    .withProperty(ComboBox::SelectedIndexProperty, 1)",
                 Row().spacing(12.0f).children({
                     Element(ComboBox())
-                        .withProperty(ComboBox::ItemsKey, comboOptions())
-                        .withProperty(ComboBox::SelectedIndexKey, 1)
-                        .withProperty(Widget::MaxWidthKey, 200.0f)
-                        .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left),
+                        .withProperty(ComboBox::ItemsProperty, comboOptions())
+                        .withProperty(ComboBox::SelectedIndexProperty, 1)
+                        .withProperty(Widget::MaxWidthProperty, 200.0f)
+                        .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left),
                 }),
                 "由模型指定初始选中下标。"),
             demoCase(
                 "禁用状态",
                 "Element(ComboBox())\n"
-                "    .withProperty(ComboBox::ItemsKey, {\"列表\", \"网格\"})\n"
-                "    .withProperty(Control::EnabledKey, false)",
+                "    .withProperty(ComboBox::ItemsProperty, {\"列表\", \"网格\"})\n"
+                "    .withProperty(Control::EnabledProperty, false)",
                 Row().spacing(12.0f).children({
                     Element(ComboBox())
-                        .withProperty(ComboBox::ItemsKey, comboOptions())
-                        .withProperty(ComboBox::SelectedIndexKey, 0)
-                        .withProperty(Widget::MaxWidthKey, 200.0f)
-                        .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left)
-                        .withProperty(Control::EnabledKey, false),
+                        .withProperty(ComboBox::ItemsProperty, comboOptions())
+                        .withProperty(ComboBox::SelectedIndexProperty, 0)
+                        .withProperty(Widget::MaxWidthProperty, 200.0f)
+                        .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left)
+                        .withProperty(Control::EnabledProperty, false),
                 }),
                 "禁用后不能展开下拉列表。"),
         };

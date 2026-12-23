@@ -27,22 +27,22 @@ private:
             demoCase(
                 "确定进度",
                 "Element(ProgressBar())\n"
-                "    .withProperty(ProgressBar::ValueKey, 35.0f)",
+                "    .withProperty(ProgressBar::ValueProperty, 35.0f)",
                 Column().spacing(12.0f).children({
                     Element(ProgressBar())
-                        .withProperty(ProgressBar::ValueKey, 35.0f)
-                        .withProperty(Widget::MinWidthKey, 360.0f),
+                        .withProperty(ProgressBar::ValueProperty, 35.0f)
+                        .withProperty(Widget::MinWidthProperty, 360.0f),
                     text("已完成 35%", Scale::BodyMedium),
                 }),
                 "用 0..100 的数值表示确定进度。"),
             demoCase(
                 "不定进度",
                 "Element(ProgressBar())\n"
-                "    .withProperty(ProgressBar::IsIndeterminateKey, true)",
+                "    .withProperty(ProgressBar::IsIndeterminateProperty, true)",
                 Column().spacing(12.0f).children({
                     Element(ProgressBar())
-                        .withProperty(ProgressBar::IsIndeterminateKey, true)
-                        .withProperty(Widget::MinWidthKey, 360.0f),
+                        .withProperty(ProgressBar::IsIndeterminateProperty, true)
+                        .withProperty(Widget::MinWidthProperty, 360.0f),
                     text("等待任务完成…", Scale::BodyMedium),
                 }),
                 "任务总量未知时使用循环的不定进度条。"),

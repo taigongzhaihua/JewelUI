@@ -212,7 +212,7 @@ void NumberBox::showValue() {
 }
 
 NumberBox& NumberBox::value(double value) {
-    setProperty(ValueKey, value);
+    setProperty(ValueProperty, value);
     return *this;
 }
 
@@ -231,7 +231,7 @@ void NumberBox::writeValue(double value) {
 }
 
 NumberBox& NumberBox::minimum(double value) {
-    setProperty(MinimumKey, value);
+    setProperty(MinimumProperty, value);
     return *this;
 }
 
@@ -252,7 +252,7 @@ void NumberBox::writeMinimum(double value) {
 }
 
 NumberBox& NumberBox::maximum(double value) {
-    setProperty(MaximumKey, value);
+    setProperty(MaximumProperty, value);
     return *this;
 }
 
@@ -276,21 +276,21 @@ void NumberBox::writeMaximum(double value) {
 void NumberBox::clampValue() { value_ = (std::clamp)(value_, minimum_, maximum_); }
 
 NumberBox& NumberBox::step(double value) {
-    setProperty(StepKey, value);
+    setProperty(StepProperty, value);
     return *this;
 }
 
 void NumberBox::writeStep(double value) { step_ = sanitizeStep(value); }
 
 NumberBox& NumberBox::largeStep(double value) {
-    setProperty(LargeStepKey, value);
+    setProperty(LargeStepProperty, value);
     return *this;
 }
 
 void NumberBox::writeLargeStep(double value) { largeStep_ = sanitizeStep(value); }
 
 NumberBox& NumberBox::placeholder(std::string value) {
-    setProperty(PlaceholderKey, std::move(value));
+    setProperty(PlaceholderProperty, std::move(value));
     return *this;
 }
 
@@ -306,7 +306,7 @@ void NumberBox::writePlaceholder(std::string value) {
 }
 
 NumberBox& NumberBox::variant(std::string value) {
-    setProperty(VariantKey, std::move(value));
+    setProperty(VariantProperty, std::move(value));
     return *this;
 }
 
@@ -323,7 +323,7 @@ void NumberBox::writeVariant(std::string value) {
 }
 
 NumberBox& NumberBox::thousandsSeparator(bool value) {
-    setProperty(ThousandsSeparatorKey, value);
+    setProperty(ThousandsSeparatorProperty, value);
     return *this;
 }
 
@@ -555,8 +555,8 @@ void NumberBox::applyCommand(const Command& command) {
 
 void NumberBox::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, ValueKey, MinimumKey, MaximumKey, StepKey,
-                               LargeStepKey, PlaceholderKey, VariantKey, ThousandsSeparatorKey);
+    detail::snapshotProperties(*this, properties, ValueProperty, MinimumProperty, MaximumProperty, StepProperty,
+                               LargeStepProperty, PlaceholderProperty, VariantProperty, ThousandsSeparatorProperty);
 }
 
 std::shared_ptr<const detail::ElementPayload> NumberBox::snapshotPayload() const {

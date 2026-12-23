@@ -74,7 +74,7 @@ public:
     static DockSide side(const Widget& child);
 
     /// @brief Dock 子项的 Side 附加属性。
-    static inline const AttachedProperty<DockSide> SideKey{"Dock.Side", DockSide::Left, Invalidation::Measure};
+    static inline const AttachedProperty<DockSide> SideProperty{"Dock.Side", DockSide::Left, Invalidation::Measure};
 
 protected:
     Size measure(Size availableSize) override;

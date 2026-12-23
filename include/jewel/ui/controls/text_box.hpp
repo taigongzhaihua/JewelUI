@@ -19,7 +19,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/controls/menu.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstddef>
 #include <chrono>
@@ -242,7 +242,7 @@ public:
     /// @param Text 名称实参 `"TextBox.Text"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"TextBox.Text"` 为名的属性标识。
-    static inline const PropertyKey<std::string> TextKey =
+    static inline const PropertyDescriptor<std::string> TextProperty =
         detail::makeProperty<std::string, TextBox, &TextBox::writeText, &TextBox::textValue>(
             "TextBox.Text", Invalidation::Measure);
 
@@ -252,7 +252,7 @@ public:
     /// @param Placeholder 名称实参 `"TextBox.Placeholder"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"TextBox.Placeholder"` 为名的属性标识。
-    static inline const PropertyKey<std::string> PlaceholderKey =
+    static inline const PropertyDescriptor<std::string> PlaceholderProperty =
         detail::makeProperty<std::string,
                              TextBox,
                              &TextBox::writePlaceholder,
@@ -265,7 +265,7 @@ public:
     /// @param Wrapping 名称实参 `"TextBox.Wrapping"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"TextBox.Wrapping"` 为名的属性标识。
-    static inline const PropertyKey<TextWrapping> WrappingKey =
+    static inline const PropertyDescriptor<TextWrapping> WrappingProperty =
         detail::makeProperty<TextWrapping,
                              TextBox,
                              &TextBox::writeWrapping,
@@ -277,7 +277,7 @@ public:
     /// @param AcceptsReturn 名称实参 `"TextBox.AcceptsReturn"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"TextBox.AcceptsReturn"` 为名的属性标识。
-    static inline const PropertyKey<bool> AcceptsReturnKey =
+    static inline const PropertyDescriptor<bool> AcceptsReturnProperty =
         detail::makeProperty<bool,
                              TextBox,
                              &TextBox::writeAcceptsReturn,
@@ -290,7 +290,7 @@ public:
     /// @param Variant 名称实参 `"TextBox.Variant"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"TextBox.Variant"` 为名的属性标识。
-    static inline const PropertyKey<std::string> VariantKey =
+    static inline const PropertyDescriptor<std::string> VariantProperty =
         detail::makeProperty<std::string,
                              TextBox,
                              &TextBox::writeVariant,

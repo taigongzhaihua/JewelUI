@@ -63,11 +63,11 @@ private:
                                    std::string("splitview pane open: ") +
                                        (openNow ? "true" : "false"));
                            }))
-            .withProperty(SplitView::ModeKey, mode)
-            .withProperty(SplitView::IsPaneOpenKey, open)
-            .withProperty(SplitView::PanePlacementKey, placement)
-            .withProperty(Widget::MinWidthKey, 760.0f)
-            .withProperty(Widget::MinHeightKey, 260.0f);
+            .withProperty(SplitView::ModeProperty, mode)
+            .withProperty(SplitView::IsPaneOpenProperty, open)
+            .withProperty(SplitView::PanePlacementProperty, placement)
+            .withProperty(Widget::MinWidthProperty, 760.0f)
+            .withProperty(Widget::MinHeightProperty, 260.0f);
     }
 
     std::vector<DemoCase> examples() {

@@ -29,7 +29,7 @@ public:
     /// @brief 不可变行为声明列表。
     using Declarations = std::vector<std::shared_ptr<const BehaviorDeclaration>>;
     /// @brief 声明随属性表快照和移除，不单独维护上一次声明。
-    static inline const AttachedProperty<std::shared_ptr<const Declarations>> declarationsKey{
+    static inline const AttachedProperty<std::shared_ptr<const Declarations>> declarationsProperty{
         "Control.Behaviors", {}, Invalidation::None};
 
     /// @brief 协调行为，保留手动附加或配置未变的实例。

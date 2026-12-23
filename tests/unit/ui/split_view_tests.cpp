@@ -375,9 +375,9 @@ TEST_CASE("SplitView declarative bindings and payloads keep working", "[splitvie
             }
         });
     Element element = Element(std::move(prototype))
-                          .withBinding(SplitView::ModeKey, jewel::bind(mode))
-                          .withBinding(SplitView::IsPaneOpenKey, jewel::bind(open))
-                          .withBinding(SplitView::PanePlacementKey, jewel::bind(placement));
+                          .withBinding(SplitView::ModeProperty, jewel::bind(mode))
+                          .withBinding(SplitView::IsPaneOpenProperty, jewel::bind(open))
+                          .withBinding(SplitView::PanePlacementProperty, jewel::bind(placement));
     Ref<Widget> root = reconciler.mount(element, dispatcher);
     REQUIRE(root);
     auto* view = dynamic_cast<SplitView*>(root.get());

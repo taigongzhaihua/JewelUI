@@ -37,8 +37,8 @@ jewel::Ref<jewel::Button> retryButton(jewel::Button::ClickHandler retry) {
 
 | 属性 | 空值语义 | 典型变化 |
 | --- | --- | --- |
-| `Button::TextKey` | 空串不绘制标签 | 与 `Property<std::string>` 单向绑定，让“保存”随请求状态变为“保存中” |
-| `Button::VariantKey` | 使用设计包默认样式 | MD3 包提供 `tonal`、`outlined`、`text`、`elevated` 等。切换样式可能改变内边距，触发重新测量和绘制 |
+| `Button::TextProperty` | 空串不绘制标签 | 与 `Property<std::string>` 单向绑定，让“保存”随请求状态变为“保存中” |
+| `Button::VariantProperty` | 使用设计包默认样式 | MD3 包提供 `tonal`、`outlined`、`text`、`elevated` 等。切换样式可能改变内边距，触发重新测量和绘制 |
 
 `commonState()` 的 `Normal`、`PointerOver`、`Pressed` 互斥，`focusState()` 独立。悬停时可以同时有键盘焦点；不要通过 `Pressed` 判断操作是否提交。`Button::typeTag()` 是静态类型标识，实例 `typeId()` 返回相同标识，可用于模板注册。
 

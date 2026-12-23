@@ -64,9 +64,9 @@ jewel::SvgDocument iconDocument() {
 Ref<Widget> mountBadge(Element element, Dispatcher& dispatcher, Reconciler& reconciler) {
     Ref<Widget> root = reconciler.mount(
         Column().children({element
-                               .withProperty(Widget::HorizontalAlignmentKey,
+                               .withProperty(Widget::HorizontalAlignmentProperty,
                                              HorizontalAlignment::Left)
-                               .withProperty(Widget::VerticalAlignmentKey,
+                               .withProperty(Widget::VerticalAlignmentProperty,
                                              VerticalAlignment::Top)}),
         dispatcher);
     REQUIRE(root);
@@ -186,17 +186,17 @@ TEST_CASE("A badge measures small dots and large labels within MD3 bounds", "[ba
         CHECK(badge->desiredSize().width >= 16.0f);
         CHECK(badge->desiredSize().width <= 34.0f);
 
-        badge->setProperty(Badge::TextKey, std::string{});
+        badge->setProperty(Badge::TextProperty, std::string{});
         relayout(*root);
         CHECK(badge->text().empty());
         CHECK(badge->desiredSize().width == Catch::Approx(6.0f));
         CHECK(badge->desiredSize().height == Catch::Approx(6.0f));
     }
 
-    // 声明式属性走 TextKey，挂载后类型仍是 Badge。
+    // 声明式属性走 TextProperty，挂载后类型仍是 Badge。
     {
         Ref<Widget> root = mountBadge(
-            Element(Badge()).withProperty(Badge::TextKey, std::string("99+")),
+            Element(Badge()).withProperty(Badge::TextProperty, std::string("99+")),
             dispatcher, reconciler);
         Badge* badge = badgeOf(root);
         REQUIRE(badge != nullptr);
@@ -323,17 +323,17 @@ TEST_CASE("A standalone badge overlays an icon button without intercepting click
         .maxHeight(40.0f)
         .children({
             Element(std::move(button))
-                .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Center)
-                .withProperty(Widget::VerticalAlignmentKey, VerticalAlignment::Center),
+                .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Center)
+                .withProperty(Widget::VerticalAlignmentProperty, VerticalAlignment::Center),
             Element(Badge("3"))
-                .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Right)
-                .withProperty(Widget::VerticalAlignmentKey, VerticalAlignment::Top),
+                .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Right)
+                .withProperty(Widget::VerticalAlignmentProperty, VerticalAlignment::Top),
         });
     Ref<Widget> root = reconciler.mount(
         Column().children({Element(std::move(stack))
-                               .withProperty(Widget::HorizontalAlignmentKey,
+                               .withProperty(Widget::HorizontalAlignmentProperty,
                                              HorizontalAlignment::Left)
-                               .withProperty(Widget::VerticalAlignmentKey,
+                               .withProperty(Widget::VerticalAlignmentProperty,
                                              VerticalAlignment::Top)}),
         dispatcher);
     REQUIRE(root);
@@ -372,14 +372,14 @@ TEST_CASE("A badge decorates a plain widget in attachment order", "[badge]") {
                               jewel::SolidBrush{Color::fromHex(0xFF000000)});
         }
     };
-    static const jewel::DecorationKey<float> mark{"Test.Mark", 0.0f, Mark::draw};
+    static const jewel::DecorationProperty<float> mark{"Test.Mark", 0.0f, Mark::draw};
     Dispatcher dispatcher;
     Widget anchor(dispatcher);
     relayout(anchor);
     const auto measure = anchor.measureVersion();
-    anchor.setProperty(Badge::AnchorKey, jewel::BadgeAnchor::Center);
+    anchor.setProperty(Badge::AnchorProperty, jewel::BadgeAnchor::Center);
     CHECK(buildScene(anchor).items.empty());
-    anchor.setProperty(Badge::AttachedTextKey, std::string{}).setProperty(mark, 12.0f);
+    anchor.setProperty(Badge::AttachedTextProperty, std::string{}).setProperty(mark, 12.0f);
     const auto dot = buildScene(anchor);
     REQUIRE(dot.items.size() == 2);
     CHECK(dot.items[0].shape.bounds().width == Catch::Approx(6.0f));
@@ -488,8 +488,8 @@ TEST_CASE("A badge attaches through attached properties and paints above the anc
     relayout(*root);
 
     // 逐项写偏移附加属性：只平移徽标，不改变锚点布局尺寸。
-    anchor->setProperty(Badge::OffsetXKey, -4.0f);
-    anchor->setProperty(Badge::OffsetYKey, 4.0f);
+    anchor->setProperty(Badge::OffsetXProperty, -4.0f);
+    anchor->setProperty(Badge::OffsetYProperty, 4.0f);
     relayout(*root);
     CHECK(anchor->desiredSize().width == Catch::Approx(40.0f));
     CHECK(anchor->desiredSize().height == Catch::Approx(40.0f));
@@ -520,7 +520,7 @@ TEST_CASE("A badge attaches through attached properties and paints above the anc
     // 直接逐项附加空字符串也能得到小徽标圆点：6×6 中心在右上角 (40, 0)，落在 (37, -3)。
     Ref<Widget> dotRoot = mountBadge(
         Element(jewel::IconButton())
-            .withProperty(Badge::AttachedTextKey, std::string{}),
+            .withProperty(Badge::AttachedTextProperty, std::string{}),
         dispatcher, reconciler);
     REQUIRE(dotRoot->children().size() == 1);
     auto* dotAnchor = dynamic_cast<jewel::IconButton*>(dotRoot->children().front().get());
@@ -565,8 +565,8 @@ TEST_CASE("A badge centers on the selected anchor point", "[badge]") {
     const auto badgeBounds = [&](jewel::BadgeAnchor anchor) -> Rect {
         Ref<Widget> root = mountBadge(
             Element(jewel::IconButton())
-                .withProperty(Badge::AttachedTextKey, std::string("3"))
-                .withProperty(Badge::AnchorKey, anchor),
+                .withProperty(Badge::AttachedTextProperty, std::string("3"))
+                .withProperty(Badge::AnchorProperty, anchor),
             dispatcher, reconciler);
         REQUIRE(root->children().size() == 1);
         auto* button = dynamic_cast<jewel::IconButton*>(root->children().front().get());

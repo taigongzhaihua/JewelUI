@@ -16,7 +16,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/controls/snackbar_result.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <chrono>
 #include <cstddef>
@@ -174,7 +174,7 @@ public:
     /// @param Text 名称实参 `"Snackbar.Text"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Snackbar.Text"` 为名的属性标识。
-    static inline const PropertyKey<std::string> TextKey =
+    static inline const PropertyDescriptor<std::string> TextProperty =
         detail::makeProperty<std::string, Snackbar, &Snackbar::writeText,
                              &Snackbar::textValue>("Snackbar.Text", Invalidation::Measure);
 
@@ -184,7 +184,7 @@ public:
     /// @param Action 名称实参 `"Snackbar.Action"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Snackbar.Action"` 为名的属性标识。
-    static inline const PropertyKey<std::string> ActionKey =
+    static inline const PropertyDescriptor<std::string> ActionProperty =
         detail::makeProperty<std::string, Snackbar, &Snackbar::writeAction,
                              &Snackbar::actionValue>("Snackbar.Action", Invalidation::Measure);
 
@@ -194,7 +194,7 @@ public:
     /// @param CloseIcon 名称实参 `"Snackbar.CloseIcon"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Snackbar.CloseIcon"` 为名的属性标识。
-    static inline const PropertyKey<bool> CloseIconKey =
+    static inline const PropertyDescriptor<bool> CloseIconProperty =
         detail::makeProperty<bool, Snackbar, &Snackbar::writeCloseIcon,
                              &Snackbar::closeIconValue>("Snackbar.CloseIcon",
                                                         Invalidation::Measure);
@@ -205,7 +205,7 @@ public:
     /// @param Duration 名称实参 `"Snackbar.Duration"` 的末段，仅参与标识比较。
     /// @param None 失效实参，写入后不触发视觉失效。
     /// @return 以 `"Snackbar.Duration"` 为名的属性标识。
-    static inline const PropertyKey<std::chrono::milliseconds> DurationKey =
+    static inline const PropertyDescriptor<std::chrono::milliseconds> DurationProperty =
         detail::makeProperty<std::chrono::milliseconds, Snackbar, &Snackbar::writeDuration,
                              &Snackbar::durationValue>("Snackbar.Duration", Invalidation::None);
 

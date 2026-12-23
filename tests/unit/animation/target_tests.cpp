@@ -77,7 +77,7 @@ private:
     float amountValue() const { return amount_; }
 
 public:
-    static inline const jewel::PropertyKey<float> AmountKey =
+    static inline const jewel::PropertyDescriptor<float> AmountProperty =
         jewel::detail::makeProperty<float, Probe, &Probe::writeAmount, &Probe::amountValue>(
             "Probe.Amount", jewel::Invalidation::Paint);
 
@@ -106,10 +106,10 @@ TEST_CASE("A target reads and writes through callbacks", "[target]") {
     Dispatcher dispatcher;
     Ref<Probe> probe(new Probe(dispatcher));
 
-    const PropertyTarget<float> target = (*probe)[Probe::AmountKey];
+    const PropertyTarget<float> target = (*probe)[Probe::AmountProperty];
     CHECK(target.isValid());
     CHECK(target.channel().owner == probe.get());
-    CHECK(target.channel().property == &Probe::AmountKey);
+    CHECK(target.channel().property == &Probe::AmountProperty);
     CHECK(target.channel().sub == 0);
 
     CHECK(target.current() == 0.0f);
@@ -125,7 +125,7 @@ TEST_CASE("A target reads and writes through callbacks", "[target]") {
 
     // 只读目标能读不能写。
     const Probe& readOnly = *probe;
-    const PropertyTarget<float> readonlyTarget = (&readOnly)->propertyTarget(Probe::AmountKey);
+    const PropertyTarget<float> readonlyTarget = (&readOnly)->propertyTarget(Probe::AmountProperty);
     CHECK(readonlyTarget.current() == 0.25f);
     CHECK_FALSE(readonlyTarget.isValid());
 }
@@ -133,7 +133,7 @@ TEST_CASE("A target reads and writes through callbacks", "[target]") {
 TEST_CASE("A sub channel patches the whole value", "[target]") {
     Dispatcher dispatcher;
     Ref<Probe> probe(new Probe(dispatcher));
-    const PropertyTarget<float> root = (*probe)[Probe::AmountKey];
+    const PropertyTarget<float> root = (*probe)[Probe::AmountProperty];
 
     struct Pair {
         float left = 0.0f;
@@ -174,11 +174,11 @@ TEST_CASE("A sub channel patches the whole value", "[target]") {
 TEST_CASE("A tween writes its values onto the property", "[target]") {
     Dispatcher dispatcher;
     Ref<Probe> probe(new Probe(dispatcher));
-    probe->setProperty(Probe::AmountKey, 2.0f);
+    probe->setProperty(Probe::AmountProperty, 2.0f);
 
     // 不写起点：起点取自创建时的当前值。
     const jewel::anim::Animation animation =
-        jewel::anim::tween((*probe)[Probe::AmountKey], 12.0f, 100ms);
+        jewel::anim::tween((*probe)[Probe::AmountProperty], 12.0f, 100ms);
     animation.sample(0ms);
     CHECK(probe->amount() == Catch::Approx(2.0f));
     animation.sample(50ms);
@@ -188,20 +188,20 @@ TEST_CASE("A tween writes its values onto the property", "[target]") {
     CHECK(probe->amount() == Catch::Approx(7.0f));
 
     // 回退把创建时记录的起点写回去。
-    probe->setProperty(Probe::AmountKey, 5.0f);
+    probe->setProperty(Probe::AmountProperty, 5.0f);
     animation.restore();
     CHECK(probe->amount() == Catch::Approx(2.0f));
 
     // 显式起点到终点。
     const jewel::anim::Animation explicitStart =
-        jewel::anim::tween((*probe)[Probe::AmountKey], 0.0f, 10.0f, 100ms, jewel::anim::OutCubic);
+        jewel::anim::tween((*probe)[Probe::AmountProperty], 0.0f, 10.0f, 100ms, jewel::anim::OutCubic);
     explicitStart.sample(50ms);
     CHECK(probe->amount() > 8.0f);
 
     // 关键帧写入第一帧作为回退值。
-    probe->setProperty(Probe::AmountKey, 0.0f);
+    probe->setProperty(Probe::AmountProperty, 0.0f);
     const jewel::anim::Animation framed = jewel::anim::keyframes(
-        (*probe)[Probe::AmountKey],
+        (*probe)[Probe::AmountProperty],
         {jewel::anim::Keyframe<float>{0ms, 4.0f}, jewel::anim::Keyframe<float>{100ms, 8.0f}});
     framed.sample(50ms);
     CHECK(probe->amount() == Catch::Approx(6.0f));
@@ -214,12 +214,12 @@ TEST_CASE("Animation channels come from their targets", "[target]") {
     Ref<Probe> probe(new Probe(dispatcher));
 
     const jewel::anim::Animation group = jewel::anim::parallel(
-        jewel::anim::tween((*probe)[Probe::AmountKey], 1.0f, 100ms),
+        jewel::anim::tween((*probe)[Probe::AmountProperty], 1.0f, 100ms),
         jewel::anim::animate(jewel::anim::Timeline{.duration = 50ms}, jewel::anim::Linear, nullptr));
     const std::vector<ChannelId> channels = group.channels();
     REQUIRE(channels.size() == 1);
     CHECK(channels[0].owner == probe.get());
-    CHECK(channels[0].property == &Probe::AmountKey);
+    CHECK(channels[0].property == &Probe::AmountProperty);
 
     // 没有目标的手写叶子不参与替换。
     CHECK(jewel::anim::animate(jewel::anim::Timeline{.duration = 10ms}, jewel::anim::Linear, nullptr)
@@ -230,9 +230,9 @@ TEST_CASE("Animation channels come from their targets", "[target]") {
 TEST_CASE("Brush sub channels patch one field at a time", "[target]") {
     Dispatcher dispatcher;
     Ref<Probe> probe(new Probe(dispatcher));
-    probe->setProperty(Control::BackgroundKey, brushOf(linearBrush()));
+    probe->setProperty(Control::BackgroundProperty, brushOf(linearBrush()));
 
-    const BrushTarget target = jewel::anim::brushTarget((*probe)[Control::BackgroundKey]);
+    const BrushTarget target = jewel::anim::brushTarget((*probe)[Control::BackgroundProperty]);
     CHECK(target.base().channel().sub == 0);
 
     // 变换：绝对写入，读回来就是刚写的值（不会累乘）。
@@ -240,7 +240,7 @@ TEST_CASE("Brush sub channels patch one field at a time", "[target]") {
     CHECK(transform.channel().sub != 0);
     transform.write(Transform2D::translation(Point{3.0f, 4.0f}));
     const std::optional<Transform2D> applied =
-        probe->getProperty(Control::BackgroundKey).brushTransform();
+        probe->getProperty(Control::BackgroundProperty).brushTransform();
     REQUIRE(applied.has_value());
     CHECK(applied->dx == 3.0f);
     CHECK(applied->dy == 4.0f);
@@ -249,20 +249,20 @@ TEST_CASE("Brush sub channels patch one field at a time", "[target]") {
     // 不透明度：写 0 再写 1 能恢复，说明是替换而不是相乘。
     const PropertyTarget<float> opacity = target.opacity();
     opacity.write(0.0f);
-    CHECK(probe->getProperty(Control::BackgroundKey).opacity() == 0.0f);
+    CHECK(probe->getProperty(Control::BackgroundProperty).opacity() == 0.0f);
     opacity.write(1.0f);
-    CHECK(probe->getProperty(Control::BackgroundKey).opacity() == 1.0f);
+    CHECK(probe->getProperty(Control::BackgroundProperty).opacity() == 1.0f);
 
     // 停靠点：颜色与偏移各自独立。
     const jewel::LinearGradientBrush* gradient =
-        probe->getProperty(Control::BackgroundKey).asLinearGradient();
+        probe->getProperty(Control::BackgroundProperty).asLinearGradient();
     REQUIRE(gradient != nullptr);
     REQUIRE(gradient->stops.size() == 2);
 
     target.stopColor(0).write(Color::fromArgb(0xFF00FF00));
     target.stopOffset(1).write(0.75f);
     const jewel::LinearGradientBrush* patched =
-        probe->getProperty(Control::BackgroundKey).asLinearGradient();
+        probe->getProperty(Control::BackgroundProperty).asLinearGradient();
     REQUIRE(patched != nullptr);
     CHECK(patched->stops[0].color == Color::fromArgb(0xFF00FF00));
     CHECK(patched->stops[0].offset == 0.0f);
@@ -274,7 +274,7 @@ TEST_CASE("Brush sub channels patch one field at a time", "[target]") {
     target.gradientStart().write(Point{0.25f, 0.5f});
     target.gradientEnd().write(Point{0.75f, 0.5f});
     const jewel::LinearGradientBrush* moved =
-        probe->getProperty(Control::BackgroundKey).asLinearGradient();
+        probe->getProperty(Control::BackgroundProperty).asLinearGradient();
     REQUIRE(moved != nullptr);
     CHECK(moved->start.x == Catch::Approx(0.25f));
     CHECK(moved->end.x == Catch::Approx(0.75f));
@@ -286,49 +286,49 @@ TEST_CASE("Brush channels ignore unsupported brush kinds", "[target]") {
 
     // 纯色画刷：变换与停靠点都不支持，写入是 no-op，纯色本身保持完好。
     const Color red = Color::fromArgb(0xFFFF0000);
-    probe->setProperty(Control::BackgroundKey, static_cast<Brush>(jewel::SolidBrush{red}));
-    const BrushTarget solid = jewel::anim::brushTarget((*probe)[Control::BackgroundKey]);
+    probe->setProperty(Control::BackgroundProperty, static_cast<Brush>(jewel::SolidBrush{red}));
+    const BrushTarget solid = jewel::anim::brushTarget((*probe)[Control::BackgroundProperty]);
     solid.transform().write(Transform2D::translation(Point{1.0f, 1.0f}));
     solid.stopColor(0).write(Color::fromArgb(0xFF00FF00));
-    CHECK(probe->getProperty(Control::BackgroundKey) == static_cast<Brush>(jewel::SolidBrush{red}));
+    CHECK(probe->getProperty(Control::BackgroundProperty) == static_cast<Brush>(jewel::SolidBrush{red}));
     // 纯色支持的颜色子通道照常工作。
     solid.color().write(Color::fromArgb(0xFF0000FF));
-    CHECK(probe->getProperty(Control::BackgroundKey).asSolid()->color ==
+    CHECK(probe->getProperty(Control::BackgroundProperty).asSolid()->color ==
           Color::fromArgb(0xFF0000FF));
 
     // 空画刷：任何子通道都不写，也不会崩。
-    probe->setProperty(Control::BackgroundKey, Brush::none());
-    const BrushTarget empty = jewel::anim::brushTarget((*probe)[Control::BackgroundKey]);
+    probe->setProperty(Control::BackgroundProperty, Brush::none());
+    const BrushTarget empty = jewel::anim::brushTarget((*probe)[Control::BackgroundProperty]);
     empty.opacity().write(0.5f);
     empty.color().write(red);
-    CHECK(probe->getProperty(Control::BackgroundKey).isNone());
+    CHECK(probe->getProperty(Control::BackgroundProperty).isNone());
 }
 
 TEST_CASE("Blur and acrylic channels target their own fields", "[target]") {
     Dispatcher dispatcher;
     Ref<Probe> probe(new Probe(dispatcher));
 
-    probe->setProperty(Control::BackgroundKey,
+    probe->setProperty(Control::BackgroundProperty,
                       static_cast<Brush>(jewel::BlurBrush{.radius = 8.0f}));
-    const BrushTarget blur = jewel::anim::brushTarget((*probe)[Control::BackgroundKey]);
+    const BrushTarget blur = jewel::anim::brushTarget((*probe)[Control::BackgroundProperty]);
     CHECK(blur.blurRadius().current() == 8.0f);
     blur.blurRadius().write(20.0f);
-    CHECK(probe->getProperty(Control::BackgroundKey).asBlur()->radius == 20.0f);
+    CHECK(probe->getProperty(Control::BackgroundProperty).asBlur()->radius == 20.0f);
     // 模糊画刷没有色调。
     blur.tint().write(Color::fromArgb(0xFF00FF00));
-    CHECK(probe->getProperty(Control::BackgroundKey).asBlur()->radius == 20.0f);
+    CHECK(probe->getProperty(Control::BackgroundProperty).asBlur()->radius == 20.0f);
 
-    probe->setProperty(Control::BackgroundKey,
+    probe->setProperty(Control::BackgroundProperty,
                        static_cast<Brush>(jewel::AcrylicBrush{.tint = Color::fromArgb(0xFF112233),
                                            .blurRadius = 12.0f,
                                            .noiseOpacity = 0.05f}));
-    const BrushTarget acrylic = jewel::anim::brushTarget((*probe)[Control::BackgroundKey]);
+    const BrushTarget acrylic = jewel::anim::brushTarget((*probe)[Control::BackgroundProperty]);
     CHECK(acrylic.blurRadius().current() == 12.0f);
     CHECK(acrylic.noiseOpacity().current() == Catch::Approx(0.05f));
     acrylic.noiseOpacity().write(0.2f);
     acrylic.tint().write(Color::fromArgb(0xFF445566));
     acrylic.blurRadius().write(30.0f);
-    const jewel::AcrylicBrush* patched = probe->getProperty(Control::BackgroundKey).asAcrylic();
+    const jewel::AcrylicBrush* patched = probe->getProperty(Control::BackgroundProperty).asAcrylic();
     REQUIRE(patched != nullptr);
     CHECK(patched->noiseOpacity == Catch::Approx(0.2f));
     CHECK(patched->tint == Color::fromArgb(0xFF445566));

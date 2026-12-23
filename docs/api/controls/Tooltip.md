@@ -2,7 +2,7 @@
 
 [控件概览](../controls.md) · [提示控件声明](../../../include/jewel/ui/controls/tooltip.hpp) · [TooltipService](../../../include/jewel/ui/tooltip_service.hpp)
 
-`jewel::Tooltip` 只负责绘制提示条，计时和显示由 `TooltipService` 管理。推荐在目标元素上用 `withProperty` 按需声明附加属性。只需要默认悬停提示时，设置 `TooltipService::TextKey` 即可。
+`jewel::Tooltip` 只负责绘制提示条，计时和显示由 `TooltipService` 管理。推荐在目标元素上用 `withProperty` 按需声明附加属性。只需要默认悬停提示时，设置 `TooltipService::TextProperty` 即可。
 
 ```cpp
 #include <jewel/ui/controls/button.hpp>
@@ -13,9 +13,9 @@
 jewel::Element removeButton() {
     using namespace jewel;
     return Element(Button("删除"))
-        .withProperty(TooltipService::TextKey, std::string("删除所选项目"))
-        .withProperty(TooltipService::PlacementKey, PopupPlacement::Above)
-        .withProperty(TooltipService::TriggerKey, TooltipTrigger::HoverOrFocus);
+        .withProperty(TooltipService::TextProperty, std::string("删除所选项目"))
+        .withProperty(TooltipService::PlacementProperty, PopupPlacement::Above)
+        .withProperty(TooltipService::TriggerProperty, TooltipTrigger::HoverOrFocus);
 }
 ```
 
@@ -46,7 +46,7 @@ jewel::Element removeButton() {
 
 ## 内容控件与布局
 
-直接构造 `Tooltip("说明")` 时，文本写入 `Tooltip::TextKey` 并使测量失效。Tooltip 不可聚焦，也不接收指针；它只负责呈现文字。
+直接构造 `Tooltip("说明")` 时，文本写入 `Tooltip::TextProperty` 并使测量失效。Tooltip 不可聚焦，也不接收指针；它只负责呈现文字。
 
 提示可受可用宽度约束，但不会作为普通页面中的可换行控件使用。其期望尺寸包含 MD3 的文字内边距和阴影预留空间；`visualInset()` 返回浮层要扣除的四边阴影留白，确保卡片主体落在锚点与 `gap` 所设定的位置。不要手工将 Tooltip 放入重叠层来代替服务。
 

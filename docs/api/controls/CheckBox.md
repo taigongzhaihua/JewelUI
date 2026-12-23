@@ -42,6 +42,6 @@ void checkCheckBox() {
 
 ### 声明式使用
 
-可通过 `CheckBox::TextKey`、`CheckStateKey` 和 `IsThreeStateKey` 携带声明值，`onToggled` 是行为回调。把该回调捕获的状态对象保持得足够久，尤其避免捕获短生命周期局部变量。绑定状态后由模型同步选中，不要在模型写入时再把绑定回调误当成用户操作事件。
+可通过 `CheckBox::TextProperty`、`CheckStateProperty` 和 `IsThreeStateProperty` 携带声明值，`onToggled` 是行为回调。把该回调捕获的状态对象保持得足够久，尤其避免捕获短生命周期局部变量。绑定状态后由模型同步选中，不要在模型写入时再把绑定回调误当成用户操作事件。
 
 `CommonState`、`FocusState` 和 `CheckState` 是并行的模板状态组；悬停、焦点和勾选可同时成立。方框、标签、状态层和动效由当前设计包负责，不要用修改 `foreground` 的方式模拟状态。点击后不自动聚焦是有意设计：需要键盘操作时使用 Tab 或 `FocusManager::focus`。

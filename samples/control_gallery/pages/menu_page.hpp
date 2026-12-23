@@ -62,21 +62,21 @@ private:
                 "Ref<MenuItem> item(new MenuItem(\"布局\"));\n"
                 "item->submenu(submenu);\n"
                 "menu->items({item});\n"
-                "Element(Button(\"视图\")).withProperty(Widget::FlyoutKey, Ref<Widget>(menu))",
+                "Element(Button(\"视图\")).withProperty(Widget::FlyoutProperty, Ref<Widget>(menu))",
                 Row().spacing(16.0f).children({
                     Element(Button("视图"))
-                        .withProperty(Widget::FlyoutKey, Ref<Widget>(submenu))
-                        .withProperty(Widget::ContextMenuKey, Ref<Widget>(submenu)),
+                        .withProperty(Widget::FlyoutProperty, Ref<Widget>(submenu))
+                        .withProperty(Widget::ContextMenuProperty, Ref<Widget>(submenu)),
                     text(bind(layout)),
                 }),
                 "点击按钮打开菜单，悬停或点击“布局”展开子菜单。"),
             demoCase(
                 "右键上下文菜单",
                 "Element(Button(\"右键点击这里\"))\n"
-                "    .withProperty(Widget::ContextMenuKey, Ref<Widget>(contextMenu))",
+                "    .withProperty(Widget::ContextMenuProperty, Ref<Widget>(contextMenu))",
                 Row().spacing(16.0f).children({
                     Element(Button("右键点击这里"))
-                        .withProperty(Widget::ContextMenuKey, Ref<Widget>(context)),
+                        .withProperty(Widget::ContextMenuProperty, Ref<Widget>(context)),
                     text(bind(layout)),
                 }),
                 "右键打开上下文菜单；菜单项可带快捷键且支持禁用。"),

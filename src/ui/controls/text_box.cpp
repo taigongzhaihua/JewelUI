@@ -236,12 +236,12 @@ style::TextBoxView TextBox::view() const {
 }
 
 TextBox& TextBox::text(std::string value) {
-    setProperty(TextKey, std::move(value));
+    setProperty(TextProperty, std::move(value));
     return *this;
 }
 
 TextBox& TextBox::placeholder(std::string value) {
-    setProperty(PlaceholderKey, std::move(value));
+    setProperty(PlaceholderProperty, std::move(value));
     return *this;
 }
 
@@ -277,12 +277,12 @@ void TextBox::writePlaceholder(std::string value) {
 }
 
 TextBox& TextBox::wrapping(TextWrapping value) {
-    setProperty(WrappingKey, value);
+    setProperty(WrappingProperty, value);
     return *this;
 }
 
 TextBox& TextBox::variant(std::string value) {
-    setProperty(VariantKey, std::move(value));
+    setProperty(VariantProperty, std::move(value));
     return *this;
 }
 
@@ -296,7 +296,7 @@ void TextBox::writeVariant(std::string value) {
 }
 
 TextBox& TextBox::acceptsReturn(bool value) {
-    setProperty(AcceptsReturnKey, value);
+    setProperty(AcceptsReturnProperty, value);
     return *this;
 }
 
@@ -737,7 +737,7 @@ std::size_t TextBox::eraseSelection() {
     detail::invalidateMeasureAndPaint(*this);
     ensureCaretVisible();
     restartCaretBlink();
-    notifyPropertyChanged(TextKey);
+    notifyPropertyChanged(TextProperty);
     return start;
 }
 
@@ -797,7 +797,7 @@ void TextBox::applySnapshot(std::string text, std::size_t caret, std::size_t anc
     restartCaretBlink();
     refreshImeAnchor();
     // 撤销也是一次文本变化：双向绑定与外部观察者都要看到新内容。
-    notifyPropertyChanged(TextKey);
+    notifyPropertyChanged(TextProperty);
 }
 
 void TextBox::undo() {
@@ -868,7 +868,7 @@ void TextBox::insertAtCaret(std::string_view utf8, bool typing) {
     restartCaretBlink();
     refreshImeAnchor();
     // 键入同样要通知属性：双向绑定靠它把新文本写回状态。
-    notifyPropertyChanged(TextKey);
+    notifyPropertyChanged(TextProperty);
 }
 
 void TextBox::onPointerEvent(PointerEventArgs& args) {
@@ -1050,7 +1050,7 @@ void TextBox::onKeyEvent(KeyEventArgs& args) {
             ensureCaretVisible();
             restartCaretBlink();
             refreshImeAnchor();
-            notifyPropertyChanged(TextKey);
+            notifyPropertyChanged(TextProperty);
         }
         break;
     }
@@ -1073,7 +1073,7 @@ void TextBox::onKeyEvent(KeyEventArgs& args) {
             ensureCaretVisible();
             restartCaretBlink();
             refreshImeAnchor();
-            notifyPropertyChanged(TextKey);
+            notifyPropertyChanged(TextProperty);
         }
         break;
     }
@@ -1194,8 +1194,8 @@ void TextBox::onFocusChanged(FocusEventArgs& args) {
 
 void TextBox::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, TextKey, PlaceholderKey, VariantKey, WrappingKey,
-                               AcceptsReturnKey);
+    detail::snapshotProperties(*this, properties, TextProperty, PlaceholderProperty, VariantProperty, WrappingProperty,
+                               AcceptsReturnProperty);
 }
 
 } // namespace jewel

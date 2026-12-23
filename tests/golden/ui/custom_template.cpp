@@ -54,7 +54,7 @@ ControlTemplate badgeTemplate(const Brush& fill) {
     return ControlTemplate(root)
         .part<Border>("PART_Background")
         .part<TextBlock>("PART_Label")
-        .bind(Button::TextKey, "PART_Label", TextBlock::TextKey);
+        .bind(Button::TextProperty, "PART_Label", TextBlock::TextProperty);
 }
 
 int byteOf(float linear) {

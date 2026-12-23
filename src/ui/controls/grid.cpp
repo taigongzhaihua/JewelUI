@@ -180,21 +180,21 @@ TrackRequirements collectRequirements(const Grid& grid, Size constraint, bool me
 Grid::Grid(Dispatcher& dispatcher) : Panel(dispatcher) {}
 
 Element Grid::cell(Element child, int row, int column, int rowSpan, int columnSpan) {
-    return child.withProperty(RowKey, (std::max)(row, 0))
-        .withProperty(ColumnKey, (std::max)(column, 0))
-        .withProperty(RowSpanKey, spanValue(rowSpan))
-        .withProperty(ColumnSpanKey, spanValue(columnSpan));
+    return child.withProperty(RowProperty, (std::max)(row, 0))
+        .withProperty(ColumnProperty, (std::max)(column, 0))
+        .withProperty(RowSpanProperty, spanValue(rowSpan))
+        .withProperty(ColumnSpanProperty, spanValue(columnSpan));
 }
 
 void Grid::collectProperties(std::vector<PropertyEntry>& properties) const {
     Panel::collectProperties(properties);
-    addProperty(properties, ColumnsKey, columns_);
-    addProperty(properties, RowsKey, rows_);
-    detail::snapshotProperties(*this, properties, ColumnSpacingKey, RowSpacingKey);
+    addProperty(properties, ColumnsProperty, columns_);
+    addProperty(properties, RowsProperty, rows_);
+    detail::snapshotProperties(*this, properties, ColumnSpacingProperty, RowSpacingProperty);
 }
 
 Grid& Grid::columns(std::vector<GridLength> value) {
-    return static_cast<Grid&>(setProperty(ColumnsKey, std::move(value)));
+    return static_cast<Grid&>(setProperty(ColumnsProperty, std::move(value)));
 }
 
 void Grid::writeColumns(std::vector<GridLength> value) {
@@ -203,7 +203,7 @@ void Grid::writeColumns(std::vector<GridLength> value) {
 }
 
 Grid& Grid::rows(std::vector<GridLength> value) {
-    return static_cast<Grid&>(setProperty(RowsKey, std::move(value)));
+    return static_cast<Grid&>(setProperty(RowsProperty, std::move(value)));
 }
 
 void Grid::writeRows(std::vector<GridLength> value) {
@@ -214,7 +214,7 @@ void Grid::writeRows(std::vector<GridLength> value) {
 Grid& Grid::columnSpacing(float value) {
     // Clamping happens before the key compares, otherwise an out-of-range value would
     // report a change the writer then discards.
-    return static_cast<Grid&>(setProperty(ColumnSpacingKey, (std::max)(value, 0.0f)));
+    return static_cast<Grid&>(setProperty(ColumnSpacingProperty, (std::max)(value, 0.0f)));
 }
 
 void Grid::writeColumnSpacing(float value) {
@@ -226,7 +226,7 @@ void Grid::writeColumnSpacing(float value) {
 }
 
 Grid& Grid::rowSpacing(float value) {
-    return static_cast<Grid&>(setProperty(RowSpacingKey, (std::max)(value, 0.0f)));
+    return static_cast<Grid&>(setProperty(RowSpacingProperty, (std::max)(value, 0.0f)));
 }
 
 void Grid::writeRowSpacing(float value) {
@@ -238,35 +238,35 @@ void Grid::writeRowSpacing(float value) {
 }
 
 void Grid::row(Widget& child, int value) {
-    child.setProperty(RowKey, (std::max)(value, 0));
+    child.setProperty(RowProperty, (std::max)(value, 0));
 }
 
 void Grid::column(Widget& child, int value) {
-    child.setProperty(ColumnKey, (std::max)(value, 0));
+    child.setProperty(ColumnProperty, (std::max)(value, 0));
 }
 
 void Grid::rowSpan(Widget& child, int value) {
-    child.setProperty(RowSpanKey, spanValue(value));
+    child.setProperty(RowSpanProperty, spanValue(value));
 }
 
 void Grid::columnSpan(Widget& child, int value) {
-    child.setProperty(ColumnSpanKey, spanValue(value));
+    child.setProperty(ColumnSpanProperty, spanValue(value));
 }
 
 int Grid::row(const Widget& child) {
-    return (std::max)(child.getProperty(RowKey), 0);
+    return (std::max)(child.getProperty(RowProperty), 0);
 }
 
 int Grid::column(const Widget& child) {
-    return (std::max)(child.getProperty(ColumnKey), 0);
+    return (std::max)(child.getProperty(ColumnProperty), 0);
 }
 
 int Grid::rowSpan(const Widget& child) {
-    return spanValue(child.getProperty(RowSpanKey));
+    return spanValue(child.getProperty(RowSpanProperty));
 }
 
 int Grid::columnSpan(const Widget& child) {
-    return spanValue(child.getProperty(ColumnSpanKey));
+    return spanValue(child.getProperty(ColumnSpanProperty));
 }
 
 Size Grid::measure(Size availableSize) {

@@ -47,7 +47,7 @@ Element Element::withPart(std::string_view name) const {
 Element Element::withBehaviorConfig(std::shared_ptr<const detail::BehaviorDeclaration> config) const {
     using Access = detail::BehaviorAccess;
     const auto entries = detail::ElementAccess::properties(*this);
-    const auto found = std::ranges::find(entries, &Access::declarationsKey, &PropertyEntry::key);
+    const auto found = std::ranges::find(entries, &Access::declarationsProperty, &PropertyEntry::key);
     auto list = std::make_shared<Access::Declarations>();
     if (found != entries.end()) {
         *list = **static_cast<const std::shared_ptr<const Access::Declarations>*>(found->value.get());
@@ -58,7 +58,7 @@ Element Element::withBehaviorConfig(std::shared_ptr<const detail::BehaviorDeclar
     } else {
         *existing = std::move(config);
     }
-    return withProperty<std::shared_ptr<const Access::Declarations>>(Access::declarationsKey,
+    return withProperty<std::shared_ptr<const Access::Declarations>>(Access::declarationsProperty,
                                                                      std::move(list));
 }
 
@@ -103,7 +103,7 @@ ElementAccess::freezeProperties(std::vector<PropertyEntry> entries) {
             return true;
         });
     } else {
-        std::unordered_set<const PropertyKeyBase*> seen;
+        std::unordered_set<const PropertyDescriptorBase*> seen;
         compact = mark([&](std::size_t i) { return seen.insert(entries[i].key).second; });
     }
     if (compact) {
@@ -116,7 +116,7 @@ ElementAccess::freezeProperties(std::vector<PropertyEntry> entries) {
 }
 
 Element ElementAccess::withProperty(const Element& element,
-                                    const PropertyKeyBase& key,
+                                    const PropertyDescriptorBase& key,
                                     std::shared_ptr<const void> value,
                                     std::shared_ptr<const void> binding) {
     if (ElementAccess::get(element) == nullptr) {
@@ -150,12 +150,12 @@ Element ElementAccess::withPart(const Element& element, std::string_view name) {
 
 } // namespace detail
 
-Element Element::withPropertyValue(const PropertyKeyBase& key,
+Element Element::withPropertyValue(const PropertyDescriptorBase& key,
                                    std::shared_ptr<const void> value) const {
     return detail::ElementAccess::withProperty(*this, key, std::move(value), nullptr);
 }
 
-Element Element::withBindingValue(const PropertyKeyBase& key,
+Element Element::withBindingValue(const PropertyDescriptorBase& key,
                                   std::shared_ptr<const void> binding) const {
     return detail::ElementAccess::withProperty(*this, key, nullptr, std::move(binding));
 }

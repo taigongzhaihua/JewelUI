@@ -12,7 +12,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 #include <jewel/core/export.hpp>
 #include <jewel/ui/content_control.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <string>
 
@@ -74,7 +74,7 @@ public:
     /// @param Title 名称实参 `"Page.Title"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参：标题本身只在需要时被宿主读取，不参与本控件绘制。
     /// @return 以 `"Page.Title"` 为名的属性标识。
-    static inline const PropertyKey<std::string> TitleKey =
+    static inline const PropertyDescriptor<std::string> TitleProperty =
         detail::makeProperty<std::string, Page, &Page::writeTitle, &Page::titleValue>(
             "Page.Title", Invalidation::Paint);
 

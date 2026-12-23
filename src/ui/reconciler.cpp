@@ -143,13 +143,13 @@ Widget* childHost(Widget& widget) {
 bool applyDeclaration(Widget& widget, const Element& element) {
     const bool applied = WidgetAccess::applyPayload(widget, element);
     const bool hadBehaviors = WidgetAccess::hasAttachments(widget) &&
-                              widget.hasAttached(BehaviorAccess::declarationsKey);
+                              widget.hasAttached(BehaviorAccess::declarationsProperty);
     applyProperties(widget, element);
     if (const Command* command = element.command(); command && *command) {
         WidgetAccess::applyCommand(widget, *command);
     }
     if (hadBehaviors || WidgetAccess::hasAttachments(widget)) {
-        auto behaviors = widget.getProperty(BehaviorAccess::declarationsKey);
+        auto behaviors = widget.getProperty(BehaviorAccess::declarationsProperty);
         if (hadBehaviors || behaviors) {
             BehaviorAccess::reconcile(widget, std::move(behaviors));
         }

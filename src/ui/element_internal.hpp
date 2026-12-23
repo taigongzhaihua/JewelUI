@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 #include <jewel/ui/type_id.hpp>
 #include <jewel/ui/widget.hpp>
 
@@ -44,8 +44,8 @@ public:
     /// @param[in] entries 下标所指向的属性表，最多 255 项。
     /// @param[in] key 待查找的键。
     /// @return 槽位引用，零表示尚未登记。
-    std::uint8_t& slot(std::span<const PropertyEntry> entries, const PropertyKeyBase* key) {
-        const auto address = reinterpret_cast<std::uintptr_t>(key) / alignof(PropertyKeyBase);
+    std::uint8_t& slot(std::span<const PropertyEntry> entries, const PropertyDescriptorBase* key) {
+        const auto address = reinterpret_cast<std::uintptr_t>(key) / alignof(PropertyDescriptorBase);
         auto index = static_cast<std::uint8_t>(address ^ (address >> 8));
         while (slots_[index] && entries[slots_[index] - 1].key != key) {
             ++index;
@@ -148,7 +148,7 @@ public:
     /// @param[in] binding 属性绑定；空表示无绑定。
     /// @return 新的元素副本。
     static Element withProperty(const Element& element,
-                                const PropertyKeyBase& key,
+                                const PropertyDescriptorBase& key,
                                 std::shared_ptr<const void> value,
                                 std::shared_ptr<const void> binding);
 

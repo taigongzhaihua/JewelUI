@@ -17,7 +17,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/content_control.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -76,7 +76,7 @@ public:
 
     /// @brief 选中状态组：与其它两组并行。
     ///
-    /// `List` 通过写入 `SelectedKey` 驱动这一组状态；外观实现可以在 `stateChanged()` 里
+    /// `List` 通过写入 `SelectedProperty` 驱动这一组状态；外观实现可以在 `stateChanged()` 里
     /// 为选中/取消选中起过渡，MD3 直接把容器换成 `secondary-container`、文本换成
     /// `on-secondary-container`。
     enum class SelectionState : std::uint8_t {
@@ -186,7 +186,7 @@ public:
     /// @brief 设置选中态。
     ///
     /// 写入会切换 `SelectionState` 状态组并通知外观实现；`List` 在装饰行时通过
-    /// `SelectedKey` 驱动同一个入口，因此程序化写入与列表选中走同一条路。
+    /// `SelectedProperty` 驱动同一个入口，因此程序化写入与列表选中走同一条路。
     /// @param value 选中时换容器与文本令牌。
     /// @return 自身引用，便于链式调用。
     ListItem& selected(bool value);
@@ -218,7 +218,7 @@ public:
     ListItem& body(Element value);
 
     /// @brief 是否处于整行自定义内容模式。
-    /// @return 调过 `body()` 或打开过 `CustomBodyKey` 时为 `true`。
+    /// @return 调过 `body()` 或打开过 `CustomBodyProperty` 时为 `true`。
     bool hasCustomBody() const noexcept { return customBody_; }
 
 private:
@@ -239,35 +239,35 @@ private:
 
 public:
     /// @brief 属性标识：标题文本。
-    static inline const PropertyKey<std::string> TextKey =
+    static inline const PropertyDescriptor<std::string> TextProperty =
         detail::makeProperty<std::string, ListItem, &ListItem::writeText, &ListItem::textValue>(
             "ListItem.Text", Invalidation::Measure);
 
     /// @brief 属性标识：外观样式名。
-    static inline const PropertyKey<std::string> VariantKey =
+    static inline const PropertyDescriptor<std::string> VariantProperty =
         detail::makeProperty<std::string, ListItem, &ListItem::writeVariant,
                              &ListItem::variantValue>(
             "ListItem.Variant", Invalidation::Measure);
 
     /// @brief 属性标识：辅助文本。
-    static inline const PropertyKey<std::string> SupportingTextKey =
+    static inline const PropertyDescriptor<std::string> SupportingTextProperty =
         detail::makeProperty<std::string, ListItem, &ListItem::writeSupportingText,
                              &ListItem::supportingValue>(
             "ListItem.SupportingText", Invalidation::Measure);
 
     /// @brief 属性标识：尾部文本。
-    static inline const PropertyKey<std::string> TrailingTextKey =
+    static inline const PropertyDescriptor<std::string> TrailingTextProperty =
         detail::makeProperty<std::string, ListItem, &ListItem::writeTrailingText,
                              &ListItem::trailingValue>(
             "ListItem.TrailingText", Invalidation::Measure);
 
     /// @brief 属性标识：选中态。
-    static inline const PropertyKey<bool> SelectedKey =
+    static inline const PropertyDescriptor<bool> SelectedProperty =
         detail::makeProperty<bool, ListItem, &ListItem::writeSelected, &ListItem::isSelected>(
             "ListItem.Selected", Invalidation::Paint);
 
     /// @brief 属性标识：行底分隔线。
-    static inline const PropertyKey<bool> ShowDividerKey =
+    static inline const PropertyDescriptor<bool> ShowDividerProperty =
         detail::makeProperty<bool, ListItem, &ListItem::writeShowDivider,
                              &ListItem::showDividerValue>("ListItem.ShowDivider",
                                                           Invalidation::Paint);
@@ -276,7 +276,7 @@ public:
     ///
     /// 一般通过 `body()` 打开；单独声明时与 `Element` 的子节点配合，把唯一子元素当作
     /// 整行正文。
-    static inline const PropertyKey<bool> CustomBodyKey =
+    static inline const PropertyDescriptor<bool> CustomBodyProperty =
         detail::makeProperty<bool, ListItem, &ListItem::writeCustomBody,
                              &ListItem::customBodyValue>("ListItem.CustomBody",
                                                         Invalidation::Measure);

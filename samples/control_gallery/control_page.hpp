@@ -59,7 +59,7 @@ inline Element text(std::string value, Scale scale) {
 }
 
 inline Element text(Binding<std::string> value, Scale scale = Scale::BodyMedium) {
-    return text(std::string{}, scale).withBinding(TextBlock::TextKey, std::move(value));
+    return text(std::string{}, scale).withBinding(TextBlock::TextProperty, std::move(value));
 }
 
 inline Element action(std::string label, std::function<void()> handler) {
@@ -136,7 +136,7 @@ inline Element codeBlock(std::string code) {
 inline Element exampleLayout(const PageInfo& info, std::vector<DemoCase> examples) {
     const std::string url = githubSourceUrl(info.sourcePath);
     Element sourceLink = Element(Button("在 GitHub 查看源码").variant(subtleButtonVariant()))
-                             .withProperty(TooltipService::TextKey, url)
+                             .withProperty(TooltipService::TextProperty, url)
                              .withCommand(Command([url] { openExternalUrl(url); }));
     Element header = Column()
                          .spacing(8.0f)

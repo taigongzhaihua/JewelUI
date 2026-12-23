@@ -42,7 +42,7 @@ bool contains(const Widget& root, const Widget& candidate) {
 List::List(Dispatcher& dispatcher) : Repeat(dispatcher) {}
 
 List& List::selectionMode(SelectionMode value) {
-    setProperty(SelectionModeKey, value);
+    setProperty(SelectionModeProperty, value);
     return *this;
 }
 
@@ -71,7 +71,7 @@ List& List::selectedIndex(int value) {
 }
 
 List& List::selectedIndices(std::vector<std::size_t> value) {
-    setProperty(SelectedIndicesKey, std::move(value));
+    setProperty(SelectedIndicesProperty, std::move(value));
     return *this;
 }
 
@@ -92,7 +92,7 @@ bool List::isSelected(std::size_t index) const {
 }
 
 List& List::onActivated(ActivateHandler handler) {
-    setProperty(ActivatedKey, std::move(handler));
+    setProperty(ActivatedProperty, std::move(handler));
     return *this;
 }
 
@@ -178,8 +178,8 @@ Element List::decorateRow(Element row, std::size_t index) {
         }
     }
     const bool hasNext = index + 1 < source().count();
-    row = row.withProperty(ListItem::ShowDividerKey, hasNext)
-              .withProperty(ListItem::SelectedKey, isSelected(index));
+    row = row.withProperty(ListItem::ShowDividerProperty, hasNext)
+              .withProperty(ListItem::SelectedProperty, isSelected(index));
     // 行的激活归列表：点击/空格/回车都回到 `activate(index)`。
     if (selectionMode_ != SelectionMode::None || activated_) {
         row = row.withCommand(Command([this, index] { activate(index); }));
@@ -248,9 +248,9 @@ void List::onKeyEvent(KeyEventArgs& args) {
 
 void List::collectProperties(std::vector<PropertyEntry>& properties) const {
     Repeat::collectProperties(properties);
-    addProperty(properties, SelectionModeKey, selectionMode_);
-    addProperty(properties, SelectedIndicesKey, selectedIndices_);
-    addProperty(properties, ActivatedKey, activated_);
+    addProperty(properties, SelectionModeProperty, selectionMode_);
+    addProperty(properties, SelectedIndicesProperty, selectedIndices_);
+    addProperty(properties, ActivatedProperty, activated_);
 }
 
 } // namespace jewel

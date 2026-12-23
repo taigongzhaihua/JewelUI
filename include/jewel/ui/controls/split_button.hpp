@@ -38,7 +38,7 @@ namespace jewel {
 /// 统一处理。控件可用且挂了浮层时，`onDropDownActivated()` 默认调用 `showFlyout()`。
 ///
 /// @par 属性键
-/// 继承 `Button` 的 `TextKey` 与 `VariantKey`：文本与样式名的语义、失效通道与按钮相同。
+/// 继承 `Button` 的 `TextProperty` 与 `VariantProperty`：文本与样式名的语义、失效通道与按钮相同。
 /// 没有自己的新属性键，也没有新的回调类型。
 ///
 /// @par 生命周期

@@ -78,7 +78,7 @@ public:
     /// @param Text 名称实参 `"Tooltip.Text"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后重新测量。
     /// @return 以 `"Tooltip.Text"` 为名的属性标识。
-    static inline const PropertyKey<std::string> TextKey =
+    static inline const PropertyDescriptor<std::string> TextProperty =
         detail::makeProperty<std::string, Tooltip, &Tooltip::writeText, &Tooltip::textValue>(
             "Tooltip.Text", Invalidation::Measure);
 

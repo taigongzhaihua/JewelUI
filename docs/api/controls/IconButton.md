@@ -38,9 +38,9 @@ jewel::Element makePinButton(jewel::SvgDocument pinIcon) {
 | `"tonal"` | 次级容器、次级容器文字色 | 次级色容器、反色图标 |
 | `"outlined"` | 透明容器、1 DIP 轮廓 | 反色表面容器和图标，移除轮廓 |
 
-名称由设计包解释；上表是 MD3 行为。`toggleable()` 默认 `false`，写入 `ToggleableKey` 可声明可选中形态。可选中形态下，点击、空格或 Enter 会先翻转状态，再执行继承的 `onClick`；因此同时设置 `onToggled` 和 `onClick` 时，点击处理器读取到的是新状态。`performClick()` 走同一顺序，禁用时不执行。动作形态下用户操作只执行 `onClick` 与命令，`checked()` 不变。
+名称由设计包解释；上表是 MD3 行为。`toggleable()` 默认 `false`，写入 `ToggleableProperty` 可声明可选中形态。可选中形态下，点击、空格或 Enter 会先翻转状态，再执行继承的 `onClick`；因此同时设置 `onToggled` 和 `onClick` 时，点击处理器读取到的是新状态。`performClick()` 走同一顺序，禁用时不执行。动作形态下用户操作只执行 `onClick` 与命令，`checked()` 不变。
 
-`checked(bool)`、`IsCheckedKey` 和绑定写入只同步状态（动作形态可用于由外部模型驱动的选中外观），不调用 `onToggled`。直接调用 `toggle()` 则是显式程序化切换，会翻转并调用回调，即使按钮当前禁用；`onToggled` setter 替换旧处理器，传空函数清除。
+`checked(bool)`、`IsCheckedProperty` 和绑定写入只同步状态（动作形态可用于由外部模型驱动的选中外观），不调用 `onToggled`。直接调用 `toggle()` 则是显式程序化切换，会翻转并调用回调，即使按钮当前禁用；`onToggled` setter 替换旧处理器，传空函数清除。
 
 通过声明式 `withCommand` 设置的命令接到点击：可选中形态先切换再执行命令，动作形态直接执行命令。
 

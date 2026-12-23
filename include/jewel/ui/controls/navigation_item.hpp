@@ -13,7 +13,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/style/control_visual.hpp>
 #include <jewel/ui/controls/list_item.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -129,25 +129,25 @@ private:
 
 public:
     /// @brief 属性标识：是否处于收起形态。
-    static inline const PropertyKey<bool> CompactKey =
+    static inline const PropertyDescriptor<bool> CompactProperty =
         detail::makeProperty<bool, NavigationItem, &NavigationItem::writeCompact,
                              &NavigationItem::compactValue>("NavigationItem.Compact",
                                                             Invalidation::Measure);
 
     /// @brief 属性标识：条目种类。
-    static inline const PropertyKey<NavigationItemKind> KindKey =
+    static inline const PropertyDescriptor<NavigationItemKind> KindProperty =
         detail::makeProperty<NavigationItemKind, NavigationItem, &NavigationItem::writeKind,
                              &NavigationItem::kindValue>("NavigationItem.Kind",
                                                          Invalidation::Measure);
 
     /// @brief 属性标识：二级导航子项。
-    static inline const PropertyKey<std::vector<Ref<NavigationItem>>> ItemsKey =
+    static inline const PropertyDescriptor<std::vector<Ref<NavigationItem>>> ItemsProperty =
         detail::makeProperty<std::vector<Ref<NavigationItem>>, NavigationItem,
                              &NavigationItem::writeItems, &NavigationItem::itemsValue>(
             "NavigationItem.Items", Invalidation::Measure);
 
     /// @brief 属性标识：二级导航是否展开。
-    static inline const PropertyKey<bool> ExpandedKey =
+    static inline const PropertyDescriptor<bool> ExpandedProperty =
         detail::makeProperty<bool, NavigationItem, &NavigationItem::writeExpanded,
                              &NavigationItem::expandedValue>("NavigationItem.Expanded",
                                                              Invalidation::Measure);

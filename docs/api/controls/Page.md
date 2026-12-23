@@ -20,7 +20,7 @@ jewel::Element makeHelpPage() {
 
 ## 标题、内容与继承属性
 
-`title(std::string)` 设置供 Frame、TabControl 或其他宿主读取的 UTF-8 标题；空字符串表示未提供标题。标题由 `Page::TitleKey` 公开为属性，但 Page 不会把标题画在内容区域内。要显示页标题，应在宿主标题区或页面内容中放置相应文本控件。
+`title(std::string)` 设置供 Frame、TabControl 或其他宿主读取的 UTF-8 标题；空字符串表示未提供标题。标题由 `Page::TitleProperty` 公开为属性，但 Page 不会把标题画在内容区域内。要显示页标题，应在宿主标题区或页面内容中放置相应文本控件。
 
 页面继承 `ContentControl` 的内容管理能力，以及 `Widget` / `Control` 的布局、内边距、背景和可见性属性。内容按页面内容盒排列；未设置背景时透明，由宿主背景透出。设置显式背景后 Page 才绘制自己的背景。
 

@@ -790,7 +790,7 @@ NavigationView::NavigationView(Dispatcher& dispatcher)
 NavigationView::~NavigationView() {
     if (impl_) {
         for (auto* item : impl_->managedTooltipItems) {
-            item->clearAttached(detail::TooltipAccess::PresentationKey);
+            item->clearAttached(detail::TooltipAccess::PresentationProperty);
         }
     }
 }
@@ -884,7 +884,7 @@ void NavigationView::updateAdaptiveMode(float availableWidth) {
         if (paneOpen_ != shouldOpen) {
             paneOpen_ = shouldOpen;
             animatePaneProgress();
-            notifyPropertyChanged(IsPaneOpenKey);
+            notifyPropertyChanged(IsPaneOpenProperty);
         }
     }
 }
@@ -1224,7 +1224,7 @@ void NavigationView::syncItems(bool resetScroll) {
     }
 
     if (selectedIndex_ != previous) {
-        notifyPropertyChanged(SelectedIndexKey);
+        notifyPropertyChanged(SelectedIndexProperty);
     }
     detail::invalidateMeasureAndPaint(*this);
 }
@@ -1551,7 +1551,7 @@ void compactTooltip(const Widget& widget, TooltipOptions& options) {
         return;
     }
     options.text = options.text.empty() ? item.text() : item.text() + "\n" + options.text;
-    if (!item.hasAttached(TooltipService::PlacementKey)) {
+    if (!item.hasAttached(TooltipService::PlacementProperty)) {
         options.placement = PopupPlacement::Right;
         if (const Window* window = item.rootWindow(); window && window->width() > 0.0f) {
             const Rect bounds = item.boundsInRoot();
@@ -1560,10 +1560,10 @@ void compactTooltip(const Widget& widget, TooltipOptions& options) {
             }
         }
     }
-    if (!item.hasAttached(TooltipService::GapKey)) {
+    if (!item.hasAttached(TooltipService::GapProperty)) {
         options.gap = 8.0f;
     }
-    if (!item.hasAttached(TooltipService::ConstrainToOwnerKey)) {
+    if (!item.hasAttached(TooltipService::ConstrainToOwnerProperty)) {
         options.constrainToOwner = true;
     }
 }
@@ -1585,13 +1585,13 @@ void NavigationView::syncCompactTooltips() {
             if (level == impl_->levelOf.end() || level->second != 0) {
                 continue;
             }
-            item->setProperty(detail::TooltipAccess::PresentationKey, &compactTooltip);
+            item->setProperty(detail::TooltipAccess::PresentationProperty, &compactTooltip);
             keep.insert(item);
         }
     }
     for (auto* item : impl_->managedTooltipItems) {
         if (!keep.contains(item)) {
-            item->clearAttached(detail::TooltipAccess::PresentationKey);
+            item->clearAttached(detail::TooltipAccess::PresentationProperty);
         }
     }
     impl_->managedTooltipItems = std::move(keep);
@@ -1614,7 +1614,7 @@ void NavigationView::clearManagedItemState() {
     }
     impl_->managedFlyoutItems.clear();
     for (NavigationItem* item : impl_->managedTooltipItems) {
-        item->clearAttached(detail::TooltipAccess::PresentationKey);
+        item->clearAttached(detail::TooltipAccess::PresentationProperty);
     }
     impl_->managedTooltipItems.clear();
 }
@@ -1678,7 +1678,7 @@ void NavigationView::activateItem(NavigationItem* item) {
         selectedIndex_ = index;
         applySelection();
         invalidatePaint();
-        notifyPropertyChanged(SelectedIndexKey);
+        notifyPropertyChanged(SelectedIndexProperty);
         SelectionHandler handler = selectionChanged_;
         if (handler) {
             handler(index);
@@ -1778,7 +1778,7 @@ NavigationItem* NavigationView::selectedItem() const noexcept {
 }
 
 NavigationView& NavigationView::paneDisplayMode(NavigationViewPaneDisplayMode value) {
-    return static_cast<NavigationView&>(setProperty(PaneDisplayModeKey, value));
+    return static_cast<NavigationView&>(setProperty(PaneDisplayModeProperty, value));
 }
 
 void NavigationView::writePaneDisplayMode(NavigationViewPaneDisplayMode value) {
@@ -1794,7 +1794,7 @@ void NavigationView::writePaneDisplayMode(NavigationViewPaneDisplayMode value) {
 }
 
 NavigationView& NavigationView::isPaneOpen(bool value) {
-    return static_cast<NavigationView&>(setProperty(IsPaneOpenKey, value));
+    return static_cast<NavigationView&>(setProperty(IsPaneOpenProperty, value));
 }
 
 void NavigationView::writePaneOpen(bool value) {
@@ -1807,7 +1807,7 @@ void NavigationView::writePaneOpen(bool value) {
 }
 
 NavigationView& NavigationView::openPaneLength(float value) {
-    return static_cast<NavigationView&>(setProperty(OpenPaneLengthKey, value));
+    return static_cast<NavigationView&>(setProperty(OpenPaneLengthProperty, value));
 }
 
 void NavigationView::writeOpenPaneLength(float value) {
@@ -1820,7 +1820,7 @@ void NavigationView::writeOpenPaneLength(float value) {
 }
 
 NavigationView& NavigationView::compactPaneLength(float value) {
-    return static_cast<NavigationView&>(setProperty(CompactPaneLengthKey, value));
+    return static_cast<NavigationView&>(setProperty(CompactPaneLengthProperty, value));
 }
 
 void NavigationView::writeCompactPaneLength(float value) {
@@ -1833,7 +1833,7 @@ void NavigationView::writeCompactPaneLength(float value) {
 }
 
 NavigationView& NavigationView::paneToggleVisible(bool value) {
-    return static_cast<NavigationView&>(setProperty(PaneToggleVisibleKey, value));
+    return static_cast<NavigationView&>(setProperty(PaneToggleVisibleProperty, value));
 }
 
 void NavigationView::writePaneToggleVisible(bool value) {
@@ -1845,7 +1845,7 @@ void NavigationView::writePaneToggleVisible(bool value) {
 }
 
 NavigationView& NavigationView::paneHeader(Element value) {
-    return static_cast<NavigationView&>(setProperty(PaneHeaderKey, std::move(value)));
+    return static_cast<NavigationView&>(setProperty(PaneHeaderProperty, std::move(value)));
 }
 
 void NavigationView::writePaneHeader(Element value) {
@@ -1858,7 +1858,7 @@ void NavigationView::writePaneHeader(Element value) {
 }
 
 NavigationView& NavigationView::paneFooter(Element value) {
-    return static_cast<NavigationView&>(setProperty(PaneFooterKey, std::move(value)));
+    return static_cast<NavigationView&>(setProperty(PaneFooterProperty, std::move(value)));
 }
 
 void NavigationView::writePaneFooter(Element value) {
@@ -1871,7 +1871,7 @@ void NavigationView::writePaneFooter(Element value) {
 }
 
 NavigationView& NavigationView::header(Element value) {
-    return static_cast<NavigationView&>(setProperty(HeaderKey, std::move(value)));
+    return static_cast<NavigationView&>(setProperty(HeaderProperty, std::move(value)));
 }
 
 void NavigationView::writeHeader(Element value) {
@@ -1884,7 +1884,7 @@ void NavigationView::writeHeader(Element value) {
 }
 
 NavigationView& NavigationView::content(Element value) {
-    return static_cast<NavigationView&>(setProperty(ContentKey, std::move(value)));
+    return static_cast<NavigationView&>(setProperty(ContentProperty, std::move(value)));
 }
 
 void NavigationView::writeContent(Element value) {
@@ -1902,7 +1902,7 @@ void NavigationView::writeContent(Element value) {
 }
 
 NavigationView& NavigationView::content(Ref<Widget> value) {
-    return static_cast<NavigationView&>(setProperty(ContentViewKey, std::move(value)));
+    return static_cast<NavigationView&>(setProperty(ContentViewProperty, std::move(value)));
 }
 
 void NavigationView::writeContentView(Ref<Widget> value) {
@@ -1924,7 +1924,7 @@ void NavigationView::writeContentView(Ref<Widget> value) {
 }
 
 NavigationView& NavigationView::items(std::vector<Ref<NavigationItem>> value) {
-    return static_cast<NavigationView&>(setProperty(ItemsKey, std::move(value)));
+    return static_cast<NavigationView&>(setProperty(ItemsProperty, std::move(value)));
 }
 
 void NavigationView::writeItems(std::vector<Ref<NavigationItem>> value) {
@@ -1937,7 +1937,7 @@ void NavigationView::writeItems(std::vector<Ref<NavigationItem>> value) {
 }
 
 NavigationView& NavigationView::footerItems(std::vector<Ref<NavigationItem>> value) {
-    return static_cast<NavigationView&>(setProperty(FooterItemsKey, std::move(value)));
+    return static_cast<NavigationView&>(setProperty(FooterItemsProperty, std::move(value)));
 }
 
 void NavigationView::writeFooterItems(std::vector<Ref<NavigationItem>> value) {
@@ -1950,7 +1950,7 @@ void NavigationView::writeFooterItems(std::vector<Ref<NavigationItem>> value) {
 }
 
 NavigationView& NavigationView::settingsVisible(bool value) {
-    return static_cast<NavigationView&>(setProperty(SettingsVisibleKey, value));
+    return static_cast<NavigationView&>(setProperty(SettingsVisibleProperty, value));
 }
 
 void NavigationView::writeSettingsVisible(bool value) {
@@ -1960,13 +1960,13 @@ void NavigationView::writeSettingsVisible(bool value) {
     settingsVisible_ = value;
     if (settingsVisible_ && settingsItem_ == nullptr) {
         settingsItem_ = makeDefaultSettingsItem();
-        notifyPropertyChanged(SettingsItemKey);
+        notifyPropertyChanged(SettingsItemProperty);
     }
     syncItems(false);
 }
 
 NavigationView& NavigationView::settingsItem(Ref<NavigationItem> value) {
-    return static_cast<NavigationView&>(setProperty(SettingsItemKey, std::move(value)));
+    return static_cast<NavigationView&>(setProperty(SettingsItemProperty, std::move(value)));
 }
 
 void NavigationView::writeSettingsItem(Ref<NavigationItem> value) {
@@ -1982,7 +1982,7 @@ void NavigationView::writeSettingsItem(Ref<NavigationItem> value) {
 }
 
 NavigationView& NavigationView::backButtonVisible(bool value) {
-    return static_cast<NavigationView&>(setProperty(BackButtonVisibleKey, value));
+    return static_cast<NavigationView&>(setProperty(BackButtonVisibleProperty, value));
 }
 
 void NavigationView::writeBackButtonVisible(bool value) {
@@ -1994,7 +1994,7 @@ void NavigationView::writeBackButtonVisible(bool value) {
 }
 
 NavigationView& NavigationView::backButtonEnabled(bool value) {
-    return static_cast<NavigationView&>(setProperty(BackButtonEnabledKey, value));
+    return static_cast<NavigationView&>(setProperty(BackButtonEnabledProperty, value));
 }
 
 void NavigationView::writeBackButtonEnabled(bool value) {
@@ -2011,7 +2011,7 @@ NavigationView& NavigationView::onBackRequested(BackHandler handler) {
 }
 
 NavigationView& NavigationView::selectedIndex(int value) {
-    return static_cast<NavigationView&>(setProperty(SelectedIndexKey, value));
+    return static_cast<NavigationView&>(setProperty(SelectedIndexProperty, value));
 }
 
 void NavigationView::writeSelectedIndex(int value) {
@@ -2050,7 +2050,7 @@ NavigationView& NavigationView::onPaneOpenChanged(PaneOpenHandler handler) {
 }
 
 NavigationView& NavigationView::searchVisible(bool value) {
-    return static_cast<NavigationView&>(setProperty(SearchVisibleKey, value));
+    return static_cast<NavigationView&>(setProperty(SearchVisibleProperty, value));
 }
 
 void NavigationView::writeSearchVisible(bool value) {
@@ -2065,7 +2065,7 @@ void NavigationView::writeSearchVisible(bool value) {
 }
 
 NavigationView& NavigationView::searchPlaceholder(std::string value) {
-    return static_cast<NavigationView&>(setProperty(SearchPlaceholderKey, std::move(value)));
+    return static_cast<NavigationView&>(setProperty(SearchPlaceholderProperty, std::move(value)));
 }
 
 void NavigationView::writeSearchPlaceholder(std::string value) {
@@ -2080,7 +2080,7 @@ void NavigationView::writeSearchPlaceholder(std::string value) {
 }
 
 NavigationView& NavigationView::searchText(std::string value) {
-    return static_cast<NavigationView&>(setProperty(SearchTextKey, std::move(value)));
+    return static_cast<NavigationView&>(setProperty(SearchTextProperty, std::move(value)));
 }
 
 void NavigationView::writeSearchText(std::string value) {
@@ -2261,7 +2261,7 @@ void NavigationView::onApplyTemplate() {
                 return;
             }
             view->searchText_ = text;
-            view->notifyPropertyChanged(SearchTextKey);
+            view->notifyPropertyChanged(SearchTextProperty);
             TextHandler handler = view->searchTextChanged_;
             if (handler) {
                 handler(text);
@@ -2725,25 +2725,25 @@ void NavigationView::onEnabledChanged(bool enabled) {
 
 void NavigationView::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, PaneDisplayModeKey, IsPaneOpenKey,
-                               OpenPaneLengthKey, CompactPaneLengthKey, PaneToggleVisibleKey);
-    addProperty(properties, PaneHeaderKey, paneHeader_);
-    addProperty(properties, PaneFooterKey, paneFooter_);
-    addProperty(properties, HeaderKey, header_);
+    detail::snapshotProperties(*this, properties, PaneDisplayModeProperty, IsPaneOpenProperty,
+                               OpenPaneLengthProperty, CompactPaneLengthProperty, PaneToggleVisibleProperty);
+    addProperty(properties, PaneHeaderProperty, paneHeader_);
+    addProperty(properties, PaneFooterProperty, paneFooter_);
+    addProperty(properties, HeaderProperty, header_);
     if (contentView_ != nullptr) {
-        addProperty(properties, ContentViewKey, contentView_);
+        addProperty(properties, ContentViewProperty, contentView_);
     } else {
-        addProperty(properties, ContentKey, content_);
+        addProperty(properties, ContentProperty, content_);
     }
-    detail::snapshotProperties(*this, properties, SearchVisibleKey, SearchPlaceholderKey,
-                               SearchTextKey);
+    detail::snapshotProperties(*this, properties, SearchVisibleProperty, SearchPlaceholderProperty,
+                               SearchTextProperty);
     // 条目必须先于选中下标应用，否则下标会先被当成越界而清成 -1。
-    addProperty(properties, ItemsKey, items_);
-    addProperty(properties, FooterItemsKey, footerItems_);
-    addProperty(properties, SettingsVisibleKey, settingsVisible_);
-    addProperty(properties, SettingsItemKey, settingsItem_);
-    detail::snapshotProperties(*this, properties, BackButtonVisibleKey,
-                               BackButtonEnabledKey, SelectedIndexKey);
+    addProperty(properties, ItemsProperty, items_);
+    addProperty(properties, FooterItemsProperty, footerItems_);
+    addProperty(properties, SettingsVisibleProperty, settingsVisible_);
+    addProperty(properties, SettingsItemProperty, settingsItem_);
+    detail::snapshotProperties(*this, properties, BackButtonVisibleProperty,
+                               BackButtonEnabledProperty, SelectedIndexProperty);
 }
 
 void NavigationView::applyCommand(const Command& command) {

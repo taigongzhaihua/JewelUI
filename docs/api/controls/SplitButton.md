@@ -39,6 +39,6 @@ void configureExport(jewel::SplitButton& exportButton) {
 
 没有挂载 `flyout` 时，箭头段和展开键不会运行主动作。控件禁用时不响应点击和展开。`onClick` 的时序及程序化 `performClick()` 语义与 [Button](Button.md) 一致；程序化 `performClick()` 只模拟主段，不展开菜单。
 
-浮层需与宿主控件在同一窗口树中显示。将菜单赋给 `flyout()` 后由窗口管理显示和收起，不要另建第二份浮层期待共享当前展开状态。`SplitButton` 使用继承的 `TextKey`、`VariantKey`，外观样式具体名称由当前设计包决定。
+浮层需与宿主控件在同一窗口树中显示。将菜单赋给 `flyout()` 后由窗口管理显示和收起，不要另建第二份浮层期待共享当前展开状态。`SplitButton` 使用继承的 `TextProperty`、`VariantProperty`，外观样式具体名称由当前设计包决定。
 
 控件、浮层和回调仅限 UI 线程操作；点击回调由按钮持有。

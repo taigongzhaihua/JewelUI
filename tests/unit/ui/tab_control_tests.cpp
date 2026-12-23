@@ -424,13 +424,13 @@ TEST_CASE("A tab control element carries selected index, binding and command",
     Dispatcher dispatcher;
     Reconciler reconciler;
 
-    // 声明式的 SelectedIndexKey 在子项协调之前到达：记住请求，子项挂好后选中。
+    // 声明式的 SelectedIndexProperty 在子项协调之前到达：记住请求，子项挂好后选中。
     TabsPage declared = mountTabs(
         dispatcher, reconciler,
         tabsElement({
             tabElement("一", pageElement("页一", "1")),
             tabElement("二", pageElement("页二", "2")),
-        }).withProperty(TabControl::SelectedIndexKey, 1));
+        }).withProperty(TabControl::SelectedIndexProperty, 1));
     CHECK(declared.tabs->selectedIndex() == 1);
     CHECK(declared.tabs->selectedItem() == declared.tabs->itemAt(1));
     CHECK(visiblePage(*declared.tabs)->title() == "页二");
@@ -444,7 +444,7 @@ TEST_CASE("A tab control element carries selected index, binding and command",
             tabElement("一", pageElement("页一", "1")),
             tabElement("二", pageElement("页二", "2")),
         })
-            .withBinding(TabControl::SelectedIndexKey, jewel::bindTwoWay(bound))
+            .withBinding(TabControl::SelectedIndexProperty, jewel::bindTwoWay(bound))
             .withCommand(jewel::Command([&fired] { ++fired; })));
     TabControl& tabs = *page.tabs;
     CHECK(tabs.selectedIndex() == 0);

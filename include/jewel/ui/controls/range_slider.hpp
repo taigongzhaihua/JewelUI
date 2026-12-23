@@ -16,7 +16,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/command.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -210,7 +210,7 @@ public:
     /// @param Minimum 名称实参 `"RangeSlider.Minimum"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"RangeSlider.Minimum"` 为名的属性标识。
-    static inline const PropertyKey<float> MinimumKey =
+    static inline const PropertyDescriptor<float> MinimumProperty =
         detail::makeProperty<float,
                              RangeSlider,
                              &RangeSlider::writeMinimum,
@@ -223,7 +223,7 @@ public:
     /// @param Maximum 名称实参 `"RangeSlider.Maximum"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"RangeSlider.Maximum"` 为名的属性标识。
-    static inline const PropertyKey<float> MaximumKey =
+    static inline const PropertyDescriptor<float> MaximumProperty =
         detail::makeProperty<float,
                              RangeSlider,
                              &RangeSlider::writeMaximum,
@@ -236,7 +236,7 @@ public:
     /// @param Low 名称实参 `"RangeSlider.Low"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"RangeSlider.Low"` 为名的属性标识。
-    static inline const PropertyKey<float> LowKey =
+    static inline const PropertyDescriptor<float> LowProperty =
         detail::makeProperty<float, RangeSlider, &RangeSlider::writeLow, &RangeSlider::low>(
             "RangeSlider.Low", Invalidation::Paint);
 
@@ -246,7 +246,7 @@ public:
     /// @param High 名称实参 `"RangeSlider.High"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"RangeSlider.High"` 为名的属性标识。
-    static inline const PropertyKey<float> HighKey =
+    static inline const PropertyDescriptor<float> HighProperty =
         detail::makeProperty<float, RangeSlider, &RangeSlider::writeHigh, &RangeSlider::high>(
             "RangeSlider.High", Invalidation::Paint);
 
@@ -256,7 +256,7 @@ public:
     /// @param Step 名称实参 `"RangeSlider.Step"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参：步长本身不改外观。
     /// @return 以 `"RangeSlider.Step"` 为名的属性标识。
-    static inline const PropertyKey<float> StepKey =
+    static inline const PropertyDescriptor<float> StepProperty =
         detail::makeProperty<float, RangeSlider, &RangeSlider::writeStep, &RangeSlider::step>(
             "RangeSlider.Step", Invalidation::Paint);
 
@@ -266,7 +266,7 @@ public:
     /// @param LargeStep 名称实参 `"RangeSlider.LargeStep"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参：步长本身不改外观。
     /// @return 以 `"RangeSlider.LargeStep"` 为名的属性标识。
-    static inline const PropertyKey<float> LargeStepKey = detail::makeProperty<
+    static inline const PropertyDescriptor<float> LargeStepProperty = detail::makeProperty<
         float, RangeSlider, &RangeSlider::writeLargeStep, &RangeSlider::largeStep>(
         "RangeSlider.LargeStep", Invalidation::Paint);
 

@@ -13,7 +13,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/graphics/image_brush.hpp>
 #include <jewel/ui/control.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <memory>
 
@@ -93,7 +93,7 @@ public:
     /// @param Source 名称实参 `"Image.Source"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，位图变化时触发重新测量。
     /// @return 以 `"Image.Source"` 为名的属性标识。
-    static inline const PropertyKey<ImageBrush> SourceKey =
+    static inline const PropertyDescriptor<ImageBrush> SourceProperty =
         detail::makeProperty<ImageBrush, Image, &Image::writeSource, &Image::sourceValue>(
             "Image.Source", Invalidation::Measure);
 

@@ -61,12 +61,12 @@ struct TooltipOptions {
 ///
 /// `Application::tooltipService()` 提供应用级实例，窗口把悬停、焦点与输入事件转给它；
 /// 同一时刻只显示一条提示条。提示文字与显示参数来自控件的附加属性
-/// （`TooltipService::TextKey` 等）或兼容的 `Widget::tooltip()`：
+/// （`TooltipService::TextProperty` 等）或兼容的 `Widget::tooltip()`：
 ///
 /// @code{.cpp}
 /// Element button = Element(Button("删除"))
-///     .withProperty(TooltipService::TextKey, std::string("删除所选项目"))
-///     .withProperty(TooltipService::PlacementKey, PopupPlacement::Above);
+///     .withProperty(TooltipService::TextProperty, std::string("删除所选项目"))
+///     .withProperty(TooltipService::PlacementProperty, PopupPlacement::Above);
 /// @endcode
 ///
 /// @par 计时与触发
@@ -97,25 +97,25 @@ public:
     TooltipService& operator=(const TooltipService&) = delete;
 
     /// @brief TooltipService 的 Text 附加属性。
-    static inline const AttachedProperty<std::string> TextKey{
+    static inline const AttachedProperty<std::string> TextProperty{
         "TooltipService.Text", {}, Invalidation::None};
     /// @brief TooltipService 的 Placement 附加属性。
-    static inline const AttachedProperty<PopupPlacement> PlacementKey{
+    static inline const AttachedProperty<PopupPlacement> PlacementProperty{
         "TooltipService.Placement", PopupPlacement::Below, Invalidation::None};
     /// @brief TooltipService 的 Trigger 附加属性。
-    static inline const AttachedProperty<TooltipTrigger> TriggerKey{
+    static inline const AttachedProperty<TooltipTrigger> TriggerProperty{
         "TooltipService.Trigger", TooltipTrigger::Hover, Invalidation::None};
     /// @brief TooltipService 的 ShowDelay 附加属性。
-    static inline const AttachedProperty<std::chrono::milliseconds> ShowDelayKey{
+    static inline const AttachedProperty<std::chrono::milliseconds> ShowDelayProperty{
         "TooltipService.ShowDelay", kDefaultShowDelay, Invalidation::None};
     /// @brief TooltipService 的 Duration 附加属性。
-    static inline const AttachedProperty<std::chrono::milliseconds> DurationKey{
+    static inline const AttachedProperty<std::chrono::milliseconds> DurationProperty{
         "TooltipService.Duration", {}, Invalidation::None};
     /// @brief TooltipService 的 Gap 附加属性。
-    static inline const AttachedProperty<float> GapKey{
+    static inline const AttachedProperty<float> GapProperty{
         "TooltipService.Gap", kDefaultGap, Invalidation::None};
     /// @brief TooltipService 的 ConstrainToOwner 附加属性。
-    static inline const AttachedProperty<bool> ConstrainToOwnerKey{
+    static inline const AttachedProperty<bool> ConstrainToOwnerProperty{
         "TooltipService.ConstrainToOwner", false, Invalidation::None};
 
     /// @brief 给元素附加一份提示条配置。

@@ -274,8 +274,8 @@ private:
             .header(toolbar())
             .content(frame_);
         Element element(view);
-        element.withBinding(NavigationView::SelectedIndexKey, bindTwoWay(selected_))
-            .withBinding(NavigationView::BackButtonEnabledKey, bind(back_));
+        element.withBinding(NavigationView::SelectedIndexProperty, bindTwoWay(selected_))
+            .withBinding(NavigationView::BackButtonEnabledProperty, bind(back_));
         return element;
     }
 
@@ -285,7 +285,7 @@ private:
             .padding(Thickness::all(8.0f))
             .children({
                 action("前进", [this] { frame_->goForward(); })
-                    .withBinding(Control::EnabledKey, bind(forward_)),
+                    .withBinding(Control::EnabledProperty, bind(forward_)),
                 action("切换主题", [this] { toggleTheme(); }),
             });
     }

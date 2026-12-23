@@ -53,21 +53,21 @@ void checkVisibility() {
 
 ## 附加属性
 
-用 `setProperty` / `getProperty` 写入或读取[附加键](./PropertyKey.md)。`hasAttached` 判断是否显式设置，`clearAttached` 移除值并通知观察者重新读取默认值。例如 `Badge::AttachedTextKey` 显式设为空字符串显示圆点，清除后不显示徽标。
+用 `setProperty` / `getProperty` 写入或读取[附加键](./PropertyDescriptor.md)。`hasAttached` 判断是否显式设置，`clearAttached` 移除值并通知观察者重新读取默认值。例如 `Badge::AttachedTextProperty` 显式设为空字符串显示圆点，清除后不显示徽标。
 
 ## 前景装饰
 
-`DecorationKey<T>` 是固定使用绘制失效的附加键。用静态键和无状态函数给已有控件叠加视觉内容，不需要派生控件或安装行为。
+`DecorationProperty<T>` 是固定使用绘制失效的附加键。用静态键和无状态函数给已有控件叠加视觉内容，不需要派生控件或安装行为。
 
 ```cpp
 void drawMark(jewel::PaintContext& context, const jewel::Widget&,
               const jewel::Brush& brush) {
     context.drawShape(jewel::rectShape(jewel::Rect{0, 0, 6, 6}), brush);
 }
-inline const jewel::DecorationKey<jewel::Brush> MarkKey{"Editor.Mark", {}, drawMark};
+inline const jewel::DecorationProperty<jewel::Brush> MarkProperty{"Editor.Mark", {}, drawMark};
 ```
 
-用 `element.withProperty(MarkKey, brush)`、`element.withBinding(MarkKey, source)` 或 `widget.setProperty(MarkKey, brush)` 附加，`widget.clearAttached(MarkKey)` 移除。只有显式设置才绘制，包括显式设置默认值。装饰在子控件和控件自身前景之后按首次附加顺序绘制；改值不换位，移除再添加排到最后。
+用 `element.withProperty(MarkProperty, brush)`、`element.withBinding(MarkProperty, source)` 或 `widget.setProperty(MarkProperty, brush)` 附加，`widget.clearAttached(MarkProperty)` 移除。只有显式设置才绘制，包括显式设置默认值。装饰在子控件和控件自身前景之后按首次附加顺序绘制；改值不换位，移除再添加排到最后。
 
 绘制函数使用锚点本地坐标，受锚点裁剪、透明度和变换约束，不改变布局或命中区域。它只在显示列表重录时运行，不是逐帧回调。不要在函数内调用 `finish()` 或修改控件树。
 

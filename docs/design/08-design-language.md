@@ -728,7 +728,7 @@ std::unique_ptr<ButtonVisual> createButtonVisual(VisualHost& host);   // 以及�
 | ToggleButton | 转发给按钮的 Outlined / Tonal 两个样式名 | Full 形状、LabelLarge、SecondaryContainer、Outline |
 | IconButton | Standard / Filled / Tonal / Outlined（可选中） | Full / Medium 形状、24 DIP 图标、Primary、SecondaryContainer、Outline |
 | FAB | Small / Regular / Large / Extended | Small 40×40 圆角 12 / 图标 24；Regular 56×56 圆角 16 / 图标 24；Large 96×96 圆角 28 / 图标 36；Extended 高 56、最小宽 80、圆角 16、leading 16 / trailing 20 / 间距 12、LabelLarge；默认 PrimaryContainer + OnPrimaryContainer，另有 SecondaryContainer / TertiaryContainer / SurfaceContainerHigh；Elevation 3（悬停 4、按下 3）、状态层 8/12/12%、3.5 DIP 焦点环（见 05-ui §7.1.19） |
-| Badge | Small / Large（可附着） | Small 6×6 圆角 3；Large 高 16、最小宽 16、最大宽 34、左右 4 DIP、LabelSmall、圆角 8；Error 容器 + OnError 标签；装饰键 `Badge::AttachedTextKey` 配合 `AnchorKey` / `OffsetXKey` / `OffsetYKey`，徽标中心落在 `BadgeAnchor` 选定方位（默认右上角，可溢出控件边界），任意 Widget 在前景层绘制（见 05-ui §7.1.20） |
+| Badge | Small / Large（可附着） | Small 6×6 圆角 3；Large 高 16、最小宽 16、最大宽 34、左右 4 DIP、LabelSmall、圆角 8；Error 容器 + OnError 标签；装饰键 `Badge::AttachedTextProperty` 配合 `AnchorProperty` / `OffsetXProperty` / `OffsetYProperty`，徽标中心落在 `BadgeAnchor` 选定方位（默认右上角，可溢出控件边界），任意 Widget 在前景层绘制（见 05-ui §7.1.20） |
 | TitleBar | 自绘窗口标题栏（MD3 表面令牌） | 高 48 DIP、SurfaceContainer 底 + 1 DIP OutlineVariant 分隔线、TitleMedium OnSurface 标题（左 16 / 右 8、单行省略）；系统按钮 46×48、16 DIP 标准图标（Minimize / Maximize / Restore / Close）、悬停 8% 状态层 + 按下 12% 水波纹、关闭悬停 Error 容器 + OnError 图标；标题为空跟随 `Window::title()`，动作转给 `Window` 的拖动/最大化/最小化/关闭/系统菜单（见 05-ui §7.1.21） |
 | Card | Elevated / Filled / Outlined | Medium 形状、SurfaceContainer、Elevation 1 |
 | TextField | Filled / Outlined | Small 形状、BodyLarge、Outline |

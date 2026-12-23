@@ -624,14 +624,14 @@ TEST_CASE("A number box element carries its properties, binding and command", "[
     Ref<Widget> root = reconciler.mount(
         Column().children({
             Element(NumberBox())
-                .withProperty(NumberBox::MinimumKey, 0.0)
-                .withProperty(NumberBox::MaximumKey, 100.0)
-                .withBinding(NumberBox::ValueKey, jewel::bindTwoWay(bound))
-                .withProperty(NumberBox::StepKey, 5.0)
-                .withProperty(NumberBox::LargeStepKey, 25.0)
-                .withProperty(NumberBox::PlaceholderKey, std::string("数量"))
-                .withProperty(NumberBox::VariantKey, std::string("outlined"))
-                .withProperty(NumberBox::ThousandsSeparatorKey, true)
+                .withProperty(NumberBox::MinimumProperty, 0.0)
+                .withProperty(NumberBox::MaximumProperty, 100.0)
+                .withBinding(NumberBox::ValueProperty, jewel::bindTwoWay(bound))
+                .withProperty(NumberBox::StepProperty, 5.0)
+                .withProperty(NumberBox::LargeStepProperty, 25.0)
+                .withProperty(NumberBox::PlaceholderProperty, std::string("数量"))
+                .withProperty(NumberBox::VariantProperty, std::string("outlined"))
+                .withProperty(NumberBox::ThousandsSeparatorProperty, true)
                 .withCommand(jewel::Command([&fired] { ++fired; })),
         }),
         dispatcher);

@@ -35,7 +35,7 @@ private:
 
     Element saveButton(const char* variant) {
         return Element(SplitButton("保存").variant(variant))
-            .withProperty(Widget::FlyoutKey, Ref<Widget>(makeMenu()))
+            .withProperty(Widget::FlyoutProperty, Ref<Widget>(makeMenu()))
             .withCommand(Command([this] { result.set("已保存"); }));
     }
 
@@ -65,7 +65,7 @@ private:
                 "menu->items({Ref<MenuItem>(new MenuItem(\"另存为\"))});\n"
                 "Element(SplitButton(\"保存\").variant(\"" +
                     mainVariant + "\"))\n"
-                    "    .withProperty(Widget::FlyoutKey, Ref<Widget>(menu))\n"
+                    "    .withProperty(Widget::FlyoutProperty, Ref<Widget>(menu))\n"
                     "    .withCommand(Command([this] { result.set(\"已保存\"); }))",
                 Column().spacing(12.0f).children({
                     Row().spacing(12.0f).children({saveButton(mainVariant.c_str())}),

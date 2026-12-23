@@ -57,7 +57,7 @@ style::RadioButtonView RadioButton::view() const {
 }
 
 RadioButton& RadioButton::text(std::string value) {
-    setProperty(TextKey, std::move(value));
+    setProperty(TextProperty, std::move(value));
     return *this;
 }
 
@@ -71,7 +71,7 @@ void RadioButton::writeText(std::string value) {
 }
 
 RadioButton& RadioButton::groupName(std::string value) {
-    setProperty(GroupNameKey, std::move(value));
+    setProperty(GroupNameProperty, std::move(value));
     return *this;
 }
 
@@ -88,7 +88,7 @@ void RadioButton::writeGroupName(std::string value) {
 }
 
 RadioButton& RadioButton::checked(bool value) {
-    setProperty(IsCheckedKey, value);
+    setProperty(IsCheckedProperty, value);
     return *this;
 }
 
@@ -258,7 +258,7 @@ void RadioButton::applyCommand(const Command& command) {
 
 void RadioButton::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, TextKey, GroupNameKey, IsCheckedKey);
+    detail::snapshotProperties(*this, properties, TextProperty, GroupNameProperty, IsCheckedProperty);
 }
 
 std::shared_ptr<const detail::ElementPayload> RadioButton::snapshotPayload() const {

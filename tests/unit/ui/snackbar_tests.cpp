@@ -333,7 +333,7 @@ TEST_CASE("Snackbar properties drive measurement, payloads and commands", "[snac
     CHECK(snackbar->duration() == std::chrono::milliseconds(1500));
 
     const auto measure = snackbar->measureVersion();
-    snackbar->setProperty(Snackbar::TextKey, std::string("更长的消息文字"));
+    snackbar->setProperty(Snackbar::TextProperty, std::string("更长的消息文字"));
     CHECK(snackbar->text() == "更长的消息文字");
     CHECK(snackbar->measureVersion() == measure + 1);
 

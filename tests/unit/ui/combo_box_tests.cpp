@@ -247,11 +247,11 @@ TEST_CASE("A pick redraws the field text even when the field keeps its size", "[
     // 但窗口排出来的尺寸一样，只有画的字变了。
     Ref<Widget> root = reconciler.mount(
         Column().children({Element(ComboBox())
-                               .withProperty(ComboBox::ItemsKey,
+                               .withProperty(ComboBox::ItemsProperty,
                                              std::vector<std::string>{"列表", "网格"})
-                               .withProperty(jewel::Widget::MaxWidthKey, 240.0f)
-                               .withProperty(jewel::Widget::MaxHeightKey, 40.0f)
-                               .withProperty(jewel::Widget::HorizontalAlignmentKey,
+                               .withProperty(jewel::Widget::MaxWidthProperty, 240.0f)
+                               .withProperty(jewel::Widget::MaxHeightProperty, 40.0f)
+                               .withProperty(jewel::Widget::HorizontalAlignmentProperty,
                                              jewel::HorizontalAlignment::Left)}),
         dispatcher);
     REQUIRE(root);
@@ -385,9 +385,9 @@ TEST_CASE("A declared command runs when the user picks a row", "[combobox]") {
     int fired = 0;
     Ref<Widget> root = reconciler.mount(
         Column().children({Element(ComboBox())
-                               .withProperty(ComboBox::ItemsKey,
+                               .withProperty(ComboBox::ItemsProperty,
                                              std::vector<std::string>{"列表", "网格"})
-                               .withProperty(ComboBox::PlaceholderKey, std::string("请选择"))
+                               .withProperty(ComboBox::PlaceholderProperty, std::string("请选择"))
                                .withCommand(jewel::Command([&fired] { ++fired; }))}),
         dispatcher);
     REQUIRE(root);
@@ -425,9 +425,9 @@ TEST_CASE("A user pick updates a bound source before the declared command runs",
     int commandSaw = -2;
     Ref<Widget> root = reconciler.mount(
         Column().children({Element(ComboBox())
-                               .withProperty(ComboBox::ItemsKey,
+                               .withProperty(ComboBox::ItemsProperty,
                                              std::vector<std::string>{"列表", "网格", "紧凑"})
-                               .withBinding(ComboBox::SelectedIndexKey, jewel::bindTwoWay(bound))
+                               .withBinding(ComboBox::SelectedIndexProperty, jewel::bindTwoWay(bound))
                                .withCommand(jewel::Command([&bound, &commandSaw] {
                                    commandSaw = bound.get();
                                }))}),

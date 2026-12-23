@@ -143,7 +143,7 @@ Element gallery() {
         .children({
             text("JewelUI controls"),
             Row().spacing(12.0f).children({Element(Button("Save")), Element(Button("Disabled"))}),
-            Element(TextBox()).withProperty(TextBox::PlaceholderKey, std::string("type here")),
+            Element(TextBox()).withProperty(TextBox::PlaceholderProperty, std::string("type here")),
             Element(ToggleSwitch()),
             Border()
                 .cornerRadius(CornerRadii{4.0f, 12.0f, 24.0f, 12.0f})
@@ -260,8 +260,8 @@ TEST_CASE("A declarative control tree measures and arranges every child", "[cont
 TEST_CASE("Two-way bindings feed a declarative text box and label", "[controls]") {
     jewel::Property<std::string> typed{std::string("hello")};
     const Element tree = Column().children(
-        {Element(TextBox()).withBinding(TextBox::TextKey, jewel::bindTwoWay(typed)),
-         Element(TextBlock()).withBinding(TextBlock::TextKey, jewel::bind(typed))});
+        {Element(TextBox()).withBinding(TextBox::TextProperty, jewel::bindTwoWay(typed)),
+         Element(TextBlock()).withBinding(TextBlock::TextProperty, jewel::bind(typed))});
 
     Dispatcher dispatcher;
     Reconciler reconciler;
@@ -581,17 +581,17 @@ TEST_CASE("A toggle button toggles by pointer, keyboard and API", "[controls]") 
     toggle->checked(true);
     CHECK(toggle->checked());
     CHECK(reported.size() == before);
-    CHECK(toggle->getProperty(ToggleButton::IsCheckedKey));
-    toggle->setProperty(ToggleButton::IsCheckedKey, false);
+    CHECK(toggle->getProperty(ToggleButton::IsCheckedProperty));
+    toggle->setProperty(ToggleButton::IsCheckedProperty, false);
     CHECK_FALSE(toggle->checked());
-    CHECK_FALSE(toggle->getProperty(ToggleButton::IsCheckedKey));
+    CHECK_FALSE(toggle->getProperty(ToggleButton::IsCheckedProperty));
     CHECK(reported.size() == before);
 
     // 声明式那条路同样只写状态：属性先到，命令最后到，点击处理器因此不会被清掉。
     int commands = 0;
     Ref<Widget> declared = reconciler.mount(
         Column().children({Element(ToggleButton("已选"))
-                               .withProperty(ToggleButton::IsCheckedKey, true)
+                               .withProperty(ToggleButton::IsCheckedProperty, true)
                                .withCommand([&commands] { ++commands; })}),
         dispatcher);
     REQUIRE(declared);
@@ -635,7 +635,7 @@ TEST_CASE("A chip toggles only when it is a filter", "[controls]") {
         Column().children({
             Element(jewel::Chip("辅助")).withCommand([&assistCommands] { ++assistCommands; }),
             Element(jewel::Chip("筛选"))
-                .withProperty(jewel::Chip::VariantKey, std::string("filter"))
+                .withProperty(jewel::Chip::VariantProperty, std::string("filter"))
                 .withCommand([&filterCommands] { ++filterCommands; }),
         }),
         dispatcher);
@@ -720,9 +720,9 @@ TEST_CASE("A chip toggles only when it is a filter", "[controls]") {
     filter->checked(false);
     CHECK_FALSE(filter->checked());
     CHECK(reported.size() == before);
-    filter->setProperty(jewel::Chip::IsCheckedKey, true);
+    filter->setProperty(jewel::Chip::IsCheckedProperty, true);
     CHECK(filter->checked());
-    CHECK(filter->getProperty(jewel::Chip::IsCheckedKey));
+    CHECK(filter->getProperty(jewel::Chip::IsCheckedProperty));
     CHECK(reported.size() == before);
 
     // 禁用后连指针带键盘都不再响应。
@@ -747,9 +747,9 @@ TEST_CASE("A chip paints the assist and filter palettes and only marks selection
     const auto build = [&](std::string variant, bool checked, bool enabled) {
         Ref<Widget> root = reconciler.mount(
             Column().children({Element(jewel::Chip("筛选"))
-                                   .withProperty(jewel::Chip::VariantKey, std::move(variant))
-                                   .withProperty(jewel::Chip::IsCheckedKey, checked)
-                                   .withProperty(jewel::Control::EnabledKey, enabled)}),
+                                   .withProperty(jewel::Chip::VariantProperty, std::move(variant))
+                                   .withProperty(jewel::Chip::IsCheckedProperty, checked)
+                                   .withProperty(jewel::Control::EnabledProperty, enabled)}),
             dispatcher);
         REQUIRE(root);
         jewel::detail::measureWidget(*root, jewel::Size{240.0f, 80.0f});
@@ -957,7 +957,7 @@ TEST_CASE("A toggleable icon button toggles by pointer, keyboard and API", "[con
     Reconciler reconciler;
     Ref<Widget> mounted = reconciler.mount(
         Column().children({iconButtonElement("standard", false)
-                               .withProperty(IconButton::ToggleableKey, true)}),
+                               .withProperty(IconButton::ToggleableProperty, true)}),
         dispatcher);
     REQUIRE(mounted);
     jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 200.0f});
@@ -1032,18 +1032,18 @@ TEST_CASE("A toggleable icon button toggles by pointer, keyboard and API", "[con
     button->checked(true);
     CHECK(button->checked());
     CHECK(reported.size() == before);
-    CHECK(button->getProperty(IconButton::IsCheckedKey));
-    button->setProperty(IconButton::IsCheckedKey, false);
+    CHECK(button->getProperty(IconButton::IsCheckedProperty));
+    button->setProperty(IconButton::IsCheckedProperty, false);
     CHECK_FALSE(button->checked());
-    CHECK_FALSE(button->getProperty(IconButton::IsCheckedKey));
+    CHECK_FALSE(button->getProperty(IconButton::IsCheckedProperty));
     CHECK(reported.size() == before);
 
     // 声明式那条路同样只写状态：属性先到，命令最后到，点击处理器因此不会被清掉。
     int commands = 0;
     Ref<Widget> declared = reconciler.mount(
         Column().children({iconButtonElement("standard", false)
-                               .withProperty(IconButton::ToggleableKey, true)
-                               .withProperty(IconButton::IsCheckedKey, true)
+                               .withProperty(IconButton::ToggleableProperty, true)
+                               .withProperty(IconButton::IsCheckedProperty, true)
                                .withCommand([&commands] { ++commands; })}),
         dispatcher);
     REQUIRE(declared);
@@ -1306,7 +1306,7 @@ TEST_CASE("A segmented button keeps exactly one segment selected", "[controls]")
     Reconciler reconciler;
     Ref<Widget> mounted = reconciler.mount(
         Column().children({Element(SegmentedButton())
-                               .withProperty(SegmentedButton::ItemsKey,
+                               .withProperty(SegmentedButton::ItemsProperty,
                                              std::vector<std::string>{"日", "周", "月"})}),
         dispatcher);
     REQUIRE(mounted);
@@ -1394,9 +1394,9 @@ TEST_CASE("A segmented button keeps exactly one segment selected", "[controls]")
     segmented->selectedIndex(1);
     CHECK(segmented->selectedIndex() == 1);
     CHECK(reported.size() == before);
-    segmented->setProperty(SegmentedButton::IsSelectedIndexKey, 2);
+    segmented->setProperty(SegmentedButton::IsSelectedIndexProperty, 2);
     CHECK(segmented->selectedIndex() == 2);
-    CHECK(segmented->getProperty(SegmentedButton::IsSelectedIndexKey));
+    CHECK(segmented->getProperty(SegmentedButton::IsSelectedIndexProperty));
     CHECK(reported.size() == before);
 
     // 标签列表变化会重新测量；段数变少时选中下标被夹回合法范围。
@@ -1664,7 +1664,7 @@ TEST_CASE("A progress bar clamps its range and paints the fraction", "[controls]
     Dispatcher dispatcher;
     Reconciler reconciler;
     Ref<Widget> mounted = reconciler.mount(
-        Column().children({Element(ProgressBar()).withProperty(ProgressBar::ValueKey, 25.0f)}),
+        Column().children({Element(ProgressBar()).withProperty(ProgressBar::ValueProperty, 25.0f)}),
         dispatcher);
     REQUIRE(mounted);
     jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 200.0f});
@@ -1730,8 +1730,8 @@ TEST_CASE("An indeterminate progress bar lets the pack loop itself", "[controls]
     Reconciler reconciler;
     Ref<Widget> mounted = reconciler.mount(
         Column().children({Element(ProgressBar())
-                               .withProperty(ProgressBar::ValueKey, 40.0f)
-                               .withProperty(ProgressBar::IsIndeterminateKey, true)}),
+                               .withProperty(ProgressBar::ValueProperty, 40.0f)
+                               .withProperty(ProgressBar::IsIndeterminateProperty, true)}),
         dispatcher);
     REQUIRE(mounted);
     jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 200.0f});
@@ -1777,7 +1777,7 @@ TEST_CASE("An indeterminate progress bar keeps moving once it is on screen", "[c
     registry.add<ClockedColumn>(ClockedColumn::typeTag(), "ClockedColumn");
     Reconciler reconciler(registry);
     ClockedColumn host(dispatcher);
-    host.children({Element(ProgressBar()).withProperty(ProgressBar::IsIndeterminateKey, true)});
+    host.children({Element(ProgressBar()).withProperty(ProgressBar::IsIndeterminateProperty, true)});
     Ref<Widget> root = reconciler.mount(host, dispatcher);
     REQUIRE(root);
     jewel::detail::measureWidget(*root, jewel::Size{300.0f, 60.0f});
@@ -1883,7 +1883,7 @@ TEST_CASE("A slider follows the pointer and steps with the keyboard", "[controls
     Dispatcher dispatcher;
     Reconciler reconciler;
     Ref<Widget> mounted = reconciler.mount(
-        Column().children({Element(Slider()).withProperty(Slider::ValueKey, 25.0f)}), dispatcher);
+        Column().children({Element(Slider()).withProperty(Slider::ValueProperty, 25.0f)}), dispatcher);
     REQUIRE(mounted);
     jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 120.0f});
     jewel::detail::arrangeWidget(*mounted, jewel::Rect{0.0f, 0.0f, 300.0f, 120.0f});
@@ -1990,7 +1990,7 @@ TEST_CASE("A slider keeps its state layer a full circle at either end", "[contro
     Dispatcher dispatcher;
     Reconciler reconciler;
     Ref<Widget> mounted = reconciler.mount(
-        Column().children({Element(Slider()).withProperty(Slider::ValueKey, 0.0f)}), dispatcher);
+        Column().children({Element(Slider()).withProperty(Slider::ValueProperty, 0.0f)}), dispatcher);
     REQUIRE(mounted);
     jewel::detail::measureWidget(*mounted, jewel::Size{300.0f, 120.0f});
     jewel::detail::arrangeWidget(*mounted, jewel::Rect{0.0f, 0.0f, 300.0f, 120.0f});
@@ -2032,7 +2032,7 @@ TEST_CASE("A progress ring draws an arc for its fraction", "[controls]") {
     Dispatcher dispatcher;
     Reconciler reconciler;
     Ref<Widget> mounted = reconciler.mount(
-        Column().children({Element(ProgressRing()).withProperty(ProgressRing::ValueKey, 25.0f)}),
+        Column().children({Element(ProgressRing()).withProperty(ProgressRing::ValueProperty, 25.0f)}),
         dispatcher);
     REQUIRE(mounted);
     jewel::detail::measureWidget(*mounted, jewel::Size{100.0f, 100.0f});
@@ -2130,7 +2130,7 @@ TEST_CASE("An indeterminate progress ring keeps spinning once it is on screen", 
     registry.add<ClockedColumn>(ClockedColumn::typeTag(), "ClockedColumn");
     Reconciler reconciler(registry);
     ClockedColumn host(dispatcher);
-    host.children({Element(ProgressRing()).withProperty(ProgressRing::IsIndeterminateKey, true)});
+    host.children({Element(ProgressRing()).withProperty(ProgressRing::IsIndeterminateProperty, true)});
     Ref<Widget> root = reconciler.mount(host, dispatcher);
     REQUIRE(root);
     jewel::detail::measureWidget(*root, jewel::Size{100.0f, 100.0f});
@@ -2182,7 +2182,7 @@ TEST_CASE("An indeterminate ring only ever moves its arc forwards", "[controls]"
     registry.add<ClockedColumn>(ClockedColumn::typeTag(), "ClockedColumn");
     Reconciler reconciler(registry);
     ClockedColumn host(dispatcher);
-    host.children({Element(ProgressRing()).withProperty(ProgressRing::IsIndeterminateKey, true)});
+    host.children({Element(ProgressRing()).withProperty(ProgressRing::IsIndeterminateProperty, true)});
     Ref<Widget> root = reconciler.mount(host, dispatcher);
     REQUIRE(root);
     jewel::detail::measureWidget(*root, jewel::Size{100.0f, 100.0f});
@@ -2235,7 +2235,7 @@ TEST_CASE("A scissor-only clip keeps strokes analytic", "[controls]") {
     Reconciler reconciler;
     Ref<Widget> mounted = reconciler.mount(
         Column().clipToBounds(true).children(
-            {Element(ProgressRing()).withProperty(ProgressRing::ValueKey, 25.0f)}),
+            {Element(ProgressRing()).withProperty(ProgressRing::ValueProperty, 25.0f)}),
         dispatcher);
     REQUIRE(mounted);
     jewel::detail::measureWidget(*mounted, jewel::Size{100.0f, 100.0f});
@@ -3446,9 +3446,9 @@ TEST_CASE("Appearance properties apply from an element", "[controls]") {
 
     Ref<Widget> root = reconciler.mount(
         Element(Button("Save"))
-            .withProperty(jewel::Control::BackgroundKey, fill)
-            .withProperty(jewel::Control::ForegroundKey, ink)
-            .withProperty(jewel::Control::CornerRadiiKey,
+            .withProperty(jewel::Control::BackgroundProperty, fill)
+            .withProperty(jewel::Control::ForegroundProperty, ink)
+            .withProperty(jewel::Control::CornerRadiiProperty,
                           std::optional<jewel::CornerRadii>(corners)),
         dispatcher);
     auto* button = dynamic_cast<Button*>(root.get());
@@ -3578,7 +3578,7 @@ TEST_CASE("A card pads its content and sizes itself to the child", "[controls]")
     Reconciler reconciler;
     Ref<Widget> mounted = reconciler.mount(
         Column().children({Element(Card(Element(TextBlock("卡片内容"))))
-                               .withProperty(Widget::HorizontalAlignmentKey,
+                               .withProperty(Widget::HorizontalAlignmentProperty,
                                              jewel::HorizontalAlignment::Left)}),
         dispatcher);
     REQUIRE(mounted);
@@ -3620,9 +3620,9 @@ TEST_CASE("A card sizes to a mounted fixed-size content child plus its padding",
     // 默认的 16 DIP，证明加回去的是当前值。
     Ref<Widget> card = reconciler.mount(
         Element(Card(Element(Column())
-                         .withProperty(Widget::MinWidthKey, 200.0f)
-                         .withProperty(Widget::MinHeightKey, 80.0f)))
-            .withProperty(Widget::PaddingKey, Thickness::all(8.0f)),
+                         .withProperty(Widget::MinWidthProperty, 200.0f)
+                         .withProperty(Widget::MinHeightProperty, 80.0f)))
+            .withProperty(Widget::PaddingProperty, Thickness::all(8.0f)),
         dispatcher);
     REQUIRE(card);
     jewel::detail::measureWidget(*card, jewel::Size{600.0f, 400.0f});
@@ -3674,7 +3674,7 @@ TEST_CASE("Each card variant paints the container, outline and elevation its tok
     const auto build = [&](std::string variant) {
         Ref<Widget> root = reconciler.mount(
             Column().children({Element(Card(Element(TextBlock("卡片"))))
-                                   .withProperty(Card::VariantKey, std::move(variant))}),
+                                   .withProperty(Card::VariantProperty, std::move(variant))}),
             dispatcher);
         REQUIRE(root);
         jewel::detail::measureWidget(*root, jewel::Size{240.0f, 120.0f});
@@ -4782,7 +4782,7 @@ TEST_CASE("A pooled virtual row disconnects its descendants until reuse", "[cont
     jewel::Repeat repeat;
     repeat.source(jewel::itemsSource(items, [&](int, std::size_t) {
         return Element(Border().children({
-            Element(TextBlock("row")).withBinding(Widget::OpacityKey, jewel::bind(opacity))}));
+            Element(TextBlock("row")).withBinding(Widget::OpacityProperty, jewel::bind(opacity))}));
     })).itemExtent(40.0f).overscan(0);
     auto root = reconciler.mount(Element(jewel::ScrollViewer().content(Element(repeat))), dispatcher);
     REQUIRE(root);
@@ -5276,8 +5276,8 @@ TEST_CASE("Each button variant paints the container, label and elevation its tok
     const auto build = [&](std::string variant, bool enabled) {
         Ref<Widget> root = reconciler.mount(
             Column().children({Element(Button("保存"))
-                                   .withProperty(Button::VariantKey, variant)
-                                   .withProperty(jewel::Control::EnabledKey, enabled)}),
+                                   .withProperty(Button::VariantProperty, variant)
+                                   .withProperty(jewel::Control::EnabledProperty, enabled)}),
             dispatcher);
         REQUIRE(root);
         jewel::detail::measureWidget(*root, jewel::Size{240.0f, 80.0f});
@@ -5378,7 +5378,7 @@ TEST_CASE("A toggle button paints the button's outlined and tonal palettes", "[c
     const auto build = [&](bool checked) {
         Ref<Widget> root = reconciler.mount(
             Column().children({Element(ToggleButton("收藏"))
-                                   .withProperty(ToggleButton::IsCheckedKey, checked)}),
+                                   .withProperty(ToggleButton::IsCheckedProperty, checked)}),
             dispatcher);
         REQUIRE(root);
         jewel::detail::measureWidget(*root, jewel::Size{240.0f, 80.0f});
@@ -5434,8 +5434,8 @@ TEST_CASE("A toggle button paints the button's outlined and tonal palettes", "[c
     // 同一个容器，点一下什么都看不见（取舍写在 `toggle_button_visual.cpp` 里）。
     Ref<Widget> named = reconciler.mount(
         Column().children({Element(ToggleButton("收藏"))
-                               .withProperty(ToggleButton::VariantKey, std::string("filled"))
-                               .withProperty(ToggleButton::IsCheckedKey, true)}),
+                               .withProperty(ToggleButton::VariantProperty, std::string("filled"))
+                               .withProperty(ToggleButton::IsCheckedProperty, true)}),
         dispatcher);
     REQUIRE(named);
     jewel::detail::measureWidget(*named, jewel::Size{240.0f, 80.0f});
@@ -5543,14 +5543,14 @@ TEST_CASE("A toggle button shares the button's hover and press feedback", "[cont
     const std::string tonal = "tonal";
     for (const bool pressed : {false, true}) {
         sameAsButton(pressed ? "unchecked pressed" : "unchecked hovered",
-                     Element(Button("收藏")).withProperty(Button::VariantKey, outlined),
+                     Element(Button("收藏")).withProperty(Button::VariantProperty, outlined),
                      Element(ToggleButton("收藏"))
-                         .withProperty(ToggleButton::IsCheckedKey, false),
+                         .withProperty(ToggleButton::IsCheckedProperty, false),
                      pressed);
         sameAsButton(pressed ? "checked pressed" : "checked hovered",
-                     Element(Button("收藏")).withProperty(Button::VariantKey, tonal),
+                     Element(Button("收藏")).withProperty(Button::VariantProperty, tonal),
                      Element(ToggleButton("收藏"))
-                         .withProperty(ToggleButton::IsCheckedKey, true),
+                         .withProperty(ToggleButton::IsCheckedProperty, true),
                      pressed);
     }
 }
@@ -5563,7 +5563,7 @@ TEST_CASE("Pressing a button morphs its shape and grows a ripple from the press 
     Dispatcher dispatcher;
     Reconciler reconciler;
     Ref<Widget> root = reconciler.mount(
-        Column().children({Element(Button("保存")).withProperty(Widget::HorizontalAlignmentKey,
+        Column().children({Element(Button("保存")).withProperty(Widget::HorizontalAlignmentProperty,
                                                                jewel::HorizontalAlignment::Left)}),
         dispatcher);
     REQUIRE(root);
@@ -5621,7 +5621,7 @@ TEST_CASE("A cancelled press puts the button back without clicking", "[controls]
     Dispatcher dispatcher;
     Reconciler reconciler;
     Ref<Widget> root = reconciler.mount(
-        Column().children({Element(Button("保存")).withProperty(Widget::HorizontalAlignmentKey,
+        Column().children({Element(Button("保存")).withProperty(Widget::HorizontalAlignmentProperty,
                                                                jewel::HorizontalAlignment::Left)}),
         dispatcher);
     REQUIRE(root);
@@ -5692,7 +5692,7 @@ TEST_CASE("A ripple grows from the press point toward the centre", "[controls]")
     registry.add<ClockedColumn>(ClockedColumn::typeTag(), "ClockedColumn");
     Reconciler reconciler(registry);
     ClockedColumn host(dispatcher);
-    host.children({Element(Button("保存")).withProperty(Widget::HorizontalAlignmentKey,
+    host.children({Element(Button("保存")).withProperty(Widget::HorizontalAlignmentProperty,
                                                         jewel::HorizontalAlignment::Left)});
     Ref<Widget> root = reconciler.mount(host, dispatcher);
     REQUIRE(root);
@@ -5749,7 +5749,7 @@ TEST_CASE("A tap that ends in the same frame still shows a ripple", "[controls]"
     registry.add<ClockedColumn>(ClockedColumn::typeTag(), "ClockedColumn");
     Reconciler reconciler(registry);
     ClockedColumn host(dispatcher);
-    host.children({Element(Button("保存")).withProperty(Widget::HorizontalAlignmentKey,
+    host.children({Element(Button("保存")).withProperty(Widget::HorizontalAlignmentProperty,
                                                         jewel::HorizontalAlignment::Left)});
     Ref<Widget> root = reconciler.mount(host, dispatcher);
     REQUIRE(root);
@@ -5835,14 +5835,14 @@ RippleSample sampleRipple(jewel::Widget& control) {
 Ref<Widget> mountFeedbackScene(Dispatcher& dispatcher, Reconciler& reconciler,
                                ClockedColumn& host) {
     host.children({
-        Element(Button("Save")).withProperty(Widget::HorizontalAlignmentKey,
+        Element(Button("Save")).withProperty(Widget::HorizontalAlignmentProperty,
                                              jewel::HorizontalAlignment::Left),
-        Element(Chip("Assist")).withProperty(Widget::HorizontalAlignmentKey,
+        Element(Chip("Assist")).withProperty(Widget::HorizontalAlignmentProperty,
                                              jewel::HorizontalAlignment::Left),
         Element(SegmentedButton())
-            .withProperty(SegmentedButton::ItemsKey,
+            .withProperty(SegmentedButton::ItemsProperty,
                           std::vector<std::string>{"Day", "Week", "Month"}),
-        Element(IconButton()).withProperty(Widget::HorizontalAlignmentKey,
+        Element(IconButton()).withProperty(Widget::HorizontalAlignmentProperty,
                                            jewel::HorizontalAlignment::Left),
     });
     return reconciler.mount(host, dispatcher);
@@ -6048,7 +6048,7 @@ TEST_CASE("A tap on a segmented button still shows its ripple in the pressed seg
     Reconciler reconciler(registry);
     ClockedColumn host(dispatcher);
     host.children({Element(SegmentedButton())
-                       .withProperty(SegmentedButton::ItemsKey,
+                       .withProperty(SegmentedButton::ItemsProperty,
                                      std::vector<std::string>{"Day", "Week", "Month"})});
     Ref<Widget> root = reconciler.mount(host, dispatcher);
     REQUIRE(root);
@@ -6172,7 +6172,7 @@ TEST_CASE("A focused button draws the MD3 focus ring outside its container", "[c
     Dispatcher dispatcher;
     Reconciler reconciler;
     Ref<Widget> root = reconciler.mount(
-        Column().children({Element(Button("保存")).withProperty(Widget::HorizontalAlignmentKey,
+        Column().children({Element(Button("保存")).withProperty(Widget::HorizontalAlignmentProperty,
                                                                jewel::HorizontalAlignment::Left)}),
         dispatcher);
     REQUIRE(root);
@@ -6235,7 +6235,7 @@ TEST_CASE("A text button keeps the narrower MD3 horizontal padding", "[controls]
         // 标签要足够长，否则两种变体都被 `kMinWidth` 夹到同一个下限，差值就看不出来。
         Ref<Widget> root = reconciler.mount(
             Column().children({Element(Button("A label wide enough to measure"))
-                                   .withProperty(Button::VariantKey, variant)}),
+                                   .withProperty(Button::VariantProperty, variant)}),
             dispatcher);
         REQUIRE(root);
         jewel::detail::measureWidget(*root, jewel::Size{400.0f, 80.0f});

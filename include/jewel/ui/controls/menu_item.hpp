@@ -17,7 +17,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/command.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/controls/menu_types.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstddef>
 #include <memory>
@@ -214,7 +214,7 @@ public:
     /// @param Label 名称实参，仅参与标识比较。
     /// @param Measure 失效实参，写入后重新测量。
     /// @return 以 `"MenuItem.Label"` 为名的属性标识。
-    static inline const PropertyKey<std::string> LabelKey =
+    static inline const PropertyDescriptor<std::string> LabelProperty =
         detail::makeMeasuredProperty<std::string, MenuItem, &MenuItem::label_>(
             "MenuItem.Label");
 
@@ -222,7 +222,7 @@ public:
     /// @param Shortcut 名称实参，仅参与标识比较。
     /// @param Measure 失效实参，写入后重新测量。
     /// @return 以 `"MenuItem.Shortcut"` 为名的属性标识。
-    static inline const PropertyKey<std::string> ShortcutKey =
+    static inline const PropertyDescriptor<std::string> ShortcutProperty =
         detail::makeMeasuredProperty<std::string, MenuItem, &MenuItem::shortcut_>(
             "MenuItem.Shortcut");
 
@@ -230,7 +230,7 @@ public:
     /// @param SupportingText 名称实参，仅参与标识比较。
     /// @param Measure 失效实参，写入后重新测量。
     /// @return 以 `"MenuItem.SupportingText"` 为名的属性标识。
-    static inline const PropertyKey<std::string> SupportingTextKey =
+    static inline const PropertyDescriptor<std::string> SupportingTextProperty =
         detail::makeMeasuredProperty<std::string, MenuItem, &MenuItem::supportingText_>(
             "MenuItem.SupportingText");
 
@@ -238,7 +238,7 @@ public:
     /// @param Badge 名称实参，仅参与标识比较。
     /// @param Measure 失效实参，写入后重新测量。
     /// @return 以 `"MenuItem.Badge"` 为名的属性标识。
-    static inline const PropertyKey<std::string> BadgeKey =
+    static inline const PropertyDescriptor<std::string> BadgeProperty =
         detail::makeMeasuredProperty<std::string, MenuItem, &MenuItem::badge_>(
             "MenuItem.Badge");
 
@@ -246,7 +246,7 @@ public:
     /// @param TrailingIcon 名称实参，仅参与标识比较。
     /// @param Measure 失效实参，写入后重新测量。
     /// @return 以 `"MenuItem.TrailingIcon"` 为名的属性标识。
-    static inline const PropertyKey<SvgDocument> TrailingIconKey =
+    static inline const PropertyDescriptor<SvgDocument> TrailingIconProperty =
         detail::makeMeasuredProperty<SvgDocument, MenuItem, &MenuItem::trailingIcon_>(
             "MenuItem.TrailingIcon");
 
@@ -254,7 +254,7 @@ public:
     /// @param Mark 名称实参，仅参与标识比较。
     /// @param Measure 失效实参，写入后重新测量。
     /// @return 以 `"MenuItem.Mark"` 为名的属性标识。
-    static inline const PropertyKey<MenuMark> MarkKey =
+    static inline const PropertyDescriptor<MenuMark> MarkProperty =
         detail::makeMeasuredProperty<MenuMark, MenuItem, &MenuItem::mark_>(
             "MenuItem.Mark");
 
@@ -262,7 +262,7 @@ public:
     /// @param Selected 名称实参，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"MenuItem.Selected"` 为名的属性标识。
-    static inline const PropertyKey<bool> SelectedKey =
+    static inline const PropertyDescriptor<bool> SelectedProperty =
         detail::makeProperty<bool, MenuItem, &MenuItem::writeSelected,
                              &MenuItem::selectedValue>("MenuItem.Selected",
                                                        Invalidation::Paint);
@@ -271,7 +271,7 @@ public:
     /// @param Icon 名称实参，仅参与标识比较。
     /// @param Measure 失效实参，写入后重新测量。
     /// @return 以 `"MenuItem.Icon"` 为名的属性标识。
-    static inline const PropertyKey<SvgDocument> IconKey =
+    static inline const PropertyDescriptor<SvgDocument> IconProperty =
         detail::makeMeasuredProperty<SvgDocument, MenuItem, &MenuItem::icon_>(
             "MenuItem.Icon");
 
@@ -279,7 +279,7 @@ public:
     /// @param Kind 名称实参，仅参与标识比较。
     /// @param Measure 失效实参，写入后重新测量。
     /// @return 以 `"MenuItem.Kind"` 为名的属性标识。
-    static inline const PropertyKey<MenuItemKind> KindKey =
+    static inline const PropertyDescriptor<MenuItemKind> KindProperty =
         detail::makeProperty<MenuItemKind, MenuItem, &MenuItem::writeKind,
                              &MenuItem::kindValue>("MenuItem.Kind", Invalidation::Measure);
 
@@ -287,7 +287,7 @@ public:
     /// @param Submenu 名称实参，仅参与标识比较。
     /// @param Measure 失效实参，写入后重新测量。
     /// @return 以 `"MenuItem.Submenu"` 为名的属性标识。
-    static inline const PropertyKey<Ref<Widget>> SubmenuKey =
+    static inline const PropertyDescriptor<Ref<Widget>> SubmenuProperty =
         detail::makeMeasuredProperty<Ref<Widget>, MenuItem, &MenuItem::submenu_>(
             "MenuItem.Submenu");
 

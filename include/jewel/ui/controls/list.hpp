@@ -15,7 +15,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/controls/selection_mode.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstddef>
 #include <functional>
@@ -87,12 +87,12 @@ private:
 /// `source(items, factory)` 的模板重载使用。
 ///
 /// @par 行上注入了什么
-/// `List` 给每一行注入两样东西：`ListItem::SelectedKey`（当前是否选中）与一条激活命令。
+/// `List` 给每一行注入两样东西：`ListItem::SelectedProperty`（当前是否选中）与一条激活命令。
 /// 页面在工厂里照常写行长什么样，但不要再给行挂 `onClick`——同一个 `std::function` 会被
 /// 这里的激活命令替换掉。要在"被点"时做事，用 `onActivated()`。
 ///
 /// @par 分隔线
-/// `List` 让除最后一行之外的每一行画一条下边线（`ListItem::ShowDividerKey`）。线画在行
+/// `List` 让除最后一行之外的每一行画一条下边线（`ListItem::ShowDividerProperty`）。线画在行
 /// 内部，因此**任何布局**（堆叠、折行、虚拟化）都不用为它预留高度。
 ///
 /// @par 虚拟化
@@ -259,18 +259,18 @@ private:
 
 public:
     /// @brief 属性标识：选择模式。
-    static inline const PropertyKey<SelectionMode> SelectionModeKey =
+    static inline const PropertyDescriptor<SelectionMode> SelectionModeProperty =
         detail::makeProperty<SelectionMode, List, &List::writeSelectionMode,
                              &List::selectionModeValue>("List.SelectionMode",
                                                         Invalidation::Paint);
 
     /// @brief 属性标识：选中的行下标集合。
-    static inline const PropertyKey<std::vector<std::size_t>> SelectedIndicesKey =
+    static inline const PropertyDescriptor<std::vector<std::size_t>> SelectedIndicesProperty =
         detail::makeProperty<std::vector<std::size_t>, List, &List::writeSelectedIndices,
                              &List::selectedValue>("List.SelectedIndices", Invalidation::Paint);
 
     /// @brief 属性标识：行激活回调。
-    static inline const PropertyKey<ActivateHandler> ActivatedKey =
+    static inline const PropertyDescriptor<ActivateHandler> ActivatedProperty =
         detail::makeProperty<ActivateHandler, List, &List::writeActivated, &List::activatedValue>(
             "List.Activated", Invalidation::Paint);
 

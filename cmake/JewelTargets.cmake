@@ -130,7 +130,7 @@ add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/layout_result.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/layout_snapshot.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/panel.cpp"
-    "${PROJECT_SOURCE_DIR}/src/ui/property_key.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/property_descriptor.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/reconciler.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/render_service.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/scene_builder.cpp"

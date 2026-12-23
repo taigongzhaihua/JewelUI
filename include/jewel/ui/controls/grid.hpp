@@ -13,7 +13,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/panel.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstdint>
 #include <memory>
@@ -186,13 +186,13 @@ public:
     static int columnSpan(const Widget& child);
 
     /// @brief Grid 子项的 Row 附加属性。
-    static inline const AttachedProperty<int> RowKey{"Grid.Row", 0, Invalidation::Measure};
+    static inline const AttachedProperty<int> RowProperty{"Grid.Row", 0, Invalidation::Measure};
     /// @brief Grid 子项的 Column 附加属性。
-    static inline const AttachedProperty<int> ColumnKey{"Grid.Column", 0, Invalidation::Measure};
+    static inline const AttachedProperty<int> ColumnProperty{"Grid.Column", 0, Invalidation::Measure};
     /// @brief Grid 子项的 RowSpan 附加属性。
-    static inline const AttachedProperty<int> RowSpanKey{"Grid.RowSpan", 1, Invalidation::Measure};
+    static inline const AttachedProperty<int> RowSpanProperty{"Grid.RowSpan", 1, Invalidation::Measure};
     /// @brief Grid 子项的 ColumnSpan 附加属性。
-    static inline const AttachedProperty<int> ColumnSpanKey{"Grid.ColumnSpan", 1, Invalidation::Measure};
+    static inline const AttachedProperty<int> ColumnSpanProperty{"Grid.ColumnSpan", 1, Invalidation::Measure};
 
 protected:
     Size measure(Size availableSize) override;
@@ -217,7 +217,7 @@ public:
     /// @param Columns 名称实参 `"Grid.Columns"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Grid.Columns"` 为名的属性标识。
-    static inline const PropertyKey<std::vector<GridLength>> ColumnsKey =
+    static inline const PropertyDescriptor<std::vector<GridLength>> ColumnsProperty =
         detail::makeProperty<std::vector<GridLength>,
                              Grid,
                              &Grid::writeColumns,
@@ -229,7 +229,7 @@ public:
     /// @param Rows 名称实参 `"Grid.Rows"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Grid.Rows"` 为名的属性标识。
-    static inline const PropertyKey<std::vector<GridLength>> RowsKey =
+    static inline const PropertyDescriptor<std::vector<GridLength>> RowsProperty =
         detail::makeProperty<std::vector<GridLength>,
                              Grid,
                              &Grid::writeRows,
@@ -241,7 +241,7 @@ public:
     /// @param ColumnSpacing 名称实参 `"Grid.ColumnSpacing"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Grid.ColumnSpacing"` 为名的属性标识。
-    static inline const PropertyKey<float> ColumnSpacingKey =
+    static inline const PropertyDescriptor<float> ColumnSpacingProperty =
         detail::makeProperty<float, Grid, &Grid::writeColumnSpacing, &Grid::columnSpacing>(
             "Grid.ColumnSpacing", Invalidation::Measure);
 
@@ -251,7 +251,7 @@ public:
     /// @param RowSpacing 名称实参 `"Grid.RowSpacing"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Grid.RowSpacing"` 为名的属性标识。
-    static inline const PropertyKey<float> RowSpacingKey =
+    static inline const PropertyDescriptor<float> RowSpacingProperty =
         detail::makeProperty<float, Grid, &Grid::writeRowSpacing, &Grid::rowSpacing>(
             "Grid.RowSpacing", Invalidation::Measure);
 

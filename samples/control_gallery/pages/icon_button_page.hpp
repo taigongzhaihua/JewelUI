@@ -80,7 +80,7 @@ private:
             demoCase("禁用状态",
                      std::string("Element(IconButton().variant(\"") + disabledStyle +
                          "\")).withProperty(\n"
-                         "    Control::EnabledKey, false)",
+                         "    Control::EnabledProperty, false)",
                      Row().spacing(12.0f).children(
                          {make(disabledStyle, false, false, false)}),
                      "禁用图标按钮不响应输入。"),

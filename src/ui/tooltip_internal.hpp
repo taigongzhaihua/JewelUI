@@ -26,7 +26,7 @@ public:
     using Presentation = void (*)(const Widget&, TooltipOptions&);
 
     /// @brief 宿主提供的提示展示规则。
-    static inline const AttachedProperty<Presentation> PresentationKey{
+    static inline const AttachedProperty<Presentation> PresentationProperty{
         "TooltipService.Presentation", nullptr, Invalidation::None};
 
     /// @brief 让窗口展示一条提示条（服务决定显示之后调用）。

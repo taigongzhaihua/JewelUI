@@ -54,10 +54,10 @@ private:
                 "    .tint(Color::fromArgb(0xFFEADDFF))",
                 Row().spacing(24.0f).children({
                     Element(std::move(tinted))
-                        .withProperty(Widget::MinWidthKey, 48.0f)
-                        .withProperty(Widget::MaxWidthKey, 48.0f)
-                        .withProperty(Widget::MinHeightKey, 48.0f)
-                        .withProperty(Widget::MaxHeightKey, 48.0f),
+                        .withProperty(Widget::MinWidthProperty, 48.0f)
+                        .withProperty(Widget::MaxWidthProperty, 48.0f)
+                        .withProperty(Widget::MinHeightProperty, 48.0f)
+                        .withProperty(Widget::MaxHeightProperty, 48.0f),
                 }),
                 "currentColor 由调色板解析，tint 统一乘色。"),
         };

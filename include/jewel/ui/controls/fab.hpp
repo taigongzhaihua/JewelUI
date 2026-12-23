@@ -16,7 +16,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/command.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstdint>
 #include <memory>
@@ -29,7 +29,7 @@ namespace jewel {
 ///
 /// 语义是"按钮 + 一个图标"：`Fab` 派生自 `Button`，点击判定、空格与回车、焦点与禁用、
 /// 命令全部继承。图标是一个子元素——通常是一个 `VectorImage`；标签则与 `Button` 共用
-/// 文本属性（`Button::TextKey`，可用 `label()` 设置）。
+/// 文本属性（`Button::TextProperty`，可用 `label()` 设置）。
 ///
 /// @code{.cpp}
 /// jewel::Fab add;
@@ -99,7 +99,7 @@ public:
 
     /// @brief 设置扩展 FAB 的标签。
     ///
-    /// 标签写入 `Button::TextKey`；非空时实际形态切换为扩展（高 56）。
+    /// 标签写入 `Button::TextProperty`；非空时实际形态切换为扩展（高 56）。
     /// @param value 标签文本；空字符串表示不绘制标签。
     /// @return 自身引用，便于链式调用。
     Fab& label(std::string value);
@@ -122,14 +122,14 @@ private:
     style::FabSize sizeValue() const noexcept { return size_; }
 
 public:
-    // 属性标识（设计 05 §3.4）。标签与样式名直接复用基类的 `TextKey` 与 `VariantKey`。
+    // 属性标识（设计 05 §3.4）。标签与样式名直接复用基类的 `TextProperty` 与 `VariantProperty`。
     /// @brief 属性标识：尺寸与形态。
     ///
     /// 写入该键会触发重新测量；`Element` 值与 `Binding` 都经由它写入。
     /// @param Size 名称实参 `"Fab.Size"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Fab.Size"` 为名的属性标识。
-    static inline const PropertyKey<style::FabSize> SizeKey =
+    static inline const PropertyDescriptor<style::FabSize> SizeProperty =
         detail::makeProperty<style::FabSize, Fab, &Fab::writeSize, &Fab::sizeValue>(
             "Fab.Size", Invalidation::Measure);
 

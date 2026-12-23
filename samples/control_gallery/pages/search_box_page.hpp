@@ -39,10 +39,10 @@ private:
                 "    .onSubmit([](const std::string& text) { /* 处理搜索 */ })",
                 Column().spacing(12.0f).children({
                     Element(std::move(filled))
-                        .withProperty(Widget::MinWidthKey, 360.0f)
-                        .withProperty(Widget::MaxWidthKey, 360.0f)
-                        .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left)
-                        .withBinding(SearchBox::TextKey, bindTwoWay(searchQuery_)),
+                        .withProperty(Widget::MinWidthProperty, 360.0f)
+                        .withProperty(Widget::MaxWidthProperty, 360.0f)
+                        .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left)
+                        .withBinding(SearchBox::TextProperty, bindTwoWay(searchQuery_)),
                     text(bind(searchQuery_)),
                 }),
                 "回车提交关键词，按 Esc 清空当前输入。"),
@@ -52,20 +52,20 @@ private:
                 "    .variant(\"" + variant + "\")",
                 Column().spacing(12.0f).children({
                     Element(std::move(alternate))
-                        .withProperty(Widget::MinWidthKey, 360.0f)
-                        .withProperty(Widget::MaxWidthKey, 360.0f)
-                        .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left),
+                        .withProperty(Widget::MinWidthProperty, 360.0f)
+                        .withProperty(Widget::MaxWidthProperty, 360.0f)
+                        .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left),
                 }),
                 "通过 variant 切换搜索框的容器样式。"),
             demoCase(
                 "禁用状态",
-                "Element(SearchBox()).withProperty(Control::EnabledKey, false)",
+                "Element(SearchBox()).withProperty(Control::EnabledProperty, false)",
                 Column().spacing(12.0f).children({
                     Element(SearchBox())
-                        .withProperty(Widget::MinWidthKey, 360.0f)
-                        .withProperty(Widget::MaxWidthKey, 360.0f)
-                        .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left)
-                        .withProperty(Control::EnabledKey, false),
+                        .withProperty(Widget::MinWidthProperty, 360.0f)
+                        .withProperty(Widget::MaxWidthProperty, 360.0f)
+                        .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left)
+                        .withProperty(Control::EnabledProperty, false),
                 }),
                 "禁用搜索框不响应输入。"),
         };

@@ -182,7 +182,7 @@ JewelUI/
 │  ├─ jewel.hpp                   # 总入口
 │  ├─ core/                       # Object/Ref/Property/Dispatcher/Task
 │  ├─ ui/                         # Application/Window/Element/Widget/Controls
-│  │  ├─ templates/               # ControlTemplate/TemplateBinding/PropertyKey
+│  │  ├─ templates/               # ControlTemplate/TemplateBinding/PropertyDescriptor
 │  │  └─ behaviors/               # Behavior/BehaviorHandle
 │  ├─ style/                      # DesignPack/Theme/tokens（MD3/Fluent2/自定义）
 │  ├─ graphics/                   # Color/Brush/Shape/Path/Svg/Bitmap
@@ -245,7 +245,7 @@ JewelUI/
 | 控件定制 | 仅继承 / 模板 + 行为 | **模板与行为分离**：外观用 `ControlTemplate`/token，行为用 `Behavior`/子类/自定义控件；公开扩展 API、无内部依赖 |
 | 窗口呈现 | 由 Application 打开 / 由 Window 自呈现 | **窗口自身呈现**：`Window.show()`/`showDialogAsync()` 创建原生窗口与 Swapchain；Application 只注册、跟踪与退出管理 |
 | 窗口形态 | 单一窗口样式 / 模式化 | **WindowMode + DWM 能力查询**：Normal/TitleBarless/Borderless/Popup/ToolWindow；边框仍走 `Brush`，DWM 仅接受 `SolidBrush`；Mica/Acrylic 按 Win11 能力回退 |
-| 动画目标 | 每属性结构体 / `PropertyKey` + 通道 | **类型安全目标**：`card[Widget::Opacity]` 返回 `PropertyTarget<float>`；画刷用 `BrushTarget` 子通道；无 `Opacity{}` 伪结构体 |
+| 动画目标 | 每属性结构体 / `PropertyDescriptor` + 通道 | **类型安全目标**：`card[Widget::Opacity]` 返回 `PropertyTarget<float>`；画刷用 `BrushTarget` 子通道；无 `Opacity{}` 伪结构体 |
 | Vulkan 特性 | 最低公版 | **特性分层**：基线（1.0 能力）+ 增强（1.3 动态渲染/bindless/时间线信号量），按设备降级 |
 | 依赖交付 | 动态库 / 包管理 | **静态库 + 源码 vendoring**：部署简单、可 LTO/函数级裁剪；开发工具可用包管理器 |
 
@@ -273,7 +273,7 @@ JewelUI/
 | 16 | 第三方零泄漏 | PIMPL、内部头、头文件卫生 CI | 07 |
 | 17 | FT/HB 源码引入、正式版静态库、函数级裁剪 | vendoring、模块裁剪、LTO、`/Gy`、`--gc-sections` | 04/07 |
 | 18 | 外观默认 Everyday，保留 MD3，可编译前替换（如 fd2） | `DesignPack`/`Theme`/外观属性 三层；`JEWEL_DESIGN` CMake 选项；控件零硬编码 | 08 |
-| 19 | 用户可自定义控件外观与行为 | `ControlTemplate`/`TemplateBinding`/`PropertyKey`；`Behavior`；子类化/自定义控件 | 09 |
+| 19 | 用户可自定义控件外观与行为 | `ControlTemplate`/`TemplateBinding`/`PropertyDescriptor`；`Behavior`；子类化/自定义控件 | 09 |
 | 20 | 支持虚线描边 | `DashStyle`；`Path::dashed`；SDF 缓存/着色器弧长快速路径；SVG dash 映射 | 02/03 |
 | 21 | 图形变换（拉伸/旋转/镜像/平移等） | `Transform2D`/`TransformOrigin`/`StrokeScaling`；渲染变换 vs 布局变换；镜像绕数处理 | 02/03/05 |
 | 22 | 字体族设置与字体回退 | `FontFamily`/`FontFamilyList`/`Font` 回退链；按 run 覆盖切分；装饰线 | 04 |

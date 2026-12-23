@@ -163,11 +163,11 @@ TEST_CASE("A title bar measures its natural width and toggles caption buttons", 
     CHECK(bar->desiredSize().width == Catch::Approx(allButtons - 138.0f));
 
     // 属性键与手写 setter 走同一条路径。
-    bar->setProperty(TitleBar::TitleKey, std::string("Via key"));
+    bar->setProperty(TitleBar::TitleProperty, std::string("Via key"));
     CHECK(bar->title() == "Via key");
-    bar->setProperty(TitleBar::ShowMinimizeKey, true);
-    bar->setProperty(TitleBar::ShowMaximizeKey, true);
-    bar->setProperty(TitleBar::ShowCloseKey, true);
+    bar->setProperty(TitleBar::ShowMinimizeProperty, true);
+    bar->setProperty(TitleBar::ShowMaximizeProperty, true);
+    bar->setProperty(TitleBar::ShowCloseProperty, true);
     CHECK(bar->showMinimize());
     CHECK(bar->showMaximize());
     CHECK(bar->showClose());

@@ -84,7 +84,7 @@ style::ListItemView ListItem::view() const {
 }
 
 ListItem& ListItem::text(std::string value) {
-    setProperty(TextKey, std::move(value));
+    setProperty(TextProperty, std::move(value));
     return *this;
 }
 
@@ -98,7 +98,7 @@ void ListItem::writeText(std::string value) {
 }
 
 ListItem& ListItem::variant(std::string value) {
-    setProperty(VariantKey, std::move(value));
+    setProperty(VariantProperty, std::move(value));
     return *this;
 }
 
@@ -131,7 +131,7 @@ void ListItem::performClick() {
 }
 
 ListItem& ListItem::supportingText(std::string value) {
-    setProperty(SupportingTextKey, std::move(value));
+    setProperty(SupportingTextProperty, std::move(value));
     return *this;
 }
 
@@ -145,7 +145,7 @@ void ListItem::writeSupportingText(std::string value) {
 }
 
 ListItem& ListItem::trailingText(std::string value) {
-    setProperty(TrailingTextKey, std::move(value));
+    setProperty(TrailingTextProperty, std::move(value));
     return *this;
 }
 
@@ -159,7 +159,7 @@ void ListItem::writeTrailingText(std::string value) {
 }
 
 ListItem& ListItem::selected(bool value) {
-    setProperty(SelectedKey, value);
+    setProperty(SelectedProperty, value);
     return *this;
 }
 
@@ -175,7 +175,7 @@ void ListItem::writeSelected(bool value) {
 }
 
 ListItem& ListItem::showDivider(bool value) {
-    setProperty(ShowDividerKey, value);
+    setProperty(ShowDividerProperty, value);
     return *this;
 }
 
@@ -189,7 +189,7 @@ void ListItem::writeShowDivider(bool value) {
 }
 
 ListItem& ListItem::body(Element value) {
-    setProperty(CustomBodyKey, true);
+    setProperty(CustomBodyProperty, true);
     ContentControl::content(std::move(value));
     return *this;
 }
@@ -300,8 +300,8 @@ void ListItem::applyCommand(const Command& command) {
 
 void ListItem::collectProperties(std::vector<PropertyEntry>& properties) const {
     ContentControl::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, TextKey, VariantKey, SupportingTextKey,
-                               TrailingTextKey, SelectedKey, ShowDividerKey, CustomBodyKey);
+    detail::snapshotProperties(*this, properties, TextProperty, VariantProperty, SupportingTextProperty,
+                               TrailingTextProperty, SelectedProperty, ShowDividerProperty, CustomBodyProperty);
 }
 
 std::shared_ptr<const detail::ElementPayload> ListItem::snapshotPayload() const {

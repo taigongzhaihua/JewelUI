@@ -76,7 +76,7 @@ public:
 
     /// @brief 设置完整字体覆盖。
     ///
-    /// 写入 `Control::FontKey`；细分覆盖（`fontFamily()`/`fontSize()`/
+    /// 写入 `Control::FontProperty`；细分覆盖（`fontFamily()`/`fontSize()`/
     /// `fontWeight()`/`fontStyle()`）叠加在它之上。
     /// @param[in] value 字体，含字号，单位 DIP。
     /// @return 自身引用。
@@ -88,7 +88,7 @@ public:
 
     /// @brief 设置文本前景色。
     ///
-    /// 写入 `Control::ForegroundKey`；空画刷表示不覆盖，绘制沿用主题前景色
+    /// 写入 `Control::ForegroundProperty`；空画刷表示不覆盖，绘制沿用主题前景色
     /// （`OnSurface`）。
     /// @param value 画刷。
     /// @return 自身引用，便于链式调用。
@@ -201,14 +201,14 @@ private:
 
 public:
     // 属性标识（设计 05 §3.4）。`Font` 与 `Foreground` 复用 `Control` 的外观键：
-    // `Control::FontKey` 与 `Control::ForegroundKey`。
+    // `Control::FontProperty` 与 `Control::ForegroundProperty`。
     /// @brief 属性标识：文本内容。
     ///
     /// 写入该键会触发重新测量。
     /// @param Text 名称实参 `"TextBlock.Text"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"TextBlock.Text"` 为名的属性标识。
-    static inline const PropertyKey<std::string> TextKey =
+    static inline const PropertyDescriptor<std::string> TextProperty =
         detail::makeProperty<std::string, TextBlock, &TextBlock::writeText, &TextBlock::textValue>(
             "TextBlock.Text", Invalidation::Measure);
 
@@ -218,7 +218,7 @@ public:
     /// @param TypeScale 名称实参 `"TextBlock.TypeScale"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"TextBlock.TypeScale"` 为名的属性标识。
-    static inline const PropertyKey<style::TypeScale> TypeScaleKey =
+    static inline const PropertyDescriptor<style::TypeScale> TypeScaleProperty =
         detail::makeProperty<style::TypeScale,
                              TextBlock,
                              &TextBlock::writeTypeScale,
@@ -230,7 +230,7 @@ public:
     /// @param LineHeight 名称实参 `"TextBlock.LineHeight"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"TextBlock.LineHeight"` 为名的属性标识。
-    static inline const PropertyKey<std::optional<float>> LineHeightKey =
+    static inline const PropertyDescriptor<std::optional<float>> LineHeightProperty =
         detail::makeProperty<std::optional<float>,
                              TextBlock,
                              &TextBlock::writeLineHeight,
@@ -243,7 +243,7 @@ public:
     ///        比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"TextBlock.LetterSpacing"` 为名的属性标识。
-    static inline const PropertyKey<std::optional<float>> LetterSpacingKey =
+    static inline const PropertyDescriptor<std::optional<float>> LetterSpacingProperty =
         detail::makeProperty<std::optional<float>,
                              TextBlock,
                              &TextBlock::writeLetterSpacing,
@@ -256,7 +256,7 @@ public:
     /// @param Alignment 名称实参 `"TextBlock.Alignment"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"TextBlock.Alignment"` 为名的属性标识。
-    static inline const PropertyKey<TextAlignment> AlignmentKey = detail::
+    static inline const PropertyDescriptor<TextAlignment> AlignmentProperty = detail::
         makeProperty<TextAlignment, TextBlock, &TextBlock::writeAlignment, &TextBlock::alignment>(
             "TextBlock.Alignment", Invalidation::Measure);
 
@@ -266,7 +266,7 @@ public:
     /// @param Wrapping 名称实参 `"TextBlock.Wrapping"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"TextBlock.Wrapping"` 为名的属性标识。
-    static inline const PropertyKey<TextWrapping> WrappingKey = detail::
+    static inline const PropertyDescriptor<TextWrapping> WrappingProperty = detail::
         makeProperty<TextWrapping, TextBlock, &TextBlock::writeWrapping, &TextBlock::wrapping>(
             "TextBlock.Wrapping", Invalidation::Measure);
 
@@ -276,7 +276,7 @@ public:
     /// @param Trimming 名称实参 `"TextBlock.Trimming"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"TextBlock.Trimming"` 为名的属性标识。
-    static inline const PropertyKey<TextTrimming> TrimmingKey = detail::
+    static inline const PropertyDescriptor<TextTrimming> TrimmingProperty = detail::
         makeProperty<TextTrimming, TextBlock, &TextBlock::writeTrimming, &TextBlock::trimming>(
             "TextBlock.Trimming", Invalidation::Measure);
 
@@ -286,14 +286,14 @@ public:
     /// @param MaxLines 名称实参 `"TextBlock.MaxLines"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"TextBlock.MaxLines"` 为名的属性标识。
-    static inline const PropertyKey<std::uint32_t> MaxLinesKey = detail::
+    static inline const PropertyDescriptor<std::uint32_t> MaxLinesProperty = detail::
         makeProperty<std::uint32_t, TextBlock, &TextBlock::writeMaxLines, &TextBlock::maxLines>(
             "TextBlock.MaxLines", Invalidation::Measure);
 
     /// @brief 属性标识：装饰线。
     ///
     /// 写入该键会触发重新测量；实现位于 `.cpp`，因为列表类型不需要额外适配。
-    static const PropertyKey<std::vector<TextDecoration>> DecorationsKey;
+    static const PropertyDescriptor<std::vector<TextDecoration>> DecorationsProperty;
 
 private:
     std::string text_;

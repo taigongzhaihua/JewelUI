@@ -56,9 +56,9 @@ void checkQuantity() {
 jewel::Element editorView(jewel::Property<std::string>& name) {
     return jewel::Column().spacing(8.0f).children({
         jewel::Element(jewel::TextBox())
-            .withBinding(jewel::TextBox::TextKey, jewel::bindTwoWay(name)),
+            .withBinding(jewel::TextBox::TextProperty, jewel::bindTwoWay(name)),
         jewel::Element(jewel::TextBlock())
-            .withBinding(jewel::TextBlock::TextKey, jewel::bind(name))
+            .withBinding(jewel::TextBlock::TextProperty, jewel::bind(name))
     });
 }
 ```

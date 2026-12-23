@@ -35,37 +35,37 @@ private:
             demoCase(
                 "基础分段选择",
                 "Element(SegmentedButton())\n"
-                "    .withProperty(SegmentedButton::ItemsKey, {\"日\", \"周\", \"月\"})\n"
-                "    .withProperty(SegmentedButton::IsSelectedIndexKey, 1)",
+                "    .withProperty(SegmentedButton::ItemsProperty, {\"日\", \"周\", \"月\"})\n"
+                "    .withProperty(SegmentedButton::IsSelectedIndexProperty, 1)",
                 Row().spacing(12.0f).children({
                     Element(SegmentedButton())
-                        .withProperty(SegmentedButton::ItemsKey,
+                        .withProperty(SegmentedButton::ItemsProperty,
                                       std::vector<std::string>{"日", "周", "月"})
-                        .withProperty(SegmentedButton::IsSelectedIndexKey, 1),
+                        .withProperty(SegmentedButton::IsSelectedIndexProperty, 1),
                 }),
                 "一组分段按钮中只保留一个选中项。"),
             demoCase(
                 "绑定选中项",
                 "Element(SegmentedButton())\n"
-                "    .withProperty(SegmentedButton::ItemsKey, {\"日\", \"周\", \"月\"})\n"
-                "    .withBinding(SegmentedButton::IsSelectedIndexKey, bindTwoWay(selected))",
+                "    .withProperty(SegmentedButton::ItemsProperty, {\"日\", \"周\", \"月\"})\n"
+                "    .withBinding(SegmentedButton::IsSelectedIndexProperty, bindTwoWay(selected))",
                 Row().spacing(12.0f).children({
                     Element(SegmentedButton())
-                        .withProperty(SegmentedButton::ItemsKey,
+                        .withProperty(SegmentedButton::ItemsProperty,
                                       std::vector<std::string>{"日", "周", "月"})
-                        .withBinding(SegmentedButton::IsSelectedIndexKey, bindTwoWay(selected)),
+                        .withBinding(SegmentedButton::IsSelectedIndexProperty, bindTwoWay(selected)),
                     text(bind(caption)),
                 }),
                 "选中项写回模型并驱动说明文本。"),
             demoCase("禁用状态", "Element(SegmentedButton())\n"
-                                 "    .withProperty(SegmentedButton::ItemsKey, {\"日\", \"周\", \"月\"})\n"
-                                 "    .withProperty(Control::EnabledKey, false)",
+                                 "    .withProperty(SegmentedButton::ItemsProperty, {\"日\", \"周\", \"月\"})\n"
+                                 "    .withProperty(Control::EnabledProperty, false)",
                      Row().spacing(12.0f).children({
                          Element(SegmentedButton())
-                             .withProperty(SegmentedButton::ItemsKey,
+                             .withProperty(SegmentedButton::ItemsProperty,
                                            std::vector<std::string>{"日", "周", "月"})
-                             .withProperty(SegmentedButton::IsSelectedIndexKey, 0)
-                             .withProperty(Control::EnabledKey, false),
+                             .withProperty(SegmentedButton::IsSelectedIndexProperty, 0)
+                             .withProperty(Control::EnabledProperty, false),
                      }),
                      "禁用后不能切换选项。"),
         };

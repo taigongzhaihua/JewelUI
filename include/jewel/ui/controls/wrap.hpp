@@ -12,7 +12,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 #include <jewel/core/export.hpp>
 #include <jewel/ui/panel.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <vector>
 
@@ -80,7 +80,7 @@ public:
     /// @param Spacing 名称实参 `"Wrap.Spacing"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Wrap.Spacing"` 为名的属性标识。
-    static inline const PropertyKey<float> SpacingKey =
+    static inline const PropertyDescriptor<float> SpacingProperty =
         detail::makeProperty<float, Wrap, &Wrap::writeSpacing, &Wrap::spacing>(
             "Wrap.Spacing", Invalidation::Measure);
 
@@ -90,7 +90,7 @@ public:
     /// @param LineSpacing 名称实参 `"Wrap.LineSpacing"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Wrap.LineSpacing"` 为名的属性标识。
-    static inline const PropertyKey<float> LineSpacingKey =
+    static inline const PropertyDescriptor<float> LineSpacingProperty =
         detail::makeProperty<float, Wrap, &Wrap::writeLineSpacing, &Wrap::lineSpacing>(
             "Wrap.LineSpacing", Invalidation::Measure);
 

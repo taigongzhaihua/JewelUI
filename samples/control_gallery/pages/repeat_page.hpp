@@ -32,11 +32,11 @@ private:
         return Column().spacing(8.0f).children({
             Row().spacing(8.0f).children({
                 Element(Button("加一行"))
-                    .withProperty(Button::VariantKey, actionButtonVariant())
+                    .withProperty(Button::VariantProperty, actionButtonVariant())
                     .withCommand(Command(
                         [this] { notes.add("第 " + std::to_string(nextNote++) + " 条记录"); })),
                 Element(Button("去掉一行"))
-                    .withProperty(Button::VariantKey, subtleButtonVariant())
+                    .withProperty(Button::VariantProperty, subtleButtonVariant())
                     .withCommand(Command([this] {
                         if (notes.size() > 0) {
                             notes.removeAt(notes.size() - 1);
@@ -49,9 +49,9 @@ private:
                                             [](const std::string& note, std::size_t) {
                                                 return Element(TextBlock(note))
                                                     .withKey(note)
-                                                    .withProperty(TextBlock::TypeScaleKey,
+                                                    .withProperty(TextBlock::TypeScaleProperty,
                                                                   Scale::BodyMedium)
-                                                    .withProperty(Widget::HorizontalAlignmentKey,
+                                                    .withProperty(Widget::HorizontalAlignmentProperty,
                                                                   HorizontalAlignment::Left);
                                             }))
                         .spacing(4.0f)),

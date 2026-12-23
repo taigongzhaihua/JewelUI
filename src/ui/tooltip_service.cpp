@@ -469,38 +469,38 @@ Element TooltipService::attach(Element child, const TooltipOptions& options) {
     if (!child.isValid()) {
         return child;
     }
-    return child.withProperty(TextKey, options.text)
-        .withProperty(PlacementKey, options.placement)
-        .withProperty(TriggerKey, options.trigger)
-        .withProperty(ShowDelayKey, nonNegative(options.showDelay))
-        .withProperty(DurationKey, nonNegative(options.duration))
-        .withProperty(GapKey, (std::max)(options.gap, 0.0f))
-        .withProperty(ConstrainToOwnerKey, options.constrainToOwner);
+    return child.withProperty(TextProperty, options.text)
+        .withProperty(PlacementProperty, options.placement)
+        .withProperty(TriggerProperty, options.trigger)
+        .withProperty(ShowDelayProperty, nonNegative(options.showDelay))
+        .withProperty(DurationProperty, nonNegative(options.duration))
+        .withProperty(GapProperty, (std::max)(options.gap, 0.0f))
+        .withProperty(ConstrainToOwnerProperty, options.constrainToOwner);
 }
 
 void TooltipService::attach(Widget& widget, const TooltipOptions& options) {
-    widget.setProperty(TextKey, options.text)
-        .setProperty(PlacementKey, options.placement)
-        .setProperty(TriggerKey, options.trigger)
-        .setProperty(ShowDelayKey, nonNegative(options.showDelay))
-        .setProperty(DurationKey, nonNegative(options.duration))
-        .setProperty(GapKey, (std::max)(options.gap, 0.0f))
-        .setProperty(ConstrainToOwnerKey, options.constrainToOwner);
+    widget.setProperty(TextProperty, options.text)
+        .setProperty(PlacementProperty, options.placement)
+        .setProperty(TriggerProperty, options.trigger)
+        .setProperty(ShowDelayProperty, nonNegative(options.showDelay))
+        .setProperty(DurationProperty, nonNegative(options.duration))
+        .setProperty(GapProperty, (std::max)(options.gap, 0.0f))
+        .setProperty(ConstrainToOwnerProperty, options.constrainToOwner);
 }
 
 TooltipOptions TooltipService::optionsOf(const Widget& widget) {
     TooltipOptions options;
-    options.text = widget.getProperty(TextKey);
+    options.text = widget.getProperty(TextProperty);
     if (options.text.empty()) {
         options.text = widget.tooltip();
     }
-    options.placement = widget.getProperty(PlacementKey);
-    options.trigger = widget.getProperty(TriggerKey);
-    options.showDelay = nonNegative(widget.getProperty(ShowDelayKey));
-    options.duration = nonNegative(widget.getProperty(DurationKey));
-    options.gap = (std::max)(widget.getProperty(GapKey), 0.0f);
-    options.constrainToOwner = widget.getProperty(ConstrainToOwnerKey);
-    if (const auto present = widget.getProperty(detail::TooltipAccess::PresentationKey)) {
+    options.placement = widget.getProperty(PlacementProperty);
+    options.trigger = widget.getProperty(TriggerProperty);
+    options.showDelay = nonNegative(widget.getProperty(ShowDelayProperty));
+    options.duration = nonNegative(widget.getProperty(DurationProperty));
+    options.gap = (std::max)(widget.getProperty(GapProperty), 0.0f);
+    options.constrainToOwner = widget.getProperty(ConstrainToOwnerProperty);
+    if (const auto present = widget.getProperty(detail::TooltipAccess::PresentationProperty)) {
         present(widget, options);
     }
     return options;

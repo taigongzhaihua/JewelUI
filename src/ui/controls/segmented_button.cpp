@@ -29,7 +29,7 @@ style::SegmentedButtonView SegmentedButton::view() const {
 }
 
 SegmentedButton& SegmentedButton::items(std::vector<std::string> labels) {
-    setProperty(ItemsKey, std::move(labels));
+    setProperty(ItemsProperty, std::move(labels));
     return *this;
 }
 
@@ -51,7 +51,7 @@ void SegmentedButton::writeItems(std::vector<std::string> labels) {
 }
 
 SegmentedButton& SegmentedButton::selectedIndex(int index) {
-    setProperty(IsSelectedIndexKey, index);
+    setProperty(IsSelectedIndexProperty, index);
     return *this;
 }
 
@@ -219,8 +219,8 @@ void SegmentedButton::applyCommand(const Command& command) {
 
 void SegmentedButton::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, ItemsKey, items_);
-    addProperty(properties, IsSelectedIndexKey, selectedIndex_);
+    addProperty(properties, ItemsProperty, items_);
+    addProperty(properties, IsSelectedIndexProperty, selectedIndex_);
 }
 
 std::shared_ptr<const detail::ElementPayload> SegmentedButton::snapshotPayload() const {

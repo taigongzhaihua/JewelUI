@@ -27,19 +27,19 @@ private:
             demoCase(
                 "确定进度",
                 "Element(ProgressRing())\n"
-                "    .withProperty(ProgressRing::ValueKey, 70.0f)",
+                "    .withProperty(ProgressRing::ValueProperty, 70.0f)",
                 Row().spacing(16.0f).children({
-                    Element(ProgressRing()).withProperty(ProgressRing::ValueKey, 70.0f),
+                    Element(ProgressRing()).withProperty(ProgressRing::ValueProperty, 70.0f),
                     text("已完成 70%", Scale::BodyMedium),
                 }),
                 "用圆环展示确定进度。"),
             demoCase(
                 "不定进度",
                 "Element(ProgressRing())\n"
-                "    .withProperty(ProgressRing::IsIndeterminateKey, true)",
+                "    .withProperty(ProgressRing::IsIndeterminateProperty, true)",
                 Row().spacing(16.0f).children({
                     Element(ProgressRing())
-                        .withProperty(ProgressRing::IsIndeterminateKey, true),
+                        .withProperty(ProgressRing::IsIndeterminateProperty, true),
                     text("等待任务完成…", Scale::BodyMedium),
                 }),
                 "总量未知时使用循环圆环。"),

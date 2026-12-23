@@ -40,14 +40,14 @@ private:
                 "Stack().children({\n"
                 "    Card().minWidth(240.0f).minHeight(96.0f),\n"
                 "    Element(TextBlock(\"右上角标签\"))\n"
-                "        .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Right)\n"
-                "        .withProperty(Widget::VerticalAlignmentKey, VerticalAlignment::Top),\n"
+                "        .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Right)\n"
+                "        .withProperty(Widget::VerticalAlignmentProperty, VerticalAlignment::Top),\n"
                 "})",
                 Stack().children({
                     Card().minWidth(240.0f).minHeight(96.0f),
                     Element(text("右上角标签", Scale::BodySmall))
-                        .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Right)
-                        .withProperty(Widget::VerticalAlignmentKey, VerticalAlignment::Top),
+                        .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Right)
+                        .withProperty(Widget::VerticalAlignmentProperty, VerticalAlignment::Top),
                 }),
                 "利用对齐属性把前景放到背景的指定角落。"),
         };

@@ -24,22 +24,22 @@ void TitleBar::initialize() {
 }
 
 TitleBar& TitleBar::title(std::string value) {
-    setProperty(TitleKey, std::move(value));
+    setProperty(TitleProperty, std::move(value));
     return *this;
 }
 
 TitleBar& TitleBar::showMinimize(bool value) {
-    setProperty(ShowMinimizeKey, value);
+    setProperty(ShowMinimizeProperty, value);
     return *this;
 }
 
 TitleBar& TitleBar::showMaximize(bool value) {
-    setProperty(ShowMaximizeKey, value);
+    setProperty(ShowMaximizeProperty, value);
     return *this;
 }
 
 TitleBar& TitleBar::showClose(bool value) {
-    setProperty(ShowCloseKey, value);
+    setProperty(ShowCloseProperty, value);
     return *this;
 }
 
@@ -299,8 +299,8 @@ void TitleBar::onEnabledChanged(bool enabled) {
 
 void TitleBar::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, TitleKey, ShowMinimizeKey, ShowMaximizeKey,
-                               ShowCloseKey);
+    detail::snapshotProperties(*this, properties, TitleProperty, ShowMinimizeProperty, ShowMaximizeProperty,
+                               ShowCloseProperty);
 }
 
 } // namespace jewel

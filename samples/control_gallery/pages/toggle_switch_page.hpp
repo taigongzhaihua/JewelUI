@@ -32,28 +32,28 @@ private:
             demoCase(
                 "双向绑定",
                 "Element(ToggleSwitch())\n"
-                "    .withBinding(ToggleSwitch::CheckedKey, bindTwoWay(on))",
+                "    .withBinding(ToggleSwitch::CheckedProperty, bindTwoWay(on))",
                 Row().spacing(12.0f).children({
-                    Element(ToggleSwitch()).withBinding(ToggleSwitch::CheckedKey, bindTwoWay(on)),
+                    Element(ToggleSwitch()).withBinding(ToggleSwitch::CheckedProperty, bindTwoWay(on)),
                     text(bind(caption)),
                 }),
                 "点击切换开关并更新绑定值。"),
             demoCase(
                 "初始状态",
-                "Element(ToggleSwitch()).withProperty(ToggleSwitch::CheckedKey, false)\n"
-                "Element(ToggleSwitch()).withProperty(ToggleSwitch::CheckedKey, true)",
+                "Element(ToggleSwitch()).withProperty(ToggleSwitch::CheckedProperty, false)\n"
+                "Element(ToggleSwitch()).withProperty(ToggleSwitch::CheckedProperty, true)",
                 Row().spacing(16.0f).children({
-                    Element(ToggleSwitch()).withProperty(ToggleSwitch::CheckedKey, false),
-                    Element(ToggleSwitch()).withProperty(ToggleSwitch::CheckedKey, true),
+                    Element(ToggleSwitch()).withProperty(ToggleSwitch::CheckedProperty, false),
+                    Element(ToggleSwitch()).withProperty(ToggleSwitch::CheckedProperty, true),
                 }),
                 "由模型决定初始为关或开。"),
             demoCase("禁用状态", "Element(ToggleSwitch())\n"
-                                 "    .withProperty(ToggleSwitch::CheckedKey, true)\n"
-                                 "    .withProperty(Control::EnabledKey, false)",
+                                 "    .withProperty(ToggleSwitch::CheckedProperty, true)\n"
+                                 "    .withProperty(Control::EnabledProperty, false)",
                      Row().spacing(12.0f).children({
                          Element(ToggleSwitch())
-                             .withProperty(ToggleSwitch::CheckedKey, true)
-                             .withProperty(Control::EnabledKey, false),
+                             .withProperty(ToggleSwitch::CheckedProperty, true)
+                             .withProperty(Control::EnabledProperty, false),
                      }),
                      "禁用后不响应点击与键盘切换。"),
         };

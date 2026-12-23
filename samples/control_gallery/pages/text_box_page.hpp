@@ -26,11 +26,11 @@ private:
 
     Element inputBox() {
         return Element(TextBox())
-            .withProperty(TextBox::PlaceholderKey, std::string("在这里输入…"))
-            .withProperty(Widget::MinWidthKey, 360.0f)
-            .withProperty(Widget::MaxWidthKey, 360.0f)
-            .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left)
-            .withBinding(TextBox::TextKey, bindTwoWay(typed));
+            .withProperty(TextBox::PlaceholderProperty, std::string("在这里输入…"))
+            .withProperty(Widget::MinWidthProperty, 360.0f)
+            .withProperty(Widget::MaxWidthProperty, 360.0f)
+            .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left)
+            .withBinding(TextBox::TextProperty, bindTwoWay(typed));
     }
 
     std::vector<DemoCase> examples() {
@@ -39,8 +39,8 @@ private:
             demoCase(
                 "单行输入",
                 "Element(TextBox())\n"
-                "    .withProperty(TextBox::PlaceholderKey, \"在这里输入…\")\n"
-                "    .withBinding(TextBox::TextKey, bindTwoWay(typed))",
+                "    .withProperty(TextBox::PlaceholderProperty, \"在这里输入…\")\n"
+                "    .withBinding(TextBox::TextProperty, bindTwoWay(typed))",
                 Column().spacing(12.0f).children({
                     inputBox(),
                     text(bind(typed), Scale::BodyLarge),
@@ -49,46 +49,46 @@ private:
             demoCase(
                 "样式变体",
                 "Element(TextBox())\n"
-                "    .withProperty(TextBox::VariantKey, \"" + variant + "\")\n"
-                "    .withProperty(TextBox::PlaceholderKey, \"" + alternateFieldLabel() + "\")",
+                "    .withProperty(TextBox::VariantProperty, \"" + variant + "\")\n"
+                "    .withProperty(TextBox::PlaceholderProperty, \"" + alternateFieldLabel() + "\")",
                 Column().spacing(12.0f).children({
                     Element(TextBox())
-                        .withProperty(TextBox::VariantKey, variant)
-                        .withProperty(TextBox::PlaceholderKey, alternateFieldLabel())
-                        .withProperty(Widget::MinWidthKey, 360.0f)
-                        .withProperty(Widget::MaxWidthKey, 360.0f)
-                        .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left),
+                        .withProperty(TextBox::VariantProperty, variant)
+                        .withProperty(TextBox::PlaceholderProperty, alternateFieldLabel())
+                        .withProperty(Widget::MinWidthProperty, 360.0f)
+                        .withProperty(Widget::MaxWidthProperty, 360.0f)
+                        .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left),
                 }),
-                "通过 VariantKey 切换输入框的容器样式。"),
+                "通过 VariantProperty 切换输入框的容器样式。"),
             demoCase(
                 "多行输入",
                 "Element(TextBox())\n"
-                "    .withProperty(TextBox::PlaceholderKey, \"多行输入：回车换行\")\n"
-                "    .withProperty(TextBox::AcceptsReturnKey, true)\n"
-                "    .withProperty(TextBox::WrappingKey, TextWrapping::Wrap)",
+                "    .withProperty(TextBox::PlaceholderProperty, \"多行输入：回车换行\")\n"
+                "    .withProperty(TextBox::AcceptsReturnProperty, true)\n"
+                "    .withProperty(TextBox::WrappingProperty, TextWrapping::Wrap)",
                 Column().spacing(12.0f).children({
                     Element(TextBox())
-                        .withProperty(TextBox::PlaceholderKey,
+                        .withProperty(TextBox::PlaceholderProperty,
                                       std::string("多行输入：回车换行，超出高度滚动"))
-                        .withProperty(TextBox::AcceptsReturnKey, true)
-                        .withProperty(TextBox::WrappingKey, TextWrapping::Wrap)
-                        .withProperty(Widget::MinWidthKey, 360.0f)
-                        .withProperty(Widget::MaxWidthKey, 360.0f)
-                        .withProperty(Widget::MaxHeightKey, 96.0f)
-                        .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left),
+                        .withProperty(TextBox::AcceptsReturnProperty, true)
+                        .withProperty(TextBox::WrappingProperty, TextWrapping::Wrap)
+                        .withProperty(Widget::MinWidthProperty, 360.0f)
+                        .withProperty(Widget::MaxWidthProperty, 360.0f)
+                        .withProperty(Widget::MaxHeightProperty, 96.0f)
+                        .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left),
                 }),
                 "打开回车换行后，文本框随内容滚动。"),
             demoCase("禁用状态",
                      "Element(TextBox())\n"
-                     "    .withProperty(TextBox::TextKey, \"只读内容\")\n"
-                     "    .withProperty(Control::EnabledKey, false)",
+                     "    .withProperty(TextBox::TextProperty, \"只读内容\")\n"
+                     "    .withProperty(Control::EnabledProperty, false)",
                      Column().spacing(12.0f).children({
                          Element(TextBox())
-                             .withProperty(TextBox::TextKey, std::string("只读内容"))
-                             .withProperty(Widget::MinWidthKey, 360.0f)
-                             .withProperty(Widget::MaxWidthKey, 360.0f)
-                             .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left)
-                             .withProperty(Control::EnabledKey, false),
+                             .withProperty(TextBox::TextProperty, std::string("只读内容"))
+                             .withProperty(Widget::MinWidthProperty, 360.0f)
+                             .withProperty(Widget::MaxWidthProperty, 360.0f)
+                             .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left)
+                             .withProperty(Control::EnabledProperty, false),
                      }),
                      "禁用文本框不响应输入与焦点。"),
         };

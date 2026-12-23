@@ -42,7 +42,7 @@ void checkComboBox() {
 
 | 操作 | 是否回调 `onSelectionChanged` |
 | --- | --- |
-| `selectedIndex`、`SelectedIndexKey` 或绑定写入 | 否 |
+| `selectedIndex`、`SelectedIndexProperty` 或绑定写入 | 否 |
 | 替换 `items` 后内部夹取选中值 | 否 |
 | 用户在展开菜单选中不同项 | 是，传新下标 |
 | 关闭时按上下键选择不同项、Home 或 End | 是，传新下标 |

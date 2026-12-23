@@ -34,8 +34,8 @@ void configureToggles() {
 
 | API | 读取 | 程序化写入 | 用户激活 |
 | --- | --- | --- | --- |
-| `ToggleButton` | `checked()` | `checked(bool)` / `IsCheckedKey`，不回调 | `onToggled(bool)` 报告新值 |
-| `ToggleSwitch` | `isChecked()` | `checked(bool)` / `CheckedKey`，不回调 | `onToggled(bool)` 报告新值 |
+| `ToggleButton` | `checked()` | `checked(bool)` / `IsCheckedProperty`，不回调 | `onToggled(bool)` 报告新值 |
+| `ToggleSwitch` | `isChecked()` | `checked(bool)` / `CheckedProperty`，不回调 | `onToggled(bool)` 报告新值 |
 
 两者默认均关闭。`toggle()` 是显式的程序化激活操作：翻转状态并调用 `onToggled`；它不同于状态 setter，因此同步模型时不要调用 `toggle()`。用户点击需要在控件内按下并在控件内抬起；获得焦点后，空格和 Enter 也可切换。禁用控件不会响应用户输入，但直接调用 `toggle()` 仍会改变状态并发出回调。
 
@@ -43,6 +43,6 @@ void configureToggles() {
 
 ## 样式与生命周期
 
-`ToggleButton` 继承 `Button::text()`、`variant()`、`TextKey` 和 `VariantKey`，同时可挂载自定义内容；选中状态使用自己的 `IsCheckedKey`。`ToggleSwitch` 的尺寸、轨道、滑块、状态层和焦点指示交由当前设计包绘制，应用不应假设固定像素尺寸。
+`ToggleButton` 继承 `Button::text()`、`variant()`、`TextProperty` 和 `VariantProperty`，同时可挂载自定义内容；选中状态使用自己的 `IsCheckedProperty`。`ToggleSwitch` 的尺寸、轨道、滑块、状态层和焦点指示交由当前设计包绘制，应用不应假设固定像素尺寸。
 
 控件及其 setter、焦点和回调只在 UI 线程使用。实例由 `Ref<T>` 或父节点持有；回调在控件存活期间被持有，捕获所有者时需留意引用环。

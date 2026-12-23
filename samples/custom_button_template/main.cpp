@@ -26,9 +26,9 @@ jewel::ControlTemplate flatButtonTemplate() {
     return jewel::ControlTemplate(frame)
         .part<jewel::Border>("PART_Background")
         .part<jewel::TextBlock>("PART_Label")
-        // `TextBlock::TextKey` 跟随 `Button::TextKey`，因此修改按钮文字
+        // `TextBlock::TextProperty` 跟随 `Button::TextProperty`，因此修改按钮文字
         // 只会重绘标签，不会重建整棵树。
-        .bind(jewel::Button::TextKey, "PART_Label", jewel::TextBlock::TextKey);
+        .bind(jewel::Button::TextProperty, "PART_Label", jewel::TextBlock::TextProperty);
 }
 
 } // namespace

@@ -16,7 +16,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/command.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -61,8 +61,8 @@ namespace jewel {
 ///
 /// @par 动作与可选中形态
 /// 默认 `toggleable(false)` 时它是普通动作按钮：用户点击、空格或回车只触发 `onClick()`
-/// 与命令，不会改变 `checked()`；`checked()` / `IsCheckedKey` 仍可由模型驱动，用于由
-/// 外部确定"选中外观"。写入 `toggleable(true)`（`ToggleableKey`）后成为可选中形态：
+/// 与命令，不会改变 `checked()`；`checked()` / `IsCheckedProperty` 仍可由模型驱动，用于由
+/// 外部确定"选中外观"。写入 `toggleable(true)`（`ToggleableProperty`）后成为可选中形态：
 /// 用户操作先翻转状态并触发 `onToggled(bool)`，再走点击与命令。`checked(bool)` 是程序化
 /// 写入（只改状态、不回调），`toggle()` 是显式程序化切换。
 ///
@@ -164,7 +164,7 @@ private:
 
 public:
     /// @brief 属性标识：是否为可选中形态。
-    static inline const PropertyKey<bool> ToggleableKey =
+    static inline const PropertyDescriptor<bool> ToggleableProperty =
         detail::makeProperty<bool, IconButton, &IconButton::writeToggleable,
                              &IconButton::toggleableValue>("IconButton.Toggleable",
                                                            Invalidation::Paint);
@@ -177,7 +177,7 @@ public:
     /// @param IsChecked 名称实参 `"IconButton.IsChecked"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"IconButton.IsChecked"` 为名的属性标识。
-    static inline const PropertyKey<bool> IsCheckedKey =
+    static inline const PropertyDescriptor<bool> IsCheckedProperty =
         detail::makeProperty<bool, IconButton, &IconButton::writeChecked,
                              &IconButton::checkedValue>("IconButton.IsChecked",
                                                         Invalidation::Paint);

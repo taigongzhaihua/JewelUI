@@ -17,7 +17,7 @@ void checkDeclarations() {
     auto copy = base;
     auto recent = base.withKey("recent");
     auto other = base.withKey("other")
-        .withProperty(Button::TextKey, std::string("浏览…"));
+        .withProperty(Button::TextProperty, std::string("浏览…"));
     Element row = Row().spacing(8.0f).children({recent, other});
     assert(base == copy && base.key().empty());
     assert(base != recent && base.type() == recent.type());
@@ -33,8 +33,8 @@ void checkDeclarations() {
 | `withKey(std::string_view)` | `key()` | 在同一父节点下保持身份的业务键 |
 | `withPart(name)` | `part()`、`Control::part<T>` | 模板内部约定的部件名，不参与列表项身份匹配 |
 | `withProperty(key, value)` | 挂载后 `getProperty(key)` | 已知类型的立即值，同一键重复声明时后者覆盖前者 |
-| `withBinding(key, binding)` | 挂载时读取并订阅 | 用模型持续提供值，详见 [PropertyKey](PropertyKey.md) |
-| `withProperty(Grid::RowKey, 2)` | 挂载后 `getProperty(Grid::RowKey)` | 附加键与普通键共用属性表，也可以用 `withBinding` |
+| `withBinding(key, binding)` | 挂载时读取并订阅 | 用模型持续提供值，详见 [PropertyDescriptor](PropertyDescriptor.md) |
+| `withProperty(Grid::RowProperty, 2)` | 挂载后 `getProperty(Grid::RowProperty)` | 附加键与普通键共用属性表，也可以用 `withBinding` |
 | `withCommand(command)` | `command()`，未指定时为空指针 | [控件激活时执行的动作](Command.md) |
 | `withBehavior<B>(args...)` | 挂载后 `hasBehaviorType(behaviorTypeOf<B>())` | [声明控件行为](Control.md)，同类型最后一次配置生效 |
 
@@ -48,4 +48,4 @@ void checkDeclarations() {
 - 没有键时按类型和顺序向前匹配。两个同类型行交换后，原位置的编辑状态可能对应了另一条业务记录。
 - 同一键从输入框换成标签时，因类型不同会重新挂载。键不能把旧类型的内部状态转换成新类型。
 
-附加属性不再使用 `TypeId` 和 `AttachedValue`。把旧的 `withAttached` 调用改为 `withProperty`，直接传入键要求的类型。例如徽标使用 `Badge::AttachedTextKey` 和 `Badge::AnchorKey`，提示延迟使用 `TooltipService::ShowDelayKey` 和 `std::chrono::milliseconds`。`Grid::cell` 等便捷入口仍可用。移除声明时只清除原声明附加的键，不影响其他实例附加值。
+附加属性不再使用 `TypeId` 和 `AttachedValue`。把旧的 `withAttached` 调用改为 `withProperty`，直接传入键要求的类型。例如徽标使用 `Badge::AttachedTextProperty` 和 `Badge::AnchorProperty`，提示延迟使用 `TooltipService::ShowDelayProperty` 和 `std::chrono::milliseconds`。`Grid::cell` 等便捷入口仍可用。移除声明时只清除原声明附加的键，不影响其他实例附加值。

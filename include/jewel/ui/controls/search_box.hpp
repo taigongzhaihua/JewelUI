@@ -17,7 +17,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <functional>
 #include <memory>
@@ -35,7 +35,7 @@ namespace jewel {
 ///
 /// @par 文本与回调
 /// `text()` 是唯一的事实来源。程序化写入 `text()` 与调用 `clear()` 会走属性通道并通知
-/// `TextKey` 的观察者，但**不**调用 `onTextChanged`；`onTextChanged(const std::string&)`
+/// `TextProperty` 的观察者，但**不**调用 `onTextChanged`；`onTextChanged(const std::string&)`
 /// 只在用户编辑（键入、删除、撤销、输入法提交）或点击清除按钮/Esc 清空时调用。
 /// `onSubmit(const std::string&)` 在 `Enter`、`applyCommand` 或调用 `submit()` 时调用。
 ///
@@ -187,7 +187,7 @@ public:
     /// @param Text 名称实参 `"SearchBox.Text"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"SearchBox.Text"` 为名的属性标识。
-    static inline const PropertyKey<std::string> TextKey =
+    static inline const PropertyDescriptor<std::string> TextProperty =
         detail::makeProperty<std::string, SearchBox, &SearchBox::writeText,
                              &SearchBox::textValue>("SearchBox.Text", Invalidation::Measure);
 
@@ -195,7 +195,7 @@ public:
     /// @param Placeholder 名称实参 `"SearchBox.Placeholder"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"SearchBox.Placeholder"` 为名的属性标识。
-    static inline const PropertyKey<std::string> PlaceholderKey = detail::makeProperty<
+    static inline const PropertyDescriptor<std::string> PlaceholderProperty = detail::makeProperty<
         std::string, SearchBox, &SearchBox::writePlaceholder, &SearchBox::placeholderValue>(
         "SearchBox.Placeholder", Invalidation::Paint);
 
@@ -203,7 +203,7 @@ public:
     /// @param Variant 名称实参 `"SearchBox.Variant"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"SearchBox.Variant"` 为名的属性标识。
-    static inline const PropertyKey<std::string> VariantKey = detail::makeProperty<
+    static inline const PropertyDescriptor<std::string> VariantProperty = detail::makeProperty<
         std::string, SearchBox, &SearchBox::writeVariant, &SearchBox::variantValue>(
         "SearchBox.Variant", Invalidation::Paint);
 

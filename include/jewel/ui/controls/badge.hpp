@@ -15,7 +15,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/style/control_visual.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/element.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 #include <jewel/ui/type_id.hpp>
 
 #include <cstdint>
@@ -46,8 +46,8 @@ enum class BadgeAnchor : std::uint8_t {
 
 /// @brief 单个控件上的徽标配置（设计 05 §7.1.20）。
 ///
-/// 常通过附加属性声明：`Badge::AttachedTextKey` 设置文字、`Badge::AnchorKey` 选择
-/// 锚点位置、`Badge::OffsetXKey` / `Badge::OffsetYKey` 微调偏移。也可用
+/// 常通过附加属性声明：`Badge::AttachedTextProperty` 设置文字、`Badge::AnchorProperty` 选择
+/// 锚点位置、`Badge::OffsetXProperty` / `Badge::OffsetYProperty` 微调偏移。也可用
 /// `Badge::attach()` 一次写入全部字段。`text` 为空表示小徽标圆点，非空表示大徽标标签。
 struct BadgeOptions {
     std::string text; ///< 徽标文字，UTF-8 编码；空串表示小徽标圆点。
@@ -59,8 +59,8 @@ struct BadgeOptions {
 ///
 /// 两种用法：
 ///
-/// - **附着到其它控件**：直接在元素上逐项附加 `Badge::AttachedTextKey` /
-///   `Badge::AnchorKey` / `OffsetXKey` / `OffsetYKey`（或用
+/// - **附着到其它控件**：直接在元素上逐项附加 `Badge::AttachedTextProperty` /
+///   `Badge::AnchorProperty` / `OffsetXProperty` / `OffsetYProperty`（或用
 ///   `Badge::attach()` 一次写入）即可。任意 `Widget` 带徽标文字装饰键时，会在子内容之后
 ///   的前景层绘制徽标：锚点照常布局、命中与持有焦点；徽标中心落在所选 `BadgeAnchor`
 ///   对应的控件点位上（默认右上角），可溢出边界，偏移属性在此基础上继续平移。
@@ -77,8 +77,8 @@ struct BadgeOptions {
 ///
 /// @code{.cpp}
 /// jewel::Element badged = jewel::Element(jewel::IconButton(icon))
-///     .withProperty(jewel::Badge::AttachedTextKey, std::string("3"))
-///     .withProperty(jewel::Badge::AnchorKey, jewel::BadgeAnchor::TopRight);
+///     .withProperty(jewel::Badge::AttachedTextProperty, std::string("3"))
+///     .withProperty(jewel::Badge::AnchorProperty, jewel::BadgeAnchor::TopRight);
 /// jewel::Badge dot; // 6×6 独立小徽标
 /// @endcode
 ///
@@ -102,16 +102,16 @@ public:
     explicit Badge(Dispatcher& dispatcher);
 
     /// @brief 徽标前景装饰；显式空字符串绘制圆点，移除键则不绘制。
-    static inline const DecorationKey<std::string> AttachedTextKey{
+    static inline const DecorationProperty<std::string> AttachedTextProperty{
         "Badge.AttachedText", {}, paintAttached};
     /// @brief Badge 的 Anchor 附加属性。
-    static inline const AttachedProperty<BadgeAnchor> AnchorKey{
+    static inline const AttachedProperty<BadgeAnchor> AnchorProperty{
         "Badge.Anchor", BadgeAnchor::TopRight, Invalidation::Paint};
     /// @brief Badge 的 OffsetX 附加属性。
-    static inline const AttachedProperty<float> OffsetXKey{
+    static inline const AttachedProperty<float> OffsetXProperty{
         "Badge.OffsetX", 0.0f, Invalidation::Paint};
     /// @brief Badge 的 OffsetY 附加属性。
-    static inline const AttachedProperty<float> OffsetYKey{
+    static inline const AttachedProperty<float> OffsetYProperty{
         "Badge.OffsetY", 0.0f, Invalidation::Paint};
 
     /// @brief 给元素附加一份徽标配置。
@@ -165,7 +165,7 @@ public:
     /// @param Text 名称实参 `"Badge.Text"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Badge.Text"` 为名的属性标识。
-    static inline const PropertyKey<std::string> TextKey =
+    static inline const PropertyDescriptor<std::string> TextProperty =
         detail::makeProperty<std::string, Badge, &Badge::writeText, &Badge::textValue>(
             "Badge.Text", Invalidation::Measure);
 

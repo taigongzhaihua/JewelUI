@@ -140,7 +140,7 @@ void TreeViewItem::init() {
 }
 
 TreeViewItem& TreeViewItem::header(std::string value) {
-    return static_cast<TreeViewItem&>(setProperty(HeaderKey, std::move(value)));
+    return static_cast<TreeViewItem&>(setProperty(HeaderProperty, std::move(value)));
 }
 
 void TreeViewItem::writeHeader(std::string value) {
@@ -153,7 +153,7 @@ void TreeViewItem::writeHeader(std::string value) {
 }
 
 TreeViewItem& TreeViewItem::supportingText(std::string value) {
-    return static_cast<TreeViewItem&>(setProperty(SupportingTextKey, std::move(value)));
+    return static_cast<TreeViewItem&>(setProperty(SupportingTextProperty, std::move(value)));
 }
 
 void TreeViewItem::writeSupportingText(std::string value) {
@@ -166,7 +166,7 @@ void TreeViewItem::writeSupportingText(std::string value) {
 }
 
 TreeViewItem& TreeViewItem::trailingText(std::string value) {
-    return static_cast<TreeViewItem&>(setProperty(TrailingTextKey, std::move(value)));
+    return static_cast<TreeViewItem&>(setProperty(TrailingTextProperty, std::move(value)));
 }
 
 void TreeViewItem::writeTrailingText(std::string value) {
@@ -179,7 +179,7 @@ void TreeViewItem::writeTrailingText(std::string value) {
 }
 
 TreeViewItem& TreeViewItem::icon(SvgDocument value) {
-    return static_cast<TreeViewItem&>(setProperty(IconKey, std::move(value)));
+    return static_cast<TreeViewItem&>(setProperty(IconProperty, std::move(value)));
 }
 
 void TreeViewItem::writeIcon(SvgDocument value) {
@@ -192,7 +192,7 @@ void TreeViewItem::writeIcon(SvgDocument value) {
 }
 
 TreeViewItem& TreeViewItem::items(std::vector<Ref<TreeViewItem>> value) {
-    return static_cast<TreeViewItem&>(setProperty(ItemsKey, std::move(value)));
+    return static_cast<TreeViewItem&>(setProperty(ItemsProperty, std::move(value)));
 }
 
 void TreeViewItem::writeItems(std::vector<Ref<TreeViewItem>> value) {
@@ -228,7 +228,7 @@ void TreeViewItem::writeItems(std::vector<Ref<TreeViewItem>> value) {
 }
 
 TreeViewItem& TreeViewItem::isExpanded(bool value) {
-    return static_cast<TreeViewItem&>(setProperty(IsExpandedKey, value));
+    return static_cast<TreeViewItem&>(setProperty(IsExpandedProperty, value));
 }
 
 void TreeViewItem::writeExpanded(bool value) {
@@ -256,7 +256,7 @@ TreeViewItem& TreeViewItem::onExpandedChanged(ExpandedHandler handler) {
 }
 
 TreeViewItem& TreeViewItem::selected(bool value) {
-    return static_cast<TreeViewItem&>(setProperty(SelectedKey, value));
+    return static_cast<TreeViewItem&>(setProperty(SelectedProperty, value));
 }
 
 void TreeViewItem::writeSelected(bool value) {
@@ -548,10 +548,10 @@ void TreeViewItem::onEnabledChanged(bool enabled) {
 
 void TreeViewItem::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, HeaderKey, SupportingTextKey, TrailingTextKey);
-    addProperty(properties, IconKey, icon_);
-    addProperty(properties, ItemsKey, items_);
-    detail::snapshotProperties(*this, properties, IsExpandedKey, SelectedKey);
+    detail::snapshotProperties(*this, properties, HeaderProperty, SupportingTextProperty, TrailingTextProperty);
+    addProperty(properties, IconProperty, icon_);
+    addProperty(properties, ItemsProperty, items_);
+    detail::snapshotProperties(*this, properties, IsExpandedProperty, SelectedProperty);
 }
 
 std::shared_ptr<const detail::ElementPayload> TreeViewItem::snapshotPayload() const {
@@ -580,7 +580,7 @@ void TreeView::init() {
 }
 
 TreeView& TreeView::roots(std::vector<Ref<TreeViewItem>> value) {
-    return static_cast<TreeView&>(setProperty(RootsKey, std::move(value)));
+    return static_cast<TreeView&>(setProperty(RootsProperty, std::move(value)));
 }
 
 void TreeView::writeRoots(std::vector<Ref<TreeViewItem>> value) {
@@ -609,7 +609,7 @@ void TreeView::writeRoots(std::vector<Ref<TreeViewItem>> value) {
 }
 
 TreeView& TreeView::selectionMode(SelectionMode value) {
-    return static_cast<TreeView&>(setProperty(SelectionModeKey, value));
+    return static_cast<TreeView&>(setProperty(SelectionModeProperty, value));
 }
 
 void TreeView::writeSelectionMode(SelectionMode value) {
@@ -628,7 +628,7 @@ void TreeView::writeSelectionMode(SelectionMode value) {
 }
 
 TreeView& TreeView::selectedItems(std::vector<Ref<TreeViewItem>> value) {
-    return static_cast<TreeView&>(setProperty(SelectedItemsKey, std::move(value)));
+    return static_cast<TreeView&>(setProperty(SelectedItemsProperty, std::move(value)));
 }
 
 void TreeView::writeSelectedItems(std::vector<Ref<TreeViewItem>> value) {
@@ -639,7 +639,7 @@ void TreeView::writeSelectedItems(std::vector<Ref<TreeViewItem>> value) {
     selectedItems_ = std::move(value);
     applySelectionToItems();
     // 本键由 setProperty 通知；单条目键从同一状态派生，这里补一次。
-    notifyPropertyChanged(SelectedItemKey);
+    notifyPropertyChanged(SelectedItemProperty);
     invalidatePaint();
 }
 
@@ -648,7 +648,7 @@ TreeView& TreeView::selectedItem(TreeViewItem* value) {
         return selectedItems({});
     }
     if (Ref<TreeViewItem> found = findItemRef(*value); found != nullptr) {
-        setProperty(SelectedItemKey, std::move(found));
+        setProperty(SelectedItemProperty, std::move(found));
     }
     return *this;
 }
@@ -673,7 +673,7 @@ void TreeView::writeSelectedItem(Ref<TreeViewItem> value) {
     selectedItems_ = std::move(next);
     applySelectionToItems();
     // 本键由 setProperty 通知；集合键从同一状态派生，这里补一次。
-    notifyPropertyChanged(SelectedItemsKey);
+    notifyPropertyChanged(SelectedItemsProperty);
     invalidatePaint();
 }
 
@@ -774,8 +774,8 @@ bool TreeView::applySelection(std::vector<Ref<TreeViewItem>> next) {
 }
 
 void TreeView::notifySelectionKeys() {
-    notifyPropertyChanged(SelectedItemKey);
-    notifyPropertyChanged(SelectedItemsKey);
+    notifyPropertyChanged(SelectedItemProperty);
+    notifyPropertyChanged(SelectedItemsProperty);
 }
 
 void TreeView::activateItem(TreeViewItem& item) {
@@ -1027,10 +1027,10 @@ bool TreeView::hitTestCore(Point localPoint, const HitTestOptions& options,
 
 void TreeView::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, RootsKey, roots_);
-    addProperty(properties, SelectionModeKey, selectionMode_);
-    addProperty(properties, SelectedItemsKey, selectedItems_);
-    addProperty(properties, SelectedItemKey, selectedItemValue());
+    addProperty(properties, RootsProperty, roots_);
+    addProperty(properties, SelectionModeProperty, selectionMode_);
+    addProperty(properties, SelectedItemsProperty, selectedItems_);
+    addProperty(properties, SelectedItemProperty, selectedItemValue());
 }
 
 void TreeView::applyCommand(const Command& command) {

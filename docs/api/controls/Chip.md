@@ -30,7 +30,7 @@ void configureFilters() {
 | 空字符串、默认 `"assist"` 或未识别名称 | 运行继承的点击回调 | 不因用户激活而切换 |
 | `"filter"` | 先切换状态并调用 `onToggled(bool)`，再运行点击回调 | 表示过滤项是否启用 |
 
-`checked(bool)`、`IsCheckedKey` 和绑定写入都只是程序化同步，不调用 `onToggled`。`toggle()` 是显式的程序化激活，会翻转状态并调用回调；默认 assist 样式虽可读取这个值，但设计包不会把它绘制为选择态，因此需要实际筛选选择时应设置 `"filter"`。
+`checked(bool)`、`IsCheckedProperty` 和绑定写入都只是程序化同步，不调用 `onToggled`。`toggle()` 是显式的程序化激活，会翻转状态并调用回调；默认 assist 样式虽可读取这个值，但设计包不会把它绘制为选择态，因此需要实际筛选选择时应设置 `"filter"`。
 
 `onToggled` 与继承的 `onClick` 是两个不同通知：filter 芯片点击时先改状态并通知切换，再进入 Button 的点击流程；点击处理器观察到的是新状态。处理器 setter 替换已有处理器，传空函数清除。
 

@@ -39,8 +39,8 @@ void showInBottomRight(jewel::Window& window) {
 | 方法或属性 | 读取和写入的准确含义 |
 | --- | --- |
 | `options() const` | 返回内部配置的只读引用，不是冻结的初始副本。需比较历史值时主动复制 |
-| `title(std::string)` / `title() const` | 写入返回自身，读取返回字符串引用。`TitleKey` 类型是 `PropertyKey<std::string>`，更新系统标题不触发内容布局 |
-| `resize(float width, float height)` / `width()`、`height()` | 改客户区尺寸而非外框。`ClientSizeKey` 类型是 `PropertyKey<Size>`，变更触发重新测量，平台调整后的实际尺寸会回写 |
+| `title(std::string)` / `title() const` | 写入返回自身，读取返回字符串引用。`TitleProperty` 类型是 `PropertyDescriptor<std::string>`，更新系统标题不触发内容布局 |
+| `resize(float width, float height)` / `width()`、`height()` | 改客户区尺寸而非外框。`ClientSizeProperty` 类型是 `PropertyDescriptor<Size>`，变更触发重新测量，平台调整后的实际尺寸会回写 |
 | `position(Point)` / `position()` | 写入屏幕 DIP，未创建时先记录；读取优先使用原生位置，否则配置位置或原点 |
 | `workArea()` / `drag()` | 当前显示器工作区；在自绘标题区按下指针后调用 `drag` 开始系统拖动，不在每个移动事件中重复调用 |
 | `layoutPending()` | 仍有布局未完成。不要在 UI 线程循环等待它变为假，否则会阻塞下一帧 |
@@ -55,8 +55,8 @@ struct DocumentWindowState {
     jewel::Property<std::string> title{"未命名"};
     jewel::Property<jewel::Size> size{jewel::Size{800.0f, 600.0f}};
     void connect(jewel::Window& window) {
-        window.bindProperty(jewel::Window::TitleKey, jewel::bind(title));
-        window.bindProperty(jewel::Window::ClientSizeKey, jewel::bindTwoWay(size));
+        window.bindProperty(jewel::Window::TitleProperty, jewel::bind(title));
+        window.bindProperty(jewel::Window::ClientSizeProperty, jewel::bindTwoWay(size));
     }
 };
 ```

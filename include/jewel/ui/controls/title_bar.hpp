@@ -15,7 +15,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/style/control_visual.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <chrono>
 #include <cstdint>
@@ -134,7 +134,7 @@ public:
     /// @param Title 名称实参 `"TitleBar.Title"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"TitleBar.Title"` 为名的属性标识。
-    static inline const PropertyKey<std::string> TitleKey =
+    static inline const PropertyDescriptor<std::string> TitleProperty =
         detail::makeProperty<std::string, TitleBar, &TitleBar::writeTitle,
                              &TitleBar::titleValue>("TitleBar.Title", Invalidation::Measure);
 
@@ -142,7 +142,7 @@ public:
     /// @param ShowMinimize 名称实参 `"TitleBar.ShowMinimize"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"TitleBar.ShowMinimize"` 为名的属性标识。
-    static inline const PropertyKey<bool> ShowMinimizeKey =
+    static inline const PropertyDescriptor<bool> ShowMinimizeProperty =
         detail::makeProperty<bool, TitleBar, &TitleBar::writeShowMinimize,
                              &TitleBar::showMinimizeValue>("TitleBar.ShowMinimize",
                                                           Invalidation::Measure);
@@ -151,7 +151,7 @@ public:
     /// @param ShowMaximize 名称实参 `"TitleBar.ShowMaximize"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"TitleBar.ShowMaximize"` 为名的属性标识。
-    static inline const PropertyKey<bool> ShowMaximizeKey =
+    static inline const PropertyDescriptor<bool> ShowMaximizeProperty =
         detail::makeProperty<bool, TitleBar, &TitleBar::writeShowMaximize,
                              &TitleBar::showMaximizeValue>("TitleBar.ShowMaximize",
                                                           Invalidation::Measure);
@@ -160,7 +160,7 @@ public:
     /// @param ShowClose 名称实参 `"TitleBar.ShowClose"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"TitleBar.ShowClose"` 为名的属性标识。
-    static inline const PropertyKey<bool> ShowCloseKey =
+    static inline const PropertyDescriptor<bool> ShowCloseProperty =
         detail::makeProperty<bool, TitleBar, &TitleBar::writeShowClose,
                              &TitleBar::showCloseValue>("TitleBar.ShowClose",
                                                        Invalidation::Measure);

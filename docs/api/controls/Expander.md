@@ -25,13 +25,13 @@ jewel::Element advancedSection() {
 
 | 成员 | 说明 |
 | --- | --- |
-| `header(string)` / `HeaderKey` | 标题文字；空字符串表示不画标题 |
-| `content(Element)` / `ContentKey` | 内容根元素；空元素表示没有内容 |
-| `isExpanded(bool)` / `IsExpandedKey` | 展开状态，默认收起；程序化写入不回调 |
-| `expandDirection()` / `ExpandDirectionKey` | `ExpanderExpandDirection::Down`（默认，标题在上）或 `Up`（标题贴底、内容向上展开） |
+| `header(string)` / `HeaderProperty` | 标题文字；空字符串表示不画标题 |
+| `content(Element)` / `ContentProperty` | 内容根元素；空元素表示没有内容 |
+| `isExpanded(bool)` / `IsExpandedProperty` | 展开状态，默认收起；程序化写入不回调 |
+| `expandDirection()` / `ExpandDirectionProperty` | `ExpanderExpandDirection::Down`（默认，标题在上）或 `Up`（标题贴底、内容向上展开） |
 | `toggle()` / `onExpandedChanged(bool)` | 与用户操作等价地切换，并调用状态变化回调 |
 
-`onExpandedChanged(bool)` 只在用户点击标题栏、聚焦后按空格/回车或调用 `toggle()` 改变状态时调用，参数是新状态。`isExpanded(bool)` 和 `IsExpandedKey` 是程序化同步，不触发回调。回调随 `ExpanderPayload` 穿过 `Element` 快照；`withCommand` 会把声明式命令接到用户切换上。
+`onExpandedChanged(bool)` 只在用户点击标题栏、聚焦后按空格/回车或调用 `toggle()` 改变状态时调用，参数是新状态。`isExpanded(bool)` 和 `IsExpandedProperty` 是程序化同步，不触发回调。回调随 `ExpanderPayload` 穿过 `Element` 快照；`withCommand` 会把声明式命令接到用户切换上。
 
 ## 布局与动画
 

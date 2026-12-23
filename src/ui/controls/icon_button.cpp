@@ -31,7 +31,7 @@ style::IconButtonView IconButton::view() const {
 }
 
 IconButton& IconButton::toggleable(bool value) {
-    setProperty(ToggleableKey, value);
+    setProperty(ToggleableProperty, value);
     return *this;
 }
 
@@ -40,7 +40,7 @@ void IconButton::writeToggleable(bool value) {
 }
 
 IconButton& IconButton::checked(bool value) {
-    setProperty(IsCheckedKey, value);
+    setProperty(IsCheckedProperty, value);
     return *this;
 }
 
@@ -151,8 +151,8 @@ void IconButton::applyCommand(const Command& command) {
 
 void IconButton::collectProperties(std::vector<PropertyEntry>& properties) const {
     Button::collectProperties(properties);
-    addProperty(properties, ToggleableKey, toggleable_);
-    addProperty(properties, IsCheckedKey, checked_);
+    addProperty(properties, ToggleableProperty, toggleable_);
+    addProperty(properties, IsCheckedProperty, checked_);
 }
 
 std::shared_ptr<const detail::ElementPayload> IconButton::snapshotPayload() const {

@@ -32,17 +32,17 @@ private:
             demoCase(
                 "双向绑定切换",
                 "Element(ToggleButton(\"收藏\"))\n"
-                "    .withBinding(ToggleButton::IsCheckedKey, bindTwoWay(favorite))",
+                "    .withBinding(ToggleButton::IsCheckedProperty, bindTwoWay(favorite))",
                 Row().spacing(12.0f).children({
                     Element(ToggleButton("收藏"))
-                        .withBinding(ToggleButton::IsCheckedKey, bindTwoWay(favorite)),
+                        .withBinding(ToggleButton::IsCheckedProperty, bindTwoWay(favorite)),
                     text(bind(caption)),
                 }),
                 "点击切换选中状态，并通过绑定写回状态属性。"),
             demoCase("初始选中", "Element(ToggleButton(\"已选\")).withProperty(\n"
-                                 "    ToggleButton::IsCheckedKey, true)",
+                                 "    ToggleButton::IsCheckedProperty, true)",
                      Row().spacing(12.0f).children({
-                         Element(ToggleButton("已选")).withProperty(ToggleButton::IsCheckedKey, true),
+                         Element(ToggleButton("已选")).withProperty(ToggleButton::IsCheckedProperty, true),
                      }),
                      "由模型直接决定初始选中状态。"),
             demoCase("禁用状态", "Element(ToggleButton(\"禁用\").enabled(false))",

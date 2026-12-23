@@ -637,9 +637,9 @@ TEST_CASE("A tree view element carries bindings, commands and payload callbacks"
         .onItemInvoked([&invokes](TreeViewItem* item) { invokes.push_back(item); });
     Ref<Widget> root = reconciler.mount(
         Element(std::move(prototype))
-            .withBinding(TreeView::RootsKey, jewel::bind(roots))
-            .withBinding(TreeView::SelectionModeKey, jewel::bind(mode))
-            .withBinding(TreeView::SelectedItemKey, jewel::bindTwoWay(selected)),
+            .withBinding(TreeView::RootsProperty, jewel::bind(roots))
+            .withBinding(TreeView::SelectionModeProperty, jewel::bind(mode))
+            .withBinding(TreeView::SelectedItemProperty, jewel::bindTwoWay(selected)),
         dispatcher);
     REQUIRE(root);
     auto* view = dynamic_cast<TreeView*>(root.get());
@@ -683,7 +683,7 @@ TEST_CASE("A tree view element carries bindings, commands and payload callbacks"
     TreeView commandPrototype;
     Ref<Widget> commandRoot = reconciler.mount(
         Element(std::move(commandPrototype))
-            .withProperty(TreeView::RootsKey, std::vector<Ref<TreeViewItem>>{c, d})
+            .withProperty(TreeView::RootsProperty, std::vector<Ref<TreeViewItem>>{c, d})
             .withCommand(Command([&fired] { ++fired; })),
         dispatcher);
     REQUIRE(commandRoot);
@@ -704,8 +704,8 @@ TEST_CASE("A tree view element carries bindings, commands and payload callbacks"
     multiPrototype.selectionMode(SelectionMode::Multiple);
     Ref<Widget> multiRoot = reconciler.mount(
         Element(std::move(multiPrototype))
-            .withProperty(TreeView::RootsKey, std::vector<Ref<TreeViewItem>>{e, f})
-            .withBinding(TreeView::SelectedItemsKey, jewel::bindTwoWay(multiSelection)),
+            .withProperty(TreeView::RootsProperty, std::vector<Ref<TreeViewItem>>{e, f})
+            .withBinding(TreeView::SelectedItemsProperty, jewel::bindTwoWay(multiSelection)),
         dispatcher);
     REQUIRE(multiRoot);
     auto* multiView = dynamic_cast<TreeView*>(multiRoot.get());

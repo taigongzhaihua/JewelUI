@@ -112,10 +112,10 @@ TEST_CASE("Tooltip attached properties round-trip strings enums and timings",
 
     // 字符串附加属性可写、可读、可比较；重复写入相同值不会造成失效。
     TooltipService::attach(*button, options);
-    button->setProperty(TooltipService::TextKey, std::string("新提示"));
-    CHECK(button->getProperty(TooltipService::TextKey) == "新提示");
+    button->setProperty(TooltipService::TextProperty, std::string("新提示"));
+    CHECK(button->getProperty(TooltipService::TextProperty) == "新提示");
     const auto measure = button->measureVersion();
-    button->setProperty(TooltipService::GapKey, 8.0f);
+    button->setProperty(TooltipService::GapProperty, 8.0f);
     CHECK(button->measureVersion() == measure);
     CHECK(TooltipService::optionsOf(*button).text == "新提示");
 }
@@ -173,9 +173,9 @@ TEST_CASE("Pending tooltips recheck the target and options at the original deadl
     REQUIRE(service.currentOptions(*window) != nullptr);
     const auto start = FrameClock::now();
     SECTION("latest text and timing without restarting the wait") {
-        button->setProperty(TooltipService::TextKey, std::string("新提示"));
-        button->setProperty(TooltipService::ShowDelayKey, 2000ms);
-        button->setProperty(TooltipService::DurationKey, 100ms);
+        button->setProperty(TooltipService::TextProperty, std::string("新提示"));
+        button->setProperty(TooltipService::ShowDelayProperty, 2000ms);
+        button->setProperty(TooltipService::DurationProperty, 100ms);
         service.tick(start + 400ms);
         REQUIRE(service.isShowing(*window));
         CHECK(service.currentOptions(*window)->text == "新提示");
@@ -183,16 +183,16 @@ TEST_CASE("Pending tooltips recheck the target and options at the original deadl
         CHECK_FALSE(service.isShowing(*window));
     }
     SECTION("hover no longer enabled") {
-        button->setProperty(TooltipService::TriggerKey, TooltipTrigger::Focus);
+        button->setProperty(TooltipService::TriggerProperty, TooltipTrigger::Focus);
         service.tick(start + 400ms);
         CHECK(service.currentOptions(*window) == nullptr);
     }
     SECTION("a removed focus declaration cannot show its old text") {
         jewel::detail::TooltipAccess::hoverChanged(service, *window, nullptr);
-        button->setProperty(TooltipService::TriggerKey, TooltipTrigger::Focus);
+        button->setProperty(TooltipService::TriggerProperty, TooltipTrigger::Focus);
         jewel::detail::TooltipAccess::focusChanged(service, *window, button.get());
         REQUIRE(service.currentOptions(*window) != nullptr);
-        button->clearAttached(TooltipService::TextKey);
+        button->clearAttached(TooltipService::TextProperty);
         service.tick(FrameClock::now() + 400ms);
         CHECK(service.currentOptions(*window) == nullptr);
     }
@@ -400,7 +400,7 @@ TEST_CASE("Tooltip trigger from an ancestor control resolves the nearest tooltip
 
     // 去掉子控件的提示后，最近的带提示祖先（列容器）接手。
     TooltipService::attach(*child, TooltipOptions{});
-    child->setProperty(TooltipService::TextKey, std::string{});
+    child->setProperty(TooltipService::TextProperty, std::string{});
     router->pointerMove(Point{2.0f, 2.0f});
     router->pointerMove(centreOf(*child));
     CHECK(service.isShowing(*window));

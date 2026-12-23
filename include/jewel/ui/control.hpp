@@ -643,70 +643,70 @@ private:
 
 public:
     /// @brief 启用状态属性键（设计 05 §3.4）。
-    static inline const PropertyKey<bool> EnabledKey =
+    static inline const PropertyDescriptor<bool> EnabledProperty =
         detail::makeProperty<bool, Control, &Control::writeEnabled, &Control::isEnabled>(
             "Control.Enabled", Invalidation::Paint);
 
     /// @brief 可获得焦点属性键。
-    static inline const PropertyKey<bool> FocusableKey =
+    static inline const PropertyDescriptor<bool> FocusableProperty =
         detail::makeProperty<bool, Control, &Control::writeFocusable, &Control::isFocusable>(
             "Control.Focusable", Invalidation::None);
 
     /// @brief 指针按下是否取得焦点属性键。
     ///
     /// 默认 `false`，输入型控件把自己设为 `true`（设计 05 §9.2）。
-    static inline const PropertyKey<bool> FocusOnPressKey =
+    static inline const PropertyDescriptor<bool> FocusOnPressProperty =
         detail::makeProperty<bool, Control, &Control::writeFocusOnPress,
                               &Control::isFocusOnPress>("Control.FocusOnPress",
                                                         Invalidation::None);
 
     /// @brief Tab 顺序属性键。
-    static inline const PropertyKey<int> TabIndexKey =
+    static inline const PropertyDescriptor<int> TabIndexProperty =
         detail::makeProperty<int, Control, &Control::writeTabIndex, &Control::tabIndex>(
             "Control.TabIndex", Invalidation::None);
 
     /// @brief 无障碍名称属性键。
-    static inline const PropertyKey<std::string> NameKey =
+    static inline const PropertyDescriptor<std::string> NameProperty =
         detail::makeProperty<std::string, Control, &Control::writeName, &Control::nameValue>(
             "Control.Name", Invalidation::None);
 
     /// @brief 模板键属性键。
-    static inline const PropertyKey<std::string> TemplateKeyKey = detail::
+    static inline const PropertyDescriptor<std::string> TemplateKeyProperty = detail::
         makeProperty<std::string, Control, &Control::writeTemplateKey, &Control::templateKeyValue>(
             "Control.TemplateKey", Invalidation::Measure);
 
     /// @brief 背景属性键。
     ///
     /// 背景只影响绘制，写入后只使绘制失效。
-    static inline const PropertyKey<Brush> BackgroundKey =
+    static inline const PropertyDescriptor<Brush> BackgroundProperty =
         detail::makeProperty<Brush, Control, &Control::writeBackground, &Control::backgroundValue>(
             "Control.Background", Invalidation::Paint);
 
     /// @brief 前景属性键。
     ///
     /// 前景只影响绘制，写入后只使绘制失效。
-    static inline const PropertyKey<Brush> ForegroundKey =
+    static inline const PropertyDescriptor<Brush> ForegroundProperty =
         detail::makeProperty<Brush, Control, &Control::writeForeground, &Control::foregroundValue>(
             "Control.Foreground", Invalidation::Paint);
 
     /// @brief 阴影属性键。
     ///
     /// 阴影只影响绘制，写入后只使绘制失效。
-    static inline const PropertyKey<ShadowStyle> ShadowKey =
+    static inline const PropertyDescriptor<ShadowStyle> ShadowProperty =
         detail::makeProperty<ShadowStyle, Control, &Control::writeShadow, &Control::shadowValue>(
             "Control.Shadow", Invalidation::Paint);
 
     /// @brief 高度层级属性键。
     ///
     /// 层级只影响绘制（阴影与色调表面），写入后只使绘制失效。
-    static inline const PropertyKey<style::ElevationLevel> ElevationKey =
+    static inline const PropertyDescriptor<style::ElevationLevel> ElevationProperty =
         detail::makeProperty<style::ElevationLevel, Control, &Control::writeElevation,
                               &Control::elevationValue>("Control.Elevation", Invalidation::Paint);
 
     /// @brief 边框属性键。
     ///
     /// 描边只影响绘制，写入后只使绘制失效。
-    static inline const PropertyKey<StrokeStyle> BorderKey = detail::makeProperty<
+    static inline const PropertyDescriptor<StrokeStyle> BorderProperty = detail::makeProperty<
         StrokeStyle,
         Control,
         &Control::writeBorder,
@@ -715,7 +715,7 @@ public:
     /// @brief 逐边边框画刷属性键。
     ///
     /// 只影响绘制。
-    static inline const PropertyKey<Brush> BorderBrushKey = detail::makeProperty<
+    static inline const PropertyDescriptor<Brush> BorderBrushProperty = detail::makeProperty<
         Brush,
         Control,
         &Control::writeBorderBrush,
@@ -724,7 +724,7 @@ public:
     /// @brief 逐边边框宽度属性键。
     ///
     /// 四边宽度互不相同，拐角按 CSS 规则填充；影响绘制与命中形状。
-    static inline const PropertyKey<std::optional<Thickness>> BorderThicknessKey =
+    static inline const PropertyDescriptor<std::optional<Thickness>> BorderThicknessProperty =
         detail::makeProperty<std::optional<Thickness>,
                              Control,
                              &Control::writeBorderThickness,
@@ -734,7 +734,7 @@ public:
     /// @brief 四角圆角属性键。
     ///
     /// 圆角只改变绘制形状；命中测试用同一形状实时判断，不需要重新排列。
-    static inline const PropertyKey<std::optional<CornerRadii>> CornerRadiiKey =
+    static inline const PropertyDescriptor<std::optional<CornerRadii>> CornerRadiiProperty =
         detail::makeProperty<std::optional<CornerRadii>,
                              Control,
                              &Control::writeCornerRadii,
@@ -744,7 +744,7 @@ public:
     /// @brief 四角平滑度属性键。
     ///
     /// 平滑度只改变形状的 SDF 轮廓，属于绘制。
-    static inline const PropertyKey<std::optional<CornerSmoothing>> CornerSmoothingKey =
+    static inline const PropertyDescriptor<std::optional<CornerSmoothing>> CornerSmoothingProperty =
         detail::makeProperty<std::optional<CornerSmoothing>,
                              Control,
                              &Control::writeCornerSmoothing,
@@ -754,14 +754,14 @@ public:
     /// @brief 字体属性键。
     ///
     /// 字体是排版输入，写入后使测量失效；细分字体属性以它为基准。
-    static inline const PropertyKey<Font> FontKey =
+    static inline const PropertyDescriptor<Font> FontProperty =
         detail::makeProperty<Font, Control, &Control::writeFont, &Control::fontValue>(
             "Control.Font", Invalidation::Measure);
 
     /// @brief 主字族属性键。
     ///
     /// 只替换主字族，回退链保持不变；是排版输入。
-    static inline const PropertyKey<std::optional<FontFamily>> FontFamilyKey =
+    static inline const PropertyDescriptor<std::optional<FontFamily>> FontFamilyProperty =
         detail::makeProperty<std::optional<FontFamily>,
                              Control,
                              &Control::writeFontFamily,
@@ -771,7 +771,7 @@ public:
     /// @brief 字号属性键。
     ///
     /// 是排版输入，写入后使测量失效。
-    static inline const PropertyKey<std::optional<float>> FontSizeKey =
+    static inline const PropertyDescriptor<std::optional<float>> FontSizeProperty =
         detail::makeProperty<std::optional<float>,
                              Control,
                              &Control::writeFontSize,
@@ -780,7 +780,7 @@ public:
     /// @brief 字重属性键。
     ///
     /// 是排版输入，写入后使测量失效。
-    static inline const PropertyKey<std::optional<FontWeight>> FontWeightKey =
+    static inline const PropertyDescriptor<std::optional<FontWeight>> FontWeightProperty =
         detail::makeProperty<std::optional<FontWeight>,
                              Control,
                              &Control::writeFontWeight,
@@ -790,7 +790,7 @@ public:
     /// @brief 字形样式属性键。
     ///
     /// 是排版输入，写入后使测量失效。
-    static inline const PropertyKey<std::optional<FontStyle>> FontStyleKey =
+    static inline const PropertyDescriptor<std::optional<FontStyle>> FontStyleProperty =
         detail::makeProperty<std::optional<FontStyle>,
                              Control,
                              &Control::writeFontStyle,

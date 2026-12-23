@@ -77,7 +77,7 @@ public:
     /// @return 自身引用。
     template <class T>
     ControlTemplate&
-    bind(const PropertyKey<T>& source, std::string targetPart, const PropertyKey<T>& target) {
+    bind(const PropertyDescriptor<T>& source, std::string targetPart, const PropertyDescriptor<T>& target) {
         bindings_.push_back(
             std::make_shared<const TemplateBinding<T>>(source, std::move(targetPart), target));
         return *this;

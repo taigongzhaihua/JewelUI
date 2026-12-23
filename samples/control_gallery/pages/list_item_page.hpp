@@ -25,9 +25,9 @@ public:
 
 private:
     Element row(Element element) {
-        return element.withProperty(Widget::MinWidthKey, 360.0f)
-            .withProperty(Widget::MaxWidthKey, 360.0f)
-            .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left);
+        return element.withProperty(Widget::MinWidthProperty, 360.0f)
+            .withProperty(Widget::MaxWidthProperty, 360.0f)
+            .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left);
     }
 
     std::vector<DemoCase> examples() {

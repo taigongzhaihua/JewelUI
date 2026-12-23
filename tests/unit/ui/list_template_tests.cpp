@@ -133,9 +133,9 @@ TEST_CASE("ListItem is a content control with its own click and focus behavior",
     router.keyDown(jewel::KeyCode::Enter, jewel::Modifier::None, false);
     CHECK(clicks == 3);
 
-    // The title is an own property key now, not Button::TextKey.
+    // The title is an own property key now, not Button::TextProperty.
     Mounted declared = mountSized(
-        Element(jewel::ListItem()).withProperty(jewel::ListItem::TextKey, std::string("声明")),
+        Element(jewel::ListItem()).withProperty(jewel::ListItem::TextProperty, std::string("声明")),
         dispatcher, reconciler);
     auto* declaredItem = dynamic_cast<jewel::ListItem*>(declared.control.get());
     REQUIRE(declaredItem != nullptr);

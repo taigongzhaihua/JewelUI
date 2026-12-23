@@ -68,7 +68,7 @@ Element iconElement() {
 
 Ref<Widget> mountFab(Element element, Dispatcher& dispatcher, Reconciler& reconciler) {
     Ref<Widget> root = reconciler.mount(
-        Column().children({element.withProperty(Widget::HorizontalAlignmentKey,
+        Column().children({element.withProperty(Widget::HorizontalAlignmentProperty,
                                                 HorizontalAlignment::Left)}),
         dispatcher);
     REQUIRE(root);
@@ -176,7 +176,7 @@ TEST_CASE("A FAB measures the MD3 sizes and lays out its icon and extended label
     // Small 40×40、Regular 56×56、Large 96×96；图标槽分别居中为 24 / 24 / 36。
     {
         Ref<Widget> root =
-            mountFab(Element(Fab(iconElement())).withProperty(Fab::SizeKey, FabSize::Small),
+            mountFab(Element(Fab(iconElement())).withProperty(Fab::SizeProperty, FabSize::Small),
                      dispatcher, reconciler);
         Fab* fab = fabOf(root);
         REQUIRE(fab != nullptr);
@@ -203,7 +203,7 @@ TEST_CASE("A FAB measures the MD3 sizes and lays out its icon and extended label
     }
     {
         Ref<Widget> root =
-            mountFab(Element(Fab(iconElement())).withProperty(Fab::SizeKey, FabSize::Large),
+            mountFab(Element(Fab(iconElement())).withProperty(Fab::SizeProperty, FabSize::Large),
                      dispatcher, reconciler);
         Fab* fab = fabOf(root);
         REQUIRE(fab != nullptr);
@@ -233,7 +233,7 @@ TEST_CASE("A FAB measures the MD3 sizes and lays out its icon and extended label
     }
     {
         Ref<Widget> root =
-            mountFab(Element(Fab(iconElement())).withProperty(Fab::SizeKey, FabSize::Extended),
+            mountFab(Element(Fab(iconElement())).withProperty(Fab::SizeProperty, FabSize::Extended),
                      dispatcher, reconciler);
         Fab* fab = fabOf(root);
         REQUIRE(fab != nullptr);
@@ -320,8 +320,8 @@ TEST_CASE("A FAB clicks, focuses and runs commands like a button", "[fab]") {
     int commands = 0;
     Ref<Widget> declared = mountFab(
         Element(Fab(iconElement()))
-            .withProperty(Fab::SizeKey, FabSize::Large)
-            .withProperty(Fab::VariantKey, std::string("secondary"))
+            .withProperty(Fab::SizeProperty, FabSize::Large)
+            .withProperty(Fab::VariantProperty, std::string("secondary"))
             .withCommand([&commands] { ++commands; }),
         dispatcher, reconciler);
     Fab* large = fabOf(declared);
@@ -337,9 +337,9 @@ TEST_CASE("A FAB clicks, focuses and runs commands like a button", "[fab]") {
     declaredRouter.pointerUp(declaredCenter);
     CHECK(commands == 1);
 
-    // 标签走 Button::TextKey：声明式写入后同样被识别为扩展 FAB。
+    // 标签走 Button::TextProperty：声明式写入后同样被识别为扩展 FAB。
     Ref<Widget> labelled = mountFab(
-        Element(Fab(iconElement())).withProperty(Fab::TextKey, std::string("新建")),
+        Element(Fab(iconElement())).withProperty(Fab::TextProperty, std::string("新建")),
         dispatcher, reconciler);
     Fab* labelledFab = fabOf(labelled);
     REQUIRE(labelledFab != nullptr);

@@ -19,7 +19,7 @@ LinearPanel::LinearPanel(Dispatcher& dispatcher, StackAxis axis) : Panel(dispatc
 LinearPanel& LinearPanel::spacing(float value) {
     // Clamping happens before the key compares, otherwise an out-of-range value would
     // report a change the writer then discards.
-    return static_cast<LinearPanel&>(setProperty(SpacingKey, (std::max)(value, 0.0f)));
+    return static_cast<LinearPanel&>(setProperty(SpacingProperty, (std::max)(value, 0.0f)));
 }
 
 void LinearPanel::writeSpacing(float value) {
@@ -88,7 +88,7 @@ Row::Row(Dispatcher& dispatcher) : LinearPanel(dispatcher, StackAxis::Horizontal
 
 void LinearPanel::collectProperties(std::vector<PropertyEntry>& properties) const {
     Panel::collectProperties(properties);
-    addProperty(properties, SpacingKey, spacing_);
+    addProperty(properties, SpacingProperty, spacing_);
 }
 
 Stack::Stack(Dispatcher& dispatcher) : Panel(dispatcher) {}

@@ -7,23 +7,23 @@ namespace jewel {
 Canvas::Canvas(Dispatcher& dispatcher) : Panel(dispatcher) {}
 
 Element Canvas::place(Element child, float left, float top) {
-    return child.withProperty(LeftKey, left).withProperty(TopKey, top);
+    return child.withProperty(LeftProperty, left).withProperty(TopProperty, top);
 }
 
 void Canvas::left(Widget& child, float value) {
-    child.setProperty(LeftKey, value);
+    child.setProperty(LeftProperty, value);
 }
 
 void Canvas::top(Widget& child, float value) {
-    child.setProperty(TopKey, value);
+    child.setProperty(TopProperty, value);
 }
 
 float Canvas::left(const Widget& child) {
-    return child.getProperty(LeftKey);
+    return child.getProperty(LeftProperty);
 }
 
 float Canvas::top(const Widget& child) {
-    return child.getProperty(TopKey);
+    return child.getProperty(TopProperty);
 }
 
 Size Canvas::measure(Size availableSize) {

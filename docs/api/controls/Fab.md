@@ -55,6 +55,6 @@ MD3 识别的 `variant()` 值是 `"primary"`、`"secondary"`、`"tertiary"` 和 
 
 ## 属性与声明式使用
 
-`Fab::SizeKey` 控制尺寸并触发重新测量；标签复用 `Button::TextKey`，配色复用 `Button::VariantKey`。`label(std::string)` 只改标签，不调用点击回调；运行时改变标签、尺寸或内容后会按属性失效类型完成重测量或重绘。
+`Fab::SizeProperty` 控制尺寸并触发重新测量；标签复用 `Button::TextProperty`，配色复用 `Button::VariantProperty`。`label(std::string)` 只改标签，不调用点击回调；运行时改变标签、尺寸或内容后会按属性失效类型完成重测量或重绘。
 
 `withCommand` 的执行时机、禁用行为和 `onClick` 与 Button 一致。FAB 不保存业务状态，也没有独立切换语义；需要选中态时应使用 IconButton 或把业务状态保存在模型中。所有属性更新、布局和交互均限 UI 线程。

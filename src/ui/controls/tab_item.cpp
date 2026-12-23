@@ -26,7 +26,7 @@ TabItem::TabItem(std::string header) : header_(std::move(header)) {
 TabItem::~TabItem() = default;
 
 TabItem& TabItem::header(std::string value) {
-    setProperty(HeaderKey, std::move(value));
+    setProperty(HeaderProperty, std::move(value));
     return *this;
 }
 
@@ -39,7 +39,7 @@ void TabItem::writeHeader(std::string value) {
 }
 
 TabItem& TabItem::selected(bool value) {
-    setProperty(SelectedKey, value);
+    setProperty(SelectedProperty, value);
     return *this;
 }
 
@@ -53,7 +53,7 @@ void TabItem::writeSelected(bool value) {
 }
 
 TabItem& TabItem::page(Element value) {
-    setProperty(PageKey, std::move(value));
+    setProperty(PageProperty, std::move(value));
     return *this;
 }
 
@@ -154,8 +154,8 @@ void TabItem::onEnabledChanged(bool enabled) {
 
 void TabItem::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, HeaderKey, SelectedKey);
-    addProperty(properties, PageKey, page_);
+    detail::snapshotProperties(*this, properties, HeaderProperty, SelectedProperty);
+    addProperty(properties, PageProperty, page_);
 }
 
 } // namespace jewel

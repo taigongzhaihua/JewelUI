@@ -49,9 +49,9 @@ private:
                                  log(LogLevel::Info,
                                      "list activated: " + std::to_string(index));
                              }))
-                    .withProperty(Widget::MinWidthKey, 360.0f)
-                    .withProperty(Widget::MaxWidthKey, 360.0f)
-                    .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left),
+                    .withProperty(Widget::MinWidthProperty, 360.0f)
+                    .withProperty(Widget::MaxWidthProperty, 360.0f)
+                    .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left),
                 "点击一行或用方向键移动焦点，选中状态由 List 统一维护。"),
             demoCase(
                 "带头像与辅助文字的行",
@@ -76,9 +76,9 @@ private:
                                  log(LogLevel::Info,
                                      "list activated: " + std::to_string(index));
                              }))
-                    .withProperty(Widget::MinWidthKey, 360.0f)
-                    .withProperty(Widget::MaxWidthKey, 360.0f)
-                    .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left),
+                    .withProperty(Widget::MinWidthProperty, 360.0f)
+                    .withProperty(Widget::MaxWidthProperty, 360.0f)
+                    .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left),
                 "行内容可以自由组合图标、辅助文本和尾部文本。"),
         };
     }

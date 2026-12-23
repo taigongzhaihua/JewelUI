@@ -52,7 +52,7 @@ Variant variantOf(const ChipView& view) noexcept {
 }
 
 // 选中态只在筛选芯片上成立：assist 芯片在 MD3 里没有这个状态，因此模型里一个多余
-// 的 `IsCheckedKey` 值不会凭空画出一个勾、也不会换掉容器令牌。
+// 的 `IsCheckedProperty` 值不会凭空画出一个勾、也不会换掉容器令牌。
 bool selected(const ChipView& view) noexcept {
     return view.checked && variantOf(view) == Variant::Filter;
 }

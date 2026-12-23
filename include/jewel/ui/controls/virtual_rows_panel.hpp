@@ -13,7 +13,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/panel.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -133,7 +133,7 @@ public:
     ///
     /// 数据源每次结构变更由 `Repeat` 加一。面板据此知道"窗口没变但内容变了"，
     /// 从而重新绑定行元素（而不是复用旧内容）。
-    static inline const PropertyKey<std::uint64_t> GenerationKey =
+    static inline const PropertyDescriptor<std::uint64_t> GenerationProperty =
         detail::makeProperty<std::uint64_t, VirtualRowsPanel, &VirtualRowsPanel::writeGeneration,
                              &VirtualRowsPanel::generationValue>(
             "VirtualRowsPanel.Generation", Invalidation::Measure);

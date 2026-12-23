@@ -16,7 +16,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/controls/dialog_action.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstddef>
 #include <functional>
@@ -160,7 +160,7 @@ public:
     /// @param Title 名称实参 `"Dialog.Title"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Dialog.Title"` 为名的属性标识。
-    static inline const PropertyKey<std::string> TitleKey =
+    static inline const PropertyDescriptor<std::string> TitleProperty =
         detail::makeMeasuredProperty<std::string, Dialog, &Dialog::title_>("Dialog.Title");
 
     /// @brief 属性标识：正文文字。
@@ -169,7 +169,7 @@ public:
     /// @param Message 名称实参 `"Dialog.Message"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Dialog.Message"` 为名的属性标识。
-    static inline const PropertyKey<std::string> MessageKey =
+    static inline const PropertyDescriptor<std::string> MessageProperty =
         detail::makeMeasuredProperty<std::string, Dialog, &Dialog::message_>("Dialog.Message");
 
     /// @brief 属性标识：动作按钮。
@@ -178,7 +178,7 @@ public:
     /// @param Actions 名称实参 `"Dialog.Actions"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Dialog.Actions"` 为名的属性标识。
-    static inline const PropertyKey<std::vector<DialogAction>> ActionsKey =
+    static inline const PropertyDescriptor<std::vector<DialogAction>> ActionsProperty =
         detail::makeProperty<std::vector<DialogAction>, Dialog, &Dialog::writeActions,
                              &Dialog::actionsValue>("Dialog.Actions", Invalidation::Measure);
 

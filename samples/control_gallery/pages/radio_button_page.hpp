@@ -48,12 +48,12 @@ private:
             demoCase(
                 "禁用选项",
                 "Element(RadioButton(\"禁用选项\").checked(true))\n"
-                "    .withProperty(Control::EnabledKey, false)",
+                "    .withProperty(Control::EnabledProperty, false)",
                 Row().spacing(16.0f).children({
                     Element(RadioButton("禁用选项"))
-                        .withProperty(RadioButton::IsCheckedKey, true)
-                        .withProperty(Control::EnabledKey, false),
-                    Element(RadioButton("可用选项")).withProperty(RadioButton::IsCheckedKey, false),
+                        .withProperty(RadioButton::IsCheckedProperty, true)
+                        .withProperty(Control::EnabledProperty, false),
+                    Element(RadioButton("可用选项")).withProperty(RadioButton::IsCheckedProperty, false),
                 }),
                 "禁用项保留选中外观但不响应输入。"),
         };

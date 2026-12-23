@@ -18,7 +18,7 @@ void Tooltip::initialize() {
 }
 
 Tooltip& Tooltip::text(std::string value) {
-    setProperty(TextKey, std::move(value));
+    setProperty(TextProperty, std::move(value));
     return *this;
 }
 
@@ -50,7 +50,7 @@ void Tooltip::paint(PaintContext& context) { visual_->paint(context, view()); }
 
 void Tooltip::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, TextKey, text_);
+    addProperty(properties, TextProperty, text_);
 }
 
 } // namespace jewel

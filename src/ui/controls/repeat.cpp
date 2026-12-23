@@ -49,7 +49,7 @@ Subscription ItemsSource::observe(std::function<void()> onChange) const {
 Repeat::Repeat(Dispatcher& dispatcher) : Component(dispatcher) {}
 
 Repeat& Repeat::source(ItemsSource value) {
-    setProperty(SourceKey, std::move(value));
+    setProperty(SourceProperty, std::move(value));
     return *this;
 }
 
@@ -75,7 +75,7 @@ void Repeat::writeSource(ItemsSource value) {
 }
 
 Repeat& Repeat::itemsLayout(ItemsLayout value) {
-    setProperty(ItemsLayoutKey, value);
+    setProperty(ItemsLayoutProperty, value);
     return *this;
 }
 
@@ -89,7 +89,7 @@ void Repeat::writeItemsLayout(ItemsLayout value) {
 }
 
 Repeat& Repeat::axis(StackAxis value) {
-    setProperty(AxisKey, value);
+    setProperty(AxisProperty, value);
     return *this;
 }
 
@@ -102,7 +102,7 @@ void Repeat::writeAxis(StackAxis value) {
 }
 
 Repeat& Repeat::spacing(float value) {
-    setProperty(SpacingKey, value);
+    setProperty(SpacingProperty, value);
     return *this;
 }
 
@@ -116,7 +116,7 @@ void Repeat::writeSpacing(float value) {
 }
 
 Repeat& Repeat::itemExtent(float value) {
-    return static_cast<Repeat&>(setProperty(ItemExtentKey, (std::max)(value, 0.0f)));
+    return static_cast<Repeat&>(setProperty(ItemExtentProperty, (std::max)(value, 0.0f)));
 }
 
 void Repeat::writeItemExtent(float value) {
@@ -130,7 +130,7 @@ void Repeat::writeItemExtent(float value) {
 
 Repeat& Repeat::estimatedItemExtent(float value) {
     return static_cast<Repeat&>(
-        setProperty(EstimatedItemExtentKey, (std::max)(value, 0.0f)));
+        setProperty(EstimatedItemExtentProperty, (std::max)(value, 0.0f)));
 }
 
 void Repeat::writeEstimatedItemExtent(float value) {
@@ -143,7 +143,7 @@ void Repeat::writeEstimatedItemExtent(float value) {
 }
 
 Repeat& Repeat::overscan(std::size_t value) {
-    return static_cast<Repeat&>(setProperty(OverscanKey, value));
+    return static_cast<Repeat&>(setProperty(OverscanProperty, value));
 }
 
 void Repeat::writeOverscan(std::size_t value) {
@@ -252,7 +252,7 @@ Element Repeat::build() {
         if (auto* rows = panel()) {
             rows->invalidateRealization();
         }
-        return Element(VirtualRowsPanel()).withProperty(VirtualRowsPanel::GenerationKey,
+        return Element(VirtualRowsPanel()).withProperty(VirtualRowsPanel::GenerationProperty,
                                                         realizeGeneration_);
     }
     const std::size_t total = source_ ? source_.count() : 0u;
@@ -289,9 +289,9 @@ void Repeat::onViewportChanged() {
 
 void Repeat::collectProperties(std::vector<PropertyEntry>& properties) const {
     Component::collectProperties(properties);
-    addProperty(properties, SourceKey, source_);
-    detail::snapshotProperties(*this, properties, ItemsLayoutKey, AxisKey, SpacingKey,
-                               ItemExtentKey, EstimatedItemExtentKey, OverscanKey);
+    addProperty(properties, SourceProperty, source_);
+    detail::snapshotProperties(*this, properties, ItemsLayoutProperty, AxisProperty, SpacingProperty,
+                               ItemExtentProperty, EstimatedItemExtentProperty, OverscanProperty);
 }
 
 } // namespace jewel

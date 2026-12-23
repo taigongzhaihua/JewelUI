@@ -18,7 +18,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/command.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -156,7 +156,7 @@ public:
     /// @param Text 名称实参 `"Button.Text"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Button.Text"` 为名的属性标识。
-    static inline const PropertyKey<std::string> TextKey =
+    static inline const PropertyDescriptor<std::string> TextProperty =
         detail::makeMeasuredProperty<std::string, Button, &Button::text_>("Button.Text");
 
     /// @brief 属性标识：外观样式名。
@@ -166,7 +166,7 @@ public:
     /// @param Variant 名称实参 `"Button.Variant"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"Button.Variant"` 为名的属性标识。
-    static inline const PropertyKey<std::string> VariantKey =
+    static inline const PropertyDescriptor<std::string> VariantProperty =
         detail::makeMeasuredProperty<std::string, Button, &Button::variant_>("Button.Variant");
 
     /// @brief 触发一次点击，效果与完成一次按压相同。

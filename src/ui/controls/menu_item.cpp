@@ -27,37 +27,37 @@ MenuItem::MenuItem(std::string label) : label_(std::move(label)) {
 MenuItem::~MenuItem() = default;
 
 MenuItem& MenuItem::label(std::string value) {
-    setProperty(LabelKey, std::move(value));
+    setProperty(LabelProperty, std::move(value));
     return *this;
 }
 
 MenuItem& MenuItem::shortcut(std::string value) {
-    setProperty(ShortcutKey, std::move(value));
+    setProperty(ShortcutProperty, std::move(value));
     return *this;
 }
 
 MenuItem& MenuItem::supportingText(std::string value) {
-    setProperty(SupportingTextKey, std::move(value));
+    setProperty(SupportingTextProperty, std::move(value));
     return *this;
 }
 
 MenuItem& MenuItem::badge(std::string value) {
-    setProperty(BadgeKey, std::move(value));
+    setProperty(BadgeProperty, std::move(value));
     return *this;
 }
 
 MenuItem& MenuItem::trailingIcon(SvgDocument value) {
-    setProperty(TrailingIconKey, std::move(value));
+    setProperty(TrailingIconProperty, std::move(value));
     return *this;
 }
 
 MenuItem& MenuItem::mark(MenuMark value) {
-    setProperty(MarkKey, value);
+    setProperty(MarkProperty, value);
     return *this;
 }
 
 MenuItem& MenuItem::selected(bool value) {
-    setProperty(SelectedKey, value);
+    setProperty(SelectedProperty, value);
     return *this;
 }
 
@@ -70,17 +70,17 @@ void MenuItem::writeSelected(bool value) {
 }
 
 MenuItem& MenuItem::icon(SvgDocument value) {
-    setProperty(IconKey, std::move(value));
+    setProperty(IconProperty, std::move(value));
     return *this;
 }
 
 MenuItem& MenuItem::kind(MenuItemKind value) {
-    setProperty(KindKey, value);
+    setProperty(KindProperty, value);
     return *this;
 }
 
 MenuItem& MenuItem::submenu(Ref<Widget> value) {
-    setProperty(SubmenuKey, std::move(value));
+    setProperty(SubmenuProperty, std::move(value));
     return *this;
 }
 
@@ -208,14 +208,14 @@ void MenuItem::onEnabledChanged(bool enabled) {
 
 void MenuItem::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, LabelKey, ShortcutKey, SupportingTextKey,
-                               BadgeKey);
-    addProperty(properties, TrailingIconKey, trailingIcon_);
-    addProperty(properties, MarkKey, mark_);
-    addProperty(properties, SelectedKey, selected_);
-    addProperty(properties, IconKey, icon_);
-    addProperty(properties, KindKey, kind_);
-    addProperty(properties, SubmenuKey, submenu_);
+    detail::snapshotProperties(*this, properties, LabelProperty, ShortcutProperty, SupportingTextProperty,
+                               BadgeProperty);
+    addProperty(properties, TrailingIconProperty, trailingIcon_);
+    addProperty(properties, MarkProperty, mark_);
+    addProperty(properties, SelectedProperty, selected_);
+    addProperty(properties, IconProperty, icon_);
+    addProperty(properties, KindProperty, kind_);
+    addProperty(properties, SubmenuProperty, submenu_);
 }
 
 std::shared_ptr<const detail::ElementPayload> MenuItem::snapshotPayload() const {

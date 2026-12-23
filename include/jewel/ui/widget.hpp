@@ -28,7 +28,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/input.hpp>
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/popup.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <any>
 #include <cstdint>
@@ -306,7 +306,7 @@ public:
     /// @param value 新取值。
     /// @return 控件自身，便于链式调用。
     template <class T>
-    Widget& setProperty(const PropertyKey<T>& key, T value) {
+    Widget& setProperty(const PropertyDescriptor<T>& key, T value) {
         if (key.write(*this, value)) {
             notifyPropertyChanged(key);
         }
@@ -318,7 +318,7 @@ public:
     /// @param[in] key 属性键。
     /// @return 当前取值。
     template <class T>
-    T getProperty(const PropertyKey<T>& key) const {
+    T getProperty(const PropertyDescriptor<T>& key) const {
         return key.read(*this);
     }
 
@@ -329,7 +329,7 @@ public:
     /// @param[in] key 属性键。
     /// @return 动画目标。
     template <class T>
-    anim::PropertyTarget<T> operator[](const PropertyKey<T>& key) {
+    anim::PropertyTarget<T> operator[](const PropertyDescriptor<T>& key) {
         return propertyTarget(key);
     }
 
@@ -338,7 +338,7 @@ public:
     /// @param[in] key 属性键。
     /// @return 动画目标。
     template <class T>
-    anim::PropertyTarget<T> operator[](const PropertyKey<T>& key) const {
+    anim::PropertyTarget<T> operator[](const PropertyDescriptor<T>& key) const {
         return propertyTarget(key);
     }
 
@@ -351,8 +351,8 @@ public:
     /// @param[in] key 属性键。
     /// @return 动画目标；只读控件得到的目标写入无效。
     template <class T>
-    anim::PropertyTarget<T> propertyTarget(const PropertyKey<T>& key) {
-        const PropertyKey<T>* keyPointer = &key;
+    anim::PropertyTarget<T> propertyTarget(const PropertyDescriptor<T>& key) {
+        const PropertyDescriptor<T>* keyPointer = &key;
         return anim::PropertyTarget<T>(
             [this, keyPointer] { return keyPointer->read(*this); },
             [this, keyPointer](const T& value) { keyPointer->write(*this, value); },
@@ -364,8 +364,8 @@ public:
     /// @param[in] key 属性键。
     /// @return 动画目标；只能读当前值。
     template <class T>
-    anim::PropertyTarget<T> propertyTarget(const PropertyKey<T>& key) const {
-        const PropertyKey<T>* keyPointer = &key;
+    anim::PropertyTarget<T> propertyTarget(const PropertyDescriptor<T>& key) const {
+        const PropertyDescriptor<T>* keyPointer = &key;
         return anim::PropertyTarget<T>([this, keyPointer] { return keyPointer->read(*this); }, {},
                                        anim::ChannelId{this, keyPointer, 0});
     }
@@ -381,7 +381,7 @@ public:
     /// @param[in] binding 值来源。
     /// @throws LogicError 控件未关联调度器时，在读取值和订阅之前抛出。
     template <class T>
-    void bindProperty(const PropertyKey<T>& key, const Binding<T>& binding) {
+    void bindProperty(const PropertyDescriptor<T>& key, const Binding<T>& binding) {
         installBinding(key, binding, false);
     }
 
@@ -395,8 +395,8 @@ public:
     /// @param[in] handler 属性变化时调用的处理器。
     /// @return 订阅句柄；销毁后停止通知。
     template <class T, class Handler>
-    Subscription observeProperty(const PropertyKey<T>& key, Handler&& handler) {
-        const PropertyKey<T>* keyPointer = &key;
+    Subscription observeProperty(const PropertyDescriptor<T>& key, Handler&& handler) {
+        const PropertyDescriptor<T>* keyPointer = &key;
         std::function<void(const T&)> callback = std::forward<Handler>(handler);
         return addPropertyObserver(
             key, [keyPointer, callback = std::move(callback)](const Widget& widget) {
@@ -409,7 +409,7 @@ public:
     /// 手工登记的订阅归实例所有，不随无关的元素声明重建而清除。
     /// @param[in] key 属性键。
     /// @param[in] subscriptions 需要保活的订阅。
-    void trackBinding(const PropertyKeyBase& key, std::vector<Subscription> subscriptions);
+    void trackBinding(const PropertyDescriptorBase& key, std::vector<Subscription> subscriptions);
 
     /// @brief 不增加引用计数的自身句柄。
     ///
@@ -422,7 +422,7 @@ public:
     /// 由所有经过属性键的写入路径调用；协调器应用类型擦除的值时无法调用带
     /// 类型的 `setProperty`，因此该函数是公开的。
     /// @param[in] key 属性键。
-    void notifyPropertyChanged(const PropertyKeyBase& key);
+    void notifyPropertyChanged(const PropertyDescriptorBase& key);
 
     /// @brief 是否设置过某个附加属性。
     ///
@@ -430,14 +430,14 @@ public:
     /// "空标签大徽标/小徽标"与"没有附着"。
     /// @param[in] property 属性标识。
     /// @return 已设置时为 `true`。
-    bool hasAttached(const PropertyKeyBase& property) const noexcept;
+    bool hasAttached(const PropertyDescriptorBase& property) const noexcept;
 
     /// @brief 移除一个附加属性，按键声明的通道失效并通知观察者。
     ///
     /// 属性本来就不存在时不做任何事。
     /// @param[in] property 属性标识。
     /// @return 控件自身，便于链式调用。
-    Widget& clearAttached(const PropertyKeyBase& property);
+    Widget& clearAttached(const PropertyDescriptorBase& property);
 
     // 标识与登记。
     /// @brief 设置兄弟之间的稳定标识，供协调器使用（M3-S3.2）。
@@ -565,7 +565,7 @@ public:
     /// @param Flyout 键名中的属性名，用于属性表与绑定查找。
     /// @param None 失效实参：浮层内容不影响本控件的测量与绘制。
     /// @return 以 `"Widget.Flyout"` 为名的属性键。
-    static inline const PropertyKey<Ref<Widget>> FlyoutKey =
+    static inline const PropertyDescriptor<Ref<Widget>> FlyoutProperty =
         detail::makeProperty<Ref<Widget>, Widget, &Widget::writeFlyout, &Widget::flyoutValue>(
             "Widget.Flyout", Invalidation::None);
     /// @brief `Widget.FlyoutPlacement` 属性键。
@@ -574,7 +574,7 @@ public:
     /// @param FlyoutPlacement 键名中的属性名，用于属性表与绑定查找。
     /// @param None 失效实参：浮层方向不影响本控件的测量与绘制。
     /// @return 以 `"Widget.FlyoutPlacement"` 为名的属性键。
-    static inline const PropertyKey<PopupPlacement> FlyoutPlacementKey =
+    static inline const PropertyDescriptor<PopupPlacement> FlyoutPlacementProperty =
         detail::makeProperty<PopupPlacement, Widget, &Widget::writeFlyoutPlacement,
                              &Widget::flyoutPlacementValue>("Widget.FlyoutPlacement",
                                                             Invalidation::None);
@@ -582,7 +582,7 @@ public:
     /// @param ContextMenu 键名中的属性名，用于属性表与绑定查找。
     /// @param None 失效实参：右键菜单不影响本控件的测量与绘制。
     /// @return 以 `"Widget.ContextMenu"` 为名的属性键。
-    static inline const PropertyKey<Ref<Widget>> ContextMenuKey =
+    static inline const PropertyDescriptor<Ref<Widget>> ContextMenuProperty =
         detail::makeProperty<Ref<Widget>, Widget, &Widget::writeContextMenu,
                              &Widget::contextMenuValue>("Widget.ContextMenu", Invalidation::None);
 
@@ -1058,7 +1058,7 @@ private:
     friend std::size_t detail::paintCommandEstimate(Widget& widget);
     friend class detail::WidgetAccess;
     template <class T>
-    friend void detail::bindPropertyThrough(Widget&, const PropertyKey<T>&, const Binding<T>&);
+    friend void detail::bindPropertyThrough(Widget&, const PropertyDescriptor<T>&, const Binding<T>&);
     friend void detail::invalidateMeasureAndPaint(Widget& widget);
     friend class detail::InputAccess;
     friend class detail::HitTestAccess;
@@ -1069,9 +1069,9 @@ private:
     void propagateInvalidation(LayoutChange layout);
     template <class T>
     friend class AttachedProperty;
-    const void* attachedValue(const PropertyKeyBase& key) const noexcept;
-    bool storeAttached(const PropertyKeyBase& key, std::shared_ptr<const void> value);
-    void invalidateAttached(const PropertyKeyBase& key);
+    const void* attachedValue(const PropertyDescriptorBase& key) const noexcept;
+    bool storeAttached(const PropertyDescriptorBase& key, std::shared_ptr<const void> value);
+    void invalidateAttached(const PropertyDescriptorBase& key);
     // 把 `paint()` 录制到 `ownDisplayList_`，并写入缓存键。
     void recordOwnDisplayList(bool ownOverlay);
     // 仅在显示列表的输入变化时重新录制。
@@ -1080,7 +1080,7 @@ private:
     void invalidateThemeTree();
 
     // 注册一个类型擦除的观察者；订阅销毁时随之移除。
-    Subscription addPropertyObserver(const PropertyKeyBase& key,
+    Subscription addPropertyObserver(const PropertyDescriptorBase& key,
                                      std::function<void(const Widget&)> observer);
 
     std::vector<Ref<Widget>> children_;
@@ -1104,13 +1104,13 @@ private:
         std::shared_ptr<BindingRevision> revision;
     };
     struct BindingSlot {
-        const PropertyKeyBase* key = nullptr;
+        const PropertyDescriptorBase* key = nullptr;
         std::shared_ptr<std::vector<Subscription>> subscriptions;
         std::shared_ptr<BindingRevision> revision;
     };
     template <class T>
-    void installBinding(const PropertyKey<T>& key, const Binding<T>& binding, bool declared);
-    BindingLink beginBinding(const PropertyKeyBase& key, const void* declaration,
+    void installBinding(const PropertyDescriptor<T>& key, const Binding<T>& binding, bool declared);
+    BindingLink beginBinding(const PropertyDescriptorBase& key, const void* declaration,
                              std::vector<Subscription> subscriptions = {});
     static bool finishBindingRead(const BindingLink& link);
     static bool acceptsBinding(const BindingLink& link);
@@ -1245,7 +1245,7 @@ public:
     /// @param Visibility 键名中的属性名，用于属性表与绑定查找。
     /// @param Measure 写入后触发的失效通道。
     /// @return 属性键对象本身。
-    static inline const PropertyKey<Visibility> VisibilityKey =
+    static inline const PropertyDescriptor<Visibility> VisibilityProperty =
         detail::makeProperty<Visibility, Widget, &Widget::writeVisibility, &Widget::visibility>(
             "Widget.Visibility", Invalidation::Measure);
     /// @brief `Widget.Opacity` 属性键。
@@ -1254,7 +1254,7 @@ public:
     /// @param Opacity 键名中的属性名，用于属性表与绑定查找。
     /// @param Visual 写入后触发的失效通道。
     /// @return 属性键对象本身。
-    static inline const PropertyKey<float> OpacityKey =
+    static inline const PropertyDescriptor<float> OpacityProperty =
         detail::makeProperty<float, Widget, &Widget::writeOpacity, &Widget::opacity>(
             "Widget.Opacity", Invalidation::Visual);
     /// @brief `Widget.Blur` 属性键。
@@ -1263,7 +1263,7 @@ public:
     /// @param Blur 键名中的属性名，用于属性表与绑定查找。
     /// @param Visual 写入后触发的失效通道。
     /// @return 属性键对象本身。
-    static inline const PropertyKey<float> BlurKey =
+    static inline const PropertyDescriptor<float> BlurProperty =
         detail::makeProperty<float, Widget, &Widget::writeBlur, &Widget::blur>(
             "Widget.Blur", Invalidation::Visual);
     /// @brief `Widget.Transform` 属性键。
@@ -1272,7 +1272,7 @@ public:
     /// @param Transform 键名中的属性名，用于属性表与绑定查找。
     /// @param Visual 写入后触发的失效通道。
     /// @return 属性键对象本身。
-    static inline const PropertyKey<Transform2D> TransformKey =
+    static inline const PropertyDescriptor<Transform2D> TransformProperty =
         detail::makeProperty<Transform2D, Widget, &Widget::writeTransform, &Widget::transform>(
             "Widget.Transform", Invalidation::Visual);
     /// @brief `Widget.TransformOrigin` 属性键。
@@ -1281,7 +1281,7 @@ public:
     /// @param TransformOrigin 键名中的属性名，用于属性表与绑定查找。
     /// @param Visual 写入后触发的失效通道。
     /// @return 属性键对象本身。
-    static inline const PropertyKey<TransformOrigin> TransformOriginKey =
+    static inline const PropertyDescriptor<TransformOrigin> TransformOriginProperty =
         detail::makeProperty<TransformOrigin,
                              Widget,
                              &Widget::writeTransformOrigin,
@@ -1293,7 +1293,7 @@ public:
     /// @param ClipToBounds 键名中的属性名，用于属性表与绑定查找。
     /// @param Visual 写入后触发的失效通道。
     /// @return 属性键对象本身。
-    static inline const PropertyKey<bool> ClipToBoundsKey =
+    static inline const PropertyDescriptor<bool> ClipToBoundsProperty =
         detail::makeProperty<bool, Widget, &Widget::writeClipToBounds, &Widget::clipToBounds>(
             "Widget.ClipToBounds", Invalidation::Visual);
     /// @brief `Widget.HitTestVisible` 属性键。
@@ -1302,7 +1302,7 @@ public:
     /// @param HitTestVisible 键名中的属性名，用于属性表与绑定查找。
     /// @param None 不标记任何失效通道。
     /// @return 属性键对象本身。
-    static inline const PropertyKey<bool> HitTestVisibleKey =
+    static inline const PropertyDescriptor<bool> HitTestVisibleProperty =
         detail::makeProperty<bool, Widget, &Widget::writeHitTestVisible, &Widget::hitTestVisible>(
             "Widget.HitTestVisible", Invalidation::None);
     /// @brief `Widget.Cursor` 属性键。
@@ -1311,7 +1311,7 @@ public:
     /// @param Cursor 键名中的属性名，用于属性表与绑定查找。
     /// @param None 不标记任何失效通道。
     /// @return 属性键对象本身。
-    static inline const PropertyKey<CursorShape> CursorKey =
+    static inline const PropertyDescriptor<CursorShape> CursorProperty =
         detail::makeProperty<CursorShape, Widget, &Widget::writeCursor, &Widget::cursor>(
             "Widget.Cursor", Invalidation::None);
     /// @brief `Widget.Margin` 属性键。
@@ -1320,7 +1320,7 @@ public:
     /// @param Margin 键名中的属性名，用于属性表与绑定查找。
     /// @param Measure 写入后触发的失效通道。
     /// @return 属性键对象本身。
-    static inline const PropertyKey<Thickness> MarginKey =
+    static inline const PropertyDescriptor<Thickness> MarginProperty =
         detail::makeProperty<Thickness, Widget, &Widget::writeMargin, &Widget::margin>(
             "Widget.Margin", Invalidation::Measure);
     /// @brief `Widget.Padding` 属性键。
@@ -1329,7 +1329,7 @@ public:
     /// @param Padding 键名中的属性名，用于属性表与绑定查找。
     /// @param Measure 写入后触发的失效通道。
     /// @return 属性键对象本身。
-    static inline const PropertyKey<Thickness> PaddingKey =
+    static inline const PropertyDescriptor<Thickness> PaddingProperty =
         detail::makeProperty<Thickness, Widget, &Widget::writePadding, &Widget::padding>(
             "Widget.Padding", Invalidation::Measure);
     /// @brief `Widget.HorizontalAlignment` 属性键。
@@ -1338,7 +1338,7 @@ public:
     /// @param HorizontalAlignment 键名中的属性名，用于属性表与绑定查找。
     /// @param Measure 写入后触发的失效通道。
     /// @return 属性键对象本身。
-    static inline const PropertyKey<HorizontalAlignment> HorizontalAlignmentKey =
+    static inline const PropertyDescriptor<HorizontalAlignment> HorizontalAlignmentProperty =
         detail::makeProperty<HorizontalAlignment,
                              Widget,
                              &Widget::writeHorizontalAlignment,
@@ -1350,7 +1350,7 @@ public:
     /// @param VerticalAlignment 键名中的属性名，用于属性表与绑定查找。
     /// @param Measure 写入后触发的失效通道。
     /// @return 属性键对象本身。
-    static inline const PropertyKey<VerticalAlignment> VerticalAlignmentKey =
+    static inline const PropertyDescriptor<VerticalAlignment> VerticalAlignmentProperty =
         detail::makeProperty<VerticalAlignment,
                              Widget,
                              &Widget::writeVerticalAlignment,
@@ -1362,7 +1362,7 @@ public:
     /// @param MinWidth 键名中的属性名，用于属性表与绑定查找。
     /// @param Measure 写入后触发的失效通道。
     /// @return 属性键对象本身。
-    static inline const PropertyKey<float> MinWidthKey =
+    static inline const PropertyDescriptor<float> MinWidthProperty =
         detail::makeProperty<float, Widget, &Widget::writeMinWidth, &Widget::minWidth>(
             "Widget.MinWidth", Invalidation::Measure);
     /// @brief `Widget.MaxWidth` 属性键。
@@ -1371,7 +1371,7 @@ public:
     /// @param MaxWidth 键名中的属性名，用于属性表与绑定查找。
     /// @param Measure 写入后触发的失效通道。
     /// @return 属性键对象本身。
-    static inline const PropertyKey<float> MaxWidthKey =
+    static inline const PropertyDescriptor<float> MaxWidthProperty =
         detail::makeProperty<float, Widget, &Widget::writeMaxWidth, &Widget::maxWidth>(
             "Widget.MaxWidth", Invalidation::Measure);
     /// @brief `Widget.MinHeight` 属性键。
@@ -1380,7 +1380,7 @@ public:
     /// @param MinHeight 键名中的属性名，用于属性表与绑定查找。
     /// @param Measure 写入后触发的失效通道。
     /// @return 属性键对象本身。
-    static inline const PropertyKey<float> MinHeightKey =
+    static inline const PropertyDescriptor<float> MinHeightProperty =
         detail::makeProperty<float, Widget, &Widget::writeMinHeight, &Widget::minHeight>(
             "Widget.MinHeight", Invalidation::Measure);
     /// @brief `Widget.MaxHeight` 属性键。
@@ -1389,7 +1389,7 @@ public:
     /// @param MaxHeight 键名中的属性名，用于属性表与绑定查找。
     /// @param Measure 写入后触发的失效通道。
     /// @return 属性键对象本身。
-    static inline const PropertyKey<float> MaxHeightKey =
+    static inline const PropertyDescriptor<float> MaxHeightProperty =
         detail::makeProperty<float, Widget, &Widget::writeMaxHeight, &Widget::maxHeight>(
             "Widget.MaxHeight", Invalidation::Measure);
     /// @brief `Widget.ZIndex` 属性键。
@@ -1398,7 +1398,7 @@ public:
     /// @param ZIndex 键名中的属性名，用于属性表与绑定查找。
     /// @param Visual 写入后触发的失效通道。
     /// @return 属性键对象本身。
-    static inline const PropertyKey<int> ZIndexKey =
+    static inline const PropertyDescriptor<int> ZIndexProperty =
         detail::makeProperty<int, Widget, &Widget::writeZIndex, &Widget::zIndex>(
             "Widget.ZIndex", Invalidation::Visual);
 
@@ -1409,18 +1409,18 @@ public:
     /// @param Tooltip 键名中的属性名，用于属性表与绑定查找。
     /// @param None 写入后不触发失效。
     /// @return 属性键对象本身。
-    static inline const PropertyKey<std::string> TooltipKey =
+    static inline const PropertyDescriptor<std::string> TooltipProperty =
         detail::makeProperty<std::string, Widget, &Widget::writeTooltip, &Widget::tooltipValue>(
             "Widget.Tooltip", Invalidation::None);
 
     /// @brief `Widget.Clip` 属性键。
     ///
     /// 形状没有相等比较，因此该键只在几何被清空或设置时报告变化。
-    static const PropertyKey<Shape> ClipKey;
+    static const PropertyDescriptor<Shape> ClipProperty;
     /// @brief `Widget.HitTestShape` 属性键。
     ///
-    /// 与 `ClipKey` 相同，形状没有相等比较，只在几何被清空或设置时报告变化。
-    static const PropertyKey<Shape> HitTestShapeKey;
+    /// 与 `ClipProperty` 相同，形状没有相等比较，只在几何被清空或设置时报告变化。
+    static const PropertyDescriptor<Shape> HitTestShapeProperty;
 
 private:
     static bool applyClip(Widget& widget, const Shape& value);
@@ -1462,7 +1462,7 @@ inline void invalidateMeasureAndPaint(Widget& widget) {
 /// @param[in] name 诊断用属性名。
 /// @return 使用同一写入路径的测量属性键。
 template <class T, class Self, T Self::*Field>
-constexpr PropertyKey<T> makeMeasuredProperty(std::string_view name) {
+constexpr PropertyDescriptor<T> makeMeasuredProperty(std::string_view name) {
     const auto apply = +[](Widget& widget, const T& value) {
         T& field = static_cast<Self&>(widget).*Field;
         if (field == value) {
@@ -1491,7 +1491,7 @@ constexpr PropertyKey<T> makeMeasuredProperty(std::string_view name) {
 /// @param[in] binding 值来源。
 /// @return 无返回值；订阅保存在控件上。
 template <class T>
-void bindPropertyThrough(Widget& widget, const PropertyKey<T>& key, const Binding<T>& binding) {
+void bindPropertyThrough(Widget& widget, const PropertyDescriptor<T>& key, const Binding<T>& binding) {
     widget.installBinding(key, binding, true);
 }
 
@@ -1499,7 +1499,7 @@ void bindPropertyThrough(Widget& widget, const PropertyKey<T>& key, const Bindin
 
 /// @brief 安装实例或声明绑定，已移除的订阅组不能继续投递更新。
 template <class T>
-void Widget::installBinding(const PropertyKey<T>& key, const Binding<T>& binding, bool declared) {
+void Widget::installBinding(const PropertyDescriptor<T>& key, const Binding<T>& binding, bool declared) {
     if (!isAttached()) {
         throw LogicError("Widget binding requires a dispatcher; use Element::withBinding on a builder");
     }
@@ -1512,7 +1512,7 @@ void Widget::installBinding(const PropertyKey<T>& key, const Binding<T>& binding
     if (!finishBindingRead(link)) {
         return;
     }
-    const PropertyKey<T>* keyPointer = &key;
+    const PropertyDescriptor<T>* keyPointer = &key;
     const WeakRef<Widget> weak = weakSelf();
     // 数据源可以在 subscribe 内同步换绑；不能跨这次调用强持有旧订阅组。
     auto forward = binding.subscribe([weak, keyPointer, link](const T& value) {
@@ -1558,14 +1558,14 @@ void Widget::installBinding(const PropertyKey<T>& key, const Binding<T>& binding
 /// 与普通属性共用声明、绑定和观察入口。键须具有静态存储期，未设置时读取默认值。
 /// @tparam T 可复制的属性值类型。
 template <class T>
-class AttachedProperty : public PropertyKey<T> {
+class AttachedProperty : public PropertyDescriptor<T> {
 public:
     /// @brief 创建可用于任意控件的附加属性键。
     /// @param[in] name 含提供者前缀的属性名。
     /// @param[in] fallback 未设置时的默认值。
     /// @param[in] invalidation 取值变化时需要失效的通道。
     AttachedProperty(std::string_view name, T fallback, Invalidation invalidation)
-        : PropertyKey<T>(name, nullptr, nullptr, &detail::bindPropertyThrough<T>, invalidation),
+        : PropertyDescriptor<T>(name, nullptr, nullptr, &detail::bindPropertyThrough<T>, invalidation),
           fallback_(std::move(fallback)) {}
 
     /// @brief 读取当前值，未设置时返回默认值。
@@ -1613,7 +1613,7 @@ protected:
 /// @brief 按首次附加顺序绘制的前景装饰键，显式设置才绘制，不参与布局和命中。
 /// @tparam T 装饰配置类型。
 template <class T>
-class DecorationKey final : public AttachedProperty<T>, public detail::Decoration {
+class DecorationProperty final : public AttachedProperty<T>, public detail::Decoration {
 public:
     /// @brief 在控件本地坐标中录制前景的无状态函数。
     using Painter = void(PaintContext&, const Widget&, const T&);
@@ -1622,7 +1622,7 @@ public:
     /// @param[in] name 含提供者前缀的键名。
     /// @param[in] fallback 未附加时的读取默认值。
     /// @param[in] painter 接收绘制上下文、锚点和配置的函数。
-    DecorationKey(std::string_view name, T fallback, Painter& painter)
+    DecorationProperty(std::string_view name, T fallback, Painter& painter)
         : AttachedProperty<T>(name, std::move(fallback), Invalidation::Paint), painter_(painter) {}
 
 private:

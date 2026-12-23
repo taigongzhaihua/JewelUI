@@ -50,7 +50,7 @@ private:
     float amountValue() const { return amount_; }
 
 public:
-    static inline const jewel::PropertyKey<float> AmountKey =
+    static inline const jewel::PropertyDescriptor<float> AmountProperty =
         jewel::detail::makeProperty<float, Probe, &Probe::writeAmount, &Probe::amountValue>(
             "Probe.Amount", jewel::Invalidation::Paint);
 
@@ -77,7 +77,7 @@ TEST_CASE("A handle starts idle until played", "[handle]") {
     AnimationOptions options;
     options.autoStart = false;
     AnimationHandle handle = scheduler.start(
-        jewel::anim::tween((*probe)[Probe::AmountKey], 10.0f, 100ms), options);
+        jewel::anim::tween((*probe)[Probe::AmountProperty], 10.0f, 100ms), options);
 
     CHECK(handle.isValid());
     CHECK(handle.state() == PlayState::Idle);
@@ -109,13 +109,13 @@ TEST_CASE("Starting an animation wakes the frame driver", "[handle]") {
     int wakes = 0;
     scheduler.onAnimationStarted([&wakes] { ++wakes; });
 
-    scheduler.start(jewel::anim::tween((*probe)[Probe::AmountKey], 10.0f, 100ms));
+    scheduler.start(jewel::anim::tween((*probe)[Probe::AmountProperty], 10.0f, 100ms));
     CHECK(wakes == 1);
 
     // 不自动播放的那次不算"开始播放"：它还在等 `play()`。
     AnimationOptions manual;
     manual.autoStart = false;
-    scheduler.start(jewel::anim::tween((*probe)[Probe::AmountKey], 20.0f, 100ms), manual);
+    scheduler.start(jewel::anim::tween((*probe)[Probe::AmountProperty], 20.0f, 100ms), manual);
     CHECK(wakes == 1);
 }
 
@@ -125,7 +125,7 @@ TEST_CASE("Pause and resume keep the position", "[handle]") {
     AnimationScheduler scheduler;
 
     AnimationHandle handle =
-        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountKey], 10.0f, 100ms));
+        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountProperty], 10.0f, 100ms));
     scheduler.advance(40ms);
     CHECK(probe->amount() == Catch::Approx(4.0f));
 
@@ -151,7 +151,7 @@ TEST_CASE("Completion fires the callbacks once", "[handle]") {
     AnimationOptions options;
     options.fill = FillMode::Forwards;
     AnimationHandle handle =
-        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountKey], 10.0f, 100ms), options);
+        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountProperty], 10.0f, 100ms), options);
     handle.onCompleted([&journal] { journal.add("completed"); });
     handle.onStopped([&journal](StopReason reason) {
         journal.add(reason == StopReason::Completed ? "stopped:completed" : "stopped:other");
@@ -177,9 +177,9 @@ TEST_CASE("Stop reverts while cancel keeps the value", "[handle]") {
     Ref<Probe> probe(new Probe(dispatcher));
     AnimationScheduler scheduler;
 
-    probe->setProperty(Probe::AmountKey, 3.0f);
+    probe->setProperty(Probe::AmountProperty, 3.0f);
     AnimationHandle stopHandle =
-        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountKey], 13.0f, 100ms));
+        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountProperty], 13.0f, 100ms));
     scheduler.advance(50ms);
     CHECK(probe->amount() == Catch::Approx(8.0f));
     stopHandle.stop();
@@ -187,9 +187,9 @@ TEST_CASE("Stop reverts while cancel keeps the value", "[handle]") {
     // 默认填充不含"向后"，因此回到动画创建时记录的起点值。
     CHECK(probe->amount() == Catch::Approx(3.0f));
 
-    probe->setProperty(Probe::AmountKey, 3.0f);
+    probe->setProperty(Probe::AmountProperty, 3.0f);
     AnimationHandle cancelHandle =
-        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountKey], 13.0f, 100ms));
+        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountProperty], 13.0f, 100ms));
     scheduler.advance(50ms);
     cancelHandle.cancel();
     CHECK(cancelHandle.state() == PlayState::Stopped);
@@ -201,12 +201,12 @@ TEST_CASE("Backwards fill decides what stop restores", "[handle]") {
     Ref<Probe> probe(new Probe(dispatcher));
     AnimationScheduler scheduler;
 
-    probe->setProperty(Probe::AmountKey, 2.0f);
+    probe->setProperty(Probe::AmountProperty, 2.0f);
     AnimationOptions options;
     options.fill = FillMode::Backwards;
     // 起点写 5，因此"回退到动画起点值"应该是 5 而不是创建时的 2。
     AnimationHandle handle = scheduler.start(
-        jewel::anim::tween((*probe)[Probe::AmountKey], 5.0f, 10.0f, 100ms), options);
+        jewel::anim::tween((*probe)[Probe::AmountProperty], 5.0f, 10.0f, 100ms), options);
     scheduler.advance(50ms);
     handle.stop();
     CHECK(probe->amount() == Catch::Approx(5.0f));
@@ -219,7 +219,7 @@ TEST_CASE("Finish jumps to the end", "[handle]") {
     Journal journal;
 
     AnimationHandle handle =
-        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountKey], 10.0f, 100ms));
+        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountProperty], 10.0f, 100ms));
     handle.onCompleted([&journal] { journal.add("completed"); });
     handle.onStopped([&journal](StopReason) { journal.add("stopped"); });
 
@@ -239,7 +239,7 @@ TEST_CASE("Seek jumps and completes at the end", "[handle]") {
     AnimationScheduler scheduler;
 
     AnimationHandle handle =
-        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountKey], 10.0f, 100ms));
+        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountProperty], 10.0f, 100ms));
     handle.seek(30ms);
     CHECK(probe->amount() == Catch::Approx(3.0f));
     CHECK(handle.currentTime() == 30ms);
@@ -263,7 +263,7 @@ TEST_CASE("Reverse continues from the current position", "[handle]") {
     AnimationScheduler scheduler;
 
     AnimationHandle handle =
-        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountKey], 10.0f, 100ms));
+        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountProperty], 10.0f, 100ms));
     scheduler.advance(30ms);
     CHECK(probe->amount() == Catch::Approx(3.0f));
 
@@ -282,7 +282,7 @@ TEST_CASE("A negative rate plays backwards to the start", "[handle]") {
     AnimationScheduler scheduler;
 
     AnimationHandle handle =
-        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountKey], 10.0f, 100ms));
+        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountProperty], 10.0f, 100ms));
     scheduler.advance(80ms);
     CHECK(probe->amount() == Catch::Approx(8.0f));
 
@@ -303,7 +303,7 @@ TEST_CASE("Iterations and repetition", "[handle]") {
     AnimationOptions options;
     options.repeat = Repeat::count(3);
     AnimationHandle handle =
-        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountKey], 10.0f, 100ms), options);
+        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountProperty], 10.0f, 100ms), options);
     handle.onIteration([&iterations](int index) { iterations.push_back(index); });
 
     scheduler.advance(50ms);
@@ -330,7 +330,7 @@ TEST_CASE("Infinite repeats never complete", "[handle]") {
     AnimationOptions options;
     options.repeat = Repeat::forever();
     AnimationHandle handle =
-        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountKey], 10.0f, 100ms), options);
+        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountProperty], 10.0f, 100ms), options);
 
     for (int step = 0; step < 40; ++step) {
         scheduler.advance(25ms);
@@ -350,7 +350,7 @@ TEST_CASE("Alternate direction folds every other cycle", "[handle]") {
     options.repeat = Repeat::count(2);
     options.direction = PlaybackDirection::Alternate;
     AnimationHandle handle =
-        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountKey], 10.0f, 100ms), options);
+        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountProperty], 10.0f, 100ms), options);
 
     scheduler.advance(25ms);
     CHECK(probe->amount() == Catch::Approx(2.5f));
@@ -366,7 +366,7 @@ TEST_CASE("A new animation on the same channel replaces the old one", "[handle]"
     Journal journal;
 
     AnimationHandle first =
-        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountKey], 10.0f, 100ms));
+        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountProperty], 10.0f, 100ms));
     first.onStopped([&journal](StopReason reason) {
         journal.add(reason == StopReason::Replaced ? "replaced" : "other");
     });
@@ -374,7 +374,7 @@ TEST_CASE("A new animation on the same channel replaces the old one", "[handle]"
     CHECK(probe->amount() == Catch::Approx(5.0f));
 
     AnimationHandle second =
-        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountKey], 20.0f, 100ms));
+        scheduler.start(jewel::anim::tween((*probe)[Probe::AmountProperty], 20.0f, 100ms));
     REQUIRE(journal.events.size() == 1);
     CHECK(journal.events[0] == "replaced");
     CHECK(first.state() == PlayState::Stopped);
@@ -395,7 +395,7 @@ TEST_CASE("Different sub channels do not replace each other", "[handle]") {
     Ref<Probe> probe(new Probe(dispatcher));
     AnimationScheduler scheduler;
 
-    jewel::anim::PropertyTarget<float> whole = (*probe)[Probe::AmountKey];
+    jewel::anim::PropertyTarget<float> whole = (*probe)[Probe::AmountProperty];
     const jewel::anim::PropertyTarget<float> half =
         whole.sub<float>(1, [](float value) { return value * 0.5f; },
                          [](float& target, float value) { target = value * 2.0f; });
@@ -425,7 +425,7 @@ TEST_CASE("Dropped handles are pruned by the scheduler", "[handle]") {
 
     {
         AnimationHandle temporary =
-            scheduler.start(jewel::anim::tween((*probe)[Probe::AmountKey], 10.0f, 100ms));
+            scheduler.start(jewel::anim::tween((*probe)[Probe::AmountProperty], 10.0f, 100ms));
         CHECK(scheduler.handleCount() == 1);
         scheduler.advance(10ms);
         CHECK(probe->amount() == Catch::Approx(1.0f));
@@ -445,9 +445,9 @@ TEST_CASE("StopAll terminates every handle", "[handle]") {
     Journal journal;
 
     AnimationHandle a =
-        scheduler.start(jewel::anim::tween((*first)[Probe::AmountKey], 10.0f, 100ms));
+        scheduler.start(jewel::anim::tween((*first)[Probe::AmountProperty], 10.0f, 100ms));
     AnimationHandle b =
-        scheduler.start(jewel::anim::tween((*second)[Probe::AmountKey], 10.0f, 100ms));
+        scheduler.start(jewel::anim::tween((*second)[Probe::AmountProperty], 10.0f, 100ms));
     a.onStopped([&journal](StopReason reason) {
         journal.add(reason == StopReason::OwnerUnmounted ? "unmounted" : "other");
     });
@@ -465,10 +465,10 @@ TEST_CASE("Stepping is deterministic", "[handle]") {
     Ref<Probe> probe(new Probe(dispatcher));
 
     const auto run = [&probe] {
-        probe->setProperty(Probe::AmountKey, 0.0f);
+        probe->setProperty(Probe::AmountProperty, 0.0f);
         AnimationScheduler scheduler;
         AnimationHandle handle =
-            scheduler.start(jewel::anim::tween((*probe)[Probe::AmountKey], 100.0f, 200ms));
+            scheduler.start(jewel::anim::tween((*probe)[Probe::AmountProperty], 100.0f, 200ms));
         std::vector<float> samples;
         for (int step = 0; step < 12; ++step) {
             scheduler.advance(10ms);

@@ -55,7 +55,7 @@ float RangeSlider::highProgress() const noexcept {
 }
 
 RangeSlider& RangeSlider::minimum(float value) {
-    setProperty(MinimumKey, value);
+    setProperty(MinimumProperty, value);
     return *this;
 }
 
@@ -69,7 +69,7 @@ void RangeSlider::writeMinimum(float value) {
 }
 
 RangeSlider& RangeSlider::maximum(float value) {
-    setProperty(MaximumKey, value);
+    setProperty(MaximumProperty, value);
     return *this;
 }
 
@@ -83,7 +83,7 @@ void RangeSlider::writeMaximum(float value) {
 }
 
 RangeSlider& RangeSlider::low(float value) {
-    setProperty(LowKey, value);
+    setProperty(LowProperty, value);
     return *this;
 }
 
@@ -97,7 +97,7 @@ void RangeSlider::writeLow(float value) {
 }
 
 RangeSlider& RangeSlider::high(float value) {
-    setProperty(HighKey, value);
+    setProperty(HighProperty, value);
     return *this;
 }
 
@@ -111,14 +111,14 @@ void RangeSlider::writeHigh(float value) {
 }
 
 RangeSlider& RangeSlider::step(float value) {
-    setProperty(StepKey, value);
+    setProperty(StepProperty, value);
     return *this;
 }
 
 void RangeSlider::writeStep(float value) { step_ = sanitizeStep(value); }
 
 RangeSlider& RangeSlider::largeStep(float value) {
-    setProperty(LargeStepKey, value);
+    setProperty(LargeStepProperty, value);
     return *this;
 }
 
@@ -355,8 +355,8 @@ void RangeSlider::applyCommand(const Command& command) {
 
 void RangeSlider::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, MinimumKey, MaximumKey, LowKey, HighKey, StepKey,
-                               LargeStepKey);
+    detail::snapshotProperties(*this, properties, MinimumProperty, MaximumProperty, LowProperty, HighProperty, StepProperty,
+                               LargeStepProperty);
 }
 
 std::shared_ptr<const detail::ElementPayload> RangeSlider::snapshotPayload() const {

@@ -261,7 +261,7 @@ TEST_CASE("A search box reports user edits, submits, and clears from button or E
 
     std::vector<std::string> observed;
     const jewel::Subscription subscription = box->observeProperty(
-        SearchBox::TextKey, [&observed](const std::string& text) { observed.push_back(text); });
+        SearchBox::TextProperty, [&observed](const std::string& text) { observed.push_back(text); });
 
     InputRouter router(*root);
     // 点在搜索图标（不属于文本框）上：焦点落到内部文本框。
@@ -375,9 +375,9 @@ TEST_CASE("A search box element carries bindings and a command", "[searchbox]") 
     Ref<Widget> root = reconciler.mount(
         Column().children({
             Element(SearchBox())
-                .withBinding(SearchBox::TextKey, jewel::bindTwoWay(query))
-                .withBinding(SearchBox::VariantKey, jewel::bind(variant))
-                .withProperty(SearchBox::PlaceholderKey, std::string("搜索"))
+                .withBinding(SearchBox::TextProperty, jewel::bindTwoWay(query))
+                .withBinding(SearchBox::VariantProperty, jewel::bind(variant))
+                .withProperty(SearchBox::PlaceholderProperty, std::string("搜索"))
                 .withCommand(Command([&fired] { ++fired; })),
         }),
         dispatcher);

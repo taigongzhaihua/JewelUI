@@ -41,59 +41,59 @@ private:
             demoCase(
                 "范围与步进",
                 "Element(NumberBox())\n"
-                "    .withProperty(NumberBox::MinimumKey, 0.0)\n"
-                "    .withProperty(NumberBox::MaximumKey, 10.0)\n"
-                "    .withProperty(NumberBox::StepKey, 1.0)\n"
-                "    .withBinding(NumberBox::ValueKey, bindTwoWay(count))",
+                "    .withProperty(NumberBox::MinimumProperty, 0.0)\n"
+                "    .withProperty(NumberBox::MaximumProperty, 10.0)\n"
+                "    .withProperty(NumberBox::StepProperty, 1.0)\n"
+                "    .withBinding(NumberBox::ValueProperty, bindTwoWay(count))",
                 Row().spacing(16.0f).children({
                     Element(NumberBox())
-                        .withProperty(Widget::MinWidthKey, 160.0f)
-                        .withProperty(Widget::MaxWidthKey, 160.0f)
-                        .withProperty(NumberBox::MinimumKey, 0.0)
-                        .withProperty(NumberBox::MaximumKey, 10.0)
-                        .withProperty(NumberBox::StepKey, 1.0)
-                        .withBinding(NumberBox::ValueKey, bindTwoWay(count)),
+                        .withProperty(Widget::MinWidthProperty, 160.0f)
+                        .withProperty(Widget::MaxWidthProperty, 160.0f)
+                        .withProperty(NumberBox::MinimumProperty, 0.0)
+                        .withProperty(NumberBox::MaximumProperty, 10.0)
+                        .withProperty(NumberBox::StepProperty, 1.0)
+                        .withBinding(NumberBox::ValueProperty, bindTwoWay(count)),
                     text(bind(caption)),
                 }),
                 "点击箭头步进或输入后按回车提交。"),
             demoCase(
                 "样式变体",
                 "Element(NumberBox())\n"
-                "    .withProperty(NumberBox::VariantKey, \"" + variant + "\")\n"
-                "    .withProperty(NumberBox::ValueKey, 2.5)",
+                "    .withProperty(NumberBox::VariantProperty, \"" + variant + "\")\n"
+                "    .withProperty(NumberBox::ValueProperty, 2.5)",
                 Row().spacing(16.0f).children({
                     Element(NumberBox())
-                        .withProperty(Widget::MinWidthKey, 160.0f)
-                        .withProperty(Widget::MaxWidthKey, 160.0f)
-                        .withProperty(NumberBox::VariantKey, variant)
-                        .withProperty(NumberBox::ValueKey, 2.5)
-                        .withProperty(NumberBox::PlaceholderKey, alternateFieldLabel()),
+                        .withProperty(Widget::MinWidthProperty, 160.0f)
+                        .withProperty(Widget::MaxWidthProperty, 160.0f)
+                        .withProperty(NumberBox::VariantProperty, variant)
+                        .withProperty(NumberBox::ValueProperty, 2.5)
+                        .withProperty(NumberBox::PlaceholderProperty, alternateFieldLabel()),
                 }),
-                "通过 VariantKey 切换输入框样式。"),
+                "通过 VariantProperty 切换输入框样式。"),
             demoCase(
                 "千分位",
                 "Element(NumberBox())\n"
-                "    .withProperty(NumberBox::ValueKey, 1234567.5)\n"
-                "    .withProperty(NumberBox::ThousandsSeparatorKey, true)",
+                "    .withProperty(NumberBox::ValueProperty, 1234567.5)\n"
+                "    .withProperty(NumberBox::ThousandsSeparatorProperty, true)",
                 Row().spacing(16.0f).children({
                     Element(NumberBox())
-                        .withProperty(Widget::MinWidthKey, 180.0f)
-                        .withProperty(Widget::MaxWidthKey, 180.0f)
-                        .withProperty(NumberBox::ValueKey, 1234567.5)
-                        .withProperty(NumberBox::ThousandsSeparatorKey, true)
-                        .withProperty(NumberBox::PlaceholderKey, std::string("千分位")),
+                        .withProperty(Widget::MinWidthProperty, 180.0f)
+                        .withProperty(Widget::MaxWidthProperty, 180.0f)
+                        .withProperty(NumberBox::ValueProperty, 1234567.5)
+                        .withProperty(NumberBox::ThousandsSeparatorProperty, true)
+                        .withProperty(NumberBox::PlaceholderProperty, std::string("千分位")),
                 }),
                 "ThousandsSeparator 开启后按千分位显示。"),
             demoCase("禁用状态",
                      "Element(NumberBox())\n"
-                     "    .withProperty(NumberBox::ValueKey, 5.0)\n"
-                     "    .withProperty(Control::EnabledKey, false)",
+                     "    .withProperty(NumberBox::ValueProperty, 5.0)\n"
+                     "    .withProperty(Control::EnabledProperty, false)",
                      Row().spacing(16.0f).children({
                          Element(NumberBox())
-                             .withProperty(Widget::MinWidthKey, 160.0f)
-                             .withProperty(Widget::MaxWidthKey, 160.0f)
-                             .withProperty(NumberBox::ValueKey, 5.0)
-                             .withProperty(Control::EnabledKey, false),
+                             .withProperty(Widget::MinWidthProperty, 160.0f)
+                             .withProperty(Widget::MaxWidthProperty, 160.0f)
+                             .withProperty(NumberBox::ValueProperty, 5.0)
+                             .withProperty(Control::EnabledProperty, false),
                      }),
                      "禁用后不响应输入与步进。"),
         };

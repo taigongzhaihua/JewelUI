@@ -1,8 +1,14 @@
-# PropertyKey\<T\>：控件属性的读写与通知
+# PropertyDescriptor\<T\>：控件属性的读写与通知
 
-[公开声明](../../../include/jewel/ui/property_key.hpp) · [Widget](Widget.md) · [模型绑定](../core/Binding.md)
+[公开声明](../../../include/jewel/ui/property_descriptor.hpp) · [Widget](Widget.md) · [模型绑定](../core/Binding.md)
 
-`Property<T>` 保存模型数据，`PropertyKey<T>` 标识控件上如何读写一个值。键不保存某个控件的当前值。同一个 `Widget::OpacityKey` 可以用于不同控件，各自拥有独立的不透明度。
+`Property<T>` 保存模型数据，`PropertyDescriptor<T>` 标识控件上如何读写一个值。键不保存某个控件的当前值。同一个 `Widget::OpacityProperty` 可以用于不同控件，各自拥有独立的不透明度。
+
+## 从旧版属性键迁移
+
+公开头文件从 `property_key.hpp` 改为 `property_descriptor.hpp`。`PropertyKeyBase`、`PropertyKey<T>` 和 `DecorationKey<T>` 分别改为 `PropertyDescriptorBase`、`PropertyDescriptor<T>` 和 `DecorationProperty<T>`；`AttachedProperty<T>` 不变。旧名称不提供别名，使用方需更新引用并重新编译。
+
+静态描述符只替换末尾的 `Key`，例如 `Button::TextKey` → `Button::TextProperty`、`Control::TemplateKeyKey` → `Control::TemplateKeyProperty`。诊断名 `Control.TemplateKey`、元素协调键和模板查找键不变。
 
 ## 比较四条写入路径
 
@@ -18,17 +24,17 @@
 #include <jewel/ui/widget.hpp>
 #include <cassert>
 
-void checkPropertyKey() {
+void checkPropertyDescriptor() {
     using namespace jewel;
     Dispatcher ui;
     Ref<Widget> tile(new Widget(ui));
     int notifications = 0;
-    auto watch = tile->observeProperty(Widget::OpacityKey,
+    auto watch = tile->observeProperty(Widget::OpacityProperty,
         [&](float value) { ++notifications; assert(value == 0.5f); });
     const auto measure = tile->measureVersion();
-    tile->setProperty(Widget::OpacityKey, 0.5f);
+    tile->setProperty(Widget::OpacityProperty, 0.5f);
     tile->opacity(0.5f);
-    assert(tile->getProperty(Widget::OpacityKey) == 0.5f);
+    assert(tile->getProperty(Widget::OpacityProperty) == 0.5f);
     assert(notifications == 1 && tile->measureVersion() == measure);
     watch.unsubscribe();
     tile->opacity(1.0f);
@@ -36,7 +42,7 @@ void checkPropertyKey() {
 }
 ```
 
-`observeProperty` 返回 [Subscription](../core/Subscription.md)，不是永久事件登记。观察者接收当前值，不需要从事件指针强制转换类型。对于模板参数推导，`0.5f` 是 `float`，`0.5` 则是 `double`；`PropertyKey<std::string>` 要传 `std::string` 而非字符串数组。
+`observeProperty` 返回 [Subscription](../core/Subscription.md)，不是永久事件登记。观察者接收当前值，不需要从事件指针强制转换类型。对于模板参数推导，`0.5f` 是 `float`，`0.5` 则是 `double`；`PropertyDescriptor<std::string>` 要传 `std::string` 而非字符串数组。
 
 ## 键的元数据与使用边界
 
@@ -51,11 +57,11 @@ void checkPropertyKey() {
 包含 `jewel/ui/widget.hpp`，为键提供静态存储期。身份由键对象决定，不按名字查找。
 
 ```cpp
-inline const jewel::AttachedProperty<std::string> HelpKey{
+inline const jewel::AttachedProperty<std::string> HelpProperty{
     "Editor.Help", {}, jewel::Invalidation::None};
 ```
 
-`AttachedProperty<T>` 复用 `PropertyKey<T>` 的读写、观察、绑定和声明比较。值按需存放在目标控件上。选择 `None` 只推进属性版本，`Visual` 更新视觉状态，`Paint` 使绘制内容失效，`Measure` 请求重新测量。相等的重复写入不失效；不可比较的值每次写入都视为变化。
+`AttachedProperty<T>` 复用 `PropertyDescriptor<T>` 的读写、观察、绑定和声明比较。值按需存放在目标控件上。选择 `None` 只推进属性版本，`Visual` 更新视觉状态，`Paint` 使绘制内容失效，`Measure` 请求重新测量。相等的重复写入不失效；不可比较的值每次写入都视为变化。
 
 ## 绑定后谁拥有订阅
 

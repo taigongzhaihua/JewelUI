@@ -123,7 +123,7 @@ int main() {
     jewel::Dispatcher dispatcher;
     jewel::anim::AnimationScheduler scheduler;
     jewel::Ref<jewel::Border> card(new jewel::Border(dispatcher));
-    card->setProperty(jewel::Widget::OpacityKey, 0.0f);
+    card->setProperty(jewel::Widget::OpacityProperty, 0.0f);
 
     // 进入动作要访问状态机自身，所以先留一个指针，`build()` 之后再填。
     Loader* self = nullptr;
@@ -136,7 +136,7 @@ int main() {
                        .onEnter(Phase::Loading, [&] {
                            std::cout << "  淡入：启动 200ms 不透明度动画\n";
                            self->play(jewel::anim::tween(
-                               (*card)[jewel::Widget::OpacityKey], 1.0f, 200ms));
+                               (*card)[jewel::Widget::OpacityProperty], 1.0f, 200ms));
                        })
                        .onTransition([](const Loader::transition_type& info) {
                            std::cout << "  " << name(info.from) << " --" << name(info.signal)
@@ -159,11 +159,11 @@ int main() {
 
     // 动画走完一半时再送下一条信号：动画与状态机互不阻塞。
     scheduler.advance(100ms);
-    std::cout << "推进 100ms，不透明度 " << card->getProperty(jewel::Widget::OpacityKey) << "\n";
+    std::cout << "推进 100ms，不透明度 " << card->getProperty(jewel::Widget::OpacityProperty) << "\n";
     machine.send(Signal::Loaded);
     std::cout << "状态：" << name(machine.currentState()) << "\n";
     scheduler.advance(100ms);
-    std::cout << "动画完成，不透明度 " << card->getProperty(jewel::Widget::OpacityKey)
+    std::cout << "动画完成，不透明度 " << card->getProperty(jewel::Widget::OpacityProperty)
               << "，活动动画 " << scheduler.activeCount() << " 个\n";
 
     // 从 Ready 送 Failed 没有转移：按未处理信号记录一条告警。

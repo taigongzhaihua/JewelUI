@@ -62,13 +62,13 @@ Wrap::Wrap(Dispatcher& dispatcher) : Panel(dispatcher) {}
 
 void Wrap::collectProperties(std::vector<PropertyEntry>& properties) const {
     Panel::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, SpacingKey, LineSpacingKey);
+    detail::snapshotProperties(*this, properties, SpacingProperty, LineSpacingProperty);
 }
 
 Wrap& Wrap::spacing(float value) {
     // Clamping happens before the key compares, otherwise an out-of-range value would
     // report a change the writer then discards.
-    return static_cast<Wrap&>(setProperty(SpacingKey, (std::max)(value, 0.0f)));
+    return static_cast<Wrap&>(setProperty(SpacingProperty, (std::max)(value, 0.0f)));
 }
 
 void Wrap::writeSpacing(float value) {
@@ -80,7 +80,7 @@ void Wrap::writeSpacing(float value) {
 }
 
 Wrap& Wrap::lineSpacing(float value) {
-    return static_cast<Wrap&>(setProperty(LineSpacingKey, (std::max)(value, 0.0f)));
+    return static_cast<Wrap&>(setProperty(LineSpacingProperty, (std::max)(value, 0.0f)));
 }
 
 void Wrap::writeLineSpacing(float value) {

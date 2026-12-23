@@ -27,7 +27,7 @@ private:
             .children({
                 demoTab("概览", demoPage("概览", "标签头与对应页面由同一个 TabItem 提供。")),
                 demoTab("不可用", demoPage("不可用", "禁用项"))
-                    .withProperty(Control::EnabledKey, false),
+                    .withProperty(Control::EnabledProperty, false),
                 demoTab("详情", demoPage("详情", "方向键会跳过禁用的标签。")),
             })
             .minHeight(160.0f);

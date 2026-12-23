@@ -32,7 +32,7 @@ void checkTabDeclaration() {
 
 `selectedIndex()` 和 `selectedItem()` 是只读快照查询；没有可用标签时前者为 `-1`、后者为空。`itemCount()` 只统计直接作为标签条子项的 `TabItem`，`itemAt(i)` 越界返回空指针。非 `TabItem` 的直接子项不计入标签。
 
-写 `selectedIndex(value)` 是程序更新，不调用 `onSelectionChanged`。实际项挂载前到达的请求会暂存，待协调后应用；之后会夹到最近的可用标签。有可用标签时始终选中一个，没有标签或所有标签禁用时为 `-1`。声明式属性可用 `SelectedIndexKey` 或绑定接入。
+写 `selectedIndex(value)` 是程序更新，不调用 `onSelectionChanged`。实际项挂载前到达的请求会暂存，待协调后应用；之后会夹到最近的可用标签。有可用标签时始终选中一个，没有标签或所有标签禁用时为 `-1`。声明式属性可用 `SelectedIndexProperty` 或绑定接入。
 
 用户点击启用的标签，或使用左右、上下方向键、Home、End 移动后，只有选择实际变化才回调新下标。指针点击不把键盘焦点交给标签。Enter/空格是在焦点位于标签项时激活当前项；Tab 从选中的标签离开标签条，继续进入页面内控件。
 

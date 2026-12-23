@@ -9,7 +9,7 @@
 #include <jewel/ui/behaviors/behavior.hpp>
 #include <jewel/ui/behaviors/behavior_handle.hpp>
 #include <jewel/ui/control.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <iostream>
 #include <string>
@@ -33,7 +33,7 @@ public:
     jewel::TypeId typeId() const noexcept override { return typeTag(); }
 
     Badge& label(std::string value) {
-        return static_cast<Badge&>(setProperty(LabelKey, std::move(value)));
+        return static_cast<Badge&>(setProperty(LabelProperty, std::move(value)));
     }
 
     const std::string& label() const noexcept { return label_; }
@@ -47,7 +47,7 @@ private:
     std::string labelValue() const { return label_; }
 
 public:
-    static inline const jewel::PropertyKey<std::string> LabelKey =
+    static inline const jewel::PropertyDescriptor<std::string> LabelProperty =
         jewel::detail::makeProperty<std::string, Badge, &Badge::writeLabel, &Badge::labelValue>(
             "Badge.Label", jewel::Invalidation::Measure);
 

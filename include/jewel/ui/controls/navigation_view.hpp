@@ -20,7 +20,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/controls/search_box.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -81,7 +81,7 @@ enum class NavigationViewPaneDisplayMode : std::uint8_t {
 /// @par 搜索
 /// `searchVisible(true)` 时展开的面板里出现一个 `SearchBox`；窄栏形态自动隐藏。用户输入
 /// 触发 `onSearchTextChanged(text)`，提交触发 `onSearchSubmitted(text)`；程序化写入
-/// `searchText()` 只改文本与 `SearchTextKey` 观察者，不触发回调。
+/// `searchText()` 只改文本与 `SearchTextProperty` 观察者，不触发回调。
 ///
 /// @par 禁用
 /// `enabled(false)` 让整棵子树不参与命中，开合按钮、遮罩与条目都不再响应输入。
@@ -423,125 +423,125 @@ protected:
 
 public:
     /// @brief 属性标识：面板显示方式。
-    static inline const PropertyKey<NavigationViewPaneDisplayMode> PaneDisplayModeKey =
+    static inline const PropertyDescriptor<NavigationViewPaneDisplayMode> PaneDisplayModeProperty =
         detail::makeProperty<NavigationViewPaneDisplayMode, NavigationView,
                              &NavigationView::writePaneDisplayMode,
                              &NavigationView::displayModeValue>(
             "NavigationView.PaneDisplayMode", Invalidation::Measure);
 
     /// @brief 属性标识：面板是否打开。
-    static inline const PropertyKey<bool> IsPaneOpenKey =
+    static inline const PropertyDescriptor<bool> IsPaneOpenProperty =
         detail::makeProperty<bool, NavigationView, &NavigationView::writePaneOpen,
                              &NavigationView::paneOpenValue>("NavigationView.IsPaneOpen",
                                                              Invalidation::Measure);
 
     /// @brief 属性标识：面板展开宽度。
-    static inline const PropertyKey<float> OpenPaneLengthKey =
+    static inline const PropertyDescriptor<float> OpenPaneLengthProperty =
         detail::makeProperty<float, NavigationView, &NavigationView::writeOpenPaneLength,
                              &NavigationView::openPaneLengthValue>(
             "NavigationView.OpenPaneLength", Invalidation::Measure);
 
     /// @brief 属性标识：紧凑窄栏宽度。
-    static inline const PropertyKey<float> CompactPaneLengthKey =
+    static inline const PropertyDescriptor<float> CompactPaneLengthProperty =
         detail::makeProperty<float, NavigationView, &NavigationView::writeCompactPaneLength,
                              &NavigationView::compactPaneLengthValue>(
             "NavigationView.CompactPaneLength", Invalidation::Measure);
 
     /// @brief 属性标识：是否显示开合按钮。
-    static inline const PropertyKey<bool> PaneToggleVisibleKey =
+    static inline const PropertyDescriptor<bool> PaneToggleVisibleProperty =
         detail::makeProperty<bool, NavigationView, &NavigationView::writePaneToggleVisible,
                              &NavigationView::paneToggleVisibleValue>(
             "NavigationView.PaneToggleVisible", Invalidation::Measure);
 
     /// @brief 属性标识：面板顶部内容。
-    static inline const PropertyKey<Element> PaneHeaderKey =
+    static inline const PropertyDescriptor<Element> PaneHeaderProperty =
         detail::makeProperty<Element, NavigationView, &NavigationView::writePaneHeader,
                              &NavigationView::paneHeaderValue>("NavigationView.PaneHeader",
                                                                Invalidation::Measure);
 
     /// @brief 属性标识：面板底部内容。
-    static inline const PropertyKey<Element> PaneFooterKey =
+    static inline const PropertyDescriptor<Element> PaneFooterProperty =
         detail::makeProperty<Element, NavigationView, &NavigationView::writePaneFooter,
                              &NavigationView::paneFooterValue>("NavigationView.PaneFooter",
                                                                Invalidation::Measure);
 
     /// @brief 属性标识：内容区标题区。
-    static inline const PropertyKey<Element> HeaderKey =
+    static inline const PropertyDescriptor<Element> HeaderProperty =
         detail::makeProperty<Element, NavigationView, &NavigationView::writeHeader,
                              &NavigationView::headerValue>("NavigationView.Header",
                                                            Invalidation::Measure);
 
     /// @brief 属性标识：主内容区。
-    static inline const PropertyKey<Element> ContentKey =
+    static inline const PropertyDescriptor<Element> ContentProperty =
         detail::makeProperty<Element, NavigationView, &NavigationView::writeContent,
                              &NavigationView::contentValue>("NavigationView.Content",
                                                             Invalidation::Measure);
 
-    /// @brief 主内容区的现有实例，与 ContentKey 互斥。
-    static inline const PropertyKey<Ref<Widget>> ContentViewKey =
+    /// @brief 主内容区的现有实例，与 ContentProperty 互斥。
+    static inline const PropertyDescriptor<Ref<Widget>> ContentViewProperty =
         detail::makeProperty<Ref<Widget>, NavigationView, &NavigationView::writeContentView,
                              &NavigationView::contentViewValue>("NavigationView.ContentView",
                                                                 Invalidation::Measure);
 
     /// @brief 属性标识：选中的统一下标。
-    static inline const PropertyKey<int> SelectedIndexKey =
+    static inline const PropertyDescriptor<int> SelectedIndexProperty =
         detail::makeProperty<int, NavigationView, &NavigationView::writeSelectedIndex,
                              &NavigationView::selectedIndexValue>(
             "NavigationView.SelectedIndex", Invalidation::Paint);
 
     /// @brief 属性标识：是否显示搜索框。
-    static inline const PropertyKey<bool> SearchVisibleKey =
+    static inline const PropertyDescriptor<bool> SearchVisibleProperty =
         detail::makeProperty<bool, NavigationView, &NavigationView::writeSearchVisible,
                              &NavigationView::searchVisibleValue>(
             "NavigationView.SearchVisible", Invalidation::Measure);
 
     /// @brief 属性标识：搜索框占位文本。
-    static inline const PropertyKey<std::string> SearchPlaceholderKey =
+    static inline const PropertyDescriptor<std::string> SearchPlaceholderProperty =
         detail::makeProperty<std::string, NavigationView,
                              &NavigationView::writeSearchPlaceholder,
                              &NavigationView::searchPlaceholderValue>(
             "NavigationView.SearchPlaceholder", Invalidation::Paint);
 
     /// @brief 属性标识：搜索框文本。
-    static inline const PropertyKey<std::string> SearchTextKey =
+    static inline const PropertyDescriptor<std::string> SearchTextProperty =
         detail::makeProperty<std::string, NavigationView, &NavigationView::writeSearchText,
                              &NavigationView::searchTextValue>("NavigationView.SearchText",
                                                                Invalidation::Paint);
 
     /// @brief 属性标识：主导航条目。
-    static inline const PropertyKey<std::vector<Ref<NavigationItem>>> ItemsKey =
+    static inline const PropertyDescriptor<std::vector<Ref<NavigationItem>>> ItemsProperty =
         detail::makeProperty<std::vector<Ref<NavigationItem>>, NavigationView,
                              &NavigationView::writeItems, &NavigationView::itemsValue>(
             "NavigationView.Items", Invalidation::Measure);
 
     /// @brief 属性标识：页脚导航条目。
-    static inline const PropertyKey<std::vector<Ref<NavigationItem>>> FooterItemsKey =
+    static inline const PropertyDescriptor<std::vector<Ref<NavigationItem>>> FooterItemsProperty =
         detail::makeProperty<std::vector<Ref<NavigationItem>>, NavigationView,
                              &NavigationView::writeFooterItems,
                              &NavigationView::footerItemsValue>(
             "NavigationView.FooterItems", Invalidation::Measure);
 
     /// @brief 属性标识：是否显示设置项。
-    static inline const PropertyKey<bool> SettingsVisibleKey =
+    static inline const PropertyDescriptor<bool> SettingsVisibleProperty =
         detail::makeProperty<bool, NavigationView, &NavigationView::writeSettingsVisible,
                              &NavigationView::settingsVisibleValue>(
             "NavigationView.SettingsVisible", Invalidation::Measure);
 
     /// @brief 属性标识：自定义设置项。
-    static inline const PropertyKey<Ref<NavigationItem>> SettingsItemKey =
+    static inline const PropertyDescriptor<Ref<NavigationItem>> SettingsItemProperty =
         detail::makeProperty<Ref<NavigationItem>, NavigationView,
                              &NavigationView::writeSettingsItem,
                              &NavigationView::settingsItemValue>(
             "NavigationView.SettingsItem", Invalidation::Measure);
 
     /// @brief 属性标识：是否显示返回按钮。
-    static inline const PropertyKey<bool> BackButtonVisibleKey =
+    static inline const PropertyDescriptor<bool> BackButtonVisibleProperty =
         detail::makeProperty<bool, NavigationView, &NavigationView::writeBackButtonVisible,
                              &NavigationView::backButtonVisibleValue>(
             "NavigationView.BackButtonVisible", Invalidation::Measure);
 
     /// @brief 属性标识：返回按钮是否可用。
-    static inline const PropertyKey<bool> BackButtonEnabledKey =
+    static inline const PropertyDescriptor<bool> BackButtonEnabledProperty =
         detail::makeProperty<bool, NavigationView, &NavigationView::writeBackButtonEnabled,
                              &NavigationView::backButtonEnabledValue>(
             "NavigationView.BackButtonEnabled", Invalidation::Measure);

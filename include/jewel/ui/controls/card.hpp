@@ -14,7 +14,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/style/control_visual.hpp>
 #include <jewel/ui/content_control.hpp>
 #include <jewel/ui/element.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <memory>
 #include <string>
@@ -79,7 +79,7 @@ public:
     ///
     /// 样式名归设计包解释，因此键只比较字符串；写入一键同时置重绘与重测失效，
     /// 因为样式名可能改变内边距。
-    static inline const PropertyKey<std::string> VariantKey =
+    static inline const PropertyDescriptor<std::string> VariantProperty =
         detail::makeProperty<std::string, Card, &Card::writeVariant, &Card::variantValue>(
             "Card.Variant", Invalidation::Measure);
 

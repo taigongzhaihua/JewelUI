@@ -15,7 +15,7 @@ Image::Image(Bitmap source)
 Image::Image(Dispatcher& dispatcher) : Control(dispatcher) {}
 
 Image& Image::source(ImageBrush value) {
-    setProperty(SourceKey, std::move(value));
+    setProperty(SourceProperty, std::move(value));
     return *this;
 }
 
@@ -63,7 +63,7 @@ void Image::paint(PaintContext& context) {
 
 void Image::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, SourceKey, source_);
+    addProperty(properties, SourceProperty, source_);
 }
 
 } // namespace jewel

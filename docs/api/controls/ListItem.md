@@ -37,7 +37,7 @@ jewel::Element networkRow(jewel::SvgDocument icon) {
 
 普通模式的自然宽度包含前置槽、文字和尾部文本；有限可用宽度下，标题与辅助文本会被压缩并裁切。`trailingText()` 取自然宽度，适合放短值、时间或计数，不提供自带按钮槽。需要开关、复选框等可独立交互的尾部控件，应使用自定义正文布局，或在业务层改用行之外的操作区。
 
-`showDivider(true)` 在行底部内部绘制 1 DIP 分隔线，不额外占用布局高度。MD3 分隔线两端各内缩 16 DIP。设置 `ListItem` 属性会触发对应的测量或重绘；`SelectedKey`、`ShowDividerKey` 只影响绘制。
+`showDivider(true)` 在行底部内部绘制 1 DIP 分隔线，不额外占用布局高度。MD3 分隔线两端各内缩 16 DIP。设置 `ListItem` 属性会触发对应的测量或重绘；`SelectedProperty`、`ShowDividerProperty` 只影响绘制。
 
 ## 前置内容与颜色
 

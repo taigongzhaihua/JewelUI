@@ -17,7 +17,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -232,7 +232,7 @@ public:
     /// @param Value 名称实参 `"NumberBox.Value"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"NumberBox.Value"` 为名的属性标识。
-    static inline const PropertyKey<double> ValueKey =
+    static inline const PropertyDescriptor<double> ValueProperty =
         detail::makeProperty<double, NumberBox, &NumberBox::writeValue, &NumberBox::value>(
             "NumberBox.Value", Invalidation::Paint);
 
@@ -240,7 +240,7 @@ public:
     /// @param Minimum 名称实参 `"NumberBox.Minimum"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"NumberBox.Minimum"` 为名的属性标识。
-    static inline const PropertyKey<double> MinimumKey =
+    static inline const PropertyDescriptor<double> MinimumProperty =
         detail::makeProperty<double, NumberBox, &NumberBox::writeMinimum, &NumberBox::minimum>(
             "NumberBox.Minimum", Invalidation::Paint);
 
@@ -248,7 +248,7 @@ public:
     /// @param Maximum 名称实参 `"NumberBox.Maximum"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"NumberBox.Maximum"` 为名的属性标识。
-    static inline const PropertyKey<double> MaximumKey =
+    static inline const PropertyDescriptor<double> MaximumProperty =
         detail::makeProperty<double, NumberBox, &NumberBox::writeMaximum, &NumberBox::maximum>(
             "NumberBox.Maximum", Invalidation::Paint);
 
@@ -256,7 +256,7 @@ public:
     /// @param Step 名称实参 `"NumberBox.Step"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参：步长本身不改外观。
     /// @return 以 `"NumberBox.Step"` 为名的属性标识。
-    static inline const PropertyKey<double> StepKey =
+    static inline const PropertyDescriptor<double> StepProperty =
         detail::makeProperty<double, NumberBox, &NumberBox::writeStep, &NumberBox::step>(
             "NumberBox.Step", Invalidation::Paint);
 
@@ -264,7 +264,7 @@ public:
     /// @param LargeStep 名称实参 `"NumberBox.LargeStep"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参：步长本身不改外观。
     /// @return 以 `"NumberBox.LargeStep"` 为名的属性标识。
-    static inline const PropertyKey<double> LargeStepKey = detail::makeProperty<
+    static inline const PropertyDescriptor<double> LargeStepProperty = detail::makeProperty<
         double, NumberBox, &NumberBox::writeLargeStep, &NumberBox::largeStep>(
         "NumberBox.LargeStep", Invalidation::Paint);
 
@@ -272,7 +272,7 @@ public:
     /// @param Placeholder 名称实参 `"NumberBox.Placeholder"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"NumberBox.Placeholder"` 为名的属性标识。
-    static inline const PropertyKey<std::string> PlaceholderKey = detail::makeProperty<
+    static inline const PropertyDescriptor<std::string> PlaceholderProperty = detail::makeProperty<
         std::string, NumberBox, &NumberBox::writePlaceholder, &NumberBox::placeholderValue>(
         "NumberBox.Placeholder", Invalidation::Paint);
 
@@ -280,7 +280,7 @@ public:
     /// @param Variant 名称实参 `"NumberBox.Variant"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"NumberBox.Variant"` 为名的属性标识。
-    static inline const PropertyKey<std::string> VariantKey = detail::makeProperty<
+    static inline const PropertyDescriptor<std::string> VariantProperty = detail::makeProperty<
         std::string, NumberBox, &NumberBox::writeVariant, &NumberBox::variantValue>(
         "NumberBox.Variant", Invalidation::Measure);
 
@@ -289,7 +289,7 @@ public:
     /// 仅参与标识比较。
     /// @param Measure 失效实参：分组后显示文本宽度会变化。
     /// @return 以 `"NumberBox.ThousandsSeparator"` 为名的属性标识。
-    static inline const PropertyKey<bool> ThousandsSeparatorKey =
+    static inline const PropertyDescriptor<bool> ThousandsSeparatorProperty =
         detail::makeProperty<bool, NumberBox, &NumberBox::writeThousandsSeparator,
                              &NumberBox::thousandsSeparatorValue>(
             "NumberBox.ThousandsSeparator", Invalidation::Measure);

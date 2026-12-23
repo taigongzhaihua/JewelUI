@@ -7,7 +7,7 @@
 | 目标 | 选择 | 不需要做的事 |
 | --- | --- | --- |
 | 统一应用的明暗、颜色、密度 | `Application::setTheme` 或 `setThemeMode` | 不逐个重写控件颜色 |
-| 使用设计包已有的外观 | 控件的 `variant` 或 `VariantKey` | 不为每个变体创建子类 |
+| 使用设计包已有的外观 | 控件的 `variant` 或 `VariantProperty` | 不为每个变体创建子类 |
 | 保留输入逻辑，替换视觉结构 | `ControlTemplate` | 不重写按压、焦点和禁用行为 |
 | 跨控件复用输入逻辑 | `Behavior` | 不在行为里绘制视觉树 |
 | 自定义测量、绘制和交互 | 派生 `Control`，参见[自定义控件](../../samples/custom_control/main.cpp) | 只组合现有控件时优先用 `Component` |
@@ -28,12 +28,12 @@ void useDarkTheme(jewel::Application& app) {
 
 [Theme](../../include/jewel/style/theme.hpp) 是不可变快照。`light()`、`dark()`、`highContrast()` 创建预设，`fromTokens` 从设计令牌构建；`withMode`、`withContrast`、`withMotionScale` 返回新快照，单独调用不会修改应用。切换后不要继续用旧快照计算新画面的颜色。
 
-自绘时用 `color(role)`、`brush(role)` 或 `surfaceBrush(role)` 读取[颜色角色](../../include/jewel/style/color_role.hpp)，`cornerRadius(scale, shorterSide)` 解析与尺寸有关的圆角，`motion(token)` 获取动效规格。设计包提供的名称有适用范围，例如 MD3 按钮可通过 `Button::VariantKey` 传入 `std::string("outlined")`，不能假设所有控件都支持这个名称。
+自绘时用 `color(role)`、`brush(role)` 或 `surfaceBrush(role)` 读取[颜色角色](../../include/jewel/style/color_role.hpp)，`cornerRadius(scale, shorterSide)` 解析与尺寸有关的圆角，`motion(token)` 获取动效规格。设计包提供的名称有适用范围，例如 MD3 按钮可通过 `Button::VariantProperty` 传入 `std::string("outlined")`，不能假设所有控件都支持这个名称。
 
 ## 模板与行为
 
 1. 用 `Element::withPart("PART_Label")` 给模板树中的元素命名，名称须和宿主使用的部件名一致。
-2. 用 [ControlTemplate](../../include/jewel/ui/templates/control_template.hpp) 的 `part<TextBlock>("PART_Label")` 声明类型，再用 `bind(Button::TextKey, "PART_Label", TextBlock::TextKey)` 将宿主文字送入标签。属性类型应一致。
+2. 用 [ControlTemplate](../../include/jewel/ui/templates/control_template.hpp) 的 `part<TextBlock>("PART_Label")` 声明类型，再用 `bind(Button::TextProperty, "PART_Label", TextBlock::TextProperty)` 将宿主文字送入标签。属性类型应一致。
 3. 在创建页面前，通过 `app.templates().add(Button::typeTag(), "flat", value)` 注册。需要该模板的实例调用 `templateKey("flat")`。空键是类型默认项；只改一个实例用 `templateOverride`。完整部件和绑定见[按钮模板](../../samples/custom_button_template/main.cpp)。
 4. [TemplateRegistry](../../include/jewel/ui/templates/template_registry.hpp) 持有模板副本，仅在 UI 线程修改。`find()` 返回的指针只在注册表下次变更前有效，不要长期缓存。
 
@@ -53,12 +53,12 @@ void useDarkTheme(jewel::Application& app) {
 jewel::anim::AnimationHandle fadeIn(jewel::Window& window, jewel::Widget& target) {
     using namespace std::chrono_literals;
     return window.animationScheduler()->start(
-        jewel::anim::tween(target[jewel::Widget::OpacityKey],
+        jewel::anim::tween(target[jewel::Widget::OpacityProperty],
                            0.0f, 1.0f, 300ms, jewel::anim::OutCubic));
 }
 ```
 
-窗口调度器跟随窗口帧推进，传入同窗目标。上例显式从 0 开始；如果中途改变方向又不想跳回 0，用 `tween(target[Widget::OpacityKey], endValue, duration)` 从当前值过渡。需要精确控制测试时间时，单独创建 [AnimationScheduler](../../include/jewel/animation/scheduler.hpp)，手动 `advance(delta)`；不要再手动推进窗口的调度器。
+窗口调度器跟随窗口帧推进，传入同窗目标。上例显式从 0 开始；如果中途改变方向又不想跳回 0，用 `tween(target[Widget::OpacityProperty], endValue, duration)` 从当前值过渡。需要精确控制测试时间时，单独创建 [AnimationScheduler](../../include/jewel/animation/scheduler.hpp)，手动 `advance(delta)`；不要再手动推进窗口的调度器。
 
 | 需求 | API 与语义 |
 | --- | --- |

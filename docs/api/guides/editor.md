@@ -55,7 +55,7 @@ class Editor final : public jewel::Application {
         window_ = Ref<Window>(new Window());
         window_->title(draft_.get()).resize(480.0f, 320.0f);
         window_->content(Column().spacing(12.0f).children({
-            Element(TextBox()).withBinding(TextBox::TextKey, bindTwoWay(draft_)),
+            Element(TextBox()).withBinding(TextBox::TextProperty, bindTwoWay(draft_)),
             Element(Button("应用名称")).withCommand(Command([this] { confirm(); }))
         }));
         window_->show();

@@ -15,7 +15,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/style/control_visual.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/element.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <memory>
 #include <string>
@@ -116,24 +116,24 @@ private:
 
 public:
     /// @brief 属性标识：方向。
-    static inline const PropertyKey<bool> VerticalKey =
+    static inline const PropertyDescriptor<bool> VerticalProperty =
         detail::makeProperty<bool, Divider, &Divider::writeVertical, &Divider::verticalValue>(
             "Divider.Vertical", Invalidation::Measure);
 
     /// @brief 属性标识：外观样式名。
-    static inline const PropertyKey<std::string> VariantKey =
+    static inline const PropertyDescriptor<std::string> VariantProperty =
         detail::makeProperty<std::string, Divider, &Divider::writeVariant,
                              &Divider::variantValue>("Divider.Variant",
                                                      Invalidation::Measure);
 
     /// @brief 属性标识：线宽（0 表示用令牌）。
-    static inline const PropertyKey<float> ThicknessKey =
+    static inline const PropertyDescriptor<float> ThicknessProperty =
         detail::makeProperty<float, Divider, &Divider::writeThickness,
                              &Divider::thicknessValue>("Divider.Thickness",
                                                        Invalidation::Measure);
 
     /// @brief 属性标识：两端内缩。
-    static inline const PropertyKey<Thickness> InsetKey =
+    static inline const PropertyDescriptor<Thickness> InsetProperty =
         detail::makeProperty<Thickness, Divider, &Divider::writeInset, &Divider::insetValue>(
             "Divider.Inset", Invalidation::Visual);
 

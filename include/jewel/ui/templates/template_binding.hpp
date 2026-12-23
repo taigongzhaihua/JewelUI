@@ -13,7 +13,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/core/ref.hpp>
 #include <jewel/core/subscription.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 #include <jewel/ui/widget.hpp>
 
 #include <string>
@@ -71,9 +71,9 @@ public:
     /// @param[in] source 控件属性键。
     /// @param[in] targetPart 目标部件名。
     /// @param[in] target 部件属性键。
-    TemplateBinding(const PropertyKey<T>& source,
+    TemplateBinding(const PropertyDescriptor<T>& source,
                     std::string targetPart,
-                    const PropertyKey<T>& target)
+                    const PropertyDescriptor<T>& target)
         : source_(&source), targetPart_(std::move(targetPart)), target_(&target) {}
 
     /// @brief 两端的值类型。
@@ -93,7 +93,7 @@ public:
         // 模板被替换或控件销毁时目标会离开控件树，因此处理器持有弱句柄
         // 而不是裸指针。
         WeakRef<Widget> weakTarget = target.weakSelf();
-        const PropertyKey<T>* key = target_;
+        const PropertyDescriptor<T>* key = target_;
         return source.observeProperty(*source_, [weakTarget, key](const T& value) {
             if (const Ref<Widget> alive = weakTarget.lock()) {
                 alive->setProperty(*key, value);
@@ -102,9 +102,9 @@ public:
     }
 
 private:
-    const PropertyKey<T>* source_;
+    const PropertyDescriptor<T>* source_;
     std::string targetPart_;
-    const PropertyKey<T>* target_;
+    const PropertyDescriptor<T>* target_;
 };
 
 } // namespace jewel

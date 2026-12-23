@@ -40,16 +40,16 @@ jewel::LinearGradientBrush highlightGradient() {
 int main() {
     jewel::Dispatcher dispatcher;
     Ref<Border> card(new Border(dispatcher));
-    card->setProperty(Border::BackgroundKey, static_cast<Brush>(highlightGradient()));
-    card->setProperty(jewel::Widget::OpacityKey, 1.0f);
+    card->setProperty(Border::BackgroundProperty, static_cast<Brush>(highlightGradient()));
+    card->setProperty(jewel::Widget::OpacityProperty, 1.0f);
 
     AnimationScheduler scheduler;
     // 并行：不透明度走两端插值，背景渐变的第二个停靠点走关键帧（流动光效）。
     AnimationHandle handle = scheduler.start(jewel::anim::parallel(
-        jewel::anim::tween((*card)[jewel::Widget::OpacityKey], 0.0f, 1.0f, 300ms,
+        jewel::anim::tween((*card)[jewel::Widget::OpacityProperty], 0.0f, 1.0f, 300ms,
                            jewel::anim::OutCubic),
         jewel::anim::keyframes(
-            jewel::anim::brushTarget((*card)[Border::BackgroundKey]).stopOffset(1),
+            jewel::anim::brushTarget((*card)[Border::BackgroundProperty]).stopOffset(1),
             {Keyframe<float>{0ms, 0.35f}, Keyframe<float>{300ms, 0.75f}})));
     handle.onCompleted([] { std::cout << "completed\n"; });
     handle.onStopped([](jewel::anim::StopReason reason) {
@@ -61,8 +61,8 @@ int main() {
 
     std::cout << "frame  opacity  stop1\n";
     for (int frame = 0; frame <= 2; ++frame) {
-        const float opacity = card->getProperty(jewel::Widget::OpacityKey);
-        const Brush background = card->getProperty(Border::BackgroundKey);
+        const float opacity = card->getProperty(jewel::Widget::OpacityProperty);
+        const Brush background = card->getProperty(Border::BackgroundProperty);
         const float stop = background.asLinearGradient() != nullptr
                                ? background.asLinearGradient()->stops[1].offset
                                : 0.0f;
@@ -74,13 +74,13 @@ int main() {
 
     // 同一通道上换一段新动画：旧句柄收到 Replaced，取值不回退（此时原动画还没播完）。
     AnimationHandle replacement =
-        scheduler.start(jewel::anim::tween((*card)[jewel::Widget::OpacityKey], 0.5f, 100ms));
+        scheduler.start(jewel::anim::tween((*card)[jewel::Widget::OpacityProperty], 0.5f, 100ms));
     std::cout << "replaced handle state: "
               << (handle.state() == jewel::anim::PlayState::Stopped ? "stopped" : "other")
               << ", new handle running: " << (replacement.isRunning() ? "yes" : "no") << "\n";
 
     replacement.finish();
-    std::cout << "after finish: opacity = " << card->getProperty(jewel::Widget::OpacityKey)
+    std::cout << "after finish: opacity = " << card->getProperty(jewel::Widget::OpacityProperty)
               << "\n";
     std::cout << "scheduler handles: " << scheduler.handleCount() << "\n";
     return 0;

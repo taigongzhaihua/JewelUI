@@ -266,7 +266,7 @@ public:
 
     /// @brief 设置窗口标题。
     ///
-    /// 走 `TitleKey`，因此可以从元素取值、绑定或观察；窗口尚未显示时只记录，`show()`
+    /// 走 `TitleProperty`，因此可以从元素取值、绑定或观察；窗口尚未显示时只记录，`show()`
     /// 时应用。
     /// @param[in] value 新标题。
     /// @return 自身引用，便于链式调用。
@@ -278,7 +278,7 @@ public:
 
     /// @brief 调整客户区尺寸。
     ///
-    /// 走 `ClientSizeKey`，因此可以绑定；窗口已显示时同步调用平台并重新布局。
+    /// 走 `ClientSizeProperty`，因此可以绑定；窗口已显示时同步调用平台并重新布局。
     /// @param[in] width 客户区宽度，单位 DIP。
     /// @param[in] height 客户区高度，单位 DIP。
     /// @return 自身引用，便于链式调用。
@@ -449,7 +449,7 @@ public:
     /// @param Title 名称实参 `"Window.Title"` 的末段，仅参与标识比较。
     /// @param None 失效实参，写入不影响布局与绘制。
     /// @return 以 `"Window.Title"` 为名的属性标识。
-    static inline const PropertyKey<std::string> TitleKey =
+    static inline const PropertyDescriptor<std::string> TitleProperty =
         detail::makeProperty<std::string, Window, &Window::writeTitle, &Window::titleValue>(
             "Window.Title", Invalidation::None);
 
@@ -460,7 +460,7 @@ public:
     /// @param ClientSize 名称实参 `"Window.ClientSize"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后重新测量。
     /// @return 以 `"Window.ClientSize"` 为名的属性标识。
-    static inline const PropertyKey<Size> ClientSizeKey =
+    static inline const PropertyDescriptor<Size> ClientSizeProperty =
         detail::makeProperty<Size, Window, &Window::writeClientSize, &Window::clientSizeValue>(
             "Window.ClientSize", Invalidation::Measure);
 

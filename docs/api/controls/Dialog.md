@@ -27,7 +27,7 @@ void askDiscard(jewel::Window& window, jewel::Dialog::ClosedHandler handler) {
 
 ## 内容和行为
 
-使用 `Dialog()` 或 `Dialog(Dispatcher&)` 创建。`title`、`message`、`actions` 的写入版本按值接收并返回 `Dialog&`，对应无参版本返回常量引用。绑定键分别为 `TitleKey`、`MessageKey`、`ActionsKey`，后者类型为 `PropertyKey<std::vector<DialogAction>>`。
+使用 `Dialog()` 或 `Dialog(Dispatcher&)` 创建。`title`、`message`、`actions` 的写入版本按值接收并返回 `Dialog&`，对应无参版本返回常量引用。绑定键分别为 `TitleProperty`、`MessageProperty`、`ActionsProperty`，后者类型为 `PropertyDescriptor<std::vector<DialogAction>>`。
 
 `DialogAction` 由 UTF-8 标签 `label`、结果 `result`（默认 `None`）、可用性 `enabled`（默认 `true`）组成。按数组顺序自左向右显示，主要动作通常放右边。禁用项不能由用户激活。调用 `actions(...)` 替换整组后，不要保留旧数组元素的引用。
 

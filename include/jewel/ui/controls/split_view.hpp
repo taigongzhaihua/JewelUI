@@ -15,7 +15,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/element.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -203,48 +203,48 @@ private:
 
 public:
     /// @brief 属性标识：面板显示方式。
-    static inline const PropertyKey<SplitViewMode> ModeKey =
+    static inline const PropertyDescriptor<SplitViewMode> ModeProperty =
         detail::makeProperty<SplitViewMode, SplitView, &SplitView::writeMode,
                              &SplitView::modeValue>("SplitView.Mode", Invalidation::Measure);
 
     /// @brief 属性标识：面板是否打开。
-    static inline const PropertyKey<bool> IsPaneOpenKey =
+    static inline const PropertyDescriptor<bool> IsPaneOpenProperty =
         detail::makeProperty<bool, SplitView, &SplitView::writePaneOpen,
                              &SplitView::paneOpenValue>("SplitView.IsPaneOpen",
                                                         Invalidation::Measure);
 
     /// @brief 属性标识：面板打开时的宽度。
-    static inline const PropertyKey<float> OpenPaneLengthKey =
+    static inline const PropertyDescriptor<float> OpenPaneLengthProperty =
         detail::makeProperty<float, SplitView, &SplitView::writeOpenPaneLength,
                              &SplitView::openPaneLengthValue>("SplitView.OpenPaneLength",
                                                               Invalidation::Measure);
 
     /// @brief 属性标识：紧凑窄栏宽度。
-    static inline const PropertyKey<float> CompactPaneLengthKey =
+    static inline const PropertyDescriptor<float> CompactPaneLengthProperty =
         detail::makeProperty<float, SplitView, &SplitView::writeCompactPaneLength,
                              &SplitView::compactPaneLengthValue>("SplitView.CompactPaneLength",
                                                                  Invalidation::Measure);
 
     /// @brief 属性标识：面板贴靠侧。
-    static inline const PropertyKey<SplitViewPanePlacement> PanePlacementKey =
+    static inline const PropertyDescriptor<SplitViewPanePlacement> PanePlacementProperty =
         detail::makeProperty<SplitViewPanePlacement, SplitView,
                              &SplitView::writePanePlacement,
                              &SplitView::panePlacementValue>("SplitView.PanePlacement",
                                                              Invalidation::Measure);
 
     /// @brief 属性标识：是否启用遮罩式轻触收起。
-    static inline const PropertyKey<bool> LightDismissEnabledKey =
+    static inline const PropertyDescriptor<bool> LightDismissEnabledProperty =
         detail::makeProperty<bool, SplitView, &SplitView::writeLightDismissEnabled,
                              &SplitView::lightDismissValue>("SplitView.LightDismissEnabled",
                                                             Invalidation::Measure);
 
     /// @brief 属性标识：面板元素。
-    static inline const PropertyKey<Element> PaneKey =
+    static inline const PropertyDescriptor<Element> PaneProperty =
         detail::makeProperty<Element, SplitView, &SplitView::writePane, &SplitView::paneValue>(
             "SplitView.Pane", Invalidation::Measure);
 
     /// @brief 属性标识：内容元素。
-    static inline const PropertyKey<Element> ContentKey =
+    static inline const PropertyDescriptor<Element> ContentProperty =
         detail::makeProperty<Element, SplitView, &SplitView::writeContent,
                              &SplitView::contentValue>("SplitView.Content",
                                                        Invalidation::Measure);

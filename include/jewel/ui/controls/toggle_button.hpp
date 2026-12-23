@@ -16,7 +16,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/command.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -133,7 +133,7 @@ public:
     /// @param IsChecked 名称实参 `"ToggleButton.IsChecked"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"ToggleButton.IsChecked"` 为名的属性标识。
-    static inline const PropertyKey<bool> IsCheckedKey =
+    static inline const PropertyDescriptor<bool> IsCheckedProperty =
         detail::makeProperty<bool,
                              ToggleButton,
                              &ToggleButton::writeChecked,

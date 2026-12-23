@@ -31,10 +31,10 @@ void offerUndo(jewel::Window& owner, std::function<void()> undo) {
 
 | 属性 | 键和默认值 | 使用建议 |
 | --- | --- | --- |
-| `text(std::string)` | `TextKey`，空 | 保持消息简短，避免把完整错误日志放入提示条 |
-| `action(std::string)` | `ActionKey`，空 | 空串不显示动作。直接展示时添加动作不会自动改为永久保留 |
-| `closeIcon(bool)` | `CloseIconKey`，`false` | 与动作是不同目标；永久驻留时建议提供明确的关闭方式 |
-| `duration(milliseconds)` | `DurationKey`，4000 ms | 0 表示不自动收起；用 `std::chrono` 避免误传时间单位 |
+| `text(std::string)` | `TextProperty`，空 | 保持消息简短，避免把完整错误日志放入提示条 |
+| `action(std::string)` | `ActionProperty`，空 | 空串不显示动作。直接展示时添加动作不会自动改为永久保留 |
+| `closeIcon(bool)` | `CloseIconProperty`，`false` | 与动作是不同目标；永久驻留时建议提供明确的关闭方式 |
+| `duration(milliseconds)` | `DurationProperty`，4000 ms | 0 表示不自动收起；用 `std::chrono` 避免误传时间单位 |
 | `dismissOnEscape(bool)` | `true` | 决定收到 Esc 时是否关闭；显示消息条不会自动抢焦点 |
 
 `activeTarget()` 和 `hoveredTarget()` 区分键盘目标和悬停目标，无目标时为 `Snackbar::kNoAction`。仅容器本身拦截指针；聚焦后可用方向键切换目标，Enter 或空格激活。

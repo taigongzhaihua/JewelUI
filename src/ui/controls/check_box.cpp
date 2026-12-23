@@ -38,7 +38,7 @@ style::CheckBoxView CheckBox::view() const {
 }
 
 CheckBox& CheckBox::text(std::string value) {
-    setProperty(TextKey, std::move(value));
+    setProperty(TextProperty, std::move(value));
     return *this;
 }
 
@@ -52,7 +52,7 @@ void CheckBox::writeText(std::string value) {
 }
 
 CheckBox& CheckBox::isThreeState(bool value) {
-    setProperty(IsThreeStateKey, value);
+    setProperty(IsThreeStateProperty, value);
     return *this;
 }
 
@@ -61,7 +61,7 @@ void CheckBox::writeThreeState(bool value) {
 }
 
 CheckBox& CheckBox::checkState(CheckState value) {
-    setProperty(CheckStateKey, value);
+    setProperty(CheckStateProperty, value);
     return *this;
 }
 
@@ -160,7 +160,7 @@ void CheckBox::applyCommand(const Command& command) {
 
 void CheckBox::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, TextKey, CheckStateKey, IsThreeStateKey);
+    detail::snapshotProperties(*this, properties, TextProperty, CheckStateProperty, IsThreeStateProperty);
 }
 
 std::shared_ptr<const detail::ElementPayload> CheckBox::snapshotPayload() const {

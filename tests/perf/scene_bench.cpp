@@ -287,8 +287,8 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
     const auto measure = [&](const char* name, auto build) {
         const auto root = reconciler.mount(build(), dispatcher);
         REQUIRE(root);
-        CHECK(root->getProperty(Button::TextKey) == "Save");
-        CHECK(root->getProperty(Button::VariantKey) == "outlined");
+        CHECK(root->getProperty(Button::TextProperty) == "Save");
+        CHECK(root->getProperty(Button::VariantProperty) == "outlined");
         CHECK(root->minWidth() == 120.0f);
         CHECK(root->minHeight() == 40.0f);
         CHECK(root->maxWidth() == 240.0f);
@@ -324,24 +324,24 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
             .maxWidth(240.0f).opacity(0.75f).clipToBounds(true).zIndex(3);
     });
     measure("setProperty", []() -> Element {
-        return Button().setProperty(Button::TextKey, std::string("Save"))
-            .setProperty(Button::VariantKey, std::string("outlined"))
-            .setProperty(Widget::MinWidthKey, 120.0f)
-            .setProperty(Widget::MinHeightKey, 40.0f)
-            .setProperty(Widget::MaxWidthKey, 240.0f)
-            .setProperty(Widget::OpacityKey, 0.75f)
-            .setProperty(Widget::ClipToBoundsKey, true)
-            .setProperty(Widget::ZIndexKey, 3);
+        return Button().setProperty(Button::TextProperty, std::string("Save"))
+            .setProperty(Button::VariantProperty, std::string("outlined"))
+            .setProperty(Widget::MinWidthProperty, 120.0f)
+            .setProperty(Widget::MinHeightProperty, 40.0f)
+            .setProperty(Widget::MaxWidthProperty, 240.0f)
+            .setProperty(Widget::OpacityProperty, 0.75f)
+            .setProperty(Widget::ClipToBoundsProperty, true)
+            .setProperty(Widget::ZIndexProperty, 3);
     });
     measure("withProperty", [] {
-        return Element(Button()).withProperty(Button::TextKey, std::string("Save"))
-            .withProperty(Button::VariantKey, std::string("outlined"))
-            .withProperty(Widget::MinWidthKey, 120.0f)
-            .withProperty(Widget::MinHeightKey, 40.0f)
-            .withProperty(Widget::MaxWidthKey, 240.0f)
-            .withProperty(Widget::OpacityKey, 0.75f)
-            .withProperty(Widget::ClipToBoundsKey, true)
-            .withProperty(Widget::ZIndexKey, 3);
+        return Element(Button()).withProperty(Button::TextProperty, std::string("Save"))
+            .withProperty(Button::VariantProperty, std::string("outlined"))
+            .withProperty(Widget::MinWidthProperty, 120.0f)
+            .withProperty(Widget::MinHeightProperty, 40.0f)
+            .withProperty(Widget::MaxWidthProperty, 240.0f)
+            .withProperty(Widget::OpacityProperty, 0.75f)
+            .withProperty(Widget::ClipToBoundsProperty, true)
+            .withProperty(Widget::ZIndexProperty, 3);
     });
 }
 
@@ -404,7 +404,7 @@ TEST_CASE("Reconciling stable control property tables", "[perf][scene]") {
     const jewel::Element shared = jewel::Button("Save");
     WARN("10000 shared Button patches (ms): " << measure(shared, shared));
     jewel::Property<std::string> source{std::string("Save")};
-    const auto bound = shared.withBinding(jewel::Button::TextKey, jewel::bind(source));
+    const auto bound = shared.withBinding(jewel::Button::TextProperty, jewel::bind(source));
     WARN("10000 bound Button patches (ms): " << measure(bound, bound));
 }
 

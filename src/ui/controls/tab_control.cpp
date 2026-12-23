@@ -304,7 +304,7 @@ int TabControl::selectedIndex() const {
 }
 
 TabControl& TabControl::selectedIndex(int value) {
-    setProperty(SelectedIndexKey, value);
+    setProperty(SelectedIndexProperty, value);
     return *this;
 }
 
@@ -352,7 +352,7 @@ TabControl& TabControl::onSelectionChanged(SelectionHandler handler) {
     return *this;
 }
 
-void TabControl::notifySelectedIndexChanged() { notifyPropertyChanged(SelectedIndexKey); }
+void TabControl::notifySelectedIndexChanged() { notifyPropertyChanged(SelectedIndexProperty); }
 
 void TabControl::onKeyEvent(KeyEventArgs& args) {
     if (!isEnabled() || args.action != KeyAction::Down || args.handled) {
@@ -469,7 +469,7 @@ void TabControl::arrange(Rect finalRect) {
 
 void TabControl::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, SelectedIndexKey, selectedIndex_);
+    addProperty(properties, SelectedIndexProperty, selectedIndex_);
 }
 
 std::shared_ptr<const detail::ElementPayload> TabControl::snapshotPayload() const {

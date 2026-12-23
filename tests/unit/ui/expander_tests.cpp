@@ -439,8 +439,8 @@ TEST_CASE("An expander element carries bindings, commands and payload callbacks"
     Ref<Widget> root = reconciler.mount(
         Element(std::move(prototype))
             .withKey("expander")
-            .withBinding(Expander::IsExpandedKey, jewel::bindTwoWay(expanded))
-            .withBinding(Expander::ExpandDirectionKey, jewel::bind(direction)),
+            .withBinding(Expander::IsExpandedProperty, jewel::bindTwoWay(expanded))
+            .withBinding(Expander::ExpandDirectionProperty, jewel::bind(direction)),
         dispatcher);
     REQUIRE(root);
     auto* view = dynamic_cast<Expander*>(root.get());

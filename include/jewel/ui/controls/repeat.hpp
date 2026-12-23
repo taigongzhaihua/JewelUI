@@ -16,7 +16,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/component.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/element.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <algorithm>
 #include <cstddef>
@@ -178,7 +178,7 @@ enum class ItemsLayout : std::uint8_t {
 /// 否则退化成堆叠。换成 `Wrap` 这类不虚拟化的布局时，行自然全部实例化。
 ///
 /// @par 数据源是属性
-/// `Element` 快照只携带属性，所以数据源必须是 `PropertyKey<ItemsSource>`；比较的是身份，
+/// `Element` 快照只携带属性，所以数据源必须是 `PropertyDescriptor<ItemsSource>`；比较的是身份，
 /// 因此"同一份声明的副本"不会每帧重建行。
 ///
 /// @par 虚拟化布局
@@ -345,38 +345,38 @@ private:
 
 public:
     /// @brief 属性标识：数据源。
-    static inline const PropertyKey<ItemsSource> SourceKey =
+    static inline const PropertyDescriptor<ItemsSource> SourceProperty =
         detail::makeProperty<ItemsSource, Repeat, &Repeat::writeSource, &Repeat::sourceValue>(
             "Repeat.Source", Invalidation::Measure);
 
     /// @brief 属性标识：项布局。
-    static inline const PropertyKey<ItemsLayout> ItemsLayoutKey =
+    static inline const PropertyDescriptor<ItemsLayout> ItemsLayoutProperty =
         detail::makeProperty<ItemsLayout, Repeat, &Repeat::writeItemsLayout,
                              &Repeat::layoutValue>("Repeat.ItemsLayout", Invalidation::Measure);
 
     /// @brief 属性标识：堆叠方向。
-    static inline const PropertyKey<StackAxis> AxisKey =
+    static inline const PropertyDescriptor<StackAxis> AxisProperty =
         detail::makeProperty<StackAxis, Repeat, &Repeat::writeAxis, &Repeat::axisValue>(
             "Repeat.Axis", Invalidation::Measure);
 
     /// @brief 属性标识：行间距。
-    static inline const PropertyKey<float> SpacingKey =
+    static inline const PropertyDescriptor<float> SpacingProperty =
         detail::makeProperty<float, Repeat, &Repeat::writeSpacing, &Repeat::spacingValue>(
             "Repeat.Spacing", Invalidation::Measure);
 
     /// @brief 属性标识：行距。
-    static inline const PropertyKey<float> ItemExtentKey =
+    static inline const PropertyDescriptor<float> ItemExtentProperty =
         detail::makeProperty<float, Repeat, &Repeat::writeItemExtent, &Repeat::itemExtentValue>(
             "Repeat.ItemExtent", Invalidation::Measure);
 
     /// @brief 属性标识：变高虚拟化的估计行高。
-    static inline const PropertyKey<float> EstimatedItemExtentKey =
+    static inline const PropertyDescriptor<float> EstimatedItemExtentProperty =
         detail::makeProperty<float, Repeat, &Repeat::writeEstimatedItemExtent,
                              &Repeat::estimatedItemExtentValue>("Repeat.EstimatedItemExtent",
                                                                 Invalidation::Measure);
 
     /// @brief 属性标识：缓存行数。
-    static inline const PropertyKey<std::size_t> OverscanKey =
+    static inline const PropertyDescriptor<std::size_t> OverscanProperty =
         detail::makeProperty<std::size_t, Repeat, &Repeat::writeOverscan,
                              &Repeat::overscanValue>("Repeat.Overscan", Invalidation::Measure);
 
@@ -438,7 +438,7 @@ private:
 
 public:
     /// @brief 属性标识：内容代数（数据源每次结构变更加一）。
-    static inline const PropertyKey<std::uint64_t> GenerationKey =
+    static inline const PropertyDescriptor<std::uint64_t> GenerationProperty =
         detail::makeProperty<std::uint64_t, Repeat, &Repeat::writeGeneration,
                              &Repeat::generationValue>("Repeat.Generation", Invalidation::Measure);
 };

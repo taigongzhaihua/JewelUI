@@ -13,7 +13,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/style/control_visual.hpp>
 #include <jewel/ui/control.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <memory>
 #include <type_traits>
@@ -114,7 +114,7 @@ public:
     /// @param Minimum 名称实参 `"ProgressRing.Minimum"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"ProgressRing.Minimum"` 为名的属性标识。
-    static inline const PropertyKey<float> MinimumKey =
+    static inline const PropertyDescriptor<float> MinimumProperty =
         detail::makeProperty<float,
                              ProgressRing,
                              &ProgressRing::writeMinimum,
@@ -127,7 +127,7 @@ public:
     /// @param Maximum 名称实参 `"ProgressRing.Maximum"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"ProgressRing.Maximum"` 为名的属性标识。
-    static inline const PropertyKey<float> MaximumKey =
+    static inline const PropertyDescriptor<float> MaximumProperty =
         detail::makeProperty<float,
                              ProgressRing,
                              &ProgressRing::writeMaximum,
@@ -140,7 +140,7 @@ public:
     /// @param Value 名称实参 `"ProgressRing.Value"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"ProgressRing.Value"` 为名的属性标识。
-    static inline const PropertyKey<float> ValueKey =
+    static inline const PropertyDescriptor<float> ValueProperty =
         detail::makeProperty<float, ProgressRing, &ProgressRing::writeValue,
                              &ProgressRing::value>("ProgressRing.Value",
                                                    Invalidation::Paint);
@@ -151,7 +151,7 @@ public:
     /// @param IsIndeterminate 名称实参 `"ProgressRing.IsIndeterminate"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"ProgressRing.IsIndeterminate"` 为名的属性标识。
-    static inline const PropertyKey<bool> IsIndeterminateKey =
+    static inline const PropertyDescriptor<bool> IsIndeterminateProperty =
         detail::makeProperty<bool,
                              ProgressRing,
                              &ProgressRing::writeIndeterminate,

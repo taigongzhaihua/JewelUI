@@ -26,7 +26,7 @@ private:
         Element body = Column().spacing(8.0f).children({
             text("内容区由任意元素组成，收起时只折叠宿主，不会卸载内容。", Scale::BodyMedium),
             Element(Button("内容里的按钮"))
-                .withProperty(Button::VariantKey, actionButtonVariant())
+                .withProperty(Button::VariantProperty, actionButtonVariant())
                 .withCommand(Command([] {
                     log(LogLevel::Info, "expander content button clicked");
                 })),
@@ -36,12 +36,12 @@ private:
             log(LogLevel::Info, std::string("expander expanded: ") + (open ? "true" : "false"));
         });
         return Element(std::move(expander))
-            .withProperty(Expander::IsExpandedKey, expanded)
-            .withProperty(Expander::ExpandDirectionKey, direction)
-            .withProperty(Control::EnabledKey, enabled)
-            .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left)
-            .withProperty(Widget::MinWidthKey, 480.0f)
-            .withProperty(Widget::MaxWidthKey, 480.0f);
+            .withProperty(Expander::IsExpandedProperty, expanded)
+            .withProperty(Expander::ExpandDirectionProperty, direction)
+            .withProperty(Control::EnabledProperty, enabled)
+            .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left)
+            .withProperty(Widget::MinWidthProperty, 480.0f)
+            .withProperty(Widget::MaxWidthProperty, 480.0f);
     }
 
     std::vector<DemoCase> examples() {
@@ -49,27 +49,27 @@ private:
             demoCase(
                 "展开状态",
                 "Element(Expander(\"高级设置\", content))\n"
-                "    .withProperty(Expander::IsExpandedKey, true)",
+                "    .withProperty(Expander::IsExpandedProperty, true)",
                 makeExpander(true, ExpanderExpandDirection::Down, true),
                 "展开时显示内容宿主。"),
             demoCase(
                 "收起状态",
                 "Element(Expander(\"高级设置\", content))\n"
-                "    .withProperty(Expander::IsExpandedKey, false)",
+                "    .withProperty(Expander::IsExpandedProperty, false)",
                 makeExpander(false, ExpanderExpandDirection::Down, true),
                 "收起时只折叠宿主，内容状态仍然保留。"),
             demoCase(
                 "向上展开",
                 "Element(Expander(\"高级设置\", content))\n"
-                "    .withProperty(Expander::IsExpandedKey, true)\n"
-                "    .withProperty(Expander::ExpandDirectionKey,\n"
+                "    .withProperty(Expander::IsExpandedProperty, true)\n"
+                "    .withProperty(Expander::ExpandDirectionProperty,\n"
                 "                  ExpanderExpandDirection::Up)",
                 makeExpander(true, ExpanderExpandDirection::Up, true),
                 "内容展开到标题栏上方。"),
             demoCase(
                 "禁用状态",
                 "Element(Expander(\"高级设置\", content))\n"
-                "    .withProperty(Control::EnabledKey, false)",
+                "    .withProperty(Control::EnabledProperty, false)",
                 makeExpander(true, ExpanderExpandDirection::Down, false),
                 "禁用后不能展开或收起。"),
         };

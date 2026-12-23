@@ -20,7 +20,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/controls/selection_mode.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -261,44 +261,44 @@ protected:
 
 public:
     /// @brief 属性标识：标题文字。
-    static inline const PropertyKey<std::string> HeaderKey =
+    static inline const PropertyDescriptor<std::string> HeaderProperty =
         detail::makeProperty<std::string, TreeViewItem, &TreeViewItem::writeHeader,
                              &TreeViewItem::headerValue>("TreeViewItem.Header",
                                                          Invalidation::Measure);
 
     /// @brief 属性标识：辅助文本。
-    static inline const PropertyKey<std::string> SupportingTextKey =
+    static inline const PropertyDescriptor<std::string> SupportingTextProperty =
         detail::makeProperty<std::string, TreeViewItem,
                              &TreeViewItem::writeSupportingText,
                              &TreeViewItem::supportingValue>("TreeViewItem.SupportingText",
                                                              Invalidation::Measure);
 
     /// @brief 属性标识：尾部文本。
-    static inline const PropertyKey<std::string> TrailingTextKey =
+    static inline const PropertyDescriptor<std::string> TrailingTextProperty =
         detail::makeProperty<std::string, TreeViewItem, &TreeViewItem::writeTrailingText,
                              &TreeViewItem::trailingValue>("TreeViewItem.TrailingText",
                                                            Invalidation::Measure);
 
     /// @brief 属性标识：行首图标。
-    static inline const PropertyKey<SvgDocument> IconKey =
+    static inline const PropertyDescriptor<SvgDocument> IconProperty =
         detail::makeProperty<SvgDocument, TreeViewItem, &TreeViewItem::writeIcon,
                              &TreeViewItem::iconValue>("TreeViewItem.Icon",
                                                        Invalidation::Measure);
 
     /// @brief 属性标识：子条目。
-    static inline const PropertyKey<std::vector<Ref<TreeViewItem>>> ItemsKey =
+    static inline const PropertyDescriptor<std::vector<Ref<TreeViewItem>>> ItemsProperty =
         detail::makeProperty<std::vector<Ref<TreeViewItem>>, TreeViewItem,
                              &TreeViewItem::writeItems, &TreeViewItem::itemsValue>(
             "TreeViewItem.Items", Invalidation::Measure);
 
     /// @brief 属性标识：展开状态。
-    static inline const PropertyKey<bool> IsExpandedKey =
+    static inline const PropertyDescriptor<bool> IsExpandedProperty =
         detail::makeProperty<bool, TreeViewItem, &TreeViewItem::writeExpanded,
                              &TreeViewItem::expandedValue>("TreeViewItem.IsExpanded",
                                                            Invalidation::Measure);
 
     /// @brief 属性标识：选中态。
-    static inline const PropertyKey<bool> SelectedKey =
+    static inline const PropertyDescriptor<bool> SelectedProperty =
         detail::makeProperty<bool, TreeViewItem, &TreeViewItem::writeSelected,
                              &TreeViewItem::selectedValue>("TreeViewItem.Selected",
                                                            Invalidation::Paint);
@@ -505,24 +505,24 @@ protected:
 
 public:
     /// @brief 属性标识：根条目。
-    static inline const PropertyKey<std::vector<Ref<TreeViewItem>>> RootsKey =
+    static inline const PropertyDescriptor<std::vector<Ref<TreeViewItem>>> RootsProperty =
         detail::makeProperty<std::vector<Ref<TreeViewItem>>, TreeView, &TreeView::writeRoots,
                              &TreeView::rootsView>("TreeView.Roots", Invalidation::Measure);
 
     /// @brief 属性标识：选择模式。
-    static inline const PropertyKey<SelectionMode> SelectionModeKey =
+    static inline const PropertyDescriptor<SelectionMode> SelectionModeProperty =
         detail::makeProperty<SelectionMode, TreeView, &TreeView::writeSelectionMode,
                              &TreeView::selectionMode>("TreeView.SelectionMode",
                                                        Invalidation::Paint);
 
     /// @brief 属性标识：唯一选中的条目。
-    static inline const PropertyKey<Ref<TreeViewItem>> SelectedItemKey =
+    static inline const PropertyDescriptor<Ref<TreeViewItem>> SelectedItemProperty =
         detail::makeProperty<Ref<TreeViewItem>, TreeView, &TreeView::writeSelectedItem,
                              &TreeView::selectedItemValue>("TreeView.SelectedItem",
                                                            Invalidation::Paint);
 
     /// @brief 属性标识：选中的条目集合。
-    static inline const PropertyKey<std::vector<Ref<TreeViewItem>>> SelectedItemsKey =
+    static inline const PropertyDescriptor<std::vector<Ref<TreeViewItem>>> SelectedItemsProperty =
         detail::makeProperty<std::vector<Ref<TreeViewItem>>, TreeView,
                              &TreeView::writeSelectedItems, &TreeView::selectedItemsValue>(
             "TreeView.SelectedItems", Invalidation::Paint);

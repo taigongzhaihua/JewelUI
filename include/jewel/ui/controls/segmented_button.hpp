@@ -16,7 +16,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/command.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -46,8 +46,8 @@ namespace jewel {
 /// 只留给输入型控件），与 `Button`、`Chip`、`RadioButton` 一致。
 ///
 /// @par 属性键与失效
-/// `ItemsKey` 与 `IsSelectedIndexKey` 的失效通道都是**重新测量**：选中段多画一个
-/// 16 DIP 的对勾，该段的宽度随之变化；标签列表变化同理。若像 `RadioButton::IsCheckedKey`
+/// `ItemsProperty` 与 `IsSelectedIndexProperty` 的失效通道都是**重新测量**：选中段多画一个
+/// 16 DIP 的对勾，该段的宽度随之变化；标签列表变化同理。若像 `RadioButton::IsCheckedProperty`
 /// 那样只重绘，挂载时按元素属性写入的选中下标会量出偏窄的宽度，对勾就会挤进相邻段。
 ///
 /// @par 状态
@@ -137,7 +137,7 @@ public:
     /// @param Items 名称实参 `"SegmentedButton.Items"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"SegmentedButton.Items"` 为名的属性标识。
-    static inline const PropertyKey<std::vector<std::string>> ItemsKey =
+    static inline const PropertyDescriptor<std::vector<std::string>> ItemsProperty =
         detail::makeProperty<std::vector<std::string>,
                              SegmentedButton,
                              &SegmentedButton::writeItems,
@@ -152,7 +152,7 @@ public:
     /// 仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"SegmentedButton.IsSelectedIndex"` 为名的属性标识。
-    static inline const PropertyKey<int> IsSelectedIndexKey =
+    static inline const PropertyDescriptor<int> IsSelectedIndexProperty =
         detail::makeProperty<int,
                              SegmentedButton,
                              &SegmentedButton::writeSelectedIndex,

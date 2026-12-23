@@ -74,22 +74,22 @@ VectorImage::VectorImage(SvgDocument document) : document_(std::move(document)) 
 VectorImage::VectorImage(Dispatcher& dispatcher) : Control(dispatcher) {}
 
 VectorImage& VectorImage::document(SvgDocument value) {
-    setProperty(DocumentKey, std::move(value));
+    setProperty(DocumentProperty, std::move(value));
     return *this;
 }
 
 VectorImage& VectorImage::palette(SvgPalette value) {
-    setProperty(PaletteKey, std::move(value));
+    setProperty(PaletteProperty, std::move(value));
     return *this;
 }
 
 VectorImage& VectorImage::tint(Color value) {
-    setProperty(TintKey, value);
+    setProperty(TintProperty, value);
     return *this;
 }
 
 VectorImage& VectorImage::stretch(Stretch value) {
-    setProperty(StretchKey, value);
+    setProperty(StretchProperty, value);
     return *this;
 }
 
@@ -261,8 +261,8 @@ void VectorImage::paint(PaintContext& context) {
 
 void VectorImage::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, DocumentKey, document_);
-    detail::snapshotProperties(*this, properties, PaletteKey, TintKey, StretchKey);
+    addProperty(properties, DocumentProperty, document_);
+    detail::snapshotProperties(*this, properties, PaletteProperty, TintProperty, StretchProperty);
 }
 
 } // namespace jewel

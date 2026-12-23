@@ -18,7 +18,7 @@ Fab::Fab(std::string label) : Button(std::move(label)) {}
 Fab::Fab(Dispatcher& dispatcher) : Button(dispatcher) {}
 
 Fab& Fab::size(style::FabSize value) {
-    setProperty(SizeKey, value);
+    setProperty(SizeProperty, value);
     return *this;
 }
 
@@ -115,7 +115,7 @@ void Fab::visualReleased() { visual_->released(view()); }
 
 void Fab::collectProperties(std::vector<PropertyEntry>& properties) const {
     Button::collectProperties(properties);
-    addProperty(properties, SizeKey, size_);
+    addProperty(properties, SizeProperty, size_);
 }
 
 } // namespace jewel

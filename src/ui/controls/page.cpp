@@ -24,7 +24,7 @@ Frame* Page::frame() const noexcept {
 }
 
 Page& Page::title(std::string value) {
-    setProperty(TitleKey, std::move(value));
+    setProperty(TitleProperty, std::move(value));
     return *this;
 }
 
@@ -47,7 +47,7 @@ void Page::paint(PaintContext& context) {
 
 void Page::collectProperties(std::vector<PropertyEntry>& properties) const {
     ContentControl::collectProperties(properties);
-    addProperty(properties, TitleKey, title_);
+    addProperty(properties, TitleProperty, title_);
 }
 
 } // namespace jewel

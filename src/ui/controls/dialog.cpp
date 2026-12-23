@@ -38,17 +38,17 @@ style::DialogView Dialog::view() const {
 }
 
 Dialog& Dialog::title(std::string value) {
-    setProperty(TitleKey, std::move(value));
+    setProperty(TitleProperty, std::move(value));
     return *this;
 }
 
 Dialog& Dialog::message(std::string value) {
-    setProperty(MessageKey, std::move(value));
+    setProperty(MessageProperty, std::move(value));
     return *this;
 }
 
 Dialog& Dialog::actions(std::vector<DialogAction> value) {
-    setProperty(ActionsKey, std::move(value));
+    setProperty(ActionsProperty, std::move(value));
     return *this;
 }
 
@@ -285,8 +285,8 @@ void Dialog::onFocusChanged(FocusEventArgs& args) {
 
 void Dialog::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, TitleKey, MessageKey);
-    addProperty(properties, ActionsKey, actions_);
+    detail::snapshotProperties(*this, properties, TitleProperty, MessageProperty);
+    addProperty(properties, ActionsProperty, actions_);
 }
 
 void Dialog::applyCommand(const Command& command) {

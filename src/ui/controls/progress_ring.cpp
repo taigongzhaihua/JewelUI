@@ -23,7 +23,7 @@ float ProgressRing::progress() const noexcept {
 }
 
 ProgressRing& ProgressRing::minimum(float value) {
-    setProperty(MinimumKey, value);
+    setProperty(MinimumProperty, value);
     return *this;
 }
 
@@ -38,7 +38,7 @@ void ProgressRing::writeMinimum(float value) {
 }
 
 ProgressRing& ProgressRing::maximum(float value) {
-    setProperty(MaximumKey, value);
+    setProperty(MaximumProperty, value);
     return *this;
 }
 
@@ -53,7 +53,7 @@ void ProgressRing::writeMaximum(float value) {
 }
 
 ProgressRing& ProgressRing::value(float value) {
-    setProperty(ValueKey, value);
+    setProperty(ValueProperty, value);
     return *this;
 }
 
@@ -68,7 +68,7 @@ void ProgressRing::writeValue(float value) {
 }
 
 ProgressRing& ProgressRing::isIndeterminate(bool value) {
-    setProperty(IsIndeterminateKey, value);
+    setProperty(IsIndeterminateProperty, value);
     return *this;
 }
 
@@ -116,8 +116,8 @@ void ProgressRing::paint(PaintContext& context) {
 
 void ProgressRing::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, MinimumKey, MaximumKey, ValueKey,
-                               IsIndeterminateKey);
+    detail::snapshotProperties(*this, properties, MinimumProperty, MaximumProperty, ValueProperty,
+                               IsIndeterminateProperty);
 }
 
 } // namespace jewel

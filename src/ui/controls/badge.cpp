@@ -21,42 +21,42 @@ Element Badge::attach(Element child, const BadgeOptions& options) {
     if (!child.isValid()) {
         return child;
     }
-    return child.withProperty(AttachedTextKey, options.text)
-        .withProperty(AnchorKey, options.anchor)
-        .withProperty(OffsetXKey, options.offset.x)
-        .withProperty(OffsetYKey, options.offset.y);
+    return child.withProperty(AttachedTextProperty, options.text)
+        .withProperty(AnchorProperty, options.anchor)
+        .withProperty(OffsetXProperty, options.offset.x)
+        .withProperty(OffsetYProperty, options.offset.y);
 }
 
 void Badge::attach(Widget& widget, const BadgeOptions& options) {
-    widget.setProperty(AttachedTextKey, options.text)
-        .setProperty(AnchorKey, options.anchor)
-        .setProperty(OffsetXKey, options.offset.x)
-        .setProperty(OffsetYKey, options.offset.y);
+    widget.setProperty(AttachedTextProperty, options.text)
+        .setProperty(AnchorProperty, options.anchor)
+        .setProperty(OffsetXProperty, options.offset.x)
+        .setProperty(OffsetYProperty, options.offset.y);
 }
 
 void Badge::detach(Widget& widget) {
-    widget.clearAttached(AttachedTextKey);
-    widget.clearAttached(AnchorKey);
-    widget.clearAttached(OffsetXKey);
-    widget.clearAttached(OffsetYKey);
+    widget.clearAttached(AttachedTextProperty);
+    widget.clearAttached(AnchorProperty);
+    widget.clearAttached(OffsetXProperty);
+    widget.clearAttached(OffsetYProperty);
 }
 
 std::optional<BadgeOptions> Badge::optionsOf(const Widget& widget) {
-    if (!widget.hasAttached(AttachedTextKey)) {
+    if (!widget.hasAttached(AttachedTextProperty)) {
         return std::nullopt;
     }
     BadgeOptions options;
-    options.text = widget.getProperty(AttachedTextKey);
-    const auto anchor = widget.getProperty(AnchorKey);
+    options.text = widget.getProperty(AttachedTextProperty);
+    const auto anchor = widget.getProperty(AnchorProperty);
     options.anchor = anchor >= BadgeAnchor::TopLeft && anchor <= BadgeAnchor::BottomRight
                          ? anchor : BadgeAnchor::TopRight;
-    options.offset.x = widget.getProperty(OffsetXKey);
-    options.offset.y = widget.getProperty(OffsetYKey);
+    options.offset.x = widget.getProperty(OffsetXProperty);
+    options.offset.y = widget.getProperty(OffsetYProperty);
     return options;
 }
 
 Badge& Badge::text(std::string value) {
-    setProperty(TextKey, std::move(value));
+    setProperty(TextProperty, std::move(value));
     return *this;
 }
 
@@ -94,7 +94,7 @@ bool Badge::hitTestCore(Point localPoint,
 
 void Badge::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, TextKey, text_);
+    addProperty(properties, TextProperty, text_);
 }
 
 namespace {
@@ -169,9 +169,9 @@ void Badge::paintAttached(PaintContext& context, const Widget& widget, const std
     if (!(badgeSize.width > 0.0f) || !(badgeSize.height > 0.0f)) {
         return;
     }
-    const Point attachment = anchorPoint(anchor, widget.getProperty(AnchorKey));
-    view.bounds = Rect{attachment.x - badgeSize.width * 0.5f + widget.getProperty(OffsetXKey),
-                       attachment.y - badgeSize.height * 0.5f + widget.getProperty(OffsetYKey),
+    const Point attachment = anchorPoint(anchor, widget.getProperty(AnchorProperty));
+    view.bounds = Rect{attachment.x - badgeSize.width * 0.5f + widget.getProperty(OffsetXProperty),
+                       attachment.y - badgeSize.height * 0.5f + widget.getProperty(OffsetYProperty),
                        badgeSize.width,
                        badgeSize.height};
     visual->paint(context, view);

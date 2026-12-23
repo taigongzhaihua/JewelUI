@@ -19,7 +19,7 @@
 | 隐藏 | `hide()` 保留原生和 GPU 资源，可再次 `show()` | `isVisible()` 查原生窗口，`visibility()` 控制控件层，隐藏不等于关闭 |
 | 关闭 | `close(result)` 进入关闭状态；消息派发期间会延后释放原生资源 | 即使 `Ref` 仍有效也不能重新显示，应创建新窗口 |
 
-`options()` 用来查配置。运行时用 `title()`、`width()`、`height()` 读当前值，`resize(w, h)` 改客户区尺寸。需要观察或绑定时用 `Window::TitleKey`、`Window::ClientSizeKey`。`layoutPending()` 为真表示还有布局待完成，不应把上一帧的子节点位置当作新布局结果。
+`options()` 用来查配置。运行时用 `title()`、`width()`、`height()` 读当前值，`resize(w, h)` 改客户区尺寸。需要观察或绑定时用 `Window::TitleProperty`、`Window::ClientSizeProperty`。`layoutPending()` 为真表示还有布局待完成，不应把上一帧的子节点位置当作新布局结果。
 
 ### 坐标与系统外观
 

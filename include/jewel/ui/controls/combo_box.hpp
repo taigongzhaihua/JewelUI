@@ -17,7 +17,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/controls/menu.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -191,7 +191,7 @@ public:
     /// @param Items 名称实参 `"ComboBox.Items"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"ComboBox.Items"` 为名的属性标识。
-    static inline const PropertyKey<std::vector<std::string>> ItemsKey =
+    static inline const PropertyDescriptor<std::vector<std::string>> ItemsProperty =
         detail::makeProperty<std::vector<std::string>, ComboBox, &ComboBox::writeItems,
                              &ComboBox::itemsValue>("ComboBox.Items", Invalidation::Measure);
 
@@ -201,7 +201,7 @@ public:
     /// @param SelectedIndex 名称实参 `"ComboBox.SelectedIndex"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量（显示文字变了，期望宽度跟着变）。
     /// @return 以 `"ComboBox.SelectedIndex"` 为名的属性标识。
-    static inline const PropertyKey<int> SelectedIndexKey =
+    static inline const PropertyDescriptor<int> SelectedIndexProperty =
         detail::makeProperty<int, ComboBox, &ComboBox::writeSelectedIndex,
                              &ComboBox::selectedIndexValue>("ComboBox.SelectedIndex",
                                                             Invalidation::Measure);
@@ -212,7 +212,7 @@ public:
     /// @param Placeholder 名称实参 `"ComboBox.Placeholder"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"ComboBox.Placeholder"` 为名的属性标识。
-    static inline const PropertyKey<std::string> PlaceholderKey =
+    static inline const PropertyDescriptor<std::string> PlaceholderProperty =
         detail::makeProperty<std::string, ComboBox, &ComboBox::writePlaceholder,
                              &ComboBox::placeholderValue>("ComboBox.Placeholder",
                                                           Invalidation::Measure);
@@ -223,7 +223,7 @@ public:
     /// @param Variant 名称实参 `"ComboBox.Variant"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"ComboBox.Variant"` 为名的属性标识。
-    static inline const PropertyKey<std::string> VariantKey =
+    static inline const PropertyDescriptor<std::string> VariantProperty =
         detail::makeProperty<std::string, ComboBox, &ComboBox::writeVariant,
                              &ComboBox::variantValue>("ComboBox.Variant", Invalidation::Paint);
 

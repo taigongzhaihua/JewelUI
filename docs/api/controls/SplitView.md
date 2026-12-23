@@ -38,13 +38,13 @@ jewel::Element navigationShell() {
 
 默认模式是 `Overlay`，面板默认关闭，打开宽度 320 DIP，紧凑宽度 48 DIP，贴靠左侧。`openPaneLength()` 和 `compactPaneLength()` 接受有限正值；负值、0 和非有限值最终按 0 处理。实际显示宽度可由 `effectivePaneWidth()` 查询，并会被安排时的可用宽度夹住。
 
-`panePlacement(Left/Right)` 同时镜像面板与内嵌内容区域；面板的视觉分隔线绘制在靠主内容的一侧。主内容与面板都是任意 Element，不要求特定模板类型。元素变化使用 `PaneKey`/`ContentKey` 或 `pane()`/`content()`。
+`panePlacement(Left/Right)` 同时镜像面板与内嵌内容区域；面板的视觉分隔线绘制在靠主内容的一侧。主内容与面板都是任意 Element，不要求特定模板类型。元素变化使用 `PaneProperty`/`ContentProperty` 或 `pane()`/`content()`。
 
 ## 遮罩、Esc 与回调
 
 `Overlay` 和 `CompactOverlay` 在打开面板时默认覆盖整块内容区域，先绘制 32% `scrim`，再绘制面板表面。点击遮罩或在面板内部焦点路径中按 Escape 会关闭面板，并调用 `onPaneOpenChanged(false)`。
 
-`isPaneOpen(bool)` 和 `IsPaneOpenKey` 是程序化同步，不触发回调。回调只来自用户点击遮罩或 Esc；setter 会替换旧处理器，空函数清除。`lightDismissEnabled(false)` 隐藏遮罩并禁用这两种收起方式，但不会阻止页面通过业务按钮或绑定关闭面板。Inline 模式没有轻触收起行为。
+`isPaneOpen(bool)` 和 `IsPaneOpenProperty` 是程序化同步，不触发回调。回调只来自用户点击遮罩或 Esc；setter 会替换旧处理器，空函数清除。`lightDismissEnabled(false)` 隐藏遮罩并禁用这两种收起方式，但不会阻止页面通过业务按钮或绑定关闭面板。Inline 模式没有轻触收起行为。
 
 点击面板内部不会穿透到主内容。收起时若焦点位于面板宿主内部，SplitView 会清除焦点；它不会自动把焦点移到某个指定业务控件。页面需要明确的焦点恢复时，应在监听状态变化后自行调用焦点管理器。
 

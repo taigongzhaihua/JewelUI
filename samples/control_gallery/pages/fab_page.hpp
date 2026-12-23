@@ -25,8 +25,8 @@ public:
 
 private:
     Element placed(Element element) {
-        return element.withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left)
-            .withProperty(Widget::VerticalAlignmentKey, VerticalAlignment::Center);
+        return element.withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left)
+            .withProperty(Widget::VerticalAlignmentProperty, VerticalAlignment::Center);
     }
 
     Element makeFab(style::FabSize size, const char* variant, bool extended, bool enabled) {

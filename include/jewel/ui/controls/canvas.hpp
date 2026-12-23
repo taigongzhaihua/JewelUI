@@ -74,9 +74,9 @@ public:
     static float top(const Widget& child);
 
     /// @brief Canvas 子项的 Left 附加属性。
-    static inline const AttachedProperty<float> LeftKey{"Canvas.Left", 0.0f, Invalidation::Measure};
+    static inline const AttachedProperty<float> LeftProperty{"Canvas.Left", 0.0f, Invalidation::Measure};
     /// @brief Canvas 子项的 Top 附加属性。
-    static inline const AttachedProperty<float> TopKey{"Canvas.Top", 0.0f, Invalidation::Measure};
+    static inline const AttachedProperty<float> TopProperty{"Canvas.Top", 0.0f, Invalidation::Measure};
 
 protected:
     Size measure(Size availableSize) override;

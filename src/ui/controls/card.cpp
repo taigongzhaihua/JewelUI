@@ -30,7 +30,7 @@ Card::Card(Dispatcher& dispatcher) : ContentControl(dispatcher) {
 }
 
 Card& Card::variant(std::string value) {
-    setProperty(VariantKey, std::move(value));
+    setProperty(VariantProperty, std::move(value));
     return *this;
 }
 
@@ -67,7 +67,7 @@ void Card::paint(PaintContext& context) { visual_->paint(context, view()); }
 
 void Card::collectProperties(std::vector<PropertyEntry>& properties) const {
     ContentControl::collectProperties(properties);
-    addProperty(properties, VariantKey, variant_);
+    addProperty(properties, VariantProperty, variant_);
 }
 
 } // namespace jewel

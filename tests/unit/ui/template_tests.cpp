@@ -62,7 +62,7 @@ ControlTemplate labelTemplate() {
     return ControlTemplate(root)
         .part<Border>("PART_Background")
         .part<TextBlock>("PART_Label")
-        .bind(Button::TextKey, "PART_Label", TextBlock::TextKey);
+        .bind(Button::TextProperty, "PART_Label", TextBlock::TextProperty);
 }
 
 Ref<Widget> mount(const Element& element, Dispatcher& dispatcher) {
@@ -167,7 +167,7 @@ TEST_CASE("Template priority is instance, then keyed registry, then the default"
                  "plain",
                  ControlTemplate(Element(Border()).withPart("PART_Box")).part<Border>("PART_Box"));
     Ref<Widget> keyed = mount(
-        Element(Button("b")).withProperty(jewel::Control::TemplateKeyKey, std::string("plain")),
+        Element(Button("b")).withProperty(jewel::Control::TemplateKeyProperty, std::string("plain")),
         dispatcher);
     auto* keyedButton = dynamic_cast<Button*>(keyed.get());
     REQUIRE(keyedButton != nullptr);
@@ -365,7 +365,7 @@ TEST_CASE("Loaded template hosts propagate attachment and disconnect retained co
     jewel::detail::WidgetAccess::setLoaded(parent, true);
     Border prototype;
     prototype.templateOverride(ControlTemplate(Element(Border()).withPart("PART_Content")));
-    prototype.children({Element(TextBox()).withBinding(Widget::OpacityKey, jewel::bindTwoWay(source))});
+    prototype.children({Element(TextBox()).withBinding(Widget::OpacityProperty, jewel::bindTwoWay(source))});
     Reconciler reconciler;
     reconciler.reconcileChild(Element(prototype), parent);
     REQUIRE(parent.children().size() == 1);
@@ -431,7 +431,7 @@ TEST_CASE("Nested content redirection preserves the declaring template's part sc
     Button prototype("Outer");
     prototype.templateOverride(ControlTemplate(Element(nested).withPart("PART_Nested"))
                                    .part<TextBlock>("PART_Label")
-                                   .bind(Button::TextKey, "PART_Label", TextBlock::TextKey));
+                                   .bind(Button::TextProperty, "PART_Label", TextBlock::TextProperty));
     Ref<Widget> root = mount(Element(prototype), dispatcher);
     auto* button = dynamic_cast<Button*>(root.get());
     REQUIRE(button != nullptr);
@@ -467,12 +467,12 @@ TEST_CASE("Rejected templates preserve the live tree and its bindings", "[templa
     }
     SECTION("binding without a target") {
         button->templateOverride(ControlTemplate(Element(Border()))
-                                     .bind(Button::TextKey, "PART_Label", TextBlock::TextKey));
+                                     .bind(Button::TextProperty, "PART_Label", TextBlock::TextProperty));
     }
     SECTION("binding target inside replaceable content") {
         Element host = Border().children({Element(TextBlock()).withPart("PART_Label")});
         button->templateOverride(ControlTemplate(host.withPart("PART_Content"))
-                                     .bind(Button::TextKey, "PART_Label", TextBlock::TextKey));
+                                     .bind(Button::TextProperty, "PART_Label", TextBlock::TextProperty));
     }
     REQUIRE(button->part<TextBlock>("PART_Label") == label);
     button->text("After");
@@ -485,7 +485,7 @@ TEST_CASE("Direct template changes move live content without remounting", "[temp
     jewel::Property<float> source{0.25f};
     TemplateProbe::mounts = TemplateProbe::unmounts = 0;
     Border prototype;
-    prototype.children({Element(TextBox("initial")).withBinding(Widget::OpacityKey, jewel::bind(source)),
+    prototype.children({Element(TextBox("initial")).withBinding(Widget::OpacityProperty, jewel::bind(source)),
                         Element(TemplateProbe(dispatcher))});
     auto root = mount(Element(prototype), dispatcher);
     auto& owner = dynamic_cast<Border&>(*root);

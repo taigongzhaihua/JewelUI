@@ -369,7 +369,7 @@ TEST_CASE("Animations started by the machine stop when it is disposed", "[statem
     Dispatcher dispatcher;
     AnimationScheduler scheduler;
     Ref<Border> card(new Border(dispatcher));
-    card->setProperty(Widget::OpacityKey, 1.0f);
+    card->setProperty(Widget::OpacityProperty, 1.0f);
 
     auto machine = Loader::builder(Phase::Idle).label("Loader").build();
     machine.attachScheduler(scheduler);
@@ -377,13 +377,13 @@ TEST_CASE("Animations started by the machine stop when it is disposed", "[statem
 
     // 没有关联调度器时 play() 是空操作这一点由下一个用例覆盖。
     auto handle = machine.play(
-        jewel::anim::tween((*card)[Widget::OpacityKey], 0.0f, 1.0f, 100ms));
+        jewel::anim::tween((*card)[Widget::OpacityProperty], 0.0f, 1.0f, 100ms));
     REQUIRE(handle.isValid());
     CHECK(machine.animationCount() == 1);
 
     scheduler.advance(50ms);
     CHECK(handle.isRunning());
-    CHECK(card->getProperty(Widget::OpacityKey) == Catch::Approx(0.5f));
+    CHECK(card->getProperty(Widget::OpacityProperty) == Catch::Approx(0.5f));
 
     machine.dispose();
     CHECK(handle.state() == PlayState::Stopped);
@@ -392,10 +392,10 @@ TEST_CASE("Animations started by the machine stop when it is disposed", "[statem
 
     // 取消而不是回退：停在被打断时的取值。
     scheduler.advance(50ms);
-    CHECK(card->getProperty(Widget::OpacityKey) == Catch::Approx(0.5f));
+    CHECK(card->getProperty(Widget::OpacityProperty) == Catch::Approx(0.5f));
 
     // 销毁之后不再接受新的动画。
-    CHECK_FALSE(machine.play(jewel::anim::tween((*card)[Widget::OpacityKey], 1.0f, 100ms))
+    CHECK_FALSE(machine.play(jewel::anim::tween((*card)[Widget::OpacityProperty], 1.0f, 100ms))
                     .isValid());
 }
 
@@ -403,12 +403,12 @@ TEST_CASE("A machine without a scheduler rejects animations", "[statemachine]") 
     Dispatcher dispatcher;
     AnimationScheduler scheduler;
     Ref<Border> card(new Border(dispatcher));
-    card->setProperty(Widget::OpacityKey, 1.0f);
+    card->setProperty(Widget::OpacityProperty, 1.0f);
 
     auto machine = Loader::builder(Phase::Idle).build();
     CHECK(machine.scheduler() == nullptr);
     CHECK_FALSE(
-        machine.play(jewel::anim::tween((*card)[Widget::OpacityKey], 0.0f, 100ms)).isValid());
+        machine.play(jewel::anim::tween((*card)[Widget::OpacityProperty], 0.0f, 100ms)).isValid());
     CHECK(machine.animationCount() == 0);
     CHECK(scheduler.handleCount() == 0);
 }

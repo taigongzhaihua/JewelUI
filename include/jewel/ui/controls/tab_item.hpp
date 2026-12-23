@@ -14,7 +14,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/style/control_visual.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/element.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <functional>
 #include <memory>
@@ -102,7 +102,7 @@ public:
     /// @param Header 名称实参 `"TabItem.Header"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后重新测量。
     /// @return 以 `"TabItem.Header"` 为名的属性标识。
-    static inline const PropertyKey<std::string> HeaderKey =
+    static inline const PropertyDescriptor<std::string> HeaderProperty =
         detail::makeProperty<std::string, TabItem, &TabItem::writeHeader, &TabItem::headerValue>(
             "TabItem.Header", Invalidation::Measure);
 
@@ -110,7 +110,7 @@ public:
     /// @param Selected 名称实参 `"TabItem.Selected"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后重绘。
     /// @return 以 `"TabItem.Selected"` 为名的属性标识。
-    static inline const PropertyKey<bool> SelectedKey =
+    static inline const PropertyDescriptor<bool> SelectedProperty =
         detail::makeProperty<bool, TabItem, &TabItem::writeSelected, &TabItem::selectedValue>(
             "TabItem.Selected", Invalidation::Paint);
 
@@ -118,7 +118,7 @@ public:
     /// @param Page 名称实参 `"TabItem.Page"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后重新测量（页面由 `TabControl` 协调）。
     /// @return 以 `"TabItem.Page"` 为名的属性标识。
-    static inline const PropertyKey<Element> PageKey =
+    static inline const PropertyDescriptor<Element> PageProperty =
         detail::makeProperty<Element, TabItem, &TabItem::writePage, &TabItem::pageValue>(
             "TabItem.Page", Invalidation::Measure);
 

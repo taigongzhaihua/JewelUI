@@ -15,7 +15,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/graphics/geometry.hpp>
 #include <jewel/ui/content_control.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstdint>
 #include <optional>
@@ -217,7 +217,7 @@ public:
     ///        `"ScrollViewer.VerticalScrollBarVisibility"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"ScrollViewer.VerticalScrollBarVisibility"` 为名的属性标识。
-    static inline const PropertyKey<ScrollBarVisibility> VerticalScrollBarVisibilityKey =
+    static inline const PropertyDescriptor<ScrollBarVisibility> VerticalScrollBarVisibilityProperty =
         detail::makeProperty<ScrollBarVisibility,
                              ScrollViewer,
                              &ScrollViewer::writeVerticalVisibility,
@@ -231,7 +231,7 @@ public:
     ///        `"ScrollViewer.HorizontalScrollBarVisibility"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"ScrollViewer.HorizontalScrollBarVisibility"` 为名的属性标识。
-    static inline const PropertyKey<ScrollBarVisibility> HorizontalScrollBarVisibilityKey =
+    static inline const PropertyDescriptor<ScrollBarVisibility> HorizontalScrollBarVisibilityProperty =
         detail::makeProperty<ScrollBarVisibility,
                              ScrollViewer,
                              &ScrollViewer::writeHorizontalVisibility,
@@ -245,7 +245,7 @@ public:
     ///        仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"ScrollViewer.ScrollBarThickness"` 为名的属性标识。
-    static inline const PropertyKey<float> ScrollBarThicknessKey =
+    static inline const PropertyDescriptor<float> ScrollBarThicknessProperty =
         detail::makeProperty<float,
                              ScrollViewer,
                              &ScrollViewer::writeScrollBarThickness,
@@ -259,7 +259,7 @@ public:
     ///        标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"ScrollViewer.ScrollBarBrush"` 为名的属性标识。
-    static inline const PropertyKey<Brush> ScrollBarBrushKey =
+    static inline const PropertyDescriptor<Brush> ScrollBarBrushProperty =
         detail::makeProperty<Brush,
                              ScrollViewer,
                              &ScrollViewer::writeScrollBarBrush,
@@ -273,7 +273,7 @@ public:
     ///        标识比较。
     /// @param Paint 失效实参：开关本身不改布局，但它会让在播的动画停下。
     /// @return 以 `"ScrollViewer.SmoothScrolling"` 为名的属性标识。
-    static inline const PropertyKey<bool> SmoothScrollingKey =
+    static inline const PropertyDescriptor<bool> SmoothScrollingProperty =
         detail::makeProperty<bool,
                              ScrollViewer,
                              &ScrollViewer::writeSmoothScrolling,

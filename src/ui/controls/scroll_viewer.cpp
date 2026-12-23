@@ -90,18 +90,18 @@ void ScrollViewer::ensureParts() {
 
 void ScrollViewer::collectProperties(std::vector<PropertyEntry>& properties) const {
     ContentControl::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, VerticalScrollBarVisibilityKey,
-                               HorizontalScrollBarVisibilityKey);
+    detail::snapshotProperties(*this, properties, VerticalScrollBarVisibilityProperty,
+                               HorizontalScrollBarVisibilityProperty);
     // 只有显式设置过才把厚度写进快照：没设置时报的是设计包的值，写回去就变成了"显式设成
     // 这个值"，重新挂载后包再想改默认厚度也改不动了。
     if (scrollBarThickness_.has_value()) {
-        addProperty(properties, ScrollBarThicknessKey, *scrollBarThickness_);
+        addProperty(properties, ScrollBarThicknessProperty, *scrollBarThickness_);
     }
-    detail::snapshotProperties(*this, properties, ScrollBarBrushKey, SmoothScrollingKey);
+    detail::snapshotProperties(*this, properties, ScrollBarBrushProperty, SmoothScrollingProperty);
 }
 
 ScrollViewer& ScrollViewer::verticalScrollBarVisibility(ScrollBarVisibility value) {
-    return static_cast<ScrollViewer&>(setProperty(VerticalScrollBarVisibilityKey, value));
+    return static_cast<ScrollViewer&>(setProperty(VerticalScrollBarVisibilityProperty, value));
 }
 
 void ScrollViewer::writeVerticalVisibility(ScrollBarVisibility value) {
@@ -113,7 +113,7 @@ void ScrollViewer::writeVerticalVisibility(ScrollBarVisibility value) {
 }
 
 ScrollViewer& ScrollViewer::horizontalScrollBarVisibility(ScrollBarVisibility value) {
-    return static_cast<ScrollViewer&>(setProperty(HorizontalScrollBarVisibilityKey, value));
+    return static_cast<ScrollViewer&>(setProperty(HorizontalScrollBarVisibilityProperty, value));
 }
 
 void ScrollViewer::writeHorizontalVisibility(ScrollBarVisibility value) {
@@ -127,7 +127,7 @@ void ScrollViewer::writeHorizontalVisibility(ScrollBarVisibility value) {
 ScrollViewer& ScrollViewer::scrollBarThickness(float value) {
     // Clamping happens before the key compares, otherwise an out-of-range value would
     // report a change the writer then discards.
-    return static_cast<ScrollViewer&>(setProperty(ScrollBarThicknessKey, finiteExtent(value)));
+    return static_cast<ScrollViewer&>(setProperty(ScrollBarThicknessProperty, finiteExtent(value)));
 }
 
 void ScrollViewer::writeScrollBarThickness(float value) {
@@ -139,11 +139,11 @@ void ScrollViewer::writeScrollBarThickness(float value) {
 }
 
 ScrollViewer& ScrollViewer::scrollBarBrush(Brush value) {
-    return static_cast<ScrollViewer&>(setProperty(ScrollBarBrushKey, std::move(value)));
+    return static_cast<ScrollViewer&>(setProperty(ScrollBarBrushProperty, std::move(value)));
 }
 
 ScrollViewer& ScrollViewer::smoothScrolling(bool value) {
-    return static_cast<ScrollViewer&>(setProperty(SmoothScrollingKey, value));
+    return static_cast<ScrollViewer&>(setProperty(SmoothScrollingProperty, value));
 }
 
 void ScrollViewer::writeSmoothScrolling(bool value) {

@@ -1,5 +1,5 @@
 #include <jewel/graphics/box_shape.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 #include <jewel/ui/widget.hpp>
 #include <jewel/ui/window.hpp>
 
@@ -22,14 +22,14 @@ namespace detail {
 
 class PropertyObserverList final : public SubscriptionSource {
 public:
-    std::uint64_t add(const PropertyKeyBase& key, std::function<void(const Widget&)> observer);
-    void notify(const PropertyKeyBase& key, const Widget& widget) const;
+    std::uint64_t add(const PropertyDescriptorBase& key, std::function<void(const Widget&)> observer);
+    void notify(const PropertyDescriptorBase& key, const Widget& widget) const;
     void removeSubscription(std::uint64_t id) noexcept override;
 
 private:
     struct Entry {
         std::uint64_t id;
-        const PropertyKeyBase* key;
+        const PropertyDescriptorBase* key;
         std::function<void(const Widget&)> observer;
     };
     std::vector<Entry> entries_;
@@ -75,7 +75,7 @@ Widget::~Widget() {
 }
 
 Widget& Widget::visibility(Visibility value) {
-    return setProperty(VisibilityKey, value);
+    return setProperty(VisibilityProperty, value);
 }
 
 Widget& Widget::visible(bool value) {
@@ -100,7 +100,7 @@ void Widget::writeVisibility(Visibility value) {
 Widget& Widget::opacity(float value) {
     // Clamping happens before the key compares, otherwise an out-of-range value would
     // report a change the writer then discards.
-    return setProperty(OpacityKey, std::clamp(value, 0.0f, 1.0f));
+    return setProperty(OpacityProperty, std::clamp(value, 0.0f, 1.0f));
 }
 
 void Widget::writeOpacity(float value) {
@@ -113,7 +113,7 @@ void Widget::writeOpacity(float value) {
 }
 
 Widget& Widget::blur(float value) {
-    return setProperty(BlurKey, value);
+    return setProperty(BlurProperty, value);
 }
 
 void Widget::writeBlur(float value) {
@@ -126,7 +126,7 @@ void Widget::writeBlur(float value) {
 }
 
 Widget& Widget::transform(Transform2D value) {
-    return setProperty(TransformKey, value);
+    return setProperty(TransformProperty, value);
 }
 
 void Widget::writeTransform(Transform2D value) {
@@ -138,7 +138,7 @@ void Widget::writeTransform(Transform2D value) {
 }
 
 Widget& Widget::transformOrigin(TransformOrigin value) {
-    return setProperty(TransformOriginKey, value);
+    return setProperty(TransformOriginProperty, value);
 }
 
 void Widget::writeTransformOrigin(TransformOrigin value) {
@@ -150,7 +150,7 @@ void Widget::writeTransformOrigin(TransformOrigin value) {
 }
 
 Widget& Widget::clipToBounds(bool value) {
-    return setProperty(ClipToBoundsKey, value);
+    return setProperty(ClipToBoundsProperty, value);
 }
 
 void Widget::writeClipToBounds(bool value) {
@@ -162,7 +162,7 @@ void Widget::writeClipToBounds(bool value) {
 }
 
 Widget& Widget::clip(Shape value) {
-    return setProperty(ClipKey, std::move(value));
+    return setProperty(ClipProperty, std::move(value));
 }
 
 void Widget::writeClip(Shape value) {
@@ -171,7 +171,7 @@ void Widget::writeClip(Shape value) {
 }
 
 Widget& Widget::hitTestShape(Shape value) {
-    return setProperty(HitTestShapeKey, std::move(value));
+    return setProperty(HitTestShapeProperty, std::move(value));
 }
 
 void Widget::writeHitTestShape(Shape value) {
@@ -180,7 +180,7 @@ void Widget::writeHitTestShape(Shape value) {
 }
 
 Widget& Widget::hitTestVisible(bool value) {
-    return setProperty(HitTestVisibleKey, value);
+    return setProperty(HitTestVisibleProperty, value);
 }
 
 void Widget::writeHitTestVisible(bool value) {
@@ -191,7 +191,7 @@ void Widget::writeHitTestVisible(bool value) {
     ++propertyVersion_;
 }
 
-Widget& Widget::cursor(CursorShape value) { return setProperty(CursorKey, value); }
+Widget& Widget::cursor(CursorShape value) { return setProperty(CursorProperty, value); }
 
 void Widget::writeCursor(CursorShape value) {
     if (cursor_ == value) {
@@ -211,7 +211,7 @@ CursorShape Widget::effectiveCursor() const noexcept {
 }
 
 Widget& Widget::margin(Thickness value) {
-    return setProperty(MarginKey, value);
+    return setProperty(MarginProperty, value);
 }
 
 void Widget::writeMargin(Thickness value) {
@@ -223,7 +223,7 @@ void Widget::writeMargin(Thickness value) {
 }
 
 Widget& Widget::padding(Thickness value) {
-    return setProperty(PaddingKey, value);
+    return setProperty(PaddingProperty, value);
 }
 
 void Widget::writePadding(Thickness value) {
@@ -235,7 +235,7 @@ void Widget::writePadding(Thickness value) {
 }
 
 Widget& Widget::horizontalAlignment(HorizontalAlignment value) {
-    return setProperty(HorizontalAlignmentKey, value);
+    return setProperty(HorizontalAlignmentProperty, value);
 }
 
 void Widget::writeHorizontalAlignment(HorizontalAlignment value) {
@@ -247,7 +247,7 @@ void Widget::writeHorizontalAlignment(HorizontalAlignment value) {
 }
 
 Widget& Widget::verticalAlignment(VerticalAlignment value) {
-    return setProperty(VerticalAlignmentKey, value);
+    return setProperty(VerticalAlignmentProperty, value);
 }
 
 void Widget::writeVerticalAlignment(VerticalAlignment value) {
@@ -259,7 +259,7 @@ void Widget::writeVerticalAlignment(VerticalAlignment value) {
 }
 
 Widget& Widget::minWidth(float value) {
-    return setProperty(MinWidthKey, std::max(value, 0.0f));
+    return setProperty(MinWidthProperty, std::max(value, 0.0f));
 }
 
 void Widget::writeMinWidth(float value) {
@@ -272,7 +272,7 @@ void Widget::writeMinWidth(float value) {
 }
 
 Widget& Widget::maxWidth(float value) {
-    return setProperty(MaxWidthKey, std::max(value, 0.0f));
+    return setProperty(MaxWidthProperty, std::max(value, 0.0f));
 }
 
 void Widget::writeMaxWidth(float value) {
@@ -285,7 +285,7 @@ void Widget::writeMaxWidth(float value) {
 }
 
 Widget& Widget::minHeight(float value) {
-    return setProperty(MinHeightKey, std::max(value, 0.0f));
+    return setProperty(MinHeightProperty, std::max(value, 0.0f));
 }
 
 void Widget::writeMinHeight(float value) {
@@ -298,7 +298,7 @@ void Widget::writeMinHeight(float value) {
 }
 
 Widget& Widget::maxHeight(float value) {
-    return setProperty(MaxHeightKey, std::max(value, 0.0f));
+    return setProperty(MaxHeightProperty, std::max(value, 0.0f));
 }
 
 void Widget::writeMaxHeight(float value) {
@@ -326,11 +326,11 @@ Widget& Widget::tag(std::any value) {
 }
 
 Widget& Widget::zIndex(int value) {
-    return setProperty(ZIndexKey, value);
+    return setProperty(ZIndexProperty, value);
 }
 
 Widget& Widget::tooltip(std::string value) {
-    return setProperty(TooltipKey, std::move(value));
+    return setProperty(TooltipProperty, std::move(value));
 }
 
 void Widget::writeTooltip(std::string value) {
@@ -339,15 +339,15 @@ void Widget::writeTooltip(std::string value) {
 }
 
 Widget& Widget::flyout(Ref<Widget> content) {
-    return setProperty(FlyoutKey, std::move(content));
+    return setProperty(FlyoutProperty, std::move(content));
 }
 
 Widget& Widget::flyoutPlacement(PopupPlacement value) {
-    return setProperty(FlyoutPlacementKey, value);
+    return setProperty(FlyoutPlacementProperty, value);
 }
 
 Widget& Widget::contextMenu(Ref<Widget> content) {
-    return setProperty(ContextMenuKey, std::move(content));
+    return setProperty(ContextMenuProperty, std::move(content));
 }
 
 void Widget::writeFlyout(Ref<Widget> value) { flyout_ = std::move(value); }
@@ -498,16 +498,16 @@ void Widget::propagateInvalidation(LayoutChange layout) {
     node->frameRequested_ = true;
 }
 
-const void* Widget::attachedValue(const PropertyKeyBase& key) const noexcept {
+const void* Widget::attachedValue(const PropertyDescriptorBase& key) const noexcept {
     const auto found = std::ranges::find(attached_, &key, &PropertyEntry::key);
     return found == attached_.end() ? nullptr : found->value.get();
 }
 
-bool Widget::hasAttached(const PropertyKeyBase& property) const noexcept {
+bool Widget::hasAttached(const PropertyDescriptorBase& property) const noexcept {
     return attachedValue(property) != nullptr;
 }
 
-void Widget::invalidateAttached(const PropertyKeyBase& key) {
+void Widget::invalidateAttached(const PropertyDescriptorBase& key) {
     switch (key.invalidation()) {
     case Invalidation::None: ++propertyVersion_; break;
     case Invalidation::Visual: invalidateVisual(); break;
@@ -516,7 +516,7 @@ void Widget::invalidateAttached(const PropertyKeyBase& key) {
     }
 }
 
-bool Widget::storeAttached(const PropertyKeyBase& key, std::shared_ptr<const void> value) {
+bool Widget::storeAttached(const PropertyDescriptorBase& key, std::shared_ptr<const void> value) {
     const auto found = std::ranges::find(attached_, &key, &PropertyEntry::key);
     if (found == attached_.end()) {
         attached_.push_back({&key, std::move(value), {}});
@@ -527,7 +527,7 @@ bool Widget::storeAttached(const PropertyKeyBase& key, std::shared_ptr<const voi
     return true;
 }
 
-Widget& Widget::clearAttached(const PropertyKeyBase& property) {
+Widget& Widget::clearAttached(const PropertyDescriptorBase& property) {
     const auto found = std::ranges::find(attached_, &property, &PropertyEntry::key);
     if (found != attached_.end()) {
         attached_.erase(found);
@@ -627,7 +627,7 @@ void Widget::setLoaded(bool value) {
     }
 }
 
-void Widget::trackBinding(const PropertyKeyBase& key, std::vector<Subscription> subscriptions) {
+void Widget::trackBinding(const PropertyDescriptorBase& key, std::vector<Subscription> subscriptions) {
     beginBinding(key, nullptr, std::move(subscriptions));
 }
 
@@ -653,7 +653,7 @@ void detail::WidgetAccess::prepareDeclaredBindings(Widget& widget,
     });
 }
 
-Widget::BindingLink Widget::beginBinding(const PropertyKeyBase& key, const void* declaration,
+Widget::BindingLink Widget::beginBinding(const PropertyDescriptorBase& key, const void* declaration,
                                          std::vector<Subscription> subscriptions) {
     const auto found = std::ranges::find(bindings_, &key, &BindingSlot::key);
     if (found != bindings_.end() && declaration && found->revision &&
@@ -698,13 +698,13 @@ WeakRef<Widget> Widget::weakSelf() noexcept {
     return WeakRef<Widget>(keepAlive);
 }
 
-void Widget::notifyPropertyChanged(const PropertyKeyBase& key) {
+void Widget::notifyPropertyChanged(const PropertyDescriptorBase& key) {
     if (observers_ != nullptr) {
         observers_->notify(key, *this);
     }
 }
 
-Subscription Widget::addPropertyObserver(const PropertyKeyBase& key,
+Subscription Widget::addPropertyObserver(const PropertyDescriptorBase& key,
                                          std::function<void(const Widget&)> observer) {
     if (observers_ == nullptr) {
         observers_ = std::make_shared<detail::PropertyObserverList>();
@@ -715,14 +715,14 @@ Subscription Widget::addPropertyObserver(const PropertyKeyBase& key,
 
 namespace detail {
 
-std::uint64_t PropertyObserverList::add(const PropertyKeyBase& key,
+std::uint64_t PropertyObserverList::add(const PropertyDescriptorBase& key,
                                         std::function<void(const Widget&)> observer) {
     const std::uint64_t id = nextId_++;
     entries_.push_back(Entry{id, &key, std::move(observer)});
     return id;
 }
 
-void PropertyObserverList::notify(const PropertyKeyBase& key, const Widget& widget) const {
+void PropertyObserverList::notify(const PropertyDescriptorBase& key, const Widget& widget) const {
     // Observers may subscribe or unsubscribe while they run, so the matching handlers
     // are collected before any of them is called.
     std::vector<std::function<void(const Widget&)>> handlers;
@@ -1142,12 +1142,12 @@ Shape Widget::readHitTestShape(const Widget& widget) {
     return widget.hitTestShape();
 }
 
-const PropertyKey<Shape> Widget::ClipKey{"Widget.Clip",
+const PropertyDescriptor<Shape> Widget::ClipProperty{"Widget.Clip",
                                          &Widget::applyClip,
                                          &Widget::readClip,
                                          &detail::bindPropertyThrough<Shape>,
                                          Invalidation::Visual};
-const PropertyKey<Shape> Widget::HitTestShapeKey{"Widget.HitTestShape",
+const PropertyDescriptor<Shape> Widget::HitTestShapeProperty{"Widget.HitTestShape",
                                                  &Widget::applyHitTestShape,
                                                  &Widget::readHitTestShape,
                                                  &detail::bindPropertyThrough<Shape>,
@@ -1161,14 +1161,14 @@ void Widget::collectProperties(std::vector<PropertyEntry>& properties) const {
         return read(base);
     };
     detail::snapshotBaseProperties(
-        *this, properties, !hitTestVisible_, defaults, VisibilityKey, OpacityKey, BlurKey,
-        TransformKey, TransformOriginKey, ClipToBoundsKey, ClipKey, HitTestShapeKey,
-        HitTestVisibleKey, CursorKey, MarginKey, PaddingKey, HorizontalAlignmentKey,
-        VerticalAlignmentKey, MinWidthKey, MaxWidthKey, MinHeightKey, MaxHeightKey, TooltipKey,
-        FlyoutPlacementKey);
+        *this, properties, !hitTestVisible_, defaults, VisibilityProperty, OpacityProperty, BlurProperty,
+        TransformProperty, TransformOriginProperty, ClipToBoundsProperty, ClipProperty, HitTestShapeProperty,
+        HitTestVisibleProperty, CursorProperty, MarginProperty, PaddingProperty, HorizontalAlignmentProperty,
+        VerticalAlignmentProperty, MinWidthProperty, MaxWidthProperty, MinHeightProperty, MaxHeightProperty, TooltipProperty,
+        FlyoutPlacementProperty);
     // 浮层的强引用不能与其余属性共用存储；空引用则可共享同一份不可变值。
     static const auto emptyView = std::make_shared<const Ref<Widget>>();
-    for (const auto* key : {&FlyoutKey, &ContextMenuKey}) {
+    for (const auto* key : {&FlyoutProperty, &ContextMenuProperty}) {
         auto view = key->read(*this);
         if (view) {
             addProperty(properties, *key, std::move(view));
@@ -1178,9 +1178,9 @@ void Widget::collectProperties(std::vector<PropertyEntry>& properties) const {
     }
     static const auto zero = std::make_shared<const int>(0);
     if (zIndex_ == 0) {
-        properties.push_back({&ZIndexKey, zero, nullptr});
+        properties.push_back({&ZIndexProperty, zero, nullptr});
     } else {
-        addProperty(properties, ZIndexKey, ZIndexKey.read(*this));
+        addProperty(properties, ZIndexProperty, ZIndexProperty.read(*this));
     }
 }
 

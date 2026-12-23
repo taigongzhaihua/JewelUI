@@ -17,7 +17,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/graphics/stroke_style.hpp>
 #include <jewel/ui/content_control.hpp>
 #include <jewel/ui/element.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <memory>
 
@@ -130,7 +130,7 @@ public:
 
     // 填充、描边与圆角继承 `Control` 的外观键；本类只声明自有几何的键。
     /// @brief 形状属性键。
-    static const PropertyKey<Shape> ShapeKey;
+    static const PropertyDescriptor<Shape> ShapeProperty;
 
 protected:
     /// @brief 绘制边框。
@@ -152,7 +152,7 @@ private:
     void writeShape(Shape value);
 
     // 属性键背后的类型擦除适配器。使用静态成员以便访问私有写入函数；
-    // 静态成员函数就是普通函数指针，正是 `PropertyKey<T>` 保存的形式。
+    // 静态成员函数就是普通函数指针，正是 `PropertyDescriptor<T>` 保存的形式。
     static bool applyShape(Widget& widget, const Shape& value);
     static Shape readShape(const Widget& widget);
 

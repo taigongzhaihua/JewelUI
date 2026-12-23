@@ -38,7 +38,7 @@
 | M2 文本 | S2.1–S2.4 | FreeType/HarfBuzz 静态库、字体回退、整形/光栅、文本布局与装饰线 |
 | M3 声明式 UI | S3.1–S3.6、S4.1–S4.3 | Element/Widget、Reconcile、布局、绘制、输入、基础控件、MD3 |
 | M3.5 风格包 | S4.4、S4.6 | `JEWEL_DESIGN` 切换、Fluent2/fd2、Golden 矩阵 |
-| M3.6 控件定制 | S4.5、S4.7 | `PropertyKey`/模板/行为/自定义控件 |
+| M3.6 控件定制 | S4.5、S4.7 | `PropertyDescriptor`/模板/行为/自定义控件 |
 | M4 矢量 | S5.1–S5.7 | Path、布尔、SVG、路径 SDF、虚线、任意 Shape 裁剪与命中 |
 | M5 效果与动画 | S6.1–S6.5 | 时间线、动画组、状态机、图层/模糊/亚克力/阴影 |
 | M6 多线程与窗口 | S7.1–S7.5 | 窗口模式/DWM、异步布局、多窗口、并行录制、GPU SDF 可选 |
@@ -124,7 +124,7 @@ JewelUI/
 │  │  ├─ application.hpp
 │  │  ├─ command_line.hpp
 │  │  ├─ templates/
-│  │  │  ├─ property_key.hpp
+│  │  │  ├─ property_descriptor.hpp
 │  │  │  ├─ control_template.hpp
 │  │  │  ├─ template_binding.hpp
 │  │  │  └─ template_registry.hpp
@@ -972,7 +972,7 @@ JewelUI/
 - 控件支持鼠标/键盘/焦点/禁用态。
 - 控件模板可替换且不改逻辑。
 
-### S4.4 Template、TemplateBinding、PropertyKey、TemplateRegistry
+### S4.4 Template、TemplateBinding、PropertyDescriptor、TemplateRegistry
 
 **目标**：用户可替换控件外观。
 
@@ -987,11 +987,11 @@ JewelUI/
 - `tests/unit/ui/template_tests.cpp`
 - `samples/custom_button_template/main.cpp`
 
-`PropertyKey<T>` 已在 S3.4 落地（`include/jewel/ui/property_key.hpp`），模板复用同一套 key，不再另立一份。
+`PropertyDescriptor<T>` 已在 S3.4 落地（`include/jewel/ui/property_descriptor.hpp`），模板复用同一套 key，不再另立一份。
 
 **类/函数**
 
-- `PropertyKey<T>`、`TemplateBinding<T>`、`TemplatePart`。
+- `PropertyDescriptor<T>`、`TemplateBinding<T>`、`TemplatePart`。
 - `ControlTemplate`（build + parts）、`TemplateRegistry`。
 - 模板优先级：实例 > registry > DesignPack > 控件默认。
 - parts 生命周期与状态保持。
@@ -1414,7 +1414,7 @@ JewelUI/
 - `clipPath` 编译成 `Shape`（`<g clip-path>` 继承到子元素；`objectBoundingBox` 按被引用
   元素的包围盒展开），绘制时走 S5.6 的任意形状裁剪，因此裁剪几何与命中共用一份。
 - `VectorImage`（`include/jewel/ui/controls/vector_image.hpp`）：`Document`/`Palette`/
-  `Tint`/`Stretch` 四个 `PropertyKey`；几何按 (document, palette) 缓存，乘色只在绘制期
+  `Tint`/`Stretch` 四个 `PropertyDescriptor`；几何按 (document, palette) 缓存，乘色只在绘制期
   发生，换主题色不会重算几何。
 - 顺带修掉一个通用缺陷：`StrokeStyle` 的默认宽度是 1，没有 `stroke` 的元素若原样沿用
   就会给每个图标描一圈黑边，`toShapes()` 因此把无描边元素的宽度显式清零。
@@ -1762,7 +1762,7 @@ JewelUI/
   长度单位 DIP），`isEmpty()` 以颜色 alpha 判断。
 - `PaintContext::drawShadow(shape, shadow)` + `PaintCommandKind::Shadow`：阴影是一条独立的
   绘制指令，损伤区域按过渡半径外扩、按偏移平移；全透明样式不记录。
-- `Control::ShadowKey` + `Control::shadow()`，`Border::paint()` 先画阴影再画背景；
+- `Control::ShadowProperty` + `Control::shadow()`，`Border::paint()` 先画阴影再画背景；
   `ShadowStyle` 同时进入 `render::ShapeItem`，由场景构建器转成 `ShapePaint::Shadow` 实例：
   颜色折进纯色画刷，过渡半径走 `stroke.x`，偏移叠加到实例平移上。
 - `shaders/ui.hlsl`：`PAINT_KIND == 3` 时顶点着色器按 `blur / minScale` 扩张四边形，片元
@@ -1960,7 +1960,7 @@ JewelUI/
 - `MenuItem` 新增 `supportingText()`（标签下第二行 `BodySmall`）、`badge()`（16 DIP 大徽标：
   `LabelSmall`、左右 4 DIP 内边距、最小宽 16 DIP、`PrimaryContainer` / `OnPrimaryContainer`、
   Full 圆角）与 `trailingIcon()`（20 DIP SVG，与行首图标共用绘制逻辑），并增加对应属性键
-  `SupportingTextKey` / `BadgeKey` / `TrailingIconKey` 与声明式快照字段；`shortcut()` 明确对应
+  `SupportingTextProperty` / `BadgeProperty` / `TrailingIconProperty` 与声明式快照字段；`shortcut()` 明确对应
   M3 的 trailing text 槽。
 - `MenuItemVisual` 按官方 Anatomy 排布：44 DIP 行形状内容纳 20 行高的标签与 16 行高的辅助
   文本（上下各 4 DIP，48 DIP 行槽不变）；尾部元素按“标签 → 徽标 → 快捷键 → 行尾图标 →
@@ -2041,7 +2041,7 @@ JewelUI/
 - 新增 `include/jewel/ui/controls/snackbar_result.hpp`（`SnackbarResult { None, Dismissed, Action }`）与
   `snackbar.hpp/.cpp`：`Snackbar : Control` 携带 `text()` / `action()` / `closeIcon()` / `duration()`
   （默认 4000 ms，0 为常驻，负值归 0）/ `dismissOnEscape()`、结束回调 `onClosed()` 与声明式命令；
-  属性键 `TextKey` / `ActionKey` / `CloseIconKey`（重新测量）与 `DurationKey`（只写状态）。
+  属性键 `TextProperty` / `ActionProperty` / `CloseIconProperty`（重新测量）与 `DurationProperty`（只写状态）。
 - 外观契约追加 `SnackbarView` / `SnackbarVisual` / `createSnackbarVisual()`，MD3 实现
   `src/style/md3/visuals/snackbar_visual.cpp`：`InverseSurface` 容器、`corner-extra-small` 4 DIP、
   elevation 3 风格柔和阴影；消息 `BodyMedium` `InverseOnSurface`（最多两行省略）、动作 `LabelLarge`
@@ -2097,8 +2097,8 @@ UI 线程级服务，配置以附加属性写在控件上。
 - 新增 `include/jewel/ui/tooltip_service.hpp` / `src/ui/tooltip_service.cpp`：
   `TooltipTrigger { Hover, Focus, HoverOrFocus }`、`TooltipOptions`（`text`、`placement`、
   `trigger`、`showDelay` 默认 600 ms、`duration` 默认 0 = 一直显示、`gap` 默认 6 DIP）；
-  七把附加属性键 `TextKey` / `PlacementKey` / `TriggerKey` / `ShowDelayKey` /
-  `DurationKey` / `GapKey` / `ConstrainToOwnerKey`；`attach(Element/Widget, options)`、
+  七把附加属性键 `TextProperty` / `PlacementProperty` / `TriggerProperty` / `ShowDelayProperty` /
+  `DurationProperty` / `GapProperty` / `ConstrainToOwnerProperty`；`attach(Element/Widget, options)`、
   `optionsOf()`、`show()` / `hide()` / `hideAll()` / `dismiss()`、`isShowing()` /
   `currentOptions()`、`tick()`；`Application::tooltipService()` 提供应用级实例。
 - 触发与计时：从悬停/焦点控件沿父链找最近一个带非空提示文字的祖先，按 `trigger` 过滤；
@@ -2117,8 +2117,8 @@ UI 线程级服务，配置以附加属性写在控件上。
 
 - 新增 `include/jewel/ui/controls/fab.hpp` / `src/ui/controls/fab.cpp`：`Fab : Button` 继承点击、
   空格/回车、焦点、禁用与命令；图标是子元素（`ContentControl` 内容，按图标槽等比缩放并把
-  `currentColor` 写成内容色），标签复用 `Button::TextKey`（`label()`）。尺寸枚举
-  `style::FabSize { Small, Regular, Large, Extended }` 与 `Fab::SizeKey`（`"Fab.Size"`，重测）；
+  `currentColor` 写成内容色），标签复用 `Button::TextProperty`（`label()`）。尺寸枚举
+  `style::FabSize { Small, Regular, Large, Extended }` 与 `Fab::SizeProperty`（`"Fab.Size"`，重测）；
   `variant()` 支持 `"primary"`（默认）、`"secondary"`、`"tertiary"`、`"surface"`。标签非空或
   `size(Extended)` 时按扩展形态排版。
 - 外观契约追加 `FabView` / `FabVisual` / `createFabVisual()`，MD3 实现
@@ -2138,13 +2138,13 @@ UI 线程级服务，配置以附加属性写在控件上。
 
 - 新增 `include/jewel/ui/controls/badge.hpp` / `src/ui/controls/badge.cpp`：
   `Badge : Control` 作为独立徽标（`Badge()` / `Badge(std::string)`、`text()` 与
-  `Badge::TextKey`）及附着徽标的外观承载；`BadgeOptions { text, anchor, offset }` 写入附加
-  属性：`Badge::AttachedTextKey`（字符串；设置过即显示，空串=小徽标圆点）、
-  `Badge::AnchorKey`（`BadgeAnchor` 九种方位，默认 `TopRight`，徽标中心对准锚点控件
-  对应点）、`Badge::OffsetXKey` / `Badge::OffsetYKey`（在锚点上平移徽标中心）。
+  `Badge::TextProperty`）及附着徽标的外观承载；`BadgeOptions { text, anchor, offset }` 写入附加
+  属性：`Badge::AttachedTextProperty`（字符串；设置过即显示，空串=小徽标圆点）、
+  `Badge::AnchorProperty`（`BadgeAnchor` 九种方位，默认 `TopRight`，徽标中心对准锚点控件
+  对应点）、`Badge::OffsetXProperty` / `Badge::OffsetYProperty`（在锚点上平移徽标中心）。
   声明式元素推荐直接逐项附加；`Badge::attach()` 作为批量写入便捷入口，`Badge::optionsOf()`
   读取，`Badge::detach()` 移除。附着在任意 `Widget` 上，不改锚点控件类型与布局。
-- 框架：`Badge::AttachedTextKey` 通过通用 `DecorationKey` 在前景层用
+- 框架：`Badge::AttachedTextProperty` 通过通用 `DecorationProperty` 在前景层用
   `BadgeVisual` 把附着徽标画在子内容之后（使用只回退主题令牌的宿主，锚点外观覆盖不染到徽标），
   锚点命中与焦点不变；协调器记录元素上次声明的附加属性并在重建时清除已删掉的项。
 - 外观契约追加 `BadgeView` / `BadgeVisual` / `createBadgeVisual()`，MD3 实现
@@ -2153,7 +2153,7 @@ UI 线程级服务，配置以附加属性写在控件上。
   `OnError`；独立徽标上的 `background()` / `foreground()` / `cornerRadius()` 覆盖经
   `VisualHost` 生效。
 - 测试：新增 `tests/unit/ui/badge_tests.cpp`（`[badge]` 5 例）覆盖小徽标 6×6、大徽标 16×16 /
-  最大宽 34、动态与声明式 `TextKey`、不可聚焦、Error/OnError 与形状绘制、外观覆盖、独立徽标
+  最大宽 34、动态与声明式 `TextProperty`、不可聚焦、Error/OnError 与形状绘制、外观覆盖、独立徽标
   点击穿透、九种 `BadgeAnchor` 的中心定位，以及附加属性附着（`Badge::attach`、`anchorProperty`、
   `offsetX/Y`、`optionsOf`、`detach`、重建清除、前景层次序、偏移与点击穿透）；
   `controls_tests.cpp` 公共控件挂载表与 `header_hygiene/include_all.cpp` 纳入新头；
@@ -2164,7 +2164,7 @@ UI 线程级服务，配置以附加属性写在控件上。
 窗口级最小化/最大化/还原/系统菜单能力。
 
 - 新增 `include/jewel/ui/controls/title_bar.hpp` / `src/ui/controls/title_bar.cpp`：
-  `TitleBar : Control`（不可聚焦，不进 Tab 链），`title()` / `TitleKey`（为空跟随所在窗口
+  `TitleBar : Control`（不可聚焦，不进 Tab 链），`title()` / `TitleProperty`（为空跟随所在窗口
   `Window::title()`，非空以自身为准）、`showMinimize()` / `showMaximize()` / `showClose()` 与
   对应属性键、`hoveredButton()` / `pressedButton()`。标题区左键按下调用 `Window::drag()`，
   500 ms 内同位置第二次按下调用 `Window::toggleMaximize()`；右键按指针屏幕位置调用
@@ -2288,7 +2288,7 @@ UI 线程级服务，配置以附加属性写在控件上。
   而协调器每次重新协调都把整张属性表原样推回控件。示例里第一个盒子绑了 `state.typed`，
   双向写回让它自己活下来；第二个盒子没有绑定，于是被声明快照里的空串覆盖，正好等价于
   "宿主刷新一下界面就把用户输入清了"。现在控件记着上一次应用的元素属性表
-  （`PropertyKeyBase::equals` 做类型擦除比较），即时值只在**声明本身变了**时才写回：
+  （`PropertyDescriptorBase::equals` 做类型擦除比较），即时值只在**声明本身变了**时才写回：
   计数器标签照常刷新，用户输入不受影响；绑定条目照旧每次推送。用例"重建不会动用户输入"
   （`[textbox]`）同时盯这两半：两个盒子重建后各自保留输入，声明变了的中文标签也已经更新。
 
@@ -2380,7 +2380,7 @@ Text, Elevated}` 现在按 Material Web v0.192 的令牌逐项落地——容器
 三个范围型控件（`ProgressBar`、`ProgressRing`、`Slider`）的取值语义只有一份实现：
 `src/ui/controls/range_util.hpp` 里的 `clampToRange`/`normalizedProgress`/`writeRangeMinimum`/
 `writeRangeMaximum`。控件只留自己的属性键与失效路径——公开 API 不因此改变，所以没有把
-`RangeBase` 提成基类（那会把 `MinimumKey` 这类键搬到基类上，是另一件事）。
+`RangeBase` 提成基类（那会把 `MinimumProperty` 这类键搬到基类上，是另一件事）。
 
 `RadioButton` 的组由控件自己算，不需要额外的组对象：`groupName()` 为空时同一父控件下的所有
 无名单选按钮成一组（嵌套容器各自成组），非空时从树根扫出同名的那几个，可以跨容器；改名或
@@ -2450,7 +2450,7 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
 二是**输入语义只有一份**：`Button` 把三处外观通知收成受保护的 `visualStateChanged()`/
 `visualPressed()`/`visualReleased()`，`performClick()` 也变成虚函数，`ToggleButton` 只覆盖
 这几处与 `measure`/`paint`/`surfaceGeometry`，悬停、按下、焦点、点击判定、空格与回车全部复用
-基类，不必像 `CheckBox` 那样复制一遍指针分支。程序化写入 `checked(bool)` 与 `IsCheckedKey`
+基类，不必像 `CheckBox` 那样复制一遍指针分支。程序化写入 `checked(bool)` 与 `IsCheckedProperty`
 只改状态不回调，回调只在用户操作（点击、空格、回车）之后来——这条与 `CheckBox` 一致，模型同步
 因此不会绕回来再触发一次。
 
@@ -2481,7 +2481,7 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
 `SegmentedButton` 是第一个**一个控件拥有多个逻辑子项**的新控件：N 个段没有一个是独立的
 控件，整条只有一个焦点停靠点。这一条决定了三处实现。其一，段不是挂载的子控件，`measure()`
 量的不是子控件而是包按标签算出来的宽度（与芯片"量**挂载的**子控件"相反），因此 `items` 与
-`IsSelectedIndexKey` 的失效通道都是重新测量——选中段多画一个 16 DIP 对勾，宽度会变；若只
+`IsSelectedIndexProperty` 的失效通道都是重新测量——选中段多画一个 16 DIP 对勾，宽度会变；若只
 重绘，按元素属性写进来的选中下标会量出偏窄的宽度，对勾就会挤进相邻段。其二，状态是**带
 下标**的：同一时刻"第 2 段悬停、第 1 段按着"用单个"当前状态"的枚举表达不了，所以控件不建
 `VisualStateManager`，只记选中 / 悬停 / 按下三个下标，快照里也是下标；悬停段靠 `Move` 事件
@@ -2548,7 +2548,7 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
 
 1. **数据源必须是属性键**。`Element` 只携带属性（构造器/成员变量都不进快照），
    `Element(Repeat().source(...))` 里唯一能传过去的就是属性。而 `makeProperty()` 的 applier
-   每趟协调都无条件 Write，所以"同一份声明"每帧都会写 `SourceKey`——`ItemsSource` 因此定义
+   每趟协调都无条件 Write，所以"同一份声明"每帧都会写 `SourceProperty`——`ItemsSource` 因此定义
    `operator==` 比**身份令牌**（复制共享、重建必不同），`writeSource()` 里再比一次直接返回。
    没有这一步，每帧都会重新订阅并重建全部行，滚动位置和动画全丢。
 2. **嵌套组件没人泵**。`present()` 原来只问根组件"要不要重建"，`Repeat` 在页面里层，一辈子
@@ -2573,7 +2573,7 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
    子控件摆进实现给出的 `leadingBounds()`——内边距、槽宽、行高只有包里那一份定义，两边
    不会各算一遍。实现还要能回答"文字从哪儿开始排"，因此快照里带 `hasLeading` 与
    `leadingSize`：没有前置内容时不能白留 56 DIP 的洞。
-2. **选中是声明、不是点击的副作用**。单选还是多选属于页面，控件只把 `SelectedKey` 画出来。
+2. **选中是声明、不是点击的副作用**。单选还是多选属于页面，控件只把 `SelectedProperty` 画出来。
    这与 `ToggleButton`/`Chip`（点击即切换）刚好相反，是刻意区分的：列表项的点击通常也
    意味着导航或"选中这一项"，而选中规则在页面手里。
 
@@ -2600,12 +2600,12 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
    互斥，以及为什么 `List` 最终选了后者：让列表能装几万行，比让页面直接在列表上挂子控件
    更值钱（静态几行用 `rowsSource({...})` 包一层就够）。
 2. **行状态由控件注入**。选中态、分隔线、激活命令都是 `List::decorateRow()` 写进行元素
-   的属性/命令，行本身只负责把 `SelectedKey` 画出来。这样"选中"跟着**第几行**走而不是跟着
+   的属性/命令，行本身只负责把 `SelectedProperty` 画出来。这样"选中"跟着**第几行**走而不是跟着
    某个控件实例走：虚拟化窗口挪开再挪回来，第 500 行的选中态还在。
 
 **分隔线改画在行内部**。原先的想法是"控件在测量里扣出一条 1 DIP 的带子，包把线画在带子
 中间"——这在单一布局下没问题，但换成折行或虚拟化之后每种布局都要各自记得留带子。改成
-`ListItem` 在行底画一条内缩 16 DIP 的 `outline-variant` 线（`ShowDividerKey`）就简单多了：
+`ListItem` 在行底画一条内缩 16 DIP 的 `outline-variant` 线（`ShowDividerProperty`）就简单多了：
 线不占高度，`spacing` 只有一笔账，三种布局共用一份逻辑。代价是 `ListView`/`ListVisual`
 这层外观契约跟着消失——列表确实没有需要包决定的东西了。
 
@@ -2688,8 +2688,8 @@ material-web 的 `circular-progress`：弧长 10°↔270° 一个来回 1333 ms�
 1. **ListItem 改为继承 ContentControl，并支持整行自定义正文**：与 `RadioButton` 一样由控件
    自己管理悬停/按下/焦点/选中状态、点击、空格/回车、命令与 `onClick`（不再继承 `Button`）；
    选中作为独立的 `SelectionStates` 视觉状态组（`Unselected`/`Selected`），`selected()` 与
-   `List` 写入的 `SelectedKey` 都会通知 `ListItemVisual::stateChanged()`；
-   `body(Element)`（以及 `CustomBodyKey`）把默认的前置槽 + 三段文字换成任意子元素；
+   `List` 写入的 `SelectedProperty` 都会通知 `ListItemVisual::stateChanged()`；
+   `body(Element)`（以及 `CustomBodyProperty`）把默认的前置槽 + 三段文字换成任意子元素；
    `ListItemView` 增加 `customBody`，MD3 实现只在自定义模式画容器、状态层、水波纹、焦点层与
    分隔线，正文由子控件自己画，行高为 `max(56, 正文高)`。正文子树不参与命中与焦点（整行仍
    是一个可交互控件，Tab 只有一个停靠点）。列表项因此既保留默认 MD3 外观，又可以完全自定义。
@@ -2756,7 +2756,7 @@ search_box.hpp` / `src/ui/controls/search_box.cpp`）：胶囊容器 + 单行文
 宽度解析并自动同步开合），面板开合 `AnimatedValue` 动画与 `Auto` 切换，`LeftMinimal`
 浮层 `Scrim`、点击遮罩与 `Esc` 收起、面板完全收起时清焦点；元素槽 `paneHeader`/`paneFooter`/
 `header`/`content` 经 `PageHost` 挂载并保活；展开面板可选内嵌 `SearchBox`（文本/提交回调
-转发）。导航条目是 `ListItem` 原子控件（`items`/`footerItems` 经 `ItemsKey`/`FooterItemsKey`
+转发）。导航条目是 `ListItem` 原子控件（`items`/`footerItems` 经 `ItemsProperty`/`FooterItemsProperty`
 随元素快照往返），统一下标 `selectedIndex` + `onSelectionChanged`/`onItemInvoked`，方向键
 漫游并确保可视，`ListItemVisual` 新增 `"navigation"`/`"navigation-compact"` 变体（Full 药丸
 选中指示器、窄栏 40×32 指示器、`InteractionFeedback` 状态层）；`NavigationViewVisual`
@@ -2768,7 +2768,7 @@ search_box.hpp` / `src/ui/controls/search_box.cpp`）：胶囊容器 + 单行文
 **Expander**：新增 `Expander`（`include/jewel/ui/controls/expander.hpp` /
 `src/ui/controls/expander.cpp`）：标题栏 + 可折叠内容区，内容经 `PageHost` 槽挂载并保活，
 收起只折叠宿主并清理其中焦点；`header()`/`content()`/`isExpanded()`/`expandDirection()`
-对应 `HeaderKey`/`ContentKey`/`IsExpandedKey`/`ExpandDirectionKey`，`Down`/`Up` 两种展开方向，
+对应 `HeaderProperty`/`ContentProperty`/`IsExpandedProperty`/`ExpandDirectionProperty`，`Down`/`Up` 两种展开方向，
 `onExpandedChanged` 只在用户点击标题栏、空格/回车或 `toggle()` 时调用，程序化写入不回调，
 回调经 `ExpanderPayload` 穿过 `Element` 快照。展开进度由 `AnimatedValue<float>` 驱动
 （打开 `StandardDecelerate`、收起 `StandardAccelerate`，无时钟直接落到终值），高度、裁剪
@@ -2944,7 +2944,7 @@ jewel_ui                              （PRIVATE 链接选中的视觉实现）
 
 **第一个浮层消费者是提示条**：`Widget::tooltip()` 存一个字符串，`InputRouter` 在指针进入/离开
 时通知窗口，窗口起 600 ms 计时器（移动/按下/滚轮/按键/失焦取消），到点才 `Popup` 一个
-`Element(Tooltip(text))`。`Tooltip` 控件只有一个 `TextKey`，容器/阴影/字色全在设计包：
+`Element(Tooltip(text))`。`Tooltip` 控件只有一个 `TextProperty`，容器/阴影/字色全在设计包：
 `TooltipView`/`TooltipVisual`/`createTooltipVisual()` 提供 `shadowBleed()` + `measure()` +
 `paint()`，MD3 取 `corner-extra-small`、`InverseSurface`、`InverseOnSurface`、
 `ElevationLevel::Level2`、12×6 内边距 + 16 DIP 阴影留白（后来两处浮层都换成了包里那套两层柔和阴影 + 38 DIP 留白，见下）。提示条因此必须走透明路——DWM 的圆角
@@ -3028,7 +3028,7 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
 
 - 控件（`include/jewel/ui/controls/combo_box.hpp`）：`items()` / `selectedIndex()`（夹到
   `[-1, 选项数 - 1]`，`-1` 清掉选中、显示占位文本）/ `placeholder()` / `variant()` / `selectedText()`，四个
-  属性键（`ItemsKey`、`SelectedIndexKey`、`PlaceholderKey`、`VariantKey`，前三个触发重测，样式名只重绘）。
+  属性键（`ItemsProperty`、`SelectedIndexProperty`、`PlaceholderProperty`、`VariantProperty`，前三个触发重测，样式名只重绘）。
   `onSelectionChanged()` 与声明式 `.withCommand()` 只在**用户操作**换项时触发（点菜单行、上下键、
   `Home`/`End`）；用户换项走属性通道（`selectedIndex(index)`），双向绑定因此收得到写回。
 - 菜单在 `flyoutForOpening()` 里现配：每行一个选项、选中项带 `MenuMark::Radio`，`minWidth` 设成
@@ -3052,7 +3052,7 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
   夹取与清空、菜单标记与打开时高亮、点菜单行/键盘换项与回调、按下/取消/焦点状态组、空/禁用不弹、
   控件销毁后残留命令是空操作、声明式命令、双向绑定写回先于命令、尺寸不变时换文字也要重画、MD3
   字段与箭头翻转（场景几何）。
-- 真机核验时补上的三处：换项经 `setProperty(SelectedIndexKey, …)` 写入（直接写成员绕过了观察者，
+- 真机核验时补上的三处：换项经 `setProperty(SelectedIndexProperty, …)` 写入（直接写成员绕过了观察者，
   双向绑定收不到写回、命令里读到旧下标）；换文字时同时 `invalidatePaint()`（录制的显示列表按
   `paintVersion_` / 尺寸缓存，尺寸被拉满时只标测量会继续画旧字形——键盘换项不重绘）；窗口在
   `focusMenuContent()` 之后再 `present()` 一次浮层（焦点落到菜单才改写"当前行"，首帧在焦点之前
@@ -3082,7 +3082,7 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
   与 `showContextMenu()` 时沿父链问每一层"此刻要开什么菜单"，第一个返回非空的即宿主。菜单内容取决于
   当前状态的控件重写它，先按状态准备再返回；返回空表示此刻没有菜单，窗口继续问父控件。
 - 为什么不放进 `contextMenu` 属性：那个属性会随 `Element(Widget)` 快照一起走（`collectProperties`
-  里有 `ContextMenuKey`），而"按状态现做的菜单"的命令带着本控件的弱引用——快照一轮，另一个实例就拿到了
+  里有 `ContextMenuProperty`），而"按状态现做的菜单"的命令带着本控件的弱引用——快照一轮，另一个实例就拿到了
   一份命令指向已销毁控件的菜单。默认菜单因此由 `TextBox` 自己持有（`defaultMenu_`，第一次要打开时才建，
   `TextBox()` 保持 `noexcept`）；用户用 `contextMenu(自己的菜单)` 声明时以用户的为准，`contextMenu(nullptr)`
   之后回到默认菜单；禁用的输入框返回空。
@@ -3175,7 +3175,7 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
 
 - 窗口内 overlay：`Dialog`（`include/jewel/ui/controls/dialog.hpp`）铺满窗口的遮罩 + 居中卡片，标题 / 正文 /
   动作（`DialogAction{label, result, enabled}`，`DialogResult` 见 `dialog_action.hpp`）都走属性键
-  （`TitleKey`/`MessageKey`/`ActionsKey`，触发重测）；`onClosed(DialogResult)` 与 `.withCommand()` 结束
+  （`TitleProperty`/`MessageProperty`/`ActionsProperty`，触发重测）；`onClosed(DialogResult)` 与 `.withCommand()` 结束
   时回调一次。MD3 外观（`dialog_visual.cpp`）：`Scrim` 32%、`SurfaceContainerHigh`、`corner-extra-large`
   28、24 内边距、宽 280..560，浮层同套柔和阴影；动作是文本按钮（`LabelLarge`/`Primary`，复用
   `InteractionFeedback`）。`DialogVisual` 另外提供 `cardBounds()` / `actionBounds()` / `actionAt()`，命中与
@@ -3207,7 +3207,7 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
 卡片外页面文字仍被遮罩压暗可见）。
 
 **页面与导航控件套件（2026-12）**：新增 `Page`、`Frame`、`TabItem`、`TabControl` 与共享内部件
-`PageHost`（`src/ui/page_host.{hpp,cpp}`）。`Page : ContentControl` 是纯页面容器（`TitleKey`、
+`PageHost`（`src/ui/page_host.{hpp,cpp}`）。`Page : ContentControl` 是纯页面容器（`TitleProperty`、
 继承的背景/内边距/内容，不聚焦、默认透明）；`PageHost` 为每个页面槽持有 `PageSlot`，懒挂载、
 切换时折叠保活（`Visibility::Collapsed`）、`updateSlot()` 就地协调、`releaseSlot()` 才卸载，
 活动槽切换时清掉旧槽里的焦点。`Frame`（默认模板只有一个 `PART_PageHost`）提供 `navigateTo`/
@@ -3215,9 +3215,9 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
 `onNavigating` + `onNavigated`；新导航清空前进栈并释放前进页面，历史项保留页面槽以保存页内状态。
 模板系统新增 `PART_Items` 部件（`kItemsPart`、`TemplateAccess::itemsHost()`，`Reconciler::childHost()`
 优先于 `PART_Content`），`TabControl` 的默认模板是 `Grid` 三行（`Row` 标签条 `PART_Items` + 1 DIP
-`Divider` + `PageHost` `PART_PageHost`），元素子节点就是原子控件 `TabItem`（`HeaderKey` /
-`SelectedKey` / `PageKey`，携带页面元素但不是页面的视觉父控件，自身不可聚焦时由 TabControl 设
-当前标签可聚焦）。`TabControl` 单选（`SelectedIndexKey`，声明式写入先在挂载前记成待定请求；程序化
+`Divider` + `PageHost` `PART_PageHost`），元素子节点就是原子控件 `TabItem`（`HeaderProperty` /
+`SelectedProperty` / `PageProperty`，携带页面元素但不是页面的视觉父控件，自身不可聚焦时由 TabControl 设
+当前标签可聚焦）。`TabControl` 单选（`SelectedIndexProperty`，声明式写入先在挂载前记成待定请求；程序化
 不回调，用户切换触发 `onSelectionChanged` / 命令并通知属性绑定）、默认第一个可用标签、禁用跳过与
 越界落最近可用项、指针按下只选中不抢焦点（`focusOnPress(false)`）、`Tab` 进入选中标签后
 `←/→/↑/↓/Home/End` 在标签间真实转移焦点并切换、`Tab` 从
@@ -3230,7 +3230,7 @@ dropdown menu）。展开的菜单就是 `Menu`，摆在窗口的菜单浮层里
 的内部实现（MD3 在 `tab_background_visual.cpp` 里画 3 DIP 高、底部对齐、`Primary`、圆角 1.5 DIP
 的指示条，并在选中矩形变化时于包内按 `EmphasizedDecelerate` 对 x 与宽度做平滑滑动/伸缩，首次
 布局直接落位），不需要指示条设计的包 `paint()` 留空即可。
-画廊页加三标签演示（`SelectedIndexKey` 双向绑定 + 当前标签刷新）；单测组 `[page]`（2 例/19 断言）、
+画廊页加三标签演示（`SelectedIndexProperty` 双向绑定 + 当前标签刷新）；单测组 `[page]`（2 例/19 断言）、
 `[frame]`（3 例/86 断言）、`[tabcontrol]`（4 例/112 断言）、`[tabitem]`（1 例/7 断言）。
 
 **数字输入框 `NumberBox`（2026-12）**：`NumberBox`（`include/jewel/ui/controls/number_box.hpp`）是只收数字的

@@ -36,19 +36,19 @@ private:
             demoCase(
                 "缩进分隔线",
                 "Element(Divider()).withProperty(\n"
-                "    Divider::VariantKey, \"inset\")",
+                "    Divider::VariantProperty, \"inset\")",
                 Column().spacing(8.0f).children({
                     text("上方内容", Scale::BodyMedium),
-                    Element(Divider()).withProperty(Divider::VariantKey, std::string("inset")),
+                    Element(Divider()).withProperty(Divider::VariantProperty, std::string("inset")),
                     text("下方内容", Scale::BodyMedium),
                 }),
                 "inset 变体在左右留出缩进。"),
             demoCase(
                 "竖向分隔线",
-                "Element(Divider()).withProperty(Divider::VerticalKey, true)",
+                "Element(Divider()).withProperty(Divider::VerticalProperty, true)",
                 Row().spacing(12.0f).children({
                     text("左栏", Scale::BodyMedium),
-                    Element(Divider()).withProperty(Divider::VerticalKey, true),
+                    Element(Divider()).withProperty(Divider::VerticalProperty, true),
                     text("右栏", Scale::BodyMedium),
                 }),
                 "在横向布局中分隔两组内容。"),

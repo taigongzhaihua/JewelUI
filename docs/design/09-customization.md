@@ -49,8 +49,8 @@ button.background(SolidBrush{Color::fromHex(0xFFB3261E)});
 button.cornerRadii(CornerRadii::uniform(20.0f));
 // 声明式等价写法，可逐项绑定：
 Element(Button("删除"))
-    .withProperty(Control::BackgroundKey, dangerBrush)
-    .withProperty(Control::CornerRadiiKey, std::optional<CornerRadii>(CornerRadii::uniform(20.0f)));
+    .withProperty(Control::BackgroundProperty, dangerBrush)
+    .withProperty(Control::CornerRadiiProperty, std::optional<CornerRadii>(CornerRadii::uniform(20.0f)));
 ```
 
 - 只覆盖写过的项；未覆盖部分继续使用控件默认值与 Theme token。
@@ -128,25 +128,25 @@ ControlTemplate pillButton() {
 ### 3.3 模板绑定 `TemplateBinding<T>`
 
 ```cpp
-template <class T> class PropertyKey;
+template <class T> class PropertyDescriptor;
 
 template <class T>
 class TemplateBinding : public Binding<T> {
 public:
-    explicit TemplateBinding(PropertyKey<T> key);
+    explicit TemplateBinding(PropertyDescriptor<T> key);
 };
 ```
 
-- `PropertyKey<T>` 是控件属性的稳定描述符（见 3.4）。
+- `PropertyDescriptor<T>` 是控件属性的稳定描述符（见 3.4）。
 - 模板绑定读取当前模板宿主控件的属性，并在属性变化时更新。
 - 支持双向绑定（例如 TextBox 的文本）。
 - 类型不匹配在编译期报错；缺失部件在调试期报诊断。
 
-### 3.4 属性描述符 `PropertyKey<T>`
+### 3.4 属性描述符 `PropertyDescriptor<T>`
 
 ```cpp
 template <class T>
-class PropertyKey {
+class PropertyDescriptor {
 public:
     using value_type = T;
     // 不透明；由控件静态声明
@@ -154,26 +154,26 @@ public:
 
 class Button : public ContentControl {
 public:
-    static const PropertyKey<Brush> Background;
-    static const PropertyKey<BorderStyle> Border;
-    static const PropertyKey<Thickness> Padding;
-    static const PropertyKey<Element> Content;
-    static const PropertyKey<bool> IsEnabled;
+    static const PropertyDescriptor<Brush> Background;
+    static const PropertyDescriptor<BorderStyle> Border;
+    static const PropertyDescriptor<Thickness> Padding;
+    static const PropertyDescriptor<Element> Content;
+    static const PropertyDescriptor<bool> IsEnabled;
 };
 
 class Widget : public DispatcherObject {
 public:
-    static const PropertyKey<float> Opacity;
-    static const PropertyKey<Transform2D> Transform;
-    static const PropertyKey<float> CornerRadius;
-    static const PropertyKey<float> BlurRadius;
-    static const PropertyKey<Brush> Foreground;
+    static const PropertyDescriptor<float> Opacity;
+    static const PropertyDescriptor<Transform2D> Transform;
+    static const PropertyDescriptor<float> CornerRadius;
+    static const PropertyDescriptor<float> BlurRadius;
+    static const PropertyDescriptor<Brush> Foreground;
 };
 ```
 
-- `PropertyKey` 只用于模板绑定、样式选择、动画目标与诊断，不取代现有的流畅属性 API。
+- `PropertyDescriptor` 只用于模板绑定、样式选择、动画目标与诊断，不取代现有的流畅属性 API。
 - 控件内部把 key 映射到属性存储；外观属性、Theme、模板绑定、动画共用同一属性系统。
-- 自定义控件通过 `PropertyKey` 暴露需要模板绑定的属性。
+- 自定义控件通过 `PropertyDescriptor` 暴露需要模板绑定的属性。
 
 ### 3.5 模板注册表与优先级
 
@@ -367,7 +367,7 @@ protected:
 - 适合需要改变核心逻辑、增加状态或重写绘制的场景。
 - 重写虚函数必须调用基类（除非明确替换行为）。
 - 子类仍可使用设计语言模板；模板部件契约不变。
-- 子类可声明新的 `PropertyKey` 与模板部件。
+- 子类可声明新的 `PropertyDescriptor` 与模板部件。
 
 ### 4.4 组合与自定义控件
 
@@ -384,7 +384,7 @@ protected:
 ```cpp
 class Knob : public Control {
 public:
-    static const PropertyKey<float> Value;
+    static const PropertyDescriptor<float> Value;
 
     Knob& value(float v);
     float value() const;
@@ -443,7 +443,7 @@ public:
 
 ```text
 include/jewel/ui/
-├─ control_template.hpp     # ControlTemplate/TemplateBinding/PropertyKey
+├─ control_template.hpp     # ControlTemplate/TemplateBinding/PropertyDescriptor
 ├─ state_machine.hpp        # StateMachine（信号 × 转移表）
 ├─ visual_states.hpp        # VisualStateManager（外观状态组）
 ├─ behavior.hpp             # Behavior/BehaviorHandle
@@ -549,7 +549,7 @@ auto handle = knob.templateOverride(knobTemplate());
 ## 11. 开放问题
 
 1. 是否需要类似 XAML 的模板字符串语法，还是保持 C++ 函数式模板？
-2. `PropertyKey<T>` 是否公开为完整的属性系统（支持附加属性），还是仅模板绑定用途？
+2. `PropertyDescriptor<T>` 是否公开为完整的属性系统（支持附加属性），还是仅模板绑定用途？
 3. 行为冲突是否需要框架级仲裁/优先级策略，还是交给应用？
 4. 是否允许模板/行为以插件 DLL 形式热加载？若需要，ABI 与安全模型如何定义？
 5. 模板部件契约是否需要机器可读的元数据（用于设计器/校验工具）？

@@ -817,7 +817,7 @@ void Window::Impl::prepare() {
     }
     // 平台可能按 DPI 取整调整了请求尺寸：把真实客户区写进属性，但不回写平台。
     applyingPlatformSize_ = true;
-    owner_->setProperty(Window::ClientSizeKey, native_->clientSize());
+    owner_->setProperty(Window::ClientSizeProperty, native_->clientSize());
     applyingPlatformSize_ = false;
     applyLayout();
 }
@@ -1320,7 +1320,7 @@ void Window::Impl::publishViewport() {
     // 不能再反过来调用平台，否则用户拖动窗口会和 `setSize` 打架。
     const bool wasApplying = applyingPlatformSize_;
     applyingPlatformSize_ = true;
-    owner_->setProperty(Window::ClientSizeKey, client);
+    owner_->setProperty(Window::ClientSizeProperty, client);
     applyingPlatformSize_ = wasApplying;
     detail::WidgetAccess::setDpiScale(*owner_, native_->dpiScale());
     if (resumedFromEmpty) {
@@ -2116,7 +2116,7 @@ const WindowOptions& Window::options() const noexcept {
 }
 
 Window& Window::title(std::string value) {
-    setProperty(TitleKey, std::move(value));
+    setProperty(TitleProperty, std::move(value));
     return *this;
 }
 
@@ -2125,7 +2125,7 @@ const std::string& Window::title() const {
 }
 
 Window& Window::resize(float width, float height) {
-    setProperty(ClientSizeKey, Size{width, height});
+    setProperty(ClientSizeProperty, Size{width, height});
     return *this;
 }
 
@@ -2276,7 +2276,7 @@ Size Window::clientSizeValue() const {
 
 void Window::collectProperties(std::vector<PropertyEntry>& properties) const {
     ContentControl::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, TitleKey, ClientSizeKey);
+    detail::snapshotProperties(*this, properties, TitleProperty, ClientSizeProperty);
 }
 
 void Window::onContentChanged() {

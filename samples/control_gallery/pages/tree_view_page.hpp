@@ -30,9 +30,9 @@ private:
 
     Element treeElement(TreeView& tree) {
         return Element(tree)
-            .withProperty(Widget::MinWidthKey, 360.0f)
-            .withProperty(Widget::MaxWidthKey, 480.0f)
-            .withProperty(Widget::HorizontalAlignmentKey, HorizontalAlignment::Left);
+            .withProperty(Widget::MinWidthProperty, 360.0f)
+            .withProperty(Widget::MaxWidthProperty, 480.0f)
+            .withProperty(Widget::HorizontalAlignmentProperty, HorizontalAlignment::Left);
     }
 
     std::vector<DemoCase> examples() {

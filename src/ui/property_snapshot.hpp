@@ -5,7 +5,7 @@
 /// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
 
 #include <jewel/graphics/shape.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <memory>
 #include <tuple>
@@ -24,7 +24,7 @@ namespace jewel::detail {
 template <class... T>
 void appendSnapshot(std::vector<PropertyEntry>& properties,
                     const std::shared_ptr<const std::tuple<T...>>& snapshot,
-                    const PropertyKey<T>&... keys) {
+                    const PropertyDescriptor<T>&... keys) {
     std::apply([&](const auto&... values) {
         (properties.push_back(PropertyEntry{
              &keys, std::shared_ptr<const void>(snapshot, std::addressof(values)), nullptr}), ...);
@@ -40,7 +40,7 @@ void appendSnapshot(std::vector<PropertyEntry>& properties,
 /// @param[in] keys 按写入顺序排列的声明属性键。
 template <class... T>
 void snapshotProperties(const Widget& widget, std::vector<PropertyEntry>& properties,
-                        const PropertyKey<T>&... keys) {
+                        const PropertyDescriptor<T>&... keys) {
     using Values = std::tuple<T...>;
     const auto snapshot = std::make_shared<const Values>(Values{keys.read(widget)...});
     appendSnapshot(properties, snapshot, keys...);
@@ -57,7 +57,7 @@ void snapshotProperties(const Widget& widget, std::vector<PropertyEntry>& proper
 /// @param[in] keys 按写入顺序排列的基类属性键。
 template <class Init, class... T>
 void snapshotBaseProperties(const Widget& widget, std::vector<PropertyEntry>& properties,
-                            bool passive, Init init, const PropertyKey<T>&... keys) {
+                            bool passive, Init init, const PropertyDescriptor<T>&... keys) {
     using Values = std::tuple<T...>;
     const auto makeDefaults = [&](bool passiveBase) {
         return init(passiveBase, [&](const Widget& base) {

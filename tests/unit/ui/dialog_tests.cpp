@@ -293,7 +293,7 @@ TEST_CASE("Dialog properties drive measurement and element payloads", "[dialog]"
 
     // 标题写入走属性键：触发重新测量。
     const auto measure = dialog->measureVersion();
-    dialog->setProperty(Dialog::TitleKey, std::string("新题目"));
+    dialog->setProperty(Dialog::TitleProperty, std::string("新题目"));
     CHECK(dialog->title() == "新题目");
     CHECK(dialog->measureVersion() == measure + 1);
 

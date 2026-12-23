@@ -43,7 +43,7 @@ style::ChipView Chip::view() const {
 }
 
 Chip& Chip::checked(bool value) {
-    setProperty(IsCheckedKey, value);
+    setProperty(IsCheckedProperty, value);
     return *this;
 }
 
@@ -116,7 +116,7 @@ void Chip::applyCommand(const Command& command) {
 
 void Chip::collectProperties(std::vector<PropertyEntry>& properties) const {
     Button::collectProperties(properties);
-    addProperty(properties, IsCheckedKey, checked_);
+    addProperty(properties, IsCheckedProperty, checked_);
 }
 
 std::shared_ptr<const detail::ElementPayload> Chip::snapshotPayload() const {

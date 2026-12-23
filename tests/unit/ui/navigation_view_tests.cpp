@@ -173,10 +173,10 @@ TEST_CASE("A navigation item mounts as its own control with explicit forms", "[n
     REQUIRE(item != nullptr);
     CHECK(item->text() == "Home");
     CHECK(item->compact());
-    CHECK(item->getProperty(NavigationItem::CompactKey));
+    CHECK(item->getProperty(NavigationItem::CompactProperty));
     item->compact(false);
     CHECK_FALSE(item->compact());
-    CHECK_FALSE(item->getProperty(NavigationItem::CompactKey));
+    CHECK_FALSE(item->getProperty(NavigationItem::CompactProperty));
 }
 
 TEST_CASE("A navigation view mounts its pane, header, content and item rows",
@@ -520,7 +520,7 @@ TEST_CASE("A navigation view pane search box emits live text and submit callback
 
     std::vector<std::string> observed;
     const jewel::Subscription subscription = view->observeProperty(
-        NavigationView::SearchTextKey,
+        NavigationView::SearchTextProperty,
         [&observed](const std::string& text) { observed.push_back(text); });
 
     REQUIRE(search->children().size() == 1);
@@ -659,8 +659,8 @@ TEST_CASE("A navigation view element carries bindings, commands and payload call
         .onItemInvoked([&invokeEvents](int index) { invokeEvents.push_back(index); });
     Ref<Widget> root = reconciler.mount(
         Element(std::move(nav))
-            .withBinding(NavigationView::PaneDisplayModeKey, jewel::bind(mode))
-            .withBinding(NavigationView::SelectedIndexKey, jewel::bindTwoWay(selected)),
+            .withBinding(NavigationView::PaneDisplayModeProperty, jewel::bind(mode))
+            .withBinding(NavigationView::SelectedIndexProperty, jewel::bindTwoWay(selected)),
         dispatcher);
     REQUIRE(root);
     auto* view = dynamic_cast<NavigationView*>(root.get());
@@ -1002,8 +1002,8 @@ TEST_CASE("A compact navigation rail hides headers, separators and nested rows",
     Ref<NavigationItem> help(new NavigationItem(dispatcher));
     help->text("帮助");
     help->content(Ref<Widget>(new VectorImage(jewel::style::standardIcon<StandardIcon::CircleHelp>())));
-    help->bindProperty(TooltipService::TextKey, jewel::bindTwoWay(helpText));
-    help->setProperty(TooltipService::GapKey, 11.0f);
+    help->bindProperty(TooltipService::TextProperty, jewel::bindTwoWay(helpText));
+    help->setProperty(TooltipService::GapProperty, 11.0f);
     parent->items({child, reference});
     std::vector<bool> paneEvents;
     std::vector<int> selectionEvents;
@@ -1047,7 +1047,7 @@ TEST_CASE("A compact navigation rail hides headers, separators and nested rows",
     CHECK(parentTip.constrainToOwner);
     CHECK(TooltipService::optionsOf(*help).text == "帮助\n查看快捷键");
     CHECK(TooltipService::optionsOf(*help).gap == 11.0f);
-    CHECK(help->getProperty(TooltipService::TextKey) == "查看快捷键");
+    CHECK(help->getProperty(TooltipService::TextProperty) == "查看快捷键");
     CHECK(helpText.get() == "查看快捷键");
     helpText.set("查看指南");
     CHECK(TooltipService::optionsOf(*help).text == "帮助\n查看指南");

@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file
-/// @brief 控件属性的类型化键 `PropertyKey`、类型擦除基类与属性表条目。
+/// @brief 控件属性的类型化键 `PropertyDescriptor`、类型擦除基类与属性表条目。
 
 // MSVC 未启用 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
@@ -44,7 +44,7 @@ namespace detail {
 
 /// @brief 每个值类型一个标签对象，按地址区分身份。
 ///
-/// 这与 `TypeId` 使用同一技巧；`PropertyKey<T>` 会暴露它，
+/// 这与 `TypeId` 使用同一技巧；`PropertyDescriptor<T>` 会暴露它，
 /// 使键永远不会把另一个类型的取值解码错。
 /// @tparam T 值类型。
 template <class T>
@@ -54,23 +54,23 @@ inline const char kPropertyValueTag = 0;
 
 /// @brief 控件属性的类型擦除身份与写入路径。
 ///
-/// 基类形态由 `Element` 保存、由协调器施加；控件声明类型化的 `PropertyKey<T>` 形态。
+/// 基类形态由 `Element` 保存、由协调器施加；控件声明类型化的 `PropertyDescriptor<T>` 形态。
 /// 一个属性恰好对应一个键：同名两个键就是两个属性，值类型也是身份的一部分。
 ///
 /// @par 生命周期
 /// 键具有静态存储期，由控件以 `static inline` 成员声明，进程内始终有效。
 /// @par 线程安全
 /// 调用方负责同步；内部不加锁。
-class JEWEL_API PropertyKeyBase {
+class JEWEL_API PropertyDescriptorBase {
 public:
     /// @brief 禁止复制：键的身份必须唯一。
-    PropertyKeyBase(const PropertyKeyBase&) = delete;
+    PropertyDescriptorBase(const PropertyDescriptorBase&) = delete;
 
     /// @brief 禁止复制赋值：键的身份必须唯一。
-    PropertyKeyBase& operator=(const PropertyKeyBase&) = delete;
+    PropertyDescriptorBase& operator=(const PropertyDescriptorBase&) = delete;
 
     /// @brief 销毁键。
-    virtual ~PropertyKeyBase();
+    virtual ~PropertyDescriptorBase();
 
     /// @brief 属性名，含所属类型前缀。
     /// @return 名字视图，例如 `"Control.Enabled"`。
@@ -112,7 +112,7 @@ protected:
     /// @param[in] name 属性名。
     /// @param[in] valueType 值类型标识。
     /// @param[in] invalidation 写入时触发的失效通道。
-    PropertyKeyBase(std::string_view name, TypeId valueType, Invalidation invalidation) noexcept
+    PropertyDescriptorBase(std::string_view name, TypeId valueType, Invalidation invalidation) noexcept
         : name_(name), valueType_(valueType), invalidation_(invalidation) {}
 
 private:
@@ -126,7 +126,7 @@ private:
 /// 两种载荷都是类型擦除且共享的，因此复制元素开销很小；只有 `key` 知道类型，
 /// 也只有它负责解码。
 struct PropertyEntry {
-    const PropertyKeyBase* key = nullptr; ///< 属性键；静态存储，始终有效。
+    const PropertyDescriptorBase* key = nullptr; ///< 属性键；静态存储，始终有效。
     std::shared_ptr<const void> value; ///< 类型化的 `T`；立即取值时设置。
     std::shared_ptr<const void> binding; ///< 类型化的 `Binding<T>`；被绑定时设置。
 
@@ -148,7 +148,7 @@ struct PropertyEntry {
 /// @par 线程安全
 /// 调用方负责同步；内部不加锁。
 template <class T>
-class PropertyKey : public PropertyKeyBase {
+class PropertyDescriptor : public PropertyDescriptorBase {
 public:
     /// @brief 写入函数：返回取值是否发生变化。
     using Applier = bool (*)(Widget& widget, const T& value);
@@ -157,7 +157,7 @@ public:
     using Reader = T (*)(const Widget& widget);
 
     /// @brief 绑定函数：把 `Binding<T>` 接到控件上。
-    using Binder = void (*)(Widget& widget, const PropertyKey<T>& key, const Binding<T>& binding);
+    using Binder = void (*)(Widget& widget, const PropertyDescriptor<T>& key, const Binding<T>& binding);
 
     /// @brief 构造属性键。
     /// @param[in] name 属性名，含所属类型前缀。
@@ -165,12 +165,12 @@ public:
     /// @param[in] read 读取函数。
     /// @param[in] binder 绑定函数。
     /// @param[in] invalidation 写入时触发的失效通道。
-    constexpr PropertyKey(std::string_view name,
+    constexpr PropertyDescriptor(std::string_view name,
                           Applier apply,
                           Reader read,
                           Binder binder,
                           Invalidation invalidation) noexcept
-        : PropertyKeyBase(name, TypeId(&detail::kPropertyValueTag<T>), invalidation), apply_(apply),
+        : PropertyDescriptorBase(name, TypeId(&detail::kPropertyValueTag<T>), invalidation), apply_(apply),
           read_(read), binder_(binder) {}
 
     /// @brief 类型擦除写入。
@@ -239,19 +239,19 @@ namespace detail {
 /// @param[in] binding 绑定句柄。
 /// @return 无返回值；绑定通过订阅的副作用生效。
 template <class T>
-void bindPropertyThrough(Widget& widget, const PropertyKey<T>& key, const Binding<T>& binding);
+void bindPropertyThrough(Widget& widget, const PropertyDescriptor<T>& key, const Binding<T>& binding);
 
-/// @brief 由控件的原始读写函数构造 `PropertyKey<T>`。
+/// @brief 由控件的原始读写函数构造 `PropertyDescriptor<T>`。
 ///
 /// 控件只声明一次原始访问器，随后每个属性写一行：
 ///
 /// @code{.cpp}
-/// static inline const PropertyKey<std::string> TextKey =
+/// static inline const PropertyDescriptor<std::string> TextProperty =
 ///     makeProperty<std::string, TextBlock, &TextBlock::writeText, &TextBlock::text>(
 ///         "TextBlock.Text", Invalidation::Measure);
 /// @endcode
 ///
-/// 适配器是无捕获 lambda，因此可以转换成 `PropertyKey<T>` 保存的普通函数指针；
+/// 适配器是无捕获 lambda，因此可以转换成 `PropertyDescriptor<T>` 保存的普通函数指针；
 /// `Write` 与 `Read` 以模板实参传入，因为无捕获 lambda 不能使用局部变量。
 /// 这样键声明不必为每个属性写胶水代码，同时仍然只有一条写入路径。
 ///
@@ -266,7 +266,7 @@ void bindPropertyThrough(Widget& widget, const PropertyKey<T>& key, const Bindin
 /// @param[in] invalidation 写入时触发的失效通道。
 /// @return 构造出的属性键。
 template <class T, class Self, void (Self::*Write)(T), T (Self::*Read)() const>
-constexpr PropertyKey<T> makeProperty(std::string_view name, Invalidation invalidation) {
+constexpr PropertyDescriptor<T> makeProperty(std::string_view name, Invalidation invalidation) {
     constexpr auto applier = +[](Widget& widget, const T& value) -> bool {
         auto& self = static_cast<Self&>(widget);
         const bool changed = !((self.*Read)() == value);
@@ -275,7 +275,7 @@ constexpr PropertyKey<T> makeProperty(std::string_view name, Invalidation invali
     };
     constexpr auto reader =
         +[](const Widget& widget) -> T { return (static_cast<const Self&>(widget).*Read)(); };
-    return PropertyKey<T>{name, applier, reader, &detail::bindPropertyThrough<T>, invalidation};
+    return PropertyDescriptor<T>{name, applier, reader, &detail::bindPropertyThrough<T>, invalidation};
 }
 
 } // namespace detail
@@ -288,7 +288,7 @@ constexpr PropertyKey<T> makeProperty(std::string_view name, Invalidation invali
 /// @param[in] key 属性键。
 /// @param[in] value 取值，按值复制进共享载荷。
 template <class T>
-void addProperty(std::vector<PropertyEntry>& properties, const PropertyKey<T>& key, T value) {
+void addProperty(std::vector<PropertyEntry>& properties, const PropertyDescriptor<T>& key, T value) {
     properties.push_back(PropertyEntry{&key, std::make_shared<const T>(std::move(value)), nullptr});
 }
 

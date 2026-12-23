@@ -431,7 +431,7 @@ Release:
 ### 10.1 版本
 
 - SemVer：`MAJOR.MINOR.PATCH`；头文件宏 `JEWEL_VERSION_*`。
-- 扩展契约版本 `JEWEL_UI_EXTENSION_API_VERSION`（模板/行为/PropertyKey）与 `JEWEL_DESIGN_API_VERSION`（设计语言包）独立演进。
+- 扩展契约版本 `JEWEL_UI_EXTENSION_API_VERSION`（模板/行为/PropertyDescriptor）与 `JEWEL_DESIGN_API_VERSION`（设计语言包）独立演进。
 - 破坏性变更提升 MAJOR；新增 API 提升 MINOR；修复提升 PATCH。
 - 弃用：`[[deprecated("use X")]]` + 至少一个 MINOR 周期。
 

@@ -174,14 +174,14 @@ TEST_CASE("A subscriber can drive behaviour from the change", "[visualstates]") 
     Dispatcher dispatcher;
     AnimationScheduler scheduler;
     Ref<Border> card(new Border(dispatcher));
-    card->setProperty(Widget::OpacityKey, 0.0f);
+    card->setProperty(Widget::OpacityProperty, 0.0f);
 
     auto states = buttonStates().build(dispatcher);
     states.attachScheduler(scheduler);
     auto subscription = states.subscribe<Common>(
         [&](Common, Common to) {
             if (to == Common::PointerOver) {
-                states.play(jewel::anim::tween((*card)[Widget::OpacityKey], 1.0f, 100ms));
+                states.play(jewel::anim::tween((*card)[Widget::OpacityProperty], 1.0f, 100ms));
             }
         });
 
@@ -191,7 +191,7 @@ TEST_CASE("A subscriber can drive behaviour from the change", "[visualstates]") 
     CHECK(states.animationCount() == 1);
 
     scheduler.advance(100ms);
-    CHECK(card->getProperty(Widget::OpacityKey) == Catch::Approx(1.0f));
+    CHECK(card->getProperty(Widget::OpacityProperty) == Catch::Approx(1.0f));
     CHECK(states.animationCount() == 0);
 }
 

@@ -13,7 +13,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/ui/behaviors/behavior.hpp>
 #include <jewel/ui/command.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 #include <jewel/ui/type_id.hpp>
 
 #include <cstddef>
@@ -101,7 +101,7 @@ public:
     /// @param[in] value 属性值。
     /// @return 新元素。
     template <class T>
-    Element withProperty(const PropertyKey<T>& key, T value) const {
+    Element withProperty(const PropertyDescriptor<T>& key, T value) const {
         return withPropertyValue(key, std::make_shared<const T>(std::move(value)));
     }
 
@@ -113,7 +113,7 @@ public:
     /// @param[in] binding 属性绑定。
     /// @return 新元素。
     template <class T>
-    Element withBinding(const PropertyKey<T>& key, Binding<T> binding) const {
+    Element withBinding(const PropertyDescriptor<T>& key, Binding<T> binding) const {
         return withBindingValue(key, std::make_shared<const Binding<T>>(std::move(binding)));
     }
 
@@ -163,8 +163,8 @@ private:
 
     // `withProperty` 的类型擦除形式；实现需要复制元素数据，而公开头文件
     // 不知道其布局，因此定义在实现文件中。
-    Element withPropertyValue(const PropertyKeyBase& key, std::shared_ptr<const void> value) const;
-    Element withBindingValue(const PropertyKeyBase& key, std::shared_ptr<const void> binding) const;
+    Element withPropertyValue(const PropertyDescriptorBase& key, std::shared_ptr<const void> value) const;
+    Element withBindingValue(const PropertyDescriptorBase& key, std::shared_ptr<const void> binding) const;
     Element withBehaviorConfig(std::shared_ptr<const detail::BehaviorDeclaration> config) const;
 };
 

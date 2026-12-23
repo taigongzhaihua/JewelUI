@@ -33,13 +33,13 @@ jewel::Element folderTree() {
 
 | 成员 | 说明 |
 | --- | --- |
-| `header(string)` / `HeaderKey` | 标题文字（`BodyLarge`）；空字符串表示不画标题 |
-| `supportingText(string)` / `SupportingTextKey` | 标题下方第二行（`BodyMedium`）；非空时行高 72 DIP |
-| `trailingText(string)` / `TrailingTextKey` | 行尾文本（`BodySmall`） |
-| `icon(SvgDocument)` / `IconKey` | 行首 24×24 图标 |
-| `items(vector<Ref<TreeViewItem>>)` / `ItemsKey` | 子条目；空列表让条目成为叶子 |
-| `isExpanded(bool)` / `IsExpandedKey` | 展开状态（程序化写入不回调） |
-| `selected(bool)` / `SelectedKey` | 选中态声明；通常由 `TreeView` 写入 |
+| `header(string)` / `HeaderProperty` | 标题文字（`BodyLarge`）；空字符串表示不画标题 |
+| `supportingText(string)` / `SupportingTextProperty` | 标题下方第二行（`BodyMedium`）；非空时行高 72 DIP |
+| `trailingText(string)` / `TrailingTextProperty` | 行尾文本（`BodySmall`） |
+| `icon(SvgDocument)` / `IconProperty` | 行首 24×24 图标 |
+| `items(vector<Ref<TreeViewItem>>)` / `ItemsProperty` | 子条目；空列表让条目成为叶子 |
+| `isExpanded(bool)` / `IsExpandedProperty` | 展开状态（程序化写入不回调） |
+| `selected(bool)` / `SelectedProperty` | 选中态声明；通常由 `TreeView` 写入 |
 | `toggle()` / `onExpandedChanged(bool)` | 与用户操作等价的切换并回调 |
 | `depth()` / `parentItem()` / `itemAt()` | 层级与子条目查询 |
 
@@ -49,15 +49,15 @@ jewel::Element folderTree() {
 
 | 成员 | 说明 |
 | --- | --- |
-| `roots(vector<Ref<TreeViewItem>>)` / `RootsKey` | 根条目列表 |
-| `selectionMode(SelectionMode)` / `SelectionModeKey` | `None` / `Single`（默认）/ `Multiple` |
-| `selectedItems(vector<Ref<TreeViewItem>>)` / `SelectedItemsKey` | 选中集合；不在树中的条目被忽略，重复项去掉 |
-| `selectedItem(TreeViewItem*)` / `selectedItem()` / `SelectedItemKey` | 单条目读写；`nullptr` 清空选中；多选时 `selectedItem()` 返回首个选中条目 |
+| `roots(vector<Ref<TreeViewItem>>)` / `RootsProperty` | 根条目列表 |
+| `selectionMode(SelectionMode)` / `SelectionModeProperty` | `None` / `Single`（默认）/ `Multiple` |
+| `selectedItems(vector<Ref<TreeViewItem>>)` / `SelectedItemsProperty` | 选中集合；不在树中的条目被忽略，重复项去掉 |
+| `selectedItem(TreeViewItem*)` / `selectedItem()` / `SelectedItemProperty` | 单条目读写；`nullptr` 清空选中；多选时 `selectedItem()` 返回首个选中条目 |
 | `isSelected(const TreeViewItem&)` | 查询条目是否选中 |
 | `onSelectionChanged(TreeViewItem*)` | 用户操作改变选中后调用 |
 | `onItemInvoked(TreeViewItem*)` | 用户激活条目时调用 |
 
-程序化写入选中集合或切换选择模式不触发回调；模式切换会裁剪过多的选中项（`None` 清空，`Single` 只保留第一项）。多选模式下写入 `SelectedItemKey` 会替换为只含该条目的集合；条目本来就在选中集合里时保持不变，避免双向绑定回写首个选中项时把多选裁成单选。用户点击标题行、聚焦后按空格/回车，或 `withCommand` 命令，都会走同一条激活路径：先按选择模式更新选中并通知 `onSelectionChanged(item)`，再通知 `onItemInvoked(item)`。回调随 `TreeViewPayload` 穿过元素快照；条目自己的展开回调随 `TreeViewItemPayload` 往返。
+程序化写入选中集合或切换选择模式不触发回调；模式切换会裁剪过多的选中项（`None` 清空，`Single` 只保留第一项）。多选模式下写入 `SelectedItemProperty` 会替换为只含该条目的集合；条目本来就在选中集合里时保持不变，避免双向绑定回写首个选中项时把多选裁成单选。用户点击标题行、聚焦后按空格/回车，或 `withCommand` 命令，都会走同一条激活路径：先按选择模式更新选中并通知 `onSelectionChanged(item)`，再通知 `onItemInvoked(item)`。回调随 `TreeViewPayload` 穿过元素快照；条目自己的展开回调随 `TreeViewItemPayload` 往返。
 
 ## 指针与键盘
 

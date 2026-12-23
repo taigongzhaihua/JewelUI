@@ -15,7 +15,7 @@ NavigationItem::NavigationItem(std::string text) : ListItem(std::move(text)) {}
 NavigationItem::NavigationItem(Dispatcher& dispatcher) : ListItem(dispatcher) {}
 
 NavigationItem& NavigationItem::compact(bool value) {
-    setProperty(CompactKey, value);
+    setProperty(CompactProperty, value);
     return *this;
 }
 
@@ -32,7 +32,7 @@ void NavigationItem::writeCompact(bool value) {
 }
 
 NavigationItem& NavigationItem::kind(NavigationItemKind value) {
-    return static_cast<NavigationItem&>(setProperty(KindKey, value));
+    return static_cast<NavigationItem&>(setProperty(KindProperty, value));
 }
 
 void NavigationItem::writeKind(NavigationItemKind value) {
@@ -53,7 +53,7 @@ void NavigationItem::writeKind(NavigationItemKind value) {
 }
 
 NavigationItem& NavigationItem::items(std::vector<Ref<NavigationItem>> value) {
-    return static_cast<NavigationItem&>(setProperty(ItemsKey, std::move(value)));
+    return static_cast<NavigationItem&>(setProperty(ItemsProperty, std::move(value)));
 }
 
 void NavigationItem::writeItems(std::vector<Ref<NavigationItem>> value) {
@@ -74,7 +74,7 @@ void NavigationItem::writeItems(std::vector<Ref<NavigationItem>> value) {
 }
 
 NavigationItem& NavigationItem::isExpanded(bool value) {
-    return static_cast<NavigationItem&>(setProperty(ExpandedKey, value));
+    return static_cast<NavigationItem&>(setProperty(ExpandedProperty, value));
 }
 
 void NavigationItem::writeExpanded(bool value) {
@@ -204,10 +204,10 @@ Shape NavigationItem::surfaceGeometry() const { return navigationVisual_->surfac
 
 void NavigationItem::collectProperties(std::vector<PropertyEntry>& properties) const {
     ListItem::collectProperties(properties);
-    addProperty(properties, CompactKey, compact_);
-    addProperty(properties, KindKey, kind_);
-    addProperty(properties, ItemsKey, items_);
-    addProperty(properties, ExpandedKey, expanded_);
+    addProperty(properties, CompactProperty, compact_);
+    addProperty(properties, KindProperty, kind_);
+    addProperty(properties, ItemsProperty, items_);
+    addProperty(properties, ExpandedProperty, expanded_);
 }
 
 } // namespace jewel

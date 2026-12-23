@@ -17,7 +17,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/command.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -177,7 +177,7 @@ public:
     /// @param Text 名称实参 `"CheckBox.Text"` 的末段，仅参与标识比较。
     /// @param Measure 失效实参，写入后触发重新测量。
     /// @return 以 `"CheckBox.Text"` 为名的属性标识。
-    static inline const PropertyKey<std::string> TextKey =
+    static inline const PropertyDescriptor<std::string> TextProperty =
         detail::makeProperty<std::string,
                              CheckBox,
                              &CheckBox::writeText,
@@ -189,7 +189,7 @@ public:
     /// @param CheckState 名称实参 `"CheckBox.CheckState"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"CheckBox.CheckState"` 为名的属性标识。
-    static inline const PropertyKey<CheckState> CheckStateKey =
+    static inline const PropertyDescriptor<CheckState> CheckStateProperty =
         detail::makeProperty<CheckState,
                              CheckBox,
                              &CheckBox::writeCheckState,
@@ -201,7 +201,7 @@ public:
     /// @param IsThreeState 名称实参 `"CheckBox.IsThreeState"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参：开关本身不改布局。
     /// @return 以 `"CheckBox.IsThreeState"` 为名的属性标识。
-    static inline const PropertyKey<bool> IsThreeStateKey =
+    static inline const PropertyDescriptor<bool> IsThreeStateProperty =
         detail::makeProperty<bool,
                              CheckBox,
                              &CheckBox::writeThreeState,

@@ -66,22 +66,22 @@ style::SnackbarView Snackbar::view() const {
 }
 
 Snackbar& Snackbar::text(std::string value) {
-    setProperty(TextKey, std::move(value));
+    setProperty(TextProperty, std::move(value));
     return *this;
 }
 
 Snackbar& Snackbar::action(std::string value) {
-    setProperty(ActionKey, std::move(value));
+    setProperty(ActionProperty, std::move(value));
     return *this;
 }
 
 Snackbar& Snackbar::closeIcon(bool value) {
-    setProperty(CloseIconKey, value);
+    setProperty(CloseIconProperty, value);
     return *this;
 }
 
 Snackbar& Snackbar::duration(std::chrono::milliseconds value) {
-    setProperty(DurationKey, value);
+    setProperty(DurationProperty, value);
     return *this;
 }
 
@@ -420,7 +420,7 @@ void Snackbar::onFocusChanged(FocusEventArgs& args) {
 
 void Snackbar::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, TextKey, ActionKey, CloseIconKey, DurationKey);
+    detail::snapshotProperties(*this, properties, TextProperty, ActionProperty, CloseIconProperty, DurationProperty);
 }
 
 void Snackbar::applyCommand(const Command& command) {

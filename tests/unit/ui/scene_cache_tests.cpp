@@ -336,8 +336,8 @@ TEST_CASE("Decorations follow children and own overlay in stable attachment orde
             context.pushClip(Rect{0, 0, 1, 1});
         }
     };
-    static const jewel::DecorationKey<float> first{"Test.First", 30.0f, Host::marker};
-    static const jewel::DecorationKey<float> second{"Test.Second", 40.0f, Host::marker};
+    static const jewel::DecorationProperty<float> first{"Test.First", 30.0f, Host::marker};
+    static const jewel::DecorationProperty<float> second{"Test.Second", 40.0f, Host::marker};
     Dispatcher dispatcher;
     Host root(dispatcher);
     root.add(Ref<Widget>(new Box(dispatcher, Size{10, 10}, SolidBrush{Color::fromHex(0xFFFFFFFF)})));
@@ -369,7 +369,7 @@ TEST_CASE("Decorations follow children and own overlay in stable attachment orde
 }
 
 TEST_CASE("Bound decoration removal clears the cached foreground and subscription", "[scenecache]") {
-    static const jewel::DecorationKey<float> marker{"Test.Marker", 0.0f, drawMarker};
+    static const jewel::DecorationProperty<float> marker{"Test.Marker", 0.0f, drawMarker};
     Dispatcher dispatcher;
     jewel::detail::Reconciler reconciler;
     jewel::Property<float> width{12.0f};
@@ -469,7 +469,7 @@ TEST_CASE("A cached scene follows text and group opacity changes", "[scenecache]
     }
 
     // 组不透明度把子树放进离屏组：这一段不能整段拼接。
-    tree.boxes[1]->setProperty(Widget::OpacityKey, 0.5f);
+    tree.boxes[1]->setProperty(Widget::OpacityProperty, 0.5f);
     const jewel::render::SceneSnapshot faded = incremental.build(*tree.root, options());
     {
         SceneComposer fresh;
@@ -477,7 +477,7 @@ TEST_CASE("A cached scene follows text and group opacity changes", "[scenecache]
     }
 
     // 转一个控件：环境里的变换变了，缓存必须失效。
-    tree.boxes[3]->setProperty(Widget::TransformKey, Transform2D::rotation(0.25f));
+    tree.boxes[3]->setProperty(Widget::TransformProperty, Transform2D::rotation(0.25f));
     const jewel::render::SceneSnapshot rotated = incremental.build(*tree.root, options());
     {
         SceneComposer fresh;
@@ -488,7 +488,7 @@ TEST_CASE("A cached scene follows text and group opacity changes", "[scenecache]
 TEST_CASE("A cached scene matches a fresh build under a clipping ancestor", "[scenecache]") {
     Dispatcher dispatcher;
     Tree tree(dispatcher, textStyle());
-    tree.root->setProperty(Widget::ClipToBoundsKey, true);
+    tree.root->setProperty(Widget::ClipToBoundsProperty, true);
     layoutTree(tree);
 
     SceneComposer incremental;

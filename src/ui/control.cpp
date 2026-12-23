@@ -110,7 +110,7 @@ anim::AnimationHandle Control::animate(anim::Animation animation,
 }
 
 Control& Control::enabled(bool value) {
-    return static_cast<Control&>(setProperty(EnabledKey, value));
+    return static_cast<Control&>(setProperty(EnabledProperty, value));
 }
 
 void Control::writeEnabled(bool value) {
@@ -125,7 +125,7 @@ void Control::writeEnabled(bool value) {
 }
 
 Control& Control::tabIndex(int value) {
-    return static_cast<Control&>(setProperty(TabIndexKey, value));
+    return static_cast<Control&>(setProperty(TabIndexProperty, value));
 }
 
 void Control::writeTabIndex(int value) {
@@ -137,7 +137,7 @@ void Control::writeTabIndex(int value) {
 }
 
 Control& Control::focusable(bool value) {
-    return static_cast<Control&>(setProperty(FocusableKey, value));
+    return static_cast<Control&>(setProperty(FocusableProperty, value));
 }
 
 void Control::writeFocusable(bool value) {
@@ -145,7 +145,7 @@ void Control::writeFocusable(bool value) {
 }
 
 Control& Control::focusOnPress(bool value) {
-    return static_cast<Control&>(setProperty(FocusOnPressKey, value));
+    return static_cast<Control&>(setProperty(FocusOnPressProperty, value));
 }
 
 void Control::writeFocusOnPress(bool value) {
@@ -154,7 +154,7 @@ void Control::writeFocusOnPress(bool value) {
 }
 
 Control& Control::name(std::string value) {
-    return static_cast<Control&>(setProperty(NameKey, std::move(value)));
+    return static_cast<Control&>(setProperty(NameProperty, std::move(value)));
 }
 
 void Control::writeName(std::string value) {
@@ -168,7 +168,7 @@ Control& Control::toolTip(Element value) {
 }
 
 Control& Control::background(Brush value) {
-    return static_cast<Control&>(setProperty(BackgroundKey, std::move(value)));
+    return static_cast<Control&>(setProperty(BackgroundProperty, std::move(value)));
 }
 
 void Control::writeBackground(Brush value) {
@@ -180,7 +180,7 @@ void Control::writeBackground(Brush value) {
 }
 
 Control& Control::foreground(Brush value) {
-    return static_cast<Control&>(setProperty(ForegroundKey, std::move(value)));
+    return static_cast<Control&>(setProperty(ForegroundProperty, std::move(value)));
 }
 
 void Control::writeForeground(Brush value) {
@@ -192,7 +192,7 @@ void Control::writeForeground(Brush value) {
 }
 
 Control& Control::shadow(ShadowStyle value) {
-    return static_cast<Control&>(setProperty(ShadowKey, std::move(value)));
+    return static_cast<Control&>(setProperty(ShadowProperty, std::move(value)));
 }
 
 void Control::writeShadow(ShadowStyle value) {
@@ -201,7 +201,7 @@ void Control::writeShadow(ShadowStyle value) {
 }
 
 Control& Control::elevation(style::ElevationLevel value) {
-    return static_cast<Control&>(setProperty(ElevationKey, value));
+    return static_cast<Control&>(setProperty(ElevationProperty, value));
 }
 
 void Control::writeElevation(style::ElevationLevel value) {
@@ -213,7 +213,7 @@ void Control::writeElevation(style::ElevationLevel value) {
 }
 
 Control& Control::border(StrokeStyle value) {
-    return static_cast<Control&>(setProperty(BorderKey, std::move(value)));
+    return static_cast<Control&>(setProperty(BorderProperty, std::move(value)));
 }
 
 void Control::writeBorder(StrokeStyle value) {
@@ -225,7 +225,7 @@ void Control::writeBorder(StrokeStyle value) {
 }
 
 Control& Control::borderBrush(Brush value) {
-    return static_cast<Control&>(setProperty(BorderBrushKey, std::move(value)));
+    return static_cast<Control&>(setProperty(BorderBrushProperty, std::move(value)));
 }
 
 void Control::writeBorderBrush(Brush value) {
@@ -237,7 +237,7 @@ void Control::writeBorderBrush(Brush value) {
 }
 
 Control& Control::borderThickness(std::optional<Thickness> value) {
-    return static_cast<Control&>(setProperty(BorderThicknessKey, std::move(value)));
+    return static_cast<Control&>(setProperty(BorderThicknessProperty, std::move(value)));
 }
 
 Control& Control::borderWidth(float value) {
@@ -254,7 +254,7 @@ void Control::writeBorderThickness(std::optional<Thickness> value) {
 }
 
 Control& Control::cornerRadii(std::optional<CornerRadii> value) {
-    return static_cast<Control&>(setProperty(CornerRadiiKey, std::move(value)));
+    return static_cast<Control&>(setProperty(CornerRadiiProperty, std::move(value)));
 }
 
 Control& Control::cornerRadius(float value) {
@@ -281,7 +281,7 @@ void Control::writeCornerRadii(std::optional<CornerRadii> value) {
 }
 
 Control& Control::cornerSmoothing(std::optional<CornerSmoothing> value) {
-    return static_cast<Control&>(setProperty(CornerSmoothingKey, std::move(value)));
+    return static_cast<Control&>(setProperty(CornerSmoothingProperty, std::move(value)));
 }
 
 void Control::writeCornerSmoothing(std::optional<CornerSmoothing> value) {
@@ -293,7 +293,7 @@ void Control::writeCornerSmoothing(std::optional<CornerSmoothing> value) {
 }
 
 Control& Control::font(Font value) {
-    return static_cast<Control&>(setProperty(FontKey, std::move(value)));
+    return static_cast<Control&>(setProperty(FontProperty, std::move(value)));
 }
 
 void Control::writeFont(Font value) {
@@ -305,7 +305,7 @@ void Control::writeFont(Font value) {
 }
 
 Control& Control::fontFamily(std::optional<FontFamily> value) {
-    return static_cast<Control&>(setProperty(FontFamilyKey, std::move(value)));
+    return static_cast<Control&>(setProperty(FontFamilyProperty, std::move(value)));
 }
 
 void Control::writeFontFamily(std::optional<FontFamily> value) {
@@ -317,7 +317,7 @@ void Control::writeFontFamily(std::optional<FontFamily> value) {
 }
 
 Control& Control::fontSize(std::optional<float> value) {
-    return static_cast<Control&>(setProperty(FontSizeKey, std::move(value)));
+    return static_cast<Control&>(setProperty(FontSizeProperty, std::move(value)));
 }
 
 void Control::writeFontSize(std::optional<float> value) {
@@ -329,7 +329,7 @@ void Control::writeFontSize(std::optional<float> value) {
 }
 
 Control& Control::fontWeight(std::optional<FontWeight> value) {
-    return static_cast<Control&>(setProperty(FontWeightKey, std::move(value)));
+    return static_cast<Control&>(setProperty(FontWeightProperty, std::move(value)));
 }
 
 void Control::writeFontWeight(std::optional<FontWeight> value) {
@@ -341,7 +341,7 @@ void Control::writeFontWeight(std::optional<FontWeight> value) {
 }
 
 Control& Control::fontStyle(std::optional<FontStyle> value) {
-    return static_cast<Control&>(setProperty(FontStyleKey, std::move(value)));
+    return static_cast<Control&>(setProperty(FontStyleProperty, std::move(value)));
 }
 
 void Control::writeFontStyle(std::optional<FontStyle> value) {
@@ -357,7 +357,7 @@ void Control::collectProperties(std::vector<PropertyEntry>& properties) const {
     properties.reserve(properties.size() + 48);
     Widget::collectProperties(properties);
     // 先暂存实例覆盖，再解析模板键。协调器在属性写完后统一挂载，避免先装一次中间模板。
-    static const PropertyKey<TemplateOverrideValue> overrideKey{
+    static const PropertyDescriptor<TemplateOverrideValue> overrideProperty{
         "Control.TemplateOverride",
         [](Widget& widget, const TemplateOverrideValue& entry) {
             auto& control = static_cast<Control&>(widget);
@@ -375,9 +375,9 @@ void Control::collectProperties(std::vector<PropertyEntry>& properties) const {
         &detail::bindPropertyThrough<TemplateOverrideValue>, Invalidation::Measure};
     static const auto emptyOverride = std::make_shared<const TemplateOverrideValue>();
     if (templateOverride_.isValid()) {
-        addProperty(properties, overrideKey, TemplateOverrideValue{templateOverride_});
+        addProperty(properties, overrideProperty, TemplateOverrideValue{templateOverride_});
     } else {
-        properties.push_back({&overrideKey, emptyOverride, nullptr});
+        properties.push_back({&overrideProperty, emptyOverride, nullptr});
     }
     const auto defaults = [](bool passive, auto read) {
         Control base;
@@ -385,10 +385,10 @@ void Control::collectProperties(std::vector<PropertyEntry>& properties) const {
         return read(base);
     };
     detail::snapshotBaseProperties(
-        *this, properties, !focusable_, defaults, TemplateKeyKey, EnabledKey, FocusableKey,
-        FocusOnPressKey, TabIndexKey, NameKey, BackgroundKey, ForegroundKey, BorderKey, ShadowKey,
-        BorderBrushKey, BorderThicknessKey, CornerRadiiKey, CornerSmoothingKey, ElevationKey,
-        FontKey, FontFamilyKey, FontSizeKey, FontWeightKey, FontStyleKey);
+        *this, properties, !focusable_, defaults, TemplateKeyProperty, EnabledProperty, FocusableProperty,
+        FocusOnPressProperty, TabIndexProperty, NameProperty, BackgroundProperty, ForegroundProperty, BorderProperty, ShadowProperty,
+        BorderBrushProperty, BorderThicknessProperty, CornerRadiiProperty, CornerSmoothingProperty, ElevationProperty,
+        FontProperty, FontFamilyProperty, FontSizeProperty, FontWeightProperty, FontStyleProperty);
 }
 
 Brush Control::resolveBackground(const Brush& tokenFill) const {
@@ -470,7 +470,7 @@ Font Control::resolveFont(const Font& tokenFont) const {
 }
 
 Control& Control::templateKey(std::string_view value) {
-    return static_cast<Control&>(setProperty(TemplateKeyKey, std::string(value)));
+    return static_cast<Control&>(setProperty(TemplateKeyProperty, std::string(value)));
 }
 
 void Control::writeTemplateKey(std::string value) {

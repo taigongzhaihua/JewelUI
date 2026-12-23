@@ -33,7 +33,7 @@ private:
                    demoTab("外观", demoPage("外观设置", "这是第二个标签页的 Page 内容。")),
                    demoTab("关于", demoPage("关于", "这是第三个标签页的 Page 内容。")),
                }))
-            .withProperty(Widget::MinHeightKey, 160.0f);
+            .withProperty(Widget::MinHeightProperty, 160.0f);
     }
 
     std::vector<DemoCase> examples() {
@@ -50,18 +50,18 @@ private:
             demoCase(
                 "绑定选中项",
                 "Element(TabControl().children({...}))\n"
-                "    .withBinding(TabControl::SelectedIndexKey, bindTwoWay(tabIndex))",
+                "    .withBinding(TabControl::SelectedIndexProperty, bindTwoWay(tabIndex))",
                 Column().spacing(12.0f).children({
-                    tabControl().withBinding(TabControl::SelectedIndexKey, bindTwoWay(tabIndex)),
+                    tabControl().withBinding(TabControl::SelectedIndexProperty, bindTwoWay(tabIndex)),
                     text(bind(caption)),
                 }),
                 "选中下标写回模型，并驱动页面状态。"),
             demoCase(
                 "禁用状态",
                 "Element(TabControl().children({...}))\n"
-                "    .withProperty(Control::EnabledKey, false)",
+                "    .withProperty(Control::EnabledProperty, false)",
                 Column().spacing(12.0f).children({
-                    tabControl().withProperty(Control::EnabledKey, false),
+                    tabControl().withProperty(Control::EnabledProperty, false),
                 }),
                 "禁用后不能切换标签。"),
         };

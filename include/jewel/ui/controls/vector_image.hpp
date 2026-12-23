@@ -18,7 +18,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/graphics/image_brush.hpp>
 #include <jewel/graphics/svg_document.hpp>
 #include <jewel/ui/control.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <vector>
 
@@ -112,21 +112,21 @@ private:
 
 public:
     /// @brief 属性标识：矢量文档。
-    static inline const PropertyKey<SvgDocument> DocumentKey =
+    static inline const PropertyDescriptor<SvgDocument> DocumentProperty =
         detail::makeProperty<SvgDocument, VectorImage, &VectorImage::writeDocument,
                              &VectorImage::documentValue>("VectorImage.Document",
                                                           Invalidation::Measure);
     /// @brief 属性标识：调色板。
-    static inline const PropertyKey<SvgPalette> PaletteKey =
+    static inline const PropertyDescriptor<SvgPalette> PaletteProperty =
         detail::makeProperty<SvgPalette, VectorImage, &VectorImage::writePalette,
                              &VectorImage::paletteValue>("VectorImage.Palette",
                                                          Invalidation::Paint);
     /// @brief 属性标识：乘色。
-    static inline const PropertyKey<Color> TintKey =
+    static inline const PropertyDescriptor<Color> TintProperty =
         detail::makeProperty<Color, VectorImage, &VectorImage::writeTint,
                              &VectorImage::tintValue>("VectorImage.Tint", Invalidation::Paint);
     /// @brief 属性标识：拉伸方式。
-    static inline const PropertyKey<Stretch> StretchKey =
+    static inline const PropertyDescriptor<Stretch> StretchProperty =
         detail::makeProperty<Stretch, VectorImage, &VectorImage::writeStretch,
                              &VectorImage::stretchValue>("VectorImage.Stretch",
                                                          Invalidation::Paint);

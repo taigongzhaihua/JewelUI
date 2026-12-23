@@ -39,7 +39,7 @@ private:
         Ref<MenuItem> properties(new MenuItem("属性"));
         properties->shortcut("Alt+Enter").enabled(false);
         menu->items({heading, grid, ruler, separator, properties});
-        return Element(Button("查看菜单项")).withProperty(Widget::FlyoutKey, Ref<Widget>(menu));
+        return Element(Button("查看菜单项")).withProperty(Widget::FlyoutProperty, Ref<Widget>(menu));
     }
 };
 

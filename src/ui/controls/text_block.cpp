@@ -29,7 +29,7 @@ TextBlock::TextBlock(Dispatcher& dispatcher) : Control(dispatcher) {
 }
 
 TextBlock& TextBlock::text(std::string value) {
-    return static_cast<TextBlock&>(setProperty(TextKey, std::move(value)));
+    return static_cast<TextBlock&>(setProperty(TextProperty, std::move(value)));
 }
 
 void TextBlock::writeText(std::string value) {
@@ -42,7 +42,7 @@ void TextBlock::writeText(std::string value) {
 }
 
 TextBlock& TextBlock::typeScale(style::TypeScale value) {
-    return static_cast<TextBlock&>(setProperty(TypeScaleKey, value));
+    return static_cast<TextBlock&>(setProperty(TypeScaleProperty, value));
 }
 
 void TextBlock::writeTypeScale(style::TypeScale value) {
@@ -54,11 +54,11 @@ void TextBlock::writeTypeScale(style::TypeScale value) {
 }
 
 TextBlock& TextBlock::font(Font value) {
-    return static_cast<TextBlock&>(setProperty(FontKey, std::move(value)));
+    return static_cast<TextBlock&>(setProperty(FontProperty, std::move(value)));
 }
 
 TextBlock& TextBlock::foreground(Brush value) {
-    return static_cast<TextBlock&>(setProperty(ForegroundKey, std::move(value)));
+    return static_cast<TextBlock&>(setProperty(ForegroundProperty, std::move(value)));
 }
 
 Brush TextBlock::foreground() const {
@@ -76,7 +76,7 @@ style::TextBlockView TextBlock::view() const {
 }
 
 TextBlock& TextBlock::lineHeight(float multiplier) {
-    return static_cast<TextBlock&>(setProperty(LineHeightKey, std::optional<float>(multiplier)));
+    return static_cast<TextBlock&>(setProperty(LineHeightProperty, std::optional<float>(multiplier)));
 }
 
 void TextBlock::writeLineHeight(std::optional<float> value) {
@@ -85,7 +85,7 @@ void TextBlock::writeLineHeight(std::optional<float> value) {
 }
 
 TextBlock& TextBlock::letterSpacing(float dip) {
-    return static_cast<TextBlock&>(setProperty(LetterSpacingKey, std::optional<float>(dip)));
+    return static_cast<TextBlock&>(setProperty(LetterSpacingProperty, std::optional<float>(dip)));
 }
 
 void TextBlock::writeLetterSpacing(std::optional<float> value) {
@@ -94,7 +94,7 @@ void TextBlock::writeLetterSpacing(std::optional<float> value) {
 }
 
 TextBlock& TextBlock::alignment(TextAlignment value) {
-    return static_cast<TextBlock&>(setProperty(AlignmentKey, value));
+    return static_cast<TextBlock&>(setProperty(AlignmentProperty, value));
 }
 
 void TextBlock::writeAlignment(TextAlignment value) {
@@ -106,7 +106,7 @@ void TextBlock::writeAlignment(TextAlignment value) {
 }
 
 TextBlock& TextBlock::wrapping(TextWrapping value) {
-    return static_cast<TextBlock&>(setProperty(WrappingKey, value));
+    return static_cast<TextBlock&>(setProperty(WrappingProperty, value));
 }
 
 void TextBlock::writeWrapping(TextWrapping value) {
@@ -118,7 +118,7 @@ void TextBlock::writeWrapping(TextWrapping value) {
 }
 
 TextBlock& TextBlock::trimming(TextTrimming value) {
-    return static_cast<TextBlock&>(setProperty(TrimmingKey, value));
+    return static_cast<TextBlock&>(setProperty(TrimmingProperty, value));
 }
 
 void TextBlock::writeTrimming(TextTrimming value) {
@@ -130,7 +130,7 @@ void TextBlock::writeTrimming(TextTrimming value) {
 }
 
 TextBlock& TextBlock::maxLines(std::uint32_t value) {
-    return static_cast<TextBlock&>(setProperty(MaxLinesKey, value));
+    return static_cast<TextBlock&>(setProperty(MaxLinesProperty, value));
 }
 
 void TextBlock::writeMaxLines(std::uint32_t value) {
@@ -142,7 +142,7 @@ void TextBlock::writeMaxLines(std::uint32_t value) {
 }
 
 TextBlock& TextBlock::decorations(std::initializer_list<TextDecoration> value) {
-    return static_cast<TextBlock&>(setProperty(DecorationsKey, std::vector<TextDecoration>(value)));
+    return static_cast<TextBlock&>(setProperty(DecorationsProperty, std::vector<TextDecoration>(value)));
 }
 
 void TextBlock::writeDecorations(std::vector<TextDecoration> value) {
@@ -195,7 +195,7 @@ void TextBlock::paint(PaintContext& context) {
     visual_->paint(context, view(), layout_);
 }
 
-const PropertyKey<std::vector<TextDecoration>> TextBlock::DecorationsKey{
+const PropertyDescriptor<std::vector<TextDecoration>> TextBlock::DecorationsProperty{
     "TextBlock.Decorations",
     [](Widget& widget, const std::vector<TextDecoration>& value) {
         auto& self = static_cast<TextBlock&>(widget);
@@ -211,10 +211,10 @@ void TextBlock::collectProperties(std::vector<PropertyEntry>& properties) const 
     // 属性表会由挂载节点长期共享，避免在基类预留容量末尾触发扩容。
     properties.reserve(properties.size() + 52);
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, TextKey, TypeScaleKey, LineHeightKey,
-                               LetterSpacingKey, AlignmentKey, WrappingKey, TrimmingKey,
-                               MaxLinesKey);
-    addProperty(properties, DecorationsKey, decorations_);
+    detail::snapshotProperties(*this, properties, TextProperty, TypeScaleProperty, LineHeightProperty,
+                               LetterSpacingProperty, AlignmentProperty, WrappingProperty, TrimmingProperty,
+                               MaxLinesProperty);
+    addProperty(properties, DecorationsProperty, decorations_);
 }
 
 } // namespace jewel

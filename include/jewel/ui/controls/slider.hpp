@@ -16,7 +16,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/ui/command.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/input.hpp>
-#include <jewel/ui/property_key.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -188,7 +188,7 @@ public:
     /// @param Minimum 名称实参 `"Slider.Minimum"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"Slider.Minimum"` 为名的属性标识。
-    static inline const PropertyKey<float> MinimumKey =
+    static inline const PropertyDescriptor<float> MinimumProperty =
         detail::makeProperty<float,
                              Slider,
                              &Slider::writeMinimum,
@@ -200,7 +200,7 @@ public:
     /// @param Maximum 名称实参 `"Slider.Maximum"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"Slider.Maximum"` 为名的属性标识。
-    static inline const PropertyKey<float> MaximumKey =
+    static inline const PropertyDescriptor<float> MaximumProperty =
         detail::makeProperty<float,
                              Slider,
                              &Slider::writeMaximum,
@@ -212,7 +212,7 @@ public:
     /// @param Value 名称实参 `"Slider.Value"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参，写入后触发重绘。
     /// @return 以 `"Slider.Value"` 为名的属性标识。
-    static inline const PropertyKey<float> ValueKey =
+    static inline const PropertyDescriptor<float> ValueProperty =
         detail::makeProperty<float, Slider, &Slider::writeValue, &Slider::value>(
             "Slider.Value", Invalidation::Paint);
 
@@ -222,7 +222,7 @@ public:
     /// @param Step 名称实参 `"Slider.Step"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参：步长本身不改外观。
     /// @return 以 `"Slider.Step"` 为名的属性标识。
-    static inline const PropertyKey<float> StepKey =
+    static inline const PropertyDescriptor<float> StepProperty =
         detail::makeProperty<float, Slider, &Slider::writeStep, &Slider::step>(
             "Slider.Step", Invalidation::Paint);
 
@@ -232,7 +232,7 @@ public:
     /// @param LargeStep 名称实参 `"Slider.LargeStep"` 的末段，仅参与标识比较。
     /// @param Paint 失效实参：步长本身不改外观。
     /// @return 以 `"Slider.LargeStep"` 为名的属性标识。
-    static inline const PropertyKey<float> LargeStepKey =
+    static inline const PropertyDescriptor<float> LargeStepProperty =
         detail::makeProperty<float, Slider, &Slider::writeLargeStep, &Slider::largeStep>(
             "Slider.LargeStep", Invalidation::Paint);
 

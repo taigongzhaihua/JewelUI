@@ -29,7 +29,7 @@ style::ToggleButtonView ToggleButton::view() const {
 }
 
 ToggleButton& ToggleButton::checked(bool value) {
-    setProperty(IsCheckedKey, value);
+    setProperty(IsCheckedProperty, value);
     return *this;
 }
 
@@ -92,7 +92,7 @@ void ToggleButton::applyCommand(const Command& command) {
 
 void ToggleButton::collectProperties(std::vector<PropertyEntry>& properties) const {
     Button::collectProperties(properties);
-    addProperty(properties, IsCheckedKey, checked_);
+    addProperty(properties, IsCheckedProperty, checked_);
 }
 
 std::shared_ptr<const detail::ElementPayload> ToggleButton::snapshotPayload() const {

@@ -18,7 +18,7 @@ Divider::Divider(Dispatcher& dispatcher) : Control(dispatcher) {
 }
 
 Divider& Divider::vertical(bool value) {
-    setProperty(VerticalKey, value);
+    setProperty(VerticalProperty, value);
     return *this;
 }
 
@@ -32,7 +32,7 @@ void Divider::writeVertical(bool value) {
 }
 
 Divider& Divider::variant(std::string value) {
-    setProperty(VariantKey, std::move(value));
+    setProperty(VariantProperty, std::move(value));
     return *this;
 }
 
@@ -46,7 +46,7 @@ void Divider::writeVariant(std::string value) {
 }
 
 Divider& Divider::thickness(float value) {
-    setProperty(ThicknessKey, value);
+    setProperty(ThicknessProperty, value);
     return *this;
 }
 
@@ -59,7 +59,7 @@ void Divider::writeThickness(float value) {
 }
 
 Divider& Divider::inset(Thickness value) {
-    setProperty(InsetKey, value);
+    setProperty(InsetProperty, value);
     return *this;
 }
 
@@ -101,9 +101,9 @@ void Divider::paint(PaintContext& context) { visual_->paint(context, view()); }
 
 void Divider::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, VerticalKey, VariantKey, ThicknessKey);
+    detail::snapshotProperties(*this, properties, VerticalProperty, VariantProperty, ThicknessProperty);
     if (hasInset_) {
-        addProperty(properties, InsetKey, inset_);
+        addProperty(properties, InsetProperty, inset_);
     }
 }
 

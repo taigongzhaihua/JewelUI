@@ -228,7 +228,7 @@ TEST_CASE("A pressed button shows a ripple circle, not a flat mask", "[golden][u
     Reconciler reconciler(registry);
 
     ClockedColumn host(dispatcher);
-    host.children({Element(Button("Ripple")).withProperty(Widget::HorizontalAlignmentKey,
+    host.children({Element(Button("Ripple")).withProperty(Widget::HorizontalAlignmentProperty,
                                                           jewel::HorizontalAlignment::Left)});
     Ref<Widget> root = reconciler.mount(host, dispatcher);
     REQUIRE(root);
@@ -269,7 +269,7 @@ TEST_CASE("A focused switch draws the MD3 ring outside its track", "[golden][ui]
             .children({Column()
                            .padding(jewel::Thickness::all(16.0f))
                            .children({Element(jewel::ToggleSwitch()).withProperty(
-                               Widget::HorizontalAlignmentKey, jewel::HorizontalAlignment::Left)})}),
+                               Widget::HorizontalAlignmentProperty, jewel::HorizontalAlignment::Left)})}),
         dispatcher);
     REQUIRE(root);
     jewel::detail::measureWidget(*root, jewel::Size{static_cast<float>(kSize),
@@ -344,21 +344,21 @@ TEST_CASE("A toggle button paints exactly like the button variant it forwards to
 
     const Image buttonIdle =
         renderControl(Element(Button("Toggle"))
-                          .withProperty(Button::VariantKey, std::string("tonal")),
+                          .withProperty(Button::VariantProperty, std::string("tonal")),
                       false)
             .first;
     const Image toggleIdle =
         renderControl(Element(jewel::ToggleButton("Toggle"))
-                          .withProperty(jewel::ToggleButton::IsCheckedKey, true),
+                          .withProperty(jewel::ToggleButton::IsCheckedProperty, true),
                       false)
             .first;
     const auto [buttonPressed, box] =
         renderControl(Element(Button("Toggle"))
-                          .withProperty(Button::VariantKey, std::string("tonal")),
+                          .withProperty(Button::VariantProperty, std::string("tonal")),
                       true);
     const Image togglePressed =
         renderControl(Element(jewel::ToggleButton("Toggle"))
-                          .withProperty(jewel::ToggleButton::IsCheckedKey, true),
+                          .withProperty(jewel::ToggleButton::IsCheckedProperty, true),
                       true)
             .first;
 
@@ -416,7 +416,7 @@ TEST_CASE("A reused composer still repaints the hovered icon button", "[golden][
             .children({Column()
                            .padding(jewel::Thickness::all(16.0f))
                            .children({Element(std::move(button)).withProperty(
-                               Widget::HorizontalAlignmentKey,
+                               Widget::HorizontalAlignmentProperty,
                                jewel::HorizontalAlignment::Left)})}),
         dispatcher);
     REQUIRE(root);
@@ -472,8 +472,8 @@ TEST_CASE("Everyday buttons paint a ripple from the press point in every variant
         Reconciler reconciler(registry);
         ClockedColumn host(dispatcher);
         host.children({Element(Button("标准"))
-                           .withProperty(Button::VariantKey, variant)
-                           .withProperty(Widget::HorizontalAlignmentKey,
+                           .withProperty(Button::VariantProperty, variant)
+                           .withProperty(Widget::HorizontalAlignmentProperty,
                                          jewel::HorizontalAlignment::Left)});
         Ref<Widget> root = reconciler.mount(
             Border()
@@ -561,7 +561,7 @@ TEST_CASE("An icon button paints its state layers across the whole container", "
                 .children({Column()
                                .padding(jewel::Thickness::all(16.0f))
                                .children({Element(std::move(button)).withProperty(
-                                   Widget::HorizontalAlignmentKey,
+                                   Widget::HorizontalAlignmentProperty,
                                    jewel::HorizontalAlignment::Left)})}),
             dispatcher);
         REQUIRE(root);

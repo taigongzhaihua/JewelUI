@@ -48,7 +48,7 @@ style::ComboBoxView ComboBox::view() const {
 }
 
 ComboBox& ComboBox::items(std::vector<std::string> value) {
-    setProperty(ItemsKey, std::move(value));
+    setProperty(ItemsProperty, std::move(value));
     return *this;
 }
 
@@ -67,7 +67,7 @@ void ComboBox::writeItems(std::vector<std::string> value) {
 }
 
 ComboBox& ComboBox::selectedIndex(int index) {
-    setProperty(SelectedIndexKey, index);
+    setProperty(SelectedIndexProperty, index);
     return *this;
 }
 
@@ -91,7 +91,7 @@ std::string ComboBox::selectedText() const {
 }
 
 ComboBox& ComboBox::placeholder(std::string value) {
-    setProperty(PlaceholderKey, std::move(value));
+    setProperty(PlaceholderProperty, std::move(value));
     return *this;
 }
 
@@ -105,7 +105,7 @@ void ComboBox::writePlaceholder(std::string value) {
 }
 
 ComboBox& ComboBox::variant(std::string value) {
-    setProperty(VariantKey, std::move(value));
+    setProperty(VariantProperty, std::move(value));
     return *this;
 }
 
@@ -132,7 +132,7 @@ void ComboBox::selectFromUser(int index) {
         return;
     }
     // 经属性键写入：观察者（`TwoWay` 绑定）先拿到新下标，选中回调随后读到的是同一个值。
-    setProperty(SelectedIndexKey, index);
+    setProperty(SelectedIndexProperty, index);
     // 回调可能重建整棵树，之后不能再碰 `this`。
     if (selection_) {
         selection_(selectedIndex_);
@@ -269,8 +269,8 @@ void ComboBox::applyCommand(const Command& command) {
 
 void ComboBox::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    addProperty(properties, ItemsKey, items_);
-    detail::snapshotProperties(*this, properties, SelectedIndexKey, PlaceholderKey, VariantKey);
+    addProperty(properties, ItemsProperty, items_);
+    detail::snapshotProperties(*this, properties, SelectedIndexProperty, PlaceholderProperty, VariantProperty);
 }
 
 std::shared_ptr<const detail::ElementPayload> ComboBox::snapshotPayload() const {
