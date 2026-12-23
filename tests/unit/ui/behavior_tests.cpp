@@ -2,6 +2,7 @@
 // 是否仍要处理这些事件。句柄即挂载本身，因此创建它的作用域负责其生命周期。
 
 #include <jewel/core/ref.hpp>
+#include <jewel/ui/behaviors/activation_behavior.hpp>
 #include <jewel/ui/behaviors/behavior.hpp>
 #include <jewel/ui/behaviors/behavior_handle.hpp>
 #include <jewel/ui/control.hpp>
@@ -185,6 +186,72 @@ struct Fixture {
 };
 
 } // namespace
+
+TEST_CASE("Activation observes a gesture before the button's default action", "[behavior]") {
+    Dispatcher dispatcher;
+    jewel::detail::Reconciler reconciler;
+    std::string order;
+    const auto declaration = jewel::Element(jewel::Button("Save").onClick(
+        [&](const jewel::RoutedEventArgs&) { order += 'B'; }))
+        .withBehavior<jewel::ActivationBehavior>([&] { order += 'A'; });
+    auto button = reconciler.mount(declaration, dispatcher);
+    REQUIRE(button);
+    jewel::detail::measureWidget(*button, {120.0f, 40.0f});
+    jewel::detail::arrangeWidget(*button, {0.0f, 0.0f, 120.0f, 40.0f});
+    jewel::InputRouter router(*button);
+    const jewel::Point inside{50.0f, 20.0f};
+    router.pointerDown(inside);
+    router.pointerCancel(inside);
+    router.pointerDown(inside);
+    router.pointerUp({200.0f, 20.0f});
+    router.pointerDown(inside, PointerButton::Right);
+    router.pointerUp(inside, PointerButton::Right);
+    CHECK(order.empty());
+    router.pointerDown(inside);
+    router.pointerUp(inside);
+    CHECK(order == "AB");
+    REQUIRE(router.focus().focus(*button));
+    CHECK(router.keyDown(jewel::KeyCode::Space));
+    router.keyUp(jewel::KeyCode::Space);
+    CHECK(router.keyDown(jewel::KeyCode::Enter));
+    CHECK(order == "ABABAB");
+}
+
+TEST_CASE("Activation requires a matching target press and leaves routing untouched", "[behavior]") {
+    Fixture fixture;
+    auto& control = *fixture.control;
+    jewel::detail::arrangeWidget(control, {0.0f, 0.0f, 80.0f, 40.0f});
+    int calls = 0;
+    auto handle = control.attach<jewel::ActivationBehavior>([&] { ++calls; });
+    REQUIRE(handle);
+    auto down = press();
+    down.position = {10.0f, 10.0f};
+    auto up = down;
+    up.action = PointerAction::Up;
+    using jewel::detail::BehaviorAccess;
+    BehaviorAccess::dispatchPointer(control, up);
+    BehaviorAccess::dispatchPointer(control, down);
+    up.pointerId = 1;
+    BehaviorAccess::dispatchPointer(control, up);
+    CHECK(calls == 0);
+    KeyEventArgs key;
+    key.code = jewel::KeyCode::Enter;
+    key.phase = jewel::RoutingPhase::Bubble;
+    BehaviorAccess::dispatchKey(control, key);
+    key.phase = jewel::RoutingPhase::Target;
+    control.enabled(false);
+    BehaviorAccess::dispatchKey(control, key);
+    CHECK(calls == 0);
+    control.enabled(true);
+    CHECK_FALSE(BehaviorAccess::dispatchKey(control, key));
+    CHECK_FALSE(key.handled);
+    CHECK(calls == 1);
+    up.pointerId = down.pointerId;
+    BehaviorAccess::dispatchPointer(control, down);
+    CHECK_FALSE(BehaviorAccess::dispatchPointer(control, up));
+    CHECK_FALSE(up.handled);
+    CHECK(calls == 2);
+}
 
 TEST_CASE("Declarative behaviors reconcile by type and constructor configuration", "[behavior]") {
     using First = Recorder<struct FirstTag, 1>;

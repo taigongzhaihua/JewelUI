@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "ui/behaviors/activation.hpp"
 #include "ui/element_payloads.hpp"
 #include "ui/input_internal.hpp"
 #include "ui/property_snapshot.hpp"
@@ -213,51 +214,19 @@ void RadioButton::paint(PaintContext& context) {
 }
 
 void RadioButton::onPointerEvent(PointerEventArgs& args) {
-    if (!isEnabled() || args.phase != RoutingPhase::Target) {
-        return;
-    }
-    if (args.action == PointerAction::Enter) {
-        setCommonState(isPressed() ? CommonState::Pressed : CommonState::PointerOver);
-        return;
-    }
-    if (args.action == PointerAction::Leave) {
-        setCommonState(CommonState::Normal);
-        return;
-    }
-    if (args.action == PointerAction::Cancel) {
-        // 按下被取消了：抬起不会再来，按下态收回去也不算选中。
-        setCommonState(isPointerOver() ? CommonState::PointerOver : CommonState::Normal);
-        args.handled = true;
-        return;
-    }
-    if (args.button != PointerButton::Left) {
-        return;
-    }
-    if (args.action == PointerAction::Down) {
-        args.handled = true;
-        setCommonState(CommonState::Pressed);
-        return;
-    }
-    if (args.action == PointerAction::Up) {
-        const bool inside = localBounds().contains(args.position);
-        setCommonState(inside ? CommonState::PointerOver : CommonState::Normal);
-        if (inside) {
-            select();
-        }
-        args.handled = true;
-    }
+    detail::handlePress<&RadioButton::setCommonState>(*this, args, [this] { select(); });
 }
 
 void RadioButton::onKeyEvent(KeyEventArgs& args) {
-    if (!isEnabled() || args.phase != RoutingPhase::Target || args.action != KeyAction::Down) {
+    if (!detail::targetKeyDown(*this, args)) {
+        return;
+    }
+    if (detail::activationKey(args.code)) {
+        select();
+        args.handled = true;
         return;
     }
     switch (args.code) {
-    case KeyCode::Space:
-    case KeyCode::Enter:
-        select();
-        args.handled = true;
-        break;
     case KeyCode::Right:
     case KeyCode::Down:
         moveSelection(1);
@@ -275,11 +244,7 @@ void RadioButton::onKeyEvent(KeyEventArgs& args) {
 
 void RadioButton::onFocusChanged(FocusEventArgs& args) {
     Control::onFocusChanged(args);
-    // 祖先也会收到这个事件，因此读自己的焦点标志而不是事件里的方向。
-    const auto next = isFocused() ? FocusState::Focused : FocusState::Unfocused;
-    if (focusState_ != next) {
-        focusState_ = next;
-        invalidatePaint();
+    if (detail::updateFocusState(*this, focusState_)) {
         visual_->stateChanged(view());
     }
 }

@@ -60,6 +60,7 @@ add_library(jewel_text STATIC
     "${PROJECT_SOURCE_DIR}/src/text/text_scene.cpp")
 add_library(jewel_ui STATIC
     "${PROJECT_SOURCE_DIR}/src/ui/application.cpp"
+    "${PROJECT_SOURCE_DIR}/src/ui/behaviors/activation_behavior.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/behaviors/behavior_collection.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/behaviors/behavior_handle.cpp"
     "${PROJECT_SOURCE_DIR}/src/ui/clipboard.cpp"

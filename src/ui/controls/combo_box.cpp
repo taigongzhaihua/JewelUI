@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "ui/behaviors/activation.hpp"
 #include "ui/element_payloads.hpp"
 #include "ui/property_snapshot.hpp"
 
@@ -155,54 +156,19 @@ Size ComboBox::measure(Size availableSize) {
 void ComboBox::paint(PaintContext& context) { visual_->paint(context, view()); }
 
 void ComboBox::onPointerEvent(PointerEventArgs& args) {
-    if (!isEnabled() || args.phase != RoutingPhase::Target) {
-        return;
-    }
-    if (args.action == PointerAction::Enter) {
-        setCommonState(isPressed() ? CommonState::Pressed : CommonState::PointerOver);
-        return;
-    }
-    if (args.action == PointerAction::Leave) {
-        setCommonState(CommonState::Normal);
-        return;
-    }
-    if (args.action == PointerAction::Cancel) {
-        // 按下被取消了（捕获被收走、Esc、窗口失活）：抬起不会再来，按下态收回去也不算点击。
-        setCommonState(isPointerOver() ? CommonState::PointerOver : CommonState::Normal);
-        args.handled = true;
-        return;
-    }
-    if (args.button != PointerButton::Left) {
-        return;
-    }
-    if (args.action == PointerAction::Down) {
-        args.handled = true;
-        setCommonState(CommonState::Pressed);
-        return;
-    }
-    if (args.action == PointerAction::Up) {
-        const bool inside = localBounds().contains(args.position);
-        setCommonState(inside ? CommonState::PointerOver : CommonState::Normal);
-        if (inside) {
-            // 与按钮同一条路：激活就是"展开或收起"，窗口在同一个宿主上再开一次是收起。
-            onActivated();
-        }
-        args.handled = true;
-    }
+    detail::handlePress<&ComboBox::setCommonState>(*this, args, [this] { onActivated(); });
 }
 
 void ComboBox::onKeyEvent(KeyEventArgs& args) {
-    if (!isEnabled() || args.phase != RoutingPhase::Target || args.action != KeyAction::Down) {
+    if (!detail::targetKeyDown(*this, args)) {
+        return;
+    }
+    if (detail::activationKey(args.code) || args.code == KeyCode::F4) {
+        onActivated();
+        args.handled = true;
         return;
     }
     switch (args.code) {
-    case KeyCode::Enter:
-    case KeyCode::Space:
-    case KeyCode::F4:
-        // 展开或收起，与点击同一条路（`F4` 是 Windows 组合框的老手势）。
-        onActivated();
-        args.handled = true;
-        break;
     case KeyCode::Down:
         if (hasModifier(args.modifiers, Modifier::Alt)) {
             // `Alt+↓` 展开下拉，也是 Windows / WPF 的老手势。
@@ -232,11 +198,7 @@ void ComboBox::onKeyEvent(KeyEventArgs& args) {
 
 void ComboBox::onFocusChanged(FocusEventArgs& args) {
     Control::onFocusChanged(args);
-    // 祖先也会收到这个事件，因此读自己的焦点标志而不是事件里的方向。
-    const auto next = isFocused() ? FocusState::Focused : FocusState::Unfocused;
-    if (focusState_ != next) {
-        focusState_ = next;
-        invalidatePaint();
+    if (detail::updateFocusState(*this, focusState_)) {
         visual_->stateChanged(view());
     }
 }

@@ -5,6 +5,7 @@
 #include <optional>
 #include <utility>
 
+#include "ui/behaviors/activation.hpp"
 #include "ui/element_payloads.hpp"
 #include "ui/property_snapshot.hpp"
 
@@ -85,66 +86,19 @@ void Button::performClick() {
 }
 
 void Button::onPointerEvent(PointerEventArgs& args) {
-    if (!isEnabled() || args.phase != RoutingPhase::Target) {
-        return;
-    }
-    // 悬停是"指针在不在"的问题，按下是"捕获在谁手里"的问题，两者属于同一组互斥状态，
-    // 因此在这里翻译成组内状态；绘制那边只认状态。
-    if (args.action == PointerAction::Enter) {
-        setCommonState(isPressed() ? CommonState::Pressed : CommonState::PointerOver);
-        return;
-    }
-    if (args.action == PointerAction::Leave) {
-        setCommonState(CommonState::Normal);
-        return;
-    }
-    if (args.action == PointerAction::Cancel) {
-        // 按下被取消了（捕获被收走、Esc、窗口失活）：抬起不会再来，按下态收回去也不算点击。
-        setCommonState(isPointerOver() ? CommonState::PointerOver : CommonState::Normal);
-        visualReleased();
-        args.handled = true;
-        return;
-    }
-    if (args.button != PointerButton::Left) {
-        return;
-    }
-    if (args.action == PointerAction::Down) {
-        // Consumed so an ancestor does not start a drag from a press on the button.
-        args.handled = true;
-        setCommonState(CommonState::Pressed);
-        // 按压反馈从按点开始，因此把位置交给实现。
-        visualPressed(args.position);
-        return;
-    }
-    if (args.action == PointerAction::Up) {
-        // The router sends the release to the capture target; the local point decides
-        // whether the press ended on the button.
-        const bool inside = localBounds().contains(args.position);
-        setCommonState(inside ? CommonState::PointerOver : CommonState::Normal);
-        visualReleased();
-        if (inside) {
-            performClick();
-        }
-        args.handled = true;
-    }
+    detail::handlePress<&Button::setCommonState, &Button::visualPressed, &Button::visualReleased>(
+        *this, args, [this] { performClick(); });
 }
 
 void Button::onFocusChanged(FocusEventArgs& args) {
     ContentControl::onFocusChanged(args);
-    // 祖先也会收到这个事件，因此读自己的焦点标志而不是事件里的方向。
-    const auto next = isFocused() ? FocusState::Focused : FocusState::Unfocused;
-    if (focusState_ != next) {
-        focusState_ = next;
-        invalidatePaint();
+    if (detail::updateFocusState(*this, focusState_)) {
         visualStateChanged();
     }
 }
 
 void Button::onKeyEvent(KeyEventArgs& args) {
-    if (!isEnabled() || args.phase != RoutingPhase::Target || args.action != KeyAction::Down) {
-        return;
-    }
-    if (args.code == KeyCode::Space || args.code == KeyCode::Enter) {
+    if (detail::targetKeyDown(*this, args) && detail::activationKey(args.code)) {
         performClick();
         args.handled = true;
     }

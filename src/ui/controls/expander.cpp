@@ -13,6 +13,7 @@
 #include <string>
 #include <utility>
 
+#include "ui/behaviors/activation.hpp"
 #include "ui/element_payloads.hpp"
 #include "ui/input_internal.hpp"
 #include "ui/page_host.hpp"
@@ -436,10 +437,7 @@ void Expander::onPointerEvent(PointerEventArgs& args) {
 }
 
 void Expander::onKeyEvent(KeyEventArgs& args) {
-    if (!isEnabled() || args.phase != RoutingPhase::Target || args.action != KeyAction::Down) {
-        return;
-    }
-    if (args.code == KeyCode::Space || args.code == KeyCode::Enter) {
+    if (detail::targetKeyDown(*this, args) && detail::activationKey(args.code)) {
         toggleFromUser();
         args.handled = true;
     }

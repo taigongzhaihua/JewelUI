@@ -2,6 +2,7 @@
 
 #include <utility>
 
+#include "ui/behaviors/activation.hpp"
 #include "ui/element_payloads.hpp"
 
 namespace jewel {
@@ -71,46 +72,11 @@ void ToggleSwitch::paint(PaintContext& context) {
 }
 
 void ToggleSwitch::onPointerEvent(PointerEventArgs& args) {
-    if (!isEnabled() || args.phase != RoutingPhase::Target) {
-        return;
-    }
-    if (args.action == PointerAction::Enter) {
-        setCommonState(isPressed() ? CommonState::Pressed : CommonState::PointerOver);
-        return;
-    }
-    if (args.action == PointerAction::Leave) {
-        setCommonState(CommonState::Normal);
-        return;
-    }
-    if (args.action == PointerAction::Cancel) {
-        // 按下被取消了：抬起不会再来，按下态收回去也不算切换。
-        setCommonState(isPointerOver() ? CommonState::PointerOver : CommonState::Normal);
-        args.handled = true;
-        return;
-    }
-    if (args.button != PointerButton::Left) {
-        return;
-    }
-    if (args.action == PointerAction::Down) {
-        args.handled = true;
-        setCommonState(CommonState::Pressed);
-        return;
-    }
-    if (args.action == PointerAction::Up) {
-        const bool inside = localBounds().contains(args.position);
-        setCommonState(inside ? CommonState::PointerOver : CommonState::Normal);
-        if (inside) {
-            toggle();
-        }
-        args.handled = true;
-    }
+    detail::handlePress<&ToggleSwitch::setCommonState>(*this, args, [this] { toggle(); });
 }
 
 void ToggleSwitch::onKeyEvent(KeyEventArgs& args) {
-    if (!isEnabled() || args.phase != RoutingPhase::Target || args.action != KeyAction::Down) {
-        return;
-    }
-    if (args.code == KeyCode::Space || args.code == KeyCode::Enter) {
+    if (detail::targetKeyDown(*this, args) && detail::activationKey(args.code)) {
         toggle();
         args.handled = true;
     }
@@ -118,11 +84,7 @@ void ToggleSwitch::onKeyEvent(KeyEventArgs& args) {
 
 void ToggleSwitch::onFocusChanged(FocusEventArgs& args) {
     Control::onFocusChanged(args);
-    // 祖先也会收到这个事件，因此读自己的焦点标志而不是事件里的方向。
-    const auto next = isFocused() ? FocusState::Focused : FocusState::Unfocused;
-    if (focusState_ != next) {
-        focusState_ = next;
-        invalidatePaint();
+    if (detail::updateFocusState(*this, focusState_)) {
         visual_->stateChanged(view());
     }
 }

@@ -64,6 +64,23 @@ void checkControl() {
 
 ## 声明行为与手动附加
 
+要在默认动作之外观察点击、空格或回车，可使用内置的 [ActivationBehavior](../../../include/jewel/ui/behaviors/activation_behavior.hpp)：
+
+```cpp
+#include <jewel/ui/behaviors/activation_behavior.hpp>
+#include <jewel/ui/controls/button.hpp>
+
+jewel::Element saveButton(jewel::Command save, jewel::Command recordActivation) {
+    return jewel::Element(jewel::Button("Save"))
+        .withCommand(save)
+        .withBehavior<jewel::ActivationBehavior>(recordActivation);
+}
+```
+
+也可通过 `control.attach<jewel::ActivationBehavior>(callback)` 安装并保留句柄。行为只在启用控件的目标阶段响应：同一指针主键按下并在控件内释放，或按下空格、回车。它先执行额外回调，不设置 `handled`，不替代默认处理。它观察的是输入手势，不是业务执行结果；直接调用 `performClick()` 不会触发它。自定义控件需要能获得焦点才能接收键盘输入。
+
+自定义行为也遵循相同的附加和协调规则：
+
 ```cpp
 auto save = jewel::Element(jewel::Button("Save"))
                 .withBehavior<ClickLog>(std::string("save"));

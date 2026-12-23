@@ -82,6 +82,7 @@
 #include <jewel/text/text_layout.hpp>
 #include <jewel/text/text_style.hpp>
 #include <jewel/ui/application.hpp>
+#include <jewel/ui/behaviors/activation_behavior.hpp>
 #include <jewel/ui/behaviors/behavior.hpp>
 #include <jewel/ui/behaviors/behavior_handle.hpp>
 #include <jewel/ui/command.hpp>
