@@ -180,6 +180,122 @@ TEST_CASE("Gallery lesson parameters update the preview and the displayed C++", 
             CHECK_FALSE(button->isEnabled());
         });
     }
+    SECTION("SplitButton") {
+        const std::string normal = gallery::everydayDesign() ? "" : "outlined";
+        exercise.operator()<gallery::SplitButtonPage>(
+            gallery::everydayDesign() ? "Variant << \"primary\"" : "Variant << \"filled\"",
+            "Variant << \"" + normal + "\"", [&](Widget& page) {
+                auto* save = findDescendant<jewel::SplitButton>(page);
+                auto* result = findDescendant<jewel::TextBlock>(page);
+                REQUIRE(save);
+                REQUIRE(result);
+                CHECK(save->variant() == normal);
+                save->performClick();
+                CHECK(result->text() == "已保存");
+                auto* menu = dynamic_cast<jewel::Menu*>(save->flyout().get());
+                REQUIRE(menu);
+                REQUIRE(menu->items().size() == 1);
+                menu->items().front()->performClick();
+                CHECK(result->text() == "已另存副本");
+            });
+    }
+    SECTION("ToggleButton") {
+        exercise.operator()<gallery::ToggleButtonPage>("Enabled << true", "Enabled << false",
+            [](Widget& page) {
+                auto* button = findDescendant<jewel::ToggleButton>(page);
+                auto* option = findDescendant<jewel::ToggleSwitch>(page);
+                REQUIRE(button);
+                REQUIRE(option);
+                CHECK_FALSE(button->isEnabled());
+                option->toggle();
+                button->performClick();
+                REQUIRE(button->checked());
+                option->toggle();
+                std::vector<jewel::Button*> buttons;
+                collectDescendants(page, buttons);
+                for (auto* item : buttons) {
+                    if (item->text() == "从模型清除") {
+                        item->performClick();
+                    }
+                }
+                CHECK_FALSE(button->checked());
+            });
+    }
+    SECTION("IconButton") {
+        exercise.operator()<gallery::IconButtonPage>("Enabled << true", "Enabled << false",
+            [](Widget& page) {
+                auto* edit = findDescendant<jewel::IconButton>(page);
+                auto* option = findDescendant<jewel::ToggleSwitch>(page);
+                auto* status = findDescendant<jewel::TextBlock>(page);
+                REQUIRE(edit);
+                REQUIRE(option);
+                REQUIRE(status);
+                CHECK_FALSE(edit->isEnabled());
+                option->toggle();
+                edit->performClick();
+                CHECK(status->text() == "正在编辑");
+            });
+    }
+    SECTION("SegmentedButton") {
+        exercise.operator()<gallery::SegmentedButtonPage>("\"按周\"", "\"周\"", [](Widget& page) {
+            auto* period = findDescendant<jewel::SegmentedButton>(page);
+            REQUIRE(period);
+            CHECK(period->items() == std::vector<std::string>{"日", "周", "月"});
+            CHECK(period->selectedIndex() == 1);
+            auto* option = findDescendant<jewel::ToggleSwitch>(page);
+            REQUIRE(option);
+            period->selectedIndex(2);
+            option->toggle();
+            CHECK(period->items().back() == "按月");
+            CHECK(period->selectedIndex() == 2);
+        });
+    }
+    SECTION("Chip") {
+        exercise.operator()<gallery::ChipPage>("Enabled << true", "Enabled << false", [&](Widget& page) {
+            std::vector<jewel::Chip*> chips;
+            collectDescendants(page, chips);
+            REQUIRE(chips.size() == 2);
+            auto* option = findDescendant<jewel::ToggleSwitch>(page);
+            auto* results = findDescendant<jewel::TextBlock>(page);
+            REQUIRE(option);
+            REQUIRE(results);
+            CHECK_FALSE(chips[0]->isEnabled());
+            CHECK_FALSE(chips[1]->isEnabled());
+            option->toggle();
+            chips[0]->performClick();
+            chips[1]->performClick();
+            CHECK(results->text() == "显示邮件：未读且已加星");
+            auto* view = frame.currentPageView();
+            REQUIRE(view);
+            std::vector<jewel::Chip*> all;
+            collectDescendants(*view, all);
+            REQUIRE(all.size() == 3);
+            all.back()->performClick();
+            CHECK_FALSE(chips[0]->checked());
+            CHECK_FALSE(chips[1]->checked());
+            CHECK(results->text() == "显示邮件：全部");
+        });
+    }
+    SECTION("Fab") {
+        exercise.operator()<gallery::FabPage>("Text << \"新建笔记\"", "Text << \"\"", [](Widget& page) {
+            auto* create = findDescendant<jewel::Fab>(page);
+            auto* count = findDescendant<jewel::TextBlock>(page);
+            REQUIRE(create);
+            REQUIRE(count);
+            CHECK(create->label().empty());
+            create->performClick();
+            CHECK(count->text() == "已新建 1 条笔记");
+        });
+        std::vector<jewel::Fab*> buttons;
+        collectDescendants(*frame.currentPageView(), buttons);
+        REQUIRE(buttons.size() == 5);
+        for (auto* button : buttons) {
+            if (button->label().empty()) {
+                const auto bounds = button->layoutBounds();
+                CHECK(bounds.width == Catch::Approx(bounds.height));
+            }
+        }
+    }
     SECTION("TextBox") {
         exercise.operator()<gallery::TextBoxPage>("Variant << \"\"",
             "Variant << \"" + gallery::alternateFieldVariant() + "\"",
@@ -320,6 +436,14 @@ TEST_CASE("The control gallery renders with theme colors", "[golden][ui]") {
     SECTION("Button") {
         REQUIRE(frame->navigateTo<gallery::ButtonPage>());
         label = "ui_controls";
+    }
+    for (const auto& entry : gallery::catalog) {
+        if (std::string_view(entry.group) == "按钮" && entry.name != "Button") {
+            DYNAMIC_SECTION("Button lesson: " << entry.name) {
+                REQUIRE(entry.navigate(*frame));
+                label = "ui_gallery_" + std::string(entry.name);
+            }
+        }
     }
     SECTION("Expanded example") {
         REQUIRE(frame->navigateTo<gallery::ButtonPage>());
