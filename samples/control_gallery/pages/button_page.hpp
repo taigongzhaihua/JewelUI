@@ -1,6 +1,7 @@
 #pragma once
 
 #include <jewel/ui/controls/button.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include "../control_page.hpp"
 
@@ -25,9 +26,9 @@ private:
     Property<int> clicks{0};
 
     Element clickButton(const char* label, const char* variant) {
-        return Element(Button(label).variant(variant)).withCommand(Command([this] {
-            clicks.set(clicks.get() + 1);
-        }));
+        using namespace jewel::properties;
+        return Button(label) | Variant << variant
+            | OnCommand << [this] { clicks.set(clicks.get() + 1); };
     }
 
     std::vector<DemoCase> examples() {
@@ -67,8 +68,10 @@ private:
         return {
             demoCase(
                 "点击命令",
-                "Element(Button(\"点我 +1\")).withCommand(\n"
-                "    Command([this] { clicks.set(clicks.get() + 1); }))",
+                "using namespace jewel::properties;\n"
+                "Button(\"点我 +1\")\n"
+                "    | Variant << \"" + std::string(everydayDesign() ? "primary" : "tonal") + "\"\n"
+                "    | OnCommand << [this] { clicks.set(clicks.get() + 1); }",
                 Column().spacing(12.0f).children({
                     Row().children(
                         {clickButton("点我 +1", everydayDesign() ? "primary" : "tonal")}),

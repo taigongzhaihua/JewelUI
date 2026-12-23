@@ -134,6 +134,10 @@ public:
     Thickness visualInset() const override;
 
 protected:
+    /// @brief 保存激活与关闭回调。
+    /// @return 菜单事件载荷。
+    std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
+
     /// @brief 让菜单容器外观按内容尺寸给出期望尺寸（含内边距与阴影留白）。
     /// @param[in] availableSize 可用尺寸，单位 DIP。
     /// @return 期望尺寸，单位 DIP。

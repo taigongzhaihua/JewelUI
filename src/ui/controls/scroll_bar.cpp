@@ -4,6 +4,8 @@
 #include <cmath>
 #include <utility>
 
+#include "ui/element_internal.hpp"
+
 namespace jewel {
 
 namespace {
@@ -92,6 +94,13 @@ ScrollBar& ScrollBar::thumbBrush(Brush value) {
 
 float ScrollBar::thickness() const noexcept {
     return thickness_ ? *thickness_ : visual_->thickness(theme());
+}
+
+std::shared_ptr<const detail::ElementPayload> ScrollBar::snapshotPayload() const {
+    return std::make_shared<detail::EventPayload>(nullptr, TypeId{},
+        [handler = valueChanged_](Widget& widget) {
+            dynamic_cast<ScrollBar&>(widget).onValueChanged(handler);
+        });
 }
 
 void ScrollBar::onValueChanged(std::function<void(float)> handler) {

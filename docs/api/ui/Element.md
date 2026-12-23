@@ -51,6 +51,10 @@ jewel::Element labelFrame() {
 - `Key` 标识同级元素，`Part` 供模板查找部件，两者互不替代。`<<` 会立即保存名称内容，可传 `std::string_view`；空字符串清除对应名称。
 - `Children` 整体替换对外开放的子元素列表，不会覆盖控件自行管理的内部子树。
 
+## 命令与事件
+
+用 `Button("保存") | OnCommand << save` 声明无参主动作；需要事件参数时用 `Button("保存") | OnClick << [](const RoutedEventArgs& args) { /* ... */ }`。事件名和签名由具体控件决定，不会自动给控件添加新事件。非空命令只覆盖对应的主事件，移除命令后恢复快照中的处理器。详见[命令与事件](Command.md)。
+
 ## 用 auto 保存和派生声明
 
 ```cpp

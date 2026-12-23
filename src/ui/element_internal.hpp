@@ -12,6 +12,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -33,6 +34,21 @@ struct ElementPayload {
     /// @par 生命周期
     /// 由 `std::shared_ptr<const ElementPayload>` 共享持有，元素复制不复制载荷。
     virtual ~ElementPayload() = default;
+};
+
+/// @brief 先恢复构建器回调，再应用管道中按事件去重的覆盖。
+struct EventPayload final : ElementPayload {
+    /// @brief 构建器快照与管道事件共用同一不可变载荷身份。
+    /// @param[in] original 控件原有载荷。
+    /// @param[in] key 事件标识，空标识保留给构建器回调。
+    /// @param[in] install 安装回调的函数。
+    EventPayload(std::shared_ptr<const ElementPayload> original, TypeId key, std::function<void(Widget&)> install)
+        : base(std::move(original)) {
+        handlers.emplace_back(key, std::move(install));
+    }
+
+    std::shared_ptr<const ElementPayload> base; ///< 原控件专用载荷。
+    std::vector<std::pair<TypeId, std::function<void(Widget&)>>> handlers; ///< 按首次声明顺序安装。
 };
 
 /// @brief 构造与协调属性表共用的临时索引。下标加一存储，始终预留一个空槽。

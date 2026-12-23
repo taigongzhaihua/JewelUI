@@ -145,6 +145,10 @@ public:
     void onValueChanged(std::function<void(float)> handler);
 
 protected:
+    /// @brief 保存滚动值变化回调。
+    /// @return 滚动事件载荷。
+    std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
+
     Size measure(Size availableSize) override;
     void paint(PaintContext& context) override;
     void onPointerEvent(PointerEventArgs& args) override;

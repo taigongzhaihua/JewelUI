@@ -141,6 +141,10 @@ public:
     Frame& onNavigated(NavigationHandler handler);
 
 protected:
+    /// @brief 保存导航前后回调。
+    /// @return 导航事件载荷。
+    std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
+
     /// @brief 页面承载件给出期望尺寸。
     /// @param[in] availableSize 可用尺寸，单位 DIP。
     /// @return 期望尺寸，单位 DIP。

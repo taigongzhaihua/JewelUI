@@ -153,6 +153,10 @@ public:
                                                              Invalidation::Measure);
 
 protected:
+    /// @brief 同时保存列表项点击和展开回调。
+    /// @return 导航项事件载荷。
+    std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
+
     Size measureVisual(Size availableSize, std::optional<Size> content) override;
     void stateChangedVisual() override;
     void paintVisual(PaintContext& context) override;

@@ -909,6 +909,28 @@ void detail::PropertyPipe::name(NameAssignment assignment) {
     target = std::move(assignment.value);
 }
 
+void detail::PropertyPipe::command(Command command) {
+    edit().command = std::make_shared<const Command>(std::move(command));
+}
+
+void detail::PropertyPipe::event(TypeId key, std::function<void(Widget&)> install) {
+    auto& payload = edit().payload;
+    if (const auto* previous = dynamic_cast<const EventPayload*>(payload.get())) {
+        auto next = std::make_shared<EventPayload>(*previous);
+        const auto found = std::ranges::find_if(next->handlers, [key](const auto& item) {
+            return item.first == key;
+        });
+        if (found == next->handlers.end()) {
+            next->handlers.emplace_back(key, std::move(install));
+        } else {
+            found->second = std::move(install);
+        }
+        payload = std::move(next);
+    } else {
+        payload = std::make_shared<EventPayload>(payload, key, std::move(install));
+    }
+}
+
 void detail::PropertyPipe::children(Elements elements) {
     if (!ownsChildTree_) {
         edit().children = std::move(elements);

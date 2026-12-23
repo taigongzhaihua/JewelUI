@@ -171,6 +171,13 @@ MenuItem* Menu::itemAt(std::size_t index) const noexcept {
     return index < impl_->items.size() ? impl_->items[index].get() : nullptr;
 }
 
+std::shared_ptr<const detail::ElementPayload> Menu::snapshotPayload() const {
+    return std::make_shared<detail::EventPayload>(nullptr, TypeId{},
+        [activate = impl_->activate, dismiss = impl_->dismiss](Widget& widget) {
+            dynamic_cast<Menu&>(widget).onActivate(activate).onDismiss(dismiss);
+        });
+}
+
 Menu& Menu::onActivate(ActivateHandler handler) {
     impl_->activate = std::move(handler);
     return *this;

@@ -11,6 +11,9 @@
 #include <jewel/ui/controls/badge.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/check_box.hpp>
+#include <jewel/ui/controls/chip.hpp>
+#include <jewel/ui/controls/frame.hpp>
+#include <jewel/ui/controls/page.hpp>
 #include <jewel/ui/controls/radio_button.hpp>
 #include <jewel/ui/controls/progress_bar.hpp>
 #include <jewel/ui/controls/slider.hpp>
@@ -76,6 +79,9 @@ static_assert(!AcceptsProperty<jewel::Button, decltype(p::Value << 1.0f)>);
 static_assert(!AcceptsProperty<jewel::Button, decltype(p::Enabled << "false")>);
 static_assert(!AcceptsProperty<jewel::Slider, decltype(p::Value << "wrong")>);
 static_assert(!AcceptsProperty<jewel::Button&, decltype(p::Text << "Save")>);
+static_assert(!AcceptsProperty<jewel::Button, decltype(p::OnClick << [] {})>);
+static_assert(!AcceptsProperty<Border, decltype(p::OnClick << [](const jewel::RoutedEventArgs&) {})>);
+static_assert(!AcceptsProperty<jewel::Slider, decltype(p::OnValueChanged << [](float, float) {})>);
 static_assert(!std::is_reference_v<decltype(jewel::Button() | p::Text << "Save")>);
 static_assert(!std::is_reference_v<decltype(Column() | p::Children << jewel::Elements{})>);
 
@@ -130,6 +136,80 @@ TEST_CASE("Border overrides inherit untouched theme edges and release removed bi
     reconciler.reconcile(base, *root);
     limit.set(9.0f);
     CHECK_FALSE(root->hasAttached(Border::BorderMiterLimitProperty));
+}
+
+TEST_CASE("Piped commands override the final chip action and restore independent events", "[property]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    std::string calls;
+    const auto base = jewel::Chip()
+        | p::OnClick << [&](const jewel::RoutedEventArgs&) { calls += 'C'; }
+        | p::OnToggled << [&](bool) { calls += 'T'; };
+    const auto action = base | p::OnCommand << [&] { calls += 'A'; };
+    const Element filter = action | p::Variant << "filter";
+    const auto root = reconciler.mount(filter, dispatcher);
+    auto* chip = dynamic_cast<jewel::Chip*>(root.get());
+    REQUIRE(chip);
+    chip->performClick();
+    CHECK(calls == "AC");
+    calls.clear();
+    reconciler.reconcile(action | p::OnClick << [&](const auto&) { calls += 'X'; }, *root);
+    chip->performClick();
+    CHECK(calls == "A");
+    calls.clear();
+    reconciler.reconcile(action | p::OnCommand << jewel::Command{} | p::Variant << "filter", *root);
+    chip->performClick();
+    CHECK(calls == "TC");
+    calls.clear();
+    reconciler.reconcile(filter, *root);
+    reconciler.reconcile(base | p::Variant << "filter", *root);
+    chip->performClick();
+    CHECK(calls == "TC");
+}
+
+TEST_CASE("Event branches replace callbacks and release removed captures", "[property]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    int calls = 0;
+    const auto base = CaptionButton() | p::OnClick << [&](const jewel::RoutedEventArgs& args) {
+        CHECK(args.source == args.target);
+        ++calls;
+    };
+    const auto root = reconciler.mount(base, dispatcher);
+    auto* button = dynamic_cast<jewel::Button*>(root.get());
+    REQUIRE(button);
+    auto token = std::make_shared<int>(0);
+    std::weak_ptr<int> weak = token;
+    reconciler.reconcile(base | p::OnClick << [token](const auto&) { ++*token; }, *root);
+    button->performClick();
+    CHECK(*token == 1);
+    CHECK(calls == 0);
+    token.reset();
+    reconciler.reconcile(base, *root);
+    CHECK(weak.expired());
+    button->performClick();
+    CHECK(calls == 1);
+    reconciler.reconcile(jewel::Button(), *root);
+    button->performClick();
+    CHECK(calls == 1);
+}
+
+TEST_CASE("Frame event removal restores the original builder callbacks", "[property]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    std::string calls;
+    jewel::Frame builder;
+    builder.onNavigated([&](auto&) { calls += 'B'; });
+    const auto base = std::move(builder) | p::Key << "frame";
+    const auto root = reconciler.mount(base | p::OnNavigating << [&](auto&) { calls += 'N'; }
+        | p::OnNavigated << [&](auto&) { calls += 'D'; }, dispatcher);
+    auto* frame = dynamic_cast<jewel::Frame*>(root.get());
+    REQUIRE(frame);
+    REQUIRE(frame->navigateTo(jewel::Page() | p::Key << "one"));
+    CHECK(calls == "ND");
+    reconciler.reconcile(base, *root);
+    REQUIRE(frame->navigateTo(jewel::Page() | p::Key << "two"));
+    CHECK(calls == "NDB");
 }
 
 TEST_CASE("Structural pipes own names and isolate key and part overrides", "[property]") {

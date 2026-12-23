@@ -7,6 +7,7 @@
 
 #include <array>
 #include <concepts>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -22,6 +23,35 @@ namespace jewel {
 using Elements = std::vector<Element>;
 
 namespace detail {
+
+/// @brief 独立于属性表的命令声明。
+struct CommandAssignment {
+    Command command; ///< 控件主动作。
+};
+
+/// @brief 待解析的强类型事件声明。
+/// @tparam Resolve 查找控件事件设置方法的函数。
+/// @tparam F 回调类型。
+template <auto Resolve, class F>
+struct EventAssignment {
+    F handler; ///< 事件处理函数。
+};
+
+/// @brief 按宿主类型解析事件方法。
+/// @tparam Resolve 事件方法选择函数。
+template <auto Resolve>
+struct EventSelector {
+    static inline constexpr char tag = 0; ///< 同一事件的所有回调类型共享标识。
+    /// @brief 保存回调，组合管道时检查控件和签名。
+    /// @tparam F 回调类型。
+    /// @param[in] handler 事件处理函数。
+    /// @return 待解析的事件声明。
+    template <class F>
+        requires std::copy_constructible<F>
+    auto operator<<(F handler) const {
+        return EventAssignment<Resolve, F>{std::move(handler)};
+    }
+};
 
 /// @brief 元素结构中的名称字段，不参与属性绑定。
 enum class ElementName {
@@ -80,6 +110,15 @@ public:
     /// @brief 替换协调键或模板部件名。
     /// @param[in] assignment 名称声明。
     void name(NameAssignment assignment);
+
+    /// @brief 设置元素主命令。
+    /// @param[in] command 命令，空命令撤销覆盖。
+    void command(Command command);
+
+    /// @brief 替换同一事件的处理器，不影响其他事件。
+    /// @param[in] key 事件选择器身份。
+    /// @param[in] install 挂载或更新时安装处理器。
+    void event(TypeId key, std::function<void(Widget&)> install);
 
     /// @brief 替换对外开放的子元素列表。
     /// @param[in] elements 声明的子元素。
@@ -211,6 +250,31 @@ public:
         return declaration;
     }
 
+    /// @brief 在最终属性生效后由控件映射主命令。
+    /// @param[in] declaration 原声明。
+    /// @param[in] assignment 主命令。
+    /// @return 更新命令的声明。
+    friend Declaration operator|(Declaration declaration, detail::CommandAssignment assignment) {
+        declaration.pipe_.command(std::move(assignment.command));
+        return declaration;
+    }
+
+    /// @brief 仅接受控件已有的事件及其原始回调签名。
+    /// @tparam Resolve 事件方法选择函数。
+    /// @tparam F 回调类型。
+    /// @param[in] declaration 原声明。
+    /// @param[in] assignment 事件声明。
+    /// @return 更新回调的声明。
+    template <auto Resolve, class F>
+        requires requires(C& host, F handler) {
+            (host.*Resolve(std::type_identity<C>{}))(std::move(handler));
+        }
+    friend Declaration operator|(Declaration declaration, detail::EventAssignment<Resolve, F> assignment) {
+        declaration.pipe_.event(TypeId(&detail::EventSelector<Resolve>::tag),
+            installer(Resolve(std::type_identity<C>{}), std::move(assignment.handler)));
+        return declaration;
+    }
+
     /// @brief 设置子元素。
     /// @param[in] elements 子元素列表。
     void setChildren(Elements elements) { pipe_.children(std::move(elements)); }
@@ -218,6 +282,14 @@ public:
 private:
     template <class, class...>
     friend class Declaration;
+
+    // 继承事件属于声明该方法的基类，挂载工厂不一定构造临时构建器的派生类型。
+    template <class Host, class Result, class Handler>
+    static auto installer(Result (Host::*setter)(Handler), std::type_identity_t<Handler> handler) {
+        return [setter, handler = std::move(handler)](Widget& widget) {
+            (dynamic_cast<Host&>(widget).*setter)(handler);
+        };
+    }
 
     template <class... Previous, class V>
     Declaration(detail::PropertyPipe&& pipe, std::tuple<Previous...>&& previous, V&& value)
@@ -272,6 +344,49 @@ namespace properties {
 inline constexpr auto Key = detail::ElementName::Key; ///< 同级元素的协调键。
 inline constexpr auto Part = detail::ElementName::Part; ///< 控件模板内的部件名。
 
+/// @brief 元素主命令选择器。
+struct CommandSelector {
+    /// @brief 保存无参动作或已有命令。
+    /// @tparam F 可复制的无参动作类型。
+    /// @param[in] handler 命令或动作。
+    /// @return 主命令声明。
+    template <class F>
+        requires (std::copy_constructible<F> && std::invocable<F&>)
+    auto operator<<(F handler) const {
+        return detail::CommandAssignment{Command(std::move(handler))};
+    }
+};
+
+inline constexpr CommandSelector OnCommand{}; ///< 最终属性决定主命令对应的动作。
+
+/// @brief 将控件已有的事件设置方法暴露为管道选择器。
+/// @param Name 事件名，不含 on 前缀。
+#define JEWEL_EVENT_SELECTOR(Name)                                                           \
+    inline constexpr detail::EventSelector<                                                 \
+        []<class C>(std::type_identity<C>) -> decltype(&C::on##Name) {                      \
+            return &C::on##Name;                                                           \
+        }> On##Name{};
+
+JEWEL_EVENT_SELECTOR(Activate)
+JEWEL_EVENT_SELECTOR(BackRequested)
+JEWEL_EVENT_SELECTOR(Checked)
+JEWEL_EVENT_SELECTOR(Click)
+JEWEL_EVENT_SELECTOR(Closed)
+JEWEL_EVENT_SELECTOR(Dismiss)
+JEWEL_EVENT_SELECTOR(ExpandedChanged)
+JEWEL_EVENT_SELECTOR(ItemInvoked)
+JEWEL_EVENT_SELECTOR(Navigated)
+JEWEL_EVENT_SELECTOR(Navigating)
+JEWEL_EVENT_SELECTOR(PaneOpenChanged)
+JEWEL_EVENT_SELECTOR(SearchSubmitted)
+JEWEL_EVENT_SELECTOR(SearchTextChanged)
+JEWEL_EVENT_SELECTOR(SelectionChanged)
+JEWEL_EVENT_SELECTOR(Submit)
+JEWEL_EVENT_SELECTOR(TextChanged)
+JEWEL_EVENT_SELECTOR(Toggled)
+JEWEL_EVENT_SELECTOR(ValueChanged)
+#undef JEWEL_EVENT_SELECTOR
+
 /// @brief 子元素声明，保留原有子树所有权和协调语义。
 struct ChildrenSelector {
     /// @brief 已收集的子元素声明。
@@ -314,6 +429,7 @@ JEWEL_PROPERTY_SELECTOR(AcceptsReturn)
 JEWEL_PROPERTY_SELECTOR(Action)
 JEWEL_PROPERTY_SELECTOR(Actions)
 JEWEL_PROPERTY_SELECTOR(Activated)
+inline constexpr auto& OnActivated = Activated; ///< 列表行激活复用已有的处理器属性。
 JEWEL_PROPERTY_SELECTOR(Alignment)
 JEWEL_PROPERTY_SELECTOR(Axis)
 JEWEL_PROPERTY_SELECTOR(BackButtonEnabled)

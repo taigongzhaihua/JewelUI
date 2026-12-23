@@ -96,6 +96,13 @@ void NavigationItem::writeExpanded(bool value) {
     }
 }
 
+std::shared_ptr<const detail::ElementPayload> NavigationItem::snapshotPayload() const {
+    return std::make_shared<detail::EventPayload>(ListItem::snapshotPayload(), TypeId{},
+        [handler = expandedChanged_](Widget& widget) {
+            dynamic_cast<NavigationItem&>(widget).onExpandedChanged(handler);
+        });
+}
+
 NavigationItem& NavigationItem::onExpandedChanged(ExpandedHandler handler) {
     expandedChanged_ = std::move(handler);
     return *this;

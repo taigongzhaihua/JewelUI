@@ -164,7 +164,16 @@ public:
             }
             widget.appliedPayload_ = payload;
         }
-        widget.applyElement(*payload);
+        if (const auto* events = dynamic_cast<const EventPayload*>(payload.get())) {
+            if (events->base) {
+                widget.applyElement(*events->base);
+            }
+            for (const auto& handler : events->handlers) {
+                handler.second(widget);
+            }
+        } else {
+            widget.applyElement(*payload);
+        }
         return true;
     }
 

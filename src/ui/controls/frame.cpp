@@ -253,6 +253,13 @@ std::size_t Frame::backDepth() const { return impl_->back.size(); }
 
 std::size_t Frame::forwardDepth() const { return impl_->forward.size(); }
 
+std::shared_ptr<const detail::ElementPayload> Frame::snapshotPayload() const {
+    return std::make_shared<detail::EventPayload>(nullptr, TypeId{},
+        [before = impl_->navigating, after = impl_->navigated](Widget& widget) {
+            dynamic_cast<Frame&>(widget).onNavigating(before).onNavigated(after);
+        });
+}
+
 Frame& Frame::onNavigating(NavigationHandler handler) {
     impl_->navigating = std::move(handler);
     return *this;
