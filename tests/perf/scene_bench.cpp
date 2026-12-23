@@ -10,18 +10,21 @@
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/check_box.hpp>
+#include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/search_box.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/toggle_button.hpp>
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/properties.hpp>
+#include <jewel/ui/tooltip_service.hpp>
 #include <jewel/ui/widget.hpp>
 
 #include <algorithm>
 #include <array>
 #include <catch_amalgamated.hpp>
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <set>
 #include <string>
@@ -283,48 +286,61 @@ TEST_CASE("Building button declarations without mounting", "[perf][scene]") {
 TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
     using jewel::Button;
     using jewel::Element;
+    using jewel::Grid;
+    using jewel::TooltipService;
     Dispatcher dispatcher;
     jewel::detail::Reconciler reconciler;
-    const auto measure = [&](const char* name, auto build) {
-        const auto root = reconciler.mount(build(), dispatcher);
-        REQUIRE(root);
-        CHECK(root->getProperty(Button::TextProperty) == "Save");
-        CHECK(root->getProperty(Button::VariantProperty) == "outlined");
-        CHECK(root->minWidth() == 120.0f);
-        CHECK(root->minHeight() == 40.0f);
-        CHECK(root->maxWidth() == 240.0f);
-        CHECK(root->opacity() == 0.75f);
-        CHECK(root->clipToBounds());
-        CHECK(root->zIndex() == 3);
-
-        constexpr int count = 2000;
+    constexpr int count = 2000;
+    struct Path {
+        const char* name;
+        std::function<Element()> build;
+        std::array<double, 12> samples{};
+    };
+    const auto compare = [&](auto paths, auto verify) {
         std::vector<Element> elements;
         elements.reserve(count);
-        std::array<double, 7> samples{};
-        for (auto& sample : samples) {
+        const auto batch = [&](const Path& path) {
             elements.clear();
             const auto start = std::chrono::steady_clock::now();
             for (int i = 0; i < count; ++i) {
-                elements.push_back(build());
+                elements.push_back(path.build());
             }
-            sample = milliseconds(std::chrono::steady_clock::now() - start);
+            return milliseconds(std::chrono::steady_clock::now() - start);
+        };
+        for (const auto& path : paths) {
+            batch(path);
+            const auto root = reconciler.mount(elements.back(), dispatcher);
+            REQUIRE(root);
+            verify(*root);
         }
-        std::sort(samples.begin(), samples.end());
-        WARN(name << " 2000 declarations (ms): " << samples[samples.size() / 2]);
+        // 每轮轮换起点，让每条路径在每个位置出现相同次数。
+        for (std::size_t pass = 0; pass < paths.front().samples.size(); ++pass) {
+            for (std::size_t i = 0; i < paths.size(); ++i) {
+                auto& path = paths[(pass + i) % paths.size()];
+                path.samples[pass] = batch(path);
+            }
+        }
+        for (auto& path : paths) {
+            auto& samples = path.samples;
+            std::sort(samples.begin(), samples.end());
+            const auto mid = samples.size() / 2;
+            WARN(path.name << " 2000 declarations (ms): " << (samples[mid - 1] + samples[mid]) / 2);
 #if defined(_MSC_VER)
-        // 保留容器容量，只统计最后一批声明释放前后的活跃堆差值。
-        const auto full = heap();
-        elements.clear();
-        const auto empty = heap();
-        WARN(name << ": " << full.first - empty.first << " live blocks, "
-             << full.second - empty.second << " bytes");
+            // 在计时之外测量，保留容器容量，不把活跃堆块误作累计分配次数。
+            batch(path);
+            const auto full = heap();
+            elements.clear();
+            const auto empty = heap();
+            WARN(path.name << ": " << full.first - empty.first << " live blocks, "
+                 << full.second - empty.second << " bytes");
 #endif
+        }
     };
-    measure("Setters", []() -> Element {
+    const auto setters = []() -> Element {
         return Button().text("Save").variant("outlined").minWidth(120.0f).minHeight(40.0f)
             .maxWidth(240.0f).opacity(0.75f).clipToBounds(true).zIndex(3);
-    });
-    measure("setProperty", []() -> Element {
+    };
+    const auto direct = []() -> Element {
         return Button().setProperty(Button::TextProperty, std::string("Save"))
             .setProperty(Button::VariantProperty, std::string("outlined"))
             .setProperty(Widget::MinWidthProperty, 120.0f)
@@ -333,14 +349,14 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
             .setProperty(Widget::OpacityProperty, 0.75f)
             .setProperty(Widget::ClipToBoundsProperty, true)
             .setProperty(Widget::ZIndexProperty, 3);
-    });
-    measure("Pipe", []() -> Element {
+    };
+    const auto pipe = []() -> Element {
         using namespace jewel::properties;
         return Button() | Text << "Save" | Variant << "outlined"
             | MinWidth << 120.0f | MinHeight << 40.0f | MaxWidth << 240.0f
             | Opacity << 0.75f | ClipToBounds << true | ZIndex << 3;
-    });
-    measure("withProperty", [] {
+    };
+    const auto immutable = [] {
         return Element(Button()).withProperty(Button::TextProperty, std::string("Save"))
             .withProperty(Button::VariantProperty, std::string("outlined"))
             .withProperty(Widget::MinWidthProperty, 120.0f)
@@ -349,6 +365,41 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
             .withProperty(Widget::OpacityProperty, 0.75f)
             .withProperty(Widget::ClipToBoundsProperty, true)
             .withProperty(Widget::ZIndexProperty, 3);
+    };
+    compare(std::array{Path{"Setters", setters}, Path{"setProperty", direct},
+                       Path{"Pipe", pipe}, Path{"withProperty", immutable}}, [](const Widget& root) {
+        CHECK(root.getProperty(Button::TextProperty) == "Save");
+        CHECK(root.getProperty(Button::VariantProperty) == "outlined");
+        CHECK(root.minWidth() == 120.0f);
+        CHECK(root.minHeight() == 40.0f);
+        CHECK(root.maxWidth() == 240.0f);
+        CHECK(root.opacity() == 0.75f);
+        CHECK(root.clipToBounds());
+        CHECK(root.zIndex() == 3);
+    });
+
+    const std::string label = "Save the current document";
+    jewel::Property<std::string> source{std::string("Help")};
+    const auto tip = jewel::bind(source);
+    const auto mixed = [&] {
+        return Element(Button(label).setProperty(Grid::RowProperty, 1)
+                           .setProperty(Grid::ColumnProperty, 2).minWidth(120.0f))
+            .withBinding(TooltipService::TextProperty, tip);
+    };
+    const auto mixedPipe = [&]() -> Element {
+        using namespace jewel::properties;
+        return Button() | Text << label | Grid::Row << 1 | Grid::Column << 2
+            | MinWidth << 120.0f | TooltipService::Text << tip;
+    };
+    compare(std::array{Path{"Mixed explicit", mixed}, Path{"Mixed pipe", mixedPipe}},
+            [&](const Widget& root) {
+        CHECK(root.getProperty(Button::TextProperty) == label);
+        CHECK(Grid::row(root) == 1);
+        CHECK(Grid::column(root) == 2);
+        CHECK(root.minWidth() == 120.0f);
+        CHECK(root.getProperty(TooltipService::Text) == source.get());
+        source.set(source.get() == "Help" ? "More" : "Help");
+        CHECK(root.getProperty(TooltipService::Text) == source.get());
     });
 }
 

@@ -868,7 +868,11 @@ Widget::operator Element() const {
     const std::uint64_t version = isAttached() ? propertyVersion_ : 0u;
     std::vector<PropertyEntry> properties;
     collectProperties(properties);
-    properties.insert(properties.end(), attached_.begin(), attached_.end());
+    if (!attached_.empty()) {
+        // 这是冻结前的最后一次追加，避免把按比例扩容留下的空槽带进长期共享的快照。
+        properties.reserve(properties.size() + attached_.size());
+        properties.insert(properties.end(), attached_.begin(), attached_.end());
+    }
     // 工厂只在它造的类型与元素自己一致时才带上：子类会继承基类的 override，
     // 那样造出来的是基类（测试替身、需要构造参数的子类都会踩到），退回注册表更安全。
     Widget::InstanceFactory factory = instanceFactory();
@@ -1158,7 +1162,7 @@ const PropertyDescriptor<Shape> Widget::HitTestShapeProperty{"Widget.HitTestShap
                                                  Invalidation::None};
 
 void Widget::collectProperties(std::vector<PropertyEntry>& properties) const {
-    properties.reserve(properties.size() + 22);
+    properties.reserve(properties.size() + 23);
     const auto defaults = [](bool passive, auto read) {
         Widget base;
         base.hitTestVisible_ = !passive;

@@ -353,7 +353,7 @@ void Control::writeFontStyle(std::optional<FontStyle> value) {
 }
 
 void Control::collectProperties(std::vector<PropertyEntry>& properties) const {
-    // 基类共 43 项，给常见派生控件留出少量追加空间。
+    // 基类共 44 项，给常见派生控件留出少量追加空间。
     properties.reserve(properties.size() + 48);
     Widget::collectProperties(properties);
     // 先暂存实例覆盖，再解析模板键。协调器在属性写完后统一挂载，避免先装一次中间模板。
