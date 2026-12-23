@@ -1,5 +1,6 @@
 #pragma once
 
+#include <jewel/ui/properties.hpp>
 #include <jewel/ui/tooltip_service.hpp>
 
 #include "../control_page.hpp"
@@ -23,36 +24,46 @@ public:
 
 private:
     std::vector<DemoCase> examples() {
+        using namespace jewel::properties;
+        using namespace std::chrono_literals;
         return {
             demoCase(
                 "悬停提示",
-                "Element(Button(\"悬停查看提示\"))\n"
-                "    .withProperty(TooltipService::TextProperty, std::string(\"保存文件（悬停触发）\"))\n"
-                "    .withProperty(TooltipService::PlacementProperty, PopupPlacement::Above)\n"
-                "    .withProperty(TooltipService::ShowDelayProperty, std::chrono::milliseconds(400))",
-                Row().spacing(12.0f).children({
-                    Element(Button("悬停查看提示"))
-                        .withProperty(TooltipService::TextProperty, std::string("保存文件（悬停触发）"))
-                        .withProperty(TooltipService::PlacementProperty, PopupPlacement::Above)
-                        .withProperty(TooltipService::ShowDelayProperty, std::chrono::milliseconds(400)),
-                }),
+                "using namespace jewel::properties;\n"
+                "using namespace std::chrono_literals;\n"
+                "Element button = Button()\n"
+                "    | Text << \"悬停查看提示\"\n"
+                "    | TooltipService::Text << \"保存文件（悬停触发）\"\n"
+                "    | TooltipService::Placement << PopupPlacement::Above\n"
+                "    | TooltipService::ShowDelay << 400ms;",
+                Row() | Spacing << 12.0f | Children << Elements{
+                    Button()
+                        | Text << "悬停查看提示"
+                        | TooltipService::Text << "保存文件（悬停触发）"
+                        | TooltipService::Placement << PopupPlacement::Above
+                        | TooltipService::ShowDelay << 400ms,
+                },
                 "指针悬停达到延迟后弹出，移开后收起。"),
             demoCase(
                 "聚焦提示",
-                "Element(Button(\"聚焦查看提示\"))\n"
-                "    .withProperty(TooltipService::TextProperty, std::string(\"键盘焦点提示（2 秒后自动收起）\"))\n"
-                "    .withProperty(TooltipService::PlacementProperty, PopupPlacement::Right)\n"
-                "    .withProperty(TooltipService::TriggerProperty, TooltipTrigger::HoverOrFocus)\n"
-                "    .withProperty(TooltipService::ShowDelayProperty, std::chrono::milliseconds(200))\n"
-                "    .withProperty(TooltipService::DurationProperty, std::chrono::milliseconds(2000))",
-                Row().spacing(12.0f).children({
-                    Element(Button("聚焦查看提示"))
-                        .withProperty(TooltipService::TextProperty, std::string("键盘焦点提示（2 秒后自动收起）"))
-                        .withProperty(TooltipService::PlacementProperty, PopupPlacement::Right)
-                        .withProperty(TooltipService::TriggerProperty, TooltipTrigger::HoverOrFocus)
-                        .withProperty(TooltipService::ShowDelayProperty, std::chrono::milliseconds(200))
-                        .withProperty(TooltipService::DurationProperty, std::chrono::milliseconds(2000)),
-                }),
+                "using namespace jewel::properties;\n"
+                "using namespace std::chrono_literals;\n"
+                "Element button = Button()\n"
+                "    | Text << \"聚焦查看提示\"\n"
+                "    | TooltipService::Text << \"键盘焦点提示（2 秒后自动收起）\"\n"
+                "    | TooltipService::Placement << PopupPlacement::Right\n"
+                "    | TooltipService::Trigger << TooltipTrigger::HoverOrFocus\n"
+                "    | TooltipService::ShowDelay << 200ms\n"
+                "    | TooltipService::Duration << 2000ms;",
+                Row() | Spacing << 12.0f | Children << Elements{
+                    Button()
+                        | Text << "聚焦查看提示"
+                        | TooltipService::Text << "键盘焦点提示（2 秒后自动收起）"
+                        | TooltipService::Placement << PopupPlacement::Right
+                        | TooltipService::Trigger << TooltipTrigger::HoverOrFocus
+                        | TooltipService::ShowDelay << 200ms
+                        | TooltipService::Duration << 2000ms,
+                },
                 "通过 Tab 聚焦按钮同样可以查看提示。"),
         };
     }

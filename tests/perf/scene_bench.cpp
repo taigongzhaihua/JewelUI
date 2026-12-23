@@ -15,6 +15,7 @@
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/toggle_button.hpp>
 #include <jewel/ui/paint_context.hpp>
+#include <jewel/ui/properties.hpp>
 #include <jewel/ui/widget.hpp>
 
 #include <algorithm>
@@ -332,6 +333,12 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
             .setProperty(Widget::OpacityProperty, 0.75f)
             .setProperty(Widget::ClipToBoundsProperty, true)
             .setProperty(Widget::ZIndexProperty, 3);
+    });
+    measure("Pipe", []() -> Element {
+        using namespace jewel::properties;
+        return Button() | Text << "Save" | Variant << "outlined"
+            | MinWidth << 120.0f | MinHeight << 40.0f | MaxWidth << 240.0f
+            | Opacity << 0.75f | ClipToBounds << true | ZIndex << 3;
     });
     measure("withProperty", [] {
         return Element(Button()).withProperty(Button::TextProperty, std::string("Save"))

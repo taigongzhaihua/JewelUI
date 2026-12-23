@@ -16,7 +16,7 @@
 
 ### 声明覆盖与迁移边界
 
-- [UI 头文件](../include/jewel/ui) 中 52 个文件声明了 245 个静态描述符：227 个 `PropertyKey`、17 个 `AttachedProperty`、1 个 `DecorationKey`。这是声明数，不是控件 API 覆盖率。
+- [UI 头文件](../include/jewel/ui) 中 51 个文件声明了 244 个静态描述符：226 个 `PropertyKey`、17 个 `AttachedProperty`、1 个 `DecorationKey`（本节沿用当时的类型名）。第 36 阶段编译验证时排除了注释中的 `TextProperty` 示例。这里统计的是声明数，不是控件 API 覆盖率。
 - [Widget](../include/jewel/ui/widget.hpp) 有 23 个普通属性键。尺寸使用最小/最大约束，没有独立的 `WidthKey`、`HeightKey`；`visible(false)` 映射到 `Visibility::Collapsed`。`theme` 和 `tag` 没有同名属性键。`cornerRadius` 的双参数形式同时配置圆角与平滑度，不能只改名。
 - [Button](../include/jewel/ui/controls/button.hpp) 自身的文字和变体有键，`onClick` 没有同名键。子元素、协调标识、命令与行为由专门的声明路径处理；即使统一表达式，也要保留各自的生命周期和协调语义。
 - [核心层](../include/jewel/core/property.hpp) 已有 `jewel::Property<T>` 表示可观察数据源。静态成员可以采用 `…Property` 后缀，不应将 `PropertyKey<T>` 直接改为同名类型。

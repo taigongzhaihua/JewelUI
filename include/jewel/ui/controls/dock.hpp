@@ -76,6 +76,8 @@ public:
     /// @brief Dock 子项的 Side 附加属性。
     static inline const AttachedProperty<DockSide> SideProperty{"Dock.Side", DockSide::Left, Invalidation::Measure};
 
+    static inline constexpr auto& Side = SideProperty; ///< 子项吸附边。
+
 protected:
     Size measure(Size availableSize) override;
     void arrange(Rect finalRect) override;

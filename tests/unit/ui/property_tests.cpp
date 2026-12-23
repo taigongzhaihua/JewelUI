@@ -25,6 +25,7 @@
 #include <jewel/ui/controls/wrap.hpp>
 #include <jewel/ui/layout.hpp>
 #include <jewel/ui/panel.hpp>
+#include <jewel/ui/properties.hpp>
 #include <jewel/ui/property_descriptor.hpp>
 #include <jewel/ui/tooltip_service.hpp>
 
@@ -53,6 +54,18 @@ using jewel::detail::Reconciler;
 
 namespace {
 
+namespace p = jewel::properties;
+
+template <class C, class Assignment>
+concept AcceptsProperty = requires(C&& widget, Assignment assignment) {
+    std::forward<C>(widget) | assignment;
+};
+
+static_assert(!AcceptsProperty<jewel::Button, decltype(p::Value << 1.0f)>);
+static_assert(!AcceptsProperty<jewel::Button, decltype(p::Enabled << "false")>);
+static_assert(!AcceptsProperty<jewel::Slider, decltype(p::Value << "wrong")>);
+static_assert(!AcceptsProperty<jewel::Button&, decltype(p::Text << "Save")>);
+
 Ref<Widget> mount(const Element& element, Dispatcher& dispatcher) {
     Reconciler reconciler;
     Ref<Widget> widget = reconciler.mount(element, dispatcher);
@@ -65,6 +78,69 @@ Brush colour(std::uint32_t argb) {
 }
 
 } // namespace
+
+TEST_CASE("Property pipes resolve inherited and same-name properties before freezing", "[property]") {
+    using namespace jewel::properties;
+    using jewel::Grid;
+    using jewel::TooltipService;
+    Dispatcher dispatcher;
+    const Element tree = Column() | Spacing << 8.0f | Children << jewel::Elements{
+        jewel::Button() | Text << "Save" | MinWidth << 120.0f | Enabled << false
+            | Grid::Row << 1 | TooltipService::Text << "Help" | jewel::Badge::AttachedText << "3",
+        jewel::TextBlock() | Text << "Title" | Opacity << 0.75f,
+    };
+    auto root = mount(tree, dispatcher);
+    REQUIRE(root->children().size() == 2);
+    CHECK(root->getProperty(Column::SpacingProperty) == 8.0f);
+    const auto& button = *root->children()[0];
+    CHECK(button.getProperty(jewel::Button::TextProperty) == "Save");
+    CHECK(button.minWidth() == 120.0f);
+    CHECK_FALSE(button.getProperty(jewel::Control::EnabledProperty));
+    CHECK(button.getProperty(Grid::RowProperty) == 1);
+    CHECK(button.getProperty(TooltipService::TextProperty) == "Help");
+    CHECK(button.getProperty(jewel::Badge::AttachedTextProperty) == "3");
+    const auto& label = *root->children()[1];
+    CHECK(label.getProperty(jewel::TextBlock::TextProperty) == "Title");
+    CHECK(label.opacity() == 0.75f);
+    REQUIRE_THROWS_AS(jewel::Button(dispatcher) | Text << "live", jewel::LogicError);
+}
+
+TEST_CASE("Piped bindings subscribe at mount and the last assignment wins", "[property]") {
+    Dispatcher dispatcher;
+    Property<std::string> source{std::string("first")};
+    Property<int> row{1};
+    const Element bound = jewel::Button() | p::Text << "old" | p::Text << jewel::bindTwoWay(source)
+        | jewel::Grid::Row << jewel::bind(row) | p::MinHeight << 40.0f;
+    source.set("latest");
+    auto button = mount(bound, dispatcher);
+    CHECK(button->getProperty(jewel::Button::TextProperty) == "latest");
+    CHECK(button->minHeight() == 40.0f);
+    button->setProperty(jewel::Button::TextProperty, std::string("reverse"));
+    CHECK(source.get() == "reverse");
+    row.set(2);
+    CHECK(button->getProperty(jewel::Grid::Row) == 2);
+    const Element fixed = jewel::Button() | p::Text << jewel::bind(source) | p::Text << "fixed"
+        | jewel::Grid::Row << jewel::bind(row) | jewel::Grid::Row << 0;
+    Reconciler reconciler;
+    reconciler.reconcile(fixed, *button);
+    row.set(4);
+    source.set("ignored");
+    CHECK(button->getProperty(jewel::Button::TextProperty) == "fixed");
+    CHECK(button->hasAttached(jewel::Grid::RowProperty));
+    CHECK(button->getProperty(jewel::Grid::Row) == 0);
+}
+
+TEST_CASE("Bound and static decorations keep their pipe order", "[property]") {
+    static const auto paint = +[](jewel::PaintContext&, const Widget&, const int&) {};
+    static const jewel::DecorationProperty<int> first{"Test.First", 0, *paint};
+    static const jewel::DecorationProperty<int> second{"Test.Second", 0, *paint};
+    Property<int> source{1};
+    const Element element = Border() | first << jewel::bind(source) | second << 2;
+    const auto entries = jewel::detail::ElementAccess::properties(element);
+    REQUIRE(entries.size() >= 2);
+    CHECK(entries[entries.size() - 2].key == &first);
+    CHECK(entries.back().key == &second);
+}
 
 TEST_CASE("Attached keys accept user types and distinguish equal names", "[property]") {
     struct Marker {

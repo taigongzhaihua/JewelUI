@@ -78,6 +78,9 @@ public:
     /// @brief Canvas 子项的 Top 附加属性。
     static inline const AttachedProperty<float> TopProperty{"Canvas.Top", 0.0f, Invalidation::Measure};
 
+    static inline constexpr auto& Left = LeftProperty; ///< 子项横向位置。
+    static inline constexpr auto& Top = TopProperty;   ///< 子项纵向位置。
+
 protected:
     Size measure(Size availableSize) override;
     void arrange(Rect finalRect) override;

@@ -194,6 +194,11 @@ public:
     /// @brief Grid 子项的 ColumnSpan 附加属性。
     static inline const AttachedProperty<int> ColumnSpanProperty{"Grid.ColumnSpan", 1, Invalidation::Measure};
 
+    static inline constexpr auto& Row = RowProperty;               ///< 子项行号。
+    static inline constexpr auto& Column = ColumnProperty;         ///< 子项列号。
+    static inline constexpr auto& RowSpan = RowSpanProperty;       ///< 子项跨行数。
+    static inline constexpr auto& ColumnSpan = ColumnSpanProperty; ///< 子项跨列数。
+
 protected:
     Size measure(Size availableSize) override;
     void arrange(Rect finalRect) override;

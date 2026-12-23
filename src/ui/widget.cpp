@@ -516,13 +516,17 @@ void Widget::invalidateAttached(const PropertyDescriptorBase& key) {
     }
 }
 
-bool Widget::storeAttached(const PropertyDescriptorBase& key, std::shared_ptr<const void> value) {
-    const auto found = std::ranges::find(attached_, &key, &PropertyEntry::key);
+void Widget::storeSupplement(PropertyEntry entry) {
+    const auto found = std::ranges::find(attached_, entry.key, &PropertyEntry::key);
     if (found == attached_.end()) {
-        attached_.push_back({&key, std::move(value), {}});
+        attached_.push_back(std::move(entry));
     } else {
-        found->value = std::move(value);
+        *found = std::move(entry);
     }
+}
+
+bool Widget::storeAttached(const PropertyDescriptorBase& key, std::shared_ptr<const void> value) {
+    storeSupplement({&key, std::move(value), {}});
     invalidateAttached(key);
     return true;
 }
@@ -1076,7 +1080,7 @@ void Widget::recordOwnDisplayList(bool ownOverlay) {
     // 只在重录时解析装饰。回调可能修改附加表，先保留本次录制的配置快照。
     std::vector<std::pair<const detail::Decoration*, std::shared_ptr<const void>>> decorations;
     for (const auto& entry : attached_) {
-        if (entry.key->invalidation() == Invalidation::Paint) {
+        if (entry.value && entry.key->invalidation() == Invalidation::Paint) {
             if (const auto* decoration = dynamic_cast<const detail::Decoration*>(entry.key)) {
                 decorations.emplace_back(decoration, entry.value);
             }

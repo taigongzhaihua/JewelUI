@@ -2,24 +2,25 @@
 
 [控件概览](../controls.md) · [提示控件声明](../../../include/jewel/ui/controls/tooltip.hpp) · [TooltipService](../../../include/jewel/ui/tooltip_service.hpp)
 
-`jewel::Tooltip` 只负责绘制提示条，计时和显示由 `TooltipService` 管理。推荐在目标元素上用 `withProperty` 按需声明附加属性。只需要默认悬停提示时，设置 `TooltipService::TextProperty` 即可。
+`jewel::Tooltip` 只负责绘制提示条，计时和显示由 `TooltipService` 管理。推荐在目标控件的[属性管道](../ui/Element.md)中按需声明附加属性。只需要默认悬停提示时，设置 `TooltipService::Text` 即可。
 
 ```cpp
 #include <jewel/ui/controls/button.hpp>
-#include <jewel/ui/element.hpp>
-#include <jewel/ui/popup.hpp>
+#include <jewel/ui/properties.hpp>
 #include <jewel/ui/tooltip_service.hpp>
 
 jewel::Element removeButton() {
     using namespace jewel;
-    return Element(Button("删除"))
-        .withProperty(TooltipService::TextProperty, std::string("删除所选项目"))
-        .withProperty(TooltipService::PlacementProperty, PopupPlacement::Above)
-        .withProperty(TooltipService::TriggerProperty, TooltipTrigger::HoverOrFocus);
+    using namespace jewel::properties;
+    return Button()
+        | Text << "删除"
+        | TooltipService::Text << "删除所选项目"
+        | TooltipService::Placement << PopupPlacement::Above
+        | TooltipService::Trigger << TooltipTrigger::HoverOrFocus;
 }
 ```
 
-动态值可用 `withBinding` 绑定同一把键，已挂载控件可用 `setProperty` 单独更新。`TooltipService::attach` 是批量写入接口，会显式设置全部七个附加属性，包括 `TooltipOptions` 中未指定的默认值。若要保留其他配置或让宿主提供默认值，请只设置需要的键。
+动态值可用 `TooltipService::Text << binding`。短名和完整的 `TooltipService::TextProperty` 是同一个描述符，已有 `Element` 可用 `withProperty` 或 `withBinding`，已挂载控件可用 `setProperty` 单独更新。`TooltipService::attach` 是批量写入接口，会显式设置全部七个附加属性，包括 `TooltipOptions` 中未指定的默认值。若要保留其他配置或让宿主提供默认值，请只设置需要的键。
 
 等待中的同一锚点保留原显示截止时间。到点时服务重新检查控件是否仍在该窗口内、触发方式是否匹配，并读取最新文字和显示时长。更改 `showDelay` 不会重新启动本次等待。
 

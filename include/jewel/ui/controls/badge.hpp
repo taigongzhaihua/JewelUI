@@ -114,6 +114,11 @@ public:
     static inline const AttachedProperty<float> OffsetYProperty{
         "Badge.OffsetY", 0.0f, Invalidation::Paint};
 
+    static inline constexpr auto& AttachedText = AttachedTextProperty; ///< 附加徽标文字。
+    static inline constexpr auto& Anchor = AnchorProperty;             ///< 附加徽标锚点。
+    static inline constexpr auto& OffsetX = OffsetXProperty;           ///< 横向偏移。
+    static inline constexpr auto& OffsetY = OffsetYProperty;           ///< 纵向偏移。
+
     /// @brief 给元素附加一份徽标配置。
     /// @param[in] child 锚点元素；无效元素原样返回。
     /// @param[in] options 徽标配置；默认空文字即小徽标圆点。

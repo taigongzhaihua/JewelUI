@@ -118,6 +118,14 @@ public:
     static inline const AttachedProperty<bool> ConstrainToOwnerProperty{
         "TooltipService.ConstrainToOwner", false, Invalidation::None};
 
+    static inline constexpr auto& Text = TextProperty;                         ///< 提示文字。
+    static inline constexpr auto& Placement = PlacementProperty;               ///< 提示位置。
+    static inline constexpr auto& Trigger = TriggerProperty;                   ///< 触发方式。
+    static inline constexpr auto& ShowDelay = ShowDelayProperty;               ///< 显示延迟。
+    static inline constexpr auto& Duration = DurationProperty;                 ///< 显示时长。
+    static inline constexpr auto& Gap = GapProperty;                           ///< 锚点间距。
+    static inline constexpr auto& ConstrainToOwner = ConstrainToOwnerProperty; ///< 限制在窗口内。
+
     /// @brief 给元素附加一份提示条配置。
     /// @param[in] child 目标元素。
     /// @param[in] options 提示条配置。

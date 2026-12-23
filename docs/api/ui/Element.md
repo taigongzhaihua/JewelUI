@@ -4,6 +4,33 @@
 
 `jewel::Element` 保存“希望界面是什么样”的快照，不是屏幕上的控件。`Button("保存")` 这样的临时对象完成转换后可以销毁；挂载时，框架根据描述创建或更新有线程归属的实例。需要在重建后仍保留的业务状态应由模型或 [Component](Component.md) 持有。
 
+## 用属性管道声明控件
+
+包含 [properties.hpp](../../../include/jewel/ui/properties.hpp)，用 `<<` 提供值，用 `|` 组合声明。`<<` 优先级更高，不需要额外括号。
+
+```cpp
+#include <jewel/ui/controls/button.hpp>
+#include <jewel/ui/controls/grid.hpp>
+#include <jewel/ui/properties.hpp>
+#include <jewel/ui/tooltip_service.hpp>
+
+jewel::Element actions(jewel::Binding<std::string> label) {
+    using namespace jewel;
+    using namespace jewel::properties;
+    return Grid() | ColumnSpacing << 8.0f | Children << Elements{
+        Button() | Text << label | MinWidth << 120.0f | Grid::Column << 0,
+        Button() | Text << "删除" | Grid::Column << 1
+            | TooltipService::Text << "删除所选项目"
+            | TooltipService::Placement << PopupPlacement::Above,
+    };
+}
+```
+
+- 普通属性按左侧具体类型查找，包括继承的属性。`Text` 在按钮上选择 `Button::TextProperty`。遇到类型同名时可用 `namespace p = jewel::properties;` 和 `p::Text` 等限定名。
+- 附加属性由提供者限定，例如 `Grid::Column` 是 `Grid::ColumnProperty` 的引用，不会创建新属性。自定义 `AttachedProperty<T>` 和 `DecorationProperty<T>` 也可直接使用 `<<`。
+- 字符串字面量可直接传给字符串属性。数值应避免窄化，例如透明度用 `0.8f`。绑定类型必须与属性一致，挂载时才读取并订阅。同一属性的最后一次声明生效。
+- 管道操作未关联调度器的临时控件，转换到 `Element` 时一次性生成快照。保存结果请写 `Element button = Button() | Text << "保存";`，不要用 `auto` 推导控件或保存临时引用。已有不可变元素用 `withProperty`、`withBinding` 派生；已挂载控件用 `setProperty`、`bindProperty` 更新。
+
 ## 从一份描述派生两项
 
 ```cpp
