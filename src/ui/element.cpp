@@ -77,7 +77,7 @@ void detail::PropertyPipe::addBehavior(std::shared_ptr<const BehaviorDeclaration
 
 namespace detail {
 
-std::shared_ptr<const std::vector<PropertyEntry>>
+std::shared_ptr<const PropertyTable>
 ElementAccess::freezeProperties(std::vector<PropertyEntry> entries, std::span<PropertyEntry> changes) {
     // 逆序只保留每个键最后一项，标记完成后再压实，避免改变有效声明的相对顺序。
     const auto mark = [&](auto firstSeen) {
@@ -141,7 +141,7 @@ ElementAccess::freezeProperties(std::vector<PropertyEntry> entries, std::span<Pr
     if (entries.empty()) {
         return {};
     }
-    return std::make_shared<const std::vector<PropertyEntry>>(std::move(entries));
+    return std::make_shared<const PropertyTable>(std::move(entries));
 }
 
 } // namespace detail

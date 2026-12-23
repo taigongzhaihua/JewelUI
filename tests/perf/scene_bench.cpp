@@ -392,7 +392,8 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
         const auto value = declaration(Button());
         return value;
     };
-    const Element prototype = Button();
+    const auto& defaults = jewel::detail::PropertyDefaults::forType<Button>();
+    const Element& prototype = defaults.prototype;
     const Element seed = sparseSeed(prototype);
     const auto derived = [&]() -> Element {
         return declaration(prototype | jewel::as<Button>);
@@ -471,7 +472,7 @@ TEST_CASE("Comparing sparse declaration semantics", "[perf][scene]") {
     namespace p = jewel::properties;
     Dispatcher dispatcher;
     jewel::detail::Reconciler reconciler;
-    const Element full = Button();
+    const Element& full = jewel::detail::PropertyDefaults::forType<Button>().prototype;
     const Element sparse = sparseSeed(full);
     const Element factoryOnly = ElementAccess::make(full.type(), {}, 0, {}, nullptr, {},
                                                      ElementAccess::factory(full));
@@ -509,7 +510,12 @@ TEST_CASE("Comparing sparse declaration semantics", "[perf][scene]") {
         REQUIRE(root->getProperty(Slider::MaximumProperty) == 200.0f);
         return root->getProperty(Slider::ValueProperty);
     };
-    const Element slider = Slider();
+    const auto& metadata = jewel::detail::PropertyDefaults::forType<Slider>();
+    const Element& slider = metadata.prototype;
+    const auto keys = ElementAccess::properties(slider);
+    const auto maximum = metadata.positions.find(keys, &Slider::MaximumProperty);
+    REQUIRE(maximum != 0);
+    CHECK(maximum < metadata.positions.find(keys, &Slider::ValueProperty));
     const auto expected = value(range(slider));
     const Element outOfOrder = range(sparseSeed(slider));
     const auto actual = value(outOfOrder);

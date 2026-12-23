@@ -15,12 +15,20 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 #include <jewel/ui/property_descriptor.hpp>
 #include <jewel/ui/type_id.hpp>
 #include <jewel/ui/widget.hpp>
+
+namespace jewel {
+/// @brief 已核对默认命令载荷的按钮。
+class Button;
+/// @brief 已核对范围属性写入次序的滑块。
+class Slider;
+}
 
 /// @brief 元素数据、载荷与访问入口的内部实现细节
 namespace jewel::detail {
@@ -61,16 +69,33 @@ public:
     /// @param[in] key 待查找的键。
     /// @return 槽位引用，零表示尚未登记。
     std::uint8_t& slot(std::span<const PropertyEntry> entries, const PropertyDescriptorBase* key) {
+        return slots_[probe(entries, key)];
+    }
+
+    /// @brief 查询已冻结的索引，未命中时返回零。
+    /// @param[in] entries 创建索引时使用的属性表。
+    /// @param[in] key 待查找的键。
+    /// @return 从一开始的属性序号。
+    std::uint8_t find(std::span<const PropertyEntry> entries, const PropertyDescriptorBase* key) const {
+        return slots_[probe(entries, key)];
+    }
+
+private:
+    std::uint8_t probe(std::span<const PropertyEntry> entries, const PropertyDescriptorBase* key) const {
         const auto address = reinterpret_cast<std::uintptr_t>(key) / alignof(PropertyDescriptorBase);
         auto index = static_cast<std::uint8_t>(address ^ (address >> 8));
         while (slots_[index] && entries[slots_[index] - 1].key != key) {
             ++index;
         }
-        return slots_[index];
+        return index;
     }
 
-private:
     std::array<std::uint8_t, capacity + 1> slots_{};
+};
+
+/// @brief 实例声明的属性值，不持有子树、命令或事件载荷。
+struct PropertyTable {
+    std::vector<PropertyEntry> entries;
 };
 
 /// @brief 元素持有的不可变声明式数据
@@ -92,7 +117,7 @@ struct ElementData {
     std::vector<Element> children; ///< 子元素，按声明顺序。
     std::shared_ptr<const ElementPayload> payload; ///< 声明式载荷，空表示无载荷。
     /// @brief 属性表，按声明顺序（设计 05 §3.4）
-    std::shared_ptr<const std::vector<PropertyEntry>> properties;
+    std::shared_ptr<const PropertyTable> properties;
     /// @brief 用户操作该元素时要求控件执行的命令
     ///
     /// 共享持有，使元素复制保持廉价。
@@ -146,7 +171,7 @@ public:
         if (element.data_ == nullptr || !element.data_->properties) {
             return {};
         }
-        return *element.data_->properties;
+        return element.data_->properties->entries;
     }
 
     /// @brief 用已有数据构造元素句柄
@@ -207,8 +232,39 @@ public:
     /// @param[in] entries 待冻结的属性条目。
     /// @param[in,out] changes 管道覆盖项；冻结时转移所有权。
     /// @return 共享的不可变属性表。
-    static std::shared_ptr<const std::vector<PropertyEntry>>
+    static std::shared_ptr<const PropertyTable>
     freezeProperties(std::vector<PropertyEntry> entries, std::span<PropertyEntry> changes = {});
+};
+
+/// @brief 默认值与声明次序来自独立的空构建器，不采样用户实例。
+struct PropertyDefaults {
+    Element prototype;
+    PropertySlots positions;
+
+    /// @brief 仅为已核对默认构造语义的类型创建一次元数据。
+    /// @tparam T 不依赖实例环境的控件类型。
+    /// @return 同一类型共享的只读默认声明。
+    template <class T>
+        requires (std::is_same_v<T, Button> || std::is_same_v<T, Slider>)
+    static const PropertyDefaults& forType() {
+        static const PropertyDefaults defaults = [] {
+            PropertyDefaults result{T{}, {}};
+            const auto entries = ElementAccess::properties(result.prototype);
+            const auto& data = *ElementAccess::get(result.prototype);
+            if (entries.empty() || entries.size() > 64 || data.ownsChildTree || !data.children.empty() ||
+                !data.factory.create || data.type != T::typeTag() || !data.key.empty() || data.command) {
+                throw LogicError("Invalid control default declaration");
+            }
+            for (std::size_t i = 0; i < entries.size(); ++i) {
+                if (entries[i].isBinding()) {
+                    throw LogicError("Control defaults cannot contain bindings");
+                }
+                result.positions.slot(entries, entries[i].key) = static_cast<std::uint8_t>(i + 1);
+            }
+            return result;
+        }();
+        return defaults;
+    }
 };
 
 } // namespace jewel::detail

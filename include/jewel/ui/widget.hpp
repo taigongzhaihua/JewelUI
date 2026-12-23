@@ -62,6 +62,8 @@ namespace detail {
 
 /// @brief 声明管道的构建器访问入口。
 class PropertyPipe;
+/// @brief 不可变声明属性表；与实例上的当前属性值分开保存。
+struct PropertyTable;
 /// @brief 直接访问控件私有状态与附加属性的访问器。
 class WidgetAccess;
 /// @brief 同时使测量和显示列表失效，只沿父链传播一次。
@@ -1163,7 +1165,7 @@ private:
     std::weak_ptr<const detail::ElementPayload> appliedPayload_;
     // 协调器最后应用的元素属性声明：重建时只写入真正变了的声明，控件自己
     // 因用户交互产生的取值（例如输入框里的文本）因此不会被清掉。
-    std::shared_ptr<const std::vector<PropertyEntry>> declaredProperties_;
+    std::shared_ptr<const detail::PropertyTable> declaredProperties_;
     // 同表再次协调时仍需写入的条目；全 1 表示尚未记录或走通用路径。
     std::uint64_t propertyReplayMask_ = UINT64_MAX;
     // 本控件所在窗口的路由器；只有根控件持有，

@@ -187,7 +187,7 @@ public:
     /// @brief 上一次应用的元素属性声明
     /// @param[in] widget 目标控件。
     /// @return 属性表；从未应用过时为空。
-    static std::shared_ptr<const std::vector<PropertyEntry>>
+    static std::shared_ptr<const PropertyTable>
     declaredProperties(const Widget& widget) noexcept {
         return widget.declaredProperties_;
     }

@@ -607,7 +607,7 @@ void Widget::setLoaded(bool value) {
     } else if (std::exchange(restoreDeclaredBindings_, false) && declaredProperties_) {
         // 保留的子树可能直接接回而没有重新协调。只恢复声明绑定，不回写普通属性。
         const auto properties = declaredProperties_;
-        for (const auto& entry : *properties) {
+        for (const auto& entry : properties->entries) {
             if (!loaded_ || declaredProperties_ != properties) {
                 break;
             }
@@ -910,7 +910,7 @@ void detail::PropertyPipe::checkType(TypeId expected) const {
 void detail::PropertyPipe::prepareEntries() {
     auto& data = edit();
     if (data.properties) {
-        entries_ = *data.properties;
+        entries_ = data.properties->entries;
         data.properties.reset();
     }
 }

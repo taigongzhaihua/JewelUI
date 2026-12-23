@@ -79,7 +79,7 @@ void applyProperties(Widget& widget, const Element& element) {
     auto replay = WidgetAccess::propertyReplayMask(widget);
     WidgetAccess::prepareDeclaredBindings(widget, declared, sameTable);
     if (!sameTable && previousOwner) {
-        WidgetAccess::clearRemovedAttachments(widget, *previousOwner, declared);
+        WidgetAccess::clearRemovedAttachments(widget, previousOwner->entries, declared);
     }
     if (sameTable && replay != UINT64_MAX) {
         for (auto pending = replay; pending != 0; pending &= pending - 1) {
@@ -88,7 +88,7 @@ void applyProperties(Widget& widget, const Element& element) {
     } else if (sameTable && declared.size() <= 64) {
         replay = compareProperties<true>(widget, declared, declared);
     } else if (previousOwner && !declared.empty()) {
-        replay = compareProperties<false>(widget, declared, *previousOwner);
+        replay = compareProperties<false>(widget, declared, previousOwner->entries);
     } else {
         // 首次挂载或清空声明不需要旧值索引。
         for (const auto& entry : declared) {
