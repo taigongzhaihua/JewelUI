@@ -11,4 +11,6 @@ inline std::string githubSourceUrl(std::string_view path) {
 
 void openExternalUrl(const std::string& url);
 
+bool copyExampleCode(const std::string& code);
+
 } // namespace gallery

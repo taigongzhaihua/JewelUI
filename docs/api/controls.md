@@ -7,6 +7,10 @@
 
 每个控件由一个 `Page` 子类演示，例如 [ButtonPage](../../samples/control_gallery/pages/button_page.hpp)。在[目录](../../samples/control_gallery/catalog.hpp)注册页面后，首页、侧栏与搜索共用该入口。
 
+在预览下展开「查看 C++ 代码」，点击「复制代码」复制当前片段。三个入门页的开关会同时更新预览和代码，复制的是当前参数对应的写法，而不是整页程序。使用时包含对应控件的头文件和 `<jewel/ui/properties.hpp>`，把绑定的 `Property` 保存在页面或模型中。
+
+新增示例时，先说明用户要完成的操作和预期结果，再用 [demoCase 或 liveDemo](../../samples/control_gallery/control_page.hpp) 组合预览和代码。固定示例用 `demoCase`；有参数的示例用 `liveDemo`，让预览绑定与代码字符串从同一个属性派生。比如 [SliderPage](../../samples/control_gallery/pages/slider_page.hpp) 用同一份步长绑定驱动 `Step` 和代码，不需要重新创建滑块。
+
 建议阅读顺序：[声明与复用](ui/Element.md) → [运行时节点](ui/Widget.md) → [布局](ui/LayoutEngine.md) → [输入路由](ui/InputRouter.md)。已有控件需要组合成新页面时，先看 [Component](ui/Component.md)；需要自定义外观或交互时看 [Control](ui/Control.md)。[完整测试示例](guides/ui-tree.md) 不需要打开原生窗口。
 
 使用无系统标题栏窗口时，可用 [TitleBar](controls/TitleBar.md) 接管拖动、双击、系统菜单和窗口按钮；为现有控件增加说明时，可通过 [Tooltip](controls/Tooltip.md) 配置悬停或焦点提示。

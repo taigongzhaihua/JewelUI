@@ -210,62 +210,63 @@ inline SvgDocument pageIcon(std::string_view name) {
 }
 
 struct Entry : PageInfo {
+    const char* summary;
     bool (*navigate)(Frame&);
 };
 
 template <class T>
-constexpr Entry entry() {
-    return {T::info, [](Frame& frame) { return frame.navigateTo<T>(); }};
+constexpr Entry entry(const char* summary) {
+    return {T::info, summary, [](Frame& frame) { return frame.navigateTo<T>(); }};
 }
 
 inline constexpr Entry catalog[] = {
-    entry<ButtonPage>(),
-    entry<SplitButtonPage>(),
-    entry<ToggleButtonPage>(),
-    entry<IconButtonPage>(),
-    entry<SegmentedButtonPage>(),
-    entry<ChipPage>(),
-    entry<FabPage>(),
-    entry<CheckBoxPage>(),
-    entry<RadioButtonPage>(),
-    entry<ToggleSwitchPage>(),
-    entry<ComboBoxPage>(),
-    entry<TextBoxPage>(),
-    entry<SearchBoxPage>(),
-    entry<NumberBoxPage>(),
-    entry<SliderPage>(),
-    entry<RangeSliderPage>(),
-    entry<ListPage>(),
-    entry<ListItemPage>(),
-    entry<TreeViewPage>(),
-    entry<NavigationViewPage>(),
-    entry<FramePage>(),
-    entry<PageDemo>(),
-    entry<TabControlPage>(),
-    entry<TitleBarPage>(),
-    entry<SplitViewPage>(),
-    entry<ExpanderPage>(),
-    entry<MenuPage>(),
-    entry<DialogPage>(),
-    entry<TooltipPage>(),
-    entry<SnackbarPage>(),
-    entry<BadgePage>(),
-    entry<ProgressBarPage>(),
-    entry<ProgressRingPage>(),
-    entry<BorderPage>(),
-    entry<CardPage>(),
-    entry<DividerPage>(),
-    entry<RowPage>(),
-    entry<ColumnPage>(),
-    entry<StackPage>(),
-    entry<WrapPage>(),
-    entry<GridPage>(),
-    entry<CanvasPage>(),
-    entry<DockPage>(),
-    entry<ScrollViewerPage>(),
-    entry<TextBlockPage>(),
-    entry<ImagePage>(),
-    entry<VectorImagePage>(),
+    entry<ButtonPage>("点击执行命令"),
+    entry<SplitButtonPage>("主操作与下拉菜单"),
+    entry<ToggleButtonPage>("保留按钮选中状态"),
+    entry<IconButtonPage>("用图标表示操作"),
+    entry<SegmentedButtonPage>("在分段选项间切换"),
+    entry<ChipPage>("添加快捷操作或筛选条件"),
+    entry<FabPage>("突出浮动主操作"),
+    entry<CheckBoxPage>("勾选多个独立选项"),
+    entry<RadioButtonPage>("从一组中单选"),
+    entry<ToggleSwitchPage>("立即开启或关闭设置"),
+    entry<ComboBoxPage>("从下拉列表选择"),
+    entry<TextBoxPage>("编辑文本并同步模型"),
+    entry<SearchBoxPage>("输入和提交搜索词"),
+    entry<NumberBoxPage>("输入数值与步进调整"),
+    entry<SliderPage>("拖动滑块调节音量"),
+    entry<RangeSliderPage>("选择区间的两个端点"),
+    entry<ListPage>("选择和激活列表行"),
+    entry<ListItemPage>("组合图标、标题与辅助文字"),
+    entry<TreeViewPage>("展开多级树形数据"),
+    entry<NavigationViewPage>("组织应用导航"),
+    entry<FramePage>("切换页面与浏览历史"),
+    entry<PageDemo>("承载页面标题和内容"),
+    entry<TabControlPage>("切换标签页"),
+    entry<TitleBarPage>("自定义窗口标题栏"),
+    entry<SplitViewPage>("展开或收起侧栏"),
+    entry<ExpanderPage>("按需展开详细内容"),
+    entry<MenuPage>("显示菜单与右键操作"),
+    entry<DialogPage>("请求用户确认"),
+    entry<TooltipPage>("悬停显示操作提示"),
+    entry<SnackbarPage>("显示短消息与撤销操作"),
+    entry<BadgePage>("标记未读数量或状态"),
+    entry<ProgressBarPage>("显示线性进度"),
+    entry<ProgressRingPage>("显示环形进度"),
+    entry<BorderPage>("添加边框与圆角"),
+    entry<CardPage>("将相关内容分组"),
+    entry<DividerPage>("分隔相邻内容"),
+    entry<RowPage>("水平排列子项"),
+    entry<ColumnPage>("垂直排列子项"),
+    entry<StackPage>("叠放多层内容"),
+    entry<WrapPage>("空间不足时自动换行"),
+    entry<GridPage>("划分行列与跨列区域"),
+    entry<CanvasPage>("按坐标放置子项"),
+    entry<DockPage>("贴边布局与填充剩余空间"),
+    entry<ScrollViewerPage>("滚动查看超出视口的内容"),
+    entry<TextBlockPage>("展示和排版文本"),
+    entry<ImagePage>("缩放与裁剪位图"),
+    entry<VectorImagePage>("展示与着色矢量图"),
 };
 
 inline std::string normalizeSearch(std::string_view query) {
@@ -291,7 +292,8 @@ inline std::vector<const Entry*> searchCatalog(std::string_view query) {
     }
     std::vector<const Entry*> matches;
     for (const auto& item : catalog) {
-        const auto fields = normalizeSearch(std::string(item.name) + " " + item.group + " " + item.description);
+        const auto fields = normalizeSearch(std::string(item.name) + " " + item.group + " " +
+                                            item.summary + " " + item.description);
         if (std::ranges::all_of(words, [&](const auto& word) { return fields.find(word) != fields.npos; })) {
             matches.push_back(&item);
         }

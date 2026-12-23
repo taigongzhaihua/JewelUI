@@ -112,6 +112,9 @@ TEST_CASE("Gallery labels center vertically in a taller row", "[golden][ui]") {
 TEST_CASE("Gallery search combines terms and opens the matching example", "[golden][ui]") {
     CHECK(gallery::searchCatalog(" \t ").size() == std::size(gallery::catalog));
     CHECK(gallery::searchCatalog("not-a-control").empty());
+    const auto volume = gallery::searchCatalog("滑块 调节音量");
+    REQUIRE(volume.size() == 1);
+    CHECK(volume.front()->name == "Slider");
     const auto results = gallery::searchCatalog("  输入   tExTbOx ");
     REQUIRE(results.size() == 1);
     CHECK(results.front()->name == "TextBox");
@@ -136,6 +139,63 @@ TEST_CASE("Gallery search combines terms and opens the matching example", "[gold
     CHECK(frame.currentPageView()->key() == "TextBox");
     REQUIRE(frame.goBack());
     CHECK(frame.currentPageView()->key() == "Search:输入 textbox");
+}
+
+TEST_CASE("Gallery lesson parameters update the preview and the displayed C++", "[golden][ui]") {
+    Dispatcher dispatcher;
+    jewel::Frame frame(dispatcher);
+    const auto exercise = [&]<class Page>(std::string_view before, std::string_view after, auto verify) {
+        REQUIRE(frame.navigateTo<Page>());
+        const auto layout = [&] {
+            jewel::detail::measureWidget(frame, jewel::Size{900, 680});
+            jewel::detail::arrangeWidget(frame, jewel::Rect{0, 0, 900, 680});
+        };
+        layout();
+        auto& page = *frame.currentPageView();
+        auto* option = findDescendant<jewel::ToggleSwitch>(page);
+        auto* panel = findDescendant<jewel::Expander>(page);
+        REQUIRE(option);
+        REQUIRE(panel);
+        CHECK_FALSE(panel->isExpanded());
+        panel->toggle();
+        layout();
+        auto* snippet = findDescendant<jewel::TextBlock>(*panel);
+        REQUIRE(snippet);
+        CHECK(snippet->text().find(before) != std::string::npos);
+        auto* copy = findDescendant<jewel::Button>(*panel);
+        REQUIRE(copy);
+        CHECK(copy->text() == "复制代码");
+        option->toggle();
+        layout();
+        CHECK(snippet->text().find(after) != std::string::npos);
+        auto* preview = findDescendant<jewel::Card>(page);
+        REQUIRE(preview);
+        verify(*preview);
+    };
+    SECTION("Button") {
+        exercise.operator()<gallery::ButtonPage>("Enabled << true", "Enabled << false", [](Widget& page) {
+            auto* button = findDescendant<jewel::Button>(page);
+            REQUIRE(button);
+            CHECK(button->text() == "计数 +1");
+            CHECK_FALSE(button->isEnabled());
+        });
+    }
+    SECTION("TextBox") {
+        exercise.operator()<gallery::TextBoxPage>("Variant << \"\"",
+            "Variant << \"" + gallery::alternateFieldVariant() + "\"",
+            [](Widget& page) {
+                auto* field = findDescendant<jewel::TextBox>(page);
+                REQUIRE(field);
+                CHECK(field->variant() == gallery::alternateFieldVariant());
+            });
+    }
+    SECTION("Slider") {
+        exercise.operator()<gallery::SliderPage>("Step << 1.0f", "Step << 10.0f", [](Widget& page) {
+            auto* slider = findDescendant<jewel::Slider>(page);
+            REQUIRE(slider);
+            CHECK(slider->step() == 10.0f);
+        });
+    }
 }
 
 TEST_CASE("Gallery entries navigate to distinct pages with visible previews", "[golden][ui]") {
@@ -252,7 +312,23 @@ TEST_CASE("The control gallery renders with theme colors", "[golden][ui]") {
     REQUIRE_FALSE(root->children().empty());
     auto* frame = dynamic_cast<jewel::Frame*>(root->children().front().get());
     REQUIRE(frame);
-    REQUIRE(frame->navigateTo<gallery::ButtonPage>());
+    std::string label;
+    SECTION("Home") {
+        REQUIRE(frame->navigateTo<gallery::HomePage>());
+        label = "ui_gallery_home";
+    }
+    SECTION("Button") {
+        REQUIRE(frame->navigateTo<gallery::ButtonPage>());
+        label = "ui_controls";
+    }
+    SECTION("Expanded example") {
+        REQUIRE(frame->navigateTo<gallery::ButtonPage>());
+        auto* code = findDescendant<jewel::Expander>(*frame);
+        REQUIRE(code);
+        code->theme(theme.withMotionScale(0.0f));
+        code->isExpanded(true);
+        label = "ui_gallery_code";
+    }
     // 窗口管线先按视口测量再排列；若只做排列，看到的是空的期望尺寸，每个子控件
     // 都会得到零高度的位置。
     jewel::detail::measureWidget(*root,
@@ -270,9 +346,9 @@ TEST_CASE("The control gallery renders with theme colors", "[golden][ui]") {
     const jewel::golden::Image image =
         fixture.render(composer.build(*root, options), kSize, 1.0f);
 #if defined(JEWEL_DESIGN_IS_EVERYDAY)
-    jewel::golden::dump(image, "ui_controls_everyday");
+    jewel::golden::dump(image, label + "_everyday");
 #else
-    jewel::golden::dump(image, "ui_controls_md3");
+    jewel::golden::dump(image, label + "_md3");
 #endif
 
     // 背景底色是主题的 surface，而不是渲染目标的清屏颜色。

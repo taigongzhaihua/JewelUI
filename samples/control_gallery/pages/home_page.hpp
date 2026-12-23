@@ -47,11 +47,13 @@ public:
                 }
                 ListItem link(std::string(item->name));
                 link.content(VectorImage(pageIcon(item->name)));
-                links.push_back(Card().variant("outlined").content(
-                    std::move(link) | properties::SupportingText << item->description
-                    | properties::MinWidth << 250.0f | properties::MaxWidth << 250.0f
+                Card tile;
+                tile.variant("outlined").content(
+                    std::move(link) | properties::SupportingText << item->summary
                     | TooltipService::Text << item->description
-                    | properties::OnCommand << [this, item] { item->navigate(*frame()); }));
+                    | properties::OnCommand << [this, item] { item->navigate(*frame()); });
+                links.push_back(std::move(tile) | properties::MinWidth << 280.0f
+                                                | properties::MaxWidth << 280.0f);
             }
             if (!links.empty()) {
                 sections.push_back(text(std::string(group) + "  ·  " + std::to_string(links.size()),
@@ -74,14 +76,19 @@ private:
 
     template <class T>
     Element lesson(std::string heading, std::string goal) {
-        return Card().variant("filled").padding(Thickness::all(16.0f)).children({
-            Column().spacing(10.0f).minWidth(218.0f).children({
-                text(std::move(heading), Scale::TitleMedium),
+        return Card() | properties::Variant << "filled"
+            | properties::MinWidth << 204.0f | properties::MaxWidth << 204.0f
+            | properties::Padding << Thickness::all(16.0f)
+            | properties::Children << Elements{Column().spacing(10.0f).children({
+                Dock().children({
+                    VectorImage(pageIcon(T::info.name)) | Dock::Side << DockSide::Right
+                        | properties::MaxWidth << 24.0f | properties::MaxHeight << 24.0f,
+                    text(std::move(heading), Scale::TitleMedium) | Dock::Side << DockSide::Fill,
+                }),
                 text(std::move(goal), Scale::BodyMedium),
                 action(std::string(T::info.name) + "  →", [this] { frame()->navigateTo<T>(); })
                     | properties::HorizontalAlignment << HorizontalAlignment::Left,
-            }),
-        });
+            })};
     }
 };
 
