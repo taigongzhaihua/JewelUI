@@ -392,7 +392,12 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
         const auto value = declaration(Button());
         return value;
     };
-    const auto& defaults = jewel::detail::PropertyDefaults::forType<Button>();
+    using jewel::detail::PropertyDefaults;
+    const auto coldStart = std::chrono::steady_clock::now();
+    const auto& shared = PropertyDefaults::seed<Button>();
+    const auto cold = std::chrono::steady_clock::now() - coldStart;
+    WARN("Button default seed first access (us): " << milliseconds(cold) * 1000.0);
+    const auto& defaults = PropertyDefaults::forType<Button>();
     const Element& prototype = defaults.prototype;
     const Element seed = sparseSeed(prototype);
     const auto derived = [&]() -> Element {
@@ -401,6 +406,11 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
     const auto sparse = [&]() -> Element {
         return declaration(seed | jewel::as<Button>);
     };
+    const auto directSparse = [&]() -> Element {
+        return declaration(PropertyDefaults::seed<Button>() | jewel::as<Button>);
+    };
+    REQUIRE(jewel::detail::ElementAccess::properties(shared).empty());
+    REQUIRE(jewel::detail::ElementAccess::properties(directSparse()).size() == 8);
     REQUIRE(jewel::detail::ElementAccess::properties(sparse()).size() == 8);
     const auto verifyButton = [](const Widget& root) {
         CHECK(root.getProperty(Button::TextProperty) == "Save");
@@ -415,11 +425,12 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
     compare(std::array{Path{"Setters", setters}, Path{"setProperty", direct},
                        Path{"Pipe", pipe}, Path{"Derived pipe", derived}}, verifyButton);
     compare(std::array{Path{"Temporary pipe", pipe}, Path{"Saved pipe", saved},
-                       Path{"Cached defaults", derived}, Path{"Sparse", sparse}}, verifyButton);
+                       Path{"Cached defaults", derived}, Path{"Direct sparse", directSparse}}, verifyButton);
 
-    // 稀疏快照在交给协调器时才展开，计入还原成本，堆采样仍只统计声明。
+    // 同一批对照只让 Expanded sparse 付出补齐成本。每条路径从完整声明开始。
     std::array patchPaths{Path{"Pipe", pipe}, Path{"Cached defaults", derived},
-                          Path{"Expanded sparse", [&] { return expandDefaults(sparse(), prototype); }}};
+                          Path{"Expanded sparse", [&] { return expandDefaults(sparse(), prototype); }},
+                          Path{"Direct sparse", directSparse}};
     measure(patchPaths, [&](const Path& path) {
         auto root = reconciler.mount(prototype, dispatcher);
         REQUIRE(root);
@@ -449,10 +460,12 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
             | MinWidth << 120.0f | TooltipService::Text << tip;
     };
     const auto mixedPipe = [&] { return mixedDeclaration(Button()); };
-    const auto mixedSparse = [&] { return mixedDeclaration(seed | jewel::as<Button>); };
+    const auto mixedSparse = [&] {
+        return mixedDeclaration(PropertyDefaults::seed<Button>() | jewel::as<Button>);
+    };
     REQUIRE(jewel::detail::ElementAccess::properties(mixedSparse()).size() == 5);
     compare(std::array{Path{"Mixed derived", mixed}, Path{"Mixed pipe", mixedPipe},
-                       Path{"Mixed sparse", mixedSparse}},
+                       Path{"Mixed direct sparse", mixedSparse}},
             [&](const Widget& root) {
         CHECK(root.getProperty(Button::TextProperty) == label);
         CHECK(Grid::row(root) == 1);
