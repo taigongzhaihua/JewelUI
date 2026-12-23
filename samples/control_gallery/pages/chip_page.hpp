@@ -1,6 +1,7 @@
 #pragma once
 
 #include <jewel/ui/controls/chip.hpp>
+#include <jewel/ui/tooltip_service.hpp>
 
 #include "../control_page.hpp"
 
@@ -27,10 +28,10 @@ private:
             demoCase(
                 "辅助芯片",
                 "Element(Chip(\"辅助芯片\")).withProperty(\n"
-                "    Widget::TooltipKey, \"辅助说明\")",
+                "    TooltipService::TextKey, std::string(\"工具提示：指针停留后显示，移开收起\"))",
                 Row().spacing(12.0f).children({
                     Element(Chip("辅助芯片"))
-                        .withProperty(Widget::TooltipKey,
+                        .withProperty(TooltipService::TextKey,
                                       std::string("工具提示：指针停留后显示，移开收起")),
                 }),
                 "辅助芯片用于轻量操作或状态提示。"),

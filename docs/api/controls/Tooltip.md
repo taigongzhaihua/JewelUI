@@ -2,7 +2,7 @@
 
 [控件概览](../controls.md) · [提示控件声明](../../../include/jewel/ui/controls/tooltip.hpp) · [TooltipService](../../../include/jewel/ui/tooltip_service.hpp)
 
-`jewel::Tooltip` 是实际绘制的提示条内容：一段单行或受外观宽度限制的文字、容器、阴影和留白。它不计时，也不自行决定何时显示。应用通常不直接把 Tooltip 放进页面，而是通过 `TooltipService::attach()` 给普通控件附加提示配置。
+`jewel::Tooltip` 只负责绘制提示条，计时和显示由 `TooltipService` 管理。推荐在目标元素上用 `withProperty` 按需声明附加属性。只需要默认悬停提示时，设置 `TooltipService::TextKey` 即可。
 
 ```cpp
 #include <jewel/ui/controls/button.hpp>
@@ -12,17 +12,14 @@
 
 jewel::Element removeButton() {
     using namespace jewel;
-    return TooltipService::attach(
-        Element(Button("删除")),
-        TooltipOptions{
-            .text = "删除所选项目",
-            .placement = PopupPlacement::Above,
-            .trigger = TooltipTrigger::HoverOrFocus,
-        });
+    return Element(Button("删除"))
+        .withProperty(TooltipService::TextKey, std::string("删除所选项目"))
+        .withProperty(TooltipService::PlacementKey, PopupPlacement::Above)
+        .withProperty(TooltipService::TriggerKey, TooltipTrigger::HoverOrFocus);
 }
 ```
 
-`attach(Element, options)` 返回带附加属性的新元素，原元素描述不会被原地修改。已挂载控件可使用 `TooltipService::attach(Widget&, options)`。也可以只调用 `Widget::tooltip(text)`；服务会使用默认位置、触发方式、延迟和间距。
+动态值可用 `withBinding` 绑定同一把键，已挂载控件可用 `setProperty` 单独更新。`TooltipService::attach` 是批量写入接口，会显式设置全部七个附加属性，包括 `TooltipOptions` 中未指定的默认值。若要保留其他配置或让宿主提供默认值，请只设置需要的键。
 
 等待中的同一锚点保留原显示截止时间。到点时服务重新检查控件是否仍在该窗口内、触发方式是否匹配，并读取最新文字和显示时长。更改 `showDelay` 不会重新启动本次等待。
 

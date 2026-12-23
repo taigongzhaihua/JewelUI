@@ -10,6 +10,7 @@
 #include <jewel/ui/controls/tab_control.hpp>
 #include <jewel/ui/controls/tab_item.hpp>
 #include <jewel/ui/controls/text_block.hpp>
+#include <jewel/ui/tooltip_service.hpp>
 #include <jewel/text/font.hpp>
 
 #include "source_link.hpp"
@@ -135,7 +136,7 @@ inline Element codeBlock(std::string code) {
 inline Element exampleLayout(const PageInfo& info, std::vector<DemoCase> examples) {
     const std::string url = githubSourceUrl(info.sourcePath);
     Element sourceLink = Element(Button("在 GitHub 查看源码").variant(subtleButtonVariant()))
-                             .withProperty(Widget::TooltipKey, url)
+                             .withProperty(TooltipService::TextKey, url)
                              .withCommand(Command([url] { openExternalUrl(url); }));
     Element header = Column()
                          .spacing(8.0f)

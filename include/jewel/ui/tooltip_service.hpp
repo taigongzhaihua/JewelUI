@@ -45,7 +45,7 @@ enum class TooltipTrigger : std::uint8_t {
 
 /// @brief 单个控件上的提示条配置（设计 05 §7.1.18）。
 ///
-/// 通过 `TooltipService::attach()` 写进控件的附加属性，或直接在元素上逐项附加。
+/// 通常在元素上按需声明附加属性；需要批量写入全部配置时使用 `TooltipService::attach()`。
 /// 文字为空时不显示提示条。
 struct TooltipOptions {
     std::string text;                              ///< 提示文字，UTF-8 编码；空串表示没有提示。
@@ -64,9 +64,9 @@ struct TooltipOptions {
 /// （`TooltipService::TextKey` 等）或兼容的 `Widget::tooltip()`：
 ///
 /// @code{.cpp}
-/// Element button = TooltipService::attach(
-///     Element(Button("删除")),
-///     TooltipOptions{.text = "删除所选项目", .placement = PopupPlacement::Above});
+/// Element button = Element(Button("删除"))
+///     .withProperty(TooltipService::TextKey, std::string("删除所选项目"))
+///     .withProperty(TooltipService::PlacementKey, PopupPlacement::Above);
 /// @endcode
 ///
 /// @par 计时与触发

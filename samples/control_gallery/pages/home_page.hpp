@@ -1,6 +1,7 @@
 #pragma once
 
 #include <jewel/ui/controls/wrap.hpp>
+#include <jewel/ui/tooltip_service.hpp>
 
 #include "../catalog.hpp"
 
@@ -46,7 +47,7 @@ public:
             }
             links.push_back(action(std::string(entry.name), [this, &entry] {
                                 entry.navigate(*frame());
-                            }).withProperty(Widget::TooltipKey, std::string(entry.description)));
+                            }).withProperty(TooltipService::TextKey, std::string(entry.description)));
         }
         flush();
         if (group.empty()) {
