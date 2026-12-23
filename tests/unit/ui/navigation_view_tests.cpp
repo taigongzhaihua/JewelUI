@@ -998,7 +998,12 @@ TEST_CASE("A compact navigation rail hides headers, separators and nested rows",
     Ref<NavigationItem> reference = makeItem<StandardIcon::FileText>("参考");
     Ref<NavigationItem> separator(new NavigationItem());
     separator->kind(NavigationItemKind::Separator);
-    Ref<NavigationItem> help = makeItem<StandardIcon::CircleHelp>("帮助");
+    Property<std::string> helpText{"查看快捷键"};
+    Ref<NavigationItem> help(new NavigationItem(dispatcher));
+    help->text("帮助");
+    help->content(Ref<Widget>(new VectorImage(jewel::style::standardIcon<StandardIcon::CircleHelp>())));
+    help->bindProperty(TooltipService::TextKey, jewel::bindTwoWay(helpText));
+    help->setProperty(TooltipService::GapKey, 11.0f);
     parent->items({child, reference});
     std::vector<bool> paneEvents;
     std::vector<int> selectionEvents;
@@ -1040,6 +1045,12 @@ TEST_CASE("A compact navigation rail hides headers, separators and nested rows",
     CHECK(parentTip.text == "文档");
     CHECK(parentTip.placement == PopupPlacement::Right);
     CHECK(parentTip.constrainToOwner);
+    CHECK(TooltipService::optionsOf(*help).text == "帮助\n查看快捷键");
+    CHECK(TooltipService::optionsOf(*help).gap == 11.0f);
+    CHECK(help->getProperty(TooltipService::TextKey) == "查看快捷键");
+    CHECK(helpText.get() == "查看快捷键");
+    helpText.set("查看指南");
+    CHECK(TooltipService::optionsOf(*help).text == "帮助\n查看指南");
 
     // 紧凑窄栏中展开父项不会显示嵌套行；二级列表改为挂在父项上的右侧弹出列表。
     parent->isExpanded(true);
@@ -1105,6 +1116,9 @@ TEST_CASE("A compact navigation rail hides headers, separators and nested rows",
     CHECK(parent->flyout() == nullptr);
     CHECK(TooltipService::optionsOf(*home).text.empty());
     CHECK(TooltipService::optionsOf(*parent).text.empty());
+    CHECK(TooltipService::optionsOf(*help).text == "查看指南");
+    CHECK(helpText.get() == "查看指南");
+    CHECK(TooltipService::optionsOf(*help).gap == 11.0f);
 }
 
 TEST_CASE("A navigation view lays out a top bar with overflow, footer and settings",

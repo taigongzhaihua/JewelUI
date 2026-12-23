@@ -158,6 +158,51 @@ TEST_CASE("Hovering a control with an attached tooltip shows it after the config
     CHECK(service.currentOptions(*window) == nullptr);
 }
 
+TEST_CASE("Pending tooltips recheck the target and options at the original deadline",
+          "[tooltipservice]") {
+    JEWEL_SKIP_UNLESS_MD3();
+    Dispatcher dispatcher;
+    Ref<Window> window(new Window(WindowOptions{}, dispatcher));
+    TooltipService service;
+    HostServicesGuard host(service);
+    Ref<Button> button(new Button("保存"));
+    TooltipService::attach(*button, TooltipOptions{.text = "原提示", .showDelay = 300ms});
+    jewel::detail::WidgetAccess::setChildren(*window, {button});
+    layoutWindow(*window);
+    jewel::detail::TooltipAccess::hoverChanged(service, *window, button.get());
+    REQUIRE(service.currentOptions(*window) != nullptr);
+    const auto start = FrameClock::now();
+    SECTION("latest text and timing without restarting the wait") {
+        button->setProperty(TooltipService::TextKey, std::string("新提示"));
+        button->setProperty(TooltipService::ShowDelayKey, 2000ms);
+        button->setProperty(TooltipService::DurationKey, 100ms);
+        service.tick(start + 400ms);
+        REQUIRE(service.isShowing(*window));
+        CHECK(service.currentOptions(*window)->text == "新提示");
+        service.tick(start + 550ms);
+        CHECK_FALSE(service.isShowing(*window));
+    }
+    SECTION("hover no longer enabled") {
+        button->setProperty(TooltipService::TriggerKey, TooltipTrigger::Focus);
+        service.tick(start + 400ms);
+        CHECK(service.currentOptions(*window) == nullptr);
+    }
+    SECTION("a removed focus declaration cannot show its old text") {
+        jewel::detail::TooltipAccess::hoverChanged(service, *window, nullptr);
+        button->setProperty(TooltipService::TriggerKey, TooltipTrigger::Focus);
+        jewel::detail::TooltipAccess::focusChanged(service, *window, button.get());
+        REQUIRE(service.currentOptions(*window) != nullptr);
+        button->clearAttached(TooltipService::TextKey);
+        service.tick(FrameClock::now() + 400ms);
+        CHECK(service.currentOptions(*window) == nullptr);
+    }
+    SECTION("retained widget no longer belongs to the window") {
+        jewel::detail::WidgetAccess::setChildren(*window, {});
+        service.tick(start + 400ms);
+        CHECK(service.currentOptions(*window) == nullptr);
+    }
+}
+
 TEST_CASE("Focus and hover triggers follow the configured trigger mask", "[tooltipservice]") {
     Dispatcher dispatcher;
     Ref<Window> window(new Window(WindowOptions{}, dispatcher));

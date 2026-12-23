@@ -30,6 +30,7 @@
 #include "ui/input_internal.hpp"
 #include "ui/page_host.hpp"
 #include "ui/templates/template_instantiation.hpp"
+#include "ui/tooltip_internal.hpp"
 #include "ui/widget_internal.hpp"
 #include "ui/property_snapshot.hpp"
 
@@ -786,7 +787,13 @@ NavigationView::NavigationView(Dispatcher& dispatcher)
     init();
 }
 
-NavigationView::~NavigationView() = default;
+NavigationView::~NavigationView() {
+    if (impl_) {
+        for (auto* item : impl_->managedTooltipItems) {
+            item->clearAttached(detail::TooltipAccess::PresentationKey);
+        }
+    }
+}
 
 void NavigationView::init() {
     focusable(false);
@@ -1536,6 +1543,33 @@ void NavigationView::syncCompactFlyoutSelection() {
     }
 }
 
+namespace {
+
+void compactTooltip(const Widget& widget, TooltipOptions& options) {
+    const auto& item = static_cast<const NavigationItem&>(widget);
+    if (item.text().empty()) {
+        return;
+    }
+    options.text = options.text.empty() ? item.text() : item.text() + "\n" + options.text;
+    if (!item.hasAttached(TooltipService::PlacementKey)) {
+        options.placement = PopupPlacement::Right;
+        if (const Window* window = item.rootWindow(); window && window->width() > 0.0f) {
+            const Rect bounds = item.boundsInRoot();
+            if (bounds.x + bounds.width * 0.5f > window->width() * 0.5f) {
+                options.placement = PopupPlacement::Left;
+            }
+        }
+    }
+    if (!item.hasAttached(TooltipService::GapKey)) {
+        options.gap = 8.0f;
+    }
+    if (!item.hasAttached(TooltipService::ConstrainToOwnerKey)) {
+        options.constrainToOwner = true;
+    }
+}
+
+} // namespace
+
 void NavigationView::syncCompactTooltips() {
     if (impl_ == nullptr) {
         return;
@@ -1544,57 +1578,23 @@ void NavigationView::syncCompactTooltips() {
     std::unordered_set<NavigationItem*> keep;
     if (compact) {
         for (NavigationItem* item : impl_->allItems) {
-            if (item == nullptr || item->kind() != NavigationItemKind::Item ||
-                item->text().empty()) {
+            if (item == nullptr || item->kind() != NavigationItemKind::Item) {
                 continue;
             }
             const auto level = impl_->levelOf.find(item);
             if (level == impl_->levelOf.end() || level->second != 0) {
                 continue;
             }
-            PopupPlacement placement = PopupPlacement::Right;
-            if (const Window* window = rootWindow(); window != nullptr && window->width() > 0.0f) {
-                const Rect bounds = item->boundsInRoot();
-                if (bounds.x + bounds.width * 0.5f > window->width() * 0.5f) {
-                    placement = PopupPlacement::Left;
-                }
-            }
-            TooltipOptions options;
-            options.text = item->text();
-            options.placement = placement;
-            options.trigger = TooltipTrigger::Hover;
-            options.gap = 8.0f;
-            options.constrainToOwner = true;
-            const TooltipOptions current = TooltipService::optionsOf(*item);
-            const bool fresh = impl_->managedTooltipItems.find(item) ==
-                               impl_->managedTooltipItems.end();
-            if (fresh || current.text != options.text || current.placement != options.placement ||
-                current.trigger != options.trigger || current.gap != options.gap ||
-                !current.constrainToOwner) {
-                TooltipService::attach(*item, options);
-                impl_->managedTooltipItems.insert(item);
-            }
+            item->setProperty(detail::TooltipAccess::PresentationKey, &compactTooltip);
             keep.insert(item);
         }
     }
-    for (auto it = impl_->managedTooltipItems.begin();
-         it != impl_->managedTooltipItems.end();) {
-        NavigationItem* item = *it;
-        if (keep.find(item) != keep.end()) {
-            ++it;
-            continue;
+    for (auto* item : impl_->managedTooltipItems) {
+        if (!keep.contains(item)) {
+            item->clearAttached(detail::TooltipAccess::PresentationKey);
         }
-        if (item != nullptr) {
-            item->clearAttached(TooltipService::TextKey);
-            item->clearAttached(TooltipService::PlacementKey);
-            item->clearAttached(TooltipService::TriggerKey);
-            item->clearAttached(TooltipService::ShowDelayKey);
-            item->clearAttached(TooltipService::DurationKey);
-            item->clearAttached(TooltipService::GapKey);
-            item->clearAttached(TooltipService::ConstrainToOwnerKey);
-        }
-        it = impl_->managedTooltipItems.erase(it);
     }
+    impl_->managedTooltipItems = std::move(keep);
 }
 
 void NavigationView::clearManagedItemState() {
@@ -1614,16 +1614,7 @@ void NavigationView::clearManagedItemState() {
     }
     impl_->managedFlyoutItems.clear();
     for (NavigationItem* item : impl_->managedTooltipItems) {
-        if (item == nullptr) {
-            continue;
-        }
-        item->clearAttached(TooltipService::TextKey);
-        item->clearAttached(TooltipService::PlacementKey);
-        item->clearAttached(TooltipService::TriggerKey);
-        item->clearAttached(TooltipService::ShowDelayKey);
-        item->clearAttached(TooltipService::DurationKey);
-        item->clearAttached(TooltipService::GapKey);
-        item->clearAttached(TooltipService::ConstrainToOwnerKey);
+        item->clearAttached(detail::TooltipAccess::PresentationKey);
     }
     impl_->managedTooltipItems.clear();
 }
@@ -2507,7 +2498,6 @@ void NavigationView::arrange(Rect finalRect) {
         }
     }
     syncOverflowPresentation();
-    syncCompactTooltips();
     if (topMode && impl_->overflowButton != nullptr && impl_->overflowVisible) {
         const float buttonSize = (std::min)(kOverflowButtonSize, paneRect.height);
         detail::arrangeWidget(

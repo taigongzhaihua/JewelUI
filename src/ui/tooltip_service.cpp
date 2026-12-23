@@ -60,6 +60,29 @@ WeakRef<Window> weakWindow(Window& window) {
     return WeakRef<Window>(keep);
 }
 
+struct TooltipTarget {
+    Ref<Widget> anchor;
+    TooltipOptions options;
+};
+
+TooltipTarget resolveTarget(const Window& window, const WeakRef<Widget>& leaf,
+                            TooltipTrigger trigger) {
+    const auto current = leaf.lock();
+    if (!current || current->rootWindow() != &window) {
+        return {};
+    }
+    for (Widget* node = current.get(); node; node = node->parent()) {
+        auto options = TooltipService::optionsOf(*node);
+        if (!options.text.empty()) {
+            if (hasFlag(options.trigger, trigger)) {
+                return {detail::acquireWidget(node), std::move(options)};
+            }
+            break;
+        }
+    }
+    return {};
+}
+
 } // namespace
 
 class TooltipService::Impl {
@@ -67,12 +90,9 @@ public:
     struct WindowState {
         Window* raw = nullptr;
         WeakRef<Window> window;
-        // 当前悬停与焦点解析出的锚点（最近一个带提示文字且触发条件匹配的祖先）。
+        // 只记输入落点，等待期间属性、父链和窗口归属都可能改变。
         WeakRef<Widget> hoverLeaf;
-        WeakRef<Widget> hoverAnchor;
-        TooltipOptions hoverOptions;
-        WeakRef<Widget> focusAnchor;
-        TooltipOptions focusOptions;
+        WeakRef<Widget> focusLeaf;
         // 等待显示的截止时刻。
         std::optional<FrameTimePoint> due;
         WeakRef<Widget> dueAnchor;
@@ -85,8 +105,6 @@ public:
         // 被显式收起（指针按下、滚轮、按键、菜单）的锚点：离开之前不再自动弹出。
         WeakRef<Widget> suppressed;
     };
-
-    explicit Impl(TooltipService& owner) : owner_(&owner) {}
 
     ~Impl() {
         for (const std::unique_ptr<WindowState>& state : states_) {
@@ -127,10 +145,8 @@ private:
     void cancelDue(WindowState& state) noexcept;
     void hideShown(WindowState& state);
     void hideOtherWindows(const Window* except);
-    void clearSuppressedIfLeft(WindowState& state);
     void scheduleWake(WindowState& state);
 
-    TooltipService* owner_ = nullptr;
     std::vector<std::unique_ptr<WindowState>> states_;
 };
 
@@ -192,19 +208,6 @@ void TooltipService::Impl::hideOtherWindows(const Window* except) {
     }
 }
 
-void TooltipService::Impl::clearSuppressedIfLeft(WindowState& state) {
-    Widget* suppressed = state.suppressed.lock().get();
-    if (suppressed == nullptr) {
-        state.suppressed.reset();
-        return;
-    }
-    const Widget* hover = state.hoverAnchor.lock().get();
-    const Widget* focus = state.focusAnchor.lock().get();
-    if (suppressed != hover && suppressed != focus) {
-        state.suppressed.reset();
-    }
-}
-
 void TooltipService::Impl::scheduleWake(WindowState& state) {
     if (Ref<Window> window = state.window.lock(); window != nullptr && !window->isClosed()) {
         detail::TooltipAccess::scheduleWake(*window);
@@ -245,30 +248,34 @@ void TooltipService::Impl::refresh(WindowState& state, FrameTimePoint now) {
         return;
     }
     // 悬停优先于焦点：指针正指着的控件就是用户正在看的东西。
-    const Widget* hover = state.hoverAnchor.lock().get();
-    const Widget* focus = state.focusAnchor.lock().get();
-    WeakRef<Widget> anchor;
-    if (hover != nullptr) {
-        anchor = state.hoverAnchor;
-    } else if (focus != nullptr) {
-        anchor = state.focusAnchor;
+    const auto hover = resolveTarget(*window, state.hoverLeaf, TooltipTrigger::Hover);
+    const auto suppressed = state.suppressed.lock();
+    const auto focus = hover.anchor && !suppressed
+                           ? TooltipTarget{}
+                           : resolveTarget(*window, state.focusLeaf, TooltipTrigger::Focus);
+    if (suppressed && suppressed != hover.anchor && suppressed != focus.anchor) {
+        state.suppressed.reset();
     }
-    const TooltipOptions options = hover != nullptr ? state.hoverOptions : state.focusOptions;
-    const Widget* candidate = anchor.lock().get();
-    if (candidate == nullptr || options.text.empty() ||
-        state.suppressed.lock().get() == candidate) {
+    const auto& [candidate, options] = hover.anchor ? hover : focus;
+    if (!candidate || suppressed == candidate) {
         cancelDue(state);
         hideShown(state);
         scheduleWake(state);
         return;
     }
     if (state.showing) {
-        if (state.shownAnchor.lock().get() == candidate) {
+        if (state.shownAnchor.lock() == candidate) {
             return;
         }
         hideShown(state);
     }
-    if (state.due.has_value() && state.dueAnchor.lock().get() == candidate) {
+    const WeakRef<Widget> anchor(candidate);
+    if (state.due && state.dueAnchor.lock() == candidate) {
+        if (now >= *state.due) {
+            showNow(state, anchor, options, now);
+        } else {
+            state.dueOptions = options;
+        }
         return;
     }
     cancelDue(state);
@@ -285,42 +292,13 @@ void TooltipService::Impl::refresh(WindowState& state, FrameTimePoint now) {
 
 void TooltipService::Impl::hoverChanged(Window& window, Widget* hovered) {
     WindowState& state = stateFor(window);
-    WeakRef<Widget> anchor;
-    TooltipOptions options;
-    for (Widget* node = hovered; node != nullptr; node = node->parent()) {
-        TooltipOptions candidate = TooltipService::optionsOf(*node);
-        if (!candidate.text.empty()) {
-            if (hasFlag(candidate.trigger, TooltipTrigger::Hover)) {
-                anchor = weakWidget(node);
-                options = std::move(candidate);
-            }
-            break;
-        }
-    }
-    state.hoverLeaf = hovered != nullptr ? weakWidget(hovered) : WeakRef<Widget>{};
-    state.hoverAnchor = anchor;
-    state.hoverOptions = std::move(options);
-    clearSuppressedIfLeft(state);
+    state.hoverLeaf = weakWidget(hovered);
     refresh(state, FrameClock::now());
 }
 
 void TooltipService::Impl::focusChanged(Window& window, Widget* focused) {
     WindowState& state = stateFor(window);
-    WeakRef<Widget> anchor;
-    TooltipOptions options;
-    for (Widget* node = focused; node != nullptr; node = node->parent()) {
-        TooltipOptions candidate = TooltipService::optionsOf(*node);
-        if (!candidate.text.empty()) {
-            if (hasFlag(candidate.trigger, TooltipTrigger::Focus)) {
-                anchor = weakWidget(node);
-                options = std::move(candidate);
-            }
-            break;
-        }
-    }
-    state.focusAnchor = anchor;
-    state.focusOptions = std::move(options);
-    clearSuppressedIfLeft(state);
+    state.focusLeaf = weakWidget(focused);
     refresh(state, FrameClock::now());
 }
 
@@ -330,14 +308,9 @@ void TooltipService::Impl::pointerMoved(Window& window, Widget* hovered) {
         return;
     }
     // 焦点触发的提示条与指针位置无关；只有悬停触发的提示条需要核对指针还在不在。
-    if (state->hoverAnchor.expired()) {
+    if (state->hoverLeaf.expired() || hovered == state->hoverLeaf.lock().get()) {
         return;
     }
-    if (hovered != nullptr && hovered == state->hoverLeaf.lock().get()) {
-        return;
-    }
-    state->hoverAnchor.reset();
-    state->hoverOptions = TooltipOptions{};
     state->hoverLeaf.reset();
     refresh(*state, FrameClock::now());
 }
@@ -350,9 +323,6 @@ void TooltipService::Impl::show(Window& window, Widget& anchor, TooltipOptions o
         return;
     }
     WindowState& state = stateFor(window);
-    cancelDue(state);
-    hideShown(state);
-    hideOtherWindows(&window);
     showNow(state, weakWidget(&anchor), options, FrameClock::now());
 }
 
@@ -381,15 +351,10 @@ void TooltipService::Impl::dismiss(Window& window) {
     if (state == nullptr) {
         return;
     }
-    Widget* target = nullptr;
     if (state->showing) {
-        target = state->shownAnchor.lock().get();
-    }
-    if (target == nullptr && state->due.has_value()) {
-        target = state->dueAnchor.lock().get();
-    }
-    if (target != nullptr) {
-        state->suppressed = weakWidget(target);
+        state->suppressed = state->shownAnchor;
+    } else if (state->due) {
+        state->suppressed = state->dueAnchor;
     }
     cancelDue(*state);
     hideShown(*state);
@@ -452,15 +417,8 @@ void TooltipService::Impl::tickWindow(Window& window, FrameTimePoint now) {
     if (!state->due.has_value()) {
         return;
     }
-    if (state->dueAnchor.expired()) {
-        cancelDue(*state);
+    if (state->dueAnchor.expired() || now >= *state->due) {
         refresh(*state, now);
-        return;
-    }
-    if (now >= *state->due) {
-        const WeakRef<Widget> anchor = state->dueAnchor;
-        const TooltipOptions options = state->dueOptions;
-        showNow(*state, anchor, options, now);
     }
 }
 
@@ -472,10 +430,7 @@ void TooltipService::Impl::windowHidden(Window& window) {
     cancelDue(*state);
     hideShown(*state);
     state->hoverLeaf.reset();
-    state->hoverAnchor.reset();
-    state->hoverOptions = TooltipOptions{};
-    state->focusAnchor.reset();
-    state->focusOptions = TooltipOptions{};
+    state->focusLeaf.reset();
     state->suppressed.reset();
 }
 
@@ -545,10 +500,13 @@ TooltipOptions TooltipService::optionsOf(const Widget& widget) {
     options.duration = nonNegative(widget.getProperty(DurationKey));
     options.gap = (std::max)(widget.getProperty(GapKey), 0.0f);
     options.constrainToOwner = widget.getProperty(ConstrainToOwnerKey);
+    if (const auto present = widget.getProperty(detail::TooltipAccess::PresentationKey)) {
+        present(widget, options);
+    }
     return options;
 }
 
-TooltipService::TooltipService() : impl_(std::make_unique<Impl>(*this)) {}
+TooltipService::TooltipService() : impl_(std::make_unique<Impl>()) {}
 
 TooltipService::~TooltipService() = default;
 

@@ -22,6 +22,13 @@ namespace jewel::detail {
 /// 仅限 UI 线程。
 class TooltipAccess {
 public:
+    /// @brief 宿主仅在解析时补充提示内容和默认参数，不改写用户属性。
+    using Presentation = void (*)(const Widget&, TooltipOptions&);
+
+    /// @brief 宿主提供的提示展示规则。
+    static inline const AttachedProperty<Presentation> PresentationKey{
+        "TooltipService.Presentation", nullptr, Invalidation::None};
+
     /// @brief 让窗口展示一条提示条（服务决定显示之后调用）。
     /// @param[in,out] window 所属窗口。
     /// @param[in] anchor 锚点控件。
