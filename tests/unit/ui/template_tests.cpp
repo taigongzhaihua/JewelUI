@@ -12,6 +12,7 @@
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/element.hpp>
+#include <jewel/ui/properties.hpp>
 #include <jewel/ui/templates/control_template.hpp>
 #include <jewel/ui/templates/template_registry.hpp>
 #include <jewel/ui/widget.hpp>
@@ -55,10 +56,10 @@ struct TemplateProbe final : jewel::Component {
 
 // 最小的按钮外观：一个承载标签的边框，两者都作为部件暴露。
 ControlTemplate labelTemplate() {
-    // 构建器的 `children()` 会覆盖 `Element` 的取值器，因此先搭好框架，
-    // 之后再给它命名。
-    Element root = Border().children({Element(TextBlock()).withPart("PART_Label")});
-    root = root.withPart("PART_Background");
+    namespace p = jewel::properties;
+    Element root = Border() | p::Part << "PART_Background" | p::Children << jewel::Elements{
+        TextBlock() | p::Key << "label" | p::Part << "PART_Label"
+    };
     return ControlTemplate(root)
         .part<Border>("PART_Background")
         .part<TextBlock>("PART_Label")

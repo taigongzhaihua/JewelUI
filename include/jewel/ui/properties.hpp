@@ -10,6 +10,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -21,6 +22,39 @@ namespace jewel {
 using Elements = std::vector<Element>;
 
 namespace detail {
+
+/// @brief 元素结构中的名称字段，不参与属性绑定。
+enum class ElementName {
+    Key, ///< 同级协调键。
+    Part ///< 模板部件名。
+};
+
+/// @brief 按值保存的协调键或模板部件名。
+struct NameAssignment {
+    ElementName field; ///< 目标字段。
+    std::string value; ///< 独立持有的名称。
+};
+
+/// @brief 在组合声明之前复制名称，允许单独保存修饰项。
+/// @tparam V 字符串类型。
+/// @param[in] field 目标名称字段。
+/// @param[in] value 协调键或部件名。
+/// @return 拥有名称的结构声明。
+/// @throws LogicError 名称是空指针。
+template <std::convertible_to<std::string_view> V>
+    requires (!std::same_as<V, std::nullptr_t>)
+NameAssignment operator<<(ElementName field, V value) {
+    if constexpr (std::is_pointer_v<V>) {
+        if (!value) {
+            throw LogicError("An element name cannot be constructed from a null pointer");
+        }
+    }
+    if constexpr (std::same_as<V, std::string>) {
+        return {field, std::move(value)};
+    } else {
+        return {field, std::string(std::string_view(std::move(value)))};
+    }
+}
 
 /// @brief 简单属性值在冻结时共享一份存储。
 /// @tparam T 值类型。
@@ -42,6 +76,10 @@ public:
     /// @param[in] changes 按管道顺序排列的属性声明。
     /// @return 可以独立保存的快照。
     Element finish(std::span<PropertyEntry> changes) &&;
+
+    /// @brief 替换协调键或模板部件名。
+    /// @param[in] assignment 名称声明。
+    void name(NameAssignment assignment);
 
     /// @brief 替换对外开放的子元素列表。
     /// @param[in] elements 声明的子元素。
@@ -164,6 +202,15 @@ public:
         return declaration.append(std::move(value));
     }
 
+    /// @brief 指定协调键或模板部件名。
+    /// @param[in] declaration 原声明。
+    /// @param[in] assignment 名称声明。
+    /// @return 更新名称的声明。
+    friend Declaration operator|(Declaration declaration, detail::NameAssignment assignment) {
+        declaration.pipe_.name(std::move(assignment));
+        return declaration;
+    }
+
     /// @brief 设置子元素。
     /// @param[in] elements 子元素列表。
     void setChildren(Elements elements) { pipe_.children(std::move(elements)); }
@@ -219,8 +266,11 @@ auto operator|(C&& widget, Assignment assignment) {
     return Declaration<C>(std::move(widget)) | std::move(assignment);
 }
 
-/// @brief 普通属性短名；与类型名冲突时使用 `properties::` 限定。
+/// @brief 结构声明与普通属性短名；与类型名冲突时使用 `properties::` 限定。
 namespace properties {
+
+inline constexpr auto Key = detail::ElementName::Key; ///< 同级元素的协调键。
+inline constexpr auto Part = detail::ElementName::Part; ///< 控件模板内的部件名。
 
 /// @brief 子元素声明，保留原有子树所有权和协调语义。
 struct ChildrenSelector {

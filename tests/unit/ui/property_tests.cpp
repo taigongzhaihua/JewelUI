@@ -93,6 +93,42 @@ Brush colour(std::uint32_t argb) {
 
 } // namespace
 
+TEST_CASE("Structural pipes own names and isolate key and part overrides", "[property]") {
+    const auto key = [] {
+        std::string local = "row outside small string storage";
+        return p::Key << std::string_view(local);
+    }();
+    const auto base = jewel::Button() | key | p::Text << "Save" | p::Part << "PART_Label";
+    const Element renamed = base | p::Part << "" | p::Key << "other";
+    const Element original = base;
+    CHECK(original.key() == "row outside small string storage");
+    CHECK(original.part() == "PART_Label");
+    CHECK(renamed.key() == "other");
+    CHECK(renamed.part().empty());
+    CHECK(jewel::detail::ElementAccess::properties(original).size() ==
+          jewel::detail::ElementAccess::properties(Element(jewel::Button())).size());
+    const char* missing = nullptr;
+    CHECK_THROWS_AS(p::Part << missing, jewel::LogicError);
+}
+
+TEST_CASE("Piped child keys preserve mounted identities when reordered", "[property]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    const auto button = jewel::Button() | p::Part << "PART_Action";
+    const Element a = button | p::Key << "a";
+    const Element b = button | p::Key << "b";
+    const auto list = Column() | p::Key << "actions" | p::Children << jewel::Elements{a, b};
+    const auto root = reconciler.mount(list, dispatcher);
+    REQUIRE(root);
+    REQUIRE(root->children().size() == 2);
+    const auto first = root->children()[0];
+    const auto second = root->children()[1];
+    reconciler.reconcile(list | p::Children << jewel::Elements{b, a}, *root);
+    REQUIRE(root->children().size() == 2);
+    CHECK(root->children()[0] == second);
+    CHECK(root->children()[1] == first);
+}
+
 TEST_CASE("Pipe values use the declared slider range even when specified first", "[property]") {
     Dispatcher dispatcher;
     const auto base = jewel::Slider() | p::Value << 150.0f;

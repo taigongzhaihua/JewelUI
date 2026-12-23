@@ -903,6 +903,12 @@ detail::ElementData& detail::PropertyPipe::edit() {
     return *data_;
 }
 
+void detail::PropertyPipe::name(NameAssignment assignment) {
+    auto& data = edit();
+    auto& target = assignment.field == ElementName::Key ? data.key : data.part;
+    target = std::move(assignment.value);
+}
+
 void detail::PropertyPipe::children(Elements elements) {
     if (!ownsChildTree_) {
         edit().children = std::move(elements);

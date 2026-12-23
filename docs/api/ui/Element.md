@@ -17,9 +17,9 @@
 jewel::Element actions(jewel::Binding<std::string> label) {
     using namespace jewel;
     using namespace jewel::properties;
-    return Grid() | ColumnSpacing << 8.0f | Children << Elements{
-        Button() | Text << label | MinWidth << 120.0f | Grid::Column << 0,
-        Button() | Text << "删除" | Grid::Column << 1
+    return Grid() | Key << "actions" | ColumnSpacing << 8.0f | Children << Elements{
+        Button() | Key << "save" | Text << label | MinWidth << 120.0f | Grid::Column << 0,
+        Button() | Key << "delete" | Text << "删除" | Grid::Column << 1
             | TooltipService::Text << "删除所选项目"
             | TooltipService::Placement << PopupPlacement::Above,
     };
@@ -30,6 +30,26 @@ jewel::Element actions(jewel::Binding<std::string> label) {
 - 附加属性由提供者限定，例如 `Grid::Column` 是 `Grid::ColumnProperty` 的引用，不会创建新属性。自定义 `AttachedProperty<T>` 和 `DecorationProperty<T>` 也可直接使用 `<<`。
 - 字符串字面量可直接传给字符串属性。数值应避免窄化，例如透明度用 `0.8f`。绑定类型必须与属性一致，挂载时才读取并订阅。同一属性的最后一次声明生效。
 - 管道只接受未关联调度器的控件右值。第一次 `|` 提取控件的初始快照，后续操作记录覆盖项，不再引用原控件。转换到 `Element` 时合并属性；控件写入函数在挂载或协调时应用声明，原有属性按控件的快照顺序应用，新增装饰按首次声明顺序排列。
+
+## 协调键、模板部件与子树
+
+`Key`、`Part` 和 `Children` 写入元素结构，不占用属性表，也不接受绑定。可以放在管道首项或与普通属性交错使用。重复声明同一项时以最后一次为准。
+
+```cpp
+#include <jewel/ui/controls/border.hpp>
+#include <jewel/ui/controls/text_block.hpp>
+#include <jewel/ui/properties.hpp>
+
+jewel::Element labelFrame() {
+    namespace p = jewel::properties;
+    return jewel::Border() | p::Part << "PART_Background" | p::Children << jewel::Elements{
+        jewel::TextBlock() | p::Key << "label" | p::Part << "PART_Label"
+    };
+}
+```
+
+- `Key` 标识同级元素，`Part` 供模板查找部件，两者互不替代。`<<` 会立即保存名称内容，可传 `std::string_view`；空字符串清除对应名称。
+- `Children` 整体替换对外开放的子元素列表，不会覆盖控件自行管理的内部子树。
 
 ## 用 auto 保存和派生声明
 
