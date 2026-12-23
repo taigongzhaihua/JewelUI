@@ -5,8 +5,12 @@
 
 #include <jewel/ui/widget.hpp>
 
+#include <array>
 #include <concepts>
 #include <memory>
+#include <span>
+#include <string>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -18,38 +22,64 @@ using Elements = std::vector<Element>;
 
 namespace detail {
 
-/// @brief 只写入临时构建器；绑定到挂载时才读取和订阅。
-struct PropertyPipe {
-    /// @brief 检查管道目标尚未关联调度器。
+/// @brief 简单属性值在冻结时共享一份存储。
+/// @tparam T 值类型。
+template <class T>
+struct PipeValue {
+    const PropertyDescriptorBase* key; ///< 属性描述符。
+    T value; ///< 已转换到目标类型的值。
+};
+
+/// @brief 持有控件初始快照和可编辑的属性表，不借用构建器。
+class JEWEL_API PropertyPipe {
+public:
+    /// @brief 提取构建器声明。
     /// @param[in] widget 目标构建器。
     /// @throws LogicError 目标不是分离构建器。
-    static void check(const Widget& widget) {
-        if (widget.isAttached()) {
-            throw LogicError("A property pipe requires a detached widget builder");
-        }
-    }
+    explicit PropertyPipe(const Widget& widget);
 
-    /// @brief 写入静态值或保留绑定声明。
+    /// @brief 将构建结果冻结为不可变元素。
+    /// @param[in] changes 按管道顺序排列的属性声明。
+    /// @return 可以独立保存的快照。
+    Element finish(std::span<PropertyEntry> changes) &&;
+
+    /// @brief 替换对外开放的子元素列表。
+    /// @param[in] elements 声明的子元素。
+    void children(Elements elements);
+
+    /// @brief 捕获静态值或保留绑定，挂载前不读取数据源。
     /// @tparam T 属性类型。
     /// @tparam V 声明值类型。
-    /// @param[in,out] widget 目标构建器。
     /// @param[in] key 已解析的属性。
     /// @param[in] value 声明值或绑定。
+    /// @return 自有值或需要独立生命周期的属性条目。
+    /// @throws LogicError 字符串属性接收到空指针。
     template <class T, class V>
         requires (std::same_as<V, Binding<T>> ||
-                  (std::convertible_to<V, T> && requires(V v) { T{std::move(v)}; }))
-    static void apply(Widget& widget, const PropertyDescriptor<T>& key, V&& value) {
+                  (std::convertible_to<V, T> && requires(V v) { T{std::move(v)}; } &&
+                   !(std::same_as<T, std::string> && std::same_as<V, std::nullptr_t>)))
+    static auto capture(const PropertyDescriptor<T>& key, V&& value) {
         if constexpr (std::same_as<V, Binding<T>>) {
-            widget.storeSupplement({&key, {}, std::make_shared<const Binding<T>>(std::move(value))});
+            return PropertyEntry{&key, {}, std::make_shared<const Binding<T>>(std::move(value))};
         } else {
-            widget.setProperty(key, T{std::move(value)});
-            if (!widget.attached_.empty()) {
-                std::erase_if(widget.attached_, [&](const PropertyEntry& entry) {
-                    return entry.key == &key && entry.isBinding();
-                });
+            if constexpr (std::same_as<T, std::string> && std::is_pointer_v<V>) {
+                if (!value) {
+                    throw LogicError("A string property cannot be constructed from a null pointer");
+                }
+            }
+            if constexpr (std::is_arithmetic_v<T> || std::is_enum_v<T> || std::same_as<T, std::string>) {
+                return PipeValue<T>{&key, T{std::move(value)}};
+            } else {
+                return PropertyEntry{&key, std::make_shared<const T>(std::move(value)), {}};
             }
         }
     }
+
+private:
+    ElementData& edit();
+    std::shared_ptr<ElementData> data_;
+    std::vector<PropertyEntry> entries_;
+    bool ownsChildTree_;
 };
 
 /// @brief 在左侧控件类型确定后才解析普通属性。
@@ -84,30 +114,109 @@ struct PropertySelector {
 /// @param[in] value 声明值或绑定。
 /// @return 可应用于临时控件的属性声明。
 template <class T, class V>
-    requires requires(Widget& widget, const AttachedProperty<T>& key, V v) {
-        detail::PropertyPipe::apply(widget, key, std::move(v));
+    requires requires(const AttachedProperty<T>& key, V v) {
+        detail::PropertyPipe::capture(key, std::move(v));
     }
 auto operator<<(const AttachedProperty<T>& key, V value) {
     return detail::PropertyAssignment{
-        [&key](const Widget&) -> const AttachedProperty<T>& { return key; }, std::move(value)};
+        [&key](auto) -> const AttachedProperty<T>& { return key; }, std::move(value)};
 }
 
-/// @brief 配置临时控件并保留具体类型，整条管道在转换为 Element 时生成一次快照。
-/// @tparam C 控件类型。
-/// @tparam Resolve 属性选择函数。
+/// @brief 禁止引用临时附加属性，声明必须使用长期有效的描述符。
+/// @tparam T 属性类型。
 /// @tparam V 声明值类型。
-/// @param[in,out] widget 临时构建器。
+/// @param[in] key 临时描述符。
+/// @param[in] value 声明值。
+template <class T, class V>
+void operator<<(const AttachedProperty<T>&& key, V value) = delete;
+
+/// @brief 按值持有的声明。复制后可分别追加属性，转换为 Element 时冻结。
+/// @tparam C 用于编译期属性查找的控件类型。
+/// @tparam Values 依次追加的声明值。
+template <class C, class... Values>
+class Declaration {
+public:
+    /// @brief 从临时控件提取初始状态。
+    /// @param[in] widget 分离构建器。
+    explicit Declaration(C&& widget) requires (sizeof...(Values) == 0) : pipe_(widget) {}
+
+    /// @brief 冻结副本，保留原声明。
+    /// @return 不可变元素。
+    operator Element() const & { return Declaration(*this).freeze(); }
+
+    /// @brief 消费临时声明，直接转移属性表。
+    /// @return 不可变元素。
+    operator Element() && { return freeze(); }
+
+    /// @brief 为当前控件类型解析并应用属性。
+    /// @tparam Resolve 属性选择函数。
+    /// @tparam V 声明值类型。
+    /// @param[in] declaration 原声明。
+    /// @param[in] assignment 属性声明。
+    /// @return 包含新属性的声明。
+    template <class Resolve, class V>
+        requires requires(Resolve resolve, V v) {
+            detail::PropertyPipe::capture(resolve(std::type_identity<C>{}), std::move(v));
+        }
+    friend auto operator|(Declaration declaration, detail::PropertyAssignment<Resolve, V> assignment) {
+        auto value = detail::PropertyPipe::capture(assignment.resolve(std::type_identity<C>{}),
+                                                   std::move(assignment.value));
+        return declaration.append(std::move(value));
+    }
+
+    /// @brief 设置子元素。
+    /// @param[in] elements 子元素列表。
+    void setChildren(Elements elements) { pipe_.children(std::move(elements)); }
+
+private:
+    template <class, class...>
+    friend class Declaration;
+
+    template <class... Previous, class V>
+    Declaration(detail::PropertyPipe&& pipe, std::tuple<Previous...>&& previous, V&& value)
+        : pipe_(std::move(pipe)),
+          values_(std::tuple_cat(std::move(previous), std::tuple<V>(std::move(value)))) {}
+
+    template <class V>
+    auto append(V&& value) {
+        return Declaration<C, Values..., V>(std::move(pipe_), std::move(values_), std::move(value));
+    }
+
+    Element freeze() {
+        std::shared_ptr<std::tuple<Values...>> owner;
+        if constexpr ((!std::same_as<Values, PropertyEntry> || ...)) {
+            owner = std::make_shared<std::tuple<Values...>>(std::move(values_));
+        }
+        const auto entry = [&]<class V>(V& item) -> PropertyEntry {
+            if constexpr (std::same_as<V, PropertyEntry>) {
+                return std::move(item);
+            } else {
+                return {item.key, std::shared_ptr<const void>(owner, &item.value), {}};
+            }
+        };
+        return std::apply([&](auto&... items) {
+            std::array<PropertyEntry, sizeof...(Values)> changes{entry(items)...};
+            return std::move(pipe_).finish(changes);
+        }, owner ? *owner : values_);
+    }
+
+    detail::PropertyPipe pipe_;
+    std::tuple<Values...> values_;
+};
+
+/// @brief 从分离构建器开始属性管道。
+/// @tparam C 控件类型。
+/// @tparam Assignment 声明类型。
+/// @param[in] widget 临时构建器。
 /// @param[in] assignment 属性声明。
-/// @return 同一临时控件，不可跨完整表达式保存引用。
+/// @return 独立于临时控件的声明值。
 /// @throws LogicError 控件已关联调度器。
-template <std::derived_from<Widget> C, class Resolve, class V>
-    requires (!std::is_const_v<C> && requires(C& c, Resolve resolve, V v) {
-        detail::PropertyPipe::apply(c, resolve(c), std::move(v));
+template <std::derived_from<Widget> C, class Assignment>
+    requires (!std::is_const_v<C> && requires(Declaration<C> declaration, Assignment assignment) {
+        std::move(declaration) | std::move(assignment);
     })
-C&& operator|(C&& widget, detail::PropertyAssignment<Resolve, V> assignment) {
-    detail::PropertyPipe::check(widget);
-    detail::PropertyPipe::apply(widget, assignment.resolve(widget), std::move(assignment.value));
-    return std::move(widget);
+auto operator|(C&& widget, Assignment assignment) {
+    return Declaration<C>(std::move(widget)) | std::move(assignment);
 }
 
 /// @brief 普通属性短名；与类型名冲突时使用 `properties::` 限定。
@@ -130,25 +239,25 @@ struct ChildrenSelector {
 
 inline constexpr ChildrenSelector Children{}; ///< 子元素列表选择器。
 
-/// @brief 设置临时控件的子元素列表。
+/// @brief 设置声明的子元素列表。
 /// @tparam C 控件类型。
-/// @param[in,out] widget 临时构建器。
+/// @tparam Values 已配置的属性值类型。
+/// @param[in] declaration 原声明。
 /// @param[in] assignment 子元素声明。
-/// @return 同一临时控件，仅在当前完整表达式内有效。
-/// @throws LogicError 控件已关联调度器。
-template <std::derived_from<Widget> C>
-    requires (!std::is_const_v<C>)
-C&& operator|(C&& widget, ChildrenSelector::Assignment assignment) {
-    detail::PropertyPipe::check(widget);
-    static_cast<Widget&>(widget).children(std::move(assignment.elements));
-    return std::move(widget);
+/// @return 包含子元素的声明。
+template <class C, class... Values>
+auto operator|(Declaration<C, Values...> declaration, ChildrenSelector::Assignment assignment) {
+    declaration.setChildren(std::move(assignment.elements));
+    return declaration;
 }
 
-/// @brief 为各控件共享的属性名称生成选择器，不提前指定宿主类型。
+/// @brief 在当前命名空间声明属性短名，由左侧控件类型查找对应的静态描述符。
 /// @param Name 不带 Property 后缀的属性名。
 #define JEWEL_PROPERTY_SELECTOR(Name)                                                          \
-    inline constexpr detail::PropertySelector<                                                 \
-        []<class C>(const C&) -> decltype((C::Name##Property)) { return C::Name##Property; }>   \
+    inline constexpr ::jewel::detail::PropertySelector<                                        \
+        []<class C>(::std::type_identity<C>) -> decltype((C::Name##Property)) {                 \
+            return C::Name##Property;                                                          \
+        }>                                                                                     \
         Name{};
 
 JEWEL_PROPERTY_SELECTOR(AcceptsReturn)
@@ -307,8 +416,6 @@ JEWEL_PROPERTY_SELECTOR(VerticalScrollBarVisibility)
 JEWEL_PROPERTY_SELECTOR(Visibility)
 JEWEL_PROPERTY_SELECTOR(Wrapping)
 JEWEL_PROPERTY_SELECTOR(ZIndex)
-
-#undef JEWEL_PROPERTY_SELECTOR
 
 } // namespace properties
 } // namespace jewel

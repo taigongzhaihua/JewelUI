@@ -29,7 +29,33 @@ jewel::Element actions(jewel::Binding<std::string> label) {
 - 普通属性按左侧具体类型查找，包括继承的属性。`Text` 在按钮上选择 `Button::TextProperty`。遇到类型同名时可用 `namespace p = jewel::properties;` 和 `p::Text` 等限定名。
 - 附加属性由提供者限定，例如 `Grid::Column` 是 `Grid::ColumnProperty` 的引用，不会创建新属性。自定义 `AttachedProperty<T>` 和 `DecorationProperty<T>` 也可直接使用 `<<`。
 - 字符串字面量可直接传给字符串属性。数值应避免窄化，例如透明度用 `0.8f`。绑定类型必须与属性一致，挂载时才读取并订阅。同一属性的最后一次声明生效。
-- 管道操作未关联调度器的临时控件，转换到 `Element` 时一次性生成快照。保存结果请写 `Element button = Button() | Text << "保存";`，不要用 `auto` 推导控件或保存临时引用。已有不可变元素用 `withProperty`、`withBinding` 派生；已挂载控件用 `setProperty`、`bindProperty` 更新。
+- 管道只接受未关联调度器的控件右值。第一次 `|` 提取控件的初始快照，后续操作记录覆盖项，不再引用原控件。转换到 `Element` 时合并属性；控件写入函数在挂载或协调时应用声明，原有属性按控件的快照顺序应用，新增装饰按首次声明顺序排列。
+
+## 用 auto 保存和派生声明
+
+```cpp
+#include <jewel/ui/controls/button.hpp>
+#include <jewel/ui/properties.hpp>
+
+auto saveButton() {
+    using namespace jewel::properties;
+    std::string label = "保存";
+    return jewel::Button() | Text << label.c_str() | MinWidth << 120.0f;
+}
+
+void buildButtons() {
+    using namespace jewel::properties;
+    const auto base = saveButton();
+    jewel::Element enabled = base;
+    jewel::Element disabled = base | Enabled << false;
+}
+```
+
+`auto` 保存的是拥有数据的声明值，不是控件引用。字符串属性在加入管道时就复制字符内容，绑定则在挂载时才订阅。属性描述符仍须长期有效；保存尚未加入管道的 `Text << pointer` 或使用视图、自定义回调时，调用者负责其引用的对象寿命。
+
+继续管道可能改变声明的 C++ 类型，派生时使用新变量。需要跨类型存储、重复挂载或复用同一不可变快照时，先保存为 `Element`；每次从具名声明转换都会生成新快照。已有 `Element` 用 `withProperty`、`withBinding` 派生；已挂载控件用 `setProperty`、`bindProperty` 更新。
+
+自定义控件若已有 `CaptionProperty` 静态描述符，可在自己的命名空间写 `JEWEL_PROPERTY_SELECTOR(Caption)`，再用 `MyControl() | my_ui::Caption << "标题"`。同名选择器可复用，不必修改框架或维护运行时注册表。
 
 ## 从一份描述派生两项
 

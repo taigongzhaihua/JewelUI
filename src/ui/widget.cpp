@@ -1,4 +1,5 @@
 #include <jewel/graphics/box_shape.hpp>
+#include <jewel/ui/properties.hpp>
 #include <jewel/ui/property_descriptor.hpp>
 #include <jewel/ui/widget.hpp>
 #include <jewel/ui/window.hpp>
@@ -516,17 +517,13 @@ void Widget::invalidateAttached(const PropertyDescriptorBase& key) {
     }
 }
 
-void Widget::storeSupplement(PropertyEntry entry) {
-    const auto found = std::ranges::find(attached_, entry.key, &PropertyEntry::key);
-    if (found == attached_.end()) {
-        attached_.push_back(std::move(entry));
-    } else {
-        *found = std::move(entry);
-    }
-}
-
 bool Widget::storeAttached(const PropertyDescriptorBase& key, std::shared_ptr<const void> value) {
-    storeSupplement({&key, std::move(value), {}});
+    const auto found = std::ranges::find(attached_, &key, &PropertyEntry::key);
+    if (found == attached_.end()) {
+        attached_.push_back({&key, std::move(value), {}});
+    } else {
+        found->value = std::move(value);
+    }
     invalidateAttached(key);
     return true;
 }
@@ -847,7 +844,7 @@ Rect Widget::boundsInRoot() const {
     return bounds;
 }
 
-Widget::operator Element() const {
+std::shared_ptr<detail::ElementData> Widget::snapshot(std::vector<PropertyEntry>& properties) const {
     std::vector<Element> elements;
     if (!ownsChildTree_ && !declaredChildren_.empty()) {
         elements = declaredChildren_;
@@ -866,7 +863,6 @@ Widget::operator Element() const {
     }
     // 属性版本只在当前实例内有意义，行为快照不参与该计数。
     const std::uint64_t version = isAttached() ? propertyVersion_ : 0u;
-    std::vector<PropertyEntry> properties;
     collectProperties(properties);
     if (!attached_.empty()) {
         // 这是冻结前的最后一次追加，避免把按比例扩容留下的空槽带进长期共享的快照。
@@ -879,8 +875,43 @@ Widget::operator Element() const {
     if (factory.create == nullptr || factory.type != typeId()) {
         factory = Widget::InstanceFactory{};
     }
-    return detail::ElementAccess::make(typeId(), key_, version, std::move(elements),
-                                       snapshotPayload(), std::move(properties), factory);
+    return detail::ElementAccess::makeData(typeId(), key_, version, std::move(elements),
+                                           snapshotPayload(), factory);
+}
+
+Widget::operator Element() const {
+    std::vector<PropertyEntry> properties;
+    auto data = snapshot(properties);
+    data->properties = detail::ElementAccess::freezeProperties(std::move(properties));
+    return detail::ElementAccess::adopt(std::move(data));
+}
+
+detail::PropertyPipe::PropertyPipe(const Widget& widget) : ownsChildTree_(widget.ownsChildTree_) {
+    if (widget.isAttached()) {
+        throw LogicError("A property pipe requires a detached widget builder");
+    }
+    data_ = widget.snapshot(entries_);
+}
+
+detail::ElementData& detail::PropertyPipe::edit() {
+    if (!data_) {
+        throw LogicError("A consumed declaration cannot be reused");
+    }
+    if (data_.use_count() != 1) {
+        data_ = std::make_shared<ElementData>(*data_);
+    }
+    return *data_;
+}
+
+void detail::PropertyPipe::children(Elements elements) {
+    if (!ownsChildTree_) {
+        edit().children = std::move(elements);
+    }
+}
+
+Element detail::PropertyPipe::finish(std::span<PropertyEntry> changes) && {
+    edit().properties = ElementAccess::freezeProperties(std::move(entries_), changes);
+    return ElementAccess::adopt(std::move(data_));
 }
 
 Widget& Widget::children(std::initializer_list<Element> value) {

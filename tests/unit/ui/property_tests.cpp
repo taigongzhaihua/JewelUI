@@ -56,15 +56,29 @@ namespace {
 
 namespace p = jewel::properties;
 
+struct CaptionButton : jewel::Button {
+    static inline constexpr auto& CaptionProperty = TextProperty;
+};
+JEWEL_PROPERTY_SELECTOR(Caption)
+
 template <class C, class Assignment>
 concept AcceptsProperty = requires(C&& widget, Assignment assignment) {
     std::forward<C>(widget) | assignment;
 };
 
+template <class Key>
+concept AcceptsTemporaryKey = requires { std::declval<Key&&>() << 1; };
+
+static_assert(!AcceptsTemporaryKey<jewel::AttachedProperty<int>>);
+static_assert(!AcceptsTemporaryKey<jewel::DecorationProperty<int>>);
+static_assert(!AcceptsProperty<jewel::Button, decltype(Caption << "Save")>);
+static_assert(!AcceptsProperty<jewel::Button, decltype(p::Text << nullptr)>);
 static_assert(!AcceptsProperty<jewel::Button, decltype(p::Value << 1.0f)>);
 static_assert(!AcceptsProperty<jewel::Button, decltype(p::Enabled << "false")>);
 static_assert(!AcceptsProperty<jewel::Slider, decltype(p::Value << "wrong")>);
 static_assert(!AcceptsProperty<jewel::Button&, decltype(p::Text << "Save")>);
+static_assert(!std::is_reference_v<decltype(jewel::Button() | p::Text << "Save")>);
+static_assert(!std::is_reference_v<decltype(Column() | p::Children << jewel::Elements{})>);
 
 Ref<Widget> mount(const Element& element, Dispatcher& dispatcher) {
     Reconciler reconciler;
@@ -78,6 +92,60 @@ Brush colour(std::uint32_t argb) {
 }
 
 } // namespace
+
+TEST_CASE("Pipe values use the declared slider range even when specified first", "[property]") {
+    Dispatcher dispatcher;
+    const auto base = jewel::Slider() | p::Value << 150.0f;
+    const auto expanded = mount(base | p::Maximum << 200.0f, dispatcher);
+    CHECK(expanded->getProperty(jewel::Slider::ValueProperty) == 150.0f);
+    const auto original = mount(base, dispatcher);
+    CHECK(original->getProperty(jewel::Slider::ValueProperty) == 100.0f);
+}
+
+TEST_CASE("Saved pipes own their values and can branch after the builder dies", "[property]") {
+    Dispatcher dispatcher;
+    auto make = [] {
+        std::string text = "A label outside small string storage";
+        return jewel::Button("initial") | p::Text << text.c_str() | p::MinWidth << 72.0f;
+    };
+    auto base = make();
+    const Element original = base;
+    const auto copy = base | p::Text << "copy" | jewel::Grid::Row << 2;
+    const auto& tree = Column() | p::Children << jewel::Elements{base, copy};
+    const auto root = mount(tree, dispatcher);
+    REQUIRE(root->children().size() == 2);
+    CHECK(root->children()[0]->getProperty(jewel::Button::TextProperty) == "A label outside small string storage");
+    CHECK(root->children()[1]->getProperty(jewel::Button::TextProperty) == "copy");
+    CHECK(root->children()[1]->minWidth() == 72.0f);
+    CHECK(jewel::Grid::row(*root->children()[1]) == 2);
+    CHECK_FALSE(mount(original, dispatcher)->hasAttached(jewel::Grid::Row));
+}
+
+TEST_CASE("Saved child declarations and custom selectors remain independent", "[property]") {
+    Dispatcher dispatcher;
+    const auto child = CaptionButton() | Caption << "original";
+    const auto parent = Column() | p::Children << jewel::Elements{child};
+    auto changed = parent | p::Children << jewel::Elements{child | Caption << "changed"};
+    const auto second = mount(std::move(changed), dispatcher);
+    const auto first = mount(parent, dispatcher);
+    REQUIRE(first->children().size() == 1);
+    REQUIRE(second->children().size() == 1);
+    CHECK(first->children()[0]->getProperty(jewel::Button::TextProperty) == "original");
+    CHECK(second->children()[0]->getProperty(jewel::Button::TextProperty) == "changed");
+    const char* missing = nullptr;
+    CHECK_THROWS_AS(jewel::Button() | p::Text << missing, jewel::LogicError);
+}
+
+TEST_CASE("A saved binding can be overridden without changing the original declaration", "[property]") {
+    Dispatcher dispatcher;
+    Property<std::string> label{std::string("first")};
+    const auto bound = jewel::Button() | p::Text << jewel::bind(label);
+    auto fixed = mount(bound | p::Text << "fixed", dispatcher);
+    auto live = mount(bound, dispatcher);
+    label.set("next");
+    CHECK(fixed->getProperty(jewel::Button::TextProperty) == "fixed");
+    CHECK(live->getProperty(jewel::Button::TextProperty) == "next");
+}
 
 TEST_CASE("Property pipes resolve inherited and same-name properties before freezing", "[property]") {
     using namespace jewel::properties;
@@ -135,11 +203,34 @@ TEST_CASE("Bound and static decorations keep their pipe order", "[property]") {
     static const jewel::DecorationProperty<int> first{"Test.First", 0, *paint};
     static const jewel::DecorationProperty<int> second{"Test.Second", 0, *paint};
     Property<int> source{1};
-    const Element element = Border() | first << jewel::bind(source) | second << 2;
+    const Element element = Border() | first << 0 | p::Opacity << 0.75f | second << 2
+        | first << jewel::bind(source);
     const auto entries = jewel::detail::ElementAccess::properties(element);
     REQUIRE(entries.size() >= 2);
     CHECK(entries[entries.size() - 2].key == &first);
+    CHECK(entries[entries.size() - 2].isBinding());
     CHECK(entries.back().key == &second);
+}
+
+TEST_CASE("Pipe overrides preserve custom entries on both sides of the snapshot index limit", "[property]") {
+    Dispatcher dispatcher;
+    const auto count = GENERATE(255u, 256u);
+    const auto baseSize = jewel::detail::ElementAccess::properties(Element(Border())).size();
+    REQUIRE(baseSize < count);
+    std::vector<std::unique_ptr<jewel::AttachedProperty<int>>> keys;
+    Border builder;
+    for (std::size_t i = baseSize; i < count; ++i) {
+        keys.push_back(std::make_unique<jewel::AttachedProperty<int>>("Test.Entry", 0, jewel::Invalidation::None));
+        builder.setProperty(*keys.back(), 1);
+    }
+    const Element element = std::move(builder) | *keys.back() << 7 | jewel::Grid::Row << 3
+        | p::Opacity << 0.5f | jewel::Grid::Row << 4;
+    CHECK(jewel::detail::ElementAccess::properties(element).size() == count + 1);
+    const auto root = mount(element, dispatcher);
+    CHECK(root->getProperty(*keys.front()) == 1);
+    CHECK(root->getProperty(*keys.back()) == 7);
+    CHECK(root->opacity() == 0.5f);
+    CHECK(jewel::Grid::row(*root) == 4);
 }
 
 TEST_CASE("Attached keys accept user types and distinguish equal names", "[property]") {

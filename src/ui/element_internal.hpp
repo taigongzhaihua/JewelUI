@@ -167,6 +167,28 @@ public:
         return element;
     }
 
+    /// @brief 构造待冻结的元素元数据。
+    /// @param[in] type 元素类型标识。
+    /// @param[in] key 协调键。
+    /// @param[in] version 元素版本号。
+    /// @param[in] children 子元素。
+    /// @param[in] payload 声明式载荷。
+    /// @param[in] factory 挂载工厂。
+    /// @return 尚未对外发布的元素数据。
+    static std::shared_ptr<ElementData> makeData(TypeId type, std::string key, std::uint64_t version,
+                                                 std::vector<Element> children,
+                                                 std::shared_ptr<const ElementPayload> payload,
+                                                 ElementData::Factory factory) {
+        auto data = std::make_shared<ElementData>();
+        data->type = type;
+        data->factory = factory;
+        data->key = std::move(key);
+        data->version = version;
+        data->children = std::move(children);
+        data->payload = std::move(payload);
+        return data;
+    }
+
     /// @brief 用各部分构造元素
     /// @param[in] type 元素类型标识。
     /// @param[in] key 协调键，空表示无键。
@@ -183,22 +205,19 @@ public:
                         std::shared_ptr<const ElementPayload> payload,
                         std::vector<PropertyEntry> properties = {},
                         ElementData::Factory factory = {}) {
-        auto data = std::make_shared<ElementData>();
-        data->type = type;
-        data->factory = factory;
-        data->key = std::move(key);
-        data->version = version;
-        data->children = std::move(children);
-        data->payload = std::move(payload);
+        auto data = makeData(type, std::move(key), version, std::move(children), std::move(payload), factory);
         if (!properties.empty()) {
             data->properties = freezeProperties(std::move(properties));
         }
         return adopt(std::move(data));
     }
 
-private:
+    /// @brief 冻结属性表，每个描述符只保留最后一个有效声明。
+    /// @param[in] entries 待冻结的属性条目。
+    /// @param[in,out] changes 管道覆盖项；冻结时转移所有权。
+    /// @return 共享的不可变属性表。
     static std::shared_ptr<const std::vector<PropertyEntry>>
-    freezeProperties(std::vector<PropertyEntry> entries);
+    freezeProperties(std::vector<PropertyEntry> entries, std::span<PropertyEntry> changes = {});
 };
 
 } // namespace jewel::detail

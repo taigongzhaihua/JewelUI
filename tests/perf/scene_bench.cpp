@@ -350,11 +350,16 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
             .setProperty(Widget::ClipToBoundsProperty, true)
             .setProperty(Widget::ZIndexProperty, 3);
     };
-    const auto pipe = []() -> Element {
+    const auto declaration = [] {
         using namespace jewel::properties;
         return Button() | Text << "Save" | Variant << "outlined"
             | MinWidth << 120.0f | MinHeight << 40.0f | MaxWidth << 240.0f
             | Opacity << 0.75f | ClipToBounds << true | ZIndex << 3;
+    };
+    const auto pipe = [&]() -> Element { return declaration(); };
+    const auto saved = [&]() -> Element {
+        const auto value = declaration();
+        return value;
     };
     const auto immutable = [] {
         return Element(Button()).withProperty(Button::TextProperty, std::string("Save"))
@@ -366,8 +371,7 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
             .withProperty(Widget::ClipToBoundsProperty, true)
             .withProperty(Widget::ZIndexProperty, 3);
     };
-    compare(std::array{Path{"Setters", setters}, Path{"setProperty", direct},
-                       Path{"Pipe", pipe}, Path{"withProperty", immutable}}, [](const Widget& root) {
+    const auto verifyButton = [](const Widget& root) {
         CHECK(root.getProperty(Button::TextProperty) == "Save");
         CHECK(root.getProperty(Button::VariantProperty) == "outlined");
         CHECK(root.minWidth() == 120.0f);
@@ -376,7 +380,10 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
         CHECK(root.opacity() == 0.75f);
         CHECK(root.clipToBounds());
         CHECK(root.zIndex() == 3);
-    });
+    };
+    compare(std::array{Path{"Setters", setters}, Path{"setProperty", direct},
+                       Path{"Pipe", pipe}, Path{"withProperty", immutable}}, verifyButton);
+    compare(std::array{Path{"Temporary pipe", pipe}, Path{"Saved pipe", saved}}, verifyButton);
 
     const std::string label = "Save the current document";
     jewel::Property<std::string> source{std::string("Help")};

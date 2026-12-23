@@ -61,7 +61,7 @@ class Window;
 namespace detail {
 
 /// @brief 声明管道的构建器访问入口。
-struct PropertyPipe;
+class PropertyPipe;
 /// @brief 直接访问控件私有状态与附加属性的访问器。
 class WidgetAccess;
 /// @brief 同时使测量和显示列表失效，只沿父链传播一次。
@@ -1060,7 +1060,7 @@ private:
     friend void detail::paintWidget(Widget& widget, PaintContext& context);
     friend std::size_t detail::paintCommandEstimate(Widget& widget);
     friend class detail::WidgetAccess;
-    friend struct detail::PropertyPipe;
+    friend class detail::PropertyPipe;
     template <class T>
     friend void detail::bindPropertyThrough(Widget&, const PropertyDescriptor<T>&, const Binding<T>&);
     friend void detail::invalidateMeasureAndPaint(Widget& widget);
@@ -1094,10 +1094,9 @@ private:
 
     std::string key_;
     std::any tag_;
-    // 显式附加值，顺序也是装饰的绘制顺序。分离构建器在同一序列暂存
-    // 尚未订阅的绑定，保证绑定装饰与静态装饰按声明顺序冻结。
+    // 显式附加值，顺序也是装饰的绘制顺序。
     std::vector<PropertyEntry> attached_;
-    void storeSupplement(PropertyEntry entry);
+    std::shared_ptr<detail::ElementData> snapshot(std::vector<PropertyEntry>& properties) const;
     // 构建器上声明的子元素；已挂载的控件改用 `children_`。
     std::vector<Element> declaredChildren_;
 
