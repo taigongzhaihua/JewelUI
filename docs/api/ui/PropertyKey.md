@@ -59,6 +59,8 @@ inline const jewel::AttachedProperty<std::string> HelpKey{
 
 ## 绑定后谁拥有订阅
 
+`widget.bindProperty` 要求实例已关联调度器（`isAttached()` 为真），不要求已进入控件树。即使当前线程有调度器，分离构建器也没有所属调度器，直接安装绑定会在读取数据源和订阅之前抛出 `jewel::LogicError`。请改用 `Element(builder).withBinding(key, binding)`，让协调器在挂载时安装绑定。
+
 控件按键持有订阅。重新绑定时先断开旧订阅，再推入新值，避免新值写回旧数据源。元素重建时，改成普通值或省略该键都会解除原声明绑定；省略键不会重置控件当前值，也不会移除后来通过 `widget.bindProperty` 安装的实例绑定。
 
 同一个属性键只采用最后一条有效声明，普通值和绑定共用这条规则。被覆盖的绑定不会先订阅再撤销，也不会把后面的普通值写回数据源。

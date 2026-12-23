@@ -4,6 +4,7 @@
 
 #include <jewel/core/binding.hpp>
 #include <jewel/core/property.hpp>
+#include <jewel/core/result.hpp>
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/solid_brush.hpp>
 #include <jewel/ui/controls/border.hpp>
@@ -332,6 +333,37 @@ TEST_CASE("Measured fields invalidate once for bindings and setters", "[property
     button->text("Done");
     CHECK(notifications == 2);
     CHECK(button->propertyVersion() == property + 2);
+}
+
+TEST_CASE("Detached builders reject live bindings before changing either endpoint", "[property]") {
+    Dispatcher dispatcher;
+    Property<std::string> source{"original"};
+    const auto binding = jewel::bindTwoWay(source);
+    Ref<Border> builder(new Border());
+    REQUIRE_FALSE(builder->isAttached());
+    REQUIRE_THROWS_AS(builder->bindProperty(jewel::TooltipService::TextKey, binding),
+                      jewel::LogicError);
+    CHECK_FALSE(builder->hasAttached(jewel::TooltipService::TextKey));
+    builder->setProperty(jewel::TooltipService::TextKey, std::string("local"));
+    CHECK(source.get() == "original");
+    source.set("updated");
+    CHECK(builder->getProperty(jewel::TooltipService::TextKey) == "local");
+
+    const Element declaration = *builder;
+    auto mounted = mount(declaration.withBinding(jewel::TooltipService::TextKey, binding), dispatcher);
+    CHECK(mounted->getProperty(jewel::TooltipService::TextKey) == "updated");
+    mounted->setProperty(jewel::TooltipService::TextKey, std::string("edited"));
+    CHECK(source.get() == "edited");
+}
+
+TEST_CASE("A dispatcher-owned instance can bind before entering a tree", "[property]") {
+    Dispatcher dispatcher;
+    Property<float> opacity{0.5f};
+    Ref<Widget> widget(new Widget(dispatcher));
+    widget->bindProperty(Widget::OpacityKey, jewel::bind(opacity));
+    CHECK(widget->opacity() == 0.5f);
+    opacity.set(0.25f);
+    CHECK(widget->opacity() == 0.25f);
 }
 
 TEST_CASE("A binding pushes its value and follows the source", "[property]") {

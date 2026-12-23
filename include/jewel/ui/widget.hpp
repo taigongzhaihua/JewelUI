@@ -14,6 +14,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/dispatcher_object.hpp>
 #include <jewel/core/export.hpp>
 #include <jewel/core/ref.hpp>
+#include <jewel/core/result.hpp>
 #include <jewel/core/subscription.hpp>
 #include <jewel/animation/property_target.hpp>
 #include <jewel/graphics/geometry.hpp>
@@ -374,9 +375,11 @@ public:
     /// `Element::withBinding` 是声明式写法，但只覆盖由元素树创建的控件。命令式创建
     /// 的对象（窗口根、宿主内自建的控件）用这个入口，写入路径与声明式完全一致：
     /// 只经属性键、只走键声明的失效通道，可写绑定还会把控件侧的变化写回来源。
+    /// 实例必须已关联调度器，但不必已进入控件树。分离构建器请用 `Element::withBinding`。
     /// @tparam T 属性值类型。
     /// @param[in] key 属性键。
     /// @param[in] binding 值来源。
+    /// @throws LogicError 控件未关联调度器时，在读取值和订阅之前抛出。
     template <class T>
     void bindProperty(const PropertyKey<T>& key, const Binding<T>& binding) {
         installBinding(key, binding, false);
@@ -1497,6 +1500,9 @@ void bindPropertyThrough(Widget& widget, const PropertyKey<T>& key, const Bindin
 /// @brief 安装实例或声明绑定，已移除的订阅组不能继续投递更新。
 template <class T>
 void Widget::installBinding(const PropertyKey<T>& key, const Binding<T>& binding, bool declared) {
+    if (!isAttached()) {
+        throw LogicError("Widget binding requires a dispatcher; use Element::withBinding on a builder");
+    }
     const auto link = beginBinding(key, declared ? &binding : nullptr);
     const auto initial = binding.value();
     if (link.subscriptions.expired()) {
