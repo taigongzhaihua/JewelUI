@@ -374,7 +374,8 @@ std::shared_ptr<const ShapePlan> buildShapePlan(std::string_view text,
             cluster.isSpace = detail::isBreakableSpace(lastCodepoint) && !mandatoryBreak;
 
             float advanceInCluster = 0.0f;
-            for (std::size_t glyph = index; glyph < glyphEnd; ++glyph) {
+            // Keep the break cluster for layout, but never paint its missing-glyph box.
+            for (std::size_t glyph = index; !mandatoryBreak && glyph < glyphEnd; ++glyph) {
                 detail::LayoutGlyph record;
                 record.face = shapedPlan.face;
                 record.glyphId = glyphs[glyph].glyphId;

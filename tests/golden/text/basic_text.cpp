@@ -125,6 +125,17 @@ InkBounds measureInk(const jewel::golden::Image& image) {
 
 } // namespace
 
+TEST_CASE("Line terminators split lines without painting glyphs", "[golden][text]") {
+    if (testFontPath().empty()) {
+        SKIP("no test font");
+    }
+    GlyphCache cache;
+    const auto scene = layoutLine("H\n\nH", 24.0f, {}, 1.0f, GlyphFormat::Alpha8, cache);
+    REQUIRE(scene.layout.lineCount() == 3);
+    REQUIRE(scene.items.size() == 1);
+    CHECK(scene.items.front().glyphs.size() == 2);
+}
+
 TEST_CASE("A hand built glyph quad samples its atlas page", "[golden][text]") {
     jewel::golden::Fixture& fixture = jewel::golden::fixture();
     if (!fixture.ready()) {
