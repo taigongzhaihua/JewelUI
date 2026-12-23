@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file
-/// @brief 声明式元素 `Element` 与附加布局属性。
+/// @brief 声明式控件树的不可变快照 `Element`。
 
 // MSVC 在未传入 /Zc:__cplusplus 时把 __cplusplus 报告为 199711L。
 #if defined(_MSVC_LANG)
@@ -11,18 +11,13 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #endif
 
 #include <jewel/core/export.hpp>
-#include <jewel/ui/behaviors/behavior.hpp>
 #include <jewel/ui/command.hpp>
-#include <jewel/ui/property_descriptor.hpp>
 #include <jewel/ui/type_id.hpp>
 
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <span>
-#include <string>
 #include <string_view>
-#include <vector>
 
 namespace jewel {
 
@@ -35,15 +30,11 @@ struct ElementData;
 class ElementAccess;
 } // namespace detail
 
-/// @brief 绑定句柄的前向声明。
-/// @tparam T 值类型。
-template <class T>
-class Binding;
-
 /// @brief 声明式控件树中一个控件的不可变描述。
 ///
 /// 元素是共享载荷的廉价值，因此重建的树可以在旧树仍被读取时交给另一个
-/// 线程。无效元素表示“没有内容”，挂载阶段会跳过。
+/// 线程。无效元素表示“没有内容”，挂载阶段会跳过。派生新声明请使用
+/// `properties.hpp` 中的管道，例如 `base | properties::Key << "other"`。
 ///
 /// @par 线程安全
 /// 不可变，可跨线程共享。
@@ -81,61 +72,6 @@ public:
     /// @return 部件名。
     std::string_view part() const noexcept;
 
-    /// @brief 复制并替换键，其余内容共享。
-    /// @param[in] key 新键。
-    /// @return 新元素。
-    Element withKey(std::string_view key) const;
-
-    /// @brief 复制并命名模板部件。
-    ///
-    /// 名称随元素传递，因此模板在实例化前就可以被检查。
-    /// @param[in] name 部件名。
-    /// @return 新元素。
-    Element withPart(std::string_view name) const;
-
-    /// @brief 复制并携带一个属性值（设计 05 §3.4）。
-    ///
-    /// 重复调用会累积；同一键的第二次调用覆盖第一次。
-    /// @tparam T 属性值类型。
-    /// @param[in] key 属性键。
-    /// @param[in] value 属性值。
-    /// @return 新元素。
-    template <class T>
-    Element withProperty(const PropertyDescriptor<T>& key, T value) const {
-        return withPropertyValue(key, std::make_shared<const T>(std::move(value)));
-    }
-
-    /// @brief 复制并携带一个属性绑定。
-    ///
-    /// 协调器会推送当前值并订阅；控件挂载期间由它持有订阅。
-    /// @tparam T 属性值类型。
-    /// @param[in] key 属性键。
-    /// @param[in] binding 属性绑定。
-    /// @return 新元素。
-    template <class T>
-    Element withBinding(const PropertyDescriptor<T>& key, Binding<T> binding) const {
-        return withBindingValue(key, std::make_shared<const Binding<T>>(std::move(binding)));
-    }
-
-    /// @brief 为目标 Control 声明行为，同类型以最后一次配置为准。
-    ///
-    /// 参数按值保存，指针和视图不延长所指对象的生命周期。
-    /// @tparam B 行为类型。
-    /// @tparam Args 构造参数类型。
-    /// @param[in] args 每次创建实例时复用的参数。
-    /// @return 带行为声明的新元素。
-    template <class B, class... Args>
-    Element withBehavior(Args&&... args) const {
-        return withBehaviorConfig(jewel::behavior<B>(std::forward<Args>(args)...).config);
-    }
-
-    /// @brief 复制并携带一个命令。
-    ///
-    /// 控件挂载时接收该命令（设计 05 §7.5）。命令属于行为，因此不进入属性表。
-    /// @param[in] command 命令。
-    /// @return 新元素。
-    Element withCommand(Command command) const;
-
     /// @brief 元素携带的命令。
     /// @return 命令指针；未携带时返回 `nullptr`。
     const Command* command() const noexcept;
@@ -159,12 +95,6 @@ public:
 private:
     friend class detail::ElementAccess;
     std::shared_ptr<const detail::ElementData> data_;
-
-    // `withProperty` 的类型擦除形式；实现需要复制元素数据，而公开头文件
-    // 不知道其布局，因此定义在实现文件中。
-    Element withPropertyValue(const PropertyDescriptorBase& key, std::shared_ptr<const void> value) const;
-    Element withBindingValue(const PropertyDescriptorBase& key, std::shared_ptr<const void> binding) const;
-    Element withBehaviorConfig(std::shared_ptr<const detail::BehaviorDeclaration> config) const;
 };
 
 } // namespace jewel

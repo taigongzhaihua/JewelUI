@@ -8,6 +8,8 @@
 
 包含 [properties.hpp](../../../include/jewel/ui/properties.hpp)，用 `<<` 提供值，用 `|` 组合声明。`<<` 优先级更高，不需要额外括号。
 
+**破坏性变更**：`Element` 不再提供 `with…` 派生方法。键、部件名、属性值、绑定、命令和行为均通过管道声明。已有快照需要设置控件专属属性或行为时，先用 `as<T>` 恢复具体类型，例如 `base | as<Button> | Text << label`。已挂载实例仍使用 `setProperty`、`getProperty`、`bindProperty` 和 `observeProperty`。
+
 ```cpp
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/grid.hpp>

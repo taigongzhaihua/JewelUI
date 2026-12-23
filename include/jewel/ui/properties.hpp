@@ -3,6 +3,7 @@
 /// @file
 /// @brief 声明式属性管道：`Element e = Button() | properties::Text << "Save";`。
 
+#include <jewel/ui/behaviors/behavior.hpp>
 #include <jewel/ui/widget.hpp>
 
 #include <array>

@@ -129,13 +129,6 @@ public:
         return element.data_ != nullptr ? element.data_->factory : ElementData::Factory{};
     }
 
-    /// @brief 元素携带的命令
-    /// @param[in] element 目标元素。
-    /// @return 命令指针；未携带或元素为空时返回 `nullptr`。
-    static const Command* command(const Element& element) noexcept {
-        return element.data_ != nullptr ? element.data_->command.get() : nullptr;
-    }
-
     /// @brief 元素的模板部件名
     /// @param[in] element 目标元素。
     /// @return 部件名；未命名或元素为空时为空。
@@ -155,25 +148,6 @@ public:
         }
         return *element.data_->properties;
     }
-
-    /// @brief 复制元素并替换或追加一条属性
-    ///
-    /// 键已存在时原位替换，否则追加到表尾；源元素不受影响。
-    /// @param[in] element 源元素。
-    /// @param[in] key 属性键。
-    /// @param[in] value 属性值，由属性表共享持有。
-    /// @param[in] binding 属性绑定；空表示无绑定。
-    /// @return 新的元素副本。
-    static Element withProperty(const Element& element,
-                                const PropertyDescriptorBase& key,
-                                std::shared_ptr<const void> value,
-                                std::shared_ptr<const void> binding);
-
-    /// @brief 复制元素并记录它在控件模板中的部件名
-    /// @param[in] element 源元素。
-    /// @param[in] name 部件名。
-    /// @return 新的元素副本。
-    static Element withPart(const Element& element, std::string_view name);
 
     /// @brief 用已有数据构造元素句柄
     /// @param[in] data 元素数据，所有权转交返回的元素。

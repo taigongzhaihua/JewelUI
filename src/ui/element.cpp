@@ -33,17 +33,8 @@ std::string_view Element::part() const noexcept {
     return data_ != nullptr ? std::string_view(data_->part) : std::string_view{};
 }
 
-Element Element::withKey(std::string_view key) const {
-    if (data_ == nullptr) {
-        return Element{};
-    }
-    auto data = std::make_shared<detail::ElementData>(*data_);
-    data->key = key;
-    return detail::ElementAccess::adopt(std::move(data));
-}
-
-Element Element::withPart(std::string_view name) const {
-    return detail::ElementAccess::withPart(*this, name);
+const Command* Element::command() const noexcept {
+    return data_ != nullptr ? data_->command.get() : nullptr;
 }
 
 namespace {
@@ -82,26 +73,6 @@ void detail::PropertyPipe::addBehavior(std::shared_ptr<const BehaviorDeclaration
     } else {
         found->value = std::move(value);
     }
-}
-
-Element Element::withBehaviorConfig(std::shared_ptr<const detail::BehaviorDeclaration> config) const {
-    const auto entries = detail::ElementAccess::properties(*this);
-    const auto found = std::ranges::find(entries, &behaviorKey, &PropertyEntry::key);
-    const auto* previous = found == entries.end() ? nullptr : found->value.get();
-    return withProperty<BehaviorList>(behaviorKey, mergeBehavior(previous, std::move(config)));
-}
-
-Element Element::withCommand(Command command) const {
-    if (data_ == nullptr) {
-        return Element{};
-    }
-    auto data = std::make_shared<detail::ElementData>(*data_);
-    data->command = std::make_shared<const Command>(std::move(command));
-    return detail::ElementAccess::adopt(std::move(data));
-}
-
-const Command* Element::command() const noexcept {
-    return detail::ElementAccess::command(*this);
 }
 
 namespace detail {
@@ -173,49 +144,5 @@ ElementAccess::freezeProperties(std::vector<PropertyEntry> entries, std::span<Pr
     return std::make_shared<const std::vector<PropertyEntry>>(std::move(entries));
 }
 
-Element ElementAccess::withProperty(const Element& element,
-                                    const PropertyDescriptorBase& key,
-                                    std::shared_ptr<const void> value,
-                                    std::shared_ptr<const void> binding) {
-    if (ElementAccess::get(element) == nullptr) {
-        return Element{};
-    }
-    auto data = std::make_shared<ElementData>(*ElementAccess::get(element));
-    const auto previous = properties(element);
-    auto entries = std::make_shared<std::vector<PropertyEntry>>();
-    entries->reserve(previous.size() + 1);
-    entries->assign(previous.begin(), previous.end());
-    data->properties = entries;
-    for (PropertyEntry& entry : *entries) {
-        if (entry.key == &key) {
-            entry.value = std::move(value);
-            entry.binding = std::move(binding);
-            return ElementAccess::adopt(std::move(data));
-        }
-    }
-    entries->push_back(PropertyEntry{&key, std::move(value), std::move(binding)});
-    return ElementAccess::adopt(std::move(data));
-}
-
-Element ElementAccess::withPart(const Element& element, std::string_view name) {
-    if (ElementAccess::get(element) == nullptr) {
-        return Element{};
-    }
-    auto data = std::make_shared<ElementData>(*ElementAccess::get(element));
-    data->part = name;
-    return ElementAccess::adopt(std::move(data));
-}
-
 } // namespace detail
-
-Element Element::withPropertyValue(const PropertyDescriptorBase& key,
-                                   std::shared_ptr<const void> value) const {
-    return detail::ElementAccess::withProperty(*this, key, std::move(value), nullptr);
-}
-
-Element Element::withBindingValue(const PropertyDescriptorBase& key,
-                                  std::shared_ptr<const void> binding) const {
-    return detail::ElementAccess::withProperty(*this, key, nullptr, std::move(binding));
-}
-
 } // namespace jewel
