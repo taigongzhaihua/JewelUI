@@ -364,6 +364,36 @@ TEST_CASE("A standalone badge overlays an icon button without intercepting click
     CHECK(clicks == 1);
 }
 
+TEST_CASE("A badge decorates a plain widget in attachment order", "[badge]") {
+    JEWEL_SKIP_UNLESS_MD3();
+    struct Mark {
+        static void draw(jewel::PaintContext& context, const Widget&, const float& width) {
+            context.drawShape(jewel::rectShape(Rect{0, 0, width, 4}),
+                              jewel::SolidBrush{Color::fromHex(0xFF000000)});
+        }
+    };
+    static const jewel::DecorationKey<float> mark{"Test.Mark", 0.0f, Mark::draw};
+    Dispatcher dispatcher;
+    Widget anchor(dispatcher);
+    relayout(anchor);
+    const auto measure = anchor.measureVersion();
+    anchor.setProperty(Badge::AnchorKey, jewel::BadgeAnchor::Center);
+    CHECK(buildScene(anchor).items.empty());
+    anchor.setProperty(Badge::AttachedTextKey, std::string{}).setProperty(mark, 12.0f);
+    const auto dot = buildScene(anchor);
+    REQUIRE(dot.items.size() == 2);
+    CHECK(dot.items[0].shape.bounds().width == Catch::Approx(6.0f));
+    CHECK(dot.items[1].shape.bounds().width == Catch::Approx(12.0f));
+    Badge::detach(anchor);
+    REQUIRE(buildScene(anchor).items.size() == 1);
+    Badge::attach(anchor, BadgeOptions{.text = "3"});
+    const auto label = buildScene(anchor);
+    REQUIRE(label.items.size() == 2);
+    CHECK(label.items[0].shape.bounds().width == Catch::Approx(12.0f));
+    CHECK(label.items[1].shape.bounds().width == Catch::Approx(16.0f));
+    CHECK(anchor.measureVersion() == measure);
+}
+
 TEST_CASE("A badge attaches through attached properties and paints above the anchor", "[badge]") {
     JEWEL_SKIP_UNLESS_MD3();
     using jewel::detail::RenderableShapeKind;

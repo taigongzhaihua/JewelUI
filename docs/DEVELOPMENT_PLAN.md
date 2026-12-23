@@ -2143,9 +2143,8 @@ UI 线程级服务，配置以附加属性写在控件上。
   `Badge::AnchorKey`（`BadgeAnchor` 九种方位，默认 `TopRight`，徽标中心对准锚点控件
   对应点）、`Badge::OffsetXKey` / `Badge::OffsetYKey`（在锚点上平移徽标中心）。
   声明式元素推荐直接逐项附加；`Badge::attach()` 作为批量写入便捷入口，`Badge::optionsOf()`
-  读取，`Badge::detach()` 移除。附着在任意 `Control` 上，不改锚点控件类型与布局。
-- 框架：`Widget` 新增 `hasAttached()` / `clearAttached()` 与
-  `paintsOverChildren()` / `paintOverChildren()` 前景层钩子；`Control` 在前景层用
+  读取，`Badge::detach()` 移除。附着在任意 `Widget` 上，不改锚点控件类型与布局。
+- 框架：`Badge::AttachedTextKey` 通过通用 `DecorationKey` 在前景层用
   `BadgeVisual` 把附着徽标画在子内容之后（使用只回退主题令牌的宿主，锚点外观覆盖不染到徽标），
   锚点命中与焦点不变；协调器记录元素上次声明的附加属性并在重建时清除已删掉的项。
 - 外观契约追加 `BadgeView` / `BadgeVisual` / `createBadgeVisual()`，MD3 实现

@@ -499,14 +499,6 @@ protected:
     /// @return 没有模板实例时为 `true`。
     bool paintsOwnVisual() const override { return !hasTemplateInstance(); }
 
-    /// @brief 是否需要在子控件之后绘制附着的徽标。
-    /// @return 控件上附着了徽标配置时为 `true`。
-    bool paintsOverChildren() const override;
-
-    /// @brief 在子控件之后绘制附着在右上角的徽标。
-    /// @param[in,out] context 接收绘制指令的上下文。
-    void paintOverChildren(PaintContext& context) override;
-
     // 覆盖解析：每个函数接收控件根据自身属性与主题推导出的值，返回实际
     // 绘制值。控件在绘制方法中调用它们，而不是反复判断外观属性是否已设置。
     Brush resolveBackground(const Brush& tokenFill) const;

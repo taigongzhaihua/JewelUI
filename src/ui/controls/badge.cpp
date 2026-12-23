@@ -4,13 +4,10 @@
 #include <jewel/ui/paint_context.hpp>
 #include <jewel/ui/widget.hpp>
 
-#include <cstdint>
 #include <limits>
 #include <memory>
 #include <optional>
 #include <utility>
-
-#include "ui/badge_internal.hpp"
 
 namespace jewel {
 
@@ -100,7 +97,6 @@ void Badge::collectProperties(std::vector<PropertyEntry>& properties) const {
     addProperty(properties, TextKey, text_);
 }
 
-namespace detail {
 namespace {
 
 // 附着徽标只吃主题令牌：锚点控件上的背景/前景/字体覆盖（例如按钮的配色）不应
@@ -160,34 +156,25 @@ Point anchorPoint(const Rect& bounds, BadgeAnchor anchor) noexcept {
 
 } // namespace
 
-bool hasAttachedBadge(const Widget& widget) { return Badge::optionsOf(widget).has_value(); }
-
-void paintAttachedBadge(PaintContext& context, const Widget& widget) {
-    const std::optional<BadgeOptions> options = Badge::optionsOf(widget);
-    if (!options.has_value()) {
-        return;
-    }
+void Badge::paintAttached(PaintContext& context, const Widget& widget, const std::string& text) {
     AttachedBadgeHost host;
     const std::unique_ptr<style::BadgeVisual> visual = style::createBadgeVisual(host);
     if (!visual) {
         return;
     }
     const Rect anchor = widget.localBounds();
-    const style::BadgeView measureView{widget.theme(), options->text, Rect{}, widget.dpiScale()};
+    style::BadgeView view{widget.theme(), text, Rect{}, widget.dpiScale()};
     constexpr float kUnbounded = std::numeric_limits<float>::infinity();
-    const Size badgeSize = visual->measure(measureView, Size{kUnbounded, kUnbounded});
+    const Size badgeSize = visual->measure(view, Size{kUnbounded, kUnbounded});
     if (!(badgeSize.width > 0.0f) || !(badgeSize.height > 0.0f)) {
         return;
     }
-    const Point attachment = anchorPoint(anchor, options->anchor);
-    const Rect bounds{attachment.x - badgeSize.width * 0.5f + options->offset.x,
-                      attachment.y - badgeSize.height * 0.5f + options->offset.y,
-                      badgeSize.width,
-                      badgeSize.height};
-    const style::BadgeView view{widget.theme(), options->text, bounds, widget.dpiScale()};
+    const Point attachment = anchorPoint(anchor, widget.getProperty(AnchorKey));
+    view.bounds = Rect{attachment.x - badgeSize.width * 0.5f + widget.getProperty(OffsetXKey),
+                       attachment.y - badgeSize.height * 0.5f + widget.getProperty(OffsetYKey),
+                       badgeSize.width,
+                       badgeSize.height};
     visual->paint(context, view);
 }
-
-} // namespace detail
 
 } // namespace jewel

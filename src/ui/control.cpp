@@ -8,7 +8,6 @@
 #include <utility>
 #include <vector>
 
-#include "ui/badge_internal.hpp"
 #include "ui/behaviors/behavior_collection.hpp"
 #include "ui/input_internal.hpp"
 #include "ui/property_snapshot.hpp"
@@ -85,12 +84,6 @@ ControlState Control::controlState() const {
 Shape Control::hitGeometry() const {
     const Shape& explicitShape = hitTestShape();
     return explicitShape.isEmpty() ? surfaceGeometry() : explicitShape;
-}
-
-bool Control::paintsOverChildren() const { return detail::hasAttachedBadge(*this); }
-
-void Control::paintOverChildren(PaintContext& context) {
-    detail::paintAttachedBadge(context, *this);
 }
 
 anim::AnimationHandle Control::animate(anim::Animation animation,

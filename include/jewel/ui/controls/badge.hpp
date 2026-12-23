@@ -61,7 +61,7 @@ struct BadgeOptions {
 ///
 /// - **附着到其它控件**：直接在元素上逐项附加 `Badge::AttachedTextKey` /
 ///   `Badge::AnchorKey` / `OffsetXKey` / `OffsetYKey`（或用
-///   `Badge::attach()` 一次写入）即可。任意 `Control` 带徽标附加属性时，会在子内容之后
+///   `Badge::attach()` 一次写入）即可。任意 `Widget` 带徽标文字装饰键时，会在子内容之后
 ///   的前景层绘制徽标：锚点照常布局、命中与持有焦点；徽标中心落在所选 `BadgeAnchor`
 ///   对应的控件点位上（默认右上角），可溢出边界，偏移属性在此基础上继续平移。
 /// - **独立徽标**：`Badge()` 是 6×6 圆点，`Badge(std::string)` 是大徽标，可单独放进布局。
@@ -87,6 +87,8 @@ struct BadgeOptions {
 /// @par 线程安全
 /// 仅限 UI 线程。
 class JEWEL_API Badge : public Control {
+    static void paintAttached(PaintContext& context, const Widget& widget, const std::string& text);
+
 public:
     /// @brief 构造小徽标圆点。
     Badge();
@@ -99,9 +101,9 @@ public:
     /// @param[in] dispatcher 绑定到 UI 线程的调度器。
     explicit Badge(Dispatcher& dispatcher);
 
-    /// @brief Badge 的 Text 附加属性。
-    static inline const AttachedProperty<std::string> AttachedTextKey{
-        "Badge.AttachedText", {}, Invalidation::Paint};
+    /// @brief 徽标前景装饰；显式空字符串绘制圆点，移除键则不绘制。
+    static inline const DecorationKey<std::string> AttachedTextKey{
+        "Badge.AttachedText", {}, paintAttached};
     /// @brief Badge 的 Anchor 附加属性。
     static inline const AttachedProperty<BadgeAnchor> AnchorKey{
         "Badge.Anchor", BadgeAnchor::TopRight, Invalidation::Paint};
