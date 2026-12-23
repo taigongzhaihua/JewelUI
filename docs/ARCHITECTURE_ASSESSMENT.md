@@ -1,5 +1,26 @@
 # JewelUI 架构评估报告
 
+## 第 34 阶段：声明构建基线与属性覆盖
+
+2026-12-23 · 基于 `cdd5fc8b` 的 Windows x64 / MSVC Release 本地构建。本节只评估声明构建，不更新历史架构评分。
+
+[基准](../tests/perf/scene_bench.cpp) `Comparing button declaration paths`：每批构建 2,000 个独立 Button，设置文字、变体、最小宽高、最大宽度、透明度、裁剪开关和 Z 序。每条路径先挂载一个样本，核对八项实际值。每次运行取七轮中位数，以下为三次独立运行。计时包含临时按钮构造与快照，不含结果数组预留、批次间清理、挂载或绘制。
+
+| 路径 | 三次中位耗时（ms） | 每批活跃堆块 | 每批保留字节 |
+| --- | --- | ---: | ---: |
+| 链式 setter 后生成快照 | 5.92 / 7.29 / 6.62 | 14,000 | 5,168,000 |
+| 临时按钮逐项 `setProperty` 后生成快照 | 5.36 / 5.72 / 6.09 | 14,000 | 5,168,000 |
+| 默认快照逐项 `withProperty` | 22.24 / 26.61 / 21.28 | 24,000 | 4,864,000 |
+
+堆数据为最后一批声明释放前后的 MSVC CRT 活跃堆差值，不是累计分配次数或峰值。逐项复制的保留字节反而较少，但活跃块更多，耗时为同次 setter 的 3.2～3.8 倍。[逐项写入不可变元素](../src/ui/element.cpp) 每次复制元素数据和属性表。普通静态值应优先试验写入临时构建器、最后一次生成快照；不要修改已共享的 Element 或已挂载控件。尚未测量管道本身、附加属性、绑定或长字符串，不能据此承诺零开销。
+
+### 声明覆盖与迁移边界
+
+- [UI 头文件](../include/jewel/ui) 中 52 个文件声明了 245 个静态描述符：227 个 `PropertyKey`、17 个 `AttachedProperty`、1 个 `DecorationKey`。这是声明数，不是控件 API 覆盖率。
+- [Widget](../include/jewel/ui/widget.hpp) 有 23 个普通属性键。尺寸使用最小/最大约束，没有独立的 `WidthKey`、`HeightKey`；`visible(false)` 映射到 `Visibility::Collapsed`。`theme` 和 `tag` 没有同名属性键。`cornerRadius` 的双参数形式同时配置圆角与平滑度，不能只改名。
+- [Button](../include/jewel/ui/controls/button.hpp) 自身的文字和变体有键，`onClick` 没有同名键。子元素、协调标识、命令与行为由专门的声明路径处理；即使统一表达式，也要保留各自的生命周期和协调语义。
+- [核心层](../include/jewel/core/property.hpp) 已有 `jewel::Property<T>` 表示可观察数据源。静态成员可以采用 `…Property` 后缀，不应将 `PropertyKey<T>` 直接改为同名类型。
+
 ## 第二次复审：二十阶段重构之后
 
 2026-12-20 · 复审版本 `9b27cc5b` · Windows x64 / MSVC Release。与 `e303ebef` 相比，6 次提交涉及 130 个文件，新增 3,388 行、删除 1,682 行（含测试和文档）。**本节是当前结论；分隔线以下是历史评估，不应当作当前缺陷清单或同条件性能对照。**

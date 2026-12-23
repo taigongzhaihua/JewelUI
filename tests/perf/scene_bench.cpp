@@ -170,6 +170,23 @@ public:
     void play(const jewel::DisplayList&) override {}
 };
 
+#if defined(_MSC_VER)
+auto heap() {
+    _HEAPINFO entry{};
+    std::size_t blocks = 0;
+    std::size_t bytes = 0;
+    int status;
+    while ((status = _heapwalk(&entry)) == _HEAPOK) {
+        if (entry._useflag == _USEDENTRY) {
+            ++blocks;
+            bytes += entry._size;
+        }
+    }
+    REQUIRE(status == _HEAPEND);
+    return std::pair{blocks, bytes};
+}
+#endif
+
 } // namespace
 
 TEST_CASE("Measuring resident control tree storage", "[perf][scene]") {
@@ -178,20 +195,6 @@ TEST_CASE("Measuring resident control tree storage", "[perf][scene]") {
          << ", TextBox " << sizeof(jewel::TextBox));
 #if defined(_MSC_VER)
     // 在两次采样之间只挂载控件；元素快照和首次使用的静态资源不计入增量。
-    const auto heap = [] {
-        _HEAPINFO entry{};
-        std::size_t blocks = 0;
-        std::size_t bytes = 0;
-        int status;
-        while ((status = _heapwalk(&entry)) == _HEAPOK) {
-            if (entry._useflag == _USEDENTRY) {
-                ++blocks;
-                bytes += entry._size;
-            }
-        }
-        REQUIRE(status == _HEAPEND);
-        return std::pair{blocks, bytes};
-    };
     Dispatcher dispatcher;
     jewel::detail::WidgetFactoryRegistry registry;
     registry.add<Column>(Column::typeTag(), "Column");
@@ -274,6 +277,72 @@ TEST_CASE("Building button declarations without mounting", "[perf][scene]") {
     WARN("Button snapshot: " << properties.size() << " entries, " << owners.size()
          << " distinct value owners");
     CHECK(owners.size() * 2 < properties.size());
+}
+
+TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
+    using jewel::Button;
+    using jewel::Element;
+    Dispatcher dispatcher;
+    jewel::detail::Reconciler reconciler;
+    const auto measure = [&](const char* name, auto build) {
+        const auto root = reconciler.mount(build(), dispatcher);
+        REQUIRE(root);
+        CHECK(root->getProperty(Button::TextKey) == "Save");
+        CHECK(root->getProperty(Button::VariantKey) == "outlined");
+        CHECK(root->minWidth() == 120.0f);
+        CHECK(root->minHeight() == 40.0f);
+        CHECK(root->maxWidth() == 240.0f);
+        CHECK(root->opacity() == 0.75f);
+        CHECK(root->clipToBounds());
+        CHECK(root->zIndex() == 3);
+
+        constexpr int count = 2000;
+        std::vector<Element> elements;
+        elements.reserve(count);
+        std::array<double, 7> samples{};
+        for (auto& sample : samples) {
+            elements.clear();
+            const auto start = std::chrono::steady_clock::now();
+            for (int i = 0; i < count; ++i) {
+                elements.push_back(build());
+            }
+            sample = milliseconds(std::chrono::steady_clock::now() - start);
+        }
+        std::sort(samples.begin(), samples.end());
+        WARN(name << " 2000 declarations (ms): " << samples[samples.size() / 2]);
+#if defined(_MSC_VER)
+        // 保留容器容量，只统计最后一批声明释放前后的活跃堆差值。
+        const auto full = heap();
+        elements.clear();
+        const auto empty = heap();
+        WARN(name << ": " << full.first - empty.first << " live blocks, "
+             << full.second - empty.second << " bytes");
+#endif
+    };
+    measure("Setters", []() -> Element {
+        return Button().text("Save").variant("outlined").minWidth(120.0f).minHeight(40.0f)
+            .maxWidth(240.0f).opacity(0.75f).clipToBounds(true).zIndex(3);
+    });
+    measure("setProperty", []() -> Element {
+        return Button().setProperty(Button::TextKey, std::string("Save"))
+            .setProperty(Button::VariantKey, std::string("outlined"))
+            .setProperty(Widget::MinWidthKey, 120.0f)
+            .setProperty(Widget::MinHeightKey, 40.0f)
+            .setProperty(Widget::MaxWidthKey, 240.0f)
+            .setProperty(Widget::OpacityKey, 0.75f)
+            .setProperty(Widget::ClipToBoundsKey, true)
+            .setProperty(Widget::ZIndexKey, 3);
+    });
+    measure("withProperty", [] {
+        return Element(Button()).withProperty(Button::TextKey, std::string("Save"))
+            .withProperty(Button::VariantKey, std::string("outlined"))
+            .withProperty(Widget::MinWidthKey, 120.0f)
+            .withProperty(Widget::MinHeightKey, 40.0f)
+            .withProperty(Widget::MaxWidthKey, 240.0f)
+            .withProperty(Widget::OpacityKey, 0.75f)
+            .withProperty(Widget::ClipToBoundsKey, true)
+            .withProperty(Widget::ZIndexKey, 3);
+    });
 }
 
 TEST_CASE("Reconciling wide sibling lists", "[perf][scene]") {
