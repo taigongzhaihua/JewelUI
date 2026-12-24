@@ -1036,25 +1036,26 @@ void finishScene(const SceneSnapshot& scene, const FlattenContext& context,
         built.layers.push_back(span);
     }
 
-    // 字形批次带着"画在多少个形状实例之后"的边界：没有合成组时按边界把它们插进
-    // 形状批次之间（后画的形状因此能盖住先画的文字）；有合成组时仍按旧规矩全部
-    // 追加在末尾（合成组只覆盖形状条目）。
+    // 形状边界决定批次交错顺序；图层另按字形区间切分，不能把背景文字推到帧末。
     struct GlyphBatchEntry {
         std::uint32_t boundary = 0;
         DrawBatch batch;
     };
     std::vector<GlyphBatchEntry> glyphBatches;
+    std::vector<std::uint32_t> glyphOffsets;
+    std::vector<jewel::Rect> glyphBounds;
+    if (!scene.layers.empty()) {
+        glyphOffsets.reserve(scene.glyphs.size() + 1);
+        glyphBounds.resize(scene.glyphs.size());
+    }
     std::size_t glyphRun = 0;
     for (const GlyphItem& item : scene.glyphs) {
-        std::uint32_t boundary = totalInstances;
-        if (scene.layers.empty()) {
-            const std::size_t mark =
-                glyphRun < scene.glyphPositions.size()
-                    ? static_cast<std::size_t>(scene.glyphPositions[glyphRun])
-                    : scene.items.size();
-            boundary = instancesBefore(runs, mark, totalInstances);
+        if (!scene.layers.empty()) {
+            glyphOffsets.push_back(static_cast<std::uint32_t>(built.glyphInstances.size()));
         }
-        ++glyphRun;
+        const std::size_t mark = glyphRun < scene.glyphPositions.size()
+                                     ? scene.glyphPositions[glyphRun] : scene.items.size();
+        const auto boundary = instancesBefore(runs, mark, totalInstances);
         for (const GlyphQuad& quad : item.glyphs) {
             if (quad.bounds.width <= 0.0f || quad.bounds.height <= 0.0f) {
                 ++built.stats.glyphsDropped;
@@ -1091,6 +1092,10 @@ void finishScene(const SceneSnapshot& scene, const FlattenContext& context,
                 continue;
             }
 
+            if (!scene.layers.empty()) {
+                auto& ink = glyphBounds[glyphRun];
+                ink = ink.isEmpty() ? bounds : ink.united(bounds);
+            }
             GlyphInstance instance{};
             instance.rect[0] = quad.bounds.x;
             instance.rect[1] = quad.bounds.y;
@@ -1128,16 +1133,27 @@ void finishScene(const SceneSnapshot& scene, const FlattenContext& context,
                 glyphBatches.push_back(GlyphBatchEntry{boundary, batch});
             }
         }
+        ++glyphRun;
     }
 
-    if (glyphBatches.empty()) {
-        return;
-    }
     if (!scene.layers.empty()) {
-        // 合成组只覆盖形状条目：字形仍随根收尾绘制，不参与批次交错。
-        for (const GlyphBatchEntry& entry : glyphBatches) {
-            mergeBatch(built.batches, entry.batch);
+        glyphOffsets.push_back(static_cast<std::uint32_t>(built.glyphInstances.size()));
+        for (std::size_t i = 0; i < scene.layers.size(); ++i) {
+            const auto& layer = scene.layers[i];
+            auto& span = built.layers[i];
+            const auto first = std::min<std::size_t>(layer.firstGlyphRun, glyphRun);
+            const auto last = std::min(first + layer.glyphRunCount, glyphRun);
+            span.firstGlyph = glyphOffsets[first];
+            span.glyphCount = glyphOffsets[last] - span.firstGlyph;
+            for (auto run = first; run < last; ++run) {
+                const auto& ink = glyphBounds[run];
+                if (!ink.isEmpty()) {
+                    span.bounds = span.bounds.isEmpty() ? ink : span.bounds.united(ink);
+                }
+            }
         }
+    }
+    if (glyphBatches.empty()) {
         return;
     }
     // 把字形批次按边界插进形状批次之间；边界落在某个形状批次中间时把它切成两段。

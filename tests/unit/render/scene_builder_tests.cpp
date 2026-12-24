@@ -1316,11 +1316,38 @@ TEST_CASE("Glyph batches are interleaved by their paint position", "[scenebuilde
     CHECK(tailOnly.batches[1].instanceCount == 2);
 }
 
+TEST_CASE("Text-only layers keep glyph ranges after culling", "[scenebuilder]") {
+    SceneSnapshot scene = sceneOf(200.0f, 100.0f);
+    auto hidden = glyphRun();
+    hidden.clip = Rect{300, 300, 10, 10};
+    scene.glyphs.push_back(hidden);
+    scene.glyphs.push_back(glyphRun());
+    scene.glyphs.push_back(glyphRun());
+    scene.glyphs.push_back(glyphRun());
+    scene.glyphPositions = {0, 0, 0, 0};
+    jewel::render::SceneLayer layer;
+    layer.firstGlyphRun = 2;
+    layer.glyphRunCount = 1;
+    layer.opacity = 0.5f;
+    scene.layers.push_back(layer);
+    const auto built = buildScene(scene);
+    REQUIRE(built.layers.size() == 1);
+    CHECK(built.glyphInstances.size() == 3);
+    CHECK(built.layers[0].firstGlyph == 1);
+    CHECK(built.layers[0].glyphCount == 1);
+    CHECK(built.layers[0].bounds == Rect{10, 10, 8, 8});
+}
+
 TEST_CASE("The flatten cache interleaves glyphs like a full flatten", "[scenebuilder][flattencache]") {
     SceneSnapshot scene = blockedScene(400, 3, 400);
     scene.glyphs.push_back(glyphRun());
     scene.glyphs.push_back(glyphRun());
     scene.glyphPositions = {250, 1200};
+    jewel::render::SceneLayer backdrop;
+    backdrop.firstItem = 250;
+    backdrop.firstGlyphRun = 1;
+    backdrop.backdropBlurRadius = 4.0f;
+    scene.layers.push_back(backdrop);
 
     const BuiltScene expected = buildScene(scene);
     // 字形批次落在形状批次之间：它之前的形状实例数等于它的位置。

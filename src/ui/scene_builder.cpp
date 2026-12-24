@@ -261,6 +261,7 @@ public:
                 layer.clip = clip;
                 layer.clipShape = clipShape;
                 layer.firstItem = static_cast<std::uint32_t>(scene.items.size());
+                layer.firstGlyphRun = static_cast<std::uint32_t>(scene.glyphs.size());
                 scene.layers.push_back(layer);
                 ++stats_.layers;
                 index = static_cast<std::uint32_t>(scene.layers.size() - 1);
@@ -283,6 +284,8 @@ public:
                 render::SceneLayer& layer = scene.layers[top.index];
                 layer.itemCount =
                     static_cast<std::uint32_t>(scene.items.size()) - layer.firstItem;
+                layer.glyphRunCount =
+                    static_cast<std::uint32_t>(scene.glyphs.size()) - layer.firstGlyphRun;
             }
         };
 
@@ -495,7 +498,8 @@ public:
                     ++stats_.droppedPaints;
                     break;
                 }
-                appendText(scene, *text, command.transform, foldedOpacity, mergeTextRuns_);
+                appendText(scene, *text, command.transform, foldedOpacity,
+                           mergeTextRuns_ && scene.layers.empty());
                 ++stats_.texts;
                 stats_.glyphs += text.value().glyphs;
                 break;

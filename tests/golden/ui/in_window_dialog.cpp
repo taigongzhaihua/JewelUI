@@ -4,6 +4,7 @@
 #include <jewel/animation/animation_handle.hpp>
 #include <jewel/animation/animated_value.hpp>
 #include <jewel/graphics/border_style.hpp>
+#include <jewel/graphics/blur_brush.hpp>
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/shadow_style.hpp>
 #include <jewel/graphics/solid_brush.hpp>
@@ -69,6 +70,13 @@ protected:
                                           style, 660.0f, 1.0f);
             context.drawText(layout, jewel::Point{20.0f, 8.0f + static_cast<float>(row) * 38.0f});
         }
+        // 大字的笔画在背景柔焦后仍可辨认，防止把整页漏画误判为遮挡正确。
+        style.font = jewel::Font::systemUI(96.0f);
+        context.drawText(jewel::TextLayout::create("MMMMMM", style, 660.0f, 1.0f),
+                         jewel::Point{20.0f, 12.0f});
+        // 即使设计包自身不使用模糊，也要覆盖纯背景合成组与后续对话框的交错。
+        context.drawShape(rectShape(jewel::Rect{10.0f, 640.0f, 100.0f, 40.0f}),
+                          jewel::BlurBrush{4.0f});
     }
 
 private:

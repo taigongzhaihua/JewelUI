@@ -38,6 +38,8 @@ struct LayerSpan {
     std::uint32_t parent = kRootLayerSpan; ///< 外层组的下标；顶层组为 `kRootLayerSpan`。
     std::uint32_t firstInstance = 0;       ///< 组内第一个实例。
     std::uint32_t instanceCount = 0;       ///< 组内实例数量，含嵌套组。
+    std::uint32_t firstGlyph = 0;          ///< 组内第一个字形实例。
+    std::uint32_t glyphCount = 0;          ///< 组内字形实例数量，含嵌套组。
     std::uint32_t depth = 0;               ///< 嵌套深度，顶层组为 0。
     float opacity = 1.0f;                  ///< 整组不透明度，0..1。
     float blurRadius = 0.0f;               ///< 整组模糊半径，单位 DIP；0 表示不模糊。

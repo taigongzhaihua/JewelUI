@@ -860,7 +860,7 @@ Result<void> VulkanDevice::compositeLayer(VkCommandBuffer commandBuffer, const B
         api_->vkCmdDraw(commandBuffer, 3, 1, 0, 0);
     }
     // 组内容：先画区间内的普通条目，遇到直接子组时递归合成进来。
-    if (span.instanceCount > 0) {
+    if (span.instanceCount > 0 || span.glyphCount > 0) {
         if (const Result<void> drawn =
                 recordLayerContent(commandBuffer, scene, index, span.firstInstance,
                                    span.firstInstance + span.instanceCount, slot, format, extent,
@@ -949,6 +949,10 @@ Result<void> VulkanDevice::recordLayerContent(VkCommandBuffer commandBuffer,
                                               VkExtent2D extent, float dpiScale,
                                               VkImage targetImage, VkImageView targetView) {
     std::uint32_t cursor = begin;
+    const bool root = parent == kRootLayerSpan;
+    std::uint32_t glyphCursor = root ? 0 : scene.layers[parent].firstGlyph;
+    const auto glyphEnd = root ? static_cast<std::uint32_t>(scene.glyphInstances.size())
+                               : glyphCursor + scene.layers[parent].glyphCount;
     for (std::uint32_t index = 0; index < scene.layers.size(); ++index) {
         const LayerSpan& span = scene.layers[index];
         if (span.parent != parent) {
@@ -960,17 +964,21 @@ Result<void> VulkanDevice::recordLayerContent(VkCommandBuffer commandBuffer,
         }
         // 背景模糊组可以没有自己的内容（纯 `BlurBrush`），仍要合成。
         const bool backdrop = span.backdropBlurRadius > 0.0f;
-        if (span.instanceCount == 0 && !backdrop) {
+        if (span.instanceCount == 0 && span.glyphCount == 0 && !backdrop) {
             continue;
         }
         // `firstInstance == end` 也要处理：纯背景模糊组没有自己的实例，允许落在末尾。
         if (span.firstInstance < begin || span.firstInstance > end || span.firstInstance < cursor) {
             continue;
         }
-        if (span.firstInstance > cursor) {
+        if (span.firstGlyph < glyphCursor || span.firstGlyph > glyphEnd) {
+            continue;
+        }
+        if (span.firstInstance > cursor || span.firstGlyph > glyphCursor) {
             if (const Result<void> before =
                     recordBatches(commandBuffer, scene, slot, format, extent, dpiScale, cursor,
-                                  span.firstInstance - cursor, false);
+                                  span.firstInstance - cursor, glyphCursor,
+                                  span.firstGlyph - glyphCursor);
                 !before) {
                 return before;
             }
@@ -981,16 +989,13 @@ Result<void> VulkanDevice::recordLayerContent(VkCommandBuffer commandBuffer,
             return composed;
         }
         cursor = span.firstInstance + span.instanceCount;
+        glyphCursor = span.firstGlyph + span.glyphCount;
     }
 
-    // 收尾：剩余条目，以及顶层最后绘制的字形。
+    // 只绘制最后一个子组之后的形状和文字。
     const std::uint32_t remaining = end > cursor ? end - cursor : 0;
-    const bool includeGlyphs = parent == kRootLayerSpan;
-    if (remaining == 0 && !includeGlyphs) {
-        return {};
-    }
     return recordBatches(commandBuffer, scene, slot, format, extent, dpiScale, cursor, remaining,
-                         includeGlyphs);
+                         glyphCursor, glyphEnd - glyphCursor);
 }
 
 } // namespace jewel::render::vulkan

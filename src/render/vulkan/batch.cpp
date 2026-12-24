@@ -32,8 +32,9 @@ Result<void> VulkanDevice::recordBatches(VkCommandBuffer commandBuffer,
                                          float dpiScale,
                                          std::uint32_t firstInstance,
                                          std::uint32_t instanceCount,
-                                         bool includeGlyphs) {
-    if (scene.batches.empty() || (instanceCount == 0 && !includeGlyphs)) {
+                                         std::uint32_t firstGlyph,
+                                         std::uint32_t glyphCount) {
+    if (scene.batches.empty() || (instanceCount == 0 && glyphCount == 0)) {
         return {};
     }
     if (slot >= instanceBuffers_.size() || instanceBuffers_[slot].descriptorSet == VK_NULL_HANDLE) {
@@ -68,32 +69,16 @@ Result<void> VulkanDevice::recordBatches(VkCommandBuffer commandBuffer,
     bool stateSet = false;
     bool scissorSet = false;
 
-    const std::uint64_t rangeEnd = static_cast<std::uint64_t>(firstInstance) + instanceCount;
     for (const DrawBatch& batch : scene.batches) {
         const bool isGlyph = batch.key.kind == DrawKind::Glyph;
-        std::uint32_t drawFirst = 0;
-        std::uint32_t drawCount = 0;
-        if (isGlyph) {
-            // 字形实例在下标从 0 开始的独立空间里，区间只约束形状批次：整批画或整批跳过。
-            if (!includeGlyphs) {
-                continue;
-            }
-            drawFirst = batch.firstInstance;
-            drawCount = batch.instanceCount;
-        } else {
-            // 只画与请求区间相交的部分：离屏图层按实例区间单独渲染。
-            const std::uint64_t batchEnd =
-                static_cast<std::uint64_t>(batch.firstInstance) + batch.instanceCount;
-            const std::uint64_t begin =
-                (std::max)(static_cast<std::uint64_t>(batch.firstInstance),
-                           static_cast<std::uint64_t>(firstInstance));
-            const std::uint64_t end = (std::min)(batchEnd, rangeEnd);
-            if (begin >= end) {
-                continue;
-            }
-            drawFirst = static_cast<std::uint32_t>(begin);
-            drawCount = static_cast<std::uint32_t>(end - begin);
+        const auto first = isGlyph ? firstGlyph : firstInstance;
+        const auto count = isGlyph ? glyphCount : instanceCount;
+        const auto drawFirst = (std::max)(batch.firstInstance, first);
+        const auto end = (std::min)(batch.firstInstance + batch.instanceCount, first + count);
+        if (drawFirst >= end) {
+            continue;
         }
+        const auto drawCount = end - drawFirst;
         // Batches that sample their own texture still bind the pass default set: the
         // image array lives in that same set, so switching image is a push constant
         // update and no state has to be rebound.

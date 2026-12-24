@@ -213,7 +213,7 @@ struct SceneSnapshot {
 M3-S3.4 落地后的 C++ 结构（`src/render/api/scene.hpp`）：
 
 - `SceneSnapshot` = `clearColor` / `epoch` / `viewport` / `layoutSize` / `dpiScale` / `items` / `layers` / `glyphs` / `atlasPages` / `channels` / `gradients` / `damage`。
-- 图层用扁平记录表达嵌套：`SceneLayer{parent, opacity, blurRadius, clip, firstItem, itemCount}`，`kRootLayer` 表示目标本身；`items` 的切片就是该层覆盖的绘制项。
+- 图层用 `parent` 表达嵌套，`kRootLayer` 表示目标本身。每层分别记录形状区间 `firstItem/itemCount` 和字形运行区间 `firstGlyphRun/glyphRunCount`，压平后换算成两套实例区间。即使背景模糊层没有形状，也要先画完它之前的文字再捕获背景，不能把所有字形推到帧末。
 - `DamageRegion{entireTarget, bounds, rects}`；UI 侧默认整屏，`SceneBuildOptions::incrementalDamage` 打开后取录制 damage。
 - `channels`/`gradients` 仍是空占位表，等合成器（M6-S6.5）；`FrameId`/`FrameTime` 与 `ViewportState` 的封装随帧循环（M5）加入。图片以 `ShapeItem` + `ImageBrush` 表达（§6.4），压平期把位图收进 `BuiltScene::images`，后端为每个（飞行槽、图像槽）准备描述符集。
 
@@ -266,7 +266,7 @@ struct GlyphInstance {          // 80 字节，16 字节对齐
 ```
 
 - 场景侧的表达是 `GlyphItem{format, clip, glyphs}` + `AtlasPageSnapshot`；`GlyphQuad` 携带自身空间的 `bounds`、`uv`、`transform`、颜色与层号，旋转/缩放/镜像都只改 `transform`。
-- **字形批次只按 (格式, 裁剪) 切分**：图集页是纹理数组的一层，`layer` 存在实例里，所以换页不打断批次（10,000 字形混合两种格式也只有 2 个 draw，见 `render.scenebuilder` 的用例）。
+- **相同绘制位置的字形按 (格式, 裁剪) 合批**：图集页是纹理数组的一层，`layer` 存在实例里，所以换页不打断批次。形状与字形按 `glyphPositions` 交错，录制时按合成层区间切分跨层批次。
 - 字形通道使用独立管线（`shaders/text.hlsl`）、独立实例缓冲与描述符集；`GLYPH_FORMAT` 是唯一特化常量（0 覆盖、1 距离、2 彩色）。
 - 图集绑定为两个 `Texture2DArray`（R8 用于覆盖/距离，RGBA8 用于彩色），层数 4；描述符集与形状通道共用布局（binding 0 实例缓冲、binding 1/2 图集）。
 - 画刷目前是每字形直通色；渐变文字需要把画刷搬进实例，随富文本一起做。

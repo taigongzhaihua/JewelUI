@@ -344,6 +344,8 @@ struct SceneLayer {
     Shape clipShape;
     std::uint32_t firstItem = 0;       ///< 该组覆盖的第一个形状条目下标。
     std::uint32_t itemCount = 0;       ///< 该组覆盖的条目数量。
+    std::uint32_t firstGlyphRun = 0;   ///< 开组时已有的字形运行数，区分同一形状位置的前后景。
+    std::uint32_t glyphRunCount = 0;   ///< 组内字形运行数，含嵌套组。
 };
 
 /// @brief 合成器动画通道表
@@ -432,7 +434,7 @@ struct SceneSnapshot {
     ///
     /// 值是"画在第几个形状条目之后"：0 表示所有形状之前，等于 `items.size()` 表示所有
     /// 形状之后。场景构建期按画笔顺序记录，渲染压平时据此把字形批次插进形状批次之间；
-    /// 合成组（`layers`）内的文字仍随根收尾绘制（图层只覆盖形状条目）。
+    /// 每个合成组另记字形运行区间，纯背景模糊组即使没有形状也能分隔前后景。
     std::vector<std::uint32_t> glyphPositions;
     /// @brief `glyphs` 引用的图集页面
     ///

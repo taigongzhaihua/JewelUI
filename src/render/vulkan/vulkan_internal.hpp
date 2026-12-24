@@ -709,13 +709,15 @@ public:
     /// @param[in] extent 目标范围。
     /// @param[in] dpiScale 设备像素每 DIP，决定抗锯齿边缘。
     /// @return 成功或错误。
-    /// @param[in] includeGlyphs 是否绘制字形批次。字形实例有自己的下标空间、且总是
-    ///            最后绘制，所以只由顶层内容的收尾调用整批画一次。
+    /// @param[in] firstInstance 形状实例起点。
+    /// @param[in] instanceCount 形状实例数。
+    /// @param[in] firstGlyph 字形实例起点。
+    /// @param[in] glyphCount 字形实例数。
     Result<void> recordBatches(VkCommandBuffer commandBuffer, const BuiltScene& scene,
                                std::uint32_t slot, VkFormat format, VkExtent2D extent,
-                               float dpiScale, std::uint32_t firstInstance = 0,
-                               std::uint32_t instanceCount = 0xFFFFFFFFu,
-                               bool includeGlyphs = true);
+                               float dpiScale, std::uint32_t firstInstance,
+                               std::uint32_t instanceCount, std::uint32_t firstGlyph,
+                               std::uint32_t glyphCount);
 
     // 同步一次性提交，供离屏渲染与回读使用。
     /// @brief 开始一次性命令缓冲。
