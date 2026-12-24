@@ -533,6 +533,7 @@ protected:
 
 private:
     friend class detail::InputAccess;
+    friend class detail::WidgetAccess;
 
     // --- 外观实现的运行环境（`style::VisualHost`）---
     //

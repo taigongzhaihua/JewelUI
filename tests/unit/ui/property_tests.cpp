@@ -280,7 +280,7 @@ TEST_CASE("Structural pipes own names and isolate key and part overrides", "[pro
     CHECK(original.part() == "PART_Label");
     CHECK(renamed.key() == "other");
     CHECK(renamed.part().empty());
-    CHECK(jewel::detail::ElementAccess::properties(original).size() ==
+    CHECK(jewel::detail::ElementAccess::get(original)->properties->size() ==
           jewel::detail::ElementAccess::properties(Element(jewel::Button())).size());
     const char* missing = nullptr;
     CHECK_THROWS_AS(p::Part << missing, jewel::LogicError);
@@ -575,6 +575,46 @@ TEST_CASE("Stable declarations do not invalidate visuals for empty shapes", "[pr
     reconciler.reconcile(plain, *widget);
     CHECK(widget->clip().isEmpty());
     CHECK(widget->hitTestShape().isEmpty());
+}
+
+TEST_CASE("Ordinary button and slider pipes share defaults without dropping builder state", "[property]") {
+    using jewel::detail::ElementAccess;
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    int clicks = 0;
+    jewel::Button builder("Save");
+    builder.variant("outlined").onClick([&](const auto&) { ++clicks; });
+    const Element button = std::move(builder) | p::Opacity << 0.25f;
+    CHECK(ElementAccess::properties(button).size() < ElementAccess::properties(Element(jewel::Button())).size());
+    auto root = mount(button, dispatcher);
+    auto* save = dynamic_cast<jewel::Button*>(root.get());
+    REQUIRE(save);
+    CHECK(save->text() == "Save");
+    CHECK(save->variant() == "outlined");
+    save->performClick();
+    CHECK(clicks == 1);
+    const Element slider = jewel::Slider() | p::Value << 150.0f | p::Maximum << 200.0f;
+    REQUIRE(ElementAccess::get(slider)->properties->defaults);
+    auto range = mount(slider, dispatcher);
+    REQUIRE(range);
+    CHECK(range->getProperty(jewel::Slider::ValueProperty) == 150.0f);
+
+    jewel::Button customized("Custom");
+    customized.focusable(false);
+    customized.hitTestVisible(false);
+    customized.zIndex(7);
+    customized.setProperty(jewel::Grid::RowProperty, 3);
+    const Element passive = std::move(customized) | p::Opacity << 0.4f;
+    reconciler.reconcile(passive, *save);
+    CHECK_FALSE(save->hitTestVisible());
+    CHECK_FALSE(save->isFocusable());
+    CHECK(save->zIndex() == 7);
+    CHECK(jewel::Grid::row(*save) == 3);
+    reconciler.reconcile(button, *save);
+    CHECK(save->hitTestVisible());
+    CHECK(save->isFocusable());
+    CHECK(save->zIndex() == 0);
+    CHECK_FALSE(save->hasAttached(jewel::Grid::RowProperty));
 }
 
 TEST_CASE("Sparse declarations preserve edits and reset removed values across table formats", "[property]") {

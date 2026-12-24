@@ -344,9 +344,16 @@ void Control::writeFontStyle(std::optional<FontStyle> value) {
 }
 
 void Control::collectProperties(std::vector<PropertyEntry>& properties) const {
+    detail::WidgetAccess::collectControlProperties(*this, properties, false);
+}
+
+void detail::WidgetAccess::collectControlProperties(const Control& source,
+                                                    std::vector<PropertyEntry>& properties, bool sparse) {
     // 基类共 43 项，给常见派生控件留出少量追加空间。
-    properties.reserve(properties.size() + 47);
-    Widget::collectProperties(properties);
+    if (!sparse) {
+        properties.reserve(properties.size() + 47);
+    }
+    collectWidgetProperties(source, properties, sparse);
     // 先暂存实例覆盖，再解析模板键。协调器在属性写完后统一挂载，避免先装一次中间模板。
     static const PropertyDescriptor<TemplateOverrideValue> overrideProperty{
         "Control.TemplateOverride",
@@ -365,9 +372,9 @@ void Control::collectProperties(std::vector<PropertyEntry>& properties) const {
         },
         &detail::bindPropertyThrough<TemplateOverrideValue>, Invalidation::Measure};
     static const auto emptyOverride = std::make_shared<const TemplateOverrideValue>();
-    if (templateOverride_.isValid()) {
-        addProperty(properties, overrideProperty, TemplateOverrideValue{templateOverride_});
-    } else {
+    if (source.templateOverride_.isValid()) {
+        addProperty(properties, overrideProperty, TemplateOverrideValue{source.templateOverride_});
+    } else if (!sparse) {
         properties.push_back({&overrideProperty, emptyOverride, nullptr});
     }
     const auto defaults = [](bool passive, auto read) {
@@ -375,11 +382,13 @@ void Control::collectProperties(std::vector<PropertyEntry>& properties) const {
         base.focusable_ = !passive;
         return read(base);
     };
-    detail::snapshotBaseProperties(
-        *this, properties, !focusable_, defaults, TemplateKeyProperty, EnabledProperty, FocusableProperty,
-        FocusOnPressProperty, TabIndexProperty, NameProperty, BackgroundProperty, ForegroundProperty, ShadowProperty,
-        BorderBrushProperty, BorderThicknessProperty, CornerRadiiProperty, CornerSmoothingProperty, ElevationProperty,
-        FontProperty, FontFamilyProperty, FontSizeProperty, FontWeightProperty, FontStyleProperty);
+    snapshotBaseProperties(
+        source, properties, sparse, !source.focusable_, defaults, Control::TemplateKeyProperty,
+        Control::EnabledProperty, Control::FocusableProperty, Control::FocusOnPressProperty, Control::TabIndexProperty,
+        Control::NameProperty, Control::BackgroundProperty, Control::ForegroundProperty, Control::ShadowProperty,
+        Control::BorderBrushProperty, Control::BorderThicknessProperty, Control::CornerRadiiProperty,
+        Control::CornerSmoothingProperty, Control::ElevationProperty, Control::FontProperty,
+        Control::FontFamilyProperty, Control::FontSizeProperty, Control::FontWeightProperty, Control::FontStyleProperty);
 }
 
 Brush Control::resolveBackground(const Brush& tokenFill) const {

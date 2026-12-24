@@ -1,6 +1,7 @@
 #include <jewel/ui/controls/button.hpp>
 
 #include <jewel/graphics/geometry.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <optional>
 #include <utility>
@@ -10,6 +11,19 @@
 #include "ui/property_snapshot.hpp"
 
 namespace jewel {
+
+namespace {
+void collectButtonValues(const Button& button, std::vector<PropertyEntry>& entries) {
+    detail::snapshotProperties(button, entries, Button::TextProperty, Button::VariantProperty);
+}
+} // namespace
+
+detail::PropertyPipe::PropertyPipe(const Button& widget)
+    : PropertyPipe(widget, typeid(widget) == typeid(Button) ? &PropertyDefaults::seed<Button>() : nullptr) {
+    if (data_->properties) {
+        collectButtonValues(widget, entries_);
+    }
+}
 
 Button::Button(std::string text) : text_(std::move(text)) {}
 
@@ -126,7 +140,7 @@ void Button::applyCommand(const Command& command) {
 
 void Button::collectProperties(std::vector<PropertyEntry>& properties) const {
     ContentControl::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, TextProperty, VariantProperty);
+    collectButtonValues(*this, properties);
 }
 
 } // namespace jewel

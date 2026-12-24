@@ -48,15 +48,21 @@ std::uint64_t compareProperties(Widget& widget, const PropertyTable& next, const
     std::span<const PropertyEntry> previous = prior.entries;
     if (shared) {
         // 新旧覆盖的并集包含本轮省略、需要恢复默认值的槽位。
+        const auto base = ElementAccess::properties(next.defaults->prototype);
         auto pending = next.overrides | prior.overrides | next.defaults->replay;
+        std::size_t newIndex = 0;
+        std::size_t oldIndex = 0;
         while (pending) {
             const auto i = std::countr_zero(pending);
-            compare(i, next[i], &prior[i]);
+            const auto bit = std::uint64_t{1} << i;
+            const auto& current = next.overrides & bit ? next.entries[newIndex++] : base[i];
+            const auto& applied = prior.overrides & bit ? prior.entries[oldIndex++] : base[i];
+            compare(i, current, &applied);
             pending &= pending - 1;
         }
-        start = ElementAccess::properties(next.defaults->prototype).size();
-        previous = previous.subspan(std::popcount(prior.overrides));
-        if (start == next.size()) {
+        start = base.size();
+        previous = previous.subspan(oldIndex);
+        if (newIndex == next.entries.size()) {
             return replay;
         }
     }

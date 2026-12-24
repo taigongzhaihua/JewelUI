@@ -52,12 +52,13 @@ void snapshotProperties(const Widget& widget, std::vector<PropertyEntry>& proper
 /// @tparam T 各属性键的值类型。
 /// @param[in] widget 待读取的控件。
 /// @param[in,out] properties 追加条目的属性表。
+/// @param[in] sparse 共享交互式默认表时省略相同的属性组。
 /// @param[in] passive 是否使用不参与命中或不可聚焦的基线。
 /// @param[in] init 按交互模式构造空原型并调用读取器。
 /// @param[in] keys 按写入顺序排列的基类属性键。
 template <class Init, class... T>
 void snapshotBaseProperties(const Widget& widget, std::vector<PropertyEntry>& properties,
-                            bool passive, Init init, const PropertyDescriptor<T>&... keys) {
+                            bool sparse, bool passive, Init init, const PropertyDescriptor<T>&... keys) {
     using Values = std::tuple<T...>;
     const auto makeDefaults = [&](bool passiveBase) {
         return init(passiveBase, [&](const Widget& base) {
@@ -79,7 +80,9 @@ void snapshotBaseProperties(const Widget& widget, std::vector<PropertyEntry>& pr
         return (matches(std::get<I>(current), std::get<I>(*defaults)) && ...);
     };
     if (isDefault(std::index_sequence_for<T...>{})) {
-        appendSnapshot(properties, defaults, keys...);
+        if (!sparse || passive) {
+            appendSnapshot(properties, defaults, keys...);
+        }
     } else {
         appendSnapshot(properties, std::make_shared<const Values>(std::move(current)), keys...);
     }

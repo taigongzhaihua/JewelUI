@@ -863,7 +863,6 @@ std::shared_ptr<detail::ElementData> Widget::snapshot(std::vector<PropertyEntry>
     }
     // 属性版本只在当前实例内有意义，行为快照不参与该计数。
     const std::uint64_t version = isAttached() ? propertyVersion_ : 0u;
-    collectProperties(properties);
     if (!attached_.empty()) {
         // 这是冻结前的最后一次追加，避免把按比例扩容留下的空槽带进长期共享的快照。
         properties.reserve(properties.size() + attached_.size());
@@ -883,16 +882,27 @@ std::shared_ptr<detail::ElementData> Widget::snapshot(std::vector<PropertyEntry>
 
 Widget::operator Element() const {
     std::vector<PropertyEntry> properties;
+    collectProperties(properties);
     auto data = snapshot(properties);
     data->properties = detail::ElementAccess::freezeProperties(std::move(properties));
     return detail::ElementAccess::adopt(std::move(data));
 }
 
-detail::PropertyPipe::PropertyPipe(const Widget& widget) {
+detail::PropertyPipe::PropertyPipe(const Widget& widget) : PropertyPipe(widget, nullptr) {}
+
+detail::PropertyPipe::PropertyPipe(const Widget& widget, const Element* seed) {
     if (widget.isAttached()) {
         throw LogicError("A property pipe requires a detached widget builder");
     }
+    if (seed) {
+        WidgetAccess::collectControlProperties(static_cast<const Control&>(widget), entries_, true);
+    } else {
+        widget.collectProperties(entries_);
+    }
     data_ = widget.snapshot(entries_);
+    if (seed) {
+        data_->properties = ElementAccess::get(*seed)->properties;
+    }
 }
 
 detail::PropertyPipe::PropertyPipe(const Element& element) : empty_(!element.isValid()) {
@@ -1260,33 +1270,42 @@ const PropertyDescriptor<Shape> Widget::HitTestShapeProperty{"Widget.HitTestShap
                                                  Invalidation::None};
 
 void Widget::collectProperties(std::vector<PropertyEntry>& properties) const {
-    properties.reserve(properties.size() + 23);
+    detail::WidgetAccess::collectWidgetProperties(*this, properties, false);
+}
+
+void detail::WidgetAccess::collectWidgetProperties(const Widget& widget,
+                                                    std::vector<PropertyEntry>& properties, bool sparse) {
+    if (!sparse) {
+        properties.reserve(properties.size() + 23);
+    }
     const auto defaults = [](bool passive, auto read) {
         Widget base;
         base.hitTestVisible_ = !passive;
         return read(base);
     };
-    detail::snapshotBaseProperties(
-        *this, properties, !hitTestVisible_, defaults, VisibilityProperty, OpacityProperty, BlurProperty,
-        TransformProperty, TransformOriginProperty, ClipToBoundsProperty, ClipProperty, HitTestShapeProperty,
-        HitTestVisibleProperty, CursorProperty, MarginProperty, PaddingProperty, HorizontalAlignmentProperty,
-        VerticalAlignmentProperty, MinWidthProperty, MaxWidthProperty, MinHeightProperty, MaxHeightProperty, TooltipProperty,
-        FlyoutPlacementProperty);
+    snapshotBaseProperties(
+        widget, properties, sparse, !widget.hitTestVisible_, defaults, Widget::VisibilityProperty,
+        Widget::OpacityProperty, Widget::BlurProperty, Widget::TransformProperty, Widget::TransformOriginProperty,
+        Widget::ClipToBoundsProperty, Widget::ClipProperty, Widget::HitTestShapeProperty,
+        Widget::HitTestVisibleProperty, Widget::CursorProperty, Widget::MarginProperty, Widget::PaddingProperty,
+        Widget::HorizontalAlignmentProperty, Widget::VerticalAlignmentProperty, Widget::MinWidthProperty,
+        Widget::MaxWidthProperty, Widget::MinHeightProperty, Widget::MaxHeightProperty, Widget::TooltipProperty,
+        Widget::FlyoutPlacementProperty);
     // 浮层的强引用不能与其余属性共用存储；空引用则可共享同一份不可变值。
     static const auto emptyView = std::make_shared<const Ref<Widget>>();
-    for (const auto* key : {&FlyoutProperty, &ContextMenuProperty}) {
-        auto view = key->read(*this);
+    for (const auto* key : {&Widget::FlyoutProperty, &Widget::ContextMenuProperty}) {
+        auto view = key->read(widget);
         if (view) {
             addProperty(properties, *key, std::move(view));
-        } else {
+        } else if (!sparse) {
             properties.push_back({key, emptyView, nullptr});
         }
     }
     static const auto zero = std::make_shared<const int>(0);
-    if (zIndex_ == 0) {
-        properties.push_back({&ZIndexProperty, zero, nullptr});
-    } else {
-        addProperty(properties, ZIndexProperty, ZIndexProperty.read(*this));
+    if (widget.zIndex_ != 0) {
+        addProperty(properties, Widget::ZIndexProperty, Widget::ZIndexProperty.read(widget));
+    } else if (!sparse) {
+        properties.push_back({&Widget::ZIndexProperty, zero, nullptr});
     }
 }
 

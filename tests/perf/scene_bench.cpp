@@ -388,6 +388,9 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
             | Opacity << 0.75f | ClipToBounds << true | ZIndex << 3;
     };
     const auto pipe = [&]() -> Element { return declaration(Button()); };
+    // 空派生类沿用相同工厂和属性采集，但不满足精确类型条件，作为完整快照对照。
+    struct FullButton final : Button {};
+    const auto fullPipe = [&]() -> Element { return declaration(FullButton()); };
     const auto saved = [&]() -> Element {
         const auto value = declaration(Button());
         return value;
@@ -411,6 +414,9 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
     };
     REQUIRE(jewel::detail::ElementAccess::properties(shared).empty());
     REQUIRE(jewel::detail::ElementAccess::properties(directSparse()).size() == 8);
+    REQUIRE(jewel::detail::ElementAccess::properties(pipe()).size() == 8);
+    REQUIRE(jewel::detail::ElementAccess::properties(fullPipe()).size() ==
+            jewel::detail::ElementAccess::properties(prototype).size());
     REQUIRE(jewel::detail::ElementAccess::properties(sparse()).size() == 8);
     const auto verifyButton = [](const Widget& root) {
         CHECK(root.getProperty(Button::TextProperty) == "Save");
@@ -423,14 +429,14 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
         CHECK(root.zIndex() == 3);
     };
     compare(std::array{Path{"Setters", setters}, Path{"setProperty", direct},
-                       Path{"Pipe", pipe}, Path{"Derived pipe", derived}}, verifyButton);
-    compare(std::array{Path{"Temporary pipe", pipe}, Path{"Saved pipe", saved},
+                       Path{"Saved pipe", saved}, Path{"Derived pipe", derived}}, verifyButton);
+    compare(std::array{Path{"Temporary pipe", pipe}, Path{"Full pipe", fullPipe},
                        Path{"Cached defaults", derived}, Path{"Direct sparse", directSparse}}, verifyButton);
 
     // 同一批对照只让 Expanded sparse 付出补齐成本。每条路径从完整声明开始。
-    std::array patchPaths{Path{"Pipe", pipe}, Path{"Cached defaults", derived},
+    std::array patchPaths{Path{"Pipe", pipe}, Path{"Full pipe", fullPipe}, Path{"Cached defaults", derived},
                           Path{"Expanded sparse", [&] { return expandDefaults(sparse(), prototype); }},
-                          Path{"Direct sparse", directSparse}};
+                          Path{"Direct sparse", directSparse}, Path{"Saved pipe", saved}};
     measure(patchPaths, [&](const Path& path) {
         auto root = reconciler.mount(prototype, dispatcher);
         REQUIRE(root);
@@ -460,11 +466,12 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
             | MinWidth << 120.0f | TooltipService::Text << tip;
     };
     const auto mixedPipe = [&] { return mixedDeclaration(Button()); };
+    const auto mixedFull = [&] { return mixedDeclaration(FullButton()); };
     const auto mixedSparse = [&] {
         return mixedDeclaration(PropertyDefaults::seed<Button>() | jewel::as<Button>);
     };
     REQUIRE(jewel::detail::ElementAccess::properties(mixedSparse()).size() == 5);
-    compare(std::array{Path{"Mixed derived", mixed}, Path{"Mixed pipe", mixedPipe},
+    compare(std::array{Path{"Mixed derived", mixed}, Path{"Mixed pipe", mixedPipe}, Path{"Mixed full", mixedFull},
                        Path{"Mixed direct sparse", mixedSparse}},
             [&](const Widget& root) {
         CHECK(root.getProperty(Button::TextProperty) == label);

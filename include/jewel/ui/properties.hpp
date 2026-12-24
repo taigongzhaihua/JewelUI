@@ -20,6 +20,11 @@
 
 namespace jewel {
 
+/// @brief 支持共享默认声明的按钮。
+class Button;
+/// @brief 支持共享默认声明的滑块。
+class Slider;
+
 /// @brief `Children` 接受的有序子元素列表。
 using Elements = std::vector<Element>;
 
@@ -108,6 +113,14 @@ public:
     /// @throws LogicError 目标不是分离构建器。
     explicit PropertyPipe(const Widget& widget);
 
+    /// @brief 采集按钮实例声明，复用未修改的默认值。
+    /// @param[in] widget 分离的按钮构建器。
+    explicit PropertyPipe(const Button& widget);
+
+    /// @brief 采集滑块实例声明，复用未修改的默认值。
+    /// @param[in] widget 分离的滑块构建器。
+    explicit PropertyPipe(const Slider& widget);
+
     /// @brief 从不可变快照派生，保留原属性表直到首次修改。
     /// @param[in] element 原元素，允许为空。
     explicit PropertyPipe(const Element& element);
@@ -178,6 +191,7 @@ private:
     ElementData& edit();
     void checkType(TypeId expected) const;
     void prepareEntries();
+    PropertyPipe(const Widget& widget, const Element* seed);
     std::shared_ptr<ElementData> data_;
     std::vector<PropertyEntry> entries_;
     bool empty_ = false;

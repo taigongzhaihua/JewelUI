@@ -1,6 +1,7 @@
 #include <jewel/ui/controls/slider.hpp>
 
 #include <jewel/graphics/box_shape.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -11,6 +12,20 @@
 #include "ui/property_snapshot.hpp"
 
 namespace jewel {
+
+namespace {
+void collectSliderValues(const Slider& slider, std::vector<PropertyEntry>& entries) {
+    detail::snapshotProperties(slider, entries, Slider::MinimumProperty, Slider::MaximumProperty,
+                               Slider::ValueProperty, Slider::StepProperty, Slider::LargeStepProperty);
+}
+} // namespace
+
+detail::PropertyPipe::PropertyPipe(const Slider& widget)
+    : PropertyPipe(widget, typeid(widget) == typeid(Slider) ? &PropertyDefaults::seed<Slider>() : nullptr) {
+    if (data_->properties) {
+        collectSliderValues(widget, entries_);
+    }
+}
 
 namespace {
 
@@ -268,8 +283,7 @@ void Slider::applyCommand(const Command& command) {
 
 void Slider::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, MinimumProperty, MaximumProperty, ValueProperty, StepProperty,
-                               LargeStepProperty);
+    collectSliderValues(*this, properties);
 }
 
 std::shared_ptr<const detail::ElementPayload> Slider::snapshotPayload() const {

@@ -20,6 +20,11 @@
 
 #include "ui/element_internal.hpp"
 
+namespace jewel {
+/// @brief 具有控件级属性的声明来源。
+class Control;
+}
+
 /// @brief 控件私有状态与树辅助函数的内部实现细节
 namespace jewel::detail {
 
@@ -76,6 +81,20 @@ inline std::vector<Widget*> paintOrder(std::span<const Ref<Widget>> children) {
 /// 仅限 UI 线程。
 class WidgetAccess {
 public:
+    /// @brief 采集基础属性，稀疏模式只省略交互式基线的默认组。
+    /// @param[in] widget 提供实例值的控件。
+    /// @param[out] properties 接收声明的属性表。
+    /// @param[in] sparse 是否有共享默认表。
+    static void collectWidgetProperties(const Widget& widget, std::vector<PropertyEntry>& properties,
+                                        bool sparse);
+
+    /// @brief 按相同顺序采集控件及其基类属性。
+    /// @param[in] control 提供实例值的控件。
+    /// @param[out] properties 接收声明的属性表。
+    /// @param[in] sparse 是否有共享默认表。
+    static void collectControlProperties(const Control& control, std::vector<PropertyEntry>& properties,
+                                         bool sparse);
+
     /// @brief 问控件此刻要打开的上下文菜单
     ///
     /// 窗口在右键、`Shift+F10` 与 `showContextMenu()` 时沿父链问每一层（见
