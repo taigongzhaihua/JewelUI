@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -75,11 +76,18 @@ std::vector<std::string> systemFontFamilyNames();
 /// @return 候选族名；平台没有对应字体时为空。
 std::vector<std::string> systemFontCandidates(FontRole role);
 
-/// @brief 把字体文件读入内存
+/// @brief 由字体面共享的只读字节，可持有文件映射或独立副本。
+struct FontBytes {
+    std::shared_ptr<const std::byte[]> data; ///< 最后一个使用者释放时回收。
+    std::size_t size = 0; ///< 字节数。
+};
+
+/// @brief 取得字体文件的只读字节。
 ///
 /// 留在平台层是因为 Windows 上的 UTF-8 路径需要平台特定转换，文本层只接触 UTF-8。
 /// @param[in] utf8Path 字体文件路径，UTF-8 编码。
+/// @param[in] installed 平台字体库提供的文件允许只读映射；显式文件必须独立复制。
 /// @return 文件内容；读取失败时返回平台错误。
-Result<std::vector<std::byte>> readFontFile(std::string_view utf8Path);
+Result<FontBytes> readFontFile(std::string_view utf8Path, bool installed);
 
 } // namespace jewel::platform

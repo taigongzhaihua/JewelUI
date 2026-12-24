@@ -300,7 +300,7 @@ std::vector<std::string> systemFontCandidates(FontRole role) {
     return win32::installedCandidates(win32::roleCandidates(role));
 }
 
-Result<std::vector<std::byte>> readFontFile(std::string_view utf8Path) {
+Result<FontBytes> readFontFile(std::string_view utf8Path, bool installed) {
     const std::wstring path = win32::toUtf16(utf8Path);
     HANDLE file = ::CreateFileW(path.c_str(),
                                 GENERIC_READ,
@@ -327,19 +327,36 @@ Result<std::vector<std::byte>> readFontFile(std::string_view utf8Path) {
                      "\"" + std::string(utf8Path) + "\" is larger than the 256 MiB font limit"};
     }
 
-    std::vector<std::byte> bytes(static_cast<std::size_t>(size.QuadPart));
+    const auto length = static_cast<std::size_t>(size.QuadPart);
+    if (installed) {
+        HANDLE mapping = ::CreateFileMappingW(file, nullptr, PAGE_READONLY, 0, 0, nullptr);
+        if (mapping != nullptr) {
+            const auto* view = static_cast<const std::byte*>(
+                ::MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, length));
+            ::CloseHandle(mapping);
+            if (view != nullptr) {
+                ::CloseHandle(file);
+                return FontBytes{std::shared_ptr<const std::byte[]>(view, [](const std::byte* data) {
+                    ::UnmapViewOfFile(data);
+                }), length};
+            }
+        }
+        log(LogLevel::Warning, "cannot map installed font; reading a copy: " + std::string(utf8Path));
+    }
+
+    auto bytes = std::make_shared_for_overwrite<std::byte[]>(length);
     DWORD total = 0;
-    while (total < bytes.size()) {
+    while (total < length) {
         DWORD read = 0;
-        const DWORD chunk = static_cast<DWORD>(bytes.size() - total);
-        if (!::ReadFile(file, bytes.data() + total, chunk, &read, nullptr) || read == 0) {
+        const DWORD chunk = static_cast<DWORD>(length - total);
+        if (!::ReadFile(file, bytes.get() + total, chunk, &read, nullptr) || read == 0) {
             ::CloseHandle(file);
             return Error{ErrorCode::IoError, "reading \"" + std::string(utf8Path) + "\" failed"};
         }
         total += read;
     }
     ::CloseHandle(file);
-    return bytes;
+    return FontBytes{std::move(bytes), length};
 }
 
 } // namespace jewel::platform

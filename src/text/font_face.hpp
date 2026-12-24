@@ -18,9 +18,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <platform/api/font_database.hpp>
 #include <string>
 #include <string_view>
-#include <vector>
 
 /// @brief 文本模块内部实现。
 namespace jewel::detail {
@@ -50,7 +50,7 @@ public:
     /// @param[in] blobName 错误消息中显示的字体名。
     /// @return 打开的字体面；数据为空或 FreeType 打不开时返回错误。
     static Result<std::shared_ptr<FontFace>>
-    open(std::shared_ptr<const std::vector<std::byte>> blob,
+    open(platform::FontBytes blob,
          std::uint32_t faceIndex,
          std::string_view blobName);
 
@@ -133,7 +133,7 @@ private:
     FontFace() = default;
 
     FT_Face face_ = nullptr;
-    std::shared_ptr<const std::vector<std::byte>> blob_;
+    platform::FontBytes blob_;
     std::string familyName_;
     std::string styleName_;
     FaceStyleInfo style_;

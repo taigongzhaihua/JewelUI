@@ -94,21 +94,11 @@ int distance(std::uint16_t lhs, std::uint16_t rhs) noexcept {
     return lhs > rhs ? static_cast<int>(lhs - rhs) : static_cast<int>(rhs - lhs);
 }
 
-bool betterMatch(const FaceStyleInfo& candidate,
-                 const FaceStyleInfo& best,
-                 const Font& font,
-                 bool hasBest) noexcept {
-    if (!hasBest) {
-        return true;
-    }
-    const std::array<int, 3> candidateKey{
+std::array<int, 3> matchPenalty(const FaceStyleInfo& candidate, const Font& font) noexcept {
+    return {
         stylePenalty(candidate, font.style()),
         distance(candidate.weight, toOpenTypeWeight(font.weight())),
         distance(candidate.width, toOpenTypeWidth(font.stretch()))};
-    const std::array<int, 3> bestKey{stylePenalty(best, font.style()),
-                                     distance(best.weight, toOpenTypeWeight(font.weight())),
-                                     distance(best.width, toOpenTypeWidth(font.stretch()))};
-    return candidateKey < bestKey;
 }
 
 FontFamilyList roleList(platform::FontRole role, std::size_t limit) {
@@ -123,6 +113,10 @@ FontFamilyList roleList(platform::FontRole role, std::size_t limit) {
         }
     }
     return list;
+}
+
+FamilyFace systemFace(const platform::FontFaceFile& file) {
+    return FamilyFace{"system:" + file.path, file.path, file.faceIndex};
 }
 
 } // namespace
@@ -154,8 +148,8 @@ TextEngine& TextEngine::instance() {
 TextEngine::TextEngine() = default;
 TextEngine::~TextEngine() = default;
 
-Result<std::shared_ptr<const std::vector<std::byte>>>
-TextEngine::blobForFile(const std::string& key, const std::string& path) {
+Result<platform::FontBytes>
+TextEngine::blobForFile(const std::string& key, const std::string& path, bool installed) {
     {
         const std::lock_guard lock(mutex_);
         if (const auto known = blobs_.find(key); known != blobs_.end()) {
@@ -163,19 +157,17 @@ TextEngine::blobForFile(const std::string& key, const std::string& path) {
         }
     }
 
-    Result<std::vector<std::byte>> bytes = platform::readFontFile(path);
+    auto bytes = platform::readFontFile(path, installed);
     if (!bytes) {
         return bytes.error();
     }
-    auto blob = std::make_shared<const std::vector<std::byte>>(std::move(bytes).value());
-
     const std::lock_guard lock(mutex_);
-    return blobs_.emplace(key, std::move(blob)).first->second;
+    return blobs_.emplace(key, std::move(*bytes)).first->second;
 }
 
 Result<std::shared_ptr<FontFace>>
 TextEngine::faceForKey(const std::string& key,
-                       std::shared_ptr<const std::vector<std::byte>> blob,
+                       platform::FontBytes blob,
                        std::uint32_t faceIndex,
                        std::string_view name) {
     {
@@ -196,7 +188,8 @@ TextEngine::faceForKey(const std::string& key,
     return faces_.emplace(key, std::move(opened).value()).first->second;
 }
 
-Result<std::shared_ptr<FontFace>> TextEngine::faceFor(const FamilyFace& descriptor) {
+Result<std::shared_ptr<FontFace>> TextEngine::faceFor(const FamilyFace& descriptor,
+                                                      FontFamily::Source source) {
     const std::string key = descriptor.blobKey + "#" + std::to_string(descriptor.faceIndex);
     {
         const std::lock_guard lock(mutex_);
@@ -205,20 +198,20 @@ Result<std::shared_ptr<FontFace>> TextEngine::faceFor(const FamilyFace& descript
         }
     }
 
-    std::shared_ptr<const std::vector<std::byte>> blob;
+    platform::FontBytes blob;
     {
         const std::lock_guard lock(mutex_);
         if (const auto known = blobs_.find(descriptor.blobKey); known != blobs_.end()) {
             blob = known->second;
         }
     }
-    if (blob == nullptr) {
+    if (!blob.data) {
         if (descriptor.path.empty()) {
             return Error{ErrorCode::Internal,
                          "the font blob for \"" + descriptor.blobKey + "\" is gone"};
         }
-        Result<std::shared_ptr<const std::vector<std::byte>>> loaded =
-            blobForFile(descriptor.blobKey, descriptor.path);
+        const bool installed = source == FontFamily::Source::Name || source == FontFamily::Source::Generic;
+        auto loaded = blobForFile(descriptor.blobKey, descriptor.path, installed);
         if (!loaded) {
             return loaded.error();
         }
@@ -227,22 +220,6 @@ Result<std::shared_ptr<FontFace>> TextEngine::faceFor(const FamilyFace& descript
     const std::string_view name = descriptor.path.empty() ? std::string_view(descriptor.blobKey)
                                                           : std::string_view(descriptor.path);
     return faceForKey(key, std::move(blob), descriptor.faceIndex, name);
-}
-
-std::vector<std::shared_ptr<FontFace>> TextEngine::facesOf(const FontFamily& family) {
-    std::vector<std::shared_ptr<FontFace>> faces;
-    if (!FontAccess::hasData(family)) {
-        return faces;
-    }
-    const std::vector<FamilyFace> descriptors = FontAccess::get(family).faces;
-    faces.reserve(descriptors.size());
-    for (const FamilyFace& descriptor : descriptors) {
-        Result<std::shared_ptr<FontFace>> face = faceFor(descriptor);
-        if (face) {
-            faces.push_back(std::move(face).value());
-        }
-    }
-    return faces;
 }
 
 Result<FontFamily> TextEngine::familyFromName(std::string_view familyName) {
@@ -260,11 +237,7 @@ Result<FontFamily> TextEngine::familyFromName(std::string_view familyName) {
     data->name = found.name;
     data->key = "name:" + asciiLower(found.name);
     for (const platform::SystemFaceInfo& face : found.faces) {
-        FamilyFace descriptor;
-        descriptor.blobKey = fileBlobKey(face.file.path);
-        descriptor.path = face.file.path;
-        descriptor.faceIndex = face.file.faceIndex;
-        data->faces.push_back(std::move(descriptor));
+        data->faces.push_back(systemFace(face.file));
     }
     return FontAccess::adopt(std::move(data));
 }
@@ -276,7 +249,7 @@ Result<FontFamily> TextEngine::familyFromFile(std::string_view path, std::uint32
     const std::string ownedPath(path);
     const std::string blobKey = fileBlobKey(ownedPath);
 
-    Result<std::shared_ptr<const std::vector<std::byte>>> blob = blobForFile(blobKey, ownedPath);
+    auto blob = blobForFile(blobKey, ownedPath, false);
     if (!blob) {
         return blob.error();
     }
@@ -307,8 +280,10 @@ Result<FontFamily> TextEngine::familyFromMemory(std::span<const std::byte> bytes
         return Error{ErrorCode::InvalidArgument, "the font data is empty"};
     }
     const std::uint64_t hash = hashBytes(bytes);
-    auto blob = std::make_shared<const std::vector<std::byte>>(bytes.begin(), bytes.end());
-    const std::string blobKey = memoryBlobKey(blob->size(), hash);
+    auto copy = std::make_shared_for_overwrite<std::byte[]>(bytes.size());
+    std::copy(bytes.begin(), bytes.end(), copy.get());
+    platform::FontBytes blob{std::move(copy), bytes.size()};
+    const std::string blobKey = memoryBlobKey(bytes.size(), hash);
     {
         const std::lock_guard lock(mutex_);
         if (const auto known = blobs_.find(blobKey); known == blobs_.end()) {
@@ -356,11 +331,7 @@ FontFamily TextEngine::genericFamily(GenericFamily kind) {
             data->name = info.value().name;
         }
         for (const platform::SystemFaceInfo& face : info.value().faces) {
-            FamilyFace descriptor;
-            descriptor.blobKey = fileBlobKey(face.file.path);
-            descriptor.path = face.file.path;
-            descriptor.faceIndex = face.file.faceIndex;
-            data->faces.push_back(std::move(descriptor));
+            data->faces.push_back(systemFace(face.file));
         }
     }
     if (data->name.empty()) {
@@ -505,8 +476,9 @@ bool TextEngine::covers(const FontFamily& family, char32_t codepoint) {
         }
     }
     bool covered = false;
-    for (const std::shared_ptr<FontFace>& face : facesOf(family)) {
-        if (face->covers(codepoint)) {
+    for (const FamilyFace& descriptor : FontAccess::get(family).faces) {
+        const auto face = faceFor(descriptor, family.source());
+        if (face && (*face)->covers(codepoint)) {
             covered = true;
             break;
         }
@@ -532,15 +504,28 @@ ResolvedFace TextEngine::matchFace(const FontFamily& family, const Font& font) {
     ResolvedFace resolved;
     resolved.family = family;
 
-    const std::vector<std::shared_ptr<FontFace>> faces = facesOf(family);
-    if (faces.empty()) {
+    if (!FontAccess::hasData(family)) {
         return resolved;
     }
-    for (const std::shared_ptr<FontFace>& face : faces) {
-        if (betterMatch(face->style(), resolved.style, font, resolved.face != nullptr)) {
-            resolved.face = face;
-            resolved.style = face->style();
+    std::array<int, 3> best{};
+    for (const FamilyFace& descriptor : FontAccess::get(family).faces) {
+        auto face = faceFor(descriptor, family.source());
+        if (!face) {
+            continue;
         }
+        const auto penalty = matchPenalty((*face)->style(), font);
+        if (!resolved.face || penalty < best) {
+            resolved.face = std::move(*face);
+            resolved.style = resolved.face->style();
+            best = penalty;
+            // 同分保留先出现的字面，三个维度都精确命中后无需再打开其他文件。
+            if (best == std::array<int, 3>{}) {
+                break;
+            }
+        }
+    }
+    if (!resolved.face) {
+        return resolved;
     }
 
     const Synthesis synthesis = decideSynthesis(resolved.style, font, policy());

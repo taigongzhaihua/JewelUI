@@ -77,10 +77,10 @@ FontFace::~FontFace() {
     }
 }
 
-Result<std::shared_ptr<FontFace>> FontFace::open(std::shared_ptr<const std::vector<std::byte>> blob,
+Result<std::shared_ptr<FontFace>> FontFace::open(platform::FontBytes blob,
                                                  std::uint32_t faceIndex,
                                                  std::string_view blobName) {
-    if (blob == nullptr || blob->empty()) {
+    if (!blob.data || blob.size == 0) {
         return Error{ErrorCode::InvalidArgument, "the font data is empty"};
     }
     auto* library = static_cast<FT_Library>(freeTypeLibraryHandle());
@@ -90,8 +90,8 @@ Result<std::shared_ptr<FontFace>> FontFace::open(std::shared_ptr<const std::vect
 
     FT_Face face = nullptr;
     const FT_Error error = FT_New_Memory_Face(library,
-                                              reinterpret_cast<const FT_Byte*>(blob->data()),
-                                              static_cast<FT_Long>(blob->size()),
+                                              reinterpret_cast<const FT_Byte*>(blob.data.get()),
+                                              static_cast<FT_Long>(blob.size),
                                               static_cast<FT_Long>(faceIndex),
                                               &face);
     if (error != 0) {

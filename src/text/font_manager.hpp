@@ -124,8 +124,9 @@ public:
 
     /// @brief 取得某个文件或字体集合条目的缓存字体面。
     /// @param[in] descriptor 字体面描述符，`blobKey` 必须与缓存键规则一致。
+    /// @param[in] source 字族来源，用于区分系统字体与显式文件。
     /// @return 字体面；字体数据缺失或打不开时返回错误。
-    Result<std::shared_ptr<FontFace>> faceFor(const FamilyFace& descriptor);
+    Result<std::shared_ptr<FontFace>> faceFor(const FamilyFace& descriptor, FontFamily::Source source);
 
     // FontResolver 实现。
     /// @brief 判断字族是否有字体面覆盖该码位。
@@ -156,9 +157,10 @@ private:
     /// @brief 读取并缓存字体文件内容。
     /// @param[in] key 字节块的缓存键，通常由 `fileBlobKey()` 生成。
     /// @param[in] path 字体文件路径。
+    /// @param[in] installed 是否为系统安装的字体。
     /// @return 文件内容；读取失败时返回错误。
-    Result<std::shared_ptr<const std::vector<std::byte>>> blobForFile(const std::string& key,
-                                                                      const std::string& path);
+    Result<platform::FontBytes> blobForFile(const std::string& key, const std::string& path,
+                                           bool installed);
     /// @brief 打开并缓存一个字体面。
     /// @param[in] key 字体面的缓存键。
     /// @param[in] blob 字体文件内容。
@@ -166,13 +168,9 @@ private:
     /// @param[in] name 错误消息中显示的字体名。
     /// @return 字体面；打开失败时返回错误。
     Result<std::shared_ptr<FontFace>> faceForKey(const std::string& key,
-                                                 std::shared_ptr<const std::vector<std::byte>> blob,
+                                                 platform::FontBytes blob,
                                                  std::uint32_t faceIndex,
                                                  std::string_view name);
-    /// @brief 按偏好顺序打开字族的全部字体面。
-    /// @param[in] family 目标字族。
-    /// @return 成功打开的字体面；无效字族或全部打开失败时为空。
-    std::vector<std::shared_ptr<FontFace>> facesOf(const FontFamily& family);
     /// @brief 某个 script 的内置回退链。
     /// @param[in] scriptTag 小写 script 标签。
     /// @return 内置回退链；没有内置映射时为空。
@@ -186,7 +184,7 @@ private:
     FontFamilyList roleFamilies(platform::FontRole role);
 
     std::mutex mutex_;
-    std::unordered_map<std::string, std::shared_ptr<const std::vector<std::byte>>> blobs_;
+    std::unordered_map<std::string, platform::FontBytes> blobs_;
     std::unordered_map<std::string, std::shared_ptr<FontFace>> faces_;
     std::unordered_map<std::string, FontFamilyList> scriptChains_;
     FontFamilyList globalFallback_;
@@ -206,7 +204,7 @@ private:
 
 /// @brief 字体文件的字节块缓存键。
 ///
-/// 两个字族引用同一文件时共用同一字节块。
+/// 显式文件与已安装字体的映射分开缓存，避免显式加载复用映射而失去副本语义。
 /// @param[in] path 字体文件路径。
 /// @return 缓存键。
 std::string fileBlobKey(std::string_view path);

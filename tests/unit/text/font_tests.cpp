@@ -223,6 +223,33 @@ TEST_CASE("Font loading is cached and thread safe", "[font]") {
     }
 }
 
+TEST_CASE("Installed font views and explicit copies outlive the font cache independently", "[font]") {
+    if (!hasInstalledFamily("Segoe UI")) {
+        SKIP("this machine has no Segoe UI");
+    }
+    const auto family = FontFamily::fromName("Segoe UI");
+    REQUIRE(family);
+    const auto& descriptors = jewel::detail::FontAccess::get(*family).faces;
+    REQUIRE_FALSE(descriptors.empty());
+    const auto& descriptor = descriptors.front();
+    auto& engine = jewel::detail::TextEngine::instance();
+    const auto installed = engine.faceFor(descriptor, family->source());
+    REQUIRE(installed);
+    const auto file = FontFamily::fromFile(descriptor.path, descriptor.faceIndex);
+    REQUIRE(file);
+    const auto copy = engine.matchFace(*file, Font{}).face;
+    REQUIRE(copy);
+    CHECK(copy != *installed);
+    FontManager::instance().clearCache();
+    const auto glyph = jewel::detail::glyphIndexFor(*installed, U'A');
+    REQUIRE(glyph != 0);
+    CHECK(jewel::detail::glyphIndexFor(copy, U'A') == glyph);
+    const auto reopened = engine.faceFor(descriptor, family->source());
+    REQUIRE(reopened);
+    CHECK(*reopened != *installed);
+    CHECK(jewel::detail::glyphIndexFor(*reopened, U'A') == glyph);
+}
+
 TEST_CASE("Mixed Latin, CJK and emoji itemize through the real chain", "[font]") {
     const Font font = Font::systemDefault(16.0f);
     REQUIRE(font.isValid());
