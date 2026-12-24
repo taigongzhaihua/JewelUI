@@ -207,14 +207,22 @@ const PropertyDescriptor<std::vector<TextDecoration>> TextBlock::DecorationsProp
     &detail::bindPropertyThrough<std::vector<TextDecoration>>,
     Invalidation::Measure};
 
+template <>
+void detail::collectControlValues(const TextBlock& label, std::vector<PropertyEntry>& properties) {
+    properties.reserve(properties.size() + 9);
+    snapshotProperties(label, properties, TextBlock::TextProperty, TextBlock::TypeScaleProperty,
+                       TextBlock::LineHeightProperty, TextBlock::LetterSpacingProperty, TextBlock::AlignmentProperty,
+                       TextBlock::WrappingProperty, TextBlock::TrimmingProperty, TextBlock::MaxLinesProperty);
+    addProperty(properties, TextBlock::DecorationsProperty, label.decorations());
+}
+
+template JEWEL_API detail::PropertyPipe::PropertyPipe(const TextBlock&);
+
 void TextBlock::collectProperties(std::vector<PropertyEntry>& properties) const {
     // 属性表会由挂载节点长期共享，避免在基类预留容量末尾触发扩容。
     properties.reserve(properties.size() + 52);
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, TextProperty, TypeScaleProperty, LineHeightProperty,
-                               LetterSpacingProperty, AlignmentProperty, WrappingProperty, TrimmingProperty,
-                               MaxLinesProperty);
-    addProperty(properties, DecorationsProperty, decorations_);
+    detail::collectControlValues(*this, properties);
 }
 
 } // namespace jewel

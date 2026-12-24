@@ -1269,11 +1269,12 @@ const PropertyDescriptor<Shape> Widget::HitTestShapeProperty{"Widget.HitTestShap
                                                  Invalidation::None};
 
 void Widget::collectProperties(std::vector<PropertyEntry>& properties) const {
-    detail::WidgetAccess::collectWidgetProperties(*this, properties, false);
+    detail::WidgetAccess::collectWidgetProperties(*this, properties, nullptr);
 }
 
 void detail::WidgetAccess::collectWidgetProperties(const Widget& widget,
-                                                    std::vector<PropertyEntry>& properties, bool sparse) {
+                                                    std::vector<PropertyEntry>& properties,
+                                                    const PropertyDefaults* sparse) {
     if (!sparse) {
         properties.reserve(properties.size() + 23);
     }

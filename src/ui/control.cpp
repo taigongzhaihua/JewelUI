@@ -344,11 +344,12 @@ void Control::writeFontStyle(std::optional<FontStyle> value) {
 }
 
 void Control::collectProperties(std::vector<PropertyEntry>& properties) const {
-    detail::WidgetAccess::collectControlProperties(*this, properties, false);
+    detail::WidgetAccess::collectControlProperties(*this, properties, nullptr);
 }
 
 void detail::WidgetAccess::collectControlProperties(const Control& source,
-                                                    std::vector<PropertyEntry>& properties, bool sparse) {
+                                                    std::vector<PropertyEntry>& properties,
+                                                    const PropertyDefaults* sparse) {
     // 基类共 43 项，给常见派生控件留出少量追加空间。
     if (!sparse) {
         properties.reserve(properties.size() + 47);

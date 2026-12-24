@@ -24,6 +24,7 @@
 #include <jewel/ui/controls/search_box.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/text_box.hpp>
+#include <jewel/ui/controls/toggle_button.hpp>
 #include <jewel/ui/controls/toggle_switch.hpp>
 #include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/wrap.hpp>
@@ -615,6 +616,100 @@ TEST_CASE("Ordinary button and slider pipes share defaults without dropping buil
     CHECK(save->isFocusable());
     CHECK(save->zIndex() == 0);
     CHECK_FALSE(save->hasAttached(jewel::Grid::RowProperty));
+}
+
+TEST_CASE("Sparse text pipes distinguish control defaults from explicit base values", "[property]") {
+    using jewel::detail::ElementAccess;
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    SECTION("Labels can opt into input and return to passive defaults") {
+        jewel::TextBlock builder("Label");
+        builder.hitTestVisible(true);
+        builder.focusable(true);
+        builder.decorations({jewel::TextDecoration{}});
+        const Element active = std::move(builder) | p::MaxLines << 2u;
+        auto root = mount(active, dispatcher);
+        auto* label = dynamic_cast<jewel::TextBlock*>(root.get());
+        REQUIRE(label);
+        CHECK(label->hitTestVisible());
+        CHECK(label->isFocusable());
+        CHECK(label->decorations().size() == 1);
+        const Element passive = jewel::TextBlock("Label") | p::MaxLines << 1u;
+        REQUIRE(ElementAccess::get(passive)->properties->defaults);
+        reconciler.reconcile(passive, *label);
+        CHECK_FALSE(label->hitTestVisible());
+        CHECK_FALSE(label->isFocusable());
+        CHECK(label->decorations().empty());
+    }
+    SECTION("Editors can override both constructor defaults without losing edited text") {
+        jewel::TextBox builder("draft");
+        builder.cursor(jewel::CursorShape::Default);
+        builder.focusOnPress(false);
+        const Element custom = std::move(builder) | p::Placeholder << "Write";
+        auto root = mount(custom, dispatcher);
+        auto* field = dynamic_cast<jewel::TextBox*>(root.get());
+        REQUIRE(field);
+        CHECK(field->cursor() == jewel::CursorShape::Default);
+        CHECK_FALSE(field->isFocusOnPress());
+        field->text("edited");
+        const Element standard = jewel::TextBox("draft") | p::AcceptsReturn << true;
+        REQUIRE(ElementAccess::get(standard)->properties->defaults);
+        reconciler.reconcile(standard, *field);
+        CHECK(field->cursor() == jewel::CursorShape::IBeam);
+        CHECK(field->isFocusOnPress());
+        CHECK(field->text() == "edited");
+        CHECK(field->placeholder().empty());
+        CHECK(field->acceptsReturn());
+        reconciler.reconcile(custom, *field);
+        CHECK(field->cursor() == jewel::CursorShape::Default);
+        CHECK_FALSE(field->isFocusOnPress());
+    }
+}
+
+TEST_CASE("Sparse selection pipes retain callbacks, inherited values and bindings", "[property]") {
+    using jewel::detail::ElementAccess;
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    SECTION("Three-state check box") {
+        using State = jewel::CheckBox::CheckState;
+        State observed = State::Unchecked;
+        jewel::CheckBox builder("Select all");
+        builder.checkState(State::Checked).onToggled([&](State state) { observed = state; });
+        const Element declaration = std::move(builder) | p::IsThreeState << true;
+        REQUIRE(ElementAccess::get(declaration)->properties->defaults);
+        auto root = mount(declaration, dispatcher);
+        auto* check = dynamic_cast<jewel::CheckBox*>(root.get());
+        REQUIRE(check);
+        check->toggle();
+        CHECK(observed == State::Indeterminate);
+        reconciler.reconcile(jewel::CheckBox("Select all") | p::IsThreeState << false, *check);
+        check->toggle();
+        CHECK(check->isChecked());
+        CHECK(observed == State::Indeterminate);
+    }
+    SECTION("Toggle button collects inherited button state and its own selection") {
+        Property<bool> selected{false};
+        int clicks = 0;
+        jewel::ToggleButton builder("Pin");
+        builder.variant("outlined").onClick([&](const auto&) { ++clicks; });
+        const Element declaration = std::move(builder) | p::IsChecked << jewel::bindTwoWay(selected);
+        REQUIRE(ElementAccess::get(declaration)->properties->defaults);
+        auto root = mount(declaration, dispatcher);
+        auto* toggle = dynamic_cast<jewel::ToggleButton*>(root.get());
+        REQUIRE(toggle);
+        CHECK(toggle->text() == "Pin");
+        CHECK(toggle->variant() == "outlined");
+        toggle->performClick();
+        CHECK(selected.get());
+        CHECK(clicks == 1);
+        reconciler.reconcile(jewel::ToggleButton("Other") | p::IsChecked << false, *toggle);
+        CHECK_FALSE(toggle->checked());
+        CHECK(toggle->variant().empty());
+        toggle->performClick();
+        CHECK(clicks == 1);
+        selected.set(false);
+        CHECK(toggle->checked());
+    }
 }
 
 TEST_CASE("A base rvalue pipe keeps properties collected by the actual derived control", "[property]") {

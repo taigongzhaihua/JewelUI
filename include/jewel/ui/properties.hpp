@@ -24,6 +24,14 @@ namespace jewel {
 class Button;
 /// @brief 支持共享默认声明的滑块。
 class Slider;
+/// @brief 支持共享默认声明的文本标签。
+class TextBlock;
+/// @brief 支持共享默认声明的文本框。
+class TextBox;
+/// @brief 支持共享默认声明的复选框。
+class CheckBox;
+/// @brief 支持共享默认声明的切换按钮。
+class ToggleButton;
 
 /// @brief `Children` 接受的有序子元素列表。
 using Elements = std::vector<Element>;
@@ -33,7 +41,9 @@ namespace detail {
 /// @brief 仅为已核对默认值与实例采集顺序的类型启用稀疏管道。
 /// @tparam T 精确控件类型，不包括派生控件。
 template <class T>
-concept SparseControl = std::same_as<T, Button> || std::same_as<T, Slider>;
+concept SparseControl = std::same_as<T, Button> || std::same_as<T, Slider> ||
+                        std::same_as<T, TextBlock> || std::same_as<T, TextBox> ||
+                        std::same_as<T, CheckBox> || std::same_as<T, ToggleButton>;
 
 /// @brief 恢复元素的精确宿主类型。
 /// @tparam C 预期控件类型。

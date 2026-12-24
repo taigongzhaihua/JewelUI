@@ -306,6 +306,50 @@ jewel::Element expandDefaults(const jewel::Element& sparse, const jewel::Element
 
 } // namespace
 
+TEST_CASE("Comparing sparse text and selection pipes with full snapshots", "[perf][scene]") {
+    using jewel::detail::ElementAccess;
+    const auto compare = []<class T>(const char* name) {
+        struct Full final : T {};
+        const auto build = [](auto&& widget) -> jewel::Element {
+            return std::move(widget) | jewel::properties::Text << "Title";
+        };
+        const auto full = build(Full{});
+        const auto sparse = build(T{});
+        const auto& table = *ElementAccess::get(sparse)->properties;
+        const auto expected = ElementAccess::properties(full);
+        REQUIRE(table.defaults);
+        REQUIRE(table.size() == expected.size());
+        CHECK(table.entries.size() < expected.size() / 2);
+        for (std::size_t i = 0; i < expected.size(); ++i) {
+            REQUIRE(table[i].key == expected[i].key);
+            const auto& entry = expected[i];
+            if (entry.key->equals(entry.value.get(), entry.value.get())) {
+                CHECK(entry.key->equals(entry.value.get(), table[i].value.get()));
+            }
+        }
+        WARN(name << " entries (full / sparse): " << expected.size() << " / " << table.entries.size());
+#if defined(_MSC_VER)
+        std::vector<jewel::Element> batch;
+        batch.reserve(2000);
+        const auto retained = [&]<class C>() {
+            for (int i = 0; i < 2000; ++i) {
+                batch.push_back(build(C{}));
+            }
+            const auto live = heap();
+            batch.clear();
+            return live.second - heap().second;
+        };
+        const auto fullBytes = retained.template operator()<Full>();
+        const auto sparseBytes = retained.template operator()<T>();
+        WARN(name << " retained bytes (full / sparse): " << fullBytes << " / " << sparseBytes);
+#endif
+    };
+    compare.operator()<jewel::TextBlock>("TextBlock");
+    compare.operator()<jewel::TextBox>("TextBox");
+    compare.operator()<jewel::CheckBox>("CheckBox");
+    compare.operator()<jewel::ToggleButton>("ToggleButton");
+}
+
 TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
     using jewel::Button;
     using jewel::Element;

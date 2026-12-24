@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "ui/element_payloads.hpp"
+#include "ui/property_snapshot.hpp"
 
 namespace jewel {
 
@@ -90,9 +91,17 @@ void ToggleButton::applyCommand(const Command& command) {
     onToggled([command](bool) { command(); });
 }
 
+template <>
+void detail::collectControlValues(const ToggleButton& button, std::vector<PropertyEntry>& properties) {
+    collectControlValues(static_cast<const Button&>(button), properties);
+    addProperty(properties, ToggleButton::IsCheckedProperty, button.checked());
+}
+
+template JEWEL_API detail::PropertyPipe::PropertyPipe(const ToggleButton&);
+
 void ToggleButton::collectProperties(std::vector<PropertyEntry>& properties) const {
-    Button::collectProperties(properties);
-    addProperty(properties, IsCheckedProperty, checked_);
+    Control::collectProperties(properties);
+    detail::collectControlValues(*this, properties);
 }
 
 std::shared_ptr<const detail::ElementPayload> ToggleButton::snapshotPayload() const {

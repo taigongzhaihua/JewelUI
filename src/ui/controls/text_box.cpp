@@ -1192,10 +1192,17 @@ void TextBox::onFocusChanged(FocusEventArgs& args) {
     invalidatePaint();
 }
 
+template <>
+void detail::collectControlValues(const TextBox& field, std::vector<PropertyEntry>& properties) {
+    snapshotProperties(field, properties, TextBox::TextProperty, TextBox::PlaceholderProperty,
+                       TextBox::VariantProperty, TextBox::WrappingProperty, TextBox::AcceptsReturnProperty);
+}
+
+template JEWEL_API detail::PropertyPipe::PropertyPipe(const TextBox&);
+
 void TextBox::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, TextProperty, PlaceholderProperty, VariantProperty, WrappingProperty,
-                               AcceptsReturnProperty);
+    detail::collectControlValues(*this, properties);
 }
 
 } // namespace jewel

@@ -26,6 +26,12 @@ namespace jewel::detail {
 template <SparseControl T>
 void collectControlValues(const T& widget, std::vector<PropertyEntry>& entries);
 
+/// @brief 切换按钮也需要采集按钮基类的文字与变体。
+/// @param[in] widget 按钮构建器。
+/// @param[out] entries 接收属性的声明表。
+template <>
+void collectControlValues(const Button& widget, std::vector<PropertyEntry>& entries);
+
 template <SparseControl T>
 PropertyPipe::PropertyPipe(const T& widget) {
     checkDetached(widget);
@@ -34,11 +40,11 @@ PropertyPipe::PropertyPipe(const T& widget) {
         collectFull(widget);
         return;
     }
-    const auto& seed = PropertyDefaults::seed<T>();
-    WidgetAccess::collectControlProperties(widget, entries_, true);
+    const auto& table = ElementAccess::get(PropertyDefaults::seed<T>())->properties;
+    WidgetAccess::collectControlProperties(widget, entries_, table->defaults);
     collectControlValues(widget, entries_);
     data_ = widget.snapshot(entries_);
-    data_->properties = ElementAccess::get(seed)->properties;
+    data_->properties = table;
 }
 
 /// @brief 将不可变元组中的每个值关联到对应的属性键。
@@ -77,13 +83,14 @@ void snapshotProperties(const Widget& widget, std::vector<PropertyEntry>& proper
 /// @tparam T 各属性键的值类型。
 /// @param[in] widget 待读取的控件。
 /// @param[in,out] properties 追加条目的属性表。
-/// @param[in] sparse 共享交互式默认表时省略相同的属性组。
+/// @param[in] sparse 控件类型的默认表；完整采集时为空。
 /// @param[in] passive 是否使用不参与命中或不可聚焦的基线。
 /// @param[in] init 按交互模式构造空原型并调用读取器。
 /// @param[in] keys 按写入顺序排列的基类属性键。
 template <class Init, class... T>
 void snapshotBaseProperties(const Widget& widget, std::vector<PropertyEntry>& properties,
-                            bool sparse, bool passive, Init init, const PropertyDescriptor<T>&... keys) {
+                            const PropertyDefaults* sparse, bool passive, Init init,
+                            const PropertyDescriptor<T>&... keys) {
     using Values = std::tuple<T...>;
     const auto makeDefaults = [&](bool passiveBase) {
         return init(passiveBase, [&](const Widget& base) {
@@ -101,13 +108,24 @@ void snapshotBaseProperties(const Widget& widget, std::vector<PropertyEntry>& pr
         }
     };
     Values current{keys.read(widget)...};
+    if (sparse) {
+        // 组内描述符按完整快照的顺序连续存储。按键核对后才能读取类型擦除的默认值。
+        const auto base = ElementAccess::properties(sparse->prototype);
+        const auto& first = std::get<0>(std::tie(keys...));
+        const auto slot = sparse->positions.find(base, &first);
+        const auto matchesGroup = [&]<std::size_t... I>(std::index_sequence<I...>) {
+            return ((base[slot - 1 + I].key == &keys &&
+                     matches(std::get<I>(current), *static_cast<const T*>(base[slot - 1 + I].value.get()))) && ...);
+        };
+        if (slot && slot - 1 + sizeof...(T) <= base.size() && matchesGroup(std::index_sequence_for<T...>{})) {
+            return;
+        }
+    }
     const auto isDefault = [&]<std::size_t... I>(std::index_sequence<I...>) {
         return (matches(std::get<I>(current), std::get<I>(*defaults)) && ...);
     };
     if (isDefault(std::index_sequence_for<T...>{})) {
-        if (!sparse || passive) {
-            appendSnapshot(properties, defaults, keys...);
-        }
+        appendSnapshot(properties, defaults, keys...);
     } else {
         appendSnapshot(properties, std::make_shared<const Values>(std::move(current)), keys...);
     }
