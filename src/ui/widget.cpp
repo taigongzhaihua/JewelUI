@@ -1109,17 +1109,13 @@ void WidgetAccess::visitPaint(Widget& widget, PaintVisitor& visitor) {
     // transform (about its origin) and the group opacity go on top of it here, so
     // a compositor-only change never re-records anything.
     const Rect local = widget.localBounds();
-    const Point origin = widget.transformOrigin_.resolve(local);
-    const Transform2D localToParent =
-        Transform2D::around(origin, widget.transform_)
-            .then(Transform2D::translation(Point{widget.layoutBounds_.x, widget.layoutBounds_.y}));
     const float opacity = std::clamp(widget.opacity_, 0.0f, 1.0f);
     const float blurRadius = std::max(widget.blurRadius_, 0.0f);
     const bool layered = opacity < 1.0f || blurRadius > 0.0f;
     const bool clipped = widget.clipToBounds_ && local.width > 0.0f && local.height > 0.0f;
     const bool clipShape = !widget.clip_.isEmpty();
 
-    visitor.pushTransform(localToParent);
+    visitor.pushTransform(paintTransform(widget));
     // 裁剪在图层之前打开：离屏组因此拿到这一层的裁剪与圆角，模糊不会溢出控件。
     if (clipped) {
         // 只收紧剪刀矩形：矩形裁剪不需要为每条指令做几何求交。

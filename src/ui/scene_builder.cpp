@@ -855,6 +855,11 @@ private:
         }
 
         bool reuseSubtree(Widget& widget) override {
+            // 与隐藏节点一样不计入父片段的绘制顺序，进出裁剪区时由父片段清除旧范围。
+            if (!clips_.empty() && outsideClip(widget)) {
+                frames_.back().culledChild = true;
+                return true;
+            }
             // 复用和重建都会经过这里，隐藏的节点则不会。原位比较并更新顺序，
             // 避免仅为检测子树增删、换序再遍历一遍 children。
             if (owner_.trackDamage_ && !frames_.empty()) {
@@ -1047,7 +1052,11 @@ private:
             const bool layered = owner_.stats_.layers != frame.stats.layers;
             // 裁剪把这段内容整个裁掉时不能缓存：片段本身已经缺少真实条目，裁剪恢复后
             // 若整段复用，缺失的图标/文字就永远不会回来。
-            const bool clippedOut = owner_.stats_.clippedOut != frame.stats.clippedOut;
+            // 祖先也缺少被剔除的内容，不能把这一帧的残缺范围用于之后的滚动。
+            if (frame.culledChild && !frames_.empty()) {
+                frames_.back().culledChild = true;
+            }
+            const bool clippedOut = frame.culledChild || owner_.stats_.clippedOut != frame.stats.clippedOut;
             const std::size_t itemCount = scene_.items.size() - frame.firstItem;
             if (layered || clippedOut || itemCount > kMaxSegmentItems) {
                 // 大树、图层与被裁空的段只保留增量判定所需的元数据，不缓存绘制块。
@@ -1125,6 +1134,7 @@ private:
             Rect previous{};            // 上一次绘制的子树范围。
             std::size_t childCount = 0; // 本次已访问的直接子节点数。
             bool changed = false;       // 自身或直接子节点结构变化。
+            bool culledChild = false;   // 有后代在录制前被裁掉。
             // 子树内每条字形运行相对 `firstItem` 的绘制位置。
             std::vector<std::uint32_t> glyphPositions;
         };
@@ -1132,6 +1142,20 @@ private:
         // 当前累计变换
         // 返回 变换栈顶。
         Transform2D current() const noexcept { return transforms_.back(); }
+
+        bool outsideClip(const Widget& widget) const {
+            const Rect clip = clips_.back();
+            if (clip.isEmpty()) {
+                return true;
+            }
+            // 布局槽本身不限制子树绘制，只有 visitPaint 实际压栈的矩形才可用于剔除。
+            const Rect local = widget.localBounds();
+            if (!widget.clipToBounds() || local.isEmpty()) {
+                return false;
+            }
+            const auto transform = current().then(WidgetAccess::paintTransform(widget));
+            return transform.transformBounds(local).intersected(clip).isEmpty();
+        }
 
         static PaintStats difference(const PaintStats& after, const PaintStats& before) {
             PaintStats delta;

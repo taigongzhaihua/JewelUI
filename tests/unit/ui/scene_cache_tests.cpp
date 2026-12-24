@@ -729,6 +729,90 @@ TEST_CASE("A subtree clipped out entirely rebuilds when it scrolls back", "[scen
     CHECK(signature(restored) == signature(fresh.build(*host, options())));
 }
 
+TEST_CASE("Empty scissor intersections skip recording but preserve reentry damage", "[scenecache]") {
+    Dispatcher dispatcher;
+    Ref<ClipHost> host(new ClipHost(dispatcher));
+    Ref<Box> box(new Box(dispatcher, Size{80.0f, 30.0f}, SolidBrush{Color::fromHex(0xFF6750A4)}));
+    box->horizontalAlignment(jewel::HorizontalAlignment::Left);
+    box->clipToBounds(true);
+    host->add(box);
+    host->update(200.0f, 240.0f);
+    jewel::detail::measureWidget(*host, kViewport);
+    jewel::detail::arrangeWidget(*host, Rect{0, 0, kViewport.width, kViewport.height});
+    SceneComposer composer;
+    auto config = options();
+    config.incrementalDamage = true;
+    const auto build = [&] { return composer.build(*host, config); };
+    REQUIRE(build().items.empty());
+    CHECK(composer.stats().clippedOut == 0);
+    CHECK(box->ownDisplayList().empty());
+
+    // 布局槽仍在屏外，变换后仅有 20 DIP 落入裁剪区。
+    box->transform(Transform2D::translation({-60.0f, 0.0f}));
+    const auto partial = build();
+    REQUIRE(partial.items.size() == 1);
+    const Rect visible{180.0f, 0.0f, 20.0f, 30.0f};
+    CHECK(partial.items[0].clip == visible);
+    CHECK(partial.damage.bounds.intersected(visible) == visible);
+    box->transform(Transform2D::identity());
+    const auto gone = build();
+    CHECK(gone.items.empty());
+    CHECK(gone.damage.bounds.intersected(visible) == visible);
+    box->recolor(SolidBrush{Color::fromHex(0xFFFF0000)});
+    CHECK(build().damage.bounds.isEmpty());
+    CHECK(box->isPaintDirty());
+    box->transform(Transform2D::translation({-60.0f, 0.0f}));
+    const auto restored = build();
+    REQUIRE(restored.items.size() == 1);
+    CHECK(restored.items[0].brush.hash() != partial.items[0].brush.hash());
+    CHECK(restored.damage.bounds.intersected(visible) == visible);
+    CHECK(build().damage.bounds.isEmpty());
+}
+
+TEST_CASE("An unclipped offscreen parent may draw descendants inside the clip", "[scenecache]") {
+    Dispatcher dispatcher;
+    Ref<ClipHost> host(new ClipHost(dispatcher));
+    Ref<ClipHost> branch(new ClipHost(dispatcher));
+    Ref<Box> box(new Box(dispatcher, Size{80.0f, 30.0f}, SolidBrush{Color::fromHex(0xFF6750A4)}));
+    branch->add(box);
+    branch->update(100.0f, -230.0f);
+    host->add(branch);
+    host->update(200.0f, 240.0f);
+    jewel::detail::measureWidget(*host, kViewport);
+    jewel::detail::arrangeWidget(*host, Rect{0, 0, kViewport.width, kViewport.height});
+    SceneComposer composer;
+    REQUIRE(composer.build(*host, options()).items.empty());
+    CHECK(box->ownDisplayList().empty());
+    branch->clipToBounds(false);
+    const auto overflow = composer.build(*host, options());
+    REQUIRE(overflow.items.size() == 1);
+    CHECK(overflow.items[0].transform.dx == 10.0f);
+}
+
+TEST_CASE("Scrolling an ancestor restores a culled grandchild without a content change", "[scenecache]") {
+    Dispatcher dispatcher;
+    Ref<ClipHost> host(new ClipHost(dispatcher));
+    Ref<ClipHost> branch(new ClipHost(dispatcher));
+    Ref<Box> box(new Box(dispatcher, Size{80.0f, 30.0f}, SolidBrush{Color::fromHex(0xFF6750A4)}));
+    box->clipToBounds(true);
+    branch->clipToBounds(false);
+    branch->add(box);
+    host->add(branch);
+    SceneComposer composer;
+    const auto scroll = [&](float offset) {
+        host->update(200.0f, offset);
+        jewel::detail::measureWidget(*host, kViewport);
+        jewel::detail::arrangeWidget(*host, Rect{0, 0, kViewport.width, kViewport.height});
+        return composer.build(*host, options());
+    };
+    REQUIRE(scroll(240.0f).items.empty());
+    REQUIRE(box->ownDisplayList().empty());
+    const auto restored = scroll(0.0f);
+    REQUIRE(restored.items.size() == 1);
+    SceneComposer fresh;
+    CHECK(signature(restored) == signature(fresh.build(*host, options())));
+}
+
 TEST_CASE("Visible child changes survive parent cache rebuilds", "[scenecache]") {
     Dispatcher dispatcher;
     Tree tree(dispatcher, textStyle());

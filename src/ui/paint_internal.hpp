@@ -141,12 +141,12 @@ public:
     /// @param[in] list 该控件自身的绘制指令，位于控件局部空间。
     virtual void play(const DisplayList& list) = 0;
 
-    /// @brief 尝试整段复用一棵子树
+    /// @brief 尝试整段复用或剔除一棵子树
     ///
     /// 遍历在访问该控件的显示列表与子控件之前调用；返回 `true` 表示接收者已经把
-    /// 整棵子树的绘制内容并进场景，遍历不再深入。
+    /// 整棵子树的绘制内容并进场景，或确认其完全被裁剪，遍历不再深入。
     /// @param[in] widget 即将绘制的控件。
-    /// @return 已整段复用时为 `true`。
+    /// @return 已整段处理时为 `true`。
     virtual bool reuseSubtree(Widget& widget) { (void)widget; return false; }
 
     /// @brief 一段子树的绘制内容开始

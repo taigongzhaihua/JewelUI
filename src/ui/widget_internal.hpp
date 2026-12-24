@@ -301,6 +301,15 @@ public:
         return root.measureDirty_ || root.arrangeDirty_;
     }
 
+    /// @brief 计算绘制和裁剪共同使用的局部到父级变换。
+    /// @param[in] widget 待绘制的控件。
+    /// @return 包含变换支点与布局偏移的变换。
+    static Transform2D paintTransform(const Widget& widget) noexcept {
+        const Point origin = widget.transformOrigin_.resolve(widget.localBounds());
+        return Transform2D::around(origin, widget.transform_)
+            .then(Transform2D::translation(Point{widget.layoutBounds_.x, widget.layoutBounds_.y}));
+    }
+
     /// @brief 按绘制顺序遍历控件树
     ///
     /// 遍历只负责变换、裁剪、图层的压栈顺序与子控件次序；具体的产出交给接收者，

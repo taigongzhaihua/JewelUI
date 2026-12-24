@@ -989,6 +989,7 @@ TEST_CASE("Measuring offscreen settings rows before and after clipping", "[perf]
     }
     CHECK(samples[2].items == samples[3].items);
     CHECK(samples[2].glyphs == samples[3].glyphs);
+    CHECK(samples[2].outsideCommands == 0);
     CHECK(samples[3].outsideCommands == 0);
 }
 
