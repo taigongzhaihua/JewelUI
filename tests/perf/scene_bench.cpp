@@ -13,6 +13,7 @@
 #include <jewel/ui/controls/grid.hpp>
 #include <jewel/ui/controls/search_box.hpp>
 #include <jewel/ui/controls/slider.hpp>
+#include <jewel/ui/controls/stack.hpp>
 #include <jewel/ui/controls/text_box.hpp>
 #include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/toggle_button.hpp>
@@ -286,6 +287,10 @@ TEST_CASE("Building button declarations without mounting", "[perf][scene]") {
 
 namespace {
 
+// 空派生类沿用原类型的工厂；只有声明采集走完整路径，挂载后的控件类型相同。
+template <class T>
+struct FullBuilder final : T {};
+
 // 仅供实验：复用一次性提取的工厂和默认回调，不复制默认属性表。
 jewel::Element sparseSeed(const jewel::Element& prototype) {
     using jewel::detail::ElementAccess;
@@ -309,7 +314,7 @@ jewel::Element expandDefaults(const jewel::Element& sparse, const jewel::Element
 TEST_CASE("Comparing sparse text and selection pipes with full snapshots", "[perf][scene]") {
     using jewel::detail::ElementAccess;
     const auto compare = []<class T>(const char* name) {
-        struct Full final : T {};
+        using Full = FullBuilder<T>;
         const auto build = [](auto&& widget) -> jewel::Element {
             return std::move(widget) | jewel::properties::Text << "Title";
         };
@@ -432,9 +437,7 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
             | Opacity << 0.75f | ClipToBounds << true | ZIndex << 3;
     };
     const auto pipe = [&]() -> Element { return declaration(Button()); };
-    // 空派生类沿用相同工厂和属性采集，但不满足精确类型条件，作为完整快照对照。
-    struct FullButton final : Button {};
-    const auto fullPipe = [&]() -> Element { return declaration(FullButton()); };
+    const auto fullPipe = [&]() -> Element { return declaration(FullBuilder<Button>()); };
     const auto saved = [&]() -> Element {
         const auto value = declaration(Button());
         return value;
@@ -510,7 +513,7 @@ TEST_CASE("Comparing button declaration paths", "[perf][scene]") {
             | MinWidth << 120.0f | TooltipService::Text << tip;
     };
     const auto mixedPipe = [&] { return mixedDeclaration(Button()); };
-    const auto mixedFull = [&] { return mixedDeclaration(FullButton()); };
+    const auto mixedFull = [&] { return mixedDeclaration(FullBuilder<Button>()); };
     const auto mixedSparse = [&] {
         return mixedDeclaration(PropertyDefaults::seed<Button>() | jewel::as<Button>);
     };
@@ -610,6 +613,209 @@ TEST_CASE("Comparing sparse declaration semantics", "[perf][scene]") {
     CHECK(value(expandDefaults(outOfOrder, slider)) == expected);
     CHECK(value(range(jewel::detail::PropertyDefaults::seed<Slider>())) == expected);
     WARN("Value before Maximum: full " << expected << "; sparse " << actual);
+}
+
+namespace {
+
+constexpr std::size_t kSettingsRows = 128;
+
+struct Setting {
+    jewel::Property<std::string> label{std::string("Volume")};
+    jewel::Property<float> volume{40.0f};
+    jewel::Property<bool> pinned{false};
+};
+
+using Settings = std::array<Setting, kSettingsRows + 1>;
+
+template <template <class> class Builder>
+jewel::Element settingsList(Settings& model, bool reversed) {
+    namespace p = jewel::properties;
+    jewel::Elements rows;
+    rows.reserve(kSettingsRows);
+    for (std::size_t i = 0; i < kSettingsRows; ++i) {
+        const auto id = reversed ? kSettingsRows - i : i;
+        auto& item = model[id];
+        rows.push_back(jewel::Row() | p::Key << std::to_string(id) | p::Spacing << 8.0f
+            | p::Children << jewel::Elements{
+                Builder<jewel::TextBlock>() | p::Text << jewel::bind(item.label) | p::MinWidth << 100.0f,
+                Builder<jewel::TextBox>() | p::Text << std::to_string(id) | p::MinWidth << 140.0f,
+                Builder<jewel::Slider>() | p::Value << jewel::bindTwoWay(item.volume) | p::MinWidth << 160.0f,
+                Builder<jewel::CheckBox>() | p::Text << "Notify" | p::IsThreeState << false,
+                Builder<jewel::ToggleButton>() | p::Text << "Pin" | p::IsChecked << jewel::bindTwoWay(item.pinned),
+                Builder<jewel::Button>() | p::Text << "Reset" | p::OnCommand << [&item] { item.volume.set(40.0f); },
+            });
+    }
+    return jewel::Column() | p::Spacing << 4.0f | p::Children << std::move(rows);
+}
+
+template <class T>
+using OrdinaryBuilder = T;
+
+struct SettingsSample {
+    double initial;
+    double edited;
+    double stable;
+    double bound;
+    double reordered;
+    std::size_t mountedBytes;
+    std::size_t layoutBytes;
+    std::size_t composedBytes;
+    std::size_t sceneItems;
+    float rowHeight;
+};
+
+template <template <class> class Builder>
+SettingsSample measureSettings(Dispatcher& dispatcher, bool sampleHeap) {
+    using Clock = std::chrono::steady_clock;
+    jewel::detail::Reconciler reconciler;
+    Settings model;
+    SceneComposer composer;
+    auto view = options();
+    view.viewport = Size{1024.0f, 720.0f};
+    const auto layout = [&](Widget& root) {
+        jewel::detail::measureWidget(root, view.viewport);
+        jewel::detail::arrangeWidget(root, Rect{0, 0, view.viewport.width, view.viewport.height});
+    };
+    const auto compose = [&](Widget& root) {
+        layout(root);
+        return composer.build(root, view).items.size();
+    };
+    SettingsSample sample{};
+#if defined(_MSC_VER)
+    const auto before = sampleHeap ? heap().second : 0;
+#else
+    (void)sampleHeap;
+#endif
+    const auto start = Clock::now();
+    auto root = reconciler.mount(settingsList<Builder>(model, false), dispatcher);
+#if defined(_MSC_VER)
+    if (sampleHeap) {
+        const auto after = heap().second;
+        REQUIRE(after > before);
+        sample.mountedBytes = after - before;
+    }
+#endif
+    if (!root) {
+        FAIL("settings list failed to mount");
+    }
+    layout(*root);
+#if defined(_MSC_VER)
+    if (sampleHeap) {
+        const auto after = heap().second;
+        REQUIRE(after > before);
+        sample.layoutBytes = after - before;
+    }
+#endif
+    sample.sceneItems = composer.build(*root, view).items.size();
+    sample.initial = milliseconds(Clock::now() - start);
+#if defined(_MSC_VER)
+    if (sampleHeap) {
+        const auto after = heap().second;
+        REQUIRE(after > before);
+        sample.composedBytes = after - before;
+    }
+#endif
+    REQUIRE(root->children().size() == kSettingsRows);
+    REQUIRE(reconciler.stats().mounted == 1 + 7 * kSettingsRows);
+    REQUIRE(sample.sceneItems > 0);
+
+    const auto retained = root->children()[1];
+    sample.rowHeight = retained->layoutBounds().height;
+    REQUIRE(sample.rowHeight > 0);
+    const float initialY = retained->layoutBounds().y;
+    REQUIRE(retained->children().size() == 6);
+    auto* edit = dynamic_cast<jewel::TextBox*>(retained->children()[1].get());
+    REQUIRE(edit);
+    edit->text("local edit");
+    const auto update = [&](bool reversed) {
+        const auto begin = Clock::now();
+        const auto stats = reconciler.reconcile(settingsList<Builder>(model, reversed), *root);
+        const auto drawn = compose(*root);
+        const auto elapsed = milliseconds(Clock::now() - begin);
+        REQUIRE(drawn > 0);
+        CHECK(stats.reused == 7 * (kSettingsRows - (reversed ? 1 : 0)));
+        CHECK(stats.mounted == (reversed ? 7 : 0));
+        CHECK(stats.unmounted == (reversed ? 1 : 0));
+        CHECK(stats.moved == (reversed ? kSettingsRows - 2 : 0));
+        REQUIRE(root->children()[reversed ? kSettingsRows - 1 : 1] == retained);
+        REQUIRE(retained->children()[1].get() == edit);
+        CHECK(edit->text() == "local edit");
+        return elapsed;
+    };
+    sample.edited = update(false);
+    constexpr int repeats = 4;
+    for (int i = 0; i < repeats; ++i) {
+        sample.stable += update(false);
+    }
+    sample.stable /= repeats;
+    for (int i = 0; i < repeats; ++i) {
+        const auto begin = Clock::now();
+        model[1].volume.set(50.0f + i);
+        const auto drawn = compose(*root);
+        sample.bound += milliseconds(Clock::now() - begin);
+        REQUIRE(drawn > 0);
+        CHECK(retained->children()[2]->getProperty(jewel::Slider::ValueProperty) == 50.0f + i);
+    }
+    sample.bound /= repeats;
+    sample.reordered = update(true);
+    CHECK(retained->layoutBounds().y > initialY);
+    const auto children = retained->children();
+    auto* pin = dynamic_cast<jewel::ToggleButton*>(children[4].get());
+    auto* reset = dynamic_cast<jewel::Button*>(children[5].get());
+    REQUIRE(pin);
+    REQUIRE(reset);
+    model[1].label.set("Output");
+    model[1].volume.set(75.0f);
+    CHECK(children[0]->getProperty(jewel::TextBlock::TextProperty) == "Output");
+    CHECK(children[2]->getProperty(jewel::Slider::ValueProperty) == 75.0f);
+    pin->performClick();
+    CHECK(model[1].pinned.get());
+    CHECK_FALSE(model[kSettingsRows].pinned.get());
+    reset->performClick();
+    CHECK(model[1].volume.get() == 40.0f);
+    CHECK(children[2]->getProperty(jewel::Slider::ValueProperty) == 40.0f);
+    return sample;
+}
+
+} // namespace
+
+TEST_CASE("Comparing mounted settings lists through layout and scene composition", "[perf][scene]") {
+    Dispatcher dispatcher;
+    measureSettings<FullBuilder>(dispatcher, false);
+    measureSettings<OrdinaryBuilder>(dispatcher, false);
+#if defined(_MSC_VER)
+    // 堆遍历会影响缓存与计时，内存采样使用单独的预热后运行。
+    const auto fullHeap = measureSettings<FullBuilder>(dispatcher, true);
+    const auto sparseHeap = measureSettings<OrdinaryBuilder>(dispatcher, true);
+    WARN("Mounted settings bytes (full / sparse): " << fullHeap.mountedBytes << " / " << sparseHeap.mountedBytes);
+    WARN("Layout settings bytes (full / sparse): " << fullHeap.layoutBytes << " / " << sparseHeap.layoutBytes);
+    WARN("Composed settings bytes (full / sparse): " << fullHeap.composedBytes << " / " << sparseHeap.composedBytes);
+#endif
+    std::array<SettingsSample, 8> full{}, sparse{};
+    for (std::size_t pass = 0; pass < full.size(); ++pass) {
+        if (pass % 2 == 0) {
+            full[pass] = measureSettings<FullBuilder>(dispatcher, false);
+            sparse[pass] = measureSettings<OrdinaryBuilder>(dispatcher, false);
+        } else {
+            sparse[pass] = measureSettings<OrdinaryBuilder>(dispatcher, false);
+            full[pass] = measureSettings<FullBuilder>(dispatcher, false);
+        }
+        CHECK(full[pass].rowHeight == sparse[pass].rowHeight);
+        CHECK(full[pass].sceneItems == sparse[pass].sceneItems);
+    }
+    const auto report = [&](const char* name, double SettingsSample::*field) {
+        const auto median = [field](auto& samples) {
+            std::ranges::sort(samples, {}, field);
+            const auto mid = samples.size() / 2;
+            return (samples[mid - 1].*field + samples[mid].*field) / 2;
+        };
+        WARN(name << " settings ms (full / sparse): " << median(full) << " / " << median(sparse));
+    };
+    report("Initial", &SettingsSample::initial);
+    report("Edited", &SettingsSample::edited);
+    report("Stable", &SettingsSample::stable);
+    report("Bound", &SettingsSample::bound);
+    report("Reordered", &SettingsSample::reordered);
 }
 
 TEST_CASE("Reconciling wide sibling lists", "[perf][scene]") {
