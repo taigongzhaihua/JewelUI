@@ -825,6 +825,173 @@ TEST_CASE("Comparing mounted settings lists through layout and scene composition
     report("Reordered", &SettingsSample::reordered);
 }
 
+TEST_CASE("Measuring offscreen settings rows before and after clipping", "[perf][scene]") {
+    using Clock = std::chrono::steady_clock;
+    enum class Mode { Original, RootClip, RowClip, SkipOutside };
+    struct Sample {
+        std::size_t outside = 0;
+        std::size_t outsideCommands = 0;
+        std::size_t items = 0;
+        std::size_t glyphs = 0;
+        std::size_t clipped = 0;
+        std::int64_t retained = 0;
+        double first = 0;
+        double stable = 0;
+    };
+    Dispatcher dispatcher;
+    auto view = options();
+    view.viewport = Size{1024.0f, 720.0f};
+    const Rect viewport{0, 0, view.viewport.width, view.viewport.height};
+    const auto probe = [&](Mode mode, bool sampleHeap, jewel::render::SceneSnapshot* capture = nullptr) {
+        Settings model;
+        jewel::detail::Reconciler reconciler;
+        SceneComposer composer;
+        auto root = reconciler.mount(settingsList<OrdinaryBuilder>(model, false), dispatcher);
+        REQUIRE(root);
+        jewel::detail::measureWidget(*root, view.viewport);
+        jewel::detail::arrangeWidget(*root, viewport);
+        REQUIRE(root->children().size() == kSettingsRows);
+        REQUIRE(std::ranges::none_of(root->children(), [](const auto& row) {
+            return row->layoutBounds().isEmpty();
+        }));
+        Sample result;
+        if (mode != Mode::Original) {
+            root->clipToBounds(true);
+        }
+        for (const auto& row : root->children()) {
+            if (mode == Mode::RowClip || mode == Mode::SkipOutside) {
+                row->clipToBounds(true);
+            }
+            if (row->layoutBounds().intersected(viewport).isEmpty()) {
+                ++result.outside;
+                // 仅模拟已知行裁剪为空时的跳过；保留挂载、布局和部分可见行。
+                if (mode == Mode::SkipOutside) {
+                    row->opacity(0.0f);
+                }
+            }
+        }
+        REQUIRE(result.outside > 0);
+        REQUIRE(result.outside < kSettingsRows);
+#if defined(_MSC_VER)
+        const auto before = sampleHeap ? static_cast<std::int64_t>(heap().second) : 0;
+#else
+        (void)sampleHeap;
+#endif
+        const auto start = Clock::now();
+        {
+            auto scene = composer.build(*root, view);
+            result.items = scene.items.size();
+            if (capture) {
+                *capture = std::move(scene);
+            }
+        }
+        result.first = milliseconds(Clock::now() - start);
+#if defined(_MSC_VER)
+        if (sampleHeap) {
+            result.retained = static_cast<std::int64_t>(heap().second) - before;
+        }
+#endif
+        result.glyphs = composer.stats().glyphs;
+        result.clipped = composer.stats().clippedOut;
+        for (const auto& row : root->children()) {
+            if (row->layoutBounds().intersected(viewport).isEmpty()) {
+                for (const auto& child : row->children()) {
+                    result.outsideCommands += child->ownDisplayList().size();
+                }
+            }
+        }
+        REQUIRE(result.items > 0);
+        REQUIRE(result.glyphs > 0);
+        CHECK(composer.build(*root, view).items.size() == result.items);
+        const auto steady = Clock::now();
+        std::size_t items = 0;
+        for (int i = 0; i < 4; ++i) {
+            items += composer.build(*root, view).items.size();
+        }
+        result.stable = milliseconds(Clock::now() - steady) / 4;
+        CHECK(items == 4 * result.items);
+        if (capture && mode == Mode::Original) {
+            const auto current = composer.build(*root, view);
+            // 扣除快照和 frozenBlock 返回的临时引用，统计仍有其他持有者的块。
+            const auto sharedItems = [](const auto& list) {
+                std::size_t count = 0;
+                for (std::size_t i = 0; i < list.frozenBlockCount(); ++i) {
+                    const auto block = list.frozenBlock(i);
+                    if (block.use_count() > 2) {
+                        count += block->size();
+                    }
+                }
+                return count;
+            };
+            std::size_t distinct = 0;
+            REQUIRE(capture->items.size() == current.items.size());
+            for (std::size_t i = 0; i < current.items.size(); ++i) {
+                if (&capture->items[i] != &current.items[i]) {
+                    ++distinct;
+                }
+            }
+            WARN("Original distinct shape addresses=" << distinct << " firstShared="
+                 << sharedItems(capture->items) << " stableShared=" << sharedItems(current.items));
+        }
+        return result;
+    };
+    constexpr std::array modes{Mode::Original, Mode::RootClip, Mode::RowClip, Mode::SkipOutside};
+    constexpr std::array names{"original", "root", "rows", "skip"};
+    {
+        jewel::render::SceneSnapshot original, clipped, skipped;
+        probe(Mode::Original, false, &original);
+        probe(Mode::RootClip, false);
+        probe(Mode::RowClip, false, &clipped);
+        probe(Mode::SkipOutside, false, &skipped);
+        REQUIRE(clipped.items.size() == skipped.items.size());
+        REQUIRE(clipped.glyphs.size() == skipped.glyphs.size());
+        CHECK(clipped.glyphPositions == skipped.glyphPositions);
+        for (std::size_t i = 0; i < clipped.items.size(); ++i) {
+            CHECK(clipped.items[i].transform == skipped.items[i].transform);
+            CHECK(clipped.items[i].clip == skipped.items[i].clip);
+            CHECK(clipped.items[i].paint == skipped.items[i].paint);
+        }
+        for (std::size_t i = 0; i < clipped.glyphs.size(); ++i) {
+            const auto& a = clipped.glyphs[i];
+            const auto& b = skipped.glyphs[i];
+            CHECK(a.clip == b.clip);
+            REQUIRE(a.glyphs.size() == b.glyphs.size());
+            for (std::size_t j = 0; j < a.glyphs.size(); ++j) {
+                CHECK(a.glyphs[j].transform == b.glyphs[j].transform);
+                CHECK(a.glyphs[j].uv == b.glyphs[j].uv);
+            }
+        }
+    }
+    std::array<Sample, modes.size()> samples{};
+    std::array<std::array<double, 8>, modes.size()> first{}, stable{};
+    for (std::size_t i = 0; i < modes.size(); ++i) {
+        samples[i] = probe(modes[i], true);
+    }
+    for (std::size_t pass = 0; pass < first.front().size(); ++pass) {
+        for (std::size_t step = 0; step < modes.size(); ++step) {
+            const auto i = (step + pass) % modes.size();
+            const auto timed = probe(modes[i], false);
+            first[i][pass] = timed.first;
+            stable[i][pass] = timed.stable;
+        }
+    }
+    const auto median = [](auto values) {
+        std::ranges::sort(values);
+        const auto mid = values.size() / 2;
+        return (values[mid - 1] + values[mid]) / 2;
+    };
+    for (std::size_t i = 0; i < modes.size(); ++i) {
+        const auto& s = samples[i];
+        CHECK(s.outside == samples.front().outside);
+        WARN("Viewport " << names[i] << " outside=" << s.outside << " outsideCommands=" << s.outsideCommands
+             << " items=" << s.items << " glyphs=" << s.glyphs << " clipped=" << s.clipped
+             << " bytes=" << s.retained << " firstMs=" << median(first[i]) << " stableMs=" << median(stable[i]));
+    }
+    CHECK(samples[2].items == samples[3].items);
+    CHECK(samples[2].glyphs == samples[3].glyphs);
+    CHECK(samples[3].outsideCommands == 0);
+}
+
 #if defined(_MSC_VER)
 TEST_CASE("Attributing retained settings scene memory by lifetime", "[perf][scene]") {
     Dispatcher dispatcher;
