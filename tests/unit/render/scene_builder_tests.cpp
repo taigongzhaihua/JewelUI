@@ -918,6 +918,39 @@ TEST_CASE("Path SDF cover spans the full texel grid", "[scenebuilder]") {
     CHECK(sdf->cover.height >= bounds.height + 4.0f);
 }
 
+TEST_CASE("Path SDF texels match signed distances across nested contours", "[scenebuilder]") {
+    jewel::detail::PathBuilder builder;
+    builder.moveTo({-12.5f, -5.25f});
+    builder.lineTo({19.5f, -5.25f});
+    builder.lineTo({18.0f, 16.75f});
+    builder.lineTo({-12.5f, 16.75f});
+    builder.close();
+    builder.moveTo({-4.0f, 0.0f});
+    builder.lineTo({10.0f, 0.0f});
+    builder.lineTo({3.0f, 12.0f});
+    builder.close();
+    for (const auto rule : {jewel::FillRule::EvenOdd, jewel::FillRule::NonZero}) {
+        const auto path = builder.build(rule);
+        for (float step : {0.5f, 0.37f}) {
+            const auto sdf = jewel::render::bakePathSdf(path, step, 1.25f);
+            REQUIRE(sdf);
+            const auto pixels = sdf->bitmap.pixels();
+            const auto width = static_cast<std::size_t>(sdf->bitmap.pixelSize().width);
+            REQUIRE(width > 0);
+            std::size_t mismatches = 0;
+            for (std::size_t i = 0; i < pixels.size() / 4; ++i) {
+                const Point center{sdf->cover.x + (static_cast<float>(i % width) + 0.5f) * step,
+                                   sdf->cover.y + (static_cast<float>(i / width) + 0.5f) * step};
+                const float encoded = jewel::render::encodeDistance(path.distance(center), sdf->range);
+                if (pixels[4 * i + 3] != std::lround(encoded * 255.0f)) {
+                    ++mismatches;
+                }
+            }
+            CHECK(mismatches == 0);
+        }
+    }
+}
+
 TEST_CASE("An empty bitmap or destination has nothing to sample", "[scenebuilder]") {
     jewel::ImageBrush empty;
     CHECK_FALSE(jewel::render::describeImageSampling(empty, Rect{0.0f, 0.0f, 10.0f, 10.0f})

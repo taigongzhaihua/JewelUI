@@ -1,6 +1,7 @@
 // 单独运行 [gallery]：每进程一次真实窗口首帧，后续在同一控件树上分段计时。
 #include "gallery_window.hpp"
 #include "render/api/scene_builder.hpp"
+#include "render/path_sdf.hpp"
 #include "ui/layout_data.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
@@ -80,6 +81,29 @@ void report(const char* name, std::vector<Sample>& samples) {
          << " total=" << total << " p95=" << p95 << " damage=" << median(&Sample::damage)
          << " blocks=" << median(&Sample::blocks));
     samples.clear();
+}
+
+void profileVectorScene(const jewel::render::SceneSnapshot& scene) {
+    std::vector<double> cold, warm;
+    std::size_t paths = 0;
+    for (int i = 0; i < 5; ++i) {
+        jewel::render::clearPathSdfCache();
+        const auto start = Clock::now();
+        const auto first = jewel::render::buildScene(scene);
+        cold.push_back(elapsed(start));
+        paths = jewel::render::pathSdfCacheSize();
+        REQUIRE(paths > 0);
+        const auto repeat = Clock::now();
+        const auto next = jewel::render::buildScene(scene);
+        warm.push_back(elapsed(repeat));
+        CHECK(jewel::render::pathSdfCacheSize() == paths);
+        CHECK(first.instances.size() == next.instances.size());
+        CHECK(first.images.size() == next.images.size());
+    }
+    std::ranges::sort(cold);
+    std::ranges::sort(warm);
+    WARN("Gallery vector paths=" << paths << " items=" << scene.items.size()
+         << " cold=" << cold[2] << " warm=" << warm[2]);
 }
 
 struct GalleryProbe final : jewel::Application {
@@ -173,6 +197,7 @@ struct GalleryProbe final : jewel::Application {
         std::string_view previous = "Button";
         std::string_view from;
         Sample worst{};
+        Sample vectorPage{};
         for (const auto& entry : gallery::catalog) {
             CAPTURE(entry.name);
             bool opened = false;
@@ -180,6 +205,9 @@ struct GalleryProbe final : jewel::Application {
             REQUIRE(opened);
             REQUIRE(frame->currentPageView());
             REQUIRE(frame->currentPageView()->key() == entry.name);
+            if (entry.name == gallery::VectorImagePage::info.name) {
+                vectorPage = samples.back();
+            }
             if (samples.back().total > worst.total) {
                 from = previous;
                 slowest = entry.name;
@@ -188,6 +216,8 @@ struct GalleryProbe final : jewel::Application {
             previous = entry.name;
         }
         report("navigate", samples);
+        WARN("Gallery vectorPage ms=" << vectorPage.total << " update=" << vectorPage.update
+             << " compose=" << vectorPage.compose << " flatten=" << vectorPage.flatten);
         WARN("Gallery slowest=" << slowest << " from=" << from << " ms=" << worst.total
              << " update=" << worst.update << " compose=" << worst.compose << " flatten=" << worst.flatten);
         const auto depth = frame->backDepth();
@@ -209,6 +239,10 @@ struct GalleryProbe final : jewel::Application {
         WARN("Gallery history=" << depth << " before=" << before << " after=" << after
              << " cleared=" << cleared << " initialNodes=" << initialNodes
              << " historyNodes=" << historyNodes << " clearedNodes=" << nodeCount(*window));
+        // 单独从当前页进入矢量页；清空共享距离场缓存的实验放在所有常规采样之后。
+        REQUIRE(frame->navigateTo<gallery::VectorImagePage>());
+        measure([] {});
+        profileVectorScene(composer.build(*window, view));
         window->close();
         completed = true;
         requestExit(0);

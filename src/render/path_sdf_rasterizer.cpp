@@ -58,9 +58,8 @@ struct Crossing {
     int direction = 0;
 };
 
-std::vector<Crossing> crossingsAt(const std::vector<Segment>& segments, float y) {
-    std::vector<Crossing> crossings;
-    crossings.reserve(segments.size());
+void crossingsAt(const std::vector<Segment>& segments, float y, std::vector<Crossing>& crossings) {
+    crossings.clear();
     for (const Segment& segment : segments) {
         const Point& a = segment.from;
         const Point& b = segment.to;
@@ -77,20 +76,6 @@ std::vector<Crossing> crossingsAt(const std::vector<Segment>& segments, float y)
     }
     std::sort(crossings.begin(), crossings.end(),
               [](const Crossing& lhs, const Crossing& rhs) { return lhs.x < rhs.x; });
-    return crossings;
-}
-
-bool spansCrossing(const std::vector<Crossing>& crossings, float x, FillRule rule) {
-    int winding = 0;
-    int count = 0;
-    for (const Crossing& crossing : crossings) {
-        if (crossing.x > x) {
-            break;
-        }
-        winding += crossing.direction;
-        ++count;
-    }
-    return rule == FillRule::EvenOdd ? (count % 2) != 0 : winding != 0;
 }
 
 } // namespace
@@ -141,27 +126,48 @@ std::shared_ptr<const PathSdf> bakePathSdf(const Path& path, float texelDip, flo
 
     std::vector<std::uint8_t> pixels(static_cast<std::size_t>(width) *
                                      static_cast<std::size_t>(height) * 4u, 255u);
+    std::vector<float> centers(static_cast<std::size_t>(width));
+    for (std::size_t i = 0; i < centers.size(); ++i) {
+        centers[i] = cover.x + (static_cast<float>(i) + 0.5f) * texel;
+    }
+    std::vector<float> distances(centers.size());
+    std::vector<Crossing> crossings;
+    crossings.reserve(segments.size());
     for (std::int32_t row = 0; row < height; ++row) {
         const float y = cover.y + (static_cast<float>(row) + 0.5f) * texel;
-        const std::vector<Crossing> crossings = crossingsAt(segments, y);
-        for (std::int32_t column = 0; column < width; ++column) {
-            const float x = cover.x + (static_cast<float>(column) + 0.5f) * texel;
-            // 到最近轮廓的距离：用包围盒提前排除，绝大多数边一次比较就跳过。
-            float best = range;
-            for (const Segment& segment : segments) {
-                if (x < segment.minX - best || x > segment.maxX + best ||
+        crossingsAt(segments, y, crossings);
+        std::fill(distances.begin(), distances.end(), range);
+        // 范围外的距离均饱和。用纹素中心定位每条边的影响带，避免反算列号的舍入误差。
+        for (const Segment& segment : segments) {
+            if (y < segment.minY - range || y > segment.maxY + range) {
+                continue;
+            }
+            const auto first = std::lower_bound(centers.begin(), centers.end(), segment.minX - range);
+            const auto last = std::upper_bound(first, centers.end(), segment.maxX + range);
+            for (auto it = first; it != last; ++it) {
+                float& best = distances[static_cast<std::size_t>(it - centers.begin())];
+                if (*it < segment.minX - best || *it > segment.maxX + best ||
                     y < segment.minY - best || y > segment.maxY + best) {
                     continue;
                 }
-                best = std::min(best, segmentDistance(Point{x, y}, segment));
+                best = std::min(best, segmentDistance(Point{*it, y}, segment));
             }
-            const bool isInside = spansCrossing(crossings, x, rule);
+        }
+        // 填充符号仍取决于整行的交点，包括距离已经饱和的内部纹素。
+        std::size_t next = 0;
+        int winding = 0;
+        for (std::size_t column = 0; column < centers.size(); ++column) {
+            while (next < crossings.size() && crossings[next].x <= centers[column]) {
+                winding += crossings[next++].direction;
+            }
+            const bool isInside = rule == FillRule::EvenOdd ? next % 2 != 0 : winding != 0;
+            const float best = distances[column];
             const float encoded = encodeDistance(isInside ? -best : best, range);
             const auto value =
                 static_cast<std::uint8_t>(std::lround(std::clamp(encoded, 0.0f, 1.0f) * 255.0f));
             const std::size_t index =
                 (static_cast<std::size_t>(row) * static_cast<std::size_t>(width) +
-                 static_cast<std::size_t>(column)) * 4u;
+                 column) * 4u;
             pixels[index + 3u] = value;
         }
     }
