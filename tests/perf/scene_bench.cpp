@@ -26,6 +26,7 @@
 #include <array>
 #include <catch_amalgamated.hpp>
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <set>
@@ -38,6 +39,7 @@
 #endif
 
 #include "render/api/scene_builder.hpp"
+#include "text/glyph_cache.hpp"
 #include "ui/element_internal.hpp"
 #include "ui/paint_internal.hpp"
 #include "ui/reconciler.hpp"
@@ -177,18 +179,23 @@ public:
 };
 
 #if defined(_MSC_VER)
-auto heap() {
+auto heap(std::size_t blockSize = 0, std::size_t* matchingBlocks = nullptr) {
     _HEAPINFO entry{};
     std::size_t blocks = 0;
     std::size_t bytes = 0;
+    std::size_t matches = 0;
     int status;
     while ((status = _heapwalk(&entry)) == _HEAPOK) {
         if (entry._useflag == _USEDENTRY) {
             ++blocks;
             bytes += entry._size;
+            matches += entry._size == blockSize;
         }
     }
     REQUIRE(status == _HEAPEND);
+    if (matchingBlocks) {
+        *matchingBlocks = matches;
+    }
     return std::pair{blocks, bytes};
 }
 #endif
@@ -817,6 +824,107 @@ TEST_CASE("Comparing mounted settings lists through layout and scene composition
     report("Bound", &SettingsSample::bound);
     report("Reordered", &SettingsSample::reordered);
 }
+
+#if defined(_MSC_VER)
+TEST_CASE("Attributing retained settings scene memory by lifetime", "[perf][scene]") {
+    Dispatcher dispatcher;
+    measureSettings<OrdinaryBuilder>(dispatcher, false);
+    auto view = options();
+    view.viewport = Size{1024.0f, 720.0f};
+    const auto bytes = [] { return static_cast<std::int64_t>(heap().second); };
+    const auto probe = [&](std::uint32_t side, int frames, bool prefill) {
+        // 大向量的实际分配含对齐开销，按相同的像素容器实测，不能直接用边长平方查堆块。
+        const auto pageAllocation = [side, &bytes] {
+            const auto before = bytes();
+            std::vector<std::uint8_t> pixels(static_cast<std::size_t>(side) * side);
+            const auto allocated = bytes() - before;
+            REQUIRE(allocated >= static_cast<std::int64_t>(pixels.size()));
+            return static_cast<std::size_t>(allocated);
+        }();
+        Settings model;
+        jewel::detail::Reconciler reconciler;
+        auto root = reconciler.mount(settingsList<OrdinaryBuilder>(model, false), dispatcher);
+        REQUIRE(root);
+        jewel::detail::measureWidget(*root, view.viewport);
+        jewel::detail::arrangeWidget(*root, Rect{0, 0, view.viewport.width, view.viewport.height});
+
+        // 单独录制控件的本地显示列表，不解释绘制指令，也不填充图集。
+        const auto layout = bytes();
+        NullVisitor visitor;
+        jewel::detail::WidgetAccess::visitPaint(*root, visitor);
+        const auto recorded = bytes();
+        auto glyphs = std::make_unique<jewel::detail::GlyphCache>(side);
+        const auto emptyCache = bytes();
+        if (prefill) {
+            SceneComposer warm(*glyphs);
+            const auto initial = warm.build(*root, view);
+            REQUIRE_FALSE(initial.atlasPages.empty());
+        }
+        const auto readyCache = bytes();
+        auto composer = std::make_unique<SceneComposer>(*glyphs);
+        const auto sample = [&](std::size_t& blocks) {
+            return static_cast<std::int64_t>(heap(pageAllocation, &blocks).second);
+        };
+        std::size_t beforeBlocks = 0;
+        const auto emptyComposer = sample(beforeBlocks);
+        const auto frame = [&](std::size_t& itemCount) {
+            const auto scene = composer->build(*root, view);
+            itemCount = scene.items.size();
+            REQUIRE(itemCount > 0);
+            REQUIRE_FALSE(scene.atlasPages.empty());
+            for (const auto& snapshot : scene.atlasPages) {
+                const auto* page = glyphs->atlas().page(snapshot.id);
+                REQUIRE(page);
+                REQUIRE(snapshot.pixels);
+                CHECK(snapshot.version == page->version);
+                CHECK(snapshot.pixels == page->immutable);
+            }
+            return bytes();
+        };
+        std::size_t items = 0;
+        const auto live = frame(items);
+        const auto first = bytes();
+        const auto entries = glyphs->entryCount();
+        const auto pages = glyphs->pageCount();
+        std::size_t pixels = 0;
+        for (const auto& page : glyphs->atlas().pages()) {
+            REQUIRE(page.immutable);
+            pixels += page.pixels.size() + page.immutable->size();
+        }
+        for (int i = 1; i < frames; ++i) {
+            std::size_t next = 0;
+            frame(next);
+            CHECK(next == items);
+            CHECK(glyphs->entryCount() == entries);
+            CHECK(glyphs->pageCount() == pages);
+        }
+        std::size_t liveBlocks = 0;
+        const auto retained = sample(liveBlocks);
+        composer.reset();
+        std::size_t cacheBlocks = 0;
+        const auto cacheOnly = sample(cacheBlocks);
+        glyphs.reset();
+        const auto treeOnly = bytes();
+        // 扣除空对象本身；结果也包含该对象最后释放的共享资源。
+        const auto composerBytes = retained - cacheOnly - (emptyComposer - readyCache);
+        const auto glyphBytes = cacheOnly - treeOnly - (emptyCache - recorded);
+        WARN("Settings attribution side=" << side << " frames=" << frames << " prefill=" << prefill
+             << " recorded=" << recorded - layout << " snapshot=" << live - first
+             << " retained=" << retained - emptyComposer + (readyCache - emptyCache)
+             << " composer=" << composerBytes << " glyphs=" << glyphBytes
+             << " residual=" << treeOnly - recorded << " pages=" << pages
+             << " entries=" << entries << " currentPixels=" << pixels
+             << " allocation=" << pageAllocation
+             << " pageBlocks(before/live/cache)=" << beforeBlocks << "/" << liveBlocks << "/" << cacheBlocks);
+    };
+    for (const auto side : {1024u, 512u}) {
+        probe(side, 1, false);
+        probe(side, 2, false);
+        probe(side, 4, false);
+        probe(side, 1, true);
+    }
+}
+#endif
 
 TEST_CASE("Reconciling wide sibling lists", "[perf][scene]") {
     using jewel::detail::ElementAccess;
