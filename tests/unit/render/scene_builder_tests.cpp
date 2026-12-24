@@ -1092,6 +1092,34 @@ SceneSnapshot blockedScene(std::size_t blockItems, std::size_t blockCount, std::
 
 } // namespace
 
+TEST_CASE("Freezing a subtree excludes an ancestor prefix and shares complete blocks", "[scenebuilder]") {
+    jewel::render::BlockList<int> list;
+    list.push_back(1);
+    list.push_back(2);
+    list.sealTail();
+    list.push_back(3);
+    std::vector<jewel::render::BlockList<int>::Block> child;
+    list.freezeSuffix(1, child);
+    REQUIRE(child.size() == 2);
+    CHECK(*child[0] == std::vector<int>{2});
+    CHECK(child[1] == list.frozenBlock(1));
+    list.push_back(4);
+    CHECK(*child[1] == std::vector<int>{3});
+    list.freezeSuffix(list.size(), child);
+    CHECK(child.empty());
+}
+
+TEST_CASE("A frame larger than the block cache flattens without eviction churn", "[scenebuilder][flattencache]") {
+    const SceneSnapshot scene = blockedScene(2, jewel::render::kFlattenCacheMaxBlocks + 1, 0);
+    REQUIRE(scene.items.size() >= jewel::render::kFlattenCacheMinItems);
+    jewel::render::SceneFlattenCache cache;
+    BuiltScene built;
+    cache.build(scene, built);
+    CHECK(sameScene(built, buildScene(scene)));
+    CHECK(cache.rebuiltBlocks() == 0);
+    CHECK(cache.cachedBlocks() == 0);
+}
+
 TEST_CASE("Block reuse matches a full flatten", "[scenebuilder][flattencache]") {
     const SceneSnapshot scene = blockedScene(400, 3, 400);
     REQUIRE(scene.items.size() >= jewel::render::kFlattenCacheMinItems);

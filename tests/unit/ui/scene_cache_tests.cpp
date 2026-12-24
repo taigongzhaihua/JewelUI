@@ -393,6 +393,29 @@ TEST_CASE("Bound decoration removal clears the cached foreground and subscriptio
     CHECK(composer.build(*root, options()).items.empty());
 }
 
+TEST_CASE("Parent reuse shares leaf shapes and glyphs across a sibling repaint", "[scenecache]") {
+    Dispatcher dispatcher;
+    Tree tree(dispatcher, textStyle());
+    layoutTree(tree);
+    SceneComposer composer;
+    const auto first = composer.build(*tree.root, options());
+    const auto original = signature(first);
+    const auto reused = composer.build(*tree.root, options());
+    REQUIRE(first.items.size() == tree.boxes.size());
+    REQUIRE_FALSE(first.glyphs.empty());
+    REQUIRE(signature(reused) == original);
+    CHECK(&first.items[0] == &reused.items[0]);
+    CHECK(&first.glyphs[0] == &reused.glyphs[0]);
+    tree.boxes[2]->recolor(SolidBrush{Color::fromHex(0xFFFF0000)});
+    const auto changed = composer.build(*tree.root, options());
+    REQUIRE(changed.items.size() == first.items.size());
+    REQUIRE(changed.glyphs.size() == first.glyphs.size());
+    CHECK(&changed.items[0] == &first.items[0]);
+    CHECK(&changed.items[2] != &first.items[2]);
+    CHECK(&changed.glyphs[0] == &first.glyphs[0]);
+    CHECK(signature(first) == original);
+}
+
 TEST_CASE("A cached scene matches a fresh build after a repaint", "[scenecache]") {
     Dispatcher dispatcher;
     Tree tree(dispatcher, textStyle());

@@ -192,7 +192,8 @@ inline constexpr std::size_t kFlattenCacheMinItems = 1024;
 
 /// @brief 压平缓存保留的块数上限
 ///
-/// 超出后丢弃最久未用的块。块本身由共享指针持有，因此缓存时长也决定了这些条目
+/// 单帧块数超限时直接线性压平，跨帧累计超限时丢弃最久未用的块。
+/// 块本身由共享指针持有，因此缓存时长也决定了这些条目
 /// 序列的存活时间。
 inline constexpr std::size_t kFlattenCacheMaxBlocks = 512;
 

@@ -932,6 +932,22 @@ TEST_CASE("Measuring offscreen settings rows before and after clipping", "[perf]
             }
             WARN("Original distinct shape addresses=" << distinct << " firstShared="
                  << sharedItems(capture->items) << " stableShared=" << sharedItems(current.items));
+            jewel::render::SceneFlattenCache cache;
+            jewel::render::BuiltScene output;
+            cache.build(current, output);
+            const auto flattenStart = Clock::now();
+            for (int i = 0; i < 8; ++i) {
+                cache.build(current, output);
+            }
+            const auto cachedMs = milliseconds(Clock::now() - flattenStart) / 8;
+            const auto directStart = Clock::now();
+            for (int i = 0; i < 8; ++i) {
+                output = jewel::render::buildScene(current);
+            }
+            const auto directMs = milliseconds(Clock::now() - directStart) / 8;
+            WARN("Settings flatten blocks=" << current.items.frozenBlockCount() << " reused="
+                 << cache.reusedBlocks() << " rebuilt=" << cache.rebuiltBlocks()
+                 << " cachedMs=" << cachedMs << " directMs=" << directMs);
         }
         return result;
     };

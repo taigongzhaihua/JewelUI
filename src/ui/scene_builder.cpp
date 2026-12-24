@@ -13,6 +13,8 @@
 #include <iterator>
 #include <mutex>
 #include <optional>
+#include <ranges>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -161,8 +163,8 @@ public:
             stats_.commands = visitor.commands();
             pruneSegments();
             // 下一帧按这一帧的规模预留：拼接与逐条追加都往同一个数组里放。
-            itemHint_ = scene.items.size();
-            glyphHint_ = scene.glyphs.size();
+            itemBlockHint_ = scene.items.frozenBlockCount();
+            glyphBlockHint_ = scene.glyphs.frozenBlockCount();
         });
     }
 
@@ -196,10 +198,9 @@ public:
         // 画刷（`BlurBrush`/`AcrylicBrush`）会额外引入隐式合成组，因此按上限预留，
         // 避免每帧为图层数组反复扩容。
         scene.layers.reserve(kMaxSceneLayers);
-        scene.glyphs.reserve(glyphHint_ + 2);
-        // 条目数按上一帧的量预留：拼接与逐条追加都会往同一个数组里放，按需增长会
-        // 反复重搬整个数组。
-        scene.items.reserve(itemHint_ + itemHint_ / 8 + 8);
+        // 整帧容量若预留给首个叶节点，冻结后会被这个小片段长期持有。
+        scene.glyphs.reserveBlocks(glyphBlockHint_);
+        scene.items.reserveBlocks(itemBlockHint_);
 
         // 打开中的合成组。`index == kNoLayer` 表示这一层被上限拒绝，它的透明度折进
         // 条目；`foldedOpacity`/`opacityProduct` 记录打开之前的累计值，关闭时恢复。
@@ -534,8 +535,9 @@ private:
         Rect clip{};               // 产出时的有效裁剪。
         bool hasClip = false;      // `clip` 是否有效。
         bool uniformClip = false;  // `clip` 是否有效，且段内所有条目都用这同一个裁剪。
-        render::BlockList<render::ShapeItem>::Block items;   // 该子树的形状条目。
-        render::BlockList<render::GlyphItem>::Block glyphs;  // 该子树的字形 run。
+        bool cached = false; // 空片段也可以复用。
+        std::vector<render::BlockList<render::ShapeItem>::Block> items;
+        std::vector<render::BlockList<render::GlyphItem>::Block> glyphs;
         // 该子树产出的每条字形运行相对段首条目的绘制位置（画在段内第几个形状条目
         // 之后）：复用片段时整体按拼接点平移，字形仍落在正确的绘制位置。
         std::vector<std::uint32_t> glyphPositions;
@@ -629,8 +631,12 @@ private:
         return bounds;
     }
 
-    static Rect segmentContentBounds(const render::BlockList<render::ShapeItem>::Block& items,
-                                     const render::BlockList<render::GlyphItem>::Block& glyphs) {
+    static auto entries(const auto& blocks) {
+        return blocks | std::views::transform([](const auto& block) -> const auto& { return *block; })
+                      | std::views::join;
+    }
+
+    static Rect segmentContentBounds(const Segment& segment) {
         Rect bounds{};
         const auto unite = [&bounds](const Rect& part) {
             if (part.isEmpty()) {
@@ -638,16 +644,12 @@ private:
             }
             bounds = bounds.isEmpty() ? part : bounds.united(part);
         };
-        if (items != nullptr) {
-            for (const render::ShapeItem& item : *items) {
-                unite(shapeItemBounds(item));
-            }
+        for (const render::ShapeItem& item : entries(segment.items)) {
+            unite(shapeItemBounds(item));
         }
-        if (glyphs != nullptr) {
-            for (const render::GlyphItem& run : *glyphs) {
-                for (const render::GlyphQuad& quad : run.glyphs) {
-                    unite(quad.transform.transformBounds(quad.bounds));
-                }
+        for (const render::GlyphItem& run : entries(segment.glyphs)) {
+            for (const render::GlyphQuad& quad : run.glyphs) {
+                unite(quad.transform.transformBounds(quad.bounds));
             }
         }
         return bounds;
@@ -687,55 +689,38 @@ private:
     // 把一条缓存的子树产物并进当前场景。
     void spliceSegment(Segment& segment, render::SceneSnapshot& scene, float dx, float dy,
                        bool translated, bool overrideClip, const Rect& newClip) {
-        if (!translated && !overrideClip) {
-            // 块共享：拼接只是把指针挂上去，条目不再逐条复制。
-            scene.items.appendBlock(segment.items);
-            scene.glyphs.appendBlock(segment.glyphs);
-            appendSegmentMeta(segment, scene);
-            return;
-        }
-        auto items = std::make_shared<std::vector<render::ShapeItem>>();
-        if (segment.items != nullptr) {
-            items->reserve(segment.items->size());
-            for (const render::ShapeItem& source : *segment.items) {
-                render::ShapeItem item = source;
-                if (translated) {
-                    item.transform.dx += dx;
-                    item.transform.dy += dy;
-                }
-                if (overrideClip) {
-                    item.clip = newClip;
-                } else if (translated && item.clip.has_value()) {
-                    item.clip->x += dx;
-                    item.clip->y += dy;
-                }
-                items->push_back(std::move(item));
+        const auto moveItem = [&](auto& item) {
+            if (overrideClip) {
+                item.clip = newClip;
+            } else if (item.clip) {
+                item.clip->x += dx;
+                item.clip->y += dy;
             }
-        }
-        auto glyphs = std::make_shared<std::vector<render::GlyphItem>>();
-        if (segment.glyphs != nullptr) {
-            glyphs->reserve(segment.glyphs->size());
-            for (const render::GlyphItem& source : *segment.glyphs) {
-                render::GlyphItem run = source;
-                if (overrideClip) {
-                    run.clip = newClip;
-                } else if (translated && run.clip.has_value()) {
-                    run.clip->x += dx;
-                    run.clip->y += dy;
-                }
-                if (translated) {
-                    for (render::GlyphQuad& quad : run.glyphs) {
-                        quad.transform.dx += dx;
-                        quad.transform.dy += dy;
-                    }
-                }
-                glyphs->push_back(std::move(run));
+            if (!translated) {
+                return;
             }
-        }
-        scene.items.appendBlock(items);
-        scene.glyphs.appendBlock(glyphs);
-        segment.items = std::move(items);
-        segment.glyphs = std::move(glyphs);
+            if constexpr (std::is_same_v<std::remove_cvref_t<decltype(item)>, render::ShapeItem>) {
+                item.transform.dx += dx;
+                item.transform.dy += dy;
+            } else {
+                for (auto& quad : item.glyphs) {
+                    quad.transform.dx += dx;
+                    quad.transform.dy += dy;
+                }
+            }
+        };
+        const auto splice = [&]<typename Item>(auto& blocks, render::BlockList<Item>& target) {
+            for (auto& block : blocks) {
+                if (translated || overrideClip) {
+                    auto changed = std::make_shared<std::vector<Item>>(*block);
+                    std::ranges::for_each(*changed, moveItem);
+                    block = std::move(changed);
+                }
+                target.appendBlock(block);
+            }
+        };
+        splice(segment.items, scene.items);
+        splice(segment.glyphs, scene.glyphs);
         appendSegmentMeta(segment, scene);
     }
 
@@ -884,7 +869,7 @@ private:
                 return false;
             }
             Segment& segment = found->second;
-            if (segment.items == nullptr) {
+            if (!segment.cached) {
                 return false;
             }
             if (segment.id != WidgetAccess::uniqueId(widget)) {
@@ -1005,13 +990,15 @@ private:
                                 segment.hasClip != !clips_.empty() ||
                                 (!clips_.empty() && segment.clip != clips_.back());
                 segment.version = version;
-                segment.layout = widget.layoutBounds();
             }
+            // 非增量帧也要用原布局判断块能否原位复用或只需平移。
+            segment.layout = widget.layoutBounds();
             segment.paintedBounds = {};
             segment.id = id;
             segment.stamp = 0;
-            segment.items = nullptr;
-            segment.glyphs = nullptr;
+            segment.cached = false;
+            segment.items.clear();
+            segment.glyphs.clear();
             segment.glyphPositions.clear();
             segment.pages.clear();
             segment.stats = PaintStats{};
@@ -1067,59 +1054,19 @@ private:
                 }
                 return;
             }
-            // 这一段正好从可变尾部的起点开始时才能直接冻结（零拷贝）：`sealTail()` 冻结的是
-            // **整条尾部**，而尾部里可能还躺着祖先（或上一个兄弟）先画进去的条目。以前用的是
-            // `>=`，于是子树一旦从尾部中间开始，祖先的条目也被冻进它的片段——下一帧拼接这块
-            // 片段时，祖先的容器会**再画一遍**，压在子树上：图标按钮的悬停蒙版就是这样被自己的
-            // 容器盖住的（有子控件的控件才踩到，所以纯按钮看起来正常）。其余情况按区间复制。
-            const std::size_t glyphCount = scene_.glyphs.size() - frame.firstGlyph;
-            segment.items = itemCount > 0 && frame.firstItem == scene_.items.tailBegin()
-                                ? scene_.items.sealTail()
-                                : scene_.items.copyRange(frame.firstItem, itemCount);
-            segment.glyphs = glyphCount > 0 && frame.firstGlyph == scene_.glyphs.tailBegin()
-                                 ? scene_.glyphs.sealTail()
-                                 : scene_.glyphs.copyRange(frame.firstGlyph, glyphCount);
+            scene_.items.freezeSuffix(frame.firstItem, segment.items);
+            scene_.glyphs.freezeSuffix(frame.firstGlyph, segment.glyphs);
+            segment.cached = true;
             segment.stamp = WidgetAccess::contentStamp(widget);
             segment.stats = difference(owner_.stats_, frame.stats);
             segment.glyphPositions = std::move(frame.glyphPositions);
-            bool uniformClip = true;
-            if (segment.items != nullptr) {
-                if (segment.hasClip) {
-                    for (const render::ShapeItem& item : *segment.items) {
-                        if (!item.clip.has_value() || !(*item.clip == segment.clip)) {
-                            uniformClip = false;
-                            break;
-                        }
-                    }
-                } else {
-                    for (const render::ShapeItem& item : *segment.items) {
-                        if (item.clip.has_value()) {
-                            uniformClip = false;
-                            break;
-                        }
-                    }
-                }
-            }
-            if (uniformClip && segment.glyphs != nullptr) {
-                if (segment.hasClip) {
-                    for (const render::GlyphItem& run : *segment.glyphs) {
-                        if (!run.clip.has_value() || !(*run.clip == segment.clip)) {
-                            uniformClip = false;
-                            break;
-                        }
-                    }
-                } else {
-                    for (const render::GlyphItem& run : *segment.glyphs) {
-                        if (run.clip.has_value()) {
-                            uniformClip = false;
-                            break;
-                        }
-                    }
-                }
-            }
-            segment.uniformClip = uniformClip;
-            segment.contentBounds = segment.hasClip && uniformClip
-                                        ? segmentContentBounds(segment.items, segment.glyphs)
+            const auto sameClip = [&segment](const auto& item) {
+                return segment.hasClip ? item.clip == segment.clip : !item.clip;
+            };
+            segment.uniformClip = std::ranges::all_of(entries(segment.items), sameClip) &&
+                                  std::ranges::all_of(entries(segment.glyphs), sameClip);
+            segment.contentBounds = segment.hasClip && segment.uniformClip
+                                        ? segmentContentBounds(segment)
                                         : segment.paintedBounds;
         }
 
@@ -1306,11 +1253,8 @@ private:
     // 只有增量重绘需要：解释每条指令时多算一次包围矩形，并在片段重建时把旧内容
     // 占据的区域也算进去。
     bool trackDamage_ = false;
-    // 上一帧的条目与字形 run 数量
-    //
-    // 场景数组按它预留容量，逐帧重建因此不会反复重搬已产出的条目。
-    std::size_t itemHint_ = 0;
-    std::size_t glyphHint_ = 0;
+    std::size_t itemBlockHint_ = 0;
+    std::size_t glyphBlockHint_ = 0;
     std::uint64_t frame_ = 0;
     PaintStats stats_;
 };

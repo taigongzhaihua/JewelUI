@@ -163,6 +163,10 @@ public:
     /// @param[in] count 预计追加的条目数。
     void reserve(std::size_t count) { tail_.reserve(count); }
 
+    /// @brief 为共享块索引预留空间，不扩大首个可变块。
+    /// @param[in] count 预计拼接的块数。
+    void reserveBlocks(std::size_t count) { blocks_.reserve(count); }
+
     /// @brief 追加一个条目到尾部块
     /// @param[in] item 条目。
     void push_back(Item item) {
@@ -194,10 +198,6 @@ public:
         tail_ = std::vector<Item>{};
         return frozen;
     }
-
-    /// @brief 尾部块的首个条目在序列中的下标
-    /// @return 下标；尾部为空时等于 `size()`。
-    std::size_t tailBegin() const noexcept { return size_ - tail_.size(); }
 
     /// @brief 已冻结块的数量
     ///
@@ -252,20 +252,27 @@ public:
         return *at(blockCount() - 1, blockSize(blockCount() - 1) - 1);
     }
 
-    /// @brief 复制一段连续条目
+    /// @brief 保存从指定位置到末尾的不可变块，只有首块跨越起点时才复制其后缀。
     /// @param[in] first 首个条目的下标。
-    /// @param[in] count 条目数。
-    /// @return 新的不可变块；下标越界部分被裁掉。
-    Block copyRange(std::size_t first, std::size_t count) const {
-        auto items = std::make_shared<std::vector<Item>>();
-        items->reserve(count);
-        std::size_t index = 0;
-        for (auto item = begin(); item != end() && items->size() < count; ++item, ++index) {
-            if (index >= first) {
-                items->push_back(*item);
-            }
+    /// @param[out] result 按绘制顺序排列的块。
+    void freezeSuffix(std::size_t first, std::vector<Block>& result) {
+        result.clear();
+        if (first >= size_) {
+            return;
         }
-        return items;
+        sealTail();
+        std::size_t begin = blocks_.size();
+        std::size_t offset = size_;
+        while (offset > first) {
+            offset -= blocks_[--begin]->size();
+        }
+        result.reserve(blocks_.size() - begin);
+        if (offset < first) {
+            const auto& block = *blocks_[begin++];
+            result.push_back(std::make_shared<const std::vector<Item>>(
+                block.begin() + static_cast<std::ptrdiff_t>(first - offset), block.end()));
+        }
+        result.insert(result.end(), blocks_.begin() + static_cast<std::ptrdiff_t>(begin), blocks_.end());
     }
 
     /// @brief 指向首条目的迭代器

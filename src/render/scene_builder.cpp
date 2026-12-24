@@ -1284,8 +1284,9 @@ void SceneFlattenCache::build(const SceneSnapshot& scene, BuiltScene& out) {
     state.reused = 0;
     state.rebuilt = 0;
 
-    // 小场景或无块可复用的场景直接全量压平：缓存查找比逐条目压平更贵。
-    if (scene.items.size() < kFlattenCacheMinItems || scene.items.frozenBlockCount() == 0) {
+    // 同一帧的块都放不下时，顺序扫描会反复淘汰即将访问的块。
+    if (scene.items.size() < kFlattenCacheMinItems || scene.items.frozenBlockCount() == 0 ||
+        scene.items.frozenBlockCount() > kFlattenCacheMaxBlocks) {
         flattenSceneInline(scene, out);
         return;
     }
