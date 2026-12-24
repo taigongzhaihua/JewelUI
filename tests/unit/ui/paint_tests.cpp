@@ -22,6 +22,8 @@
 #include "support/test_font.hpp"
 #include "support/ui_probes.hpp"
 #include "render/api/scene_builder.hpp"
+#include "text/glyph_cache.hpp"
+#include "text/text_scene.hpp"
 #include "ui/scene_builder.hpp"
 #include "support/design_guard.hpp"
 
@@ -657,6 +659,55 @@ TEST_CASE("Text commands rasterize into glyph runs", "[paint]") {
     CHECK_FALSE(scene.atlasPages.empty());
     REQUIRE(scene.glyphs[0].clip.has_value());
     CHECK(*scene.glyphs[0].clip == (Rect{0.0f, 0.0f, 50.0f, 50.0f}));
+}
+
+TEST_CASE("Cached text subtrees track atlas versions without owning pixels", "[paint]") {
+    const std::string path = testFontPath();
+    if (path.empty()) {
+        SKIP("no system font available");
+    }
+    const auto family = jewel::FontFamily::fromFile(path);
+    REQUIRE(family.hasValue());
+    TextStyle style;
+    style.font = jewel::Font::fromFamily(family.value(), 16.0f);
+    jewel::detail::GlyphCache cache;
+    const auto runs = jewel::detail::buildTextRuns(
+        TextLayout::create("Jewel", style, 0.0f, 1.0f), cache, {}, {});
+    REQUIRE(runs.hasValue());
+    REQUIRE(runs->glyphs > 0);
+    REQUIRE(cache.pageCount() == 1);
+    CHECK_FALSE(cache.atlas().pages().front().immutable);
+
+    Dispatcher dispatcher;
+    Ref<StackProbe> root(new StackProbe(dispatcher));
+    Ref<jewel::TextBlock> label(new jewel::TextBlock(dispatcher));
+    label->font(style.font);
+    label->text("Jewel");
+    root->add(label);
+    jewel::detail::measureWidget(*root, Size{200.0f, 50.0f});
+    jewel::detail::arrangeWidget(*root, Rect{0.0f, 0.0f, 200.0f, 50.0f});
+    SceneComposer composer(cache);
+    std::weak_ptr<const std::vector<std::uint8_t>> oldPixels;
+    {
+        const auto first = composer.build(*root, options());
+        REQUIRE(first.atlasPages.size() == 1);
+        oldPixels = first.atlasPages.front().pixels;
+        REQUIRE_FALSE(oldPixels.expired());
+        cache.clear();
+        CHECK_FALSE(oldPixels.expired());
+    }
+    CHECK(oldPixels.expired());
+    const auto rebuilt = composer.build(*root, options());
+    REQUIRE(rebuilt.atlasPages.size() == 1);
+    REQUIRE_FALSE(rebuilt.glyphs.empty());
+    // 只重录父节点；下一帧复用整个父片段时仍须提交子节点的图集页。
+    root->invalidatePaint();
+    const auto parent = composer.build(*root, options());
+    REQUIRE(parent.atlasPages.size() == 1);
+    const auto reused = composer.build(*root, options());
+    REQUIRE(reused.atlasPages.size() == 1);
+    CHECK(reused.atlasPages.front().pixels == rebuilt.atlasPages.front().pixels);
+    CHECK(reused.glyphs.size() == rebuilt.glyphs.size());
 }
 
 TEST_CASE("Every glyph of a frame samples uploaded atlas pixels", "[paint]") {

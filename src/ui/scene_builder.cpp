@@ -489,7 +489,7 @@ public:
                 textOptions.color = *color;
                 textOptions.clip = currentClip();
                 Result<TextSceneData> text =
-                    buildTextScene(command.text, *glyphs_, command.origin, textOptions);
+                    buildTextRuns(command.text, *glyphs_, command.origin, textOptions);
                 if (!text) {
                     ++stats_.droppedPaints;
                     break;
@@ -497,19 +497,6 @@ public:
                 appendText(scene, *text, command.transform, foldedOpacity, mergeTextRuns_);
                 ++stats_.texts;
                 stats_.glyphs += text.value().glyphs;
-                // 正在填充的片段都要记住这些图集页：祖先片段的字形区间里也含它。
-                for (Segment* segment : openSegments_) {
-                    for (const render::AtlasPageSnapshot& page : text.value().pages) {
-                        const bool known = std::any_of(segment->pages.begin(),
-                                                       segment->pages.end(),
-                                                       [&page](const auto& existing) {
-                                                           return existing.id == page.id;
-                                                       });
-                        if (!known) {
-                            segment->pages.push_back(page);
-                        }
-                    }
-                }
                 break;
             }
             }
@@ -525,6 +512,11 @@ public:
     std::size_t atlasPageCount() const noexcept { return pageIds_.size(); }
 
 private:
+    struct PageVersion {
+        std::uint32_t id;
+        std::uint64_t version;
+    };
+
     // 一段可整段复用的子树产物
     //
     // 只缓存指令量小的子树：容器整段拼进来虽然更省事，但会让缓存的内存随树深
@@ -547,7 +539,7 @@ private:
         // 该子树产出的每条字形运行相对段首条目的绘制位置（画在段内第几个形状条目
         // 之后）：复用片段时整体按拼接点平移，字形仍落在正确的绘制位置。
         std::vector<std::uint32_t> glyphPositions;
-        std::vector<render::AtlasPageSnapshot> pages;  // 字形 run 采样到的图集页。
+        std::vector<PageVersion> pages;  // 只校验 UV 依赖，不保留历史像素。
         PaintStats stats; // 该子树的统计增量。
     };
 
@@ -661,13 +653,23 @@ private:
         return bounds;
     }
 
+    void recordPage(PageVersion page) {
+        if (pageIds_.insert(page.id).second) {
+            pageOrder_.push_back(page.id);
+        }
+        // 祖先同时包含新录制和复用的字形，保留首次采样的版本以便保守失效。
+        for (Segment* segment : openSegments_) {
+            if (std::none_of(segment->pages.begin(), segment->pages.end(),
+                             [page](PageVersion known) { return known.id == page.id; })) {
+                segment->pages.push_back(page);
+            }
+        }
+    }
+
     void appendSegmentMeta(const Segment& segment, render::SceneSnapshot& scene) {
         (void)scene;
-        for (const render::AtlasPageSnapshot& page : segment.pages) {
-            // 只记页 id：本帧之后还可能往这页写进字形，快照必须在收尾时按最新版本取。
-            if (pageIds_.insert(page.id).second) {
-                pageOrder_.push_back(page.id);
-            }
+        for (const PageVersion page : segment.pages) {
+            recordPage(page);
         }
         const PaintStats& delta = segment.stats;
         stats_.shapes += delta.shapes;
@@ -928,10 +930,9 @@ private:
                 }
             }
             // 图集页必须还是产出时的版本，否则旧 UV 会采到新像素。
-            for (const render::AtlasPageSnapshot& page : segment.pages) {
-                const std::optional<render::AtlasPageSnapshot> currentPage =
-                    snapshotAtlasPage(*owner_.glyphs_, page.id);
-                if (!currentPage.has_value() || currentPage->version != page.version) {
+            for (const PageVersion page : segment.pages) {
+                const AtlasPage* currentPage = owner_.glyphs_->atlas().page(page.id);
+                if (!currentPage || currentPage->version != page.version) {
                     return false;
                 }
             }
@@ -1233,9 +1234,9 @@ private:
                 scene.glyphPositions.push_back(position);
             }
         }
-        for (render::AtlasPageSnapshot& page : text.pages) {
-            if (pageIds_.insert(page.id).second) {
-                pageOrder_.push_back(page.id);
+        if (text.glyphs != 0 || text.blankGlyphs != 0) {
+            for (const AtlasPage& page : glyphs_->atlas().pages()) {
+                recordPage({page.id, page.version});
             }
         }
     }

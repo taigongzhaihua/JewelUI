@@ -30,10 +30,10 @@ std::uint32_t atlasLayer(const GlyphCache& cache, std::uint32_t pageId) {
     return std::min(layer, render::kMaxAtlasLayers - 1);
 }
 
-Result<TextSceneData> buildTextScene(const TextLayout& layout,
-                                     GlyphCache& cache,
-                                     Point origin,
-                                     const TextPaintOptions& options) {
+Result<TextSceneData> buildTextRuns(const TextLayout& layout,
+                                    GlyphCache& cache,
+                                    Point origin,
+                                    const TextPaintOptions& options) {
     TextSceneData scene;
     const LayoutData* data = TextLayoutAccess::get(layout);
     if (data == nullptr || data->glyphs.empty()) {
@@ -102,7 +102,18 @@ Result<TextSceneData> buildTextScene(const TextLayout& layout,
         scene.items.back().glyphs.push_back(quad);
         ++scene.glyphs;
     }
+    return scene;
+}
 
+Result<TextSceneData> buildTextScene(const TextLayout& layout,
+                                     GlyphCache& cache,
+                                     Point origin,
+                                     const TextPaintOptions& options) {
+    auto result = buildTextRuns(layout, cache, origin, options);
+    if (!result || (result->glyphs == 0 && result->blankGlyphs == 0)) {
+        return result;
+    }
+    TextSceneData& scene = *result;
     const std::span<const AtlasPage> pages = cache.atlas().pages();
     scene.pages.reserve(pages.size());
     for (const AtlasPage& page : pages) {
@@ -110,7 +121,7 @@ Result<TextSceneData> buildTextScene(const TextLayout& layout,
             scene.pages.push_back(std::move(*snapshot));
         }
     }
-    return scene;
+    return result;
 }
 
 std::optional<render::AtlasPageSnapshot> snapshotAtlasPage(const GlyphCache& cache,

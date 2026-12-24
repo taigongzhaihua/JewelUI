@@ -6,8 +6,7 @@
 /// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
 
 // 通过 `GlyphCache` 光栅化布局中的字形，产出字形条目以及它们采样的图集页面。
-// S3.4 的 `PaintContext::drawText()` 将从这里取得字形条目；在此之前由黄金测试
-// 与渲染器直接调用。
+// 合成器只构建字形条目，在帧末统一生成页面快照。
 
 #include <jewel/core/result.hpp>
 #include <jewel/graphics/color.hpp>
@@ -46,7 +45,18 @@ struct TextSceneData {
     std::size_t glyphs = 0; ///< 实际放入场景的字形数。
 };
 
-/// @brief 把布局放到 `origin` 并把每个字形光栅化进场景数据。
+/// @brief 构建字形条目，不复制图集像素，返回的 pages 为空。
+/// @param[in] layout 待绘制的布局。
+/// @param[in,out] cache 接收光栅化字形的缓存。
+/// @param[in] origin 布局左上角位置，单位 DIP。
+/// @param[in] options 光栅化格式、颜色与裁剪。
+/// @return 字形条目和计数，或光栅化错误。
+Result<TextSceneData> buildTextRuns(const TextLayout& layout,
+                                    GlyphCache& cache,
+                                    Point origin,
+                                    const TextPaintOptions& options);
+
+/// @brief 把布局放到 `origin` 并把每个字形光栅化进场景数据，包含页面快照。
 ///
 /// 布局左上角位于 `origin`，单位为场景 DIP；字形按布局的 DPI 缩放光栅化。
 /// 没有位图的字形只计数，不产生条目；格式与裁剪相同的相邻字形合并进同一条目。
