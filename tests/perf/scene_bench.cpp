@@ -34,9 +34,7 @@
 #include <utility>
 #include <vector>
 
-#if defined(_MSC_VER)
-#include <malloc.h>
-#endif
+#include "heap_sample.hpp"
 
 #include "render/api/scene_builder.hpp"
 #include "text/glyph_cache.hpp"
@@ -178,27 +176,6 @@ public:
     void play(const jewel::DisplayList&) override {}
 };
 
-#if defined(_MSC_VER)
-auto heap(std::size_t blockSize = 0, std::size_t* matchingBlocks = nullptr) {
-    _HEAPINFO entry{};
-    std::size_t blocks = 0;
-    std::size_t bytes = 0;
-    std::size_t matches = 0;
-    int status;
-    while ((status = _heapwalk(&entry)) == _HEAPOK) {
-        if (entry._useflag == _USEDENTRY) {
-            ++blocks;
-            bytes += entry._size;
-            matches += entry._size == blockSize;
-        }
-    }
-    REQUIRE(status == _HEAPEND);
-    if (matchingBlocks) {
-        *matchingBlocks = matches;
-    }
-    return std::pair{blocks, bytes};
-}
-#endif
 
 } // namespace
 

@@ -1,7 +1,9 @@
 // 单独运行 [gallery]：每进程一次真实窗口首帧，后续在同一控件树上分段计时。
 #include "gallery_window.hpp"
+#include "heap_sample.hpp"
 #include "render/api/scene_builder.hpp"
 #include "render/path_sdf.hpp"
+#include "text/glyph_cache.hpp"
 #include "ui/layout_data.hpp"
 #include "ui/reconciler.hpp"
 #include "ui/scene_builder.hpp"
@@ -135,7 +137,8 @@ struct GalleryProbe final : jewel::Application {
              << " viewport=" << view.viewport.width << "x" << view.viewport.height << " dpi=" << view.dpiScale);
 
         jewel::detail::Reconciler reconciler;
-        jewel::detail::SceneComposer composer;
+        jewel::detail::GlyphCache glyphs;
+        jewel::detail::SceneComposer composer(glyphs);
         jewel::render::SceneFlattenCache cache;
         jewel::render::BuiltScene output;
         std::vector<Sample> samples;
@@ -243,6 +246,95 @@ struct GalleryProbe final : jewel::Application {
         REQUIRE(frame->navigateTo<gallery::VectorImagePage>());
         measure([] {});
         profileVectorScene(composer.build(*window, view));
+
+        // 固定同一活动页，分开测量历史释放与下一帧缓存更新。
+        REQUIRE(frame->navigateTo<gallery::ButtonPage>());
+        frame->clearHistory();
+        measure([] {});
+        auto* anchor = frame->currentPageView();
+        REQUIRE(anchor);
+        auto* toggle = findControl<jewel::ToggleSwitch>(*anchor);
+        REQUIRE(toggle);
+        const bool original = toggle->isChecked();
+        measure([&] { toggle->toggle(); });
+        REQUIRE(toggle->isChecked() != original);
+        const auto baselineNodes = nodeCount(*window);
+        std::vector<jewel::WeakRef<jewel::Widget>> pages;
+        pages.reserve(std::size(gallery::catalog));
+        samples.reserve(2 * std::size(gallery::catalog));
+        cache.clear();
+        jewel::render::clearPathSdfCache();
+        for (int round = 1; round <= 8; ++round) {
+            samples.clear();
+#if defined(_MSC_VER)
+            const auto baseline = heap().second;
+#endif
+            for (const auto& entry : gallery::catalog) {
+                bool opened = false;
+                measure([&] { opened = entry.navigate(*frame); });
+                REQUIRE(opened);
+                auto* page = frame->currentPageView();
+                REQUIRE(page);
+                REQUIRE(page->parent());
+                const auto& children = page->parent()->children();
+                REQUIRE(children.size() == 1);
+                REQUIRE(children.front().get() == page);
+                pages.emplace_back(children.front());
+            }
+            REQUIRE(frame->backDepth() == pages.size());
+            for (std::size_t i = pages.size(); i > 0; --i) {
+                REQUIRE(pages[i - 1].lock().get() == frame->currentPageView());
+                bool returned = false;
+                measure([&] { returned = frame->goBack(); });
+                REQUIRE(returned);
+            }
+            REQUIRE(frame->currentPageView() == anchor);
+            REQUIRE(findControl<jewel::ToggleSwitch>(*anchor) == toggle);
+            REQUIRE(toggle->isChecked() != original);
+            REQUIRE(frame->forwardDepth() == pages.size());
+            REQUIRE(std::ranges::none_of(pages, [](const auto& page) { return page.expired(); }));
+            const auto fullNodes = nodeCount(*window);
+            const auto fullPrivate = privateBytes();
+#if defined(_MSC_VER)
+            const auto full = heap().second;
+#endif
+            const auto clearStart = Clock::now();
+            frame->clearHistory();
+            const auto clearMs = elapsed(clearStart);
+            REQUIRE(std::ranges::all_of(pages, [](const auto& page) { return page.expired(); }));
+            pages.clear();
+            REQUIRE(nodeCount(*window) == baselineNodes);
+#if defined(_MSC_VER)
+            const auto released = heap().second;
+#endif
+            samples.clear();
+            measure([] {});
+            REQUIRE(frame->currentPageView() == anchor);
+            REQUIRE(findControl<jewel::ToggleSwitch>(*anchor) == toggle);
+            REQUIRE(toggle->isChecked() != original);
+            const auto settledPrivate = privateBytes();
+            const auto blocks = cache.cachedBlocks();
+            const auto paths = jewel::render::pathSdfCacheSize();
+#if defined(_MSC_VER)
+            const auto settled = heap().second;
+#endif
+            cache.clear();
+#if defined(_MSC_VER)
+            const auto trimmed = heap().second;
+#endif
+            jewel::render::clearPathSdfCache();
+#if defined(_MSC_VER)
+            const auto noPaths = heap().second;
+            WARN("Gallery heap round=" << round << " baseline=" << baseline << " full=" << full
+                 << " released=" << released << " settled=" << settled << " trimmed=" << trimmed
+                 << " noPaths=" << noPaths);
+#endif
+            WARN("Gallery retention round=" << round << " nodes=" << baselineNodes
+                 << " fullNodes=" << fullNodes << " fullPrivate=" << fullPrivate
+                 << " settledPrivate=" << settledPrivate << " clearMs=" << clearMs
+                 << " blocks=" << blocks << " paths=" << paths
+                 << " atlas=" << glyphs.pageCount() << " glyphs=" << glyphs.entryCount());
+        }
         window->close();
         completed = true;
         requestExit(0);
