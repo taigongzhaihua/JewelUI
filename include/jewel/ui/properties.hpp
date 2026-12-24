@@ -30,6 +30,11 @@ using Elements = std::vector<Element>;
 
 namespace detail {
 
+/// @brief 仅为已核对默认值与实例采集顺序的类型启用稀疏管道。
+/// @tparam T 精确控件类型，不包括派生控件。
+template <class T>
+concept SparseControl = std::same_as<T, Button> || std::same_as<T, Slider>;
+
 /// @brief 恢复元素的精确宿主类型。
 /// @tparam C 预期控件类型。
 template <class C>
@@ -113,13 +118,11 @@ public:
     /// @throws LogicError 目标不是分离构建器。
     explicit PropertyPipe(const Widget& widget);
 
-    /// @brief 采集按钮实例声明，复用未修改的默认值。
-    /// @param[in] widget 分离的按钮构建器。
-    explicit PropertyPipe(const Button& widget);
-
-    /// @brief 采集滑块实例声明，复用未修改的默认值。
-    /// @param[in] widget 分离的滑块构建器。
-    explicit PropertyPipe(const Slider& widget);
+    /// @brief 按控件类型复用默认组并保留实例声明。
+    /// @tparam T 已启用稀疏采集的控件类型。
+    /// @param[in] widget 分离的控件构建器。
+    template <SparseControl T>
+    explicit PropertyPipe(const T& widget);
 
     /// @brief 从不可变快照派生，保留原属性表直到首次修改。
     /// @param[in] element 原元素，允许为空。
@@ -191,7 +194,8 @@ private:
     ElementData& edit();
     void checkType(TypeId expected) const;
     void prepareEntries();
-    PropertyPipe(const Widget& widget, const Element* seed);
+    static void checkDetached(const Widget& widget);
+    void collectFull(const Widget& widget);
     std::shared_ptr<ElementData> data_;
     std::vector<PropertyEntry> entries_;
     bool empty_ = false;

@@ -617,6 +617,23 @@ TEST_CASE("Ordinary button and slider pipes share defaults without dropping buil
     CHECK_FALSE(save->hasAttached(jewel::Grid::RowProperty));
 }
 
+TEST_CASE("A base rvalue pipe keeps properties collected by the actual derived control", "[property]") {
+    struct Derived : jewel::Button {
+        void collectProperties(std::vector<jewel::PropertyEntry>& entries) const override {
+            Button::collectProperties(entries);
+            jewel::addProperty(entries, jewel::Grid::RowProperty, 7);
+        }
+    };
+    Dispatcher dispatcher;
+    Derived builder;
+    jewel::Button& base = builder;
+    const Element element = std::move(base) | p::Text << "derived";
+    auto root = mount(element, dispatcher);
+    REQUIRE(root);
+    CHECK(root->getProperty(jewel::Button::TextProperty) == "derived");
+    CHECK(jewel::Grid::row(*root) == 7);
+}
+
 TEST_CASE("Sparse declarations preserve edits and reset removed values across table formats", "[property]") {
     using jewel::Button;
     using jewel::detail::PropertyDefaults;

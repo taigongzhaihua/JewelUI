@@ -888,21 +888,20 @@ Widget::operator Element() const {
     return detail::ElementAccess::adopt(std::move(data));
 }
 
-detail::PropertyPipe::PropertyPipe(const Widget& widget) : PropertyPipe(widget, nullptr) {}
-
-detail::PropertyPipe::PropertyPipe(const Widget& widget, const Element* seed) {
+void detail::PropertyPipe::checkDetached(const Widget& widget) {
     if (widget.isAttached()) {
         throw LogicError("A property pipe requires a detached widget builder");
     }
-    if (seed) {
-        WidgetAccess::collectControlProperties(static_cast<const Control&>(widget), entries_, true);
-    } else {
-        widget.collectProperties(entries_);
-    }
+}
+
+void detail::PropertyPipe::collectFull(const Widget& widget) {
+    widget.collectProperties(entries_);
     data_ = widget.snapshot(entries_);
-    if (seed) {
-        data_->properties = ElementAccess::get(*seed)->properties;
-    }
+}
+
+detail::PropertyPipe::PropertyPipe(const Widget& widget) {
+    checkDetached(widget);
+    collectFull(widget);
 }
 
 detail::PropertyPipe::PropertyPipe(const Element& element) : empty_(!element.isValid()) {

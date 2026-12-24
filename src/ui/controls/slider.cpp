@@ -13,19 +13,13 @@
 
 namespace jewel {
 
-namespace {
-void collectSliderValues(const Slider& slider, std::vector<PropertyEntry>& entries) {
+template <>
+void detail::collectControlValues(const Slider& slider, std::vector<PropertyEntry>& entries) {
     detail::snapshotProperties(slider, entries, Slider::MinimumProperty, Slider::MaximumProperty,
                                Slider::ValueProperty, Slider::StepProperty, Slider::LargeStepProperty);
 }
-} // namespace
 
-detail::PropertyPipe::PropertyPipe(const Slider& widget)
-    : PropertyPipe(widget, typeid(widget) == typeid(Slider) ? &PropertyDefaults::seed<Slider>() : nullptr) {
-    if (data_->properties) {
-        collectSliderValues(widget, entries_);
-    }
-}
+template JEWEL_API detail::PropertyPipe::PropertyPipe(const Slider&);
 
 namespace {
 
@@ -283,7 +277,7 @@ void Slider::applyCommand(const Command& command) {
 
 void Slider::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    collectSliderValues(*this, properties);
+    detail::collectControlValues(*this, properties);
 }
 
 std::shared_ptr<const detail::ElementPayload> Slider::snapshotPayload() const {

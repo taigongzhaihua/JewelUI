@@ -10,11 +10,36 @@
 #include <memory>
 #include <tuple>
 #include <type_traits>
+#include <typeinfo>
 #include <utility>
 #include <vector>
 
+#include "ui/widget_internal.hpp"
+
 /// @brief 声明式属性快照的内部实现。
 namespace jewel::detail {
+
+/// @brief 完整与稀疏快照共用的控件专有属性采集函数。
+/// @tparam T 已启用稀疏采集的控件类型。
+/// @param[in] widget 提供当前属性值的构建器。
+/// @param[out] entries 按控件定义顺序追加的属性表。
+template <SparseControl T>
+void collectControlValues(const T& widget, std::vector<PropertyEntry>& entries);
+
+template <SparseControl T>
+PropertyPipe::PropertyPipe(const T& widget) {
+    checkDetached(widget);
+    // 基类右值引用仍可能指向派生实例，必须保留其虚函数采集路径。
+    if (typeid(widget) != typeid(T)) {
+        collectFull(widget);
+        return;
+    }
+    const auto& seed = PropertyDefaults::seed<T>();
+    WidgetAccess::collectControlProperties(widget, entries_, true);
+    collectControlValues(widget, entries_);
+    data_ = widget.snapshot(entries_);
+    data_->properties = ElementAccess::get(seed)->properties;
+}
 
 /// @brief 将不可变元组中的每个值关联到对应的属性键。
 /// @tparam T 各属性键的值类型。

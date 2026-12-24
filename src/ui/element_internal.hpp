@@ -16,20 +16,13 @@
 #include <functional>
 #include <memory>
 #include <string>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
+#include <jewel/ui/properties.hpp>
 #include <jewel/ui/property_descriptor.hpp>
 #include <jewel/ui/type_id.hpp>
 #include <jewel/ui/widget.hpp>
-
-namespace jewel {
-/// @brief 已核对默认命令载荷的按钮。
-class Button;
-/// @brief 已核对范围属性写入次序的滑块。
-class Slider;
-}
 
 /// @brief 元素数据、载荷与访问入口的内部实现细节
 namespace jewel::detail {
@@ -262,8 +255,7 @@ struct PropertyDefaults {
     /// @brief 仅为已核对默认构造语义的类型创建一次元数据。
     /// @tparam T 不依赖实例环境的控件类型。
     /// @return 同一类型共享的只读默认声明。
-    template <class T>
-        requires (std::is_same_v<T, Button> || std::is_same_v<T, Slider>)
+    template <SparseControl T>
     static const PropertyDefaults& forType() {
         static const PropertyDefaults defaults = [] {
             PropertyDefaults result{T{}, {}};
@@ -291,7 +283,7 @@ struct PropertyDefaults {
     /// @brief 复用空声明的工厂与回调，仅复制后续显式覆盖。
     /// @tparam T 已核对默认语义的控件类型。
     /// @return 可通过现有管道派生的不可变起点。
-    template <class T>
+    template <SparseControl T>
     static const Element& seed() {
         static const Element base = [] {
             const auto& defaults = forType<T>();
