@@ -87,6 +87,41 @@ void buildButtons() {
 
 自定义控件若已有 `CaptionProperty` 静态描述符，可在自己的命名空间写 `JEWEL_PROPERTY_SELECTOR(Caption)`，再用 `MyControl() | my_ui::Caption << "标题"`。同名选择器可复用，不必修改框架或维护运行时注册表。
 
+### 声明控件自己的属性和事件
+
+```cpp
+namespace ratings {
+struct RatingControl : jewel::Control {
+    RatingControl() = default;
+    explicit RatingControl(jewel::Dispatcher& dispatcher) : Control(dispatcher) {}
+    JEWEL_CONTROL(RatingControl, jewel::Control, RatingProperty, StarCountProperty)
+    JEWEL_PROPERTY(float, Rating, 0.0f, Paint)
+    JEWEL_PROPERTY(int, StarCount, 5, Measure)
+    JEWEL_EVENT(RatingChanged, float)
+    JEWEL_EVENTS(&RatingControl::jewelRatingChanged)
+
+    void choose(float value) {
+        setProperty(RatingProperty, value);
+        raiseRatingChanged(value);
+    }
+};
+JEWEL_PROPERTY_SELECTOR(Rating)
+JEWEL_PROPERTY_SELECTOR(StarCount)
+JEWEL_EVENT_SELECTOR(RatingChanged)
+}
+
+using namespace ratings;
+jewel::Element stars = RatingControl() | Rating << 4.5f | StarCount << 5
+                                       | OnRatingChanged << [](float value) { /* 保存评分 */ };
+```
+
+`JEWEL_CONTROL` 放在 `public` 区，依次列出本类新增的描述符，顺序决定协调写入顺序。
+`JEWEL_PROPERTY` 生成普通成员和描述符，使用 `getProperty` / `setProperty` 访问；
+有范围联动的属性可以直接列出手写描述符。`Rating << jewel::bind(source)` 走相同的写入路径。
+`JEWEL_EVENTS` 列出本类所有事件的处理器成员指针，成员名为 `jewel` 加事件名。
+移除管道事件后恢复构建器原处理器，原处理器为空则清除回调。事件由控件显式触发，
+属性重放不会自动触发用户操作事件。每个新短名在命名空间导出一次，已有短名直接复用。
+
 ## 从已有 Element 派生
 
 `Element` 不保留静态控件类型。`Widget` 通用属性、附加属性、结构声明和 `OnCommand` 可直接追加；控件专属属性、事件和行为则先用 `as<T>` 检查实际宿主。检查前已追加的通用项会保留。

@@ -95,14 +95,7 @@ public:
     /// @brief 销毁复选框。
     ~CheckBox() override;
 
-    /// @brief 该类型的运行时标识。
-    /// @return `CheckBox` 的 `TypeId`。
-    static TypeId typeTag() noexcept { return typeIdOf<CheckBox>(); }
-
-    /// @brief 实例的运行时类型标识。
-    /// @return 恒为 `typeTag()`。
-    TypeId typeId() const noexcept override { return typeTag(); }
-    JEWEL_INSTANCE_FACTORY(CheckBox)
+    JEWEL_CONTROL(CheckBox, Control, TextProperty, CheckStateProperty, IsThreeStateProperty)
 
     /// @brief 设置标签文本。
     /// @param value 文本；空字符串表示只有方框。
@@ -214,7 +207,6 @@ protected:
     void onPointerEvent(PointerEventArgs& args) override;
     void onKeyEvent(KeyEventArgs& args) override;
     void onFocusChanged(FocusEventArgs& args) override;
-    void collectProperties(std::vector<PropertyEntry>& properties) const override;
     void applyCommand(const Command& command) override;
     std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
     void applyElement(const detail::ElementPayload& payload) override;

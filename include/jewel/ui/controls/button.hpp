@@ -98,14 +98,7 @@ public:
     /// @param[in] dispatcher 绑定到 UI 线程的调度器。
     explicit Button(Dispatcher& dispatcher);
 
-    /// @brief 该类型的运行时标识。
-    /// @return `Button` 的 `TypeId`。
-    static TypeId typeTag() noexcept { return typeIdOf<Button>(); }
-
-    /// @brief 实例的运行时类型标识。
-    /// @return 恒为 `typeTag()`。
-    TypeId typeId() const noexcept override { return typeTag(); }
-    JEWEL_INSTANCE_FACTORY(Button)
+    JEWEL_CONTROL(Button, ContentControl, TextProperty, VariantProperty)
 
     /// @brief 设置由按钮自绘的标签。
     /// @param value 标签文本；空字符串表示不绘制标签。
@@ -128,11 +121,11 @@ public:
 
     /// @brief 当前外观样式名。
     /// @return 样式名；未设置时为空，表示由设计包决定。
-    const std::string& variant() const noexcept { return variant_; }
+    const std::string& variant() const noexcept { return jewelVariant; }
 
     /// @brief 当前标签文本。
     /// @return 标签文本的引用；未设置时为空。
-    const std::string& text() const noexcept { return text_; }
+    const std::string& text() const noexcept { return jewelText; }
 
     /// @brief 当前主状态。
     /// @return 组内当前状态；用于模板分支与诊断。
@@ -142,32 +135,11 @@ public:
     /// @return 组内当前状态；与主状态并行成立。
     FocusState focusState() const { return focusState_; }
 
-private:
-    std::string text_;
-    // 外观样式名：空表示由设计包决定，框架不认识任何具体名字。
-    std::string variant_;
-
-public:
-    // 属性标识（设计 05 §3.4）。点击处理器留在载荷中：键无法比较
-    // `std::function`，且行为不是可观察的值。
     /// @brief 属性标识：按钮文本。
-    ///
-    /// 写入该键会触发重新测量；`Element` 值与 `Binding` 都经由它写入。
-    /// @param Text 名称实参 `"Button.Text"` 的末段，仅参与标识比较。
-    /// @param Measure 失效实参，写入后触发重新测量。
-    /// @return 以 `"Button.Text"` 为名的属性标识。
-    static inline const PropertyDescriptor<std::string> TextProperty =
-        detail::makeMeasuredProperty<std::string, Button, &Button::text_>("Button.Text");
+    JEWEL_PROPERTY(std::string, Text, {}, Measure)
 
     /// @brief 属性标识：外观样式名。
-    ///
-    /// 样式名归设计包解释，因此键只比较字符串；写入一键同时置重绘与重测失效，
-    /// 因为样式名可能改变内边距。
-    /// @param Variant 名称实参 `"Button.Variant"` 的末段，仅参与标识比较。
-    /// @param Measure 失效实参，写入后触发重新测量。
-    /// @return 以 `"Button.Variant"` 为名的属性标识。
-    static inline const PropertyDescriptor<std::string> VariantProperty =
-        detail::makeMeasuredProperty<std::string, Button, &Button::variant_>("Button.Variant");
+    JEWEL_PROPERTY(std::string, Variant, {}, Measure)
 
     /// @brief 触发一次点击，效果与完成一次按压相同。
     ///
@@ -182,7 +154,6 @@ protected:
     void onPointerEvent(PointerEventArgs& args) override;
     void onKeyEvent(KeyEventArgs& args) override;
     void onFocusChanged(FocusEventArgs& args) override;
-    void collectProperties(std::vector<PropertyEntry>& properties) const override;
     void applyCommand(const Command& command) override;
     /// @brief 命中区域：由外观实现给出的容器轮廓，轮廓以外不吃指针事件。
     /// @return 外观实现给的容器形状。

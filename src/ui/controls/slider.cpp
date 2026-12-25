@@ -8,18 +8,8 @@
 #include <utility>
 
 #include "ui/controls/range_util.hpp"
-#include "ui/element_payloads.hpp"
-#include "ui/property_snapshot.hpp"
 
 namespace jewel {
-
-template <>
-void detail::collectControlValues(const Slider& slider, std::vector<PropertyEntry>& entries) {
-    detail::snapshotProperties(slider, entries, Slider::MinimumProperty, Slider::MaximumProperty,
-                               Slider::ValueProperty, Slider::StepProperty, Slider::LargeStepProperty);
-}
-
-template JEWEL_API detail::PropertyPipe::PropertyPipe(const Slider&);
 
 namespace {
 
@@ -126,17 +116,12 @@ void Slider::clampValue() {
     value_ = detail::clampToRange(value_, minimum_, maximum_);
 }
 
-Slider& Slider::onValueChanged(ValueHandler handler) {
-    changed_ = std::move(handler);
-    return *this;
-}
-
 void Slider::setFromInput(float value) {
     const float before = value_;
     // 走属性通道：夹取与失效都在那里，两条入口因此不会写出不一样的值。
     this->value(value);
-    if (value_ != before && changed_) {
-        changed_(value_);
+    if (value_ != before) {
+        raiseValueChanged(value_);
     }
 }
 
@@ -273,25 +258,6 @@ void Slider::applyCommand(const Command& command) {
         return;
     }
     onValueChanged([command](float) { command(); });
-}
-
-void Slider::collectProperties(std::vector<PropertyEntry>& properties) const {
-    Control::collectProperties(properties);
-    detail::collectControlValues(*this, properties);
-}
-
-std::shared_ptr<const detail::ElementPayload> Slider::snapshotPayload() const {
-    // Handlers are behaviour, not data: a key cannot compare `std::function`, so the
-    // callback travels in the payload while every observable value lives in a key.
-    auto payload = std::make_shared<detail::SliderPayload>();
-    payload->onValueChanged = changed_;
-    return payload;
-}
-
-void Slider::applyElement(const detail::ElementPayload& payload) {
-    if (const auto* slider = dynamic_cast<const detail::SliderPayload*>(&payload)) {
-        onValueChanged(slider->onValueChanged);
-    }
 }
 
 } // namespace jewel

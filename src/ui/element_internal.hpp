@@ -251,33 +251,14 @@ struct PropertyDefaults {
     Element prototype;
     PropertySlots positions;
     std::uint64_t replay = 0; ///< 自比较也不相等的默认项仍须重放。
+    std::shared_ptr<const PropertyTable> table; ///< 空覆盖表；不适合共享时为空。
 
     /// @brief 仅为已核对默认构造语义的类型创建一次元数据。
     /// @tparam T 不依赖实例环境的控件类型。
     /// @return 同一类型共享的只读默认声明。
     template <SparseControl T>
     static const PropertyDefaults& forType() {
-        static const PropertyDefaults defaults = [] {
-            PropertyDefaults result{T{}, {}};
-            const auto entries = ElementAccess::properties(result.prototype);
-            const auto& data = *ElementAccess::get(result.prototype);
-            if (entries.empty() || entries.size() > 64 || data.ownsChildTree || !data.children.empty() ||
-                !data.factory.create || data.type != T::typeTag() || !data.key.empty() || data.command) {
-                throw LogicError("Invalid control default declaration");
-            }
-            for (std::size_t i = 0; i < entries.size(); ++i) {
-                if (entries[i].isBinding()) {
-                    throw LogicError("Control defaults cannot contain bindings");
-                }
-                result.positions.slot(entries, entries[i].key) = static_cast<std::uint8_t>(i + 1);
-                const auto& entry = entries[i];
-                if (!entry.key->equals(entry.value.get(), entry.value.get())) {
-                    result.replay |= std::uint64_t{1} << i;
-                }
-            }
-            return result;
-        }();
-        return defaults;
+        return PropertyPipe::defaultsFor<T>();
     }
 
     /// @brief 复用空声明的工厂与回调，仅复制后续显式覆盖。
@@ -287,8 +268,11 @@ struct PropertyDefaults {
     static const Element& seed() {
         static const Element base = [] {
             const auto& defaults = forType<T>();
+            if (!defaults.table) {
+                throw LogicError("Control does not support a shared declaration seed");
+            }
             auto data = std::make_shared<ElementData>(*ElementAccess::get(defaults.prototype));
-            data->properties = ElementAccess::freezeProperties({}, {}, &defaults);
+            data->properties = defaults.table;
             return ElementAccess::adopt(std::move(data));
         }();
         return base;

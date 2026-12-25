@@ -15,6 +15,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 #include <cstdint>
 #include <memory>
+#include <tuple>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -228,6 +229,34 @@ private:
 
 /// @brief 属性绑定与键构造的内部辅助。
 namespace detail {
+
+/// @brief 让一组属性共享不可变元组的生命周期。
+/// @tparam T 各属性的值类型。
+/// @param[in,out] properties 接收快照的属性表。
+/// @param[in] snapshot 按声明顺序保存的值。
+/// @param[in] keys 对应的描述符。
+template <class... T>
+void appendSnapshot(std::vector<PropertyEntry>& properties,
+                    const std::shared_ptr<const std::tuple<T...>>& snapshot,
+                    const PropertyDescriptor<T>&... keys) {
+    std::apply([&](const auto&... values) {
+        (properties.push_back(PropertyEntry{
+             &keys, std::shared_ptr<const void>(snapshot, std::addressof(values)), nullptr}), ...);
+    }, *snapshot);
+}
+
+/// @brief 按声明顺序读取属性，与绑定和观察者共用读取器。
+/// @tparam T 各属性的值类型。
+/// @param[in] widget 控件构建器。
+/// @param[in,out] properties 接收快照的属性表。
+/// @param[in] keys 按写入顺序排列的描述符。
+template <class... T>
+void snapshotProperties(const Widget& widget, std::vector<PropertyEntry>& properties,
+                        const PropertyDescriptor<T>&... keys) {
+    using Values = std::tuple<T...>;
+    const auto snapshot = std::make_shared<const Values>(Values{keys.read(widget)...});
+    appendSnapshot(properties, snapshot, keys...);
+}
 
 /// @brief 前向声明普通键共用的绑定函数（设计 05 §3.4）。
 ///

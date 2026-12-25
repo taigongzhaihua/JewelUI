@@ -432,6 +432,10 @@ public:
     std::size_t behaviorCount() const noexcept { return behaviors_.size(); }
 
 protected:
+    /// @brief 基类默认组由管道统一采集，派生类型只追加自身属性。
+    /// @param[in,out] entries 接收控件专有属性。
+    void collectDeclaredValues(std::vector<PropertyEntry>& entries) const { (void)entries; }
+
     /// @brief 在指定调度器上构造控件。
     /// @param[in] dispatcher 所属调度器。
     explicit Control(Dispatcher& dispatcher);

@@ -81,14 +81,8 @@ public:
     /// @brief 销毁滑杆。
     ~Slider() override;
 
-    /// @brief 该类型的运行时标识。
-    /// @return `Slider` 的 `TypeId`。
-    static TypeId typeTag() noexcept { return typeIdOf<Slider>(); }
-
-    /// @brief 实例的运行时类型标识。
-    /// @return 恒为 `typeTag()`。
-    TypeId typeId() const noexcept override { return typeTag(); }
-    JEWEL_INSTANCE_FACTORY(Slider)
+    JEWEL_CONTROL(Slider, Control, MinimumProperty, MaximumProperty, ValueProperty,
+                  StepProperty, LargeStepProperty)
 
     /// @brief 设置范围下界。
     /// @param value 下界；大于当前 `maximum()` 时把 `maximum()` 一并抬起。
@@ -142,7 +136,8 @@ public:
     /// @brief 设置值变化回调。
     /// @param handler 用户改变取值后调用的处理器；传空函数清除回调。
     /// @return 自身引用，便于链式调用。
-    Slider& onValueChanged(ValueHandler handler);
+    JEWEL_EVENT(ValueChanged, float)
+    JEWEL_EVENTS(&Slider::jewelValueChanged)
 
     /// @brief 当前主状态。
     /// @return 组内当前状态；用于模板分支与诊断。
@@ -167,7 +162,6 @@ private:
     style::SliderView view() const;
     void setCommonState(CommonState value);
 
-    ValueHandler changed_;
     float minimum_ = 0.0f;
     float maximum_ = 100.0f;
     float value_ = 0.0f;
@@ -242,10 +236,7 @@ protected:
     void onPointerEvent(PointerEventArgs& args) override;
     void onKeyEvent(KeyEventArgs& args) override;
     void onFocusChanged(FocusEventArgs& args) override;
-    void collectProperties(std::vector<PropertyEntry>& properties) const override;
     void applyCommand(const Command& command) override;
-    std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
-    void applyElement(const detail::ElementPayload& payload) override;
     /// @brief 命中区域：整行可点，因此就是控件边界。
     /// @return 控件本地坐标下的矩形。
     Shape surfaceGeometry() const override;

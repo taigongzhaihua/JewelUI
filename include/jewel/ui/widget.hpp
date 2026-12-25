@@ -1462,25 +1462,67 @@ inline void invalidateMeasureAndPaint(Widget& widget) {
     widget.invalidateMeasure();
 }
 
-/// @brief 为直接存储且同时影响尺寸和绘制的字段构造属性键。
+/// @brief 为直接存储的普通字段构造属性键。
 /// @tparam T 字段类型。
 /// @tparam Self 声明字段的控件。
 /// @tparam Field 字段指针；需要规范化或联动更新时改用自定义写入函数。
+/// @tparam Channel 属性变化的失效通道。
 /// @param[in] name 诊断用属性名。
-/// @return 使用同一写入路径的测量属性键。
-template <class T, class Self, T Self::*Field>
-constexpr PropertyDescriptor<T> makeMeasuredProperty(std::string_view name) {
+/// @return 使用同一写入路径的普通属性键。
+template <class T, class Self, T Self::*Field, Invalidation Channel>
+constexpr PropertyDescriptor<T> fieldProperty(std::string_view name) {
     const auto apply = +[](Widget& widget, const T& value) {
-        T& field = static_cast<Self&>(widget).*Field;
-        if (field == value) {
-            return false;
+        T& field = dynamic_cast<Self&>(widget).*Field;
+        if constexpr (requires { static_cast<bool>(field == value); }) {
+            if (field == value) {
+                return false;
+            }
         }
         field = value;
-        invalidateMeasureAndPaint(widget);
+        if constexpr (Channel == Invalidation::Measure) {
+            invalidateMeasureAndPaint(widget);
+        } else if constexpr (Channel == Invalidation::Paint) {
+            widget.invalidatePaint();
+        } else if constexpr (Channel == Invalidation::Visual) {
+            widget.invalidateVisual();
+        }
         return true;
     };
-    const auto read = +[](const Widget& widget) { return static_cast<const Self&>(widget).*Field; };
-    return {name, apply, read, &bindPropertyThrough<T>, Invalidation::Measure};
+    const auto read = +[](const Widget& widget) { return dynamic_cast<const Self&>(widget).*Field; };
+    return {name, apply, read, &bindPropertyThrough<T>, Channel};
+}
+
+/// @brief 为影响尺寸和绘制的已有字段构造属性键。
+/// @tparam T 值类型。
+/// @tparam Self 宿主控件。
+/// @tparam Field 存储成员。
+/// @param[in] name 诊断名称。
+/// @return 测量属性键。
+template <class T, class Self, T Self::*Field>
+constexpr PropertyDescriptor<T> makeMeasuredProperty(std::string_view name) {
+    return fieldProperty<T, Self, Field, Invalidation::Measure>(name);
+}
+
+/// @brief 在原有载荷之后恢复控件声明的事件，包括空处理器。
+/// @param[in] base 基类载荷。
+/// @param[in] restore 事件恢复函数。
+/// @return 可被管道覆盖的回调快照。
+JEWEL_API std::shared_ptr<const ElementPayload>
+eventSnapshot(std::shared_ptr<const ElementPayload> base, std::function<void(Widget&)> restore);
+
+/// @brief 用同一份成员指针列表保存和恢复事件。
+/// @tparam Self 宿主控件。
+/// @tparam Fields 回调成员指针。
+/// @param[in] self 快照来源。
+/// @param[in] base 基类载荷。
+/// @return 包含处理器副本的事件快照。
+template <auto... Fields, class Self>
+auto snapshotEvents(const Self& self, std::shared_ptr<const ElementPayload> base) {
+    return eventSnapshot(std::move(base),
+        [... values = (self.*Fields)](Widget& widget) {
+            auto& target = dynamic_cast<Self&>(widget);
+            ((target.*Fields = values), ...);
+        });
 }
 
 /// @brief 把 `binding` 应用到 `widget` 上的 `key`（设计 05 §3.4）。
@@ -1663,3 +1705,68 @@ private:
             },                                                                                 \
             typeIdOf<Self>()};                                                                 \
     }
+
+/// @brief 在 public 区声明控件身份、工厂和完整与稀疏声明共用的有序属性表。
+/// @param Self 控件类名，需支持默认构造和 Dispatcher& 构造。
+/// @param Base 直接基类。
+/// @param ... 本类新增的属性描述符，按协调写入顺序排列，不重复列出继承属性。
+#define JEWEL_CONTROL(Self, Base, ...)                                                        \
+    using JewelSparseOwner = Self;                                                            \
+    using JewelControlBase = Base;                                                            \
+    static constexpr const char* jewelControlName = #Self;                                    \
+    static ::jewel::TypeId typeTag() noexcept { return typeIdOf<Self>(); }                     \
+    ::jewel::TypeId typeId() const noexcept override { return typeTag(); }                     \
+    JEWEL_INSTANCE_FACTORY(Self)                                                              \
+protected:                                                                                   \
+    friend class ::jewel::detail::PropertyPipe;                                               \
+    void collectDeclaredValues(::std::vector<::jewel::PropertyEntry>& entries) const {         \
+        JewelControlBase::collectDeclaredValues(entries);                                     \
+        ::jewel::detail::snapshotProperties(*this, entries __VA_OPT__(,) __VA_ARGS__);         \
+    }                                                                                        \
+    void collectProperties(::std::vector<::jewel::PropertyEntry>& entries) const override {    \
+        JewelControlBase::collectProperties(entries);                                         \
+        ::jewel::detail::snapshotProperties(*this, entries __VA_OPT__(,) __VA_ARGS__);         \
+    }                                                                                        \
+public:
+
+/// @brief 定义普通属性的成员存储、默认值、描述符与失效策略。
+/// @param Type 可复制的值类型。
+/// @param Name 不带 Property 后缀的属性名。
+/// @param Default 成员初值。
+/// @param Channel 失效通道。
+#define JEWEL_PROPERTY(Type, Name, Default, Channel)                                          \
+private:                                                                                     \
+    Type jewel##Name = Default;                                                              \
+    static inline const ::std::string jewel##Name##Key =                                     \
+        ::std::string(jewelControlName) + "." #Name;                                          \
+public:                                                                                      \
+    static inline const ::jewel::PropertyDescriptor<Type> Name##Property =                    \
+        ::jewel::detail::fieldProperty<Type, JewelSparseOwner, &JewelSparseOwner::jewel##Name, \
+            ::jewel::Invalidation::Channel>(jewel##Name##Key);
+
+/// @brief 声明事件处理器与控件侧触发入口；在 JEWEL_EVENTS 中列出对应成员。
+/// @param Name 不含 On 前缀的事件名。
+/// @param ... 事件参数类型。
+#define JEWEL_EVENT(Name, ...)                                                               \
+private:                                                                                     \
+    ::std::function<void(__VA_ARGS__)> jewel##Name;                                          \
+protected:                                                                                   \
+    template <class... Args>                                                                 \
+    void raise##Name(Args&&... args) {                                                       \
+        if (auto handler = jewel##Name) { handler(::std::forward<Args>(args)...); }            \
+    }                                                                                        \
+public:                                                                                      \
+    JewelSparseOwner& on##Name(::std::function<void(__VA_ARGS__)> handler) {                 \
+        jewel##Name = ::std::move(handler);                                                  \
+        return *this;                                                                        \
+    }
+
+/// @brief 为本类所有事件生成快照，移除管道回调时恢复构建器原值。
+/// @param ... 当前类型的事件成员指针。
+#define JEWEL_EVENTS(...)                                                                    \
+protected:                                                                                   \
+    ::std::shared_ptr<const ::jewel::detail::ElementPayload> snapshotPayload() const override { \
+        return ::jewel::detail::snapshotEvents<__VA_ARGS__>(                                  \
+            *this, JewelControlBase::snapshotPayload());                                      \
+    }                                                                                        \
+public:

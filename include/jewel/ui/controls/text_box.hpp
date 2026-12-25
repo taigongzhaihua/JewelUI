@@ -96,14 +96,8 @@ public:
     /// @param[in] dispatcher 绑定到 UI 线程的调度器。
     explicit TextBox(Dispatcher& dispatcher);
 
-    /// @brief 该类型的运行时标识。
-    /// @return `TextBox` 的 `TypeId`。
-    static TypeId typeTag() noexcept { return typeIdOf<TextBox>(); }
-
-    /// @brief 实例的运行时类型标识。
-    /// @return 恒为 `typeTag()`。
-    TypeId typeId() const noexcept override { return typeTag(); }
-    JEWEL_INSTANCE_FACTORY(TextBox)
+    JEWEL_CONTROL(TextBox, Control, TextProperty, PlaceholderProperty, VariantProperty,
+                  WrappingProperty, AcceptsReturnProperty)
 
     /// @brief 设置文本并把光标移到末尾。
     ///
@@ -305,7 +299,6 @@ protected:
     void onTextInput(TextInputEventArgs& args) override;
     void onFocusChanged(FocusEventArgs& args) override;
     Ref<Widget> contextMenuForOpening() override;
-    void collectProperties(std::vector<PropertyEntry>& properties) const override;
     /// @brief 输入框表面：命中范围与圆角一致。
     /// @return 表面形状。
     Shape surfaceGeometry() const override { return visual_->surface(view()); }

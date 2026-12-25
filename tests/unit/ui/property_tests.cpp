@@ -65,6 +65,36 @@ struct CaptionButton : jewel::Button {
 };
 JEWEL_PROPERTY_SELECTOR(Caption)
 
+struct RatingControl : jewel::Control {
+    RatingControl() = default;
+    explicit RatingControl(Dispatcher& dispatcher) : Control(dispatcher) {}
+    JEWEL_CONTROL(RatingControl, jewel::Control, RatingProperty, StarCountProperty, AllowHalfProperty)
+    JEWEL_PROPERTY(float, Rating, 0.0f, Paint)
+    JEWEL_PROPERTY(int, StarCount, 5, Measure)
+    JEWEL_PROPERTY(bool, AllowHalf, false, Paint)
+    JEWEL_EVENT(RatingChanged, float)
+    JEWEL_EVENTS(&RatingControl::jewelRatingChanged)
+
+    void choose(float value) {
+        setProperty(RatingProperty, value);
+        raiseRatingChanged(value);
+    }
+};
+JEWEL_PROPERTY_SELECTOR(Rating)
+JEWEL_PROPERTY_SELECTOR(StarCount)
+JEWEL_PROPERTY_SELECTOR(AllowHalf)
+JEWEL_EVENT_SELECTOR(RatingChanged)
+
+struct DerivedRating : RatingControl {};
+static_assert(!jewel::detail::SparseControl<DerivedRating>);
+
+struct NamedRating : RatingControl {
+    NamedRating() = default;
+    explicit NamedRating(Dispatcher& dispatcher) : RatingControl(dispatcher) {}
+    JEWEL_CONTROL(NamedRating, RatingControl, TextProperty)
+    JEWEL_PROPERTY(std::string, Text, {}, Measure)
+};
+
 template <class C, class Assignment>
 concept AcceptsProperty = requires(C&& widget, Assignment assignment) {
     std::forward<C>(widget) | assignment;
@@ -74,6 +104,9 @@ template <class Key>
 concept AcceptsTemporaryKey = requires { std::declval<Key&&>() << 1; };
 
 static_assert(!AcceptsTemporaryKey<jewel::AttachedProperty<int>>);
+static_assert(!AcceptsProperty<RatingControl, decltype(Rating << "wrong")>);
+static_assert(!AcceptsProperty<jewel::Button, decltype(Rating << 1.0f)>);
+static_assert(!AcceptsProperty<RatingControl, decltype(OnRatingChanged << [] {})>);
 static_assert(!AcceptsTemporaryKey<jewel::DecorationProperty<int>>);
 static_assert(!AcceptsProperty<jewel::Button, decltype(Caption << "Save")>);
 static_assert(!AcceptsProperty<jewel::Button, decltype(p::Text << nullptr)>);
@@ -103,6 +136,65 @@ Brush colour(std::uint32_t argb) {
 }
 
 } // namespace
+
+TEST_CASE("External control declarations share sparse defaults and restore bindings and events", "[property]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    Property<float> source(3.5f);
+    int original = 0;
+    RatingControl builder;
+    builder.onRatingChanged([&](float) { ++original; });
+    const Element base = std::move(builder) | Rating << 1.0f | Rating << 4.5f | AllowHalf << true;
+    const Element plain = RatingControl() | StarCount << 7;
+    const auto& table = *jewel::detail::ElementAccess::get(base)->properties;
+    REQUIRE(table.defaults);
+    REQUIRE(table.defaults == jewel::detail::ElementAccess::get(plain)->properties->defaults);
+    REQUIRE(table.entries.size() == 3);
+    CHECK(table.entries[0].key == &RatingControl::RatingProperty);
+    CHECK(table.entries[1].key == &RatingControl::StarCountProperty);
+    CHECK(table.entries[2].key == &RatingControl::AllowHalfProperty);
+    const auto root = reconciler.mount(base, dispatcher);
+    REQUIRE(root);
+    auto& rating = dynamic_cast<RatingControl&>(*root);
+    CHECK(rating.getProperty(RatingControl::RatingProperty) == 4.5f);
+    CHECK(rating.getProperty(RatingControl::AllowHalfProperty));
+    auto calls = std::make_shared<int>(0);
+    std::weak_ptr<int> lifetime = calls;
+    reconciler.reconcile(base | jewel::as<RatingControl> | Rating << jewel::bind(source)
+                              | OnRatingChanged << [calls](float) { ++*calls; }, *root);
+    CHECK(rating.getProperty(RatingControl::RatingProperty) == 3.5f);
+    source.set(2.0f);
+    CHECK(rating.getProperty(RatingControl::RatingProperty) == 2.0f);
+    rating.choose(3.0f);
+    CHECK(*calls == 1);
+    CHECK(original == 0);
+    calls.reset();
+    reconciler.reconcile(base, *root);
+    CHECK(lifetime.expired());
+    source.set(5.0f);
+    CHECK(rating.getProperty(RatingControl::RatingProperty) == 4.5f);
+    rating.choose(2.0f);
+    CHECK(original == 1);
+    reconciler.reconcile(plain, *root);
+    CHECK(rating.getProperty(RatingControl::RatingProperty) == 0.0f);
+    CHECK_FALSE(rating.getProperty(RatingControl::AllowHalfProperty));
+    CHECK(rating.getProperty(RatingControl::StarCountProperty) == 7);
+    rating.choose(1.0f);
+    CHECK(original == 1);
+    reconciler.reconcile(Element(RatingControl{}), *root);
+    CHECK(rating.getProperty(RatingControl::StarCountProperty) == 5);
+}
+
+TEST_CASE("Derived control pipes preserve inherited builder values and reuse short names", "[property]") {
+    Dispatcher dispatcher;
+    NamedRating builder;
+    builder.setProperty(RatingControl::RatingProperty, 2.5f);
+    const Element named = std::move(builder) | p::Text << "Quality";
+    const auto root = mount(named, dispatcher);
+    auto& rating = dynamic_cast<NamedRating&>(*root);
+    CHECK(rating.getProperty(RatingControl::RatingProperty) == 2.5f);
+    CHECK(rating.getProperty(NamedRating::TextProperty) == "Quality");
+}
 
 TEST_CASE("Border overrides inherit untouched theme edges and release removed bindings", "[property]") {
     struct Probe : Border {

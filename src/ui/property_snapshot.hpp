@@ -19,64 +19,6 @@
 /// @brief 声明式属性快照的内部实现。
 namespace jewel::detail {
 
-/// @brief 完整与稀疏快照共用的控件专有属性采集函数。
-/// @tparam T 已启用稀疏采集的控件类型。
-/// @param[in] widget 提供当前属性值的构建器。
-/// @param[out] entries 按控件定义顺序追加的属性表。
-template <SparseControl T>
-void collectControlValues(const T& widget, std::vector<PropertyEntry>& entries);
-
-/// @brief 切换按钮也需要采集按钮基类的文字与变体。
-/// @param[in] widget 按钮构建器。
-/// @param[out] entries 接收属性的声明表。
-template <>
-void collectControlValues(const Button& widget, std::vector<PropertyEntry>& entries);
-
-template <SparseControl T>
-PropertyPipe::PropertyPipe(const T& widget) {
-    checkDetached(widget);
-    // 基类右值引用仍可能指向派生实例，必须保留其虚函数采集路径。
-    if (typeid(widget) != typeid(T)) {
-        collectFull(widget);
-        return;
-    }
-    const auto& table = ElementAccess::get(PropertyDefaults::seed<T>())->properties;
-    WidgetAccess::collectControlProperties(widget, entries_, table->defaults);
-    collectControlValues(widget, entries_);
-    data_ = widget.snapshot(entries_);
-    data_->properties = table;
-}
-
-/// @brief 将不可变元组中的每个值关联到对应的属性键。
-/// @tparam T 各属性键的值类型。
-/// @param[in,out] properties 追加条目的属性表。
-/// @param[in] snapshot 与条目共享生命周期的取值元组。
-/// @param[in] keys 按元组顺序排列的属性键。
-template <class... T>
-void appendSnapshot(std::vector<PropertyEntry>& properties,
-                    const std::shared_ptr<const std::tuple<T...>>& snapshot,
-                    const PropertyDescriptor<T>&... keys) {
-    std::apply([&](const auto&... values) {
-        (properties.push_back(PropertyEntry{
-             &keys, std::shared_ptr<const void>(snapshot, std::addressof(values)), nullptr}), ...);
-    }, *snapshot);
-}
-
-/// @brief 按声明顺序读取属性，沿用绑定和观察者使用的读取器。
-///
-/// 同组取值共享生命周期。持有控件或子元素的属性应单独追加，避免覆盖后仍被同组条目保留。
-/// @tparam T 各属性键对应的值类型。
-/// @param[in] widget 提供当前声明值的控件。
-/// @param[in,out] properties 追加快照条目的属性表。
-/// @param[in] keys 按写入顺序排列的声明属性键。
-template <class... T>
-void snapshotProperties(const Widget& widget, std::vector<PropertyEntry>& properties,
-                        const PropertyDescriptor<T>&... keys) {
-    using Values = std::tuple<T...>;
-    const auto snapshot = std::make_shared<const Values>(Values{keys.read(widget)...});
-    appendSnapshot(properties, snapshot, keys...);
-}
-
 /// @brief 只共享由基类空原型产生的默认组，不缓存用户提供的取值。
 /// 每个调用点的初始化 lambda 类型独立，键类型相同的组也不会混用默认值。
 /// @tparam Init 基类原型初始化函数类型。

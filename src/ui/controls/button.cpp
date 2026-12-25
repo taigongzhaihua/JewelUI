@@ -8,18 +8,10 @@
 
 #include "ui/behaviors/activation.hpp"
 #include "ui/element_payloads.hpp"
-#include "ui/property_snapshot.hpp"
 
 namespace jewel {
 
-template <>
-void detail::collectControlValues(const Button& button, std::vector<PropertyEntry>& entries) {
-    detail::snapshotProperties(button, entries, Button::TextProperty, Button::VariantProperty);
-}
-
-template JEWEL_API detail::PropertyPipe::PropertyPipe(const Button&);
-
-Button::Button(std::string text) : text_(std::move(text)) {}
+Button::Button(std::string text) : jewelText(std::move(text)) {}
 
 Button::Button(Element content) {
     ContentControl::content(std::move(content));
@@ -39,12 +31,12 @@ style::ButtonView Button::view() const {
     const CommonState state = commonState();
     return style::ButtonView{
         .theme = theme(),
-        .text = text_,
+        .text = jewelText,
         .bounds = localBounds(),
         .contentBounds = contentSlot(),
         .dpiScale = dpiScale(),
         // 样式名原样交给包：框架不认识 "filled" 这些名字，也就不该替包解释。
-        .variant = variant_,
+        .variant = jewelVariant,
         .enabled = isEnabled(),
         .hovered = state != CommonState::Normal,
         .pressed = state == CommonState::Pressed,
@@ -130,11 +122,6 @@ void Button::applyCommand(const Command& command) {
     }
     // The control supplies the meaning of "acted on": a declared command is a click.
     onClick([command](const RoutedEventArgs&) { command(); });
-}
-
-void Button::collectProperties(std::vector<PropertyEntry>& properties) const {
-    ContentControl::collectProperties(properties);
-    detail::collectControlValues(*this, properties);
 }
 
 } // namespace jewel

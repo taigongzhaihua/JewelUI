@@ -4,7 +4,6 @@
 
 #include "ui/behaviors/activation.hpp"
 #include "ui/element_payloads.hpp"
-#include "ui/property_snapshot.hpp"
 
 namespace jewel {
 
@@ -156,19 +155,6 @@ void CheckBox::applyCommand(const Command& command) {
         return;
     }
     onToggled([command](CheckState) { command(); });
-}
-
-template <>
-void detail::collectControlValues(const CheckBox& check, std::vector<PropertyEntry>& properties) {
-    snapshotProperties(check, properties, CheckBox::TextProperty, CheckBox::CheckStateProperty,
-                       CheckBox::IsThreeStateProperty);
-}
-
-template JEWEL_API detail::PropertyPipe::PropertyPipe(const CheckBox&);
-
-void CheckBox::collectProperties(std::vector<PropertyEntry>& properties) const {
-    Control::collectProperties(properties);
-    detail::collectControlValues(*this, properties);
 }
 
 std::shared_ptr<const detail::ElementPayload> CheckBox::snapshotPayload() const {

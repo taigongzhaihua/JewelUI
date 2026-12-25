@@ -55,14 +55,9 @@ public:
     /// @param[in] dispatcher 绑定到 UI 线程的调度器。
     explicit TextBlock(Dispatcher& dispatcher);
 
-    /// @brief 该类型的运行时标识。
-    /// @return `TextBlock` 的 `TypeId`。
-    static TypeId typeTag() noexcept { return typeIdOf<TextBlock>(); }
-
-    /// @brief 实例的运行时类型标识。
-    /// @return 恒为 `typeTag()`。
-    TypeId typeId() const noexcept override { return typeTag(); }
-    JEWEL_INSTANCE_FACTORY(TextBlock)
+    JEWEL_CONTROL(TextBlock, Control, TextProperty, TypeScaleProperty, LineHeightProperty,
+                  LetterSpacingProperty, AlignmentProperty, WrappingProperty, TrimmingProperty,
+                  MaxLinesProperty, DecorationsProperty)
 
     /// @brief 设置文本内容。
     /// @param value 文本，按 UTF-8 保存；空字符串表示不绘制。
@@ -176,7 +171,6 @@ public:
 protected:
     Size measure(Size availableSize) override;
     void paint(PaintContext& context) override;
-    void collectProperties(std::vector<PropertyEntry>& properties) const override;
 
 private:
     // 交给外观实现的输入快照。

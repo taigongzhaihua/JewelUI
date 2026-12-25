@@ -81,14 +81,7 @@ public:
     /// @param[in] dispatcher 绑定到 UI 线程的调度器。
     explicit ToggleButton(Dispatcher& dispatcher);
 
-    /// @brief 该类型的运行时标识。
-    /// @return `ToggleButton` 的 `TypeId`。
-    static TypeId typeTag() noexcept { return typeIdOf<ToggleButton>(); }
-
-    /// @brief 实例的运行时类型标识。
-    /// @return 恒为 `typeTag()`。
-    TypeId typeId() const noexcept override { return typeTag(); }
-    JEWEL_INSTANCE_FACTORY(ToggleButton)
+    JEWEL_CONTROL(ToggleButton, Button, IsCheckedProperty)
 
     /// @brief 设置选中状态但不调用切换回调。
     ///
@@ -143,7 +136,6 @@ public:
 protected:
     Size measure(Size availableSize) override;
     void paint(PaintContext& context) override;
-    void collectProperties(std::vector<PropertyEntry>& properties) const override;
     void applyCommand(const Command& command) override;
     std::shared_ptr<const detail::ElementPayload> snapshotPayload() const override;
     void applyElement(const detail::ElementPayload& payload) override;

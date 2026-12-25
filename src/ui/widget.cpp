@@ -2,6 +2,7 @@
 #include <jewel/ui/properties.hpp>
 #include <jewel/ui/property_descriptor.hpp>
 #include <jewel/ui/widget.hpp>
+#include <jewel/ui/control.hpp>
 #include <jewel/ui/window.hpp>
 
 #include <algorithm>
@@ -899,6 +900,47 @@ void detail::PropertyPipe::collectFull(const Widget& widget) {
     data_ = widget.snapshot(entries_);
 }
 
+std::shared_ptr<const detail::PropertyDefaults>
+detail::PropertyPipe::makeDefaults(Element prototype, TypeId type) {
+    auto result = std::make_shared<PropertyDefaults>();
+    const auto entries = ElementAccess::properties(prototype);
+    const auto& data = *ElementAccess::get(prototype);
+    if (!data.factory.create || data.type != type) {
+        throw LogicError("Invalid control default declaration");
+    }
+    // 自管子树和超出覆盖掩码的属性表仍走完整采集，不保留原型中的业务对象。
+    if (entries.empty() || entries.size() > 64 || data.ownsChildTree || !data.children.empty() ||
+        !data.key.empty() || data.command) {
+        return result;
+    }
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        const auto& entry = entries[i];
+        if (entry.isBinding()) {
+            return result;
+        }
+        result->positions.slot(entries, entry.key) = static_cast<std::uint8_t>(i + 1);
+        if (!entry.key->equals(entry.value.get(), entry.value.get())) {
+            result->replay |= std::uint64_t{1} << i;
+        }
+    }
+    result->prototype = std::move(prototype);
+    result->table = ElementAccess::freezeProperties({}, {}, result.get());
+    return result;
+}
+
+bool detail::PropertyPipe::beginSparse(const Control& widget, const PropertyDefaults& defaults) {
+    if (!defaults.table) {
+        return false;
+    }
+    WidgetAccess::collectControlProperties(widget, entries_, &defaults);
+    return true;
+}
+
+void detail::PropertyPipe::endSparse(const Widget& widget, const PropertyDefaults& defaults) {
+    data_ = widget.snapshot(entries_);
+    data_->properties = defaults.table;
+}
+
 detail::PropertyPipe::PropertyPipe(const Widget& widget) {
     checkDetached(widget);
     collectFull(widget);
@@ -946,6 +988,16 @@ void detail::PropertyPipe::command(Command command) {
     if (!empty_) {
         edit().command = std::make_shared<const Command>(std::move(command));
     }
+}
+
+std::shared_ptr<const detail::ElementPayload>
+detail::eventSnapshot(std::shared_ptr<const ElementPayload> base, std::function<void(Widget&)> restore) {
+    if (const auto* events = dynamic_cast<const EventPayload*>(base.get())) {
+        auto next = std::make_shared<EventPayload>(*events);
+        next->handlers.emplace_back(TypeId{}, std::move(restore));
+        return next;
+    }
+    return std::make_shared<EventPayload>(std::move(base), TypeId{}, std::move(restore));
 }
 
 void detail::PropertyPipe::event(TypeId key, std::function<void(Widget&)> install) {

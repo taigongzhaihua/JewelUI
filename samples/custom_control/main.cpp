@@ -9,7 +9,7 @@
 #include <jewel/ui/behaviors/behavior.hpp>
 #include <jewel/ui/behaviors/behavior_handle.hpp>
 #include <jewel/ui/control.hpp>
-#include <jewel/ui/property_descriptor.hpp>
+#include <jewel/ui/properties.hpp>
 
 #include <iostream>
 #include <string>
@@ -28,35 +28,21 @@ public:
         name("Badge");
     }
 
-    static jewel::TypeId typeTag() noexcept { return jewel::TypeId(&s_type); }
-
-    jewel::TypeId typeId() const noexcept override { return typeTag(); }
+    JEWEL_CONTROL(Badge, jewel::Control, LabelProperty)
+    JEWEL_PROPERTY(std::string, Label, {}, Measure)
 
     Badge& label(std::string value) {
         return static_cast<Badge&>(setProperty(LabelProperty, std::move(value)));
     }
 
-    const std::string& label() const noexcept { return label_; }
-
-private:
-    void writeLabel(std::string value) {
-        label_ = std::move(value);
-        invalidateMeasure();
-    }
-
-    std::string labelValue() const { return label_; }
-
-public:
-    static inline const jewel::PropertyDescriptor<std::string> LabelProperty =
-        jewel::detail::makeProperty<std::string, Badge, &Badge::writeLabel, &Badge::labelValue>(
-            "Badge.Label", jewel::Invalidation::Measure);
+    const std::string& label() const noexcept { return jewelLabel; }
 
 protected:
     jewel::Size measure(jewel::Size availableSize) override {
         (void)availableSize;
         // 示例中每个字符按 8 DIP 估算即可；真实控件会排版文本并使用布局宽度。
         const float density = theme().density();
-        return {static_cast<float>(label_.size()) * 8.0f * density + 16.0f * density,
+        return {static_cast<float>(label().size()) * 8.0f * density + 16.0f * density,
                 22.0f * density};
     }
 
@@ -70,10 +56,6 @@ protected:
                           theme().brush(jewel::style::ColorRole::PrimaryContainer));
     }
 
-private:
-    static inline const char s_type = 0;
-
-    std::string label_;
 };
 
 /// 记录徽章本会收到的每次指针按下并吞掉它，
@@ -108,7 +90,12 @@ public:
 } // namespace
 
 int main() {
-    // 行为需要由调度器支撑的控件，真实应用从 UI 线程获得；示例只展示调用方式。
+    namespace p = jewel::properties;
+    const jewel::Element badge = Badge() | p::Label << "New" | p::MinWidth << 32.0f;
+    if (badge.type() != Badge::typeTag()) {
+        std::cerr << "Incorrect badge declaration type\n";
+        return 1;
+    }
     std::cout << "badge: custom measure/paint, one property key, accessible name\n";
     std::cout << "behavior: see routed events first, priority order, RAII handle\n";
     return 0;

@@ -15,23 +15,11 @@
 #include <string_view>
 #include <tuple>
 #include <type_traits>
+#include <typeinfo>
 #include <utility>
 #include <vector>
 
 namespace jewel {
-
-/// @brief 支持共享默认声明的按钮。
-class Button;
-/// @brief 支持共享默认声明的滑块。
-class Slider;
-/// @brief 支持共享默认声明的文本标签。
-class TextBlock;
-/// @brief 支持共享默认声明的文本框。
-class TextBox;
-/// @brief 支持共享默认声明的复选框。
-class CheckBox;
-/// @brief 支持共享默认声明的切换按钮。
-class ToggleButton;
 
 /// @brief `Children` 接受的有序子元素列表。
 using Elements = std::vector<Element>;
@@ -41,9 +29,10 @@ namespace detail {
 /// @brief 仅为已核对默认值与实例采集顺序的类型启用稀疏管道。
 /// @tparam T 精确控件类型，不包括派生控件。
 template <class T>
-concept SparseControl = std::same_as<T, Button> || std::same_as<T, Slider> ||
-                        std::same_as<T, TextBlock> || std::same_as<T, TextBox> ||
-                        std::same_as<T, CheckBox> || std::same_as<T, ToggleButton>;
+concept SparseControl = std::same_as<T, typename T::JewelSparseOwner>;
+
+/// @brief 控件类型共享的默认声明及索引。
+struct PropertyDefaults;
 
 /// @brief 恢复元素的精确宿主类型。
 /// @tparam C 预期控件类型。
@@ -132,7 +121,29 @@ public:
     /// @tparam T 已启用稀疏采集的控件类型。
     /// @param[in] widget 分离的控件构建器。
     template <SparseControl T>
-    explicit PropertyPipe(const T& widget);
+    explicit PropertyPipe(const T& widget) {
+        checkDetached(widget);
+        if (typeid(widget) != typeid(T)) {
+            collectFull(widget);
+            return;
+        }
+        const auto& defaults = defaultsFor<T>();
+        if (!beginSparse(widget, defaults)) {
+            collectFull(widget);
+            return;
+        }
+        widget.collectDeclaredValues(entries_);
+        endSparse(widget, defaults);
+    }
+
+    /// @brief 每种精确类型只建立一次空构建器元数据。
+    /// @tparam T 声明了有序属性表的控件。
+    /// @return 共享默认声明。
+    template <SparseControl T>
+    static const PropertyDefaults& defaultsFor() {
+        static const auto defaults = makeDefaults(T{}, T::typeTag());
+        return *defaults;
+    }
 
     /// @brief 从不可变快照派生，保留原属性表直到首次修改。
     /// @param[in] element 原元素，允许为空。
@@ -206,6 +217,9 @@ private:
     void prepareEntries();
     static void checkDetached(const Widget& widget);
     void collectFull(const Widget& widget);
+    static std::shared_ptr<const PropertyDefaults> makeDefaults(Element prototype, TypeId type);
+    bool beginSparse(const Control& widget, const PropertyDefaults& defaults);
+    void endSparse(const Widget& widget, const PropertyDefaults& defaults);
     std::shared_ptr<ElementData> data_;
     std::vector<PropertyEntry> entries_;
     bool empty_ = false;
@@ -472,8 +486,8 @@ inline constexpr CommandSelector OnCommand{}; ///< 最终属性决定主命令�
 /// @brief 将控件已有的事件设置方法暴露为管道选择器。
 /// @param Name 事件名，不含 on 前缀。
 #define JEWEL_EVENT_SELECTOR(Name)                                                           \
-    inline constexpr detail::EventSelector<                                                 \
-        []<class C>(std::type_identity<C>) -> decltype(&C::on##Name) {                      \
+    inline constexpr ::jewel::detail::EventSelector<                                        \
+        []<class C>(::std::type_identity<C>) -> decltype(&C::on##Name) {                    \
             return &C::on##Name;                                                           \
         }> On##Name{};
 
@@ -495,7 +509,6 @@ JEWEL_EVENT_SELECTOR(Submit)
 JEWEL_EVENT_SELECTOR(TextChanged)
 JEWEL_EVENT_SELECTOR(Toggled)
 JEWEL_EVENT_SELECTOR(ValueChanged)
-#undef JEWEL_EVENT_SELECTOR
 
 /// @brief 子元素声明，保留原有子树所有权和协调语义。
 struct ChildrenSelector {
