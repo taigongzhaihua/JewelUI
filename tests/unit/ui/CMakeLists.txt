@@ -2,6 +2,7 @@ add_executable(jewel_ui_tests
     application_tests.cpp
     badge_tests.cpp
     behavior_tests.cpp
+    card_tests.cpp
     combo_box_tests.cpp
     controls_tests.cpp
     dialog_tests.cpp
@@ -60,7 +61,7 @@ if(MSVC)
     target_compile_options(jewel_ui_tests PRIVATE /bigobj)
 endif()
 
-foreach(group application badge behavior commandline combobox controls controlstate dialog elementbuild everyday expander fab frame input layout
+foreach(group application badge behavior card commandline combobox controls controlstate dialog elementbuild everyday expander fab frame input layout
         layoutcontrols listtemplate navigationview numberbox page paint property rangeslider reconciler scenecache searchbox snackbar snackbarservice
         splitbutton splitview statemachine tabcontrol tabitem template textbox titlebar tooltipservice treeview
         visualstates

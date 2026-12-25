@@ -46,14 +46,16 @@ inline TypeStyle typeStep(float size, float lineHeight, FontWeight weight) {
 
 /// @brief 构造高度（elevation）表中的一步。
 ///
+/// 阴影采用偏冷的深蓝墨色而不是纯黑，柔和但保持中性；不混入强调色，避免
+/// 浮层周围出现彩色光晕。
 /// @param[in] blur 阴影模糊半径，单位 DIP。
 /// @param[in] offsetY 阴影垂直偏移，单位 DIP。
 /// @param[in] shadowAlpha 阴影透明度，范围 0–1。
-/// @param[in] tint 表面色调比例；本包保持 0，表面不做色调。
+/// @param[in] tint 表面色调比例；Everyday 为 0，保持角色纯色。
 /// @return 对应的高度样式。
 inline ElevationStyle elevationStep(float blur, float offsetY, float shadowAlpha, float tint) {
     ElevationStyle style;
-    style.shadow = SolidBrush{Color{0.0f, 0.0f, 0.0f, shadowAlpha}};
+    style.shadow = SolidBrush{Color{0.006f, 0.015f, 0.024f, shadowAlpha}};
     style.shadowBlur = blur;
     style.shadowOffset = Point{0.0f, offsetY};
     style.surfaceTint = tint;
@@ -116,13 +118,28 @@ inline constexpr float kSolidHoverAlpha = 0.08f;
 inline constexpr float kSolidPressAlpha = 0.12f;
 
 // --- 动效曲线（设计 10 §3.2）----------------------------------------------
+//
+// 缓动按动作语义分工：进入与展开用快起慢停的减速曲线，退出用加速曲线，选择与
+// 位置变化用带少量回弹的曲线。只有状态不可插值的交叉淡化标记保留线性。
 
-/// @brief CSS ease-out `(0,0,0.2,1)`，同时可直接用于动画曲线。
-inline constexpr anim::Easing kEaseOut{0.0f, 0.0f, 0.2f, 1.0f};
-/// @brief CSS ease-in `(0.4,0,1,1)`，同时可直接用于动画曲线。
-inline constexpr anim::Easing kEaseIn{0.4f, 0.0f, 1.0f, 1.0f};
-/// @brief CSS ease-in-out `(0.4,0,0.2,1)`，同时可直接用于动画曲线。
-inline constexpr anim::Easing kEaseInOut{0.4f, 0.0f, 0.2f, 1.0f};
+/// @brief 三次缓出 `(0.215,0.61,0.355,1)`：指针进入、浮层打开等轻快减速。
+inline constexpr anim::Easing kEaseOut = anim::OutCubic;
+/// @brief 三次缓入 `(0.55,0.055,0.675,0.19)`：浮层关闭、收起等先慢后快。
+inline constexpr anim::Easing kEaseIn = anim::InCubic;
+/// @brief 三次缓入缓出 `(0.645,0.045,0.355,1)`：位置、尺寸与指示条移动。
+inline constexpr anim::Easing kEaseInOut = anim::InOutCubic;
+/// @brief 正弦缓入缓出 `(0.37,0,0.63,1)`：淡化与颜色呼吸，接近无加速的连续变化。
+inline constexpr anim::Easing kEaseInOutSine{0.37f, 0.0f, 0.63f, 1.0f};
+/// @brief 五次缓出：长距离移动与进度追赶，尾段非常轻。
+inline constexpr anim::Easing kEaseOutQuint = anim::OutQuint;
+/// @brief 轻微回弹的缓出：标记出现、展开箭头等需要一点弹性的小位移。
+inline constexpr anim::Easing kEaseOutBack = anim::OutBack;
+/// @brief 带阻尼的弹簧：开关、滑块等具有实体感的开关动作。
+inline constexpr anim::Easing kSpringSoft = anim::Easing::spring(240.0f, 21.0f);
+/// @brief 更紧致的弹簧：选中标记与强调按钮的轻微回弹。
+inline constexpr anim::Easing kSpringSnappy = anim::Easing::spring(320.0f, 24.0f);
+/// @brief 循环漂移曲线：单调非线性的首尾速度相等，循环复位时不会出现速度跳变。
+inline constexpr anim::Easing kLoopDrift{0.25f, 0.10f, 0.75f, 0.90f};
 
 /// @brief 构造 Everyday 浅色配色方案。
 /// @return 浅色配色方案。

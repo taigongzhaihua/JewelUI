@@ -28,6 +28,11 @@ TitleBar& TitleBar::title(std::string value) {
     return *this;
 }
 
+TitleBar& TitleBar::icon(SvgDocument value) {
+    setProperty(IconProperty, std::move(value));
+    return *this;
+}
+
 TitleBar& TitleBar::showMinimize(bool value) {
     setProperty(ShowMinimizeProperty, value);
     return *this;
@@ -49,6 +54,15 @@ void TitleBar::writeTitle(std::string value) {
     }
     title_ = std::move(value);
     detail::invalidateMeasureAndPaint(*this);
+}
+
+void TitleBar::writeIcon(SvgDocument value) {
+    if (icon_ == value) {
+        return;
+    }
+    icon_ = std::move(value);
+    detail::invalidateMeasureAndPaint(*this);
+    syncVisual();
 }
 
 void TitleBar::writeShowMinimize(bool value) {
@@ -114,6 +128,7 @@ style::TitleBarView TitleBar::view() const {
         .enabled = isEnabled(),
         .hovered = hovered_,
         .pressed = pressed_,
+        .icon = icon_,
     };
 }
 
@@ -299,8 +314,8 @@ void TitleBar::onEnabledChanged(bool enabled) {
 
 void TitleBar::collectProperties(std::vector<PropertyEntry>& properties) const {
     Control::collectProperties(properties);
-    detail::snapshotProperties(*this, properties, TitleProperty, ShowMinimizeProperty, ShowMaximizeProperty,
-                               ShowCloseProperty);
+    detail::snapshotProperties(*this, properties, TitleProperty, IconProperty,
+                               ShowMinimizeProperty, ShowMaximizeProperty, ShowCloseProperty);
 }
 
 } // namespace jewel

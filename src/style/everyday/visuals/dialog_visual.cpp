@@ -16,9 +16,10 @@
 namespace jewel::style::everyday {
 namespace {
 
-// Everyday 对话框（设计 10 §7.4）：模态遮罩浅色 0.40、深色 0.60；容器浮层表面、
-// OutlineVariant 1 DIP、圆角 12、内距 24、Dialog 阴影；标题与正文间距 12，正文与
-// 操作区 24，按钮间距 8；操作按钮高 32、最小宽 64、水平内距 12。
+// Everyday 对话框（设计 10 §7.4）：模态遮罩为半透明 Scrim 纯色（浅色 0.28、深色
+// 0.44），不使用背景模糊；容器为纯色浮层表面、OutlineVariant 1 DIP、圆角 12、内距 24、
+// 中性 Level4 阴影；标题与正文间距 12，正文与操作区 24，按钮间距 8；操作按钮高 32、
+// 最小宽 64、水平内距 12。
 constexpr float kPadding = 24.0f;
 constexpr float kMinWidth = 280.0f;
 constexpr float kMaxWidth = 560.0f;
@@ -30,8 +31,8 @@ constexpr float kActionMinWidth = 64.0f;
 constexpr float kActionPaddingX = 12.0f;
 constexpr float kActionGap = 8.0f;
 constexpr float kRadius = 12.0f;
-constexpr float kScrimAlphaLight = 0.40f;
-constexpr float kScrimAlphaDark = 0.60f;
+constexpr float kScrimAlphaLight = 0.28f;
+constexpr float kScrimAlphaDark = 0.44f;
 
 struct DialogLayout {
     Rect card;
@@ -253,10 +254,7 @@ void EverydayDialogVisual::paint(PaintContext& context, const DialogView& view) 
     detail::paintElevatedShadow(context, host_, theme, card, ElevationLevel::Level4);
     const ColorRole surfaceRole = detail::isDark(theme) ? ColorRole::SurfaceBright
                                                         : ColorRole::SurfaceContainerLowest;
-    const Brush fill = host_.resolveVisualBackground(theme.brush(surfaceRole));
-    if (!fill.isNone()) {
-        context.drawShape(card, fill);
-    }
+    detail::paintSurface(context, host_, theme, card, surfaceRole);
     const Color borderColor = detail::isHighContrast(theme) ? theme.color(ColorRole::Outline)
                                                              : theme.color(ColorRole::OutlineVariant);
     BorderStyle border = detail::uniformBorder(borderColor, detail::kStroke);
@@ -280,39 +278,40 @@ void EverydayDialogVisual::paint(PaintContext& context, const DialogView& view) 
         const DialogAction& action = view.actions[index];
         const bool primary = isPrimaryAction(view, index);
         const Shape button = detail::roundedRect(host_, theme, box, 6.0f);
-        ColorRole fillRole = primary ? ColorRole::Primary : ColorRole::SurfaceContainerLowest;
         ColorRole contentRole = primary ? ColorRole::OnPrimary : ColorRole::OnSurface;
         if (!action.enabled) {
-            fillRole = ColorRole::SurfaceContainerLow;
             contentRole = ColorRole::OnSurface;
+            context.drawShape(button, SolidBrush{detail::disabledBackground(theme)});
         } else if (primary) {
-            context.drawShape(button, theme.brush(ColorRole::Primary));
+            detail::paintAccent(context, host_, theme, button, false);
         } else {
-            context.drawShape(button, theme.brush(ColorRole::SurfaceContainerLowest));
-            BorderStyle buttonBorder =
-                detail::uniformBorder(detail::isHighContrast(theme)
-                                          ? theme.color(ColorRole::Outline)
-                                          : theme.color(ColorRole::OutlineVariant),
-                                      detail::kStroke);
+            detail::paintSurface(context, host_, theme, button, ColorRole::SurfaceContainerLowest);
+            const Color buttonEdge = detail::isHighContrast(theme)
+                                         ? theme.color(ColorRole::Outline)
+                                         : theme.color(ColorRole::OutlineVariant);
+            BorderStyle buttonBorder = detail::uniformBorder(buttonEdge, detail::kStroke);
             if (const BorderStyle resolved = host_.resolveVisualBorder(buttonBorder);
                 !resolved.isEmpty()) {
                 context.drawBorder(button, resolved);
             }
         }
-        (void)fillRole;
         const detail::FeedbackColors colors =
             primary ? detail::primarySolidFeedback(theme) : detail::neutralFeedback(theme);
         if (action.enabled) {
             if (view.hovered == index || view.pressed == index) {
-                const detail::FeedbackColors pointerColors =
-                    view.hovered == index ? colors : colors;
+                if (view.hovered == index && view.pressed != index) {
+                    const float alpha =
+                        colors.solid ? detail::kSolidHoverAlpha
+                                     : (detail::isDark(theme) ? detail::kHoverAlphaDark
+                                                              : detail::kHoverAlphaLight);
+                    context.drawShape(button, SolidBrush{colors.hover.withAlpha(alpha)});
+                }
                 if (view.pressed == index) {
                     const float alpha = colors.solid ? detail::kSolidPressAlpha
                                                      : (detail::isDark(theme)
                                                             ? detail::kPressAlphaDark
                                                             : detail::kPressAlphaLight);
-                    context.drawShape(button,
-                                      SolidBrush{pointerColors.press.withAlpha(alpha)});
+                    context.drawShape(button, SolidBrush{colors.press.withAlpha(alpha)});
                 }
             }
             if (view.focused && view.active == index) {

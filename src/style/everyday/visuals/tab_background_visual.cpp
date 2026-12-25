@@ -20,8 +20,8 @@ constexpr float kIndicatorHeight = 2.0f;
 constexpr float kIndicatorRadius = 1.0f;
 constexpr float kIndicatorInset = 10.0f;
 constexpr float kIndicatorMinLength = 8.0f;
-constexpr std::int64_t kMoveMs = 220;
-constexpr std::int64_t kFadeMs = 100;
+constexpr std::int64_t kMoveMs = 300;
+constexpr std::int64_t kFadeMs = 160;
 
 Rect barFor(const Rect& selected) noexcept {
     if (!(selected.width > 0.0f)) {
@@ -52,7 +52,7 @@ public:
                     detail::reducedMotion(theme) || detail::isHighContrast(theme)
                         ? anim::Duration{0}
                         : detail::scaledDuration(theme, kFadeMs);
-                host_.animateVisual(anim::tween(alpha_, 0.0f, ms, detail::kEaseOut));
+                host_.animateVisual(anim::tween(alpha_, 0.0f, ms, detail::kEaseIn));
             }
             initialized_ = false;
             return;
@@ -82,8 +82,8 @@ public:
             return;
         }
         const anim::Duration ms = detail::scaledDuration(theme, kMoveMs);
-        host_.animateVisual(anim::tween(x_, target.x, ms, detail::kEaseInOut));
-        host_.animateVisual(anim::tween(width_, target.width, ms, detail::kEaseInOut));
+        host_.animateVisual(anim::tween(x_, target.x, ms, detail::kSpringSnappy));
+        host_.animateVisual(anim::tween(width_, target.width, ms, detail::kSpringSnappy));
     }
 
     void paint(PaintContext& context, const TabBackgroundView& view) override {
@@ -94,8 +94,8 @@ public:
         if (view.hasSelection && view.selected.width > 0.0f && view.selected.height > 0.0f) {
             const Shape selected =
                 detail::roundedRect(host_, view.theme, view.selected, ShapeScale::Small);
-            const Color fill = view.theme.color(ColorRole::SurfaceContainerLowest);
-            context.drawShape(selected, SolidBrush{fill});
+            context.drawShape(
+                selected, SolidBrush{view.theme.color(ColorRole::SurfaceContainerLowest)});
         }
         const float alpha = alpha_.get();
         const float barWidth = width_.get();
@@ -106,8 +106,8 @@ public:
             const Shape shape =
                 rectShape(bar, host_.resolveVisualCorners(CornerRadii::uniform(kIndicatorRadius)),
                           host_.resolveVisualSmoothing(CornerSmoothing{}));
-            context.drawShape(shape,
-                              SolidBrush{view.theme.color(ColorRole::Primary).withAlpha(alpha)});
+            context.drawShape(
+                shape, SolidBrush{view.theme.color(ColorRole::Primary).withAlpha(alpha)});
         }
         context.popClip();
     }

@@ -10,7 +10,7 @@
 
 namespace gallery {
 
-class ListPage final : public Page {
+class ListPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "List",
@@ -19,7 +19,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/list_page.hpp",
     };
 
-    explicit ListPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit ListPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, examples()));
@@ -32,53 +32,55 @@ private:
             demoCase(
                 "单选列表",
                 "List()\n"
-                "    .source(rowsSource({\n"
-                "        Element(ListItem(\"收件箱\").trailingText(\"24\")) | properties::Key << \"inbox\",\n"
-                "        Element(ListItem(\"已加星标\").supportingText(\"共 3 项\")) | properties::Key << \"starred\",\n"
-                "        Element(ListItem(\"草稿\").trailingText(\"2\")) | properties::Key << \"drafts\",\n"
-                "    }))\n"
-                "    .selectedIndex(0)",
+                "    | properties::Source << rowsSource({\n"
+                "          Element(ListItem(\"收件箱\") | TrailingText << \"24\")\n"
+                "              | Key << \"inbox\",\n"
+                "          Element(ListItem(\"已加星标\") | SupportingText << \"共 3 项\")\n"
+                "              | Key << \"starred\",\n"
+                "          Element(ListItem(\"草稿\") | TrailingText << \"2\")\n"
+                "              | Key << \"drafts\",\n"
+                "      })\n"
+                "    | SelectedIndex << 0",
                 Element(List()
-                             .source(rowsSource({
-                                 Element(ListItem("收件箱").trailingText("24")) | properties::Key << "inbox",
-                                 Element(ListItem("已加星标").supportingText("共 3 项"))
-                                     | properties::Key << "starred",
-                                 Element(ListItem("草稿").trailingText("2")) | properties::Key << "drafts",
+                             | properties::Source << (rowsSource({
+                                 Element(ListItem("收件箱") | TrailingText << ("24")) | Key << "inbox",
+                                 Element(ListItem("已加星标") | SupportingText << ("共 3 项"))
+                                     | Key << "starred",
+                                 Element(ListItem("草稿") | TrailingText << ("2")) | Key << "drafts",
                              }))
-                             .selectedIndex(0)
-                             .onActivated([](std::size_t index) {
+                             | SelectedIndex << (0)
+                             | OnActivated << ([](std::size_t index) {
                                  log(LogLevel::Info,
                                      "list activated: " + std::to_string(index));
                              }))
-                    | properties::MinWidth << 360.0f
-                    | properties::MaxWidth << 360.0f
+                    | MinWidth << 360.0f
+                    | MaxWidth << 360.0f
                     | properties::HorizontalAlignment << HorizontalAlignment::Left,
                 "点击一行或用方向键移动焦点，选中状态由 List 统一维护。"),
             demoCase(
                 "带头像与辅助文字的行",
-                "ListItem(\"相册\")\n"
-                "    .supportingText(\"共 24 项\")\n"
-                "    .content(Element(VectorImage(icon)))",
+                "ListItem(\"相册\") | SupportingText << \"共 24 项\"\n"
+                "    | Content << Element(VectorImage(icon))",
                 Element(List()
-                             .source(rowsSource({
+                             | properties::Source << (rowsSource({
                                  Element(ListItem("相册")
-                                             .supportingText("共 24 项")
-                                             .content(Element(VectorImage(icon))))
-                                     | properties::Key << "album",
+                                             | SupportingText << ("共 24 项")
+                                             | Content << (Element(VectorImage(icon))))
+                                     | Key << "album",
                                  Element(ListItem("离线文件")
-                                             .supportingText("不可编辑")
-                                             .enabled(false))
-                                     | properties::Key << "offline",
-                                 Element(ListItem("共享给我").trailingText("刚刚"))
-                                     | properties::Key << "shared",
+                                             | SupportingText << ("不可编辑")
+                                             | Enabled << (false))
+                                     | Key << "offline",
+                                 Element(ListItem("共享给我") | TrailingText << ("刚刚"))
+                                     | Key << "shared",
                              }))
-                             .selectedIndex(0)
-                             .onActivated([](std::size_t index) {
+                             | SelectedIndex << (0)
+                             | OnActivated << ([](std::size_t index) {
                                  log(LogLevel::Info,
                                      "list activated: " + std::to_string(index));
                              }))
-                    | properties::MinWidth << 360.0f
-                    | properties::MaxWidth << 360.0f
+                    | MinWidth << 360.0f
+                    | MaxWidth << 360.0f
                     | properties::HorizontalAlignment << HorizontalAlignment::Left,
                 "行内容可以自由组合图标、辅助文本和尾部文本。"),
         };

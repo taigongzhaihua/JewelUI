@@ -7,7 +7,7 @@
 
 namespace gallery {
 
-class TooltipPage final : public Page {
+class TooltipPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "Tooltip",
@@ -16,7 +16,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/tooltip_page.hpp",
     };
 
-    explicit TooltipPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit TooltipPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, examples()));
@@ -24,11 +24,11 @@ public:
 
 private:
     std::vector<DemoCase> examples() {
-        using namespace jewel::properties;
         using namespace std::chrono_literals;
         return {
             demoCase(
                 "悬停提示",
+                "using namespace jewel;\n"
                 "using namespace jewel::properties;\n"
                 "using namespace std::chrono_literals;\n"
                 "Element button = Button()\n"
@@ -46,6 +46,7 @@ private:
                 "指针悬停达到延迟后弹出，移开后收起。"),
             demoCase(
                 "聚焦提示",
+                "using namespace jewel;\n"
                 "using namespace jewel::properties;\n"
                 "using namespace std::chrono_literals;\n"
                 "Element button = Button()\n"

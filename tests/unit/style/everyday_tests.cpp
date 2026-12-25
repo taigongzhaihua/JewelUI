@@ -127,15 +127,17 @@ TEST_CASE("Everyday text pairs meet WCAG AA and boundaries meet 3:1", "[everyday
           luminance(tokens.dark[ColorRole::Surface]));
 }
 
-TEST_CASE("The Everyday palette uses the documented serene teal accent", "[everyday]") {
+TEST_CASE("The Everyday palette uses the documented luminous jade accent", "[everyday]") {
     const DesignTokens& tokens = jewel::style::everyday::Design::tokens();
     const Color primary = tokens.light[ColorRole::Primary];
-    const Color expected = Color::fromHex(0x456F67);
+    const Color expected = Color::fromHex(0x0F6D69);
     CHECK(primary.r == expected.r);
     CHECK(primary.g == expected.g);
     CHECK(primary.b == expected.b);
-    CHECK(tokens.light[ColorRole::Surface] == Color::fromHex(0xFAFBFC));
-    CHECK(tokens.dark[ColorRole::Surface] == Color::fromHex(0x252C30));
+    CHECK(tokens.light[ColorRole::Surface] == Color::fromHex(0xF5FAFB));
+    CHECK(tokens.dark[ColorRole::Surface] == Color::fromHex(0x101C21));
+    CHECK(tokens.light[ColorRole::Tertiary] != tokens.light[ColorRole::Primary]);
+    CHECK(tokens.dark[ColorRole::Secondary] != tokens.dark[ColorRole::Primary]);
     CHECK(tokens.accent.r == primary.r);
     CHECK(tokens.accent.g == primary.g);
     CHECK(tokens.accent.b == primary.b);
@@ -172,41 +174,63 @@ TEST_CASE("Everyday type, shape, elevation and motion match the documented table
     CHECK(tokens.shape.radius(ShapeScale::ExtraLarge) == 12.0f);
     CHECK(tokens.shape.radius(ShapeScale::Full, 40.0f) == 20.0f);
 
-    // 高度：设计 10 §2.4 的四档浮层阴影，表面不做色调。
-    CHECK(tokens.elevation[0].shadowBlur == 0.0f);
-    CHECK(tokens.elevation[1].shadowBlur == 8.0f);
-    CHECK(tokens.elevation[1].shadowOffset.y == 2.0f);
-    CHECK(tokens.elevation[2].shadowBlur == 8.0f);
-    CHECK(tokens.elevation[3].shadowBlur == 16.0f);
-    CHECK(tokens.elevation[3].shadowOffset.y == 6.0f);
-    CHECK(tokens.elevation[4].shadowBlur == 24.0f);
-    CHECK(tokens.elevation[4].shadowOffset.y == 8.0f);
+    // 高度：设计 10 §2.4 的中性柔光浮层阴影，冷墨色投影、无主色光晕或表面色调。
+    const std::array<float, jewel::style::kElevationCount> blurs = {
+        0.0f, 18.0f, 22.0f, 32.0f, 48.0f, 48.0f};
+    const std::array<float, jewel::style::kElevationCount> offsets = {
+        0.0f, 4.0f, 5.0f, 10.0f, 16.0f, 16.0f};
+    const std::array<float, jewel::style::kElevationCount> alphas = {
+        0.00f, 0.09f, 0.12f, 0.15f, 0.19f, 0.19f};
+    const std::array<float, jewel::style::kElevationCount> tints = {
+        0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
     for (std::size_t index = 0; index < tokens.elevation.size(); ++index) {
-        CHECK(tokens.elevation[index].surfaceTint == 0.0f);
+        INFO("elevation " << index);
+        CHECK(tokens.elevation[index].shadowBlur == Catch::Approx(blurs[index]));
+        CHECK(tokens.elevation[index].shadowOffset.y == Catch::Approx(offsets[index]));
+        CHECK(tokens.elevation[index].surfaceTint == Catch::Approx(tints[index]));
+        REQUIRE(tokens.elevation[index].shadow.asSolid() != nullptr);
+        CHECK(tokens.elevation[index].shadow.asSolid()->color.a == Catch::Approx(alphas[index]));
+        CHECK(tokens.elevation[index].shadow.asSolid()->color.r == Catch::Approx(0.006f));
+        CHECK(tokens.elevation[index].shadow.asSolid()->color.g == Catch::Approx(0.015f));
+        CHECK(tokens.elevation[index].shadow.asSolid()->color.b == Catch::Approx(0.024f));
     }
 
-    CHECK(tokens.motion[static_cast<std::size_t>(MotionToken::Emphasized)].duration.count() == 220);
-    CHECK(tokens.motion[static_cast<std::size_t>(MotionToken::Standard)].duration.count() == 120);
+    CHECK(tokens.motion[static_cast<std::size_t>(MotionToken::Emphasized)].duration.count() == 260);
+    CHECK(tokens.motion[static_cast<std::size_t>(MotionToken::Standard)].duration.count() == 160);
     CHECK(tokens.motion[static_cast<std::size_t>(MotionToken::Linear)].easing.isLinear());
+    // 除不插值标记外，每档动效都是非线性曲线，且各档曲线互不相同。
+    std::vector<jewel::style::Easing> curves;
+    for (std::size_t index = 0; index < jewel::style::kMotionTokenCount; ++index) {
+        const jewel::style::MotionSpec& spec = tokens.motion[index];
+        if (spec.easing.isLinear()) {
+            CHECK(static_cast<MotionToken>(index) == MotionToken::Linear);
+            continue;
+        }
+        CHECK(std::find(curves.begin(), curves.end(), spec.easing) == curves.end());
+        curves.push_back(spec.easing);
+    }
+    CHECK(curves.size() >= 5);
 
     CHECK(tokens.densityScale == 1.0f);
     CHECK(tokens.defaultBackdrop == jewel::style::WindowBackdrop::None);
 }
 
-TEST_CASE("Everyday surfaces stay flat and elevation shadows match the table", "[everyday]") {
+TEST_CASE("Everyday declares no window-level backdrop materials", "[everyday]") {
     const DesignTokens& tokens = jewel::style::everyday::Design::tokens();
     const Theme light = Theme::fromTokens(tokens, ThemeMode::Light);
+    const Theme dark = Theme::fromTokens(tokens, ThemeMode::Dark);
+    const Theme contrast = light.withContrast(ContrastLevel::High);
+    // 分层浮层窗口由系统完成最终合成，无法提供窗口级模糊；本包不声明 Acrylic/Blur
+    // 表面材质，所有角色保持纯色表面。
     for (std::size_t index = 0; index < kColorRoleCount; ++index) {
         const ColorRole role = static_cast<ColorRole>(index);
-        CHECK_FALSE(light.surfaceMaterial(role).isBackdrop());
-    }
-    const std::array<float, jewel::style::kElevationCount> alphas = {
-        0.00f, 0.10f, 0.15f, 0.18f, 0.22f, 0.22f};
-    for (std::size_t level = 0; level < jewel::style::kElevationCount; ++level) {
-        const jewel::style::ElevationStyle& style =
-            light.elevation(static_cast<ElevationLevel>(level));
-        REQUIRE(style.shadow.asSolid() != nullptr);
-        CHECK(style.shadow.asSolid()->color.a == Catch::Approx(alphas[level]));
+        INFO("role " << index);
+        for (const Theme* theme : {&light, &dark, &contrast}) {
+            const jewel::style::SurfaceMaterial& material = theme->surfaceMaterial(role);
+            CHECK(material.kind == jewel::style::MaterialKind::Solid);
+            CHECK_FALSE(material.isBackdrop());
+            REQUIRE(theme->surfaceBrush(role).asSolid() != nullptr);
+        }
     }
 }
 

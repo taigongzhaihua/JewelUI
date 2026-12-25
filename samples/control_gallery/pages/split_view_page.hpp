@@ -10,7 +10,7 @@
 
 namespace gallery {
 
-class SplitViewPage final : public Page {
+class SplitViewPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "SplitView",
@@ -19,7 +19,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/split_view_page.hpp",
     };
 
-    explicit SplitViewPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit SplitViewPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, examples()));
@@ -28,45 +28,42 @@ public:
 private:
     Element makeContent(const char* body) {
         return Column()
-            .spacing(12.0f)
-            .padding(Thickness::all(20.0f))
-            .children({
+            | Spacing << (12.0f)
+            | Padding << (Thickness::all(20.0f))
+            | Children << Elements{
                 text("内容区", Scale::TitleLarge),
                 text(body, Scale::BodyMedium),
-            });
+            };
     }
 
     Element makeSplit(SplitViewMode mode,
                       SplitViewPanePlacement placement,
                       bool open,
                       const char* body) {
-        List navigation;
-        navigation
-            .source(rowsSource({
-                Element(ListItem("收件箱").trailingText("24")) | properties::Key << "inbox",
-                ListItem("已发送") | properties::Key << "sent",
-                Element(ListItem("草稿").supportingText("3 封待发")) | properties::Key << "drafts",
-                ListItem("废纸篓") | properties::Key << "trash",
-            }))
-            .selectedIndex(0);
-        Element pane = Column()
-                           .spacing(8.0f)
-                           .padding(Thickness::all(12.0f))
-                           .children({
-                               text("导航", Scale::TitleMedium),
-                               Element(std::move(navigation)),
-                           });
+        Element navigation = List() | properties::Source << rowsSource({
+            Element(ListItem("收件箱") | TrailingText << "24") | Key << "inbox",
+            Element(ListItem("已发送")) | Key << "sent",
+            Element(ListItem("草稿") | SupportingText << "3 封待发")
+                | Key << "drafts",
+            Element(ListItem("废纸篓")) | Key << "trash",
+        }) | SelectedIndex << 0;
+        Element pane = Column() | Spacing << 8.0f
+            | Padding << Thickness::all(12.0f)
+            | Children << Elements{
+                  text("导航", Scale::TitleMedium),
+                  std::move(navigation),
+              };
         return SplitView()
-            | properties::Pane << std::move(pane)
-            | properties::Content << makeContent(body)
-            | properties::OnPaneOpenChanged << [](bool openNow) {
+            | Pane << std::move(pane)
+            | Content << makeContent(body)
+            | OnPaneOpenChanged << [](bool openNow) {
                 log(LogLevel::Info, std::string("splitview pane open: ") + (openNow ? "true" : "false"));
             }
-            | properties::Mode << mode
-            | properties::IsPaneOpen << open
-            | properties::PanePlacement << placement
-            | properties::MinWidth << 760.0f
-            | properties::MinHeight << 260.0f;
+            | Mode << mode
+            | IsPaneOpen << open
+            | PanePlacement << placement
+            | MinWidth << 760.0f
+            | MinHeight << 260.0f;
     }
 
     std::vector<DemoCase> examples() {
@@ -74,34 +71,34 @@ private:
             demoCase(
                 "内嵌侧栏",
                 "SplitView()\n"
-                "    .mode(SplitViewMode::Inline)\n"
-                "    .panePlacement(SplitViewPanePlacement::Left)\n"
-                "    .isPaneOpen(true)",
+                "    | Mode << SplitViewMode::Inline\n"
+                "    | PanePlacement << SplitViewPanePlacement::Left\n"
+                "    | IsPaneOpen << true",
                 makeSplit(SplitViewMode::Inline, SplitViewPanePlacement::Left, true,
                           "面板挤占内容区宽度，适合大窗口。"),
                 "面板与内容并排显示。"),
             demoCase(
                 "浮层侧栏",
                 "SplitView()\n"
-                "    .mode(SplitViewMode::Overlay)\n"
-                "    .panePlacement(SplitViewPanePlacement::Right)\n"
-                "    .isPaneOpen(true)",
+                "    | Mode << SplitViewMode::Overlay\n"
+                "    | PanePlacement << SplitViewPanePlacement::Right\n"
+                "    | IsPaneOpen << true",
                 makeSplit(SplitViewMode::Overlay, SplitViewPanePlacement::Right, true,
                           "面板覆盖在内容上方，点击遮罩或按 Esc 收起。"),
                 "面板贴在右侧，不改变内容区布局。"),
             demoCase(
                 "紧凑内嵌",
                 "SplitView()\n"
-                "    .mode(SplitViewMode::CompactInline)\n"
-                "    .isPaneOpen(true)",
+                "    | Mode << SplitViewMode::CompactInline\n"
+                "    | IsPaneOpen << true",
                 makeSplit(SplitViewMode::CompactInline, SplitViewPanePlacement::Left, true,
                           "紧凑模式收起为窄条，点击可展开完整面板。"),
                 "适合中等宽度窗口。"),
             demoCase(
                 "收起状态",
                 "SplitView()\n"
-                "    .mode(SplitViewMode::Inline)\n"
-                "    .isPaneOpen(false)",
+                "    | Mode << SplitViewMode::Inline\n"
+                "    | IsPaneOpen << false",
                 makeSplit(SplitViewMode::Inline, SplitViewPanePlacement::Left, false,
                           "侧栏收起后仅保留内容区。"),
                 "isPaneOpen(false) 时隐藏面板。"),

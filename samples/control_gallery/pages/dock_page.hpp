@@ -6,7 +6,7 @@
 
 namespace gallery {
 
-class DockPage final : public Page {
+class DockPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "Dock",
@@ -15,7 +15,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/dock_page.hpp",
     };
 
-    explicit DockPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit DockPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, examples()));
@@ -26,33 +26,33 @@ private:
         return {
             demoCase(
                 "边缘停靠与填充",
-                "Dock().children({\n"
+                "Dock() | Children << Elements{\n"
                 "    Dock::dock(Button(\"左侧\"), DockSide::Left),\n"
                 "    Dock::dock(Button(\"上方\"), DockSide::Top),\n"
-                "    Dock::dock(Card().content(TextBlock(\"填充\")), DockSide::Fill),\n"
-                "})",
+                "    Dock::dock(Card() | Content << TextBlock(\"填充\"), DockSide::Fill),\n"
+                "}",
                 Dock()
-                    .children({
+                    | Children << Elements{
                         Dock::dock(Button("左侧"), DockSide::Left),
                         Dock::dock(Button("上方"), DockSide::Top),
-                        Dock::dock(Card().content(text("填充", Scale::BodyLarge)), DockSide::Fill),
-                    })
-                    .minWidth(420.0f)
-                    .minHeight(160.0f),
+                        Dock::dock(Card() | Content << (text("填充", Scale::BodyLarge)), DockSide::Fill),
+                    }
+                    | MinWidth << (420.0f)
+                    | MinHeight << (160.0f),
                 "按声明顺序取走条带，Fill 取得剩余空间。"),
             demoCase(
                 "底栏布局",
-                "Dock().children({\n"
+                "Dock() | Children << Elements{\n"
                 "    Dock::dock(Button(\"底栏\"), DockSide::Bottom),\n"
-                "    Dock::dock(Card().content(TextBlock(\"内容\")), DockSide::Fill),\n"
-                "})",
+                "    Dock::dock(Card() | Content << TextBlock(\"内容\"), DockSide::Fill),\n"
+                "}",
                 Dock()
-                    .children({
+                    | Children << Elements{
                         Dock::dock(Button("底栏"), DockSide::Bottom),
-                        Dock::dock(Card().content(text("内容", Scale::BodyLarge)), DockSide::Fill),
-                    })
-                    .minWidth(420.0f)
-                    .minHeight(160.0f),
+                        Dock::dock(Card() | Content << (text("内容", Scale::BodyLarge)), DockSide::Fill),
+                    }
+                    | MinWidth << (420.0f)
+                    | MinHeight << (160.0f),
                 "底栏固定高度，内容区自动填充上方剩余区域。"),
         };
     }

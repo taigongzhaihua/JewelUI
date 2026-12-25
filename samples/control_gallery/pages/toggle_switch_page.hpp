@@ -7,7 +7,7 @@
 
 namespace gallery {
 
-class ToggleSwitchPage final : public Page {
+class ToggleSwitchPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "ToggleSwitch",
@@ -16,7 +16,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/toggle_switch_page.hpp",
     };
 
-    explicit ToggleSwitchPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit ToggleSwitchPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, examples()));
@@ -33,29 +33,29 @@ private:
             demoCase(
                 "双向绑定",
                 "ToggleSwitch()\n"
-                "    | properties::Checked << bindTwoWay(on)",
-                Row().spacing(12.0f).children({
-                    ToggleSwitch() | properties::Checked << bindTwoWay(on),
+                "    | Checked << bindTwoWay(on)",
+                Row() | Spacing << (12.0f) | Children << Elements{
+                    ToggleSwitch() | Checked << bindTwoWay(on),
                     text(bind(caption)),
-                }),
+                },
                 "点击切换开关并更新绑定值。"),
             demoCase(
                 "初始状态",
-                "ToggleSwitch() | properties::Checked << false\n"
-                "ToggleSwitch() | properties::Checked << true",
-                Row().spacing(16.0f).children({
-                    ToggleSwitch() | properties::Checked << false,
-                    ToggleSwitch() | properties::Checked << true,
-                }),
+                "ToggleSwitch() | Checked << false\n"
+                "ToggleSwitch() | Checked << true",
+                Row() | Spacing << (16.0f) | Children << Elements{
+                    ToggleSwitch() | Checked << false,
+                    ToggleSwitch() | Checked << true,
+                },
                 "由模型决定初始为关或开。"),
             demoCase("禁用状态", "ToggleSwitch()\n"
-                                 "    | properties::Checked << true\n"
-                                 "    | properties::Enabled << false",
-                     Row().spacing(12.0f).children({
+                                 "    | Checked << true\n"
+                                 "    | Enabled << false",
+                     Row() | Spacing << (12.0f) | Children << Elements{
                          ToggleSwitch()
-                             | properties::Checked << true
-                             | properties::Enabled << false,
-                     }),
+                             | Checked << true
+                             | Enabled << false,
+                     },
                      "禁用后不响应点击与键盘切换。"),
         };
     }

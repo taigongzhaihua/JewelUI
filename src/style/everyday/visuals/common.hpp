@@ -12,7 +12,9 @@
 #include <jewel/graphics/box_shape.hpp>
 #include <jewel/graphics/brush.hpp>
 #include <jewel/graphics/color.hpp>
+#include <jewel/graphics/ellipse_shape.hpp>
 #include <jewel/graphics/geometry.hpp>
+#include <jewel/graphics/gradient_brush.hpp>
 #include <jewel/graphics/path_shape.hpp>
 #include <jewel/graphics/shadow_style.hpp>
 #include <jewel/graphics/shape.hpp>
@@ -101,6 +103,210 @@ inline Color flatOr(const Brush& brush, Color fallback) {
     return fallback;
 }
 
+/// @brief 在线性空间按比例混合两种颜色。
+/// @param[in] from 起始颜色。
+/// @param[in] to 目标颜色。
+/// @param[in] amount 混合比例；0 保留 `from`，1 得到 `to`。
+/// @return 混合后的颜色。
+inline Color mixColor(Color from, Color to, float amount) noexcept {
+    const float t = std::clamp(amount, 0.0f, 1.0f);
+    return Color{from.r + (to.r - from.r) * t,
+                 from.g + (to.g - from.g) * t,
+                 from.b + (to.b - from.b) * t,
+                 from.a + (to.a - from.a) * t};
+}
+
+/// @brief 构造两端渐变；高对比度或两端同色时退化为纯色。
+/// @param[in] theme 当前主题。
+/// @param[in] from 起点颜色，同时作为渐变的单色投影。
+/// @param[in] to 终点颜色。
+/// @param[in] start 起点相对坐标。
+/// @param[in] end 终点相对坐标。
+/// @return 线性渐变或纯色画刷。
+inline Brush twoToneGradient(const Theme& theme,
+                             Color from,
+                             Color to,
+                             Point start = Point{0.05f, 0.0f},
+                             Point end = Point{0.95f, 1.0f}) {
+    if (isHighContrast(theme) || from == to) {
+        return SolidBrush{from};
+    }
+    LinearGradientBrush gradient;
+    gradient.start = start;
+    gradient.end = end;
+    gradient.stops = {GradientStop{0.0f, from}, GradientStop{1.0f, to}};
+    gradient.interpolation = GradientInterpolation::Oklab;
+    return gradient;
+}
+
+/// @brief 浮层表面的浅色透明度：接近不透明，略带通透感但不依赖背景模糊。
+inline constexpr float kFloatingAlphaLight = 0.96f;
+
+/// @brief 浮层表面的深色透明度：接近不透明，略带通透感但不依赖背景模糊。
+inline constexpr float kFloatingAlphaDark = 0.94f;
+
+/// @brief 进度指示的强调渐变：从 `Primary` 过渡到与 `Tertiary` 混合的色调。
+///
+/// 只用于进度条与进度环；高对比度下退回纯色。
+/// @param[in] theme 当前主题。
+/// @return 渐变或纯色画刷。
+inline Brush progressGradient(const Theme& theme) {
+    const Color base = theme.color(ColorRole::Primary);
+    const Color end = mixColor(base, theme.color(ColorRole::Tertiary), 0.34f);
+    return twoToneGradient(theme, base, end, Point{0.08f, 0.0f}, Point{0.92f, 1.0f});
+}
+
+/// @brief 是否设置了显式背景覆盖；装饰性渐变与高光在覆盖时跳过。
+/// @param[in] host 视觉宿主。
+/// @return 存在显式背景时为 `true`。
+inline bool hasBackgroundOverride(VisualHost& host) {
+    return !host.resolveVisualBackground(Brush::none()).isNone();
+}
+
+/// @brief 是否设置了显式阴影覆盖。
+/// @param[in] host 视觉宿主。
+/// @return 存在显式阴影时为 `true`。
+inline bool hasShadowOverride(VisualHost& host) {
+    return !host.resolveVisualShadow(ShadowStyle{}).isEmpty();
+}
+
+/// @brief 在形状下方绘制一层中性柔和投影（不替换显式阴影覆盖）。
+/// @param[in,out] context 绘制上下文。
+/// @param[in] host 视觉宿主。
+/// @param[in] theme 当前主题。
+/// @param[in] shape 投下投影的轮廓。
+/// @param[in] color 阴影颜色；应使用中性冷墨色。
+/// @param[in] alpha 阴影透明度。
+/// @param[in] blurRadius 模糊半径，单位 DIP。
+/// @param[in] offset 偏移，单位 DIP。
+inline void paintSoftShadow(PaintContext& context,
+                            VisualHost& host,
+                            const Theme& theme,
+                            const Shape& shape,
+                            Color color,
+                            float alpha,
+                            float blurRadius,
+                            Point offset = Point{0.0f, 2.0f}) {
+    if (isHighContrast(theme) || !(alpha > 0.0f) || !(blurRadius > 0.0f) ||
+        hasShadowOverride(host)) {
+        return;
+    }
+    ShadowStyle shadow;
+    shadow.color = color.withAlpha(alpha);
+    shadow.blurRadius = blurRadius;
+    shadow.offset = offset;
+    context.drawShadow(shape, host.resolveVisualShadow(shadow));
+}
+
+/// @brief 绘制浮层表面：接近不透明的纯色色调，不依赖窗口级或背景模糊。
+///
+/// 分层浮层窗口的最终合成由系统完成，无法采样其背后的内容；这里只用轻微半透明
+/// 建立通透感，圆角由形状遮罩保证。高对比度下退回完全不透明。
+/// @param[in,out] context 绘制上下文。
+/// @param[in] host 视觉宿主。
+/// @param[in] theme 当前主题。
+/// @param[in] shape 浮层轮廓。
+/// @param[in] role 表面角色。
+/// @param[in] alphaLight 浅色透明度。
+/// @param[in] alphaDark 深色透明度。
+/// @return 实际绘制的画刷；显式覆盖存在时原样返回。
+inline Brush paintFloatingSurface(PaintContext& context,
+                                  VisualHost& host,
+                                  const Theme& theme,
+                                  const Shape& shape,
+                                  ColorRole role,
+                                  float alphaLight = kFloatingAlphaLight,
+                                  float alphaDark = kFloatingAlphaDark) {
+    const Brush override = host.resolveVisualBackground(Brush::none());
+    if (!override.isNone()) {
+        context.drawShape(shape, override);
+        return override;
+    }
+    const float alpha =
+        isHighContrast(theme) ? 1.0f : (isDark(theme) ? alphaDark : alphaLight);
+    const Brush fill = host.resolveVisualBackground(SolidBrush{theme.color(role).withAlpha(alpha)});
+    if (!fill.isNone()) {
+        context.drawShape(shape, fill);
+    }
+    return fill;
+}
+
+/// @brief 以角色纯色绘制控件表面，不叠加渐变或高光。
+/// @param[in,out] context 绘制上下文。
+/// @param[in] host 视觉宿主。
+/// @param[in] theme 当前主题。
+/// @param[in] shape 控件轮廓。
+/// @param[in] role 表面角色。
+/// @return 实际绘制的画刷。
+inline Brush paintSurface(PaintContext& context,
+                          VisualHost& host,
+                          const Theme& theme,
+                          const Shape& shape,
+                          ColorRole role) {
+    const Brush override = host.resolveVisualBackground(Brush::none());
+    if (!override.isNone()) {
+        context.drawShape(shape, override);
+        return override;
+    }
+    const Brush fill = host.resolveVisualBackground(SolidBrush{theme.color(role)});
+    if (!fill.isNone()) {
+        context.drawShape(shape, fill);
+    }
+    return fill;
+}
+
+/// @brief 以 `Primary` 或 `Error` 纯色绘制强调轮廓，不叠加渐变或辉光。
+/// @param[in,out] context 绘制上下文。
+/// @param[in] host 视觉宿主。
+/// @param[in] theme 当前主题。
+/// @param[in] shape 控件轮廓。
+/// @param[in] danger 使用 `Error` 而非 `Primary`。
+/// @return 实际绘制的画刷。
+inline Brush paintAccent(PaintContext& context,
+                         VisualHost& host,
+                         const Theme& theme,
+                         const Shape& shape,
+                         bool danger = false) {
+    const Brush override = host.resolveVisualBackground(Brush::none());
+    if (!override.isNone()) {
+        context.drawShape(shape, override);
+        return override;
+    }
+    const ColorRole role = danger ? ColorRole::Error : ColorRole::Primary;
+    const Brush fill = host.resolveVisualBackground(SolidBrush{theme.color(role)});
+    if (!fill.isNone()) {
+        context.drawShape(shape, fill);
+    }
+    return fill;
+}
+
+/// @brief 以 `PrimaryContainer` 纯色绘制选中容器，可按进度淡入。
+/// @param[in,out] context 绘制上下文。
+/// @param[in] host 视觉宿主。
+/// @param[in] theme 当前主题。
+/// @param[in] shape 选中轮廓。
+/// @param[in] opacity 整体透明度。
+/// @return 实际绘制的画刷。
+inline Brush paintContainer(PaintContext& context,
+                            VisualHost& host,
+                            const Theme& theme,
+                            const Shape& shape,
+                            float opacity = 1.0f) {
+    if (!(opacity > 0.0f)) {
+        return Brush::none();
+    }
+    const Brush override = host.resolveVisualBackground(Brush::none());
+    const Brush fill = !override.isNone()
+                           ? override
+                           : host.resolveVisualBackground(
+                                 SolidBrush{theme.color(ColorRole::PrimaryContainer)});
+    if (fill.isNone()) {
+        return fill;
+    }
+    context.drawShape(shape, fill.withOpacity(std::clamp(opacity, 0.0f, 1.0f)));
+    return fill;
+}
+
 /// @brief 构造圆角矩形形状；圆角经宿主合并显式覆盖。
 /// @param[in] host 视觉宿主。
 /// @param[in] bounds 矩形。
@@ -157,18 +363,26 @@ inline TextStyle textStyle(VisualHost& host,
     return style;
 }
 
+/// @brief 四边等宽、同一画刷、圆角沿用形状自身的边框。
+/// @param[in] brush 边框画刷（纯色或渐变）。
+/// @param[in] width 线宽，单位 DIP。
+/// @return 边框样式。
+inline BorderStyle uniformBorder(const Brush& brush, float width = kStroke) {
+    BorderStyle border;
+    for (const BorderEdge edge :
+         {BorderEdge::Top, BorderEdge::Right, BorderEdge::Bottom, BorderEdge::Left}) {
+        border.edge(edge).width = width;
+        border.edge(edge).brush = brush;
+    }
+    return border;
+}
+
 /// @brief 四边等宽、单色、圆角沿用形状自身的边框。
 /// @param[in] color 边框颜色。
 /// @param[in] width 线宽，单位 DIP。
 /// @return 边框样式。
 inline BorderStyle uniformBorder(Color color, float width = kStroke) {
-    BorderStyle border;
-    for (const BorderEdge edge :
-         {BorderEdge::Top, BorderEdge::Right, BorderEdge::Bottom, BorderEdge::Left}) {
-        border.edge(edge).width = width;
-        border.edge(edge).brush = SolidBrush{color};
-    }
-    return border;
+    return uniformBorder(Brush{SolidBrush{color}}, width);
 }
 
 /// @brief 交互反馈的颜色组：状态层、水波纹与高对比度替代画法。
@@ -388,7 +602,7 @@ inline void drawChevron(PaintContext& context,
         Brush::none(), stroke);
 }
 
-/// @brief 构造浮层阴影：按层级取阴影并压到容器下面。
+/// @brief 绘制浮层的单层中性阴影（冷墨色，不叠主色光晕）。
 /// @param[in,out] context 绘制上下文。
 /// @param[in] host 视觉宿主。
 /// @param[in] theme 当前主题。
@@ -399,6 +613,9 @@ inline void paintElevatedShadow(PaintContext& context,
                                 const Theme& theme,
                                 const Shape& surface,
                                 ElevationLevel level) {
+    if (isHighContrast(theme)) {
+        return;
+    }
     const ShadowStyle shadow = host.resolveVisualShadow(elevatedShadow(theme, level));
     if (!shadow.isEmpty()) {
         context.drawShadow(surface, shadow);

@@ -17,12 +17,13 @@
 namespace jewel::style::everyday {
 namespace {
 
-// Everyday 进度条（设计 10 §5.3）：轨道高 6、圆角 3、活动段 Primary、轨道 OutlineVariant；
-// 确定进度更新 180ms ease-out；不确定进度用移动短段；减少动效时静态显示。
+// Everyday 进度条（设计 10 §5.3）：轨道高 6、圆角 3、活动段 Primary→Tertiary 渐变、
+// 轨道 OutlineVariant 纯色；确定进度更新 240ms ease-out-quint；不确定进度用移动短段；
+// 减少动效时静态显示。
 constexpr float kTrackHeight = 6.0f;
-constexpr auto kLoopDuration = std::chrono::milliseconds(1200);
+constexpr auto kLoopDuration = std::chrono::milliseconds(1400);
 constexpr float kIndeterminateWidth = 0.32f;
-constexpr std::int64_t kProgressMs = 180;
+constexpr std::int64_t kProgressMs = 240;
 
 Color flatOr(const Brush& brush, Color fallback) {
     if (const std::optional<Color> flat = brush.flatColor(); flat.has_value()) {
@@ -91,7 +92,8 @@ void EverydayProgressBarVisual::ensureLoop() {
         return;
     }
     loop_ = host_.animateVisual(
-        anim::bind(anim::Tween<float>{anim::Timeline{.duration = kLoopDuration}, 0.0f, 1.0f},
+        anim::bind(anim::Tween<float>{anim::Timeline{.duration = kLoopDuration}, 0.0f, 1.0f,
+                                      detail::kLoopDrift},
                    phase_.target())
             .forever());
 }
@@ -114,7 +116,7 @@ void EverydayProgressBarVisual::stateChanged(const ProgressBarView& view) {
     if (view.progress != target_) {
         target_ = view.progress;
         const anim::Duration ms = detail::scaledDuration(view.theme, kProgressMs);
-        host_.animateVisual(anim::tween(fill_, target_, ms, detail::kEaseOut));
+        host_.animateVisual(anim::tween(fill_, target_, ms, detail::kEaseOutQuint));
     }
 }
 
@@ -130,8 +132,16 @@ void EverydayProgressBarVisual::paint(PaintContext& context, const ProgressBarVi
     const Rect track{bounds.x, bounds.y + (bounds.height - height) * 0.5f, bounds.width, height};
     const float radius = height * 0.5f;
     const Shape trackShape = detail::roundedRect(host_, track, radius);
-    context.drawShape(trackShape, SolidBrush{trackColor(view)});
+    const Theme& theme = view.theme;
+    const Color trackTint = trackColor(view);
+    context.drawShape(trackShape, SolidBrush{trackTint});
     const Color active = activeColor(view);
+    const Brush activeBrush =
+        !view.enabled || detail::isHighContrast(theme)
+            ? Brush{SolidBrush{active}}
+            : (detail::hasBackgroundOverride(host_)
+                   ? host_.resolveVisualBackground(Brush::none())
+                   : detail::progressGradient(theme));
     const auto paintSpan = [&](float left, float right) {
         left = std::clamp(left, 0.0f, 1.0f);
         right = std::clamp(right, 0.0f, 1.0f);
@@ -140,7 +150,8 @@ void EverydayProgressBarVisual::paint(PaintContext& context, const ProgressBarVi
             return;
         }
         const Rect span{track.x + track.width * left, track.y, width, track.height};
-        context.drawShape(detail::roundedRect(host_, span, radius), SolidBrush{active});
+        const Shape spanShape = detail::roundedRect(host_, span, radius);
+        context.drawShape(spanShape, activeBrush);
     };
     if (view.indeterminate) {
         if (detail::reducedMotion(view.theme)) {

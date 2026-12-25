@@ -26,7 +26,7 @@ constexpr float kMinWidth = 64.0f;
 constexpr float kCheckSize = 14.0f;
 constexpr float kCheckGap = 6.0f;
 constexpr float kCheckWidth = 2.0f;
-constexpr std::int64_t kSelectMs = 120;
+constexpr std::int64_t kSelectMs = 220;
 
 bool isSubtle(const ToggleButtonView& view) noexcept {
     return view.variant == "subtle";
@@ -158,7 +158,7 @@ void EverydayToggleButtonVisual::stateChanged(const ToggleButtonView& view) {
         checked_ = view.checked;
         const anim::Duration ms = detail::scaledDuration(view.theme, kSelectMs);
         host_.animateVisual(
-            anim::tween(selected_, view.checked ? 1.0f : 0.0f, ms, detail::kEaseInOut));
+            anim::tween(selected_, view.checked ? 1.0f : 0.0f, ms, detail::kSpringSnappy));
     }
 }
 

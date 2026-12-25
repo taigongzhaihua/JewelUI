@@ -7,7 +7,7 @@
 
 namespace gallery {
 
-class ButtonPage final : public Page {
+class ButtonPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "Button",
@@ -16,7 +16,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/button_page.hpp",
     };
 
-    explicit ButtonPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit ButtonPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, {counter(), variants()}));
@@ -29,23 +29,22 @@ private:
     DemoCase counter() {
         const std::string variant = everydayDesign() ? "primary" : "filled";
         auto code = bind(interactive).map([variant](bool enabled) {
-            return "jewel::Element counter(jewel::Property<int>& clicks) {\n"
-                   "    using namespace jewel::properties;\n"
-                   "    return jewel::Button(\"计数 +1\")\n"
+            return "Element counter(Property<int>& clicks) {\n"
+                   "    return Button(\"计数 +1\")\n"
                    "        | Variant << \"" + variant + "\"\n"
                    "        | Enabled << " + (enabled ? "true" : "false") + "\n"
                    "        | OnCommand << [&clicks] { clicks.set(clicks.get() + 1); };\n"
                    "}";
         });
         return liveDemo("用命令响应点击", std::move(code),
-            Row().spacing(16.0f).children({
-                Button("计数 +1") | properties::Variant << variant
-                    | properties::Enabled << bind(interactive)
-                    | properties::OnCommand << [this] { clicks.set(clicks.get() + 1); },
+            Row() | Spacing << (16.0f) | Children << Elements{
+                Button("计数 +1") | Variant << variant
+                    | Enabled << bind(interactive)
+                    | OnCommand << [this] { clicks.set(clicks.get() + 1); },
                 text(bind(clicks).map([](int n) { return "已点击 " + std::to_string(n) + " 次"; })),
-                Button("清零") | properties::Variant << subtleButtonVariant()
-                    | properties::OnCommand << [this] { clicks.set(0); },
-            }),
+                Button("清零") | Variant << subtleButtonVariant()
+                    | OnCommand << [this] { clicks.set(0); },
+            },
             demoSwitch("启用计数按钮", interactive),
             "点击或聚焦后按空格。关闭开关再试：Enabled 会阻止命令执行，但不会清空计数。"
             "展开代码观察参数变化；传入的 clicks 需要比按钮活得更久。");
@@ -53,11 +52,11 @@ private:
 
     DemoCase variants() {
         Elements buttons;
-        std::string code = "using namespace jewel;\nElement actions = Wrap() | properties::Spacing << 12.0f\n"
-                           "    | properties::Children << Elements{\n";
+        std::string code = "using namespace jewel;\nusing namespace jewel::properties;\nElement actions = Wrap() | Spacing << 12.0f\n"
+                           "    | Children << Elements{\n";
         const auto add = [&](std::string label, std::string variant) {
-            buttons.push_back(Button(label) | properties::Variant << variant);
-            code += "        Button(\"" + label + "\") | properties::Variant << \"" + variant + "\",\n";
+            buttons.push_back(Button(label) | Variant << variant);
+            code += "        Button(\"" + label + "\") | Variant << \"" + variant + "\",\n";
         };
         if (everydayDesign()) {
             add("标准", "");
@@ -74,7 +73,7 @@ private:
         }
         code += "    };";
         return demoCase("选择视觉强调级别", std::move(code),
-            Wrap().spacing(12.0f).lineSpacing(8.0f).children(std::move(buttons)),
+            Wrap() | Spacing << (12.0f) | LineSpacing << (8.0f) | Children << (std::move(buttons)),
             "把最醒目的样式留给主要操作。这里仅比较当前设计包提供的样式，没有绑定业务命令。");
     }
 };

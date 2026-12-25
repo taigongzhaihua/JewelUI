@@ -6,6 +6,8 @@
 
 #include <optional>
 
+#include "interaction_feedback.hpp"
+
 namespace jewel::style::md3 {
 namespace {
 
@@ -36,15 +38,17 @@ Variant variantOf(const CardView& view) noexcept {
 // 卡片没有交互，因此这里没有锚定变量、也没有过渡：每次绘制都按当前快照直接算。
 class Md3CardVisual final : public CardVisual {
 public:
-    explicit Md3CardVisual(VisualHost& host) : host_(host) {}
+    explicit Md3CardVisual(VisualHost& host) : host_(host), feedback_(host) {}
 
     Size measure(const CardView& view, Size available, std::optional<Size> content) override;
+    // 容器轮廓：四种圆角共用 `corner-medium`，显式覆盖仍由宿主合并。
+    Shape surface(const CardView& view) const override;
     void stateChanged(const CardView& view) override;
+    void pressed(const CardView& view, Point position) override;
+    void released(const CardView& view) override;
     void paint(PaintContext& context, const CardView& view) override;
 
 private:
-    // 容器轮廓：四种圆角共用 `corner-medium`，显式覆盖仍由宿主合并。
-    Shape surface(const CardView& view) const;
     Brush resolvedBackground(const CardView& view) const;
     // 样式名给的轮廓令牌；空表示没有轮廓。
     BorderStyle tokenBorder(const CardView& view) const;
@@ -52,6 +56,7 @@ private:
     ShadowStyle tokenShadow(const CardView& view) const;
 
     VisualHost& host_;
+    InteractionFeedback feedback_;
 };
 
 Shape Md3CardVisual::surface(const CardView& view) const {
@@ -107,8 +112,21 @@ Size Md3CardVisual::measure(const CardView& view,
 }
 
 void Md3CardVisual::stateChanged(const CardView& view) {
-    // 纯容器没有交互状态；钩子留着是为了契约一致，将来要加悬停抬升时就在这里起过渡。
-    (void)view;
+    const bool interactive = view.interactive && view.enabled;
+    feedback_.stateChanged(view.theme, interactive && view.hovered,
+                           interactive && view.pressed, interactive && view.focused);
+}
+
+void Md3CardVisual::pressed(const CardView& view, Point position) {
+    if (view.interactive) {
+        feedback_.pressed(position);
+    }
+}
+
+void Md3CardVisual::released(const CardView& view) {
+    if (view.interactive) {
+        feedback_.released();
+    }
 }
 
 void Md3CardVisual::paint(PaintContext& context, const CardView& view) {
@@ -127,6 +145,12 @@ void Md3CardVisual::paint(PaintContext& context, const CardView& view) {
     const BorderStyle border = host_.resolveVisualBorder(tokenBorder(view));
     if (!border.isEmpty()) {
         context.drawBorder(bounds, border);
+    }
+    if (view.interactive && view.enabled) {
+        const Color tint = view.theme.color(style::ColorRole::OnSurface);
+        feedback_.paintStateLayers(context, bounds, tint);
+        feedback_.paintRipple(context, bounds, view.bounds, tint);
+        feedback_.paintFocus(context, view.theme, bounds, 3.5f);
     }
 }
 

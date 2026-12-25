@@ -9,7 +9,7 @@
 
 namespace gallery {
 
-class TreeViewPage final : public Page {
+class TreeViewPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "TreeView",
@@ -18,7 +18,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/tree_view_page.hpp",
     };
 
-    explicit TreeViewPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit TreeViewPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, examples()));
@@ -29,10 +29,9 @@ private:
         return Ref<TreeViewItem>(new TreeViewItem(title));
     }
 
-    Element treeElement(TreeView& tree) {
-        return Element(tree)
-            | properties::MinWidth << 360.0f
-            | properties::MaxWidth << 480.0f
+    Element treeElement(Element tree) {
+        return std::move(tree) | MinWidth << 360.0f
+            | MaxWidth << 480.0f
             | properties::HorizontalAlignment << HorizontalAlignment::Left;
     }
 
@@ -50,53 +49,53 @@ private:
         Ref<TreeViewItem> settings = makeItem("设置");
         settings->icon(jewel::style::standardIcon<jewel::style::StandardIcon::Settings>());
 
-        TreeView expanded;
-        expanded.roots({docs, settings})
-            .selectedItem(reports.get())
-            .onSelectionChanged([](TreeViewItem* item) {
-                if (item != nullptr) {
-                    log(LogLevel::Info, "treeview selected: " + item->header());
-                }
-            })
-            .onItemInvoked([](TreeViewItem* item) {
-                if (item != nullptr) {
-                    log(LogLevel::Info, "treeview invoked: " + item->header());
-                }
-            });
+        Element expanded = TreeView()
+            | Roots << std::vector<Ref<TreeViewItem>>{docs, settings}
+            | SelectedItem << reports
+            | OnSelectionChanged << [](TreeViewItem* item) {
+                  if (item != nullptr) {
+                      log(LogLevel::Info, "treeview selected: " + item->header());
+                  }
+              }
+            | OnItemInvoked << [](TreeViewItem* item) {
+                  if (item != nullptr) {
+                      log(LogLevel::Info, "treeview invoked: " + item->header());
+                  }
+              };
 
         Ref<TreeViewItem> folder = makeItem("项目");
         Ref<TreeViewItem> src = makeItem("src");
         Ref<TreeViewItem> readme = makeItem("README.md");
         folder->items({src, readme});
         folder->isExpanded(false);
-        TreeView collapsed;
-        collapsed.roots({folder})
-            .onSelectionChanged([](TreeViewItem* item) {
-                if (item != nullptr) {
-                    log(LogLevel::Info, "treeview selected: " + item->header());
-                }
-            })
-            .onItemInvoked([](TreeViewItem* item) {
-                if (item != nullptr) {
-                    log(LogLevel::Info, "treeview invoked: " + item->header());
-                }
-            });
+        Element collapsed = TreeView()
+            | Roots << std::vector<Ref<TreeViewItem>>{folder}
+            | OnSelectionChanged << [](TreeViewItem* item) {
+                  if (item != nullptr) {
+                      log(LogLevel::Info, "treeview selected: " + item->header());
+                  }
+              }
+            | OnItemInvoked << [](TreeViewItem* item) {
+                  if (item != nullptr) {
+                      log(LogLevel::Info, "treeview invoked: " + item->header());
+                  }
+              };
 
         return {
             demoCase(
                 "展开的层级树",
                 "docs->items({reports, pictures});\n"
                 "docs->isExpanded(true);\n"
-                "TreeView().roots({docs, settings})\n"
-                "    .selectedItem(reports.get())",
-                treeElement(expanded),
+                "TreeView() | Roots << roots\n"
+                "    | SelectedItem << reports",
+                treeElement(std::move(expanded)),
                 "点击箭头展开/折叠，点击条目选择，双击或回车调用。"),
             demoCase(
                 "折叠的层级树",
                 "folder->items({src, readme});\n"
                 "folder->isExpanded(false);\n"
-                "TreeView().roots({folder})",
-                treeElement(collapsed),
+                "TreeView() | Roots << roots",
+                treeElement(std::move(collapsed)),
                 "折叠后只显示根节点，子项在展开时挂载。"),
         };
     }

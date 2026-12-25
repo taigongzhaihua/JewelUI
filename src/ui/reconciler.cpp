@@ -2,6 +2,7 @@
 
 #include <jewel/core/log.hpp>
 #include <jewel/ui/component.hpp>
+#include <jewel/ui/content_control.hpp>
 
 #include <algorithm>
 #include <bit>
@@ -221,7 +222,15 @@ ReconcileStats Reconciler::reconcile(const Element& element, Widget& parent) {
         patchFromElement(parent, element, stats_);
     }
     if (Widget* host = childHost(parent); host != nullptr) {
-        reconcileChildren(*host, element.children());
+        auto* content = dynamic_cast<ContentControl*>(&parent);
+        if (element.isValid() && content != nullptr && element.children().empty() &&
+            content->contentView() == nullptr) {
+            const Element value = content->content();
+            const Element single[1] = {value};
+            reconcileChildren(*host, std::span<const Element>(single, value.isValid() ? 1 : 0));
+        } else {
+            reconcileChildren(*host, element.children());
+        }
     }
     return stats_;
 }
@@ -298,7 +307,15 @@ Ref<Widget> Reconciler::mountElement(const Element& element, Dispatcher& dispatc
     if (auto* component = dynamic_cast<Component*>(widget.get())) {
         rebuildComponent(*component);
     } else if (Widget* host = childHost(*widget); host != nullptr) {
-        reconcileChildren(*host, element.children(), parts);
+        auto* content = dynamic_cast<ContentControl*>(widget.get());
+        if (content != nullptr && element.children().empty() && content->contentView() == nullptr) {
+            const Element value = content->content();
+            const Element single[1] = {value};
+            reconcileChildren(*host, std::span<const Element>(single, value.isValid() ? 1 : 0),
+                              parts);
+        } else {
+            reconcileChildren(*host, element.children(), parts);
+        }
     }
 
     return widget;
@@ -317,7 +334,15 @@ void Reconciler::updateWidget(Widget& widget, const Element& element, TemplateAc
         return;
     }
     if (Widget* host = childHost(widget); host != nullptr) {
-        reconcileChildren(*host, element.children(), parts);
+        auto* content = dynamic_cast<ContentControl*>(&widget);
+        if (content != nullptr && element.children().empty() && content->contentView() == nullptr) {
+            const Element value = content->content();
+            const Element single[1] = {value};
+            reconcileChildren(*host, std::span<const Element>(single, value.isValid() ? 1 : 0),
+                              parts);
+        } else {
+            reconcileChildren(*host, element.children(), parts);
+        }
     }
 }
 

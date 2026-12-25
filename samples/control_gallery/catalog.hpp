@@ -5,7 +5,10 @@
 #include <algorithm>
 #include <sstream>
 
+#include "pages/animation_page.hpp"
+#include "pages/async_page.hpp"
 #include "pages/badge_page.hpp"
+#include "pages/binding_page.hpp"
 #include "pages/border_page.hpp"
 #include "pages/button_page.hpp"
 #include "pages/canvas_page.hpp"
@@ -17,6 +20,7 @@
 #include "pages/dialog_page.hpp"
 #include "pages/divider_page.hpp"
 #include "pages/dock_page.hpp"
+#include "pages/effects_page.hpp"
 #include "pages/expander_page.hpp"
 #include "pages/fab_page.hpp"
 #include "pages/frame_page.hpp"
@@ -29,6 +33,7 @@
 #include "pages/navigation_view_page.hpp"
 #include "pages/number_box_page.hpp"
 #include "pages/page_demo.hpp"
+#include "pages/pipeline_page.hpp"
 #include "pages/progress_bar_page.hpp"
 #include "pages/progress_ring_page.hpp"
 #include "pages/radio_button_page.hpp"
@@ -42,9 +47,11 @@
 #include "pages/split_button_page.hpp"
 #include "pages/split_view_page.hpp"
 #include "pages/stack_page.hpp"
+#include "pages/state_machine_page.hpp"
 #include "pages/tab_control_page.hpp"
 #include "pages/text_block_page.hpp"
 #include "pages/text_box_page.hpp"
+#include "pages/theme_page.hpp"
 #include "pages/title_bar_page.hpp"
 #include "pages/toggle_button_page.hpp"
 #include "pages/toggle_switch_page.hpp"
@@ -55,11 +62,14 @@
 
 namespace gallery {
 inline constexpr std::string_view kGroupOrder[] = {
-    "按钮", "选择", "输入", "集合", "导航", "浮层", "反馈", "滚动", "布局", "媒体",
+    "框架", "按钮", "选择", "输入", "集合", "导航", "浮层", "反馈", "滚动", "布局", "媒体",
 };
 
 inline SvgDocument groupIcon(std::string_view group) {
     using style::StandardIcon;
+    if (group == "框架") {
+        return style::standardIcon<StandardIcon::Component>();
+    }
     if (group == "按钮") {
         return style::standardIcon<StandardIcon::MousePointer>();
     }
@@ -95,6 +105,27 @@ inline SvgDocument groupIcon(std::string_view group) {
 
 inline SvgDocument pageIcon(std::string_view name) {
     using style::StandardIcon;
+    if (name == "Pipeline") {
+        return style::standardIcon<StandardIcon::Code>();
+    }
+    if (name == "Binding") {
+        return style::standardIcon<StandardIcon::Link>();
+    }
+    if (name == "Async") {
+        return style::standardIcon<StandardIcon::Timer>();
+    }
+    if (name == "Animation") {
+        return style::standardIcon<StandardIcon::Play>();
+    }
+    if (name == "Theme") {
+        return style::standardIcon<StandardIcon::Palette>();
+    }
+    if (name == "Effects") {
+        return style::standardIcon<StandardIcon::Paintbrush>();
+    }
+    if (name == "StateMachine") {
+        return style::standardIcon<StandardIcon::GitMerge>();
+    }
     if (name == "Button" || name == "SplitButton" || name == "IconButton") {
         return style::standardIcon<StandardIcon::MousePointer>();
     }
@@ -220,6 +251,13 @@ constexpr Entry entry(const char* summary) {
 }
 
 inline constexpr Entry catalog[] = {
+    entry<PipelinePage>("组合不可变元素与组件"),
+    entry<BindingPage>("让模型自动驱动界面"),
+    entry<AsyncPage>("后台计算与异步状态"),
+    entry<AnimationPage>("非线性缓动与播放句柄"),
+    entry<ThemePage>("主题令牌与无障碍设置"),
+    entry<EffectsPage>("渐变、亚克力与阴影"),
+    entry<StateMachinePage>("用转移表管理状态"),
     entry<ButtonPage>("点击执行命令"),
     entry<SplitButtonPage>("主操作与下拉菜单"),
     entry<ToggleButtonPage>("保留按钮选中状态"),

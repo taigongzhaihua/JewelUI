@@ -21,8 +21,8 @@ constexpr float kMinHeight = 32.0f;
 constexpr float kMinWidth = 120.0f;
 constexpr float kArrowSlot = 28.0f;
 constexpr float kArrowSize = 12.0f;
-constexpr std::int64_t kColorMs = 120;
-constexpr std::int64_t kOpenMs = 120;
+constexpr std::int64_t kColorMs = 160;
+constexpr std::int64_t kOpenMs = 180;
 
 enum class Variant : int {
     Outline = 0,
@@ -112,23 +112,25 @@ Shape EverydayComboBoxVisual::surface(const ComboBoxView& view) const {
 void EverydayComboBoxVisual::stateChanged(const ComboBoxView& view) {
     if (view.hovered != hovered_) {
         hovered_ = view.hovered;
-        const std::int64_t ms = view.hovered ? 120 : 150;
+        const std::int64_t ms = view.hovered ? 140 : 180;
         host_.animateVisual(anim::tween(hover_, view.hovered ? 1.0f : 0.0f,
                                         detail::scaledDuration(view.theme, ms),
-                                        detail::kEaseOut));
+                                        view.hovered ? detail::kEaseOut
+                                                     : detail::kEaseInOutSine));
     }
     if (view.focused != focused_) {
         focused_ = view.focused;
         host_.animateVisual(anim::tween(focus_, view.focused ? 1.0f : 0.0f,
                                         detail::scaledDuration(view.theme, kColorMs),
-                                        detail::kEaseOut));
+                                        view.focused ? detail::kEaseOutBack
+                                                     : detail::kEaseInOutSine));
     }
     if (view.open != openState_) {
         openState_ = view.open;
-        const std::int64_t ms = view.open ? kOpenMs : 90;
+        const std::int64_t ms = view.open ? kOpenMs : 110;
         host_.animateVisual(anim::tween(open_, view.open ? 1.0f : 0.0f,
                                         detail::scaledDuration(view.theme, ms),
-                                        view.open ? detail::kEaseOut : detail::kEaseIn));
+                                        view.open ? detail::kEaseOutQuint : detail::kEaseIn));
     }
 }
 
@@ -138,15 +140,21 @@ void EverydayComboBoxVisual::paint(PaintContext& context, const ComboBoxView& vi
     const ColorRole fillRole =
         variantOf(view) == Variant::Subtle ? ColorRole::SurfaceContainerLow
                                            : ColorRole::SurfaceContainerLowest;
-    const Brush container =
-        !view.enabled ? SolidBrush{detail::disabledBackground(theme)}
-                      : host_.resolveVisualBackground(theme.brush(fillRole));
-    if (!container.isNone()) {
-        context.drawShape(background, container);
+    const float focus = std::clamp(focus_.get(), 0.0f, 1.0f);
+    if (!view.enabled) {
+        const Brush disabled =
+            host_.resolveVisualBackground(SolidBrush{detail::disabledBackground(theme)});
+        if (!disabled.isNone()) {
+            context.drawShape(background, disabled);
+        }
+    } else {
+        const Brush container = host_.resolveVisualBackground(theme.brush(fillRole));
+        if (!container.isNone()) {
+            context.drawShape(background, container);
+        }
     }
     if (view.enabled) {
         const float hover = std::clamp(hover_.get(), 0.0f, 1.0f);
-        const float focus = std::clamp(focus_.get(), 0.0f, 1.0f);
         if (hover > 0.0f && focus < 1.0f) {
             const float alpha =
                 (detail::isDark(theme) ? detail::kHoverAlphaDark : detail::kHoverAlphaLight) *
@@ -163,10 +171,9 @@ void EverydayComboBoxVisual::paint(PaintContext& context, const ComboBoxView& vi
     if (const BorderStyle resolved = host_.resolveVisualBorder(rest); !resolved.isEmpty()) {
         context.drawBorder(background, resolved);
     }
-    const float focus = std::clamp(focus_.get(), 0.0f, 1.0f);
     if (view.enabled && focus > 0.0f) {
-        BorderStyle focused = detail::uniformBorder(theme.color(ColorRole::Primary).withAlpha(focus),
-                                                    detail::kFocusWidth);
+        BorderStyle focused = detail::uniformBorder(
+            theme.color(ColorRole::Primary).withAlpha(focus), detail::kFocusWidth);
         if (const BorderStyle resolved = host_.resolveVisualBorder(focused); !resolved.isEmpty()) {
             context.drawBorder(background, resolved);
         }
@@ -201,7 +208,12 @@ void EverydayComboBoxVisual::paint(PaintContext& context, const ComboBoxView& vi
     stroke.width = 1.5f;
     stroke.cap = LineCap::Round;
     stroke.join = LineJoin::Round;
-    stroke.brush = SolidBrush{arrowColor(view)};
+    Color arrowTint = arrowColor(view);
+    if (view.enabled && !detail::isHighContrast(theme)) {
+        const float active = std::max(std::clamp(open_.get(), 0.0f, 1.0f), focus * 0.65f);
+        arrowTint = detail::mixColor(arrowTint, theme.color(ColorRole::Primary), active);
+    }
+    stroke.brush = SolidBrush{arrowTint};
     context.drawShape(arrow, Brush::none(), stroke);
 }
 

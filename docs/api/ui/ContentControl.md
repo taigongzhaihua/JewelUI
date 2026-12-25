@@ -45,6 +45,6 @@ void checkContent() {
 
 基类负责保存内容，默认的 `onContentChanged()` 不负责挂载现成实例。每次设置都会在更新存储之后调用该钩子，即使重复设置同一个值。以上 `Slot` 只计数，没有建立运行时子树。需要立即承载页面时选用已有宿主，例如 `Window::content(page)`。
 
-声明通道在模板尚未展开时把元素写入声明列表；有内容部件时，框架将内容交给 `PART_Content`，避免覆盖整个模板根。不要把 `children()[0]` 固定解释为业务内容。`contentTemplate(value)` 更新内容呈现模板并请求重新测量，不等于替换控件的 `templateOverride`。
+声明通道保存元素声明，并可用属性管道写成 `properties::Content << element`；协调器在模板展开后把这份内容投到 `PART_Content` 内容宿主，没有内容部件时投到控件自己的子列表，因此不会覆盖整个模板根。现成实例通道 `content(view)` 由宿主在 `onContentChanged()` 挂载；默认实现不挂载，`children()` 也不会因此出现节点，不要把 `children()[0]` 固定解释为业务内容。`contentTemplate(value)` 更新内容呈现模板并请求重新测量，不等于替换控件的 `templateOverride`。
 
 默认测量对已挂载子节点的宽、高分别取最大值，排列时使用本地内容盒。内边距由宿主统一提供。若要让多项依次排开，在内容内部再使用 [Row 或 Column](../controls/Stack.md)。

@@ -22,7 +22,9 @@ DesignTokens makeTokens() {
     tokens.densityScale = 1.0f;
     tokens.defaultBackdrop = WindowBackdrop::None;
     tokens.accent = tokens.light[ColorRole::Primary];
-    // 表面是平涂的语义表面，不依赖 Mica/Acrylic；材质层保持默认实色。
+    // 浮层窗口由分层窗口逐像素交给系统合成，最终合成不在 Vulkan 中完成，
+    // 无法采样窗口背后的像素做窗口级模糊。因此本包不声明任何 Acrylic/Blur
+    // 表面材质：浮层只用接近不透明的纯色色调与中性阴影建立层次。
     return tokens;
 }
 

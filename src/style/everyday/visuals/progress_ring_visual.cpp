@@ -19,13 +19,14 @@
 namespace jewel::style::everyday {
 namespace {
 
-// Everyday 圆环进度（设计 10 §5.3）：默认直径 20、线宽 2；轨道 OutlineVariant、
-// 进度弧 Primary；不确定旋转周期约 1200ms；减少动效时静态弧线。
+// Everyday 圆环进度（设计 10 §5.3）：默认直径 20、线宽 2；轨道 OutlineVariant 纯色、
+// 进度弧采用 Primary/Secondary/Tertiary 多停靠点渐变；不确定旋转周期 1400ms；
+// 减少动效时静态弧线。
 constexpr float kDiameter = 20.0f;
 constexpr float kStroke = 2.0f;
-constexpr auto kLoopDuration = std::chrono::milliseconds(1200);
-constexpr float kIndeterminateSweep = 90.0f;
-constexpr std::int64_t kProgressMs = 180;
+constexpr auto kLoopDuration = std::chrono::milliseconds(1400);
+constexpr float kIndeterminateSweep = 100.0f;
+constexpr std::int64_t kProgressMs = 240;
 constexpr float kPi = std::numbers::pi_v<float>;
 
 Color flatOr(const Brush& brush, Color fallback) {
@@ -45,7 +46,8 @@ void drawArc(PaintContext& context,
              float radius,
              float startDegrees,
              float sweepDegrees,
-             Color color) {
+             const Brush& brush,
+             Color capColor) {
     if (!(radius > 0.0f) || !(sweepDegrees > 0.0f)) {
         return;
     }
@@ -55,7 +57,7 @@ void drawArc(PaintContext& context,
     stroke.width = kStroke;
     stroke.cap = LineCap::Round;
     stroke.join = LineJoin::Round;
-    stroke.brush = SolidBrush{color};
+    stroke.brush = brush;
     float start = std::fmod(startDegrees, 360.0f);
     if (start < 0.0f) {
         start += 360.0f;
@@ -71,7 +73,7 @@ void drawArc(PaintContext& context,
         context.drawShape(
             Shape{EllipseShape{Rect{cap.x - kStroke * 0.5f, cap.y - kStroke * 0.5f, kStroke,
                                     kStroke}}},
-            SolidBrush{color}, noStroke);
+            SolidBrush{capColor}, noStroke);
     }
     const float perimeter = 2.0f * kPi * radius;
     stroke.dash.pattern = {perimeter * sweep / 360.0f, perimeter * (1.0f - sweep / 360.0f)};
@@ -139,7 +141,8 @@ void EverydayProgressRingVisual::ensureLoop() {
         return;
     }
     loop_ = host_.animateVisual(
-        anim::bind(anim::Tween<float>{anim::Timeline{.duration = kLoopDuration}, 0.0f, 1.0f},
+        anim::bind(anim::Tween<float>{anim::Timeline{.duration = kLoopDuration}, 0.0f, 1.0f,
+                                      detail::kLoopDrift},
                    phase_.target())
             .forever());
 }
@@ -162,7 +165,7 @@ void EverydayProgressRingVisual::stateChanged(const ProgressRingView& view) {
     if (view.progress != target_) {
         target_ = view.progress;
         const anim::Duration ms = detail::scaledDuration(view.theme, kProgressMs);
-        host_.animateVisual(anim::tween(fill_, target_, ms, detail::kEaseOut));
+        host_.animateVisual(anim::tween(fill_, target_, ms, detail::kEaseOutQuint));
     }
 }
 
@@ -175,18 +178,20 @@ void EverydayProgressRingVisual::paint(PaintContext& context, const ProgressRing
     if (view.indeterminate && !detail::reducedMotion(view.theme)) {
         ensureLoop();
     }
+    const Theme& theme = view.theme;
     const Point center{bounds.x + bounds.width * 0.5f, bounds.y + bounds.height * 0.5f};
     const float radius = (side - kStroke) * 0.5f;
     const Shape ring =
         EllipseShape{Rect{center.x - radius, center.y - radius, radius * 2.0f, radius * 2.0f}};
+    const Color trackTint = trackColor(view);
     StrokeStyle trackStroke;
     trackStroke.width = kStroke;
-    trackStroke.brush = SolidBrush{trackColor(view)};
+    trackStroke.brush = SolidBrush{trackTint};
     context.drawShape(ring, Brush::none(), trackStroke);
     float start = 0.0f;
     float sweep = 0.0f;
     if (view.indeterminate) {
-        if (detail::reducedMotion(view.theme)) {
+        if (detail::reducedMotion(theme)) {
             sweep = kIndeterminateSweep;
         } else {
             float phase = std::fmod(phase_.get(), 1.0f);
@@ -199,7 +204,29 @@ void EverydayProgressRingVisual::paint(PaintContext& context, const ProgressRing
     } else {
         sweep = std::clamp(fill_.get(), 0.0f, 1.0f) * 360.0f;
     }
-    drawArc(context, center, radius, start, sweep, activeColor(view));
+    const Color active = activeColor(view);
+    Brush arcBrush = SolidBrush{active};
+    if (view.enabled && !detail::isHighContrast(theme)) {
+        if (detail::hasBackgroundOverride(host_)) {
+            arcBrush = host_.resolveVisualBackground(Brush::none());
+        } else {
+            const Color primary = theme.color(ColorRole::Primary);
+            const Color secondary = theme.color(ColorRole::Secondary);
+            const Color tertiary = theme.color(ColorRole::Tertiary);
+            LinearGradientBrush ringGradient;
+            ringGradient.start = Point{0.0f, 0.0f};
+            ringGradient.end = Point{1.0f, 1.0f};
+            ringGradient.stops = {
+                GradientStop{0.0f, primary},
+                GradientStop{0.45f, detail::mixColor(primary, tertiary, 0.55f)},
+                GradientStop{0.78f, detail::mixColor(secondary, tertiary, 0.48f)},
+                GradientStop{1.0f, primary}};
+            ringGradient.interpolation = GradientInterpolation::Oklab;
+            arcBrush = ringGradient;
+        }
+    }
+    drawArc(context, center, radius, start, sweep, arcBrush,
+            detail::flatOr(arcBrush, active));
 }
 
 } // namespace

@@ -8,7 +8,7 @@
 
 namespace gallery {
 
-class MenuItemPage final : public Page {
+class MenuItemPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "MenuItem",
@@ -17,11 +17,11 @@ public:
         .sourcePath = "samples/control_gallery/pages/menu_item_page.hpp",
     };
 
-    explicit MenuItemPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit MenuItemPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, {demoCase(
-            "菜单项", "Button(\"查看菜单项\") | properties::Flyout << Ref<Widget>(menu)", preview())}));
+            "菜单项", "Button(\"查看菜单项\") | Flyout << Ref<Widget>(menu)", preview())}));
     }
 
 private:
@@ -39,9 +39,10 @@ private:
         Ref<MenuItem> separator(new MenuItem());
         separator->kind(MenuItemKind::Separator);
         Ref<MenuItem> properties(new MenuItem("属性"));
-        properties->shortcut("Alt+Enter").enabled(false);
+        properties->setProperty(MenuItem::ShortcutProperty, std::string("Alt+Enter"));
+        properties->setProperty(MenuItem::EnabledProperty, false);
         menu->items({heading, grid, ruler, separator, properties});
-        return Button("查看菜单项") | properties::Flyout << Ref<Widget>(menu);
+        return Button("查看菜单项") | Flyout << Ref<Widget>(menu);
     }
 };
 

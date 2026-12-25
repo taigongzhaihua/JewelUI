@@ -75,6 +75,8 @@ List& List::selectedIndices(std::vector<std::size_t> value) {
     return *this;
 }
 
+void List::writeSelectedIndex(int value) { selectedIndex(value); }
+
 void List::writeSelectedIndices(std::vector<std::size_t> value) {
     // 集合语义：去重、升序。比较之前先规整，否则"同样的选中集合、不同顺序"会被当成变更。
     std::sort(value.begin(), value.end());

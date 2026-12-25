@@ -57,7 +57,8 @@ void Image::paint(PaintContext& context) {
         return;
     }
     // 图像画刷就是画刷：没有专用的图像绘制入口，矩形形状 + 图像画刷即可。圆角来自
-    // `Control` 的外观属性，与其他控件一致。
+    // `Control` 的外观属性，与其他控件一致；裁剪边界始终是控件外框，不随图像内容和
+    // 拉伸模式变化。
     context.drawShape(imageShape(), source_);
 }
 

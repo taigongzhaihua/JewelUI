@@ -21,7 +21,7 @@ constexpr float kHorizontalPadding = 10.0f;
 constexpr float kVerticalPadding = 6.0f;
 constexpr float kMinHeight = 32.0f;
 constexpr float kMinWidth = 120.0f;
-constexpr std::int64_t kColorMs = 120;
+constexpr std::int64_t kColorMs = 160;
 
 enum class Variant : int {
     Outline = 0,
@@ -146,16 +146,18 @@ void EverydayTextBoxVisual::stateChanged(const TextBoxView& view) {
     }
     if (view.hovered != hovered_) {
         hovered_ = view.hovered;
-        const std::int64_t ms = view.hovered ? 120 : 150;
+        const std::int64_t ms = view.hovered ? 140 : 180;
         const anim::Duration duration = detail::scaledDuration(view.theme, ms);
-        host_.animateVisual(
-            anim::tween(hover_, view.hovered ? 1.0f : 0.0f, duration, detail::kEaseOut));
+        host_.animateVisual(anim::tween(hover_, view.hovered ? 1.0f : 0.0f, duration,
+                                        view.hovered ? detail::kEaseOut
+                                                     : detail::kEaseInOutSine));
     }
     if (view.focused != focused_) {
         focused_ = view.focused;
         const anim::Duration duration = detail::scaledDuration(view.theme, kColorMs);
-        host_.animateVisual(
-            anim::tween(focus_, view.focused ? 1.0f : 0.0f, duration, detail::kEaseOut));
+        host_.animateVisual(anim::tween(focus_, view.focused ? 1.0f : 0.0f, duration,
+                                        view.focused ? detail::kEaseOutBack
+                                                     : detail::kEaseInOutSine));
     }
 }
 
@@ -165,12 +167,12 @@ void EverydayTextBoxVisual::paint(PaintContext& context, const TextBoxView& view
     const Variant variant = variantOf(view);
     if (variant != Variant::Bare) {
         const Shape background = surface(view);
+        const float focus = std::clamp(focus_.get(), 0.0f, 1.0f);
+        const float hover = std::clamp(hover_.get(), 0.0f, 1.0f);
         const Brush container = containerFill(view);
         if (!container.isNone()) {
             context.drawShape(background, container);
         }
-        const float focus = std::clamp(focus_.get(), 0.0f, 1.0f);
-        const float hover = std::clamp(hover_.get(), 0.0f, 1.0f);
         if (view.enabled && hover > 0.0f && focus < 1.0f) {
             context.drawShape(
                 background,
@@ -179,16 +181,14 @@ void EverydayTextBoxVisual::paint(PaintContext& context, const TextBoxView& view
                                                                  : detail::kHoverAlphaLight) *
                                           hover * (1.0f - focus))});
         }
-        // 边框：静止/悬停 1 DIP；焦点为 2 DIP Primary 画在内部。用两层描边叠加避免
-        // 在两种画刷之间插值：底层始终是静态边框，聚焦层按进度覆盖到 Primary。
+        // 边框：静止/悬停 1 DIP；焦点为 2 DIP Primary 纯色，底层静态边框保持不动。
         BorderStyle rest = detail::uniformBorder(borderColor(view), detail::kStroke);
         if (const BorderStyle resolved = host_.resolveVisualBorder(rest); !resolved.isEmpty()) {
             context.drawBorder(background, resolved);
         }
         if (view.enabled && focus > 0.0f) {
-            BorderStyle focused =
-                detail::uniformBorder(theme.color(ColorRole::Primary).withAlpha(focus),
-                                      detail::kFocusWidth);
+            BorderStyle focused = detail::uniformBorder(
+                theme.color(ColorRole::Primary).withAlpha(focus), detail::kFocusWidth);
             if (const BorderStyle resolved = host_.resolveVisualBorder(focused);
                 !resolved.isEmpty()) {
                 context.drawBorder(background, resolved);

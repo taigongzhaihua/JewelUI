@@ -7,7 +7,7 @@
 
 namespace gallery {
 
-class VectorImagePage final : public Page {
+class VectorImagePage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "VectorImage",
@@ -16,7 +16,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/vector_image_page.hpp",
     };
 
-    explicit VectorImagePage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit VectorImagePage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, examples()));
@@ -25,41 +25,39 @@ public:
 private:
     static Element iconAt(float size) {
         return Element(VectorImage(style::standardIcon<style::StandardIcon::Home>())
-                           .minWidth(size)
-                           .maxWidth(size)
-                           .minHeight(size)
-                           .maxHeight(size));
+                           | MinWidth << (size)
+                           | MaxWidth << (size)
+                           | MinHeight << (size)
+                           | MaxHeight << (size));
     }
 
     std::vector<DemoCase> examples() {
         SvgPalette palette;
         palette.currentColor = Color::fromArgb(0xFF6750A4);
-        VectorImage tinted(style::standardIcon<style::StandardIcon::Home>());
-        tinted.palette(palette).tint(Color::fromArgb(0xFFEADDFF));
+        const SvgDocument home = style::standardIcon<style::StandardIcon::Home>();
         return {
             demoCase(
                 "不同尺寸",
                 "VectorImage(style::standardIcon<StandardIcon::Home>())\n"
-                "    .minWidth(24.0f).maxWidth(24.0f)\n"
-                "    .minHeight(24.0f).maxHeight(24.0f)",
-                Row().spacing(24.0f).children({
+                "    | MinWidth << 24.0f | MaxWidth << 24.0f\n"
+                "    | MinHeight << 24.0f | MaxHeight << 24.0f",
+                Row() | Spacing << (24.0f) | Children << Elements{
                     iconAt(24.0f),
                     iconAt(48.0f),
                     iconAt(96.0f),
-                }),
+                },
                 "SVG 图标按任意尺寸缩放仍保持清晰。"),
             demoCase(
                 "调色板与乘色",
                 "VectorImage(icon)\n"
-                "    .palette(SvgPalette{.currentColor = Color::fromArgb(0xFF6750A4)})\n"
-                "    .tint(Color::fromArgb(0xFFEADDFF))",
-                Row().spacing(24.0f).children({
-                    std::move(tinted)
-                        | properties::MinWidth << 48.0f
-                        | properties::MaxWidth << 48.0f
-                        | properties::MinHeight << 48.0f
-                        | properties::MaxHeight << 48.0f,
-                }),
+                "    | Palette << SvgPalette{.currentColor = Color::fromArgb(0xFF6750A4)}\n"
+                "    | Tint << Color::fromArgb(0xFFEADDFF)",
+                Row() | Spacing << 24.0f | Children << Elements{
+                    VectorImage(home) | Palette << palette
+                        | Tint << Color::fromArgb(0xFFEADDFF)
+                        | MinWidth << 48.0f | MaxWidth << 48.0f
+                        | MinHeight << 48.0f | MaxHeight << 48.0f,
+                },
                 "currentColor 由调色板解析，tint 统一乘色。"),
         };
     }

@@ -23,7 +23,7 @@ constexpr float kDotSize = 8.0f;
 constexpr float kHaloSize = 28.0f;
 constexpr float kLabelGap = 8.0f;
 constexpr float kTouchHeight = 32.0f;
-constexpr std::int64_t kSelectMs = 120;
+constexpr std::int64_t kSelectMs = 200;
 
 class EverydayRadioButtonVisual final : public RadioButtonVisual {
 public:
@@ -120,7 +120,7 @@ void EverydayRadioButtonVisual::stateChanged(const RadioButtonView& view) {
         checked_ = view.checked;
         const anim::Duration ms = detail::scaledDuration(view.theme, kSelectMs);
         host_.animateVisual(
-            anim::tween(selected_, view.checked ? 1.0f : 0.0f, ms, detail::kEaseInOut));
+            anim::tween(selected_, view.checked ? 1.0f : 0.0f, ms, detail::kEaseOutBack));
     }
 }
 
@@ -137,30 +137,35 @@ void EverydayRadioButtonVisual::paint(PaintContext& context,
             feedback_.paintStateLayers(context, view.theme, halo, colors);
         }
     }
-    const float selected = std::clamp(selected_.get(), 0.0f, 1.0f);
-    const Color fill = view.enabled
-                           ? flatOr(host_.resolveVisualBackground(
-                                        view.theme.brush(ColorRole::SurfaceContainerLowest)),
-                                    view.theme.color(ColorRole::SurfaceContainerLowest))
-                           : detail::disabledBackground(view.theme);
-    context.drawShape(circle, SolidBrush{fill});
+    const float rawSelected = selected_.get();
+    const float selected = std::clamp(rawSelected, 0.0f, 1.0f);
+    if (!view.enabled) {
+        context.drawShape(circle, SolidBrush{detail::disabledBackground(view.theme)});
+    } else {
+        detail::paintSurface(context, host_, view.theme, circle, ColorRole::SurfaceContainerLowest);
+    }
     const BorderStyle border =
         host_.resolveVisualBorder(detail::uniformBorder(borderColor(view, selected)));
     if (!border.isEmpty()) {
         context.drawBorder(circle, border);
     }
-    const float radius = kDotSize * 0.5f * selected;
+    const float radius = kDotSize * 0.5f * std::clamp(rawSelected, 0.0f, 1.10f);
     if (radius > 0.05f) {
         const Rect circleRect = this->circleRect(view);
         const Point center{circleRect.x + circleRect.width * 0.5f,
                            circleRect.y + circleRect.height * 0.5f};
-        const Color dot = view.enabled ? view.theme.color(ColorRole::Primary)
-                                       : detail::disabledText(view.theme);
-        context.drawShape(
+        const Shape dotShape =
             rectShape(Rect{center.x - radius, center.y - radius, radius * 2.0f, radius * 2.0f},
                       host_.resolveVisualCorners(CornerRadii::uniform(radius)),
-                      host_.resolveVisualSmoothing(CornerSmoothing{})),
-            SolidBrush{dot});
+                      host_.resolveVisualSmoothing(CornerSmoothing{}));
+        if (!view.enabled) {
+            context.drawShape(dotShape, SolidBrush{detail::disabledText(view.theme)});
+        } else {
+            const Color dot =
+                flatOr(host_.resolveVisualBackground(view.theme.brush(ColorRole::Primary)),
+                       view.theme.color(ColorRole::Primary));
+            context.drawShape(dotShape, SolidBrush{dot.withAlpha(dot.a * selected)});
+        }
     }
     if (label.width() > 0.0f) {
         const float labelX = leadingWidth(view);

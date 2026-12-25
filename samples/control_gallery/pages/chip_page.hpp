@@ -8,7 +8,7 @@
 
 namespace gallery {
 
-class ChipPage final : public Page {
+class ChipPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "Chip",
@@ -17,7 +17,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/chip_page.hpp",
     };
 
-    explicit ChipPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit ChipPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, {filter(), reset()}));
@@ -37,25 +37,25 @@ private:
     DemoCase filter() {
         auto code = bind(editable).map([](bool enabled) {
             const std::string value = enabled ? "true" : "false";
-            return "using namespace jewel;\n"
+            return "using namespace jewel;\nusing namespace jewel::properties;\n"
                    "Elements filters{\n"
-                   "    Chip(\"未读\") | properties::Variant << \"filter\"\n"
-                   "        | properties::IsChecked << bindTwoWay(unread)\n"
-                   "        | properties::Enabled << " + value + ",\n"
-                   "    Chip(\"已加星\") | properties::Variant << \"filter\"\n"
-                   "        | properties::IsChecked << bindTwoWay(starred)\n"
-                   "        | properties::Enabled << " + value + ",\n};";
+                   "    Chip(\"未读\") | Variant << \"filter\"\n"
+                   "        | IsChecked << bindTwoWay(unread)\n"
+                   "        | Enabled << " + value + ",\n"
+                   "    Chip(\"已加星\") | Variant << \"filter\"\n"
+                   "        | IsChecked << bindTwoWay(starred)\n"
+                   "        | Enabled << " + value + ",\n};";
         });
         return liveDemo("组合两个邮件筛选条件", std::move(code),
-            Column().spacing(12.0f).children({
-                Row().spacing(12.0f).children({
-                    Chip("未读") | properties::Variant << "filter"
-                        | properties::IsChecked << bindTwoWay(unread) | properties::Enabled << bind(editable),
-                    Chip("已加星") | properties::Variant << "filter"
-                        | properties::IsChecked << bindTwoWay(starred) | properties::Enabled << bind(editable),
-                }),
+            Column() | Spacing << (12.0f) | Children << Elements{
+                Row() | Spacing << (12.0f) | Children << Elements{
+                    Chip("未读") | Variant << "filter"
+                        | IsChecked << bindTwoWay(unread) | Enabled << bind(editable),
+                    Chip("已加星") | Variant << "filter"
+                        | IsChecked << bindTwoWay(starred) | Enabled << bind(editable),
+                },
                 text(bind(results)),
-            }),
+            },
             demoSwitch("允许修改筛选条件", editable),
             "依次选中未读和已加星，再取消其中一个。filter 让每个标签独立切换，"
             "两个 Property<bool> 分别保存条件。关闭开关可暂时禁用筛选标签。");
@@ -63,20 +63,20 @@ private:
 
     DemoCase reset() {
         return demoCase("用辅助标签清除上面的筛选",
-            "using namespace jewel;\n"
+            "using namespace jewel;\nusing namespace jewel::properties;\n"
             "Element clear = Chip(\"清除筛选\") | TooltipService::Text << \"显示全部邮件\"\n"
-            "    | properties::OnCommand << [this] {\n"
+            "    | OnCommand << [this] {\n"
             "        unread.set(false);\n"
             "        starred.set(false);\n"
             "    };",
-            Row().spacing(16.0f).children({
+            Row() | Spacing << (16.0f) | Children << Elements{
                 Chip("清除筛选") | TooltipService::Text << "显示全部邮件"
-                    | properties::OnCommand << [this] {
+                    | OnCommand << [this] {
                         unread.set(false);
                         starred.set(false);
                     },
                 text(bind(results)),
-            }),
+            },
             "默认的 Chip 只执行命令，不保留选中状态。点击后两个示例都会显示全部邮件。");
     }
 };

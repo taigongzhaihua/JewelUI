@@ -9,7 +9,7 @@
 
 namespace gallery {
 
-class NumberBoxPage final : public Page {
+class NumberBoxPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "NumberBox",
@@ -18,7 +18,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/number_box_page.hpp",
     };
 
-    explicit NumberBoxPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit NumberBoxPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, examples()));
@@ -42,60 +42,60 @@ private:
             demoCase(
                 "范围与步进",
                 "NumberBox()\n"
-                "    | properties::Minimum << 0.0\n"
-                "    | properties::Maximum << 10.0\n"
+                "    | Minimum << 0.0\n"
+                "    | Maximum << 10.0\n"
                 "    | properties::Step << 1.0\n"
-                "    | properties::Value << bindTwoWay(count)",
-                Row().spacing(16.0f).children({
+                "    | Value << bindTwoWay(count)",
+                Row() | Spacing << (16.0f) | Children << Elements{
                     NumberBox()
-                        | properties::MinWidth << 160.0f
-                        | properties::MaxWidth << 160.0f
-                        | properties::Minimum << 0.0
-                        | properties::Maximum << 10.0
+                        | MinWidth << 160.0f
+                        | MaxWidth << 160.0f
+                        | Minimum << 0.0
+                        | Maximum << 10.0
                         | properties::Step << 1.0
-                        | properties::Value << bindTwoWay(count),
+                        | Value << bindTwoWay(count),
                     text(bind(caption)),
-                }),
+                },
                 "点击箭头步进或输入后按回车提交。"),
             demoCase(
                 "样式变体",
                 "NumberBox()\n"
-                "    | properties::Variant << \"" + variant + "\"\n"
-                "    | properties::Value << 2.5",
-                Row().spacing(16.0f).children({
+                "    | Variant << \"" + variant + "\"\n"
+                "    | Value << 2.5",
+                Row() | Spacing << (16.0f) | Children << Elements{
                     NumberBox()
-                        | properties::MinWidth << 160.0f
-                        | properties::MaxWidth << 160.0f
-                        | properties::Variant << variant
-                        | properties::Value << 2.5
-                        | properties::Placeholder << alternateFieldLabel(),
-                }),
+                        | MinWidth << 160.0f
+                        | MaxWidth << 160.0f
+                        | Variant << variant
+                        | Value << 2.5
+                        | Placeholder << alternateFieldLabel(),
+                },
                 "通过 Variant 切换输入框样式。"),
             demoCase(
                 "千分位",
                 "NumberBox()\n"
-                "    | properties::Value << 1234567.5\n"
-                "    | properties::ThousandsSeparator << true",
-                Row().spacing(16.0f).children({
+                "    | Value << 1234567.5\n"
+                "    | ThousandsSeparator << true",
+                Row() | Spacing << (16.0f) | Children << Elements{
                     NumberBox()
-                        | properties::MinWidth << 180.0f
-                        | properties::MaxWidth << 180.0f
-                        | properties::Value << 1234567.5
-                        | properties::ThousandsSeparator << true
-                        | properties::Placeholder << "千分位",
-                }),
+                        | MinWidth << 180.0f
+                        | MaxWidth << 180.0f
+                        | Value << 1234567.5
+                        | ThousandsSeparator << true
+                        | Placeholder << "千分位",
+                },
                 "ThousandsSeparator 开启后按千分位显示。"),
             demoCase("禁用状态",
                      "NumberBox()\n"
-                     "    | properties::Value << 5.0\n"
-                     "    | properties::Enabled << false",
-                     Row().spacing(16.0f).children({
+                     "    | Value << 5.0\n"
+                     "    | Enabled << false",
+                     Row() | Spacing << (16.0f) | Children << Elements{
                          NumberBox()
-                             | properties::MinWidth << 160.0f
-                             | properties::MaxWidth << 160.0f
-                             | properties::Value << 5.0
-                             | properties::Enabled << false,
-                     }),
+                             | MinWidth << 160.0f
+                             | MaxWidth << 160.0f
+                             | Value << 5.0
+                             | Enabled << false,
+                     },
                      "禁用后不响应输入与步进。"),
         };
     }

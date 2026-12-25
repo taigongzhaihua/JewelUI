@@ -11,10 +11,13 @@
 namespace jewel::style::everyday {
 namespace {
 
-// Everyday 拆分视图（设计 10 §7.5）：内容背景 Surface，面板 SurfaceVariant，
-// 分隔线 OutlineVariant 1 DIP；模态遮罩浅色 0.40、深色 0.60，HC 不依赖半透明遮罩。
-constexpr float kScrimAlphaLight = 0.40f;
-constexpr float kScrimAlphaDark = 0.60f;
+// Everyday 拆分视图（设计 10 §7.5）：内容背景 Surface；内嵌面板用略深一档的
+// SurfaceContainerLow 以色调区分、不画分隔线（HC 保留 Outline 实线）；覆盖面板使用
+// 浮起的纯色表面、内缘圆角与中性 Level1 投影；遮罩为半透明 Scrim 纯色（浅色 0.28、
+// 深色 0.44），不使用背景模糊。
+constexpr float kScrimAlphaLight = 0.28f;
+constexpr float kScrimAlphaDark = 0.44f;
+constexpr float kOverlayRadius = 10.0f;
 
 class EverydaySplitViewVisual final : public SplitViewVisual {
 public:
@@ -32,26 +35,32 @@ void EverydaySplitViewVisual::paintPane(PaintContext& context, const SplitViewVi
     if (!(bounds.width > 0.0f) || !(bounds.height > 0.0f)) {
         return;
     }
-    const Shape shape = rectShape(bounds);
+    CornerRadii corners{};
     if (view.overlay) {
-        const ShadowStyle shadow =
-            host_.resolveVisualShadow(detail::elevatedShadow(view.theme, ElevationLevel::Level1));
-        if (!shadow.isEmpty()) {
-            context.drawShadow(shape, shadow);
-        }
+        corners = view.paneOnRight
+                      ? CornerRadii{kOverlayRadius, 0.0f, 0.0f, kOverlayRadius}
+                      : CornerRadii{0.0f, kOverlayRadius, kOverlayRadius, 0.0f};
     }
-    const Brush container =
-        host_.resolveVisualBackground(view.theme.brush(ColorRole::SurfaceVariant));
-    if (!container.isNone()) {
-        context.drawShape(shape, container);
+    const Shape shape =
+        view.overlay
+            ? rectShape(bounds, host_.resolveVisualCorners(corners),
+                        host_.resolveVisualSmoothing(CornerSmoothing{}))
+            : rectShape(bounds);
+    if (view.overlay) {
+        detail::paintElevatedShadow(context, host_, view.theme, shape, ElevationLevel::Level1);
     }
-    const float dividerX = view.paneOnRight ? bounds.x : bounds.right() - detail::kStroke;
-    if (bounds.width >= detail::kStroke) {
-        const Color line = detail::isHighContrast(view.theme)
-                               ? view.theme.color(ColorRole::Outline)
-                               : view.theme.color(ColorRole::OutlineVariant);
-        context.drawShape(rectShape(Rect{dividerX, bounds.y, detail::kStroke, bounds.height}),
-                          SolidBrush{line});
+    const ColorRole role =
+        view.overlay
+            ? (detail::isDark(view.theme) ? ColorRole::SurfaceContainer
+                                          : ColorRole::SurfaceContainerLowest)
+            : ColorRole::SurfaceContainerLow;
+    detail::paintSurface(context, host_, view.theme, shape, role);
+    if (detail::isHighContrast(view.theme) && bounds.width >= detail::kStroke) {
+        const float dividerX =
+            view.paneOnRight ? bounds.x : bounds.right() - detail::kStroke;
+        context.drawShape(
+            rectShape(Rect{dividerX, bounds.y, detail::kStroke, bounds.height}),
+            SolidBrush{view.theme.color(ColorRole::Outline)});
     }
 }
 
@@ -67,10 +76,9 @@ void EverydaySplitViewVisual::paintScrim(PaintContext& context, const SplitViewV
                           SolidBrush{view.theme.color(ColorRole::Surface)});
         return;
     }
-    const float alpha = detail::isDark(view.theme) ? kScrimAlphaDark : kScrimAlphaLight;
-    context.drawShape(
-        rectShape(bounds),
-        SolidBrush{view.theme.color(ColorRole::Scrim).withAlpha(alpha * reveal)});
+    const float alpha = (detail::isDark(view.theme) ? kScrimAlphaDark : kScrimAlphaLight) * reveal;
+    context.drawShape(rectShape(bounds),
+                      SolidBrush{view.theme.color(ColorRole::Scrim).withAlpha(alpha)});
 }
 
 } // namespace

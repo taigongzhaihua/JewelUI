@@ -7,7 +7,7 @@
 
 namespace gallery {
 
-class StackPage final : public Page {
+class StackPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "Stack",
@@ -16,7 +16,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/stack_page.hpp",
     };
 
-    explicit StackPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit StackPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, examples()));
@@ -27,29 +27,29 @@ private:
         return {
             demoCase(
                 "背景上叠放前景",
-                "Stack().children({\n"
-                "    Card().minWidth(240.0f).minHeight(96.0f),\n"
+                "Stack() | Children << Elements{\n"
+                "    Card() | MinWidth << 240.0f | MinHeight << 96.0f,\n"
                 "    TextBlock(\"前景文字\"),\n"
-                "})",
-                Stack().children({
-                    Card().minWidth(240.0f).minHeight(96.0f),
+                "}",
+                Stack() | Children << Elements{
+                    Card() | MinWidth << (240.0f) | MinHeight << (96.0f),
                     text("前景文字", Scale::TitleMedium),
-                }),
+                },
                 "子元素共享同一矩形，后声明的覆盖先声明的。"),
             demoCase(
                 "已对齐到右上角",
-                "Stack().children({\n"
-                "    Card().minWidth(240.0f).minHeight(96.0f),\n"
+                "Stack() | Children << Elements{\n"
+                "    Card() | MinWidth << 240.0f | MinHeight << 96.0f,\n"
                 "    TextBlock(\"右上角标签\")\n"
                 "        | properties::HorizontalAlignment << HorizontalAlignment::Right\n"
                 "        | properties::VerticalAlignment << VerticalAlignment::Top,\n"
-                "})",
-                Stack().children({
-                    Card().minWidth(240.0f).minHeight(96.0f),
+                "}",
+                Stack() | Children << Elements{
+                    Card() | MinWidth << (240.0f) | MinHeight << (96.0f),
                     Element(text("右上角标签", Scale::BodySmall))
                         | properties::HorizontalAlignment << HorizontalAlignment::Right
                         | properties::VerticalAlignment << VerticalAlignment::Top,
-                }),
+                },
                 "利用对齐属性把前景放到背景的指定角落。"),
         };
     }

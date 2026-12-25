@@ -7,7 +7,7 @@
 
 namespace gallery {
 
-class ProgressBarPage final : public Page {
+class ProgressBarPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "ProgressBar",
@@ -16,7 +16,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/progress_bar_page.hpp",
     };
 
-    explicit ProgressBarPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit ProgressBarPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, examples()));
@@ -28,24 +28,24 @@ private:
             demoCase(
                 "确定进度",
                 "ProgressBar()\n"
-                "    | properties::Value << 35.0f",
-                Column().spacing(12.0f).children({
+                "    | Value << 35.0f",
+                Column() | Spacing << (12.0f) | Children << Elements{
                     ProgressBar()
-                        | properties::Value << 35.0f
-                        | properties::MinWidth << 360.0f,
+                        | Value << 35.0f
+                        | MinWidth << 360.0f,
                     text("已完成 35%", Scale::BodyMedium),
-                }),
+                },
                 "用 0..100 的数值表示确定进度。"),
             demoCase(
                 "不定进度",
                 "ProgressBar()\n"
-                "    | properties::IsIndeterminate << true",
-                Column().spacing(12.0f).children({
+                "    | IsIndeterminate << true",
+                Column() | Spacing << (12.0f) | Children << Elements{
                     ProgressBar()
-                        | properties::IsIndeterminate << true
-                        | properties::MinWidth << 360.0f,
+                        | IsIndeterminate << true
+                        | MinWidth << 360.0f,
                     text("等待任务完成…", Scale::BodyMedium),
-                }),
+                },
                 "任务总量未知时使用循环的不定进度条。"),
         };
     }

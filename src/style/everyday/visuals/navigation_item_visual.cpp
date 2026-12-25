@@ -35,8 +35,8 @@ constexpr float kChevronGap = 6.0f;
 constexpr float kHeaderHeight = 30.0f;
 constexpr float kSeparatorHeight = 9.0f;
 constexpr float kSeparatorThickness = 1.0f;
-constexpr std::int64_t kSelectMs = 120;
-constexpr std::int64_t kExpandMs = 120;
+constexpr std::int64_t kSelectMs = 180;
+constexpr std::int64_t kExpandMs = 160;
 
 class EverydayNavigationItemVisual final : public NavigationItemVisual {
 public:
@@ -253,13 +253,14 @@ void EverydayNavigationItemVisual::stateChanged(const NavigationItemView& view) 
         selectedState_ = view.selected;
         host_.animateVisual(anim::tween(selected_, view.selected ? 1.0f : 0.0f,
                                         detail::scaledDuration(view.theme, kSelectMs),
-                                        detail::kEaseInOut));
+                                        detail::kEaseOutQuint));
     }
     if (view.expanded != expandedState_) {
         expandedState_ = view.expanded;
         host_.animateVisual(anim::tween(expanded_, view.expanded ? 1.0f : 0.0f,
                                         detail::scaledDuration(view.theme, kExpandMs),
-                                        detail::kEaseInOut));
+                                        view.expanded ? detail::kEaseOutBack
+                                                      : detail::kEaseInOut));
     }
 }
 
@@ -321,11 +322,7 @@ void EverydayNavigationItemVisual::paint(PaintContext& context, const Navigation
     const Shape shape = surface(view);
     const float selected = std::clamp(selected_.get(), 0.0f, 1.0f);
     if (selected > 0.0f && view.enabled) {
-        const Color fill =
-            detail::flatOr(theme.brush(ColorRole::PrimaryContainer),
-                           theme.color(ColorRole::PrimaryContainer))
-                .withAlpha(selected);
-        context.drawShape(shape, SolidBrush{fill});
+        detail::paintContainer(context, host_, theme, shape, selected);
     }
     const detail::FeedbackColors colors =
         view.selected ? detail::selectedFeedback(theme) : detail::neutralFeedback(theme);

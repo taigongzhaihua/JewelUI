@@ -126,15 +126,15 @@ void EverydayRangeSliderVisual::paint(PaintContext& context, const RangeSliderVi
     const float highX = shape.highThumb.x + shape.highThumb.width * 0.5f;
     const float centerY = shape.lowThumb.y + shape.lowThumb.height * 0.5f;
     const float trackRadius = kTrackHeight * 0.5f;
+    const Theme& theme = view.theme;
+    const Color inactive = inactiveColor(view);
     context.drawShape(detail::roundedRect(host_, shape.track, trackRadius),
-                      SolidBrush{inactiveColor(view)});
+                      SolidBrush{inactive});
     const float activeWidth = (std::max)(highX - lowX, 0.0f);
     if (activeWidth > 0.0f) {
-        context.drawShape(detail::roundedRect(host_,
-                                              Rect{lowX, shape.track.y, activeWidth,
-                                                   shape.track.height},
-                                              trackRadius),
-                          SolidBrush{activeColor(view)});
+        const Shape activeTrack = detail::roundedRect(
+            host_, Rect{lowX, shape.track.y, activeWidth, shape.track.height}, trackRadius);
+        context.drawShape(activeTrack, SolidBrush{activeColor(view)});
     }
     const Shape lowHalo =
         detail::roundedRect(host_,
@@ -155,15 +155,27 @@ void EverydayRangeSliderVisual::paint(PaintContext& context, const RangeSliderVi
     }
     const Shape lowKnob = detail::roundedRect(host_, shape.lowThumb, kKnobSize * 0.5f);
     const Shape highKnob = detail::roundedRect(host_, shape.highThumb, kKnobSize * 0.5f);
-    const Brush fill = SolidBrush{knobFill(view)};
+    if (view.enabled) {
+        const float alpha = detail::isDark(theme) ? 0.34f : 0.20f;
+        detail::paintSoftShadow(context, host_, theme, lowKnob,
+                                theme.color(ColorRole::Shadow), alpha, 5.0f, Point{0.0f, 1.5f});
+        detail::paintSoftShadow(context, host_, theme, highKnob,
+                                theme.color(ColorRole::Shadow), alpha, 5.0f, Point{0.0f, 1.5f});
+    }
+    const auto paintKnob = [&](const Shape& knob) {
+        if (!view.enabled) {
+            context.drawShape(knob, SolidBrush{knobFill(view)});
+            return;
+        }
+        detail::paintSurface(context, host_, theme, knob, ColorRole::SurfaceContainerLowest);
+    };
+    paintKnob(lowKnob);
+    paintKnob(highKnob);
+    const Color borderTint = knobBorderColor(view);
     const BorderStyle border =
-        host_.resolveVisualBorder(detail::uniformBorder(knobBorderColor(view), detail::kStroke));
-    context.drawShape(lowKnob, fill);
+        host_.resolveVisualBorder(detail::uniformBorder(borderTint, detail::kStroke));
     if (!border.isEmpty()) {
         context.drawBorder(lowKnob, border);
-    }
-    context.drawShape(highKnob, fill);
-    if (!border.isEmpty()) {
         context.drawBorder(highKnob, border);
     }
     if (view.enabled) {

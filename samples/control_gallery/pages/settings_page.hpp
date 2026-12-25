@@ -4,17 +4,17 @@
 
 namespace gallery {
 
-class SettingsPage final : public Page {
+class SettingsPage final : public jewel::Page {
 public:
-    explicit SettingsPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit SettingsPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key("Settings");
         title("设置");
         content(ScrollViewer()
-                    .horizontalScrollBarVisibility(ScrollBarVisibility::Disabled)
-                    .content(Column()
-                                 .spacing(16.0f)
-                                 .padding(Thickness::all(24.0f))
-                                 .children({
+                    | HorizontalScrollBarVisibility << (ScrollBarVisibility::Disabled)
+                    | Content << (Column()
+                                 | Spacing << (16.0f)
+                                 | Padding << (Thickness::all(24.0f))
+                                 | Children << Elements{
                                      text("外观", Scale::HeadlineMedium),
                                      text(std::string("当前设计语言包：") +
                                               (everydayDesign() ? "JewelUI Everyday（默认）"
@@ -22,23 +22,27 @@ public:
                                           Scale::BodyMedium),
                                      text("主题", Scale::TitleMedium),
                                      Row()
-                                         .spacing(8.0f)
-                                         .children({
+                                         | Spacing << (8.0f)
+                                         | Children << Elements{
                                              action("浅色主题",
-                                                    [] {
-                                                        Application::current().setTheme(
-                                                            Theme::light());
+                                                    [this] {
+                                                        Theme next = Theme::light();
+                                                        this->dispatcher().post([next] {
+                                                            applyGalleryTheme(next);
+                                                        });
                                                     }),
                                              action("深色主题",
-                                                    [] {
-                                                        Application::current().setTheme(
-                                                            Theme::dark());
+                                                    [this] {
+                                                        Theme next = Theme::dark();
+                                                        this->dispatcher().post([next] {
+                                                            applyGalleryTheme(next);
+                                                        });
                                                     }),
-                                         }),
-                                     text("主题切换会立即应用到图库的全部页面。设置项固定在图库侧栏底部，"
-                                          "不会随控件目录一起滚动。",
+                                         },
+                                     text("主题切换会重建图库外壳与当前页，让标题栏、侧栏和页面静态色值一起刷新。"
+                                          "设置项固定在图库侧栏底部，不会随示例目录一起滚动。",
                                           Scale::BodyMedium),
-                                 })));
+                                 }));
     }
 };
 

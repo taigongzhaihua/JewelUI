@@ -12,6 +12,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 
 #include <jewel/core/export.hpp>
 #include <jewel/core/frame_clock.hpp>
+#include <jewel/graphics/svg_document.hpp>
 #include <jewel/style/control_visual.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/input.hpp>
@@ -78,6 +79,15 @@ public:
     /// @return 标题的引用；未设置时为空（绘制时跟随所在窗口的标题）。
     const std::string& title() const noexcept { return title_; }
 
+    /// @brief 设置标题左侧的应用图标。
+    /// @param[in] value 矢量文档；空文档表示不显示图标并收回占用的宽度。
+    /// @return 自身引用，便于链式调用。
+    TitleBar& icon(SvgDocument value);
+
+    /// @brief 当前应用图标。
+    /// @return 图标文档的引用；未设置时为空文档。
+    const SvgDocument& icon() const noexcept { return icon_; }
+
     /// @brief 设置是否显示最小化按钮。
     /// @param[in] value 为真时显示；默认显示。
     /// @return 自身引用，便于链式调用。
@@ -116,11 +126,13 @@ public:
 private:
     void initialize();
     std::string titleValue() const { return title_; }
+    SvgDocument iconValue() const { return icon_; }
     bool showMinimizeValue() const { return showMinimize_; }
     bool showMaximizeValue() const { return showMaximize_; }
     bool showCloseValue() const { return showClose_; }
 
     void writeTitle(std::string value);
+    void writeIcon(SvgDocument value);
     void writeShowMinimize(bool value);
     void writeShowMaximize(bool value);
     void writeShowClose(bool value);
@@ -137,6 +149,13 @@ public:
     static inline const PropertyDescriptor<std::string> TitleProperty =
         detail::makeProperty<std::string, TitleBar, &TitleBar::writeTitle,
                              &TitleBar::titleValue>("TitleBar.Title", Invalidation::Measure);
+
+    /// @brief 属性标识：标题左侧的应用图标。
+    ///
+    /// 图标参与标题栏的自然宽度，写入会重新测量与重绘。
+    static inline const PropertyDescriptor<SvgDocument> IconProperty =
+        detail::makeProperty<SvgDocument, TitleBar, &TitleBar::writeIcon,
+                             &TitleBar::iconValue>("TitleBar.Icon", Invalidation::Measure);
 
     /// @brief 属性标识：是否显示最小化按钮。
     /// @param ShowMinimize 名称实参 `"TitleBar.ShowMinimize"` 的末段，仅参与标识比较。
@@ -207,6 +226,7 @@ private:
     void handleCaptionRightDown(PointerEventArgs& args);
 
     std::string title_;
+    SvgDocument icon_;
     bool showMinimize_ = true;
     bool showMaximize_ = true;
     bool showClose_ = true;

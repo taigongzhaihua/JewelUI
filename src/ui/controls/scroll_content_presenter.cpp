@@ -62,6 +62,10 @@ ScrollContentPresenter& ScrollContentPresenter::horizontalScrollable(bool value)
     return *this;
 }
 
+void ScrollContentPresenter::writeVerticalScrollable(bool value) { verticalScrollable(value); }
+
+void ScrollContentPresenter::writeHorizontalScrollable(bool value) { horizontalScrollable(value); }
+
 Point ScrollContentPresenter::clamped(Point offset) const {
     // 不可滚的轴钉死在 0：内容按视口测量，本来也没有可滚的余量。
     const float maxX =

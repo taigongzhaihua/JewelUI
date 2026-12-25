@@ -9,7 +9,7 @@
 
 namespace gallery {
 
-class ListItemPage final : public Page {
+class ListItemPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "ListItem",
@@ -18,7 +18,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/list_item_page.hpp",
     };
 
-    explicit ListItemPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit ListItemPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, examples()));
@@ -26,33 +26,32 @@ public:
 
 private:
     Element row(Element element) {
-        return element | properties::MinWidth << 360.0f
-            | properties::MaxWidth << 360.0f
+        return element | MinWidth << 360.0f
+            | MaxWidth << 360.0f
             | properties::HorizontalAlignment << HorizontalAlignment::Left;
     }
 
     std::vector<DemoCase> examples() {
         const SvgDocument icon = iconDocument();
-        ListItem iconRow("相册");
-        iconRow.supportingText("前置图标与辅助文字");
-        iconRow.content(Element(VectorImage(icon)));
+        Element iconRow = ListItem("相册") | SupportingText << "前置图标与辅助文字"
+            | Content << Element(VectorImage(icon));
         return {
             demoCase(
                 "图标与辅助文字",
-                "ListItem(\"相册\")\n"
-                "    .supportingText(\"前置图标与辅助文字\")\n"
-                "    .content(Element(VectorImage(icon)))",
-                row(Element(std::move(iconRow))),
+                "ListItem(\"相册\") | SupportingText << \"前置图标与辅助文字\"\n"
+                "    | Content << Element(VectorImage(icon))",
+                row(std::move(iconRow)),
                 "行首内容槽可放图标或头像，辅助文字显示在标题下方。"),
             demoCase(
                 "尾部文字与选中态",
-                "ListItem(\"收件箱\").trailingText(\"24\").selected(true)",
-                row(Element(ListItem("收件箱").trailingText("24").selected(true))),
+                "ListItem(\"收件箱\") | TrailingText << \"24\"\n"
+                "    | Selected << true",
+                row(Element(ListItem("收件箱") | TrailingText << ("24") | Selected << (true))),
                 "尾部文字右对齐，选中状态由列表注入或直接指定。"),
             demoCase(
                 "禁用状态",
-                "Element(ListItem(\"离线文件\").enabled(false))",
-                row(Element(ListItem("离线文件").enabled(false))),
+                "ListItem(\"离线文件\") | Enabled << false",
+                row(Element(ListItem("离线文件") | Enabled << (false))),
                 "禁用行不响应点击与键盘激活。"),
         };
     }

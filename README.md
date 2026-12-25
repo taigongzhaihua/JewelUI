@@ -62,7 +62,7 @@ cmake --build ../JewelUI-build/windows-msvc-debug --config Debug --target contro
 
 构建完成后，示例位于 `../JewelUI-build/windows-msvc-debug/samples/Debug/`：
 
-- `control_gallery.exe`：完整控件图库，包含各控件的交互演示与导航浏览。
+- `control_gallery.exe`：完整控件与框架示例图库，包含各控件交互演示，以及声明式管线、绑定、异步、动效、主题与图形材质等框架特性演示。
 - `hello_world.exe`：最小窗口、自绘、文本与输入示例。
 - `window_modes.exe`：窗口模式、无边框窗口与 DWM 外观示例。
 - `animation_showcase.exe`、`effects_showcase.exe`：动画与渲染效果示例。

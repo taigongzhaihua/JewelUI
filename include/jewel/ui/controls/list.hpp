@@ -253,7 +253,9 @@ public:
 private:
     SelectionMode selectionModeValue() const noexcept { return selectionMode_; }
     std::vector<std::size_t> selectedValue() const { return selectedIndices_; }
+    int selectedIndexValue() const noexcept { return selectedIndex(); }
     void writeSelectionMode(SelectionMode value);
+    void writeSelectedIndex(int value);
     void writeSelectedIndices(std::vector<std::size_t> value);
     void writeActivated(ActivateHandler value);
 
@@ -263,6 +265,11 @@ public:
         detail::makeProperty<SelectionMode, List, &List::writeSelectionMode,
                              &List::selectionModeValue>("List.SelectionMode",
                                                         Invalidation::Paint);
+
+    /// @brief 属性标识：单选语义的选中行下标。
+    static inline const PropertyDescriptor<int> SelectedIndexProperty =
+        detail::makeProperty<int, List, &List::writeSelectedIndex, &List::selectedIndexValue>(
+            "List.SelectedIndex", Invalidation::Paint);
 
     /// @brief 属性标识：选中的行下标集合。
     static inline const PropertyDescriptor<std::vector<std::size_t>> SelectedIndicesProperty =

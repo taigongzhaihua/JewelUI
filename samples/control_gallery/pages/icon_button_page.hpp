@@ -9,7 +9,7 @@
 
 namespace gallery {
 
-class IconButtonPage final : public Page {
+class IconButtonPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "IconButton",
@@ -18,7 +18,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/icon_button_page.hpp",
     };
 
-    explicit IconButtonPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit IconButtonPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, {editMode(), actions()}));
@@ -31,25 +31,25 @@ private:
 
     DemoCase editMode() {
         auto code = bind(enabled).map([](bool active) {
-            return std::string("using namespace jewel;\n"
+            return std::string("using namespace jewel;\nusing namespace jewel::properties;\n"
                                "auto pencil = style::standardIcon<style::StandardIcon::Pencil>();\n"
                                "Element edit = IconButton(VectorImage(pencil))\n"
-                               "    | properties::Name << \"编辑模式\"\n"
+                               "    | Name << \"编辑模式\"\n"
                                "    | TooltipService::Text << \"切换编辑模式\"\n"
-                               "    | properties::Toggleable << true\n"
-                               "    | properties::IsChecked << bindTwoWay(editing)\n"
-                               "    | properties::Enabled << ") + (active ? "true;" : "false;");
+                               "    | Toggleable << true\n"
+                               "    | IsChecked << bindTwoWay(editing)\n"
+                               "    | Enabled << ") + (active ? "true;" : "false;");
         });
         const auto pencil = style::standardIcon<style::StandardIcon::Pencil>();
         return liveDemo("用铅笔图标切换编辑模式", std::move(code),
-            Row().spacing(16.0f).children({
-                IconButton(VectorImage(pencil)) | properties::Name << "编辑模式"
-                    | TooltipService::Text << "切换编辑模式" | properties::Toggleable << true
-                    | properties::IsChecked << bindTwoWay(editing) | properties::Enabled << bind(enabled),
+            Row() | Spacing << (16.0f) | Children << Elements{
+                IconButton(VectorImage(pencil)) | Name << "编辑模式"
+                    | TooltipService::Text << "切换编辑模式" | Toggleable << true
+                    | IsChecked << bindTwoWay(editing) | Enabled << bind(enabled),
                 text(bind(editing).map([](bool value) {
                     return std::string(value ? "正在编辑" : "只读预览");
                 })),
-            }),
+            },
             demoSwitch("允许切换模式", enabled),
             "悬停查看提示，再点击两次。Toggleable 让点击改变选中状态，"
             "页面的 Property<bool> editing 保存结果。禁用不会退出当前模式。");
@@ -57,17 +57,17 @@ private:
 
     DemoCase actions() {
         Elements buttons;
-        std::string code = "using namespace jewel;\n"
+        std::string code = "using namespace jewel;\nusing namespace jewel::properties;\n"
                            "auto plus = style::standardIcon<style::StandardIcon::Plus>();\n"
                            "Elements buttons{\n";
         const auto add = [&](std::string variant) {
             buttons.push_back(IconButton(VectorImage(style::standardIcon<style::StandardIcon::Plus>()))
-                | properties::Variant << variant | properties::Name << "添加"
+                | Variant << variant | Name << "添加"
                 | TooltipService::Text << "添加一项"
-                | properties::OnCommand << [this] { count.set(count.get() + 1); });
-            code += "    IconButton(VectorImage(plus)) | properties::Variant << \"" + variant + "\"\n"
-                    "        | properties::Name << \"添加\" | TooltipService::Text << \"添加一项\"\n"
-                    "        | properties::OnCommand << [this] { count.set(count.get() + 1); },\n";
+                | OnCommand << [this] { count.set(count.get() + 1); });
+            code += "    IconButton(VectorImage(plus)) | Variant << \"" + variant + "\"\n"
+                    "        | Name << \"添加\" | TooltipService::Text << \"添加一项\"\n"
+                    "        | OnCommand << [this] { count.set(count.get() + 1); },\n";
         };
         if (everydayDesign()) {
             add("");
@@ -83,7 +83,7 @@ private:
         code += "};";
         buttons.push_back(text(bind(count).map([](int n) { return "已添加 " + std::to_string(n) + " 项"; })));
         return demoCase("比较同一命令的不同外观", std::move(code),
-            Row().spacing(12.0f).children(std::move(buttons)),
+            Row() | Spacing << (12.0f) | Children << (std::move(buttons)),
             "点击任意加号都会更新同一个 Property<int> count。默认不切换选中状态，适合重复执行的动作。");
     }
 };

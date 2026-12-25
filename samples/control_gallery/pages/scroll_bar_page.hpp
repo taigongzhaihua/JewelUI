@@ -6,16 +6,16 @@
 
 namespace gallery {
 
-class ScrollBarPage final : public Page {
+class ScrollBarPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "ScrollBar",
         .group = "滚动",
         .description = "拖动滑块或点击轨道翻页。",
-        .code = "ScrollBar().orientation(Orientation::Horizontal)",
+        .code = "ScrollBar() | properties::Orientation << Orientation::Horizontal",
     };
 
-    explicit ScrollBarPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit ScrollBarPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, preview()));
@@ -24,12 +24,12 @@ public:
 private:
     Element preview() {
         return ScrollBar()
-            .orientation(Orientation::Horizontal)
-            .maximum(100.0f)
-            .viewportSize(25.0f)
-            .value(35.0f)
-            .minWidth(400.0f)
-            .minHeight(20.0f);
+            | properties::Orientation << (Orientation::Horizontal)
+            | Maximum << (100.0f)
+            | ViewportSize << (25.0f)
+            | Value << (35.0f)
+            | MinWidth << (400.0f)
+            | MinHeight << (20.0f);
     }
 };
 

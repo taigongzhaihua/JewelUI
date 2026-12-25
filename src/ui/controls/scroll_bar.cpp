@@ -96,6 +96,12 @@ float ScrollBar::thickness() const noexcept {
     return thickness_ ? *thickness_ : visual_->thickness(theme());
 }
 
+void ScrollBar::writeOrientation(Orientation value) { orientation(value); }
+void ScrollBar::writeValue(float value) { this->value(value); }
+void ScrollBar::writeMinimum(float value) { minimum(value); }
+void ScrollBar::writeMaximum(float value) { maximum(value); }
+void ScrollBar::writeViewportSize(float value) { viewportSize(value); }
+
 std::shared_ptr<const detail::ElementPayload> ScrollBar::snapshotPayload() const {
     return std::make_shared<detail::EventPayload>(nullptr, TypeId{},
         [handler = valueChanged_](Widget& widget) {

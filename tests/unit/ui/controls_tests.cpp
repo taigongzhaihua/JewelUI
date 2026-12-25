@@ -6309,3 +6309,47 @@ TEST_CASE("An image control measures to its bitmap and relayouts only on a new b
     CHECK(image.measureVersion() > measure);
     CHECK(image.naturalSize() == (jewel::Size{16.0f, 8.0f}));
 }
+
+TEST_CASE("Content property mounts and updates through the content host", "[controls]") {
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    const auto findKey = [](const auto& self, const Widget& widget,
+                            std::string_view key) -> const Widget* {
+        if (std::string_view(widget.key()) == key) {
+            return &widget;
+        }
+        for (const Ref<Widget>& child : widget.children()) {
+            if (child != nullptr) {
+                if (const Widget* found = self(self, *child, key); found != nullptr) {
+                    return found;
+                }
+            }
+        }
+        return nullptr;
+    };
+    const Element first = TextBlock("first") | jewel::properties::Key << "first";
+    const Element viewerElement = jewel::ScrollViewer() | jewel::properties::Content
+        << (Column() | jewel::properties::Children << jewel::Elements{first});
+    auto root = reconciler.mount(viewerElement, dispatcher);
+    REQUIRE(root);
+    jewel::detail::measureWidget(*root, jewel::Size{320.0f, 200.0f});
+    jewel::detail::arrangeWidget(*root, jewel::Rect{0.0f, 0.0f, 320.0f, 200.0f});
+    CHECK(findKey(findKey, *root, "first") != nullptr);
+    CHECK(dynamic_cast<jewel::ScrollViewer&>(*root).scrollExtent().height > 0.0f);
+
+    const Element second = TextBlock("second") | jewel::properties::Key << "second";
+    reconciler.reconcile(jewel::ScrollViewer() | jewel::properties::Content
+                             << (Column() | jewel::properties::Children
+                                 << jewel::Elements{second}),
+                         *root);
+    CHECK(findKey(findKey, *root, "first") == nullptr);
+    CHECK(findKey(findKey, *root, "second") != nullptr);
+
+    auto card = reconciler.mount(Card() | jewel::properties::Content << first, dispatcher);
+    REQUIRE(card);
+    REQUIRE(card->children().size() == 1);
+    CHECK(card->children().front()->key() == "first");
+    reconciler.reconcile(Card() | jewel::properties::Content << second, *card);
+    REQUIRE(card->children().size() == 1);
+    CHECK(card->children().front()->key() == "second");
+}

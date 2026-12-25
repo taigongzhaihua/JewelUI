@@ -254,6 +254,8 @@ private:
     Rect headerRect() const;
     // 交给外观实现的输入快照。
     style::ExpanderView view() const;
+    // 外观绘制在模板里的 Surface 子控件上；锚定变量变化时必须同时让它失效。
+    anim::AnimatedValue<float> createAnimatedValue(float initial) override;
 
     std::string header_;
     Element content_;

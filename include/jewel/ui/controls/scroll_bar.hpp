@@ -16,6 +16,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/style/control_visual.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/input.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -143,6 +144,44 @@ public:
     /// `value()`，这条回路不会自激。
     /// @param handler 回调；空表示不通知。
     void onValueChanged(std::function<void(float)> handler);
+
+private:
+    void writeOrientation(Orientation value);
+    void writeValue(float value);
+    void writeMinimum(float value);
+    void writeMaximum(float value);
+    void writeViewportSize(float value);
+    Orientation orientationValue() const noexcept { return orientation_; }
+    float valueValue() const noexcept { return value_; }
+    float minimumValue() const noexcept { return minimum_; }
+    float maximumValue() const noexcept { return maximum_; }
+    float viewportSizeValue() const noexcept { return viewportSize_; }
+
+public:
+    /// @brief 属性标识：方向。
+    static inline const PropertyDescriptor<Orientation> OrientationProperty =
+        detail::makeProperty<Orientation, ScrollBar, &ScrollBar::writeOrientation,
+                             &ScrollBar::orientationValue>("ScrollBar.Orientation",
+                                                           Invalidation::Measure);
+    /// @brief 属性标识：当前值。
+    static inline const PropertyDescriptor<float> ValueProperty =
+        detail::makeProperty<float, ScrollBar, &ScrollBar::writeValue,
+                             &ScrollBar::valueValue>("ScrollBar.Value", Invalidation::Paint);
+    /// @brief 属性标识：下界。
+    static inline const PropertyDescriptor<float> MinimumProperty =
+        detail::makeProperty<float, ScrollBar, &ScrollBar::writeMinimum,
+                             &ScrollBar::minimumValue>("ScrollBar.Minimum",
+                                                       Invalidation::Paint);
+    /// @brief 属性标识：上界。
+    static inline const PropertyDescriptor<float> MaximumProperty =
+        detail::makeProperty<float, ScrollBar, &ScrollBar::writeMaximum,
+                             &ScrollBar::maximumValue>("ScrollBar.Maximum",
+                                                       Invalidation::Paint);
+    /// @brief 属性标识：视口长度。
+    static inline const PropertyDescriptor<float> ViewportSizeProperty =
+        detail::makeProperty<float, ScrollBar, &ScrollBar::writeViewportSize,
+                             &ScrollBar::viewportSizeValue>("ScrollBar.ViewportSize",
+                                                            Invalidation::Paint);
 
 protected:
     /// @brief 保存滚动值变化回调。

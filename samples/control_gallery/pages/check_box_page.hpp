@@ -7,7 +7,7 @@
 
 namespace gallery {
 
-class CheckBoxPage final : public Page {
+class CheckBoxPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "CheckBox",
@@ -16,7 +16,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/check_box_page.hpp",
     };
 
-    explicit CheckBoxPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit CheckBoxPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, examples()));
@@ -36,33 +36,33 @@ private:
                 "两态复选",
                 "CheckBox(\"接收通知\")\n"
                 "    | properties::CheckState << bindTwoWay(notify)",
-                Row().spacing(16.0f).children({
+                Row() | Spacing << (16.0f) | Children << Elements{
                     CheckBox("接收通知")
                         | properties::CheckState << bindTwoWay(notify),
                     text(bind(caption)),
-                }),
+                },
                 "在未选中与选中之间切换，并写回状态属性。"),
             demoCase(
                 "三态复选",
                 "CheckBox(\"三态（不确定）\")\n"
                 "    | properties::CheckState << bindTwoWay(triState)\n"
-                "    | properties::IsThreeState << true",
-                Row().spacing(16.0f).children({
+                "    | IsThreeState << true",
+                Row() | Spacing << (16.0f) | Children << Elements{
                     CheckBox("三态（不确定）")
                         | properties::CheckState << bindTwoWay(triState)
-                        | properties::IsThreeState << true,
-                }),
+                        | IsThreeState << true,
+                },
                 "IsThreeState 开启后可在未选、不确定与选中之间循环。"),
             demoCase(
                 "禁用状态",
                 "CheckBox(\"已选中但禁用\")\n"
                 "    | properties::CheckState << CheckBox::CheckState::Checked\n"
-                "    | properties::Enabled << false",
-                Row().spacing(16.0f).children({
+                "    | Enabled << false",
+                Row() | Spacing << (16.0f) | Children << Elements{
                     CheckBox("已选中但禁用")
                         | properties::CheckState << CheckBox::CheckState::Checked
-                        | properties::Enabled << false,
-                }),
+                        | Enabled << false,
+                },
                 "禁用后保留显示状态，但不响应点击。"),
         };
     }

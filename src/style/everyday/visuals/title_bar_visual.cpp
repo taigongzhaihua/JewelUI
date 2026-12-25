@@ -15,13 +15,17 @@ namespace jewel::style::everyday {
 namespace {
 
 // Everyday 标题栏（设计 10 §7.5）：高 40、图标 16、左距 12，标题 13/20、字重 500，
-// Surface 背景、底部弱分隔线；普通窗口按钮 hover/pressed 中性状态层；关闭按钮 hover
-// 使用 Error / OnError，pressed 更强状态。
+// 与内容区共用 Surface 背景且不画底部分隔线。窗口按钮保留 46×40 命中区，视觉为
+// 36×28 圆角胶囊：普通按钮悬停叠中性柔色，关闭按钮悬停叠淡 Error 色与 Error 图标。
 constexpr float kHeight = 40.0f;
 constexpr float kButtonWidth = 46.0f;
 constexpr float kTitleStart = 12.0f;
 constexpr float kIconSize = 16.0f;
+constexpr float kIconGap = 8.0f;
 constexpr float kButtonIcon = 16.0f;
+constexpr float kPillInsetX = 5.0f;
+constexpr float kPillHeight = 28.0f;
+constexpr float kPillRadius = 8.0f;
 
 bool isShown(const TitleBarView& view, TitleBarButton button) noexcept {
     switch (button) {
@@ -59,6 +63,7 @@ private:
 
     VisualHost& host_;
     detail::InteractionFeedback feedback_;
+    TitleBarButton hotButton_ = TitleBarButton::None;
 };
 
 TextLayout EverydayTitleBarVisual::layoutTitle(const TitleBarView& view, float width) const {
@@ -124,7 +129,9 @@ Size EverydayTitleBarVisual::measure(const TitleBarView& view, Size available) {
         ++buttons;
     }
     const float titleWidth = view.title.empty() ? 0.0f : layoutTitle(view, 0.0f).width();
-    const float natural = kTitleStart + titleWidth + 8.0f +
+    const float iconWidth = view.icon.isEmpty() ? 0.0f
+                                                : kIconSize + (view.title.empty() ? 0.0f : kIconGap);
+    const float natural = kTitleStart + iconWidth + titleWidth + 8.0f +
                           static_cast<float>(buttons) * kButtonWidth;
     const float width =
         std::isfinite(available.width) ? (std::min)(natural, (std::max)(available.width, 0.0f))
@@ -178,9 +185,20 @@ TitleBarButton EverydayTitleBarVisual::buttonAt(const TitleBarView& view, Point 
 }
 
 void EverydayTitleBarVisual::stateChanged(const TitleBarView& view) {
-    const bool hovered = view.hovered != TitleBarButton::None;
-    const bool pressed = view.pressed != TitleBarButton::None;
-    feedback_.stateChanged(view.theme, view.enabled, hovered, pressed, false);
+    const TitleBarButton hovered =
+        view.enabled ? view.hovered : TitleBarButton::None;
+    const TitleBarButton pressed =
+        view.enabled ? view.pressed : TitleBarButton::None;
+    if (pressed != TitleBarButton::None) {
+        hotButton_ = pressed;
+    } else if (hovered != TitleBarButton::None) {
+        hotButton_ = hovered;
+    }
+    if (!view.enabled) {
+        hotButton_ = TitleBarButton::None;
+    }
+    feedback_.stateChanged(view.theme, view.enabled, hovered != TitleBarButton::None,
+                           pressed != TitleBarButton::None, false);
 }
 
 void EverydayTitleBarVisual::pressed(const TitleBarView& view, Point position) {
@@ -197,48 +215,82 @@ void EverydayTitleBarVisual::paint(PaintContext& context, const TitleBarView& vi
         return;
     }
     const Theme& theme = view.theme;
-    context.drawShape(rectShape(bounds), theme.brush(ColorRole::Surface));
-    const Color divider = theme.color(ColorRole::OutlineVariant);
-    context.drawShape(rectShape(Rect{bounds.x, bounds.bottom() - detail::kStroke, bounds.width,
-                                     detail::kStroke}),
-                      SolidBrush{divider});
+    // 标题栏保持透明，直接透出窗口背景，不绘制独立表面。
+    const bool hasIcon = !view.icon.isEmpty();
+    const float iconBoxX = bounds.x + kTitleStart;
+    const float titleStart = kTitleStart + (hasIcon ? kIconSize + kIconGap : 0.0f);
+    if (hasIcon) {
+        const Rect iconBox{iconBoxX, bounds.y + (bounds.height - kIconSize) * 0.5f, kIconSize,
+                           kIconSize};
+        const Color iconTint = view.enabled ? theme.color(ColorRole::Primary)
+                                            : detail::disabledText(theme);
+        paintIcon(context, iconBox, view.icon, iconTint);
+    }
     const float buttonsWidth =
         (view.showMinimize ? kButtonWidth : 0.0f) + (view.showMaximize ? kButtonWidth : 0.0f) +
         (view.showClose ? kButtonWidth : 0.0f);
     const float titleWidth =
-        (std::max)(bounds.width - kTitleStart - buttonsWidth - 8.0f, 0.0f);
+        (std::max)(bounds.width - titleStart - buttonsWidth - 8.0f, 0.0f);
     if (titleWidth > 0.0f && !view.title.empty()) {
         const TextLayout title = layoutTitle(view, titleWidth);
         context.drawText(title,
-                         Point{bounds.x + kTitleStart,
+                         Point{bounds.x + titleStart,
                                bounds.y + (bounds.height - title.height()) * 0.5f},
                          SolidBrush{titleColor(view)});
     }
+    const float hover = std::clamp(feedback_.hoverProgress(), 0.0f, 1.0f);
+    const float press = std::clamp(feedback_.pressProgress(), 0.0f, 1.0f);
+    const bool hotVisible =
+        view.enabled && hotButton_ != TitleBarButton::None &&
+        (hover > 0.001f || press > 0.001f || view.hovered == hotButton_ ||
+         view.pressed == hotButton_);
     const auto paintButton = [&](TitleBarButton button, const SvgDocument& icon) {
         const Rect box = buttonBounds(view, button);
         if (box.isEmpty()) {
             return;
         }
-        const bool hot = view.hovered == button || view.pressed == button;
         const bool isClose = button == TitleBarButton::Close;
+        const bool hot = hotVisible && button == hotButton_;
         const Color normalGlyph = theme.color(ColorRole::OnSurface);
-        if (hot && view.enabled) {
-            if (isClose) {
-                context.drawShape(rectShape(box),
-                                  SolidBrush{theme.color(ColorRole::Error)});
+        const Rect pill{box.x + kPillInsetX, box.y + (box.height - kPillHeight) * 0.5f,
+                        box.width - 2.0f * kPillInsetX, kPillHeight};
+        const Shape pillShape = detail::roundedRect(host_, pill, kPillRadius);
+        if (hot) {
+            if (detail::isHighContrast(theme)) {
+                feedback_.paintStateLayers(
+                    context, theme, pillShape,
+                    isClose ? detail::dangerSubtleFeedback(theme)
+                            : detail::neutralFeedback(theme));
+            } else if (isClose) {
+                const float alpha =
+                    std::clamp((detail::isDark(theme) ? 0.16f : 0.10f) * hover +
+                                   (detail::isDark(theme) ? 0.08f : 0.06f) * press,
+                               0.0f, 0.28f);
+                context.drawShape(pillShape, SolidBrush{theme.color(ColorRole::Error).withAlpha(alpha)});
             } else {
-                const float alpha = view.pressed == button
-                                        ? (detail::isDark(theme) ? detail::kPressAlphaDark
-                                                                 : detail::kPressAlphaLight)
-                                        : (detail::isDark(theme) ? detail::kHoverAlphaDark
-                                                                 : detail::kHoverAlphaLight);
-                context.drawShape(rectShape(box), SolidBrush{normalGlyph.withAlpha(alpha)});
+                const float alpha =
+                    std::clamp((detail::isDark(theme) ? 0.09f : 0.055f) * hover +
+                                   (detail::isDark(theme) ? 0.06f : 0.04f) * press,
+                               0.0f, 0.20f);
+                context.drawShape(pillShape,
+                                  SolidBrush{theme.color(ColorRole::OnSurface).withAlpha(alpha)});
             }
         }
-        const Color tint = !view.enabled
-                               ? detail::disabledText(theme)
-                               : (isClose && hot ? theme.color(ColorRole::OnError)
-                                                 : normalGlyph);
+        Color tint = !view.enabled ? detail::disabledText(theme) : normalGlyph;
+        if (hot) {
+            if (detail::isHighContrast(theme)) {
+                const detail::FeedbackColors colors =
+                    isClose ? detail::dangerSubtleFeedback(theme)
+                            : detail::neutralFeedback(theme);
+                tint = detail::stateContentColor(theme, view.pressed == button, colors, normalGlyph);
+                if (isClose && view.pressed != button) {
+                    tint = theme.color(ColorRole::Error);
+                }
+            } else if (isClose) {
+                const float active = std::clamp((std::max)(hover, press), 0.0f, 1.0f);
+                tint = detail::mixColor(normalGlyph, theme.color(ColorRole::Error), active);
+            }
+        }
         paintIcon(context, box, icon, tint);
     };
     paintButton(TitleBarButton::Minimize, standardIcon<StandardIcon::Minimize>());

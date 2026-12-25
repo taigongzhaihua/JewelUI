@@ -41,8 +41,8 @@ float EverydayMenuVisual::bleedFor(const Theme& theme) const {
 }
 
 float EverydayMenuVisual::shadowBleed() const {
-    // Level3 的模糊 16 + 偏移 6；HC 由具体主题决定更小的留白。
-    return 22.0f;
+    // Level3 的模糊 32 + 偏移 10。
+    return 42.0f;
 }
 
 Thickness EverydayMenuVisual::contentPadding() const {
@@ -97,15 +97,13 @@ void EverydayMenuVisual::paint(PaintContext& context, const MenuView& view) {
             return;
         }
         const Shape surface = detail::roundedRect(host_, menu.theme, rect, ShapeScale::Medium);
-        const Brush background =
-            host_.resolveVisualBackground(menu.theme.brush(surfaceRole(menu.theme)));
-        if (!background.isNone()) {
-            context.drawShape(surface, background);
-        }
+        detail::paintFloatingSurface(context, host_, menu.theme, surface,
+                                     surfaceRole(menu.theme));
         const Color borderColor = detail::isHighContrast(menu.theme)
                                       ? menu.theme.color(ColorRole::Outline)
                                       : menu.theme.color(ColorRole::OutlineVariant);
-        const BorderStyle border = host_.resolveVisualBorder(detail::uniformBorder(borderColor));
+        const BorderStyle border =
+            host_.resolveVisualBorder(detail::uniformBorder(borderColor, detail::kStroke));
         if (!border.isEmpty()) {
             context.drawBorder(surface, border);
         }

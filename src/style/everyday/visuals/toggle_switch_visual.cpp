@@ -15,14 +15,14 @@ namespace jewel::style::everyday {
 namespace {
 
 // Everyday 开关（设计 10 §4.3）：轨道 36×20、圆角 10；滑块直径 14、内距 3、行程 16；
-// 关闭轨道浅色 #AAB5B5、深色 #71817B，开启 Primary；滑块开启 OnPrimary、关闭白色。
-// 位置与颜色 150ms，滑块不放大；命中区域至少 28 DIP 高。
+// 关闭轨道 SurfaceContainerHighest + Outline 细边，开启为 Primary 纯色；滑块开启
+// OnPrimary、关闭白色并带轻投影。位置与颜色 260ms 弹簧，命中区域至少 28 DIP 高。
 constexpr float kTrackWidth = 36.0f;
 constexpr float kTrackHeight = 20.0f;
 constexpr float kKnobSize = 14.0f;
 constexpr float kKnobGap = 3.0f;
 constexpr float kTouchHeight = 28.0f;
-constexpr std::int64_t kToggleMs = 150;
+constexpr std::int64_t kToggleMs = 260;
 
 class EverydayToggleSwitchVisual final : public ToggleSwitchVisual {
 public:
@@ -90,12 +90,8 @@ Color EverydayToggleSwitchVisual::trackColor(const ToggleSwitchView& view, float
     if (!view.enabled) {
         return detail::disabledBackground(theme);
     }
-    Color off{};
-    if (detail::isHighContrast(theme)) {
-        off = theme.color(ColorRole::Surface);
-    } else {
-        off = detail::hex(detail::isDark(theme) ? 0x71817B : 0xAAB5B5);
-    }
+    const Color off = detail::isHighContrast(theme) ? theme.color(ColorRole::Surface)
+                                                    : theme.color(ColorRole::SurfaceContainerHighest);
     return anim::Lerp<Color>{}(off, theme.color(ColorRole::Primary), on);
 }
 
@@ -114,7 +110,7 @@ void EverydayToggleSwitchVisual::stateChanged(const ToggleSwitchView& view) {
     if (view.checked != checked_) {
         checked_ = view.checked;
         const anim::Duration ms = detail::scaledDuration(view.theme, kToggleMs);
-        host_.animateVisual(anim::tween(on_, view.checked ? 1.0f : 0.0f, ms, detail::kEaseInOut));
+        host_.animateVisual(anim::tween(on_, view.checked ? 1.0f : 0.0f, ms, detail::kSpringSoft));
     }
 }
 
@@ -124,7 +120,9 @@ void EverydayToggleSwitchVisual::paint(PaintContext& context, const ToggleSwitch
         return;
     }
     const Shape trackSurface = trackShape(view, track);
-    const float on = std::clamp(on_.get(), 0.0f, 1.0f);
+    const float rawOn = on_.get();
+    const float on = std::clamp(rawOn, 0.0f, 1.0f);
+    const float knobOn = std::clamp(rawOn, -0.08f, 1.08f);
     context.drawShape(trackSurface, SolidBrush{trackColor(view, on)});
     if (view.enabled) {
         const detail::FeedbackColors colors =
@@ -132,12 +130,22 @@ void EverydayToggleSwitchVisual::paint(PaintContext& context, const ToggleSwitch
                        : detail::neutralFeedback(view.theme);
         feedback_.paintStateLayers(context, view.theme, trackSurface, colors);
     }
-    if (detail::isHighContrast(view.theme) && view.enabled && on < 0.99f) {
-        context.drawBorder(trackSurface,
-                           detail::uniformBorder(view.theme.color(ColorRole::Outline)
-                                                     .withAlpha(1.0f - on)));
+    const float borderAlpha = view.enabled ? (1.0f - on) : 1.0f;
+    if (borderAlpha > 0.001f) {
+        const Color borderTint = view.enabled ? view.theme.color(ColorRole::Outline)
+                                              : detail::disabledBorder(view.theme);
+        context.drawBorder(
+            trackSurface,
+            detail::uniformBorder(borderTint.withAlpha(borderTint.a * borderAlpha)));
     }
-    context.drawShape(knobShape(view, track, on), SolidBrush{knobColor(view, on)});
+    const Shape knob = knobShape(view, track, knobOn);
+    if (view.enabled && !detail::isHighContrast(view.theme)) {
+        detail::paintSoftShadow(context, host_, view.theme, knob,
+                                view.theme.color(ColorRole::Shadow),
+                                detail::isDark(view.theme) ? 0.30f : 0.18f, 5.0f,
+                                Point{0.0f, 1.0f});
+    }
+    context.drawShape(knob, SolidBrush{knobColor(view, on)});
     if (view.enabled) {
         feedback_.paintFocus(context, view.theme, trackSurface);
     }

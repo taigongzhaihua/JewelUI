@@ -7,8 +7,10 @@
 #include <catch_amalgamated.hpp>
 
 #include <jewel/graphics/image_brush.hpp>
+#include <jewel/ui/controls/image.hpp>
 
 #include "support/golden_fixture.hpp"
+#include "ui/scene_builder.hpp"
 
 #include <span>
 #include <vector>
@@ -22,8 +24,10 @@ using namespace jewel::golden;
 
 using jewel::Bitmap;
 using jewel::Color;
+using jewel::Dispatcher;
 using jewel::ImageBrush;
 using jewel::Rect;
+using jewel::Ref;
 using jewel::Size;
 using jewel::SolidBrush;
 using jewel::Stretch;
@@ -123,6 +127,62 @@ TEST_CASE("Stretch resolves to auto fits oversized images without distortion", "
     CHECK(image.channel(32, 64, 1) < 40);
     CHECK(image.channel(96, 64, 0) < 40);
     CHECK(image.channel(96, 64, 1) > 200);
+}
+
+TEST_CASE("An image control clips to its outer border", "[golden][ui]") {
+    constexpr int width = 256;
+    constexpr int height = 128;
+    const std::vector<std::uint8_t> pixels(
+        static_cast<std::size_t>(width) * height * 4u, 255);
+    const Bitmap bitmap =
+        Bitmap::fromPixels(Size{static_cast<float>(width), static_cast<float>(height)}, pixels);
+
+    Dispatcher dispatcher;
+    Ref<jewel::Image> image(new jewel::Image(bitmap));
+    image->cornerRadius(12.0f);
+    jewel::detail::arrangeWidget(*image, Rect{0.0f, 0.0f, 168.0f, 96.0f});
+
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {168.0f, 96.0f};
+    jewel::detail::SceneComposer composer;
+    const SceneSnapshot scene = composer.build(*image, options);
+
+    const Image rendered = fixture().render(scene, 192, 1.0f);
+    dump(rendered, "ui_image_auto_rounded");
+
+    // Auto 把 256×128 等比缩成 168×84 居中。外框圆角处要裁掉，而内容矩形四角
+    // 只要还在控件外框以内就不另裁：一个控件只有外框这一条裁剪边界。
+    CHECK(rendered.mask(0, 6) < 0.05);
+    CHECK(rendered.mask(167, 6) < 0.05);
+    CHECK(rendered.mask(0, 89) < 0.05);
+    CHECK(rendered.mask(167, 89) < 0.05);
+    CHECK(rendered.mask(12, 12) > 0.9);
+    CHECK(rendered.mask(84, 48) > 0.9);
+}
+
+TEST_CASE("An auto image inside a rounded control keeps its content corners", "[golden][ui]") {
+    const std::vector<std::uint8_t> pixels(64 * 64 * 4, 255);
+    const Bitmap bitmap = Bitmap::fromPixels(Size{64.0f, 64.0f}, pixels);
+
+    Dispatcher dispatcher;
+    Ref<jewel::Image> image(new jewel::Image(bitmap));
+    image->cornerRadius(12.0f);
+    jewel::detail::arrangeWidget(*image, Rect{0.0f, 0.0f, 168.0f, 96.0f});
+
+    jewel::detail::SceneBuildOptions options;
+    options.viewport = {168.0f, 96.0f};
+    jewel::detail::SceneComposer composer;
+    const SceneSnapshot scene = composer.build(*image, options);
+
+    const Image rendered = fixture().render(scene, 192, 1.0f);
+    dump(rendered, "ui_image_auto_inside_rounded");
+
+    // 64×64 原尺寸居中到 (52,16)，整体都在控件外框内：不按内容矩形再裁一层圆角。
+    CHECK(rendered.mask(52, 16) > 0.9);
+    CHECK(rendered.mask(115, 16) > 0.9);
+    CHECK(rendered.mask(52, 79) > 0.9);
+    CHECK(rendered.mask(115, 79) > 0.9);
+    CHECK(rendered.mask(84, 48) > 0.9);
 }
 
 TEST_CASE("A tiled image repeats at its natural size", "[golden][ui]") {

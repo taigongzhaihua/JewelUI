@@ -18,20 +18,18 @@ namespace jewel::style::everyday::detail {
 namespace {
 
 // 状态过渡与波纹的文档时长（设计 10 §3.2–§3.3），单位毫秒。
-constexpr std::int64_t kHoverEnterMs = 120;
-constexpr std::int64_t kHoverExitMs = 150;
-constexpr std::int64_t kPressEnterMs = 60;
-constexpr std::int64_t kPressReleaseMs = 120;
-constexpr std::int64_t kFocusGlowMs = 100;
-constexpr std::int64_t kRippleGrowMs = 240;
-constexpr std::int64_t kRippleFadeInMs = 60;
-constexpr std::int64_t kRippleReleaseMs = 160;
-constexpr std::int64_t kRippleCancelMs = 100;
+constexpr std::int64_t kHoverEnterMs = 140;
+constexpr std::int64_t kHoverExitMs = 180;
+constexpr std::int64_t kPressEnterMs = 70;
+constexpr std::int64_t kPressReleaseMs = 220;
+constexpr std::int64_t kRippleGrowMs = 320;
+constexpr std::int64_t kRippleFadeInMs = 80;
+constexpr std::int64_t kRippleReleaseMs = 220;
+constexpr std::int64_t kRippleCancelMs = 120;
 constexpr float kRippleFadeInEnd = 0.82f;
 constexpr float kNeutralRippleAlphaLight = 0.10f;
 constexpr float kNeutralRippleAlphaDark = 0.12f;
 constexpr float kSolidRippleAlpha = 0.12f;
-constexpr float kFocusHaloAlpha = 0.18f;
 
 std::int64_t scaledMs(const Theme& theme, std::int64_t milliseconds) noexcept {
     return static_cast<std::int64_t>(
@@ -69,7 +67,6 @@ InteractionFeedback::InteractionFeedback(VisualHost& host)
     : host_(host),
       hover_(host.createAnimatedValue(0.0f)),
       press_(host.createAnimatedValue(0.0f)),
-      focusGlow_(host.createAnimatedValue(0.0f)),
       rippleProgress_(host.createAnimatedValue(0.0f)),
       rippleFade_(host.createAnimatedValue(0.0f)) {}
 
@@ -90,19 +87,17 @@ void InteractionFeedback::stateChanged(const Theme& theme,
         if (hovered_ != wasHovered) {
             const std::int64_t ms = hovered_ ? kHoverEnterMs : kHoverExitMs;
             host_.animateVisual(anim::tween(hover_, hovered_ ? 1.0f : 0.0f,
-                                           durationOf(scaledMs(theme, ms)), kEaseOut));
+                                           durationOf(scaledMs(theme, ms)),
+                                           hovered_ ? kEaseOut : kEaseInOutSine));
         }
         if (pressed_ != wasPressed) {
             const std::int64_t ms = pressed_ ? kPressEnterMs : kPressReleaseMs;
             host_.animateVisual(anim::tween(press_, pressed_ ? 1.0f : 0.0f,
-                                            durationOf(scaledMs(theme, ms)), kEaseOut));
+                                            durationOf(scaledMs(theme, ms)),
+                                            pressed_ ? kEaseOut : kSpringSoft));
         }
     }
-    if (nextFocused != focused_) {
-        focused_ = nextFocused;
-        host_.animateVisual(anim::tween(focusGlow_, focused_ ? 1.0f : 0.0f,
-                                        durationOf(scaledMs(theme, kFocusGlowMs)), kEaseOut));
-    }
+    focused_ = nextFocused;
     if (!enabled && rippleFade_.get() > 0.0f) {
         cancelled(theme);
     }
@@ -120,7 +115,7 @@ void InteractionFeedback::pressed(const Theme& theme, Point position) {
         rippleFade_.set(0.0f);
     }
     host_.animateVisual(anim::tween(rippleProgress_, 1.0f,
-                                    durationOf(scaledMs(theme, kRippleGrowMs)), kEaseOut));
+                                    durationOf(scaledMs(theme, kRippleGrowMs)), kEaseOutQuint));
     host_.animateVisual(anim::tween(rippleFade_, 1.0f,
                                     durationOf(scaledMs(theme, kRippleFadeInMs)), kEaseOut));
 }
@@ -148,7 +143,7 @@ void InteractionFeedback::released(const Theme& theme) {
         {anim::Keyframe<float>{anim::Duration{}, from},
          anim::Keyframe<float>{catchUp, 1.0f},
          anim::Keyframe<float>{catchUp + fade, 0.0f}},
-        anim::Linear));
+        kEaseInOutSine));
 }
 
 void InteractionFeedback::cancelled(const Theme& theme) {
@@ -158,7 +153,7 @@ void InteractionFeedback::cancelled(const Theme& theme) {
         return;
     }
     const anim::Duration ms = durationOf(scaledMs(theme, kRippleCancelMs));
-    host_.animateVisual(anim::tween(rippleFade_, 0.0f, ms, kEaseOut));
+    host_.animateVisual(anim::tween(rippleFade_, 0.0f, ms, kEaseIn));
 }
 
 void InteractionFeedback::paintStateLayers(PaintContext& context,
@@ -177,11 +172,11 @@ void InteractionFeedback::paintStateLayers(PaintContext& context,
         }
         return;
     }
-    if (const float hover = hover_.get(); hover > 0.0f) {
+    if (const float hover = std::clamp(hover_.get(), 0.0f, 1.0f); hover > 0.0f) {
         context.drawShape(
             shape, SolidBrush{colors.hover.withAlpha(hoverAlpha(theme, colors.solid) * hover)});
     }
-    if (const float press = press_.get(); press > 0.0f) {
+    if (const float press = std::clamp(press_.get(), 0.0f, 1.0f); press > 0.0f) {
         context.drawShape(
             shape, SolidBrush{colors.press.withAlpha(pressAlpha(theme, colors.solid) * press)});
     }
@@ -218,38 +213,21 @@ void InteractionFeedback::paintRipple(PaintContext& context,
     brush.stops = {GradientStop{0.0f, tint.withAlpha(alpha)},
                    GradientStop{kRippleFadeInEnd, tint.withAlpha(alpha)},
                    GradientStop{1.0f, tint.withAlpha(0.0f)}};
+    brush.interpolation = GradientInterpolation::Oklab;
     context.drawShape(shape, brush);
 }
 
 void InteractionFeedback::paintFocus(PaintContext& context,
                                      const Theme& theme,
                                      const Shape& shape) const {
-    const float offset = kFocusGap + kFocusWidth * 0.5f;
-    if (isHighContrast(theme)) {
-        if (focused_) {
-            StrokeStyle ring;
-            ring.width = kFocusWidth;
-            ring.offset = offset;
-            ring.brush = SolidBrush{theme.color(ColorRole::Primary)};
-            context.drawShape(shape, Brush::none(), ring);
-        }
+    if (!focused_) {
         return;
     }
-    const float glow = std::clamp(focusGlow_.get(), 0.0f, 1.0f);
-    if (glow > 0.0f && !reducedMotion(theme)) {
-        StrokeStyle halo;
-        halo.width = kFocusWidth * 2.0f + kFocusGap;
-        halo.offset = offset;
-        halo.brush = SolidBrush{theme.color(ColorRole::Primary).withAlpha(kFocusHaloAlpha * glow)};
-        context.drawShape(shape, Brush::none(), halo);
-    }
-    if (focused_) {
-        StrokeStyle ring;
-        ring.width = kFocusWidth;
-        ring.offset = offset;
-        ring.brush = SolidBrush{theme.color(ColorRole::Primary)};
-        context.drawShape(shape, Brush::none(), ring);
-    }
+    StrokeStyle ring;
+    ring.width = kFocusWidth;
+    ring.offset = kFocusGap + kFocusWidth * 0.5f;
+    ring.brush = SolidBrush{theme.color(ColorRole::Primary)};
+    context.drawShape(shape, Brush::none(), ring);
 }
 
 } // namespace jewel::style::everyday::detail

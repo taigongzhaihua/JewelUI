@@ -62,11 +62,7 @@ void EverydayBadgeVisual::paint(PaintContext& context, const BadgeView& view) {
     const float radius =
         view.theme.cornerRadius(ShapeScale::Full, (std::min)(bounds.width, bounds.height));
     const Shape container = detail::roundedRect(host_, bounds, radius);
-    const Brush background =
-        host_.resolveVisualBackground(view.theme.brush(ColorRole::Primary));
-    if (!background.isNone()) {
-        context.drawShape(container, background);
-    }
+    detail::paintAccent(context, host_, view.theme, container, false);
     if (view.text.empty()) {
         return;
     }

@@ -25,7 +25,7 @@ constexpr float kHorizontalPadding = 12.0f;
 constexpr float kCheckSize = 14.0f;
 constexpr float kCheckGap = 6.0f;
 constexpr float kCheckWidth = 2.0f;
-constexpr std::int64_t kSelectMs = 120;
+constexpr std::int64_t kSelectMs = 180;
 
 class EverydaySegmentedButtonVisual final : public SegmentedButtonVisual {
 public:
@@ -146,7 +146,7 @@ void EverydaySegmentedButtonVisual::syncSelection(const SegmentedButtonView& vie
     }
     host_.animateVisual(anim::tween(selected_, target,
                                     detail::scaledDuration(view.theme, kSelectMs),
-                                    detail::kEaseInOut));
+                                    detail::kEaseOutQuint));
 }
 
 void EverydaySegmentedButtonVisual::stateChanged(const SegmentedButtonView& view) {
@@ -177,11 +177,14 @@ void EverydaySegmentedButtonVisual::paint(PaintContext& context,
     const Theme& theme = view.theme;
     syncSelection(view, false);
     const Shape group = surface(view);
-    const Brush container =
-        !view.enabled ? SolidBrush{detail::disabledBackground(theme)}
-                      : host_.resolveVisualBackground(theme.brush(ColorRole::SurfaceContainerLowest));
-    if (!container.isNone()) {
-        context.drawShape(group, container);
+    if (!view.enabled) {
+        const Brush disabled =
+            host_.resolveVisualBackground(SolidBrush{detail::disabledBackground(theme)});
+        if (!disabled.isNone()) {
+            context.drawShape(group, disabled);
+        }
+    } else {
+        detail::paintSurface(context, host_, theme, group, ColorRole::SurfaceContainerLowest);
     }
     const std::vector<Segment> segments = segmentsFor(view, bounds.width);
     const float selected = std::clamp(selected_.get(), 0.0f, 1.0f);

@@ -7,7 +7,7 @@
 
 namespace gallery {
 
-class RangeSliderPage final : public Page {
+class RangeSliderPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "RangeSlider",
@@ -16,7 +16,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/range_slider_page.hpp",
     };
 
-    explicit RangeSliderPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit RangeSliderPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, examples()));
@@ -36,42 +36,42 @@ private:
             demoCase(
                 "区间选择",
                 "RangeSlider()\n"
-                "    | properties::Low << bindTwoWay(rangeLow)\n"
-                "    | properties::High << bindTwoWay(rangeHigh)",
-                Row().spacing(16.0f).children({
+                "    | Low << bindTwoWay(rangeLow)\n"
+                "    | High << bindTwoWay(rangeHigh)",
+                Row() | Spacing << (16.0f) | Children << Elements{
                     RangeSlider()
-                        | properties::MinWidth << 240.0f
-                        | properties::MaxWidth << 240.0f
-                        | properties::Low << bindTwoWay(rangeLow)
-                        | properties::High << bindTwoWay(rangeHigh),
+                        | MinWidth << 240.0f
+                        | MaxWidth << 240.0f
+                        | Low << bindTwoWay(rangeLow)
+                        | High << bindTwoWay(rangeHigh),
                     text(bind(caption)),
-                }),
+                },
                 "两个端点共同表达一个有序区间，Tab 可切换活动端点。"),
             demoCase(
                 "初始范围",
                 "RangeSlider()\n"
-                "    | properties::Low << 20.0f\n"
-                "    | properties::High << 80.0f",
-                Row().spacing(16.0f).children({
+                "    | Low << 20.0f\n"
+                "    | High << 80.0f",
+                Row() | Spacing << (16.0f) | Children << Elements{
                     RangeSlider()
-                        | properties::MinWidth << 240.0f
-                        | properties::MaxWidth << 240.0f
-                        | properties::Low << 20.0f
-                        | properties::High << 80.0f,
+                        | MinWidth << 240.0f
+                        | MaxWidth << 240.0f
+                        | Low << 20.0f
+                        | High << 80.0f,
                     text("初始区间：20–80", Scale::BodyMedium),
-                }),
+                },
                 "直接设置下界与上界。"),
             demoCase("禁用状态",
                      "RangeSlider()\n"
-                     "    | properties::Enabled << false",
-                     Row().spacing(16.0f).children({
+                     "    | Enabled << false",
+                     Row() | Spacing << (16.0f) | Children << Elements{
                          RangeSlider()
-                             | properties::MinWidth << 240.0f
-                             | properties::MaxWidth << 240.0f
-                             | properties::Low << 25.0f
-                             | properties::High << 75.0f
-                             | properties::Enabled << false,
-                     }),
+                             | MinWidth << 240.0f
+                             | MaxWidth << 240.0f
+                             | Low << 25.0f
+                             | High << 75.0f
+                             | Enabled << false,
+                     },
                      "禁用后不响应拖动与键盘调节。"),
         };
     }

@@ -262,16 +262,14 @@ void EverydaySnackbarVisual::paint(PaintContext& context, const SnackbarView& vi
         context.pushLayer(reveal);
     }
     detail::paintElevatedShadow(context, host_, theme, card, ElevationLevel::Level3);
-    const Brush fill =
-        host_.resolveVisualBackground(theme.brush(ColorRole::InverseSurface));
-    if (!fill.isNone()) {
-        context.drawShape(card, fill);
-    }
-    if (detail::isHighContrast(theme)) {
-        BorderStyle border = detail::uniformBorder(theme.color(ColorRole::Outline), detail::kStroke);
-        if (const BorderStyle resolved = host_.resolveVisualBorder(border); !resolved.isEmpty()) {
-            context.drawBorder(card, resolved);
-        }
+    detail::paintFloatingSurface(context, host_, theme, card, ColorRole::InverseSurface);
+    const Color borderColor = detail::isHighContrast(theme)
+                                  ? theme.color(ColorRole::Outline)
+                                  : detail::mixColor(theme.color(ColorRole::InverseOnSurface),
+                                                     theme.color(ColorRole::InverseSurface), 0.72f);
+    BorderStyle border = detail::uniformBorder(borderColor, detail::kStroke);
+    if (const BorderStyle resolved = host_.resolveVisualBorder(border); !resolved.isEmpty()) {
+        context.drawBorder(card, resolved);
     }
     if (out.hasText) {
         const TextLayout label = layoutText(view, view.text, TypeScale::BodyMedium,

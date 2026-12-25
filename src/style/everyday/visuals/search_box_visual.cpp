@@ -154,14 +154,18 @@ void EverydaySearchBoxVisual::paint(PaintContext& context, const SearchBoxView& 
     const ColorRole fillRole =
         view.variant == "subtle" ? ColorRole::SurfaceContainerLow
                                  : ColorRole::SurfaceContainerLowest;
-    const Brush container =
-        !view.enabled ? SolidBrush{detail::disabledBackground(theme)}
-                      : host_.resolveVisualBackground(theme.brush(fillRole));
-    if (!container.isNone()) {
-        context.drawShape(shape, container);
-    }
     if (view.enabled) {
+        const Brush container = host_.resolveVisualBackground(theme.brush(fillRole));
+        if (!container.isNone()) {
+            context.drawShape(shape, container);
+        }
         container_.paintStateLayers(context, theme, shape, detail::neutralFeedback(theme));
+    } else {
+        const Brush disabled =
+            host_.resolveVisualBackground(SolidBrush{detail::disabledBackground(theme)});
+        if (!disabled.isNone()) {
+            context.drawShape(shape, disabled);
+        }
     }
     const Color borderColor =
         !view.enabled ? detail::disabledBorder(theme)

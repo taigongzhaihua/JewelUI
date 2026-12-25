@@ -107,15 +107,16 @@ void EverydaySliderVisual::paint(PaintContext& context, const SliderView& view) 
     const float centerX = shape.thumb.x + shape.thumb.width * 0.5f;
     const float centerY = shape.thumb.y + shape.thumb.height * 0.5f;
     const float trackRadius = kTrackHeight * 0.5f;
+    const Theme& theme = view.theme;
+    const Color inactive = inactiveColor(view);
     context.drawShape(detail::roundedRect(host_, shape.track, trackRadius),
-                      SolidBrush{inactiveColor(view)});
+                      SolidBrush{inactive});
     const float activeWidth = (std::max)(centerX - shape.track.x, 0.0f);
     if (activeWidth > 0.0f) {
-        context.drawShape(detail::roundedRect(host_,
-                                              Rect{shape.track.x, shape.track.y, activeWidth,
-                                                   shape.track.height},
-                                              trackRadius),
-                          SolidBrush{activeColor(view)});
+        const Shape activeTrack = detail::roundedRect(
+            host_, Rect{shape.track.x, shape.track.y, activeWidth, shape.track.height},
+            trackRadius);
+        context.drawShape(activeTrack, SolidBrush{activeColor(view)});
     }
     if (view.enabled) {
         const float radius = kHaloSize * 0.5f;
@@ -125,9 +126,20 @@ void EverydaySliderVisual::paint(PaintContext& context, const SliderView& view) 
                                    detail::primarySubtleFeedback(view.theme));
     }
     const Shape knob = detail::roundedRect(host_, shape.thumb, kKnobSize * 0.5f);
-    context.drawShape(knob, SolidBrush{knobFill(view)});
-    const BorderStyle border = host_.resolveVisualBorder(
-        detail::uniformBorder(knobBorderColor(view), detail::kStroke));
+    if (view.enabled) {
+        detail::paintSoftShadow(context, host_, theme, knob,
+                                theme.color(ColorRole::Shadow),
+                                detail::isDark(theme) ? 0.34f : 0.20f, 5.0f,
+                                Point{0.0f, 1.5f});
+    }
+    if (!view.enabled) {
+        context.drawShape(knob, SolidBrush{knobFill(view)});
+    } else {
+        detail::paintSurface(context, host_, theme, knob, ColorRole::SurfaceContainerLowest);
+    }
+    const Color borderTint = knobBorderColor(view);
+    const BorderStyle border =
+        host_.resolveVisualBorder(detail::uniformBorder(borderTint, detail::kStroke));
     if (!border.isEmpty()) {
         context.drawBorder(knob, border);
     }

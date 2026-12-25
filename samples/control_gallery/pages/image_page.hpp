@@ -13,7 +13,7 @@
 
 namespace gallery {
 
-class ImagePage final : public Page {
+class ImagePage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "Image",
@@ -22,7 +22,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/image_page.hpp",
     };
 
-    explicit ImagePage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit ImagePage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, examples()));
@@ -45,32 +45,26 @@ private:
                 pixels[index + 3] = 0xFF;
             }
         }
-        return Bitmap::fromPixels(Size{static_cast<float>(width), static_cast<float>(height)},
+        return Bitmap::fromPixels(jewel::Size{static_cast<float>(width), static_cast<float>(height)},
                                   pixels);
     }
 
     Element frame(Element content) {
-        Border border;
-        border.cornerRadius(12.0f)
-            .background(theme().brush(style::ColorRole::SurfaceContainerHighest));
-        border.minWidth(168.0f)
-            .maxWidth(168.0f)
-            .minHeight(96.0f)
-            .maxHeight(96.0f);
-        border.children({std::move(content)});
-        return Element(std::move(border));
+        return Border() | properties::CornerRadii << CornerRadii::uniform(12.0f)
+            | Background << theme().brush(style::ColorRole::SurfaceContainerHighest)
+            | MinWidth << 168.0f | MaxWidth << 168.0f
+            | MinHeight << 96.0f | MaxHeight << 96.0f
+            | Children << Elements{std::move(content)};
     }
 
     Element framed(ImageBrush source) {
-        Image image{std::move(source)};
-        image.cornerRadius(8.0f);
-        return frame(Element(std::move(image)));
+        return frame(Image(std::move(source))
+                     | properties::CornerRadii << CornerRadii::uniform(8.0f));
     }
 
     Element framed(Bitmap bitmap) {
-        Image image{std::move(bitmap)};
-        image.cornerRadius(8.0f);
-        return frame(Element(std::move(image)));
+        return frame(Image(std::move(bitmap))
+                     | properties::CornerRadii << CornerRadii::uniform(8.0f));
     }
 
     std::vector<DemoCase> examples() {
@@ -79,25 +73,28 @@ private:
         return {
             demoCase(
                 "自动（默认）",
-                "Image small{smallBitmap}; // 64×64，放得下 → 原尺寸\n"
-                "Image large{largeBitmap}; // 256×128，超出边界 → 等比适应\n"
-                "small.minWidth(168.0f).maxWidth(168.0f)\n"
-                "     .minHeight(96.0f).maxHeight(96.0f);\n"
-                "large.minWidth(168.0f).maxWidth(168.0f)\n"
-                "     .minHeight(96.0f).maxHeight(96.0f);",
-                Row().spacing(24.0f).children({
+                "auto framed = [](Image image) {\n"
+                "    return std::move(image)\n"
+                "        | MinWidth << 168.0f | MaxWidth << 168.0f\n"
+                "        | MinHeight << 96.0f | MaxHeight << 96.0f;\n"
+                "};\n"
+                "// smallBitmap 为 64×64：放得下 → 原尺寸\n"
+                "// largeBitmap 为 256×128：超出边界 → 等比适应\n"
+                "Element small = framed(Image(smallBitmap));\n"
+                "Element large = framed(Image(largeBitmap));",
+                Row() | Spacing << (24.0f) | Children << Elements{
                     framed(smallBitmap),
                     framed(largeBitmap),
-                }),
+                },
                 "默认自动：位图两轴都不超过边界时保持原尺寸，否则等比缩小到完整放入边界，允许留白。"),
             demoCase(
                 "平铺",
                 "ImageBrush brush{.image = bitmap,\n"
                 "                 .stretch = Stretch::None,\n"
                 "                 .tile = TileMode::Tile};\n"
-                "Image image{brush};\n"
-                "image.minWidth(168.0f).maxWidth(168.0f)\n"
-                "     .minHeight(96.0f).maxHeight(96.0f);",
+                "Element image = Image(brush)\n"
+                "    | MinWidth << 168.0f | MaxWidth << 168.0f\n"
+                "    | MinHeight << 96.0f | MaxHeight << 96.0f;",
                 framed(ImageBrush{.image = smallBitmap,
                                   .stretch = Stretch::None,
                                   .tile = TileMode::Tile}),
@@ -106,36 +103,36 @@ private:
                 "拉伸",
                 "ImageBrush brush{.image = bitmap,\n"
                 "                 .stretch = Stretch::Fill};\n"
-                "Image image{brush};\n"
-                "image.minWidth(168.0f).maxWidth(168.0f)\n"
-                "     .minHeight(96.0f).maxHeight(96.0f);",
+                "Element image = Image(brush)\n"
+                "    | MinWidth << 168.0f | MaxWidth << 168.0f\n"
+                "    | MinHeight << 96.0f | MaxHeight << 96.0f;",
                 framed(ImageBrush{.image = smallBitmap, .stretch = Stretch::Fill}),
                 "两轴独立缩放至填满边界，不保持宽高比。"),
             demoCase(
                 "等比适应",
                 "ImageBrush brush{.image = bitmap,\n"
                 "                 .stretch = Stretch::Uniform};\n"
-                "Image image{brush};\n"
-                "image.minWidth(168.0f).maxWidth(168.0f)\n"
-                "     .minHeight(96.0f).maxHeight(96.0f);",
+                "Element image = Image(brush)\n"
+                "    | MinWidth << 168.0f | MaxWidth << 168.0f\n"
+                "    | MinHeight << 96.0f | MaxHeight << 96.0f;",
                 framed(ImageBrush{.image = smallBitmap, .stretch = Stretch::Uniform}),
                 "等比呈现，全部内容位于边界内，按限制轴填满，另一轴可留白。"),
             demoCase(
                 "原尺寸",
                 "ImageBrush brush{.image = bitmap,\n"
                 "                 .stretch = Stretch::None};\n"
-                "Image image{brush};\n"
-                "image.minWidth(168.0f).maxWidth(168.0f)\n"
-                "     .minHeight(96.0f).maxHeight(96.0f);",
+                "Element image = Image(brush)\n"
+                "    | MinWidth << 168.0f | MaxWidth << 168.0f\n"
+                "    | MinHeight << 96.0f | MaxHeight << 96.0f;",
                 framed(ImageBrush{.image = smallBitmap, .stretch = Stretch::None}),
                 "保持位图原始尺寸，居中放置，不缩放。"),
             demoCase(
                 "等比裁剪",
                 "ImageBrush brush{.image = bitmap,\n"
                 "                 .stretch = Stretch::UniformToFill};\n"
-                "Image image{brush};\n"
-                "image.minWidth(168.0f).maxWidth(168.0f)\n"
-                "     .minHeight(96.0f).maxHeight(96.0f);",
+                "Element image = Image(brush)\n"
+                "    | MinWidth << 168.0f | MaxWidth << 168.0f\n"
+                "    | MinHeight << 96.0f | MaxHeight << 96.0f;",
                 framed(ImageBrush{.image = smallBitmap, .stretch = Stretch::UniformToFill}),
                 "等比缩放至填满边界，不允许留白，超出边界的内容被裁剪。"),
         };

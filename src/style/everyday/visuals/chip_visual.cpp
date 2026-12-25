@@ -25,7 +25,7 @@ constexpr float kMinHeight = 28.0f;
 constexpr float kCheckSize = 14.0f;
 constexpr float kCheckGap = 6.0f;
 constexpr float kCheckWidth = 2.0f;
-constexpr std::int64_t kSelectMs = 120;
+constexpr std::int64_t kSelectMs = 180;
 
 class EverydayChipVisual final : public ChipVisual {
 public:
@@ -69,8 +69,9 @@ Color EverydayChipVisual::containerColor(const ChipView& view, float selected) c
     const Color idle = flatOr(
         host_.resolveVisualBackground(theme.brush(ColorRole::SurfaceContainerLowest)),
         theme.color(ColorRole::SurfaceContainerLowest));
-    const Color active = flatOr(theme.brush(ColorRole::PrimaryContainer),
-                                theme.color(ColorRole::PrimaryContainer));
+    const Color active =
+        flatOr(host_.resolveVisualBackground(theme.brush(ColorRole::PrimaryContainer)),
+               theme.color(ColorRole::PrimaryContainer));
     return anim::Lerp<Color>{}(idle, active, selected);
 }
 
@@ -131,7 +132,7 @@ void EverydayChipVisual::stateChanged(const ChipView& view) {
         checked_ = view.checked;
         const anim::Duration ms = detail::scaledDuration(view.theme, kSelectMs);
         host_.animateVisual(
-            anim::tween(selected_, view.checked ? 1.0f : 0.0f, ms, detail::kEaseInOut));
+            anim::tween(selected_, view.checked ? 1.0f : 0.0f, ms, detail::kEaseOutQuint));
     }
 }
 
@@ -150,7 +151,10 @@ void EverydayChipVisual::paint(PaintContext& context, const ChipView& view) {
     if (!explicitShadow.isEmpty()) {
         context.drawShadow(bounds, explicitShadow);
     }
-    context.drawShape(bounds, host_.resolveVisualBackground(SolidBrush{containerColor(view, selected)}));
+    const Brush fill = host_.resolveVisualBackground(SolidBrush{containerColor(view, selected)});
+    if (!fill.isNone()) {
+        context.drawShape(bounds, fill);
+    }
     const detail::FeedbackColors colors = feedbackFor(view);
     if (view.enabled) {
         feedback_.paintStateLayers(context, view.theme, bounds, colors);

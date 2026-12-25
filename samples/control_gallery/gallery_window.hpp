@@ -1,10 +1,13 @@
 #pragma once
 
+#include <jewel/ui/controls/grid.hpp>
+#include <jewel/ui/controls/icon_button.hpp>
 #include <jewel/ui/controls/navigation_view.hpp>
 #include <jewel/ui/controls/title_bar.hpp>
 #include <jewel/ui/controls/vector_image.hpp>
 #include <jewel/ui/properties.hpp>
 
+#include "artwork.hpp"
 #include "pages/home_page.hpp"
 #include "pages/settings_page.hpp"
 
@@ -21,21 +24,113 @@ public:
         : Window(WindowOptions{.title = "JewelUI Gallery",
                                .width = 1200.0f,
                                .height = 800.0f,
+                               .minWidth = 1000.0f,
                                .mode = WindowMode::TitleBarless}),
           frame_(new Frame(dispatcher())) {
+        galleryThemeHandler() = [this](const Theme& theme) { applyTheme(theme); };
+        installFrame();
+        rebuildShell();
+        home();
+    }
+
+    ~GalleryWindow() override {
+        if (galleryThemeHandler()) {
+            galleryThemeHandler() = {};
+        }
+    }
+
+private:
+    // 沉浸式布局的用户级做法：框架不为标题栏和导航控件做特例联动，只调整现有
+    // 属性值——导航视图用负外边距伸入标题栏，内容帧用上内边距把正文原样留在原处。
+    void installFrame() {
+        frame_->padding(jewel::Thickness{0.0f, titleBarHeight(), 0.0f, 0.0f});
         frame_->onNavigated([this](NavigationEventArgs& event) {
             selected_.set(indexOf(event.to.key()));
             back_.set(frame_->canGoBack());
             forward_.set(frame_->canGoForward());
         });
-        content(Dock().children({
-            Dock::dock(TitleBar(), DockSide::Top),
-            Dock::dock(navigation(), DockSide::Fill),
-        }));
-        home();
     }
 
-private:
+    void rebuildShell() {
+        const Theme& current = Application::current().theme();
+        const float buttonTop = (titleBarHeight() - 40.0f) * 0.5f;
+        const float iconTop = (titleBarHeight() - 16.0f) * 0.5f;
+        const float titleTop = (titleBarHeight() - 18.0f) * 0.5f;
+        content(Grid() | Children << Elements{
+            Dock() | Children << Elements{
+                Dock::dock(titleBar(), DockSide::Top),
+                Dock::dock(navigation(), DockSide::Fill),
+            },
+            // 标题栏覆盖层只让按钮自己参与命中测试；图标、标题与按钮之间的空隙都透明
+            // 穿透到下层 TitleBar，整条标题栏除按钮外都可以拖动窗口。
+            IconButton(VectorImage(style::standardIcon<style::StandardIcon::Menu>()))
+                | TooltipService::Text << "收起 / 展开导航"
+                | Name << "导航面板"
+                | properties::HorizontalAlignment << HorizontalAlignment::Left
+                | properties::VerticalAlignment << VerticalAlignment::Top
+                | Margin << jewel::Thickness{12.0f, buttonTop, 0.0f, 0.0f}
+                | ZIndex << 2
+                | OnCommand << [this] { togglePane(); },
+            IconButton(VectorImage(style::standardIcon<style::StandardIcon::ArrowLeft>()))
+                | TooltipService::Text << "后退" | Name << "后退"
+                | Enabled << bind(back_)
+                | properties::HorizontalAlignment << HorizontalAlignment::Left
+                | properties::VerticalAlignment << VerticalAlignment::Top
+                | Margin << jewel::Thickness{56.0f, buttonTop, 0.0f, 0.0f}
+                | ZIndex << 2
+                | OnCommand << [this] {
+                      if (frame_->canGoBack()) {
+                          frame_->goBack();
+                      }
+                  },
+            IconButton(VectorImage(style::standardIcon<style::StandardIcon::ArrowRight>()))
+                | TooltipService::Text << "前进" | Name << "前进"
+                | Enabled << bind(forward_)
+                | properties::HorizontalAlignment << HorizontalAlignment::Left
+                | properties::VerticalAlignment << VerticalAlignment::Top
+                | Margin << jewel::Thickness{100.0f, buttonTop, 0.0f, 0.0f}
+                | ZIndex << 2
+                | OnCommand << [this] { frame_->goForward(); },
+            VectorImage(appIcon())
+                | Palette << SvgPalette{current.color(style::ColorRole::Primary)}
+                | MinWidth << 16.0f | MaxWidth << 16.0f
+                | MinHeight << 16.0f | MaxHeight << 16.0f
+                | HitTestVisible << false
+                | properties::HorizontalAlignment << HorizontalAlignment::Left
+                | properties::VerticalAlignment << VerticalAlignment::Top
+                | Margin << jewel::Thickness{148.0f, iconTop, 0.0f, 0.0f}
+                | ZIndex << 2,
+            TextBlock("JewelUI Gallery") | FontSize << 13.0f
+                | properties::FontWeight << jewel::FontWeight::Medium
+                | Foreground << current.brush(style::ColorRole::OnSurface)
+                | HitTestVisible << false
+                | properties::HorizontalAlignment << HorizontalAlignment::Left
+                | properties::VerticalAlignment << VerticalAlignment::Top
+                | Margin << jewel::Thickness{172.0f, titleTop, 0.0f, 0.0f}
+                | ZIndex << 2,
+            IconButton(VectorImage(style::standardIcon<style::StandardIcon::Palette>())
+                           | MinWidth << 16.0f | MaxWidth << 16.0f
+                           | MinHeight << 16.0f
+                           | MaxHeight << 16.0f)
+                | TooltipService::Text << "切换主题" | Name << "切换主题"
+                | properties::HorizontalAlignment << HorizontalAlignment::Right
+                | properties::VerticalAlignment << VerticalAlignment::Top
+                | Margin << jewel::Thickness{0.0f, 4.0f, 3.0f * 46.0f + 4.0f, 0.0f}
+                | ZIndex << 2
+                | OnCommand << [this] { toggleTheme(); },
+        });
+    }
+
+    static constexpr float kPaneWidth = 280.0f;
+
+    static float titleBarHeight() noexcept { return everydayDesign() ? 40.0f : 48.0f; }
+
+    Element titleBar() const {
+        // 图标与标题由标题栏覆盖层绘制，这里只保留透明标题栏与右侧窗口按钮；
+        // 空格标题让标题栏不再回退显示窗口标题。
+        return TitleBar(" ") | ZIndex << 1;
+    }
+
     int indexOf(std::string_view name) const {
         if (name == "Settings") {
             return settingsIndex_;
@@ -93,46 +188,43 @@ private:
         }
         settingsIndex_ = cursor;
 
-        NavigationView view;
-        view.openPaneLength(280.0f)
-            .paneHeader(text("JewelUI Gallery", Scale::TitleMedium))
-            .paneFooter(Element(Column()
-                                    .spacing(2.0f)
-                                    .padding(Thickness::all(12.0f))
-                                    .children({
-                                        text(everydayDesign() ? "JewelUI · Everyday"
-                                                              : "JewelUI · MD3",
-                                             Scale::BodySmall),
-                                        text("C++  ·  控件与示例", Scale::BodySmall),
-                                    })))
-            .items(std::move(items))
-            .settingsVisible(true)
-            .searchVisible(true)
-            .searchPlaceholder("搜索名称、分类或用途")
-            .backButtonVisible(true)
-            .onBackRequested([this] {
+        Element paneFooter = Column() | Spacing << 2.0f
+            | Padding << Thickness::all(12.0f) | Children << Elements{
+                  text(everydayDesign() ? "JewelUI · Everyday" : "JewelUI · MD3",
+                       Scale::BodySmall),
+                  text("C++  ·  控件、框架与示例", Scale::BodySmall),
+              };
+
+        // 内置开合与返回按钮位于面板左上角，会被沉浸式标题栏覆盖；它们改由标题栏
+        // 左上角品牌区承担，这里关闭内置按钮，内容区也不再为头部预留高度。
+        return NavigationView()
+            | PaneDisplayMode << NavigationViewPaneDisplayMode::Left
+            | OpenPaneLength << kPaneWidth
+            | CompactPaneLength << 48.0f
+            | IsPaneOpen << bindTwoWay(paneOpen_)
+            | PaneToggleVisible << false
+            | Margin << jewel::Thickness{0.0f, -titleBarHeight(), 0.0f, 0.0f}
+            | PaneFooter << std::move(paneFooter)
+            | Items << std::move(items)
+            | SettingsVisible << true
+            | SearchVisible << true
+            | SearchPlaceholder << "搜索名称、分类或用途"
+            | BackButtonVisible << false
+            | BackButtonEnabled << bind(back_)
+            | SelectedIndex << bindTwoWay(selected_)
+            | ContentView << frame_
+            | OnBackRequested << [this] {
                 if (frame_->canGoBack()) {
                     frame_->goBack();
                 }
-            })
-            .onSearchSubmitted([this](const std::string& query) { search(query); })
-            .onItemInvoked([this](int index) { invoke(index); })
-            .header(toolbar())
-            .content(frame_);
-        return std::move(view) | properties::SelectedIndex << bindTwoWay(selected_)
-            | properties::BackButtonEnabled << bind(back_);
+            }
+            | OnSearchSubmitted << [this](const std::string& query) {
+                search(query);
+            }
+            | OnItemInvoked << [this](int index) { invoke(index); };
     }
 
-    Element toolbar() {
-        return Row()
-            .spacing(8.0f)
-            .padding(Thickness::all(8.0f))
-            .children({
-                action("前进", [this] { frame_->goForward(); })
-                    | jewel::as<jewel::Button> | properties::Enabled << bind(forward_),
-                action("切换主题", [this] { toggleTheme(); }),
-            });
-    }
+    void togglePane() { paneOpen_.set(!paneOpen_.get()); }
 
     void invoke(int index) {
         if (index == 0) {
@@ -161,9 +253,40 @@ private:
         }
     }
 
+    void applyTheme(const Theme& theme) {
+        const std::string key(frame_->currentPage().key());
+        Application::current().setTheme(theme);
+        // 页面元素把主题色保存为画刷与矢量调色板，切换主题后重建当前页才能刷新这些静态取值。
+        selected_.set(0);
+        back_.set(false);
+        forward_.set(false);
+        frame_ = Ref<Frame>(new Frame(dispatcher()));
+        installFrame();
+        rebuildShell();
+        restorePage(key);
+    }
+
     void toggleTheme() {
         const bool dark = Application::current().theme().mode() == ThemeMode::Dark;
-        Application::current().setTheme(dark ? Theme::light() : Theme::dark());
+        applyTheme(dark ? Theme::light() : Theme::dark());
+    }
+
+    void restorePage(const std::string& key) {
+        if (key.starts_with("Search:")) {
+            frame_->navigateTo<HomePage>(key.substr(7));
+            return;
+        }
+        if (key == "Settings") {
+            frame_->navigateTo<SettingsPage>();
+            return;
+        }
+        for (const Entry& entry : catalog) {
+            if (std::string_view(entry.name) == key) {
+                entry.navigate(*frame_);
+                return;
+            }
+        }
+        frame_->navigateTo<HomePage>();
     }
 
     void openSettings() {
@@ -196,6 +319,7 @@ private:
     }
 
     Ref<Frame> frame_;
+    Property<bool> paneOpen_{true};
     Property<int> selected_{0};
     Property<bool> back_{false};
     Property<bool> forward_{false};

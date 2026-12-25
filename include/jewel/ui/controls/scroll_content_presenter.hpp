@@ -15,6 +15,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/core/geometry.hpp>
 #include <jewel/ui/content_control.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <cstdint>
 
@@ -134,6 +135,26 @@ public:
     /// @param offset 目标偏移，单位 DIP。
     /// @return 夹取后的偏移。
     Point clampOffset(Point offset) const;
+
+private:
+    void writeVerticalScrollable(bool value);
+    void writeHorizontalScrollable(bool value);
+    bool verticalScrollableValue() const noexcept { return verticalScrollable_; }
+    bool horizontalScrollableValue() const noexcept { return horizontalScrollable_; }
+
+public:
+    /// @brief 属性标识：垂直轴是否可滚。
+    static inline const PropertyDescriptor<bool> VerticalScrollableProperty =
+        detail::makeProperty<bool, ScrollContentPresenter,
+                             &ScrollContentPresenter::writeVerticalScrollable,
+                             &ScrollContentPresenter::verticalScrollableValue>(
+            "ScrollContentPresenter.VerticalScrollable", Invalidation::Measure);
+    /// @brief 属性标识：水平轴是否可滚。
+    static inline const PropertyDescriptor<bool> HorizontalScrollableProperty =
+        detail::makeProperty<bool, ScrollContentPresenter,
+                             &ScrollContentPresenter::writeHorizontalScrollable,
+                             &ScrollContentPresenter::horizontalScrollableValue>(
+            "ScrollContentPresenter.HorizontalScrollable", Invalidation::Measure);
 
 protected:
     Size measure(Size availableSize) override;

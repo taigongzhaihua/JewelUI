@@ -22,6 +22,7 @@ namespace {
 constexpr float kHeight = 48.0f;
 constexpr float kButtonWidth = 46.0f;
 constexpr float kIconSize = 16.0f;
+constexpr float kIconGap = 8.0f;
 constexpr float kTitlePaddingStart = 16.0f;
 constexpr float kTitlePaddingEnd = 8.0f;
 constexpr float kDividerHeight = 1.0f;
@@ -122,9 +123,11 @@ Color Md3TitleBarVisual::resolvedColor(const TitleBarView& view, ColorRole role)
 
 Size Md3TitleBarVisual::measure(const TitleBarView& view, Size available) {
     const float titleWidth = view.title.empty() ? 0.0f : layoutText(view, 0.0f).width();
+    const float iconWidth = view.icon.isEmpty() ? 0.0f
+                                                : kIconSize + (view.title.empty() ? 0.0f : kIconGap);
     const float buttons = static_cast<float>(visibleButtonCount(view)) * kButtonWidth;
     const float natural =
-        kTitlePaddingStart + titleWidth + kTitlePaddingEnd + buttons;
+        kTitlePaddingStart + iconWidth + titleWidth + kTitlePaddingEnd + buttons;
     const float width =
         std::isfinite(available.width) ? (std::min)(natural, (std::max)(available.width, 0.0f))
                                        : natural;
@@ -266,7 +269,13 @@ void Md3TitleBarVisual::paint(PaintContext& context, const TitleBarView& view) {
 
     const float buttons =
         static_cast<float>(visibleButtonCount(view)) * kButtonWidth;
-    const float titleX = bounds.x + kTitlePaddingStart;
+    const bool hasIcon = !view.icon.isEmpty();
+    const float titleX = bounds.x + kTitlePaddingStart + (hasIcon ? kIconSize + kIconGap : 0.0f);
+    if (hasIcon) {
+        const Rect iconBox{bounds.x + kTitlePaddingStart,
+                           bounds.y + (bounds.height - kIconSize) * 0.5f, kIconSize, kIconSize};
+        paintIcon(context, iconBox, view.icon, resolvedColor(view, ColorRole::Primary));
+    }
     const float titleWidth =
         (std::max)(bounds.x + bounds.width - buttons - kTitlePaddingEnd - titleX, 0.0f);
     if (!view.title.empty() && titleWidth > 0.0f) {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <jewel/jewel.hpp>
+#include <jewel/ui/controls/border.hpp>
 #include <jewel/ui/controls/button.hpp>
 #include <jewel/ui/controls/card.hpp>
 #include <jewel/ui/controls/dock.hpp>
@@ -29,7 +30,23 @@
 namespace gallery {
 
 using namespace jewel;
+using namespace jewel::properties;
 using Scale = style::TypeScale;
+
+using ThemeApplyHandler = std::function<void(const Theme&)>;
+
+inline ThemeApplyHandler& galleryThemeHandler() {
+    static ThemeApplyHandler handler;
+    return handler;
+}
+
+inline void applyGalleryTheme(const Theme& theme) {
+    if (ThemeApplyHandler& handler = galleryThemeHandler()) {
+        handler(theme);
+    } else {
+        Application::current().setTheme(theme);
+    }
+}
 
 /// 当前画廊运行在 Everyday 默认设计包还是 MD3 备选包。
 constexpr bool everydayDesign() noexcept {
@@ -57,34 +74,33 @@ inline std::string alternateFieldLabel() {
 }
 
 inline Element text(std::string value, Scale scale) {
-    return TextBlock(std::move(value))
-        .typeScale(scale)
-        .horizontalAlignment(HorizontalAlignment::Left)
-        .verticalAlignment(VerticalAlignment::Center);
+    return TextBlock(std::move(value)) | properties::TypeScale << scale
+        | properties::HorizontalAlignment << HorizontalAlignment::Left
+        | properties::VerticalAlignment << VerticalAlignment::Center;
 }
 
 inline Element text(Binding<std::string> value, Scale scale = Scale::BodyMedium) {
-    return text(std::string{}, scale) | jewel::as<jewel::TextBlock> | properties::Text << std::move(value);
+    return text(std::string{}, scale) | jewel::as<jewel::TextBlock> | Text << std::move(value);
 }
 
 inline Element action(std::string label, std::function<void()> handler) {
-    return Button(std::move(label)) | properties::Variant << actionButtonVariant()
-        | properties::OnCommand << std::move(handler);
+    return Button(std::move(label)) | Variant << actionButtonVariant()
+        | OnCommand << std::move(handler);
 }
 
 inline Element page(std::string title, Element content) {
-    return Page().title(std::move(title)).children({std::move(content)});
+    return jewel::Page() | Title << std::move(title)
+        | Children << Elements{std::move(content)};
 }
 
 inline Element demoTab(std::string header, Element content) {
-    return TabItem(std::move(header)).page(std::move(content));
+    return TabItem(std::move(header)) | properties::Page << std::move(content);
 }
 
 inline Element demoPage(std::string title, std::string body) {
-    return Page()
-        .title(std::move(title))
-        .padding(Thickness::all(16.0f))
-        .children({text(std::move(body), Scale::BodyMedium)});
+    return jewel::Page() | Title << std::move(title)
+        | Padding << Thickness::all(16.0f)
+        | Children << Elements{text(std::move(body), Scale::BodyMedium)};
 }
 
 struct PageInfo {
@@ -101,88 +117,110 @@ struct DemoCase {
     Element preview;
 };
 
+inline std::string withSnippetNamespaces(std::string code) {
+    if (code.find("using namespace") != std::string::npos) {
+        return code;
+    }
+    return "using namespace jewel;\nusing namespace jewel::properties;\n" + code;
+}
+
 inline DemoCase demoCase(std::string title,
                          std::string code,
                          Element preview,
                          std::string description = {}) {
-    return DemoCase{std::move(title), std::move(description), constant(std::move(code)), std::move(preview)};
+    return DemoCase{std::move(title), std::move(description),
+                    constant(withSnippetNamespaces(std::move(code))), std::move(preview)};
 }
 
 inline DemoCase liveDemo(std::string title, Binding<std::string> code, Element preview,
                          Element options, std::string description) {
-    return DemoCase{std::move(title), std::move(description), std::move(code),
-        Column().spacing(16.0f).children({std::move(preview), std::move(options)})};
+    return DemoCase{std::move(title), std::move(description),
+                    code.map([](const std::string& text) { return withSnippetNamespaces(text); }),
+                    Column() | Spacing << 16.0f
+                        | Children << Elements{std::move(preview), std::move(options)}};
 }
 
 inline Element demoSwitch(std::string label, Property<bool>& state) {
-    return Row().spacing(8.0f).children({
-        ToggleSwitch() | properties::Checked << bindTwoWay(state) | properties::Name << label,
+    return Row() | Spacing << 8.0f | Children << Elements{
+        ToggleSwitch() | Checked << bindTwoWay(state) | Name << label,
         text(std::move(label), Scale::BodyMedium),
-    });
+    };
 }
 
-inline Font codeFont() {
+inline jewel::Font codeFont() {
     return Font::fromFamilies(FontFamilyList{FontFamily::generic(GenericFamily::Monospace),
                                              FontFamily::systemUI()},
                               13.0f);
 }
 
 inline Element codeBlock(Binding<std::string> code) {
-    Element copy = Button("复制代码") | properties::Variant << subtleButtonVariant()
+    Element copy = Button("复制代码") | Variant << subtleButtonVariant()
         | properties::HorizontalAlignment << HorizontalAlignment::Right
-        | properties::OnCommand << [code] {
+        | OnCommand << [code] {
             SnackbarRequest status;
             status.message = copyExampleCode(code.value()) ? "代码已复制" : "复制失败，请检查剪贴板后重试";
             Application::current().snackbarService().show(std::move(status));
         };
-    TextBlock snippet;
-    snippet.typeScale(Scale::BodySmall).font(codeFont()).wrapping(TextWrapping::Wrap);
-    return Expander("查看 C++ 代码", Column().spacing(8.0f).padding(Thickness::all(12.0f)).children({
-        std::move(copy),
-        std::move(snippet) | properties::Text << std::move(code),
-    }));
+    Element snippet = TextBlock() | properties::TypeScale << Scale::BodySmall
+        | properties::Font << codeFont() | Wrapping << TextWrapping::Wrap
+        | Text << std::move(code);
+    Element codeSurface = Border()
+        | Background << Application::current().theme().brush(style::ColorRole::SurfaceContainerLow)
+        | properties::CornerRadii << CornerRadii::uniform(8.0f)
+        | Padding << Thickness::all(12.0f)
+        | Children << Elements{std::move(snippet)};
+    return Expander("查看 C++ 代码")
+        | Content << (Column() | Spacing << 8.0f
+                          | Padding << Thickness::all(12.0f)
+                          | Children << Elements{std::move(copy), std::move(codeSurface)});
 }
 
 inline Element exampleLayout(const PageInfo& info, std::vector<DemoCase> examples) {
     const std::string url = githubSourceUrl(info.sourcePath);
     Element sourceLink = Button("查看页面源码  ↗")
-        | properties::Variant << subtleButtonVariant()
+        | Variant << subtleButtonVariant()
         | TooltipService::Text << url
-        | properties::OnCommand << [url] { openExternalUrl(url); };
-    Elements cards{
-        Column().spacing(8.0f).children({
-            text(std::string("控件  /  ") + info.group + "  ·  " +
-                 std::to_string(examples.size()) + " 个示例", Scale::LabelLarge),
-            Dock().children({
-                sourceLink | Dock::Side << DockSide::Right,
-                text(std::string(info.name), Scale::HeadlineMedium) | Dock::Side << DockSide::Fill,
-            }),
-            TextBlock(info.description) | properties::Wrapping << TextWrapping::Wrap,
-        }),
-    };
+        | OnCommand << [url] { openExternalUrl(url); };
+    const std::string category = std::string_view(info.group) == "框架" ? "特性" : "控件";
+    Element header = Card() | Variant << "filled"
+        | Padding << Thickness::all(20.0f)
+        | Content
+            << (Column() | Spacing << 8.0f | Children << Elements{
+                    text(category + "  /  " + info.group + "  ·  " +
+                             std::to_string(examples.size()) + " 个示例",
+                         Scale::LabelLarge),
+                    Dock() | Children << Elements{
+                        sourceLink | Dock::Side << DockSide::Right,
+                        text(std::string(info.name), Scale::HeadlineMedium) | Dock::Side
+                            << DockSide::Fill,
+                    },
+                    TextBlock(info.description) | Wrapping << TextWrapping::Wrap,
+                });
+    Elements cards;
     cards.reserve(examples.size() + 1);
+    cards.push_back(std::move(header));
     for (DemoCase& example : examples) {
-        std::vector<Element> content{
+        Elements content{
             text(std::to_string(cards.size()) + ".  " + example.title, Scale::TitleMedium),
         };
         if (!example.description.empty()) {
             content.push_back(TextBlock(std::move(example.description))
-                              | properties::Wrapping << TextWrapping::Wrap);
+                              | Wrapping << TextWrapping::Wrap);
         }
-        Card previewCard;
-        previewCard.variant("filled");
-        previewCard.padding(Thickness::all(16.0f));
-        previewCard.content(std::move(example.preview));
-        content.push_back(Element(std::move(previewCard)));
+        content.push_back(Card() | Variant << "filled"
+                          | Padding << Thickness::all(16.0f)
+                          | Content << std::move(example.preview));
         content.push_back(codeBlock(std::move(example.code)));
-        cards.push_back(Column().spacing(10.0f).children(std::move(content)));
+        cards.push_back(Column() | Spacing << 10.0f
+                         | Children << std::move(content));
     }
 
-    return ScrollViewer().horizontalScrollBarVisibility(ScrollBarVisibility::Disabled)
-        .content(Column()
-                     .spacing(28.0f)
-                     .padding(Thickness::all(24.0f))
-                     .children(std::move(cards)));
+    return ScrollViewer() | HorizontalScrollBarVisibility
+            << ScrollBarVisibility::Disabled
+        | Content
+            << (Column() | Spacing << 28.0f
+                | Padding << Thickness::all(24.0f)
+                | Children << std::move(cards));
 }
 
 } // namespace gallery

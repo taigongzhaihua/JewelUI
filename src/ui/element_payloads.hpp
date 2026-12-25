@@ -9,6 +9,7 @@
 ///
 /// @warning 内部接口：仅限 JewelUI 内部使用，不属于公开 ABI。
 
+#include <jewel/ui/controls/card.hpp>
 #include <jewel/ui/controls/check_box.hpp>
 #include <jewel/ui/controls/chip.hpp>
 #include <jewel/ui/controls/combo_box.hpp>
@@ -74,6 +75,11 @@ struct ButtonPayload : ElementPayload {
 /// @brief 列表项控件的声明式载荷，承载点击回调
 struct ListItemPayload : ElementPayload {
     ListItem::ClickHandler onClick; ///< 点击后的回调，由元素持有。
+};
+
+/// @brief 卡片控件的声明式载荷，承载点击回调
+struct CardPayload : ElementPayload {
+    Card::ClickHandler onClick; ///< 点击后的回调，由元素持有。
 };
 
 /// @brief 切换按钮控件的声明式载荷，承载切换回调

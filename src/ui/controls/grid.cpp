@@ -273,11 +273,28 @@ int Grid::columnSpan(const Widget& child) {
 
 Size Grid::measure(Size availableSize) {
     const Size inner = contentConstraint(availableSize);
-    const TrackRequirements requirements = collectRequirements(*this, inner, true);
+    TrackRequirements requirements = collectRequirements(*this, inner, true);
     const std::vector<float> columnSizes =
         resolveTracks(columns_, requirements.columns, inner.width, columnSpacing_);
+
+    // 星号列的实际宽度只有在列解析后才确定；按最终列宽重测一次，自动换行的文本
+    // 才能报告正确高度，行高与排列结果也才能跟上换行后的尺寸。
+    std::vector<float> rowRequirements(requirements.rows.size(), 0.0f);
+    for (const Ref<Widget>& child : children()) {
+        if (!child->participatesInLayout()) {
+            continue;
+        }
+        const auto columnIndex = static_cast<std::size_t>(column(*child));
+        const float width = spannedExtent(
+            columnSizes, columnIndex, static_cast<std::size_t>(columnSpan(*child)),
+            columnSpacing_);
+        detail::measureWidget(*child, Size{width, inner.height});
+        recordRequirement(rowRequirements, static_cast<std::size_t>(row(*child)),
+                          static_cast<std::size_t>(rowSpan(*child)),
+                          detail::outerSize(*child).height);
+    }
     const std::vector<float> rowSizes =
-        resolveTracks(rows_, requirements.rows, inner.height, rowSpacing_);
+        resolveTracks(rows_, rowRequirements, inner.height, rowSpacing_);
     return Size{totalExtent(columnSizes, columnSpacing_), totalExtent(rowSizes, rowSpacing_)};
 }
 

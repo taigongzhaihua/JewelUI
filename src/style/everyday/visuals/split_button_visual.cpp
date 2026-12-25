@@ -188,9 +188,17 @@ void EverydaySplitButtonVisual::paint(PaintContext& context, const SplitButtonVi
     }
     const ColorRole containerRole =
         view.enabled ? roles.container : ColorRole::SurfaceContainerLow;
-    const Brush container = host_.resolveVisualBackground(theme.brush(containerRole));
-    if (!container.isNone()) {
-        context.drawShape(outer, container);
+    if (!view.enabled) {
+        const Brush disabled = host_.resolveVisualBackground(SolidBrush{detail::disabledBackground(theme)});
+        if (!disabled.isNone()) {
+            context.drawShape(outer, disabled);
+        }
+    } else if (roles.container == ColorRole::Primary) {
+        detail::paintAccent(context, host_, theme, outer, false);
+    } else if (roles.container == ColorRole::Error) {
+        detail::paintAccent(context, host_, theme, outer, true);
+    } else {
+        detail::paintSurface(context, host_, theme, outer, containerRole);
     }
     const float splitX = bounds.x + mainWidth(view);
     const Rect mainRect{bounds.x, bounds.y, mainWidth(view), bounds.height};

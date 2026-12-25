@@ -256,12 +256,14 @@ void EverydayMenuItemVisual::paint(PaintContext& context, const MenuItemView& vi
     }
     const Shape row = detail::roundedRect(host_, bounds, kCornerRadius);
     if (view.selected) {
-        const Brush fill =
-            !view.enabled
-                ? SolidBrush{detail::disabledBackground(theme)}
-                : host_.resolveVisualBackground(theme.brush(ColorRole::PrimaryContainer));
-        if (!fill.isNone()) {
-            context.drawShape(row, fill);
+        if (!view.enabled) {
+            const Brush fill =
+                host_.resolveVisualBackground(SolidBrush{detail::disabledBackground(theme)});
+            if (!fill.isNone()) {
+                context.drawShape(row, fill);
+            }
+        } else {
+            detail::paintContainer(context, host_, theme, row);
         }
     }
     if (view.active && view.enabled) {

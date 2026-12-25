@@ -21,7 +21,7 @@ constexpr float kThumbWidthHover = 8.0f;
 constexpr float kMinThumbLength = 24.0f;
 constexpr float kThumbAlphaRest = 0.45f;
 constexpr float kThumbAlphaHover = 0.70f;
-constexpr std::int64_t kHoverMs = 120;
+constexpr std::int64_t kHoverMs = 160;
 
 class EverydayScrollBarVisual final : public ScrollBarVisual {
 public:
@@ -102,7 +102,9 @@ void EverydayScrollBarVisual::stateChanged(const ScrollBarView& view) {
         }
         const float target = view.hovered || view.pressed ? 1.0f : 0.0f;
         const anim::Duration ms = detail::scaledDuration(view.theme, kHoverMs);
-        host_.animateVisual(anim::tween(hover_, target, ms, detail::kEaseOut));
+        host_.animateVisual(anim::tween(hover_, target, ms,
+                                        target > 0.5f ? detail::kEaseOutQuint
+                                                      : detail::kEaseInOutSine));
     }
 }
 
@@ -111,12 +113,15 @@ void EverydayScrollBarVisual::paint(PaintContext& context, const ScrollBarView& 
     if (bar.thumb.isEmpty()) {
         return;
     }
-    Brush paint = view.thumbBrush.isNone() ? SolidBrush{thumbColor(view)} : view.thumbBrush;
+    const float hover = std::clamp(hover_.get(), 0.0f, 1.0f);
+    Brush paint = view.thumbBrush;
+    if (paint.isNone()) {
+        paint = SolidBrush{thumbColor(view)};
+    }
     if (paint.isNone()) {
         return;
     }
     const bool vertical = view.vertical;
-    const float hover = std::clamp(hover_.get(), 0.0f, 1.0f);
     const float visualWidth =
         kThumbWidthRest + (kThumbWidthHover - kThumbWidthRest) * (view.pressed ? 1.0f : hover);
     Rect thumb = bar.thumb;

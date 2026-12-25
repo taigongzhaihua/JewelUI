@@ -29,8 +29,8 @@ constexpr float kCheckSize = 12.0f;
 constexpr float kCheckWidth = 2.0f;
 constexpr float kDashWidth = 8.0f;
 constexpr float kDashThickness = 2.0f;
-constexpr std::int64_t kColorMs = 120;
-constexpr std::int64_t kMarkMs = 100;
+constexpr std::int64_t kColorMs = 180;
+constexpr std::int64_t kMarkMs = 160;
 
 class EverydayCheckBoxVisual final : public CheckBoxVisual {
 public:
@@ -117,7 +117,8 @@ Color EverydayCheckBoxVisual::containerColor(const CheckBoxView& view, float fil
     const Color idle = flatOr(
         host_.resolveVisualBackground(theme.brush(ColorRole::SurfaceContainerLowest)),
         theme.color(ColorRole::SurfaceContainerLowest));
-    const Color selected = flatOr(theme.brush(ColorRole::Primary), theme.color(ColorRole::Primary));
+    const Color selected = flatOr(host_.resolveVisualBackground(theme.brush(ColorRole::Primary)),
+                                  theme.color(ColorRole::Primary));
     return anim::Lerp<Color>{}(idle, selected, fill);
 }
 
@@ -169,18 +170,19 @@ void EverydayCheckBoxVisual::stateChanged(const CheckBoxView& view) {
     if (filled != filled_) {
         filled_ = filled;
         const anim::Duration ms = detail::scaledDuration(view.theme, kColorMs);
-        host_.animateVisual(anim::tween(fill_, filled ? 1.0f : 0.0f, ms, detail::kEaseInOut));
+        host_.animateVisual(anim::tween(fill_, filled ? 1.0f : 0.0f, ms, detail::kEaseOutQuint));
     }
     if (view.checked != checked_) {
         checked_ = view.checked;
         const anim::Duration ms = detail::scaledDuration(view.theme, kMarkMs);
-        host_.animateVisual(anim::tween(mark_, view.checked ? 1.0f : 0.0f, ms, detail::kEaseInOut));
+        host_.animateVisual(
+            anim::tween(mark_, view.checked ? 1.0f : 0.0f, ms, detail::kEaseOutBack));
     }
     if (view.indeterminate != indeterminate_) {
         indeterminate_ = view.indeterminate;
         const anim::Duration ms = detail::scaledDuration(view.theme, kMarkMs);
         host_.animateVisual(
-            anim::tween(dash_, view.indeterminate ? 1.0f : 0.0f, ms, detail::kEaseInOut));
+            anim::tween(dash_, view.indeterminate ? 1.0f : 0.0f, ms, detail::kEaseInOutSine));
     }
 }
 

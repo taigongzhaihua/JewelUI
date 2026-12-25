@@ -5,6 +5,7 @@
 #include <jewel/ui/controls/scroll_bar.hpp>
 #include <jewel/ui/controls/scroll_viewer.hpp>
 #include <jewel/ui/controls/stack.hpp>
+#include <jewel/ui/controls/text_block.hpp>
 #include <jewel/ui/controls/wrap.hpp>
 #include <jewel/ui/element.hpp>
 #include <jewel/ui/layout.hpp>
@@ -343,6 +344,24 @@ TEST_CASE("Grid star tracks fall back to content when unbounded", "[layoutcontro
     layout(grid, Size{kUnbounded, kUnbounded});
 
     CHECK(grid.desiredSize() == (Size{40.0f, 20.0f}));
+}
+
+TEST_CASE("Grid star columns re-measure wrapping children at their final width", "[layoutcontrols]") {
+    Dispatcher dispatcher;
+    const std::string text =
+        "一段足够长的说明文字，用来确认星号列确定最终宽度之后，自动换行产生的高度会参与行高测量。";
+    Ref<jewel::TextBlock> wrapped(new jewel::TextBlock(text));
+    jewel::TextBlock single(text);
+    jewel::detail::measureWidget(single, Size{kUnbounded, kUnbounded});
+
+    Grid grid(dispatcher);
+    grid.columns({GridLength::star(), GridLength::pixels(100.0f)});
+    grid.add(wrapped);
+    layout(grid, Size{200.0f, 1000.0f});
+
+    CHECK(wrapped->layoutBounds().width == 100.0f);
+    CHECK(wrapped->layoutBounds().height > single.desiredSize().height);
+    CHECK(grid.desiredSize().height == wrapped->layoutBounds().height);
 }
 
 TEST_CASE("Panels own their children", "[layoutcontrols]") {

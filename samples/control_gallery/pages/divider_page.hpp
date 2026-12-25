@@ -7,7 +7,7 @@
 
 namespace gallery {
 
-class DividerPage final : public Page {
+class DividerPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "Divider",
@@ -16,7 +16,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/divider_page.hpp",
     };
 
-    explicit DividerPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit DividerPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, examples()));
@@ -28,29 +28,29 @@ private:
             demoCase(
                 "通栏分隔线",
                 "Divider()",
-                Column().spacing(8.0f).children({
+                Column() | Spacing << (8.0f) | Children << Elements{
                     text("上方内容", Scale::BodyMedium),
                     Element(Divider()),
                     text("下方内容", Scale::BodyMedium),
-                }),
+                },
                 "贯穿父控件宽度的默认分隔线。"),
             demoCase(
                 "缩进分隔线",
-                "Divider() | properties::Variant << \"inset\"",
-                Column().spacing(8.0f).children({
+                "Divider() | Variant << \"inset\"",
+                Column() | Spacing << (8.0f) | Children << Elements{
                     text("上方内容", Scale::BodyMedium),
-                    Divider() | properties::Variant << "inset",
+                    Divider() | Variant << "inset",
                     text("下方内容", Scale::BodyMedium),
-                }),
+                },
                 "inset 变体在左右留出缩进。"),
             demoCase(
                 "竖向分隔线",
-                "Divider() | properties::Vertical << true",
-                Row().spacing(12.0f).children({
+                "Divider() | Vertical << true",
+                Row() | Spacing << (12.0f) | Children << Elements{
                     text("左栏", Scale::BodyMedium),
-                    Divider() | properties::Vertical << true,
+                    Divider() | Vertical << true,
                     text("右栏", Scale::BodyMedium),
-                }),
+                },
                 "在横向布局中分隔两组内容。"),
         };
     }

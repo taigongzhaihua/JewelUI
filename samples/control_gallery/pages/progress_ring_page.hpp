@@ -7,7 +7,7 @@
 
 namespace gallery {
 
-class ProgressRingPage final : public Page {
+class ProgressRingPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "ProgressRing",
@@ -16,7 +16,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/progress_ring_page.hpp",
     };
 
-    explicit ProgressRingPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit ProgressRingPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, examples()));
@@ -28,21 +28,21 @@ private:
             demoCase(
                 "确定进度",
                 "ProgressRing()\n"
-                "    | properties::Value << 70.0f",
-                Row().spacing(16.0f).children({
-                    ProgressRing() | properties::Value << 70.0f,
+                "    | Value << 70.0f",
+                Row() | Spacing << (16.0f) | Children << Elements{
+                    ProgressRing() | Value << 70.0f,
                     text("已完成 70%", Scale::BodyMedium),
-                }),
+                },
                 "用圆环展示确定进度。"),
             demoCase(
                 "不定进度",
                 "ProgressRing()\n"
-                "    | properties::IsIndeterminate << true",
-                Row().spacing(16.0f).children({
+                "    | IsIndeterminate << true",
+                Row() | Spacing << (16.0f) | Children << Elements{
                     ProgressRing()
-                        | properties::IsIndeterminate << true,
+                        | IsIndeterminate << true,
                     text("等待任务完成…", Scale::BodyMedium),
-                }),
+                },
                 "总量未知时使用循环圆环。"),
         };
     }

@@ -11,10 +11,12 @@
 namespace jewel::style::everyday {
 namespace {
 
-// Everyday 导航视图（设计 10 §2.3、§7.5）：内容底色 Surface，侧栏 SurfaceVariant，
-// 内缘 1 DIP OutlineVariant 分隔线；浮层打开时加 Level1 抬升与遮罩。
-constexpr float kScrimAlphaLight = 0.40f;
-constexpr float kScrimAlphaDark = 0.60f;
+// Everyday 导航视图（设计 10 §2.3、§7.5）：内容区与标题栏共用 Surface 纯色；侧栏使用
+// 略深一档的 SurfaceContainerLow 以色调区分，不画分隔线（HC 保留 Outline 实线）。
+// 浮层侧栏带中性 Level1 投影与内缘圆角；遮罩为半透明 Scrim 纯色，不使用背景模糊。
+constexpr float kScrimAlphaLight = 0.28f;
+constexpr float kScrimAlphaDark = 0.44f;
+constexpr float kOverlayRadius = 10.0f;
 
 class EverydayNavigationViewVisual final : public NavigationViewVisual {
 public:
@@ -34,11 +36,7 @@ void EverydayNavigationViewVisual::paintBackground(PaintContext& context,
     if (!(bounds.width > 0.0f) || !(bounds.height > 0.0f)) {
         return;
     }
-    const Brush container =
-        host_.resolveVisualBackground(view.theme.brush(ColorRole::Surface));
-    if (!container.isNone()) {
-        context.drawShape(rectShape(bounds), container);
-    }
+    detail::paintSurface(context, host_, view.theme, rectShape(bounds), ColorRole::Surface);
 }
 
 void EverydayNavigationViewVisual::paintPane(PaintContext& context,
@@ -47,23 +45,23 @@ void EverydayNavigationViewVisual::paintPane(PaintContext& context,
     if (!(bounds.width > 0.0f) || !(bounds.height > 0.0f)) {
         return;
     }
-    const Shape shape = rectShape(bounds);
+    CornerRadii corners{};
+    if (view.overlay) {
+        corners = view.top ? CornerRadii{0.0f, 0.0f, kOverlayRadius, kOverlayRadius}
+                           : CornerRadii{0.0f, kOverlayRadius, kOverlayRadius, 0.0f};
+    }
+    const Shape shape =
+        view.overlay
+            ? rectShape(bounds, host_.resolveVisualCorners(corners),
+                        host_.resolveVisualSmoothing(CornerSmoothing{}))
+            : rectShape(bounds);
     if (view.overlay && view.reveal > 0.0f) {
-        const ShadowStyle shadow =
-            host_.resolveVisualShadow(detail::elevatedShadow(view.theme, ElevationLevel::Level1));
-        if (!shadow.isEmpty()) {
-            context.drawShadow(shape, shadow);
-        }
+        detail::paintElevatedShadow(context, host_, view.theme, shape, ElevationLevel::Level1);
     }
-    const Brush container =
-        host_.resolveVisualBackground(view.theme.brush(ColorRole::SurfaceVariant));
-    if (!container.isNone()) {
-        context.drawShape(shape, container);
-    }
-    if (bounds.width >= detail::kStroke && bounds.height >= detail::kStroke) {
-        const Color line = detail::isHighContrast(view.theme)
-                               ? view.theme.color(ColorRole::Outline)
-                               : view.theme.color(ColorRole::OutlineVariant);
+    detail::paintSurface(context, host_, view.theme, shape, ColorRole::SurfaceContainerLow);
+    if (detail::isHighContrast(view.theme) && bounds.width >= detail::kStroke &&
+        bounds.height >= detail::kStroke) {
+        const Color line = view.theme.color(ColorRole::Outline);
         const Rect divider =
             view.top ? Rect{bounds.x, bounds.bottom() - detail::kStroke, bounds.width,
                             detail::kStroke}
@@ -85,10 +83,9 @@ void EverydayNavigationViewVisual::paintScrim(PaintContext& context,
                           SolidBrush{view.theme.color(ColorRole::Surface)});
         return;
     }
-    const float alpha = detail::isDark(view.theme) ? kScrimAlphaDark : kScrimAlphaLight;
-    context.drawShape(
-        rectShape(bounds),
-        SolidBrush{view.theme.color(ColorRole::Scrim).withAlpha(alpha * reveal)});
+    const float alpha = (detail::isDark(view.theme) ? kScrimAlphaDark : kScrimAlphaLight) * reveal;
+    context.drawShape(rectShape(bounds),
+                      SolidBrush{view.theme.color(ColorRole::Scrim).withAlpha(alpha)});
 }
 
 } // namespace

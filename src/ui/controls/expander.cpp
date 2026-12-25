@@ -272,6 +272,17 @@ void Expander::refreshVisual() {
     invalidatePaint();
 }
 
+anim::AnimatedValue<float> Expander::createAnimatedValue(float initial) {
+    anim::AnimatedValue<float> value{initial};
+    value.onChanged([this] {
+        if (impl_ != nullptr && impl_->surface != nullptr) {
+            impl_->surface->invalidatePaint();
+        }
+        invalidatePaint();
+    });
+    return value;
+}
+
 void Expander::onApplyTemplate() {
     impl_->surface = part<Impl::Surface>(kSurfacePart);
     impl_->contentHost = part<PageHost>(kContentHostPart);

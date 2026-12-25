@@ -103,7 +103,10 @@ void EverydayDividerVisual::paint(PaintContext& context, const DividerView& view
     }
     const ColorRole role = variantOf(view) == Variant::Strong ? ColorRole::Outline
                                                               : ColorRole::OutlineVariant;
-    const Brush brush = host_.resolveVisualBackground(view.theme.brush(role));
+    Brush brush = host_.resolveVisualBackground(Brush::none());
+    if (brush.isNone()) {
+        brush = SolidBrush{view.theme.color(role)};
+    }
     if (brush.isNone()) {
         return;
     }

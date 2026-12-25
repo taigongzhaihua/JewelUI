@@ -502,6 +502,41 @@ TEST_CASE("An expander element carries bindings, commands and payload callbacks"
     CHECK(payloadEvents == 1);
 }
 
+TEST_CASE("Everyday expander hover only covers the header while the pointer is on it",
+          "[expander]") {
+    JEWEL_SKIP_UNLESS_EVERYDAY();
+    Dispatcher dispatcher;
+    Reconciler reconciler;
+    jewel::anim::AnimationScheduler scheduler;
+    gExpanderScheduler = &scheduler;
+    registerClockedExpander();
+    ClockedExpander expander("高级设置");
+    expander.content(TextBlock("内容") | jewel::properties::Key << "body");
+    Ref<Widget> root = reconciler.mount(
+        Column().children({std::move(expander) | jewel::properties::Key << "expander"}), dispatcher);
+    REQUIRE(root);
+    auto* view = dynamic_cast<ClockedExpander*>(findByKey(*root, "expander"));
+    REQUIRE(view != nullptr);
+    const Size size{320.0f, 400.0f};
+    relayout(*root, size);
+    const Rect header = view->boundsInRoot();
+    const Color onSurface = view->theme().color(ColorRole::OnSurface);
+    InputRouter router(*root);
+
+    router.pointerMove(Point{120.0f, 18.0f});
+    (void)buildScene(*root, size);
+    scheduler.advance(std::chrono::milliseconds(500));
+    const jewel::render::SceneSnapshot hovered = buildScene(*root, size);
+    CHECK(findFill(hovered, header, onSurface.withAlpha(0.04f)).has_value());
+
+    router.pointerMove(Point{120.0f, 120.0f});
+    (void)buildScene(*root, size);
+    scheduler.advance(std::chrono::milliseconds(500));
+    const jewel::render::SceneSnapshot rest = buildScene(*root, size);
+    CHECK_FALSE(findFill(rest, header, onSurface.withAlpha(0.04f)).has_value());
+    gExpanderScheduler = nullptr;
+}
+
 TEST_CASE("Expander paints the MD3 surface, header, chevron and disabled palette",
           "[expander]") {
     JEWEL_SKIP_UNLESS_MD3();

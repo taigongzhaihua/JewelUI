@@ -87,7 +87,7 @@ public:
                      const Rect& box,
                      const FeedbackColors& colors) const;
 
-    /// @brief 画焦点：2 DIP 静态环立即出现，外加 100ms 淡入/淡出的光晕。
+    /// @brief 画焦点：满足对比度的 2 DIP `Primary` 实色环，立即显示、不做光晕动画。
     /// @param[in,out] context 绘制上下文。
     /// @param[in] theme 当前主题。
     /// @param[in] shape 容器轮廓。
@@ -97,7 +97,6 @@ private:
     VisualHost& host_;
     anim::AnimatedValue<float> hover_;
     anim::AnimatedValue<float> press_;
-    anim::AnimatedValue<float> focusGlow_;
     anim::AnimatedValue<float> rippleProgress_;
     anim::AnimatedValue<float> rippleFade_;
     Point rippleOrigin_{};

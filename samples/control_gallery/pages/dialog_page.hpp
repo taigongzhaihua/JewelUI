@@ -7,7 +7,7 @@
 
 namespace gallery {
 
-class DialogPage final : public Page {
+class DialogPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "Dialog",
@@ -16,7 +16,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/dialog_page.hpp",
     };
 
-    explicit DialogPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit DialogPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, examples()));
@@ -45,10 +45,12 @@ private:
                        std::string message,
                        std::vector<DialogAction> actions) {
         return Button(std::move(label))
-            | properties::OnCommand << [this, title = std::move(title), message = std::move(message),
+            | OnCommand << [this, title = std::move(title), message = std::move(message),
                                    actions = std::move(actions)]() mutable {
                 Ref<Dialog> dialog(new Dialog(dispatcher()));
-                dialog->title(title).message(message).actions(actions);
+                dialog->setProperty(Dialog::TitleProperty, title);
+                dialog->setProperty(Dialog::MessageProperty, message);
+                dialog->setProperty(Dialog::ActionsProperty, actions);
                 dialog->onClosed([this](DialogResult value) {
                     result.set(resultText(value));
                 });
@@ -63,16 +65,18 @@ private:
             demoCase(
                 "确认对话框",
                 "Ref<Dialog> dialog(new Dialog(dispatcher()));\n"
-                "dialog->title(\"保存更改\").message(\"是否保存当前文档？\");\n"
-                "dialog->actions({DialogAction{\"取消\", DialogResult::Cancel},\n"
-                "                 DialogAction{\"保存\", DialogResult::OK}});\n"
+                "dialog->setProperty(Dialog::TitleProperty, \"保存更改\");\n"
+                "dialog->setProperty(Dialog::MessageProperty, \"是否保存当前文档？\");\n"
+                "dialog->setProperty(Dialog::ActionsProperty, std::vector<DialogAction>{\n"
+                "    DialogAction{\"取消\", DialogResult::Cancel},\n"
+                "    DialogAction{\"保存\", DialogResult::OK}});\n"
                 "rootWindow()->presentDialog(dialog);",
-                Row().spacing(16.0f).children({
+                Row() | Spacing << (16.0f) | Children << Elements{
                     openButton("打开确认对话框", "保存更改", "是否保存当前文档？",
                                {DialogAction{"取消", DialogResult::Cancel},
                                 DialogAction{"保存", DialogResult::OK}}),
                     text(bind(result)),
-                }),
+                },
                 "模态对话框在当前窗口内显示，并返回用户选择的结果。"),
             demoCase(
                 "三选一对话框",
@@ -81,13 +85,13 @@ private:
                 "    DialogAction{\"不保存\", DialogResult::No},\n"
                 "    DialogAction{\"保存\", DialogResult::Yes},\n"
                 "});",
-                Row().spacing(16.0f).children({
+                Row() | Spacing << (16.0f) | Children << Elements{
                     openButton("打开三选一", "导出文档", "是否包含批注？",
                                {DialogAction{"取消", DialogResult::Cancel},
                                 DialogAction{"不保存", DialogResult::No},
                                 DialogAction{"保存", DialogResult::Yes}}),
                     text(bind(result)),
-                }),
+                },
                 "通过多个 DialogAction 表达多个处理分支。"),
         };
     }

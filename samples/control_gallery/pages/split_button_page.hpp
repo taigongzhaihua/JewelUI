@@ -8,7 +8,7 @@
 
 namespace gallery {
 
-class SplitButtonPage final : public Page {
+class SplitButtonPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "SplitButton",
@@ -17,7 +17,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/split_button_page.hpp",
     };
 
-    explicit SplitButtonPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit SplitButtonPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, {save(), disabled()}));
@@ -41,23 +41,23 @@ private:
                                                : (strong ? "filled" : "outlined"));
         });
         auto code = variant.map([](const std::string& style) {
-            return "using namespace jewel;\n"
+            return "using namespace jewel;\nusing namespace jewel::properties;\n"
                    "Ref<Menu> menu(new Menu(dispatcher()));\n"
                    "Ref<MenuItem> saveAs(new MenuItem(\"另存为\"));\n"
                    "saveAs->command(Command([this] { result.set(\"已另存副本\"); }));\n"
                    "menu->items({saveAs});\n"
                    "Element save = SplitButton(\"保存\")\n"
-                   "    | properties::Variant << \"" + style + "\"\n"
-                   "    | properties::Flyout << Ref<Widget>(menu)\n"
-                   "    | properties::OnCommand << [this] { result.set(\"已保存\"); };";
+                   "    | Variant << \"" + style + "\"\n"
+                   "    | Flyout << Ref<Widget>(menu)\n"
+                   "    | OnCommand << [this] { result.set(\"已保存\"); };";
         });
         return liveDemo("让两个入口执行不同的命令", std::move(code),
-            Row().spacing(16.0f).children({
-                SplitButton("保存") | properties::Variant << variant
-                    | properties::Flyout << Ref<Widget>(makeMenu())
-                    | properties::OnCommand << [this] { result.set("已保存"); },
+            Row() | Spacing << (16.0f) | Children << Elements{
+                SplitButton("保存") | Variant << variant
+                    | Flyout << Ref<Widget>(makeMenu())
+                    | OnCommand << [this] { result.set("已保存"); },
                 text(bind(result)),
-            }),
+            },
             demoSwitch("突出主操作", prominent),
             "先点保存，再从箭头菜单选择另存为。两个命令只更新页面的 Property<std::string> result，"
             "不会写入文件。切换外观后再试，命令保持不变。");
@@ -65,8 +65,8 @@ private:
 
     DemoCase disabled() {
         return demoCase("同时禁用两个入口",
-            "jewel::SplitButton(\"保存\") | jewel::properties::Enabled << false",
-            Row().children({SplitButton("保存") | properties::Enabled << false}),
+            "SplitButton(\"保存\") | Enabled << false",
+            Row() | Children << Elements{SplitButton("保存") | Enabled << false},
             "没有可保存的文档时，禁用整个控件，主按钮和箭头都不再响应。");
     }
 };

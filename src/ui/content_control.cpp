@@ -15,19 +15,9 @@ ContentControl& ContentControl::content(Element value) {
     // One channel at a time: an element releases a directly attached view.
     contentView_.reset();
     content_ = value;
-    // 模板展开后内容属于 `PART_Content`：那里才是真正装内容的地方，写进自己的子列表会
-    // 把模板根顶掉。模板还没展开时（分离状态）仍然是普通的声明子节点，协调器挂载时会
-    // 把同样的元素投到内容部件里。
-    Widget* host = detail::TemplateAccess::contentHost(*this);
-    if (host != nullptr && host != this) {
-        if (auto* contentHost = dynamic_cast<ContentControl*>(host); contentHost != nullptr) {
-            contentHost->content(value);
-        } else if (value.isValid()) {
-            host->children({value});
-        } else {
-            host->children({});
-        }
-    } else if (value.isValid()) {
+    // 声明子节点供分离构建器快照使用；真正挂载由协调器在模板展开后把 `content_`
+    // 投到内容宿主里完成。
+    if (value.isValid()) {
         children({value});
     } else {
         children({});
@@ -57,6 +47,8 @@ ContentControl& ContentControl::contentTemplate(ControlTemplate value) {
     invalidateMeasure();
     return *this;
 }
+
+void ContentControl::writeContent(Element value) { content(std::move(value)); }
 
 Size ContentControl::measure(Size availableSize) {
     const Size inner = contentConstraint(availableSize);

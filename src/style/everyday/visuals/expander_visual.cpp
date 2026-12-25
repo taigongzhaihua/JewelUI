@@ -112,12 +112,13 @@ void EverydayExpanderVisual::paint(PaintContext& context, const ExpanderView& vi
     }
     const Theme& theme = view.theme;
     const Shape container = surface(view);
-    const Brush fill = !view.enabled
-                           ? SolidBrush{detail::disabledBackground(theme)}
-                           : host_.resolveVisualBackground(
-                                 theme.brush(ColorRole::SurfaceContainerLowest));
-    if (!fill.isNone()) {
-        context.drawShape(container, fill);
+    if (!view.enabled) {
+        const Brush fill = host_.resolveVisualBackground(SolidBrush{detail::disabledBackground(theme)});
+        if (!fill.isNone()) {
+            context.drawShape(container, fill);
+        }
+    } else {
+        detail::paintSurface(context, host_, theme, container, ColorRole::SurfaceContainerLowest);
     }
     const Color borderColor = detail::isHighContrast(theme) ? theme.color(ColorRole::Outline)
                                                              : theme.color(ColorRole::OutlineVariant);
@@ -166,7 +167,12 @@ void EverydayExpanderVisual::paint(PaintContext& context, const ExpanderView& vi
         stroke.width = 1.5f;
         stroke.cap = LineCap::Round;
         stroke.join = LineJoin::Round;
-        stroke.brush = SolidBrush{titleColor(view)};
+        Color chevronTint = titleColor(view);
+        if (view.enabled && !detail::isHighContrast(theme)) {
+            chevronTint = detail::mixColor(chevronTint, theme.color(ColorRole::Primary),
+                                           std::clamp(progress, 0.0f, 1.0f) * 0.75f);
+        }
+        stroke.brush = SolidBrush{chevronTint};
         context.drawShape(chevron, Brush::none(), stroke);
         if (view.enabled) {
             feedback_.paintFocus(context, theme, headerShape);

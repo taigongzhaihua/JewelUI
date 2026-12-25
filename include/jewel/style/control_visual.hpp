@@ -1255,21 +1255,23 @@ std::unique_ptr<ScrollBarVisual> createScrollBarVisual(VisualHost& host);
 
 /// @brief 卡片交给自己外观实现的输入快照。
 ///
-/// 卡片没有交互状态：快照里只有几何与样式名。容器色、轮廓与高度层级都由包按样式名
-/// 决定，控件不保留任何度量或配色。
+/// 容器色、轮廓与高度层级都由包按样式名决定，控件不保留任何度量或配色。卡片默认不
+/// 可交互；`interactive` 为真时才响应指针、键盘与焦点，外观实现按状态字段绘制反馈。
 struct CardView {
     const Theme& theme;       ///< 当前主题。
     Rect bounds;              ///< 控件本地坐标下的容器矩形。
     std::string_view variant; ///< 外观样式名；空表示用包的默认样式。
+    bool interactive = false; ///< 是否处于可交互模式。
+    bool enabled = true;      ///< 卡片是否可用。
+    bool hovered = false;     ///< 指针是否悬停。
+    bool pressed = false;     ///< 指针是否按下。
+    bool focused = false;     ///< 是否持有键盘焦点。
 };
 
-/// @brief 卡片的外观实现：容器色、轮廓与高度层级。
-///
-/// 卡片是纯容器、没有状态组，因此 `stateChanged()` 目前是给未来留的钩子（例如悬停
-/// 抬升）；契约保留它，是为了以后加过渡时不必改接口。
+/// @brief 卡片的外观实现：容器色、轮廓、高度层级与交互反馈。
 class CardVisual {
 public:
-    /// @brief 析构；实现没有动画状态时也没什么可做。
+    /// @brief 析构；实现释放自己的动画状态。
     virtual ~CardVisual() = default;
 
     /// @brief 测量卡片的期望尺寸。
@@ -1281,9 +1283,26 @@ public:
                          Size available,
                          std::optional<Size> content) = 0;
 
-    /// @brief 状态变化：纯容器目前没有状态，钩子留给将来的过渡。重复调用必须幂等。
+    /// @brief 卡片表面轮廓，用于命中与状态反馈。
+    /// @param[in] view 输入快照。
+    /// @return 容器形状。
+    virtual Shape surface(const CardView& view) const = 0;
+
+    /// @brief 状态变化：实现在这里为悬停、按下与焦点起过渡。重复调用必须幂等。
     /// @param[in] view 输入快照。
     virtual void stateChanged(const CardView& view) = 0;
+
+    /// @brief 指针在卡片上按下。
+    /// @param[in] view 输入快照。
+    /// @param[in] position 按压点，控件本地坐标。
+    virtual void pressed(const CardView& view, Point position) {
+        (void)view;
+        (void)position;
+    }
+
+    /// @brief 指针抬起或按下被取消。
+    /// @param[in] view 输入快照。
+    virtual void released(const CardView& view) { (void)view; }
 
     /// @brief 绘制卡片。实现只读快照，动画由 `stateChanged()` 推进。
     /// @param[in,out] context 绘制上下文。
@@ -2326,6 +2345,7 @@ struct TitleBarView {
     bool enabled = true;          ///< 标题栏是否可用。
     TitleBarButton hovered = TitleBarButton::None; ///< 指针悬停的按钮。
     TitleBarButton pressed = TitleBarButton::None; ///< 指针按下中的按钮。
+    SvgDocument icon;             ///< 标题左侧的应用图标；空表示不画。
 };
 
 /// @brief 标题栏的外观实现：背景、标题、分隔线与系统按钮都归它画。

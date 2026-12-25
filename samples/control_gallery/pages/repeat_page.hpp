@@ -7,7 +7,7 @@
 
 namespace gallery {
 
-class RepeatPage final : public Page {
+class RepeatPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "Repeat",
@@ -16,7 +16,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/repeat_page.hpp",
     };
 
-    explicit RepeatPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit RepeatPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         notes.add("第一条记录");
@@ -25,8 +25,8 @@ public:
         content(exampleLayout(info, {demoCase(
             "动态行", "Repeat() | properties::Source << itemsSource(notes,\n"
                       "    [](const std::string& note, std::size_t) {\n"
-                      "        return TextBlock(note) | properties::Key << note;\n"
-                      "    }) | properties::Spacing << 4.0f", preview())}));
+                      "        return TextBlock(note) | Key << note;\n"
+                      "    }) | Spacing << 4.0f", preview())}));
     }
 
 private:
@@ -34,31 +34,31 @@ private:
     int nextNote = 4;
 
     Element preview() {
-        return Column().spacing(8.0f).children({
-            Row().spacing(8.0f).children({
+        return Column() | Spacing << (8.0f) | Children << Elements{
+            Row() | Spacing << (8.0f) | Children << Elements{
                 Button("加一行")
-                    | properties::Variant << actionButtonVariant()
-                    | properties::OnCommand << [this] {
+                    | Variant << actionButtonVariant()
+                    | OnCommand << [this] {
                         notes.add("第 " + std::to_string(nextNote++) + " 条记录");
                     },
                 Button("去掉一行")
-                    | properties::Variant << subtleButtonVariant()
-                    | properties::OnCommand << [this] {
+                    | Variant << subtleButtonVariant()
+                    | OnCommand << [this] {
                         if (notes.size() > 0) {
                             notes.removeAt(notes.size() - 1);
                         }
                     },
                 text("重复器：行的数据在集合里", Scale::BodyMedium),
-            }),
+            },
             Repeat()
                 | properties::Source << itemsSource(notes, [](const std::string& note, std::size_t) {
                     return TextBlock(note)
-                        | properties::Key << note
+                        | Key << note
                         | properties::TypeScale << Scale::BodyMedium
                         | properties::HorizontalAlignment << HorizontalAlignment::Left;
                 })
-                | properties::Spacing << 4.0f,
-        });
+                | Spacing << 4.0f,
+        };
     }
 };
 

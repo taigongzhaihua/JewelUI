@@ -28,7 +28,7 @@ constexpr float kLeadingSize = 20.0f;
 constexpr float kTextGap = 8.0f;
 constexpr float kCheckSize = 14.0f;
 constexpr float kCheckWidth = 2.0f;
-constexpr std::int64_t kSelectMs = 120;
+constexpr std::int64_t kSelectMs = 180;
 
 enum class ItemStyle : int {
     Standard = 0,
@@ -217,7 +217,7 @@ void EverydayListItemVisual::stateChanged(const ListItemView& view) {
         selectedState_ = view.selected;
         host_.animateVisual(anim::tween(selected_, view.selected ? 1.0f : 0.0f,
                                         detail::scaledDuration(view.theme, kSelectMs),
-                                        detail::kEaseInOut));
+                                        detail::kEaseOutQuint));
     }
 }
 
@@ -243,10 +243,7 @@ void EverydayListItemVisual::paint(PaintContext& context, const ListItemView& vi
     const Shape shape = surface(view);
     const float selected = std::clamp(selected_.get(), 0.0f, 1.0f);
     if (selected > 0.0f && view.enabled) {
-        const Color fill = detail::flatOr(theme.brush(ColorRole::PrimaryContainer),
-                                          theme.color(ColorRole::PrimaryContainer))
-                               .withAlpha(selected);
-        context.drawShape(shape, SolidBrush{fill});
+        detail::paintContainer(context, host_, theme, shape, selected);
     }
     const detail::FeedbackColors colors =
         view.selected ? detail::selectedFeedback(theme) : detail::neutralFeedback(theme);

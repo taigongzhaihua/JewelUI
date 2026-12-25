@@ -28,7 +28,7 @@ constexpr float kIconSize = 16.0f;
 constexpr float kIconGap = 6.0f;
 constexpr float kCornerRadius = 6.0f;
 constexpr float kCheckSize = 14.0f;
-constexpr std::int64_t kSelectMs = 120;
+constexpr std::int64_t kSelectMs = 180;
 
 class EverydayTreeViewItemVisual final : public TreeViewItemVisual {
 public:
@@ -162,7 +162,7 @@ void EverydayTreeViewItemVisual::stateChanged(const TreeViewItemView& view) {
         selectedState_ = view.selected;
         host_.animateVisual(anim::tween(selected_, view.selected ? 1.0f : 0.0f,
                                         detail::scaledDuration(view.theme, kSelectMs),
-                                        detail::kEaseInOut));
+                                        detail::kEaseOutQuint));
     }
 }
 
@@ -188,8 +188,7 @@ void EverydayTreeViewItemVisual::paint(PaintContext& context, const TreeViewItem
     const Shape shape = surface(view);
     const float selected = std::clamp(selected_.get(), 0.0f, 1.0f);
     if (selected > 0.0f && view.enabled) {
-        context.drawShape(shape,
-                          SolidBrush{theme.color(ColorRole::PrimaryContainer).withAlpha(selected)});
+        detail::paintContainer(context, host_, theme, shape, selected);
     }
     const detail::FeedbackColors colors =
         view.selected ? detail::selectedFeedback(theme) : detail::neutralFeedback(theme);

@@ -34,6 +34,8 @@ jewel::Ref<jewel::Image> makeThumbnail(jewel::Bitmap bitmap) {
 
 `TileMode` 控制重复平铺，`Interpolation` 控制缩放采样；九宫格适合边角不应随中心拉伸的素材。细节见 [ImageBrush 声明](../../../include/jewel/graphics/image_brush.hpp)。
 
+设置 `cornerRadius` 后，图像按控件外框的形状裁剪；居中留白、平铺、拉伸等模式共用这一条裁剪边界，不会按图像内容矩形另裁一层圆角。
+
 ## 尺寸与更新
 
 `naturalSize()` 返回位图的自然像素尺寸，空位图为零尺寸。`Image` 的测量保留资源尺寸，只按有限的内容宽度收缩宽度；默认 `Stretch::Auto` 会按最终内容盒判断是否需要等比缩小。要让图片适配固定区域，可用父布局或最小/最大尺寸约束控件边界。

@@ -13,6 +13,7 @@ static_assert(__cplusplus >= 202002L, "JewelUI requires C++20 or later");
 #include <jewel/core/export.hpp>
 #include <jewel/ui/control.hpp>
 #include <jewel/ui/element.hpp>
+#include <jewel/ui/property_descriptor.hpp>
 
 #include <utility>
 
@@ -73,6 +74,20 @@ public:
     /// @brief 呈现内容所用的控件模板。
     /// @return 当前模板；空模板表示使用设计语言的默认模板。
     const ControlTemplate& contentTemplate() const noexcept { return contentTemplate_; }
+
+private:
+    Element contentValue() const { return content_; }
+    void writeContent(Element value);
+
+public:
+    /// @brief 属性标识：以元素设置的唯一内容。
+    ///
+    /// 供属性管道声明 `Content << element` 使用；`content(Ref<Widget>)` 的实例通道没有
+    /// 对应属性键，因为它不参与元素快照往返。
+    static inline const PropertyDescriptor<Element> ContentProperty =
+        detail::makeProperty<Element, ContentControl, &ContentControl::writeContent,
+                             &ContentControl::contentValue>("ContentControl.Content",
+                                                            Invalidation::Measure);
 
 protected:
     /// @brief 构造控件；运行时状态由 `Control` 建立。

@@ -110,14 +110,15 @@ void EverydayNumberBoxVisual::animateHalf(const NumberBoxView& view,
     hoveredState = hovered;
     pressedState = pressed;
     if (hovered != wasHovered) {
-        const std::int64_t ms = hovered ? 120 : 150;
+        const std::int64_t ms = hovered ? 140 : 180;
         const anim::Duration duration = detail::scaledDuration(view.theme, ms);
-        host_.animateVisual(
-            anim::tween(hover, hovered ? 1.0f : 0.0f, duration, detail::kEaseOut));
+        host_.animateVisual(anim::tween(hover, hovered ? 1.0f : 0.0f, duration,
+                                        hovered ? detail::kEaseOut : detail::kEaseInOutSine));
     }
-    const std::int64_t ms = pressed ? 60 : 120;
+    const std::int64_t ms = pressed ? 70 : 220;
     const anim::Duration duration = detail::scaledDuration(view.theme, ms);
-    host_.animateVisual(anim::tween(press, pressed ? 1.0f : 0.0f, duration, detail::kEaseOut));
+    host_.animateVisual(anim::tween(press, pressed ? 1.0f : 0.0f, duration,
+                                    pressed ? detail::kEaseOut : detail::kSpringSoft));
 }
 
 void EverydayNumberBoxVisual::stateChanged(const NumberBoxView& view) {
@@ -150,6 +151,8 @@ void EverydayNumberBoxVisual::paint(PaintContext& context, const NumberBoxView& 
     const float pressAlpha =
         detail::isDark(theme) ? detail::kPressAlphaDark : detail::kPressAlphaLight;
     const auto drawLayer = [&](const Rect& half, float hover, float press) {
+        hover = std::clamp(hover, 0.0f, 1.0f);
+        press = std::clamp(press, 0.0f, 1.0f);
         if (!(hover > 0.0f) && !(press > 0.0f)) {
             return;
         }
@@ -177,14 +180,23 @@ void EverydayNumberBoxVisual::paint(PaintContext& context, const NumberBoxView& 
 
     const float iconSize = 12.0f;
     const float iconX = column.x + column.width * 0.5f - iconSize * 0.5f;
+    const auto arrowTint = [&](float hover, float press) {
+        if (!view.enabled || detail::isHighContrast(theme)) {
+            return tint;
+        }
+        const float active = std::max(std::clamp(hover, 0.0f, 1.0f), std::clamp(press, 0.0f, 1.0f));
+        return detail::mixColor(tint, theme.color(ColorRole::Primary), active * 0.85f);
+    };
     detail::drawChevron(context,
                         Rect{iconX, column.y + column.height * 0.25f - iconSize * 0.5f,
                              iconSize, iconSize},
-                        iconSize * 0.5f, detail::ChevronDirection::Up, tint, 1.5f);
+                        iconSize * 0.5f, detail::ChevronDirection::Up,
+                        arrowTint(upHover_.get(), upPress_.get()), 1.5f);
     detail::drawChevron(context,
                         Rect{iconX, column.y + column.height * 0.75f - iconSize * 0.5f,
                              iconSize, iconSize},
-                        iconSize * 0.5f, detail::ChevronDirection::Down, tint, 1.5f);
+                        iconSize * 0.5f, detail::ChevronDirection::Down,
+                        arrowTint(downHover_.get(), downPress_.get()), 1.5f);
 }
 
 } // namespace

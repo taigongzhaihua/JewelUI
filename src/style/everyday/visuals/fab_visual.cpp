@@ -183,21 +183,27 @@ Color EverydayFabVisual::contentColor(const FabView& view) const {
 
 void EverydayFabVisual::paint(PaintContext& context, const FabView& view) {
     const Shape bounds = surface(view);
+    const bool normal = isNormal(view);
     if (view.enabled) {
         detail::paintElevatedShadow(context, host_, view.theme, bounds, ElevationLevel::Level1);
     }
-    const Brush fill =
-        !view.enabled ? SolidBrush{detail::disabledBackground(view.theme)}
-                      : host_.resolveVisualBackground(view.theme.brush(containerRole(view)));
-    if (!fill.isNone()) {
-        context.drawShape(bounds, fill);
+    if (!view.enabled) {
+        const Brush disabled = host_.resolveVisualBackground(
+            SolidBrush{detail::disabledBackground(view.theme)});
+        if (!disabled.isNone()) {
+            context.drawShape(bounds, disabled);
+        }
+    } else if (normal) {
+        detail::paintSurface(context, host_, view.theme, bounds, containerRole(view));
+    } else {
+        detail::paintAccent(context, host_, view.theme, bounds, false);
     }
     const detail::FeedbackColors colors = feedbackFor(view);
     if (view.enabled) {
         feedback_.paintStateLayers(context, view.theme, bounds, colors);
         feedback_.paintRipple(context, view.theme, bounds, view.bounds, colors);
     }
-    if (isNormal(view)) {
+    if (normal) {
         const Color borderColor = detail::isHighContrast(view.theme)
                                       ? view.theme.color(ColorRole::Outline)
                                       : (view.enabled ? view.theme.color(ColorRole::Outline)

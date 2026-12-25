@@ -7,7 +7,7 @@
 
 namespace gallery {
 
-class MenuPage final : public Page {
+class MenuPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "Menu",
@@ -16,7 +16,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/menu_page.hpp",
     };
 
-    explicit MenuPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit MenuPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, examples()));
@@ -63,23 +63,23 @@ private:
                 "Ref<MenuItem> item(new MenuItem(\"布局\"));\n"
                 "item->submenu(submenu);\n"
                 "menu->items({item});\n"
-                "Button(\"视图\") | properties::Flyout << Ref<Widget>(menu)",
-                Row().spacing(16.0f).children({
+                "Button(\"视图\") | Flyout << Ref<Widget>(menu)",
+                Row() | Spacing << (16.0f) | Children << Elements{
                     Button("视图")
-                        | properties::Flyout << Ref<Widget>(submenu)
-                        | properties::ContextMenu << Ref<Widget>(submenu),
+                        | Flyout << Ref<Widget>(submenu)
+                        | ContextMenu << Ref<Widget>(submenu),
                     text(bind(layout)),
-                }),
+                },
                 "点击按钮打开菜单，悬停或点击“布局”展开子菜单。"),
             demoCase(
                 "右键上下文菜单",
                 "Button(\"右键点击这里\")\n"
-                "    | properties::ContextMenu << Ref<Widget>(contextMenu)",
-                Row().spacing(16.0f).children({
+                "    | ContextMenu << Ref<Widget>(contextMenu)",
+                Row() | Spacing << (16.0f) | Children << Elements{
                     Button("右键点击这里")
-                        | properties::ContextMenu << Ref<Widget>(context),
+                        | ContextMenu << Ref<Widget>(context),
                     text(bind(layout)),
-                }),
+                },
                 "右键打开上下文菜单；菜单项可带快捷键且支持禁用。"),
         };
     }

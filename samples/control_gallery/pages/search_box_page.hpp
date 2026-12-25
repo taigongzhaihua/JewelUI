@@ -7,7 +7,7 @@
 
 namespace gallery {
 
-class SearchBoxPage final : public Page {
+class SearchBoxPage final : public jewel::Page {
 public:
     static constexpr PageInfo info{
         .name = "SearchBox",
@@ -16,7 +16,7 @@ public:
         .sourcePath = "samples/control_gallery/pages/search_box_page.hpp",
     };
 
-    explicit SearchBoxPage(Dispatcher& dispatcher) : Page(dispatcher) {
+    explicit SearchBoxPage(Dispatcher& dispatcher) : jewel::Page(dispatcher) {
         key(info.name);
         title(std::string(info.name));
         content(exampleLayout(info, examples()));
@@ -27,47 +27,42 @@ private:
 
     std::vector<DemoCase> examples() {
         const std::string variant = alternateFieldVariant();
-        SearchBox filled;
-        filled.placeholder("输入关键词，回车提交").onSubmit([](const std::string& text) {
-            log(LogLevel::Info, "searchbox submitted: " + text);
-        });
-        SearchBox alternate;
-        alternate.placeholder(alternateFieldLabel()).variant(variant);
         return {
             demoCase(
                 "输入与提交",
-                "SearchBox().placeholder(\"输入关键词，回车提交\")\n"
-                "    .onSubmit([](const std::string& text) { /* 处理搜索 */ })",
-                Column().spacing(12.0f).children({
-                    std::move(filled)
-                        | properties::MinWidth << 360.0f
-                        | properties::MaxWidth << 360.0f
-                        | properties::HorizontalAlignment << HorizontalAlignment::Left
-                        | properties::Text << bindTwoWay(searchQuery_),
+                "SearchBox() | Placeholder << \"输入关键词，回车提交\"\n"
+                "    | OnSubmit << [](const std::string& text) { /* 处理搜索 */ }",
+                Column() | Spacing << 12.0f | Children << Elements{
+                    SearchBox() | Placeholder << "输入关键词，回车提交"
+                        | OnSubmit << [](const std::string& text) {
+                              log(LogLevel::Info, "searchbox submitted: " + text);
+                          }
+                        | Text << bindTwoWay(searchQuery_)
+                        | MinWidth << 360.0f | MaxWidth << 360.0f
+                        | properties::HorizontalAlignment << HorizontalAlignment::Left,
                     text(bind(searchQuery_)),
-                }),
+                },
                 "回车提交关键词，按 Esc 清空当前输入。"),
             demoCase(
                 "样式变体",
-                "SearchBox().placeholder(\"" + alternateFieldLabel() + "\")\n"
-                "    .variant(\"" + variant + "\")",
-                Column().spacing(12.0f).children({
-                    std::move(alternate)
-                        | properties::MinWidth << 360.0f
-                        | properties::MaxWidth << 360.0f
+                "SearchBox() | Placeholder << \"" + alternateFieldLabel() + "\"\n"
+                "    | Variant << \"" + variant + "\"",
+                Column() | Spacing << 12.0f | Children << Elements{
+                    SearchBox() | Placeholder << alternateFieldLabel()
+                        | Variant << variant | MinWidth << 360.0f
+                        | MaxWidth << 360.0f
                         | properties::HorizontalAlignment << HorizontalAlignment::Left,
-                }),
+                },
                 "通过 variant 切换搜索框的容器样式。"),
             demoCase(
                 "禁用状态",
-                "SearchBox() | properties::Enabled << false",
-                Column().spacing(12.0f).children({
-                    SearchBox()
-                        | properties::MinWidth << 360.0f
-                        | properties::MaxWidth << 360.0f
+                "SearchBox() | Enabled << false",
+                Column() | Spacing << 12.0f | Children << Elements{
+                    SearchBox() | MinWidth << 360.0f
+                        | MaxWidth << 360.0f
                         | properties::HorizontalAlignment << HorizontalAlignment::Left
-                        | properties::Enabled << false,
-                }),
+                        | Enabled << false,
+                },
                 "禁用搜索框不响应输入。"),
         };
     }

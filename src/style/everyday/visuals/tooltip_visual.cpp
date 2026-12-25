@@ -41,8 +41,8 @@ float EverydayTooltipVisual::bleedFor(const Theme& theme) const {
 }
 
 float EverydayTooltipVisual::shadowBleed() const {
-    // 没有主题时按标准方案：Level2 的模糊 8 + 偏移 2。
-    return 10.0f;
+    // 没有主题时按标准方案：Level2 的模糊 22 + 偏移 5。
+    return 27.0f;
 }
 
 Rect EverydayTooltipVisual::cardBounds(const TooltipView& view) const {
@@ -98,13 +98,15 @@ void EverydayTooltipVisual::paint(PaintContext& context, const TooltipView& view
     }
     const Shape surface = detail::roundedRect(host_, view.theme, card, ShapeScale::Small);
     detail::paintElevatedShadow(context, host_, view.theme, surface, ElevationLevel::Level2);
-    const Brush background = host_.resolveVisualBackground(
-        view.theme.brush(ColorRole::InverseSurface));
-    if (!background.isNone()) {
-        context.drawShape(surface, background);
-    }
+    detail::paintFloatingSurface(context, host_, view.theme, surface, ColorRole::InverseSurface,
+                                 0.95f, 0.94f);
     if (detail::isHighContrast(view.theme)) {
         context.drawBorder(surface, detail::uniformBorder(view.theme.color(ColorRole::Outline)));
+    } else {
+        const Color rim =
+            detail::mixColor(view.theme.color(ColorRole::InverseOnSurface),
+                             view.theme.color(ColorRole::InverseSurface), 0.72f);
+        context.drawBorder(surface, detail::uniformBorder(rim, detail::kStroke));
     }
     const TextLayout label = labelLayout(view, textWidth(view));
     const Point origin{card.x + kPaddingX, card.y + (card.height - label.height()) * 0.5f};

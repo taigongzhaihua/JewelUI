@@ -2,16 +2,16 @@
 
 [使用手册](README.md) · [控件头文件](../../include/jewel/ui/controls) · [图库页面](../../samples/control_gallery/pages)
 
-运行 `control_gallery`，从首页的 Button、TextBox、Slider 入门练习开始，或按分类查找控件。在侧栏输入名称、分类或用途后按回车：完整控件名直接打开页面，多个关键词用空格分隔，例如 `输入 textbox`。英文名称不区分大小写。每个控件页包含交互预览和对应的 C++ 代码，页眉提供该页源码的 GitHub 链接。
+运行 `control_gallery`，从首页的 Button、TextBox、Slider 入门练习开始，或按分类查找控件与框架特性。在侧栏输入名称、分类或用途后按回车：完整控件名直接打开页面，多个关键词用空格分隔，例如 `输入 textbox`。英文名称不区分大小写。每个页面包含交互预览和对应的 C++ 代码，页眉提供该页源码的 GitHub 链接。
 [GalleryWindow](../../samples/control_gallery/gallery_window.hpp) 继承 `Window`，用 `TitleBar` 和 `NavigationView` 组织窗口。`NavigationView::content(frame)` 接受已有的 `Ref<Frame>`，保留窗口用于导航的同一个实例；传入 `Element` 则由导航视图挂载元素。实例须与宿主使用同一调度器且尚无父节点。
 
-每个控件由一个 `Page` 子类演示，例如 [ButtonPage](../../samples/control_gallery/pages/button_page.hpp)。在[目录](../../samples/control_gallery/catalog.hpp)注册页面后，首页、侧栏与搜索共用该入口。
+每个控件或框架特性由一个 `Page` 子类演示，例如 [ButtonPage](../../samples/control_gallery/pages/button_page.hpp)。在[目录](../../samples/control_gallery/catalog.hpp)注册页面后，首页、侧栏与搜索共用该入口。「框架」分组演示声明式管线与键控协调（[PipelinePage](../../samples/control_gallery/pages/pipeline_page.hpp)）、Property/Computed/ObservableCollection（[BindingPage](../../samples/control_gallery/pages/binding_page.hpp)）、Scheduler 与 AsyncValue（[AsyncPage](../../samples/control_gallery/pages/async_page.hpp)）、缓动与弹簧（[AnimationPage](../../samples/control_gallery/pages/animation_page.hpp)）、主题令牌与无障碍设置（[ThemePage](../../samples/control_gallery/pages/theme_page.hpp)）、渐变/模糊/亚克力/阴影（[EffectsPage](../../samples/control_gallery/pages/effects_page.hpp)）以及转移表状态机（[StateMachinePage](../../samples/control_gallery/pages/state_machine_page.hpp)）。
 
-在预览下展开「查看 C++ 代码」，点击「复制代码」复制当前片段。三个入门页和按钮组的参数开关会同时更新预览和代码，复制的是当前参数对应的写法，而不是整页程序。使用时包含对应控件的头文件和 `<jewel/ui/properties.hpp>`，把绑定的 `Property` 保存在页面或模型中。带 `[this]` 的片段放在页面成员函数中，标准图标来自 `<jewel/style/standard_icons.hpp>`。
+在预览下展开「查看 C++ 代码」，点击「复制代码」复制当前片段。三个入门页和按钮组的参数开关会同时更新预览和代码，复制的是当前参数对应的写法，而不是整页程序。示例统一使用 `using namespace jewel; using namespace jewel::properties;`，属性管道可直接写成 `Row() | Spacing << 16.0f`；只有与 `jewel` 中类型同名的选择器（如 `properties::Step`、`properties::CornerRadii`）或类型构造（如 `jewel::Thickness{...}`）保留限定名。使用时包含对应控件或基础设施的头文件和 `<jewel/ui/properties.hpp>`，把绑定的 `Property` 保存在页面或模型中。带 `[this]` 的片段放在页面成员函数中，标准图标来自 `<jewel/style/standard_icons.hpp>`。
 
 按钮组可以按任务对照学习：一次性操作用 Button，主命令带备选操作时看 SplitButton；需要保留状态时比较 ToggleButton 和 IconButton 的 `Toggleable`。用 SegmentedButton 选择一个视图，用多个 Chip 叠加筛选条件。最后在 Fab 页切换文字标签，观察同一个新建命令如何适应不同空间。
 
-新增示例时，先说明用户要完成的操作和预期结果，再用 [demoCase 或 liveDemo](../../samples/control_gallery/control_page.hpp) 组合预览和代码。固定示例用 `demoCase`；有参数的示例用 `liveDemo`，让预览绑定与代码字符串从同一个属性派生。比如 [SliderPage](../../samples/control_gallery/pages/slider_page.hpp) 用同一份步长绑定驱动 `Step` 和代码，不需要重新创建滑块。
+新增示例时，先说明用户要完成的操作和预期结果，再用 [demoCase 或 liveDemo](../../samples/control_gallery/control_page.hpp) 组合预览和代码。固定示例用 `demoCase`；有参数的示例用 `liveDemo`，让预览绑定与代码字符串从同一个属性派生。`demoCase`/`liveDemo` 会通过 `withSnippetNamespaces` 为未写 using 指令的片段自动补全两条命名空间指令。比如 [SliderPage](../../samples/control_gallery/pages/slider_page.hpp) 用同一份步长绑定驱动 `properties::Step` 的取值和代码，不需要重新创建滑块。
 
 建议阅读顺序：[声明与复用](ui/Element.md) → [运行时节点](ui/Widget.md) → [布局](ui/LayoutEngine.md) → [输入路由](ui/InputRouter.md)。已有控件需要组合成新页面时，先看 [Component](ui/Component.md)；需要自定义外观或交互时看 [Control](ui/Control.md)。[完整测试示例](guides/ui-tree.md) 不需要打开原生窗口。
 
