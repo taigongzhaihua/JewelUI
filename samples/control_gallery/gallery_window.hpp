@@ -267,8 +267,11 @@ private:
     }
 
     void toggleTheme() {
-        const bool dark = Application::current().theme().mode() == ThemeMode::Dark;
-        applyTheme(dark ? Theme::light() : Theme::dark());
+        // 在现有快照上只改明暗模式，保留用户已在主题页设置过的强调色、对比度与动效缩放。
+        const Theme current = Application::current().theme();
+        const ThemeMode next =
+            current.mode() == ThemeMode::Dark ? ThemeMode::Light : ThemeMode::Dark;
+        applyTheme(current.withMode(next));
     }
 
     void restorePage(const std::string& key) {

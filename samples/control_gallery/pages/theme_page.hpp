@@ -55,7 +55,8 @@ private:
     }
 
     Element themeControls() {
-        const Theme current = theme();
+        // 页面在挂载之前构建，`theme()` 此时返回设计包默认浅色；展示当前主题要走应用快照。
+        const Theme current = Application::current().theme();
         const bool highContrast = current.contrast() == style::ContrastLevel::High;
         const bool reduced = !(current.motionScale() > 0.0f);
         return Column() | Spacing << 12.0f | Children << Elements{
@@ -107,7 +108,7 @@ private:
     }
 
     Element swatches() {
-        const Theme current = theme();
+        const Theme current = Application::current().theme();
         static constexpr std::array<std::pair<style::ColorRole, const char*>, 16> roles{{
             {style::ColorRole::Primary, "Primary"},
             {style::ColorRole::OnPrimary, "OnPrimary"},
@@ -142,7 +143,7 @@ private:
     }
 
     Element scales() {
-        const Theme current = theme();
+        const Theme current = Application::current().theme();
         static constexpr std::array<std::pair<style::ShapeScale, const char*>, 7> shapes{{
             {style::ShapeScale::None, "None"}, {style::ShapeScale::ExtraSmall, "ExtraSmall"},
             {style::ShapeScale::Small, "Small"}, {style::ShapeScale::Medium, "Medium"},

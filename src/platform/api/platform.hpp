@@ -68,6 +68,12 @@ public:
     /// @param[in] exitCode 进程退出码。
     virtual void quit(int exitCode = 0) = 0;
 
+    /// @brief 唤醒阻塞在消息等待上的 UI 线程
+    ///
+    /// 可从任意线程调用。平台投递一条不进入窗口过程的内部消息，让 `runMessageLoop()`
+    /// 醒来并调用 `setMessageDispatchHook()` 安装的钩子；消息循环尚未运行时为空操作。
+    virtual void wake() {}
+
     /// @brief 设置每条消息派发结束后的回调（UI 线程）
     ///
     /// 消息循环在每条消息 `DispatchMessage` 返回之后调用它。上层借此把"不能待在消息

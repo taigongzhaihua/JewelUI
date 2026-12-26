@@ -20,6 +20,10 @@ namespace {
 std::atomic<int> g_liveWindows{0};
 std::atomic<bool> g_windowClassRegistered{false};
 
+// 线程消息：让阻塞在 GetMessageW 上的 UI 线程走完一轮消息循环，由派发后钩子抽取
+// Dispatcher 队列。窗口消息由 `win32_window.cpp` 的帧消息占用 WM_APP+1。
+constexpr UINT kDispatcherWakeMessage = WM_APP + 2;
+
 bool ensureWindowClass(HINSTANCE instance) {
     if (g_windowClassRegistered.load(std::memory_order_acquire)) {
         return true;
@@ -181,12 +185,17 @@ jewel::Result<void> Win32Platform::initialize(const PlatformInit& init) {
         return Error{ErrorCode::Internal, "failed to register the JewelUI window class"};
     }
 
-    uiThreadId_ = ::GetCurrentThreadId();
+    uiThreadId_.store(::GetCurrentThreadId(), std::memory_order_release);
+    // PostThreadMessageW() 在线程还没有消息队列时失败；先做一次不取走消息的探查建好队列。
+    MSG queueProbe{};
+    ::PeekMessageW(&queueProbe, nullptr, 0, 0, PM_NOREMOVE);
     initialized_ = true;
     return {};
 }
 
 void Win32Platform::shutdown() {
+    // 先停掉唤醒入口：后台线程可能还持有唤醒回调的副本，关闭之后它必须变成空操作。
+    uiThreadId_.store(0, std::memory_order_release);
     if (comInitialized_) {
         ::CoUninitialize();
         comInitialized_ = false;
@@ -252,6 +261,13 @@ std::unique_ptr<IWindow> Win32Platform::createWindow(const WindowDesc& desc) {
 }
 
 void Win32Platform::runMessageLoop() {
+    messageLoopRunning_.store(true, std::memory_order_release);
+    // 进入循环前已经请求退出（例如 onStart 里调用 requestExit）：不阻塞等待消息。
+    if (quitRequested_.exchange(false, std::memory_order_acq_rel)) {
+        messageLoopRunning_.store(false, std::memory_order_release);
+        discardQuitMessages();
+        return;
+    }
     MSG message{};
     while (::GetMessageW(&message, nullptr, 0, 0) > 0) {
         ::TranslateMessage(&message);
@@ -262,6 +278,17 @@ void Win32Platform::runMessageLoop() {
             dispatchHook_();
         }
     }
+    quitRequested_.store(false, std::memory_order_release);
+    messageLoopRunning_.store(false, std::memory_order_release);
+    // 多次 requestExit 或入口处的并发 quit() 可能在队列里留下多余的 WM_QUIT；不清掉
+    // 会提前结束同一线程上的下一次消息循环。
+    discardQuitMessages();
+}
+
+void Win32Platform::discardQuitMessages() noexcept {
+    MSG pending{};
+    while (::PeekMessageW(&pending, nullptr, WM_QUIT, WM_QUIT, PM_REMOVE) != FALSE) {
+    }
 }
 
 void Win32Platform::setMessageDispatchHook(std::function<void()> hook) {
@@ -269,15 +296,35 @@ void Win32Platform::setMessageDispatchHook(std::function<void()> hook) {
 }
 
 void Win32Platform::quit(int exitCode) {
-    if (uiThreadId_ == 0) {
+    const DWORD threadId = uiThreadId_.load(std::memory_order_acquire);
+    if (threadId == 0) {
         ::PostQuitMessage(exitCode);
+        return;
+    }
+    // 循环尚未运行时只记下请求，由 `runMessageLoop()` 入口直接返回；此时向线程队列里
+    // 塞 WM_QUIT 会留在队列里，把同一线程上的下一次消息循环提前结束。
+    const bool wasRequested = quitRequested_.exchange(true, std::memory_order_acq_rel);
+    if (wasRequested || !messageLoopRunning_.load(std::memory_order_acquire)) {
         return;
     }
     // PostQuitMessage() only reaches the calling thread's queue, so post WM_QUIT
     // to the thread that owns the message loop.
-    if (::PostThreadMessageW(uiThreadId_, WM_QUIT, static_cast<WPARAM>(exitCode), 0) == FALSE) {
+    if (::PostThreadMessageW(threadId, WM_QUIT, static_cast<WPARAM>(exitCode), 0) == FALSE) {
         log(LogLevel::Warning,
             "PostThreadMessageW(WM_QUIT) failed with error " + std::to_string(::GetLastError()));
+    }
+}
+
+void Win32Platform::wake() {
+    const DWORD threadId = uiThreadId_.load(std::memory_order_acquire);
+    if (threadId == 0) {
+        return;
+    }
+    // 唤醒消息不携带窗口句柄，DispatchMessageW 不会把它交给窗口过程；消息循环返回后
+    // 仍会调用派发后钩子，由上层抽取 Dispatcher 队列。重复投递无副作用。
+    if (::PostThreadMessageW(threadId, kDispatcherWakeMessage, 0, 0) == FALSE) {
+        log(LogLevel::Debug,
+            "PostThreadMessageW(wake) failed with error " + std::to_string(::GetLastError()));
     }
 }
 

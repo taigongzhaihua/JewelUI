@@ -79,10 +79,22 @@ public:
     std::thread::id threadId() const noexcept;
 
     /// @brief 把工作排入所属线程的队列。
+    ///
+    /// 队列由空变为非空且注册了唤醒回调时，会在返回前调用它。
     /// @param[in] fn 要执行的工作；不得为空。
     /// @par 线程安全
     /// 可在任意线程调用。
     void post(std::function<void()> fn);
+
+    /// @brief 设置队列需要处理时唤醒所属线程的回调。
+    ///
+    /// 宿主（例如平台消息循环）注册一个可从任意线程调用、可重复调用的唤醒函数；
+    /// `post()` 与 `runPending()` 只在没有尚未消费的唤醒时调用它一次，直到下一轮
+    /// `runPending()` 抽取队列。没有唤醒回调时宿主需要自行轮询 `runPending()`。
+    /// @param[in] handler 唤醒回调；空函数表示清除。
+    /// @par 线程安全
+    /// 可在任意线程调用。
+    void setWakeHandler(std::function<void()> handler);
 
     /// @brief 在所属线程执行工作并等待完成。
     ///

@@ -255,3 +255,67 @@ TEST_CASE("invokeAsync resumes on the owning thread", "[dispatcher]") {
     CHECK(computed.load() == 21);
     CHECK(resumedOnOwner.load());
 }
+
+TEST_CASE("wake handler runs once per posted batch", "[dispatcher]") {
+    jewel::Dispatcher dispatcher;
+    int wakes = 0;
+    dispatcher.setWakeHandler([&] { ++wakes; });
+    CHECK(wakes == 0);
+
+    std::thread worker([&dispatcher] {
+        dispatcher.post([] {});
+        dispatcher.post([] {});
+    });
+    worker.join();
+
+    CHECK(wakes == 1);
+    CHECK(dispatcher.runPending() == 2);
+    CHECK(wakes == 1);
+}
+
+TEST_CASE("runPending re-arms the wake handler when work remains", "[dispatcher]") {
+    jewel::Dispatcher dispatcher;
+    int wakes = 0;
+    dispatcher.setWakeHandler([&] { ++wakes; });
+
+    dispatcher.post([] {});
+    dispatcher.post([] {});
+    REQUIRE(wakes == 1);
+
+    CHECK(dispatcher.runPending(1) == 1);
+    CHECK(dispatcher.pendingCount() == 1);
+    CHECK(wakes == 2);
+
+    CHECK(dispatcher.runPending(1) == 1);
+    CHECK(dispatcher.pendingCount() == 0);
+    CHECK(wakes == 2);
+}
+
+TEST_CASE("work posted during a drain re-arms the wake handler", "[dispatcher]") {
+    jewel::Dispatcher dispatcher;
+    int wakes = 0;
+    dispatcher.setWakeHandler([&] { ++wakes; });
+    bool nestedRan = false;
+
+    dispatcher.post([&] { dispatcher.post([&] { nestedRan = true; }); });
+    REQUIRE(wakes == 1);
+
+    CHECK(dispatcher.runPending() == 1);
+    CHECK_FALSE(nestedRan);
+    CHECK(wakes == 2);
+
+    CHECK(dispatcher.runPending() == 1);
+    CHECK(nestedRan);
+    CHECK(wakes == 2);
+}
+
+TEST_CASE("clearing the wake handler stops wake notifications", "[dispatcher]") {
+    jewel::Dispatcher dispatcher;
+    int wakes = 0;
+    dispatcher.setWakeHandler([&] { ++wakes; });
+    dispatcher.setWakeHandler({});
+
+    dispatcher.post([] {});
+    CHECK(wakes == 0);
+    CHECK(dispatcher.runPending() == 1);
+}

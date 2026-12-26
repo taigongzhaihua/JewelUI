@@ -34,7 +34,8 @@ private:
     Property<float> noiseOpacity_{0.04f};
     Computed<Brush> acrylicBrush_{computed([this]() -> Brush {
         AcrylicBrush acrylic;
-        acrylic.tint = theme().color(style::ColorRole::SurfaceContainerLowest).withAlpha(0.48f);
+        acrylic.tint =
+            Application::current().theme().color(style::ColorRole::SurfaceContainerLowest).withAlpha(0.48f);
         acrylic.blurRadius = blurRadius_.get();
         acrylic.noiseOpacity = noiseOpacity_.get();
         acrylic.noiseScale = 1.0f;
@@ -55,7 +56,7 @@ private:
     }
 
     Element gradientsPreview() {
-        const Theme& current = theme();
+        const Theme& current = Application::current().theme();
         LinearGradientBrush linear;
         linear.start = {0.0f, 0.0f};
         linear.end = {1.0f, 1.0f};
@@ -154,7 +155,7 @@ private:
     }
 
     Element shadowsPreview() {
-        const Theme& current = theme();
+        const Theme& current = Application::current().theme();
         static constexpr std::array<std::pair<style::ElevationLevel, const char*>, 4> levels{{
             {style::ElevationLevel::Level1, "Level1"},
             {style::ElevationLevel::Level2, "Level2"},

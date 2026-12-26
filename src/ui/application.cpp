@@ -7,11 +7,13 @@
 #include <jewel/ui/tooltip_service.hpp>
 #include <jewel/ui/window.hpp>
 
+#include <jewel/core/dispatcher.hpp>
 #include <jewel/core/version.hpp>
 #include <platform/api/platform.hpp>
 
 #include <cctype>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -77,7 +79,9 @@ public:
     // 每个窗口控件树的起始主题（设计 05 §8.2）。面板可以在自己的子树覆盖它，
     // 但应用是主题切换的唯一入口。
     Theme theme = Theme::light();
-    std::unique_ptr<platform::IPlatform> platform;
+    // 共享所有权：调度器唤醒回调可能被后台线程短暂持有到平台关闭之后，共享指针让它
+    // 安全地变成空操作而不是悬空访问。
+    std::shared_ptr<platform::IPlatform> platform;
     detail::RenderService render;
     detail::HostServices services;
     // 应用级消息条服务：在窗口之后构造、窗口关闭之后析构；窗口注册与帧循环自动推进它。
@@ -278,6 +282,13 @@ int Application::execute(int argc, char** argv, ApplicationOptions options) {
     impl_->services.tooltips = &impl_->tooltip;
     detail::setHostServices(&impl_->services);
 
+    // 跨线程的 `Dispatcher::post`（后台工作回投、绑定刷新、状态机切换）靠消息循环的
+    // 唤醒消息立即被抽取，而不是等下一次输入或定时器把消息泵叫醒。
+    if (Dispatcher* dispatcher = Dispatcher::tryCurrent(); dispatcher != nullptr) {
+        std::shared_ptr<platform::IPlatform> platform = impl_->platform;
+        dispatcher->setWakeHandler([platform] { platform->wake(); });
+    }
+
     log(LogLevel::Info, std::string("JewelUI ") + std::string(versionString()) + " started");
 
     // --- application --------------------------------------------------------
@@ -295,8 +306,11 @@ int Application::execute(int argc, char** argv, ApplicationOptions options) {
                 "the application showed no window; exiting instead of waiting for one");
         } else {
             // 每条消息派发返回之后执行界面收尾：事件回调里关掉的窗口要等原生消息处理
-            // 退出调用栈之后才能销毁。
-            impl_->platform->setMessageDispatchHook([] { detail::runDeferredUiTasks(); });
+            // 退出调用栈之后才能销毁；随后抽取调度器队列并让属性变化刷新到窗口。
+            impl_->platform->setMessageDispatchHook([] {
+                detail::runDeferredUiTasks();
+                detail::pumpDispatcherTasks();
+            });
             impl_->platform->runMessageLoop();
             impl_->platform->setMessageDispatchHook({});
         }
@@ -307,6 +321,10 @@ int Application::execute(int argc, char** argv, ApplicationOptions options) {
                                         detail::openWindows().end());
     for (Window* window : remaining) {
         window->close();
+    }
+    // 平台即将关闭：先摘掉唤醒回调，避免残留后台线程的投递再进入平台对象。
+    if (Dispatcher* dispatcher = Dispatcher::tryCurrent(); dispatcher != nullptr) {
+        dispatcher->setWakeHandler({});
     }
     detail::setHostServices(nullptr);
     impl_->render.stop();

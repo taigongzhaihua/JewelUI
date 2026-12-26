@@ -460,6 +460,9 @@ public:
     /// @param[in] exitCode 进程退出码。
     void quit(int exitCode) override;
 
+    /// @brief 用线程消息唤醒消息循环，让派发后钩子执行排队的调度器工作
+    void wake() override;
+
     /// @brief 设置每条消息派发结束后的回调
     /// @param[in] hook 回调；空表示清除。
     void setMessageDispatchHook(std::function<void()> hook) override;
@@ -469,9 +472,16 @@ public:
     WindowCapabilities capabilities() const override { return win32WindowCapabilities(); }
 
 private:
+    /// @brief 取走队列里因退出请求产生的全部 WM_QUIT
+    static void discardQuitMessages() noexcept;
+
     bool initialized_ = false;
     bool comInitialized_ = false;
-    DWORD uiThreadId_ = 0;
+    std::atomic<DWORD> uiThreadId_{0};
+    // 只有正在运行的消息循环才需要 WM_QUIT；循环外的退出请求留给 `runMessageLoop()`
+    // 入口检查，避免在队列里留下会提前结束下一次循环的陈旧退出消息。
+    std::atomic<bool> messageLoopRunning_{false};
+    std::atomic<bool> quitRequested_{false};
     std::function<void()> dispatchHook_;
 };
 

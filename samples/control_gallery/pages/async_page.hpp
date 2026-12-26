@@ -209,21 +209,24 @@ private:
                 "后台工作与 UI 状态",
                 "AsyncValue<std::string> result;\n"
                 "std::stop_source cancel;\n"
+                "const std::stop_token token = cancel.get_token();\n"
                 "WeakRef<Widget> weak = weakSelf();\n"
                 "Dispatcher* ui = &dispatcher();\n"
                 "result.setLoading();\n"
-                "Scheduler::instance().post(Lane::Compute, [ui, weak] {\n"
-                "    const std::string data = loadFromDisk();  // 后台线程只算数据\n"
-                "    ui->post([weak, data] {\n"
-                "        if (auto alive = weak.lock()) {\n"
-                "            if (auto* page = dynamic_cast<AsyncPage*>(alive.get())) {\n"
-                "                page->result.setValue(data);\n"
-                "            }\n"
+                "Scheduler::instance().post(Lane::Compute, [ui, weak, token] {\n"
+                "    for (int step = 1; step <= 8; ++step) {\n"
+                "        if (token.stop_requested()) {  // 取消在下一步生效\n"
+                "            ui->post([weak] { /* 回 UI 线程写入「已取消」 */ });\n"
+                "            return;\n"
                 "        }\n"
-                "    });\n"
-                "}, cancel.get_token());",
+                "        std::this_thread::sleep_for(std::chrono::milliseconds(70));\n"
+                "        ui->post([weak, step] { /* 回 UI 线程更新进度条 */ });\n"
+                "    }\n"
+                "    ui->post([weak] { /* 完成后 result.setValue(...) */ });\n"
+                "}, token);",
                 preview(),
-                "开始后观察 Loading 的进度与保留值；点击取消会在下一步检查 stop_token 并以 Error 状态结束。"),
+                "后台线程只做计算并投递结果，AsyncValue 与控件的订阅回调留在 UI 线程执行；"
+                "每步之间检查 stop_token，点击取消会在下一步以「已取消」结束。"),
         };
     }
 };

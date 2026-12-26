@@ -403,6 +403,7 @@ public:
 
 - `post` 为无锁 MPSC 队列（生产者任意线程，消费者唯一）；批量交换降低锁竞争。
 - `runPending(maxCount)` 由消息循环每帧调用：在锁内批量换出队列，再在调用线程按 FIFO 执行；`pendingCount()` 用于诊断与背压观察。
+- `setWakeHandler(handler)` 由宿主注册唤醒回调：队列由空变为非空或 `runPending()` 后仍有剩余工作时调用一次，同一批工作被抽取前不重复触发；`Application` 用它让 Win32 消息循环立即醒来。
 - `invoke` 在 UI 线程调用自身时直接执行；渲染线程**禁止**同步 `invoke` UI 线程（防止优先级反转），只允许 `post`。
 - 跨线程 `invoke` 超时（默认 5s）先按死锁报告（断言通道输出后终止），测试可替换该通道；随后抛出 `LogicError`。
 - `invokeAsync` 在归属线程直接执行，否则投递任务并挂起，任务完成后在归属线程恢复协程。

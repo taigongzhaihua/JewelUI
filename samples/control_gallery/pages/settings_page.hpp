@@ -26,14 +26,18 @@ public:
                                          | Children << Elements{
                                              action("浅色主题",
                                                     [this] {
-                                                        Theme next = Theme::light();
+                                                        Theme next = Application::current()
+                                                                         .theme()
+                                                                         .withMode(ThemeMode::Light);
                                                         this->dispatcher().post([next] {
                                                             applyGalleryTheme(next);
                                                         });
                                                     }),
                                              action("深色主题",
                                                     [this] {
-                                                        Theme next = Theme::dark();
+                                                        Theme next = Application::current()
+                                                                         .theme()
+                                                                         .withMode(ThemeMode::Dark);
                                                         this->dispatcher().post([next] {
                                                             applyGalleryTheme(next);
                                                         });

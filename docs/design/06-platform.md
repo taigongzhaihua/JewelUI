@@ -127,7 +127,7 @@ S0.5 只落地"窗口壳"所需的最小闭合回路：创建窗口、显示、�
 实现约定：
 
 - `Size`/`Point`/`Rect` 暂定义在内部头 `src/platform/api/display.hpp`；S1.1 引入公开几何类型后统一，避免当下就固化错误的公开形态。
-- 消息循环当前为阻塞 `GetMessageW` + `Translate/DispatchMessageW`，`WM_QUIT` 或最后一个窗口销毁即返回；`MsgWaitForMultipleObjectsEx` 与 Dispatcher 唤醒事件在 S0.7 接入 `Application`（含帧驱动）时替换。
+- 消息循环当前为阻塞 `GetMessageW` + `Translate/DispatchMessageW`，`WM_QUIT` 或最后一个窗口销毁即返回。Dispatcher 的唤醒已接入：`Dispatcher::post()` 通过 `IPlatform::wake()` 投递线程消息（`WM_APP + 2`，不进入窗口过程），`Application` 安装的派发后钩子在每条消息之后抽取队列并为脏窗口补帧。`MsgWaitForMultipleObjectsEx` 与帧事件的多路等待尚未替换阻塞 `GetMessageW`。
 - `quit()` 记录 `initialize()` 时的 UI 线程 ID 并 `PostThreadMessageW(uiThreadId, WM_QUIT, ...)`；`PostQuitMessage` 只对调用线程的队列生效，跨线程调用不会唤醒消息循环。
 - `WindowMode` 均按 §4.2 创建：`Normal`/`ToolWindow` 和非透明 `TitleBarless` 用 `WS_OVERLAPPEDWINDOW`，`Borderless` 用 `WS_POPUP`，`Popup` 额外加 `WS_EX_TOOLWINDOW`。
 - 输入在 UI 线程翻译：鼠标消息 → `PointerEvent`（坐标为 DIP，滚轮按行折算），`WM_CHAR` 的 UTF-16 码元转 UTF-8 交给 `TextEvent`，`WM_SETFOCUS`/`WM_KILLFOCUS` → `FocusEvent`。`WM_DPICHANGED` 应用建议矩形并回传新的缩放比。

@@ -51,6 +51,8 @@ class Widget;
 namespace detail {
 /// @brief 提示条服务与窗口之间的内部友元访问入口。
 class TooltipAccess;
+/// @brief 调度器任务执行后为脏窗口补帧的内部入口。
+void presentDirtyWindows();
 } // namespace detail
 
 /// @brief 窗口当前状态（普通、最小化或最大化）。
@@ -416,6 +418,7 @@ private:
     friend class Snackbar;
     friend class SnackbarService;
     friend class detail::TooltipAccess;
+    friend void detail::presentDirtyWindows();
 
     // 消息条收起过渡归零后由控件回调：把已经结束的消息条从窗口摘除。
     // `snackbar` 必须正是当前挂着的那一条；其它指针无操作。

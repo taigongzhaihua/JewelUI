@@ -21,6 +21,18 @@ thread_local Dispatcher* t_currentDispatcher = nullptr;
 struct Dispatcher::Impl {
     std::mutex mutex;
     std::vector<std::function<void()>> queue;
+    std::function<void()> wake;
+    bool wakeScheduled = false;
+
+    // 调用方必须持有 mutex。队列非空、已注册唤醒且当前没有未消费的唤醒时，取出一次
+    // 唤醒回调并置位；调用方在释放锁后执行它，避免在锁内回调宿主。
+    std::function<void()> takeWakeLocked() {
+        if (wakeScheduled || queue.empty() || !wake) {
+            return {};
+        }
+        wakeScheduled = true;
+        return wake;
+    }
 };
 
 Dispatcher::Dispatcher() noexcept
@@ -67,8 +79,31 @@ void Dispatcher::post(std::function<void()> fn) {
     if (!fn) {
         return;
     }
-    const std::lock_guard<std::mutex> lock(impl_->mutex);
-    impl_->queue.push_back(std::move(fn));
+    std::function<void()> wake;
+    {
+        const std::lock_guard<std::mutex> lock(impl_->mutex);
+        impl_->queue.push_back(std::move(fn));
+        wake = impl_->takeWakeLocked();
+    }
+    if (wake) {
+        wake();
+    }
+}
+
+void Dispatcher::setWakeHandler(std::function<void()> handler) {
+    std::function<void()> wake;
+    {
+        const std::lock_guard<std::mutex> lock(impl_->mutex);
+        impl_->wake = std::move(handler);
+        if (!impl_->wake) {
+            impl_->wakeScheduled = false;
+        } else {
+            wake = impl_->takeWakeLocked();
+        }
+    }
+    if (wake) {
+        wake();
+    }
 }
 
 std::size_t Dispatcher::runPending(std::size_t maxCount) {
@@ -80,6 +115,8 @@ std::size_t Dispatcher::runPending(std::size_t maxCount) {
         if (maxCount == 0 || impl_->queue.empty()) {
             return 0;
         }
+        // 本轮抽取消费掉此前安排的唤醒；执行期间新投递的工作会重新安排一次。
+        impl_->wakeScheduled = false;
         const std::size_t count = std::min(maxCount, impl_->queue.size());
         batch.reserve(count);
         std::move(impl_->queue.begin(), impl_->queue.begin() + static_cast<std::ptrdiff_t>(count),
@@ -94,6 +131,16 @@ std::size_t Dispatcher::runPending(std::size_t maxCount) {
         } catch (...) {
             detail::reportUnhandledException(std::current_exception());
         }
+    }
+
+    std::function<void()> wake;
+    {
+        const std::lock_guard<std::mutex> lock(impl_->mutex);
+        // 预算用尽仍有剩余，或执行期间排队了新工作：让宿主下一轮再回来。
+        wake = impl_->takeWakeLocked();
+    }
+    if (wake) {
+        wake();
     }
     return batch.size();
 }

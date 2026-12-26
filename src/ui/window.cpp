@@ -1,3 +1,4 @@
+#include <jewel/core/dispatcher.hpp>
 #include <jewel/core/frame_clock.hpp>
 #include <jewel/style/color_role.hpp>
 #include <jewel/style/theme.hpp>
@@ -2298,6 +2299,34 @@ void Window::reportImeCaret(Rect rect) {
 }
 
 namespace detail {
+
+namespace {
+
+// 一条消息派发之后最多抽取的调度器任务数：后台突发大量投递时让输入与帧消息先过一轮，
+// 剩余工作由 `Dispatcher` 的下一次唤醒带回来。
+constexpr std::size_t kDispatcherTaskBudget = 1024;
+
+} // namespace
+
+void presentDirtyWindows() {
+    // 呈现可能触发延迟关闭或回调，先复制窗口表，避免迭代注册表时被修改。
+    const std::vector<Window*> windows(openWindows().begin(), openWindows().end());
+    for (Window* window : windows) {
+        if (window == nullptr || window->isClosed() || !window->isVisible()) {
+            continue;
+        }
+        window->impl_->present();
+    }
+}
+
+void pumpDispatcherTasks() {
+    Dispatcher* dispatcher = Dispatcher::tryCurrent();
+    if (dispatcher == nullptr) {
+        return;
+    }
+    dispatcher->runPending(kDispatcherTaskBudget);
+    presentDirtyWindows();
+}
 
 render::ClearColor clearColorFor(Color surface, bool transparent) {
     render::ClearColor color{surface.r, surface.g, surface.b, 1.0f};

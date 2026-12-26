@@ -37,4 +37,6 @@ void postTitle(jewel::Dispatcher& ui, jewel::WeakRef<jewel::Window> target,
 
 自建宿主在所属线程调用 `runPending(maxCount)`，返回本批实际执行数。它先取出最多 `maxCount` 项再执行，回调中新投递的工作等待下一批。`pendingCount()` 是队列快照而非完成屏障。普通应用由框架驱动，不要在事件回调内反复抽取队列来模拟同步返回。
 
+`Application` 的窗口消息循环在每条消息派发之后自动抽取一批队列（预算 1024 项），并让有脏标记的窗口补出一帧；`post()` 通过 `setWakeHandler()` 注册的唤醒回调投递一条线程消息，阻塞在消息等待上的 UI 线程因此会立即醒来，不必等下一次输入或定时器。剩余工作会在下一轮消息循环继续抽取。自建消息循环的宿主可以注册自己的 `setWakeHandler()`（回调可从任意线程调用，且在同一批工作被抽取前只触发一次），或在每轮循环自行调用 `runPending()`。
+
 `Task<R>` 创建后立即运行到第一次挂起，任务只能等待一次，挂起期间必须存活。若只想提交一个通知，用 `post`，不要丢弃尚未完成的 `invokeAsync` 返回值。

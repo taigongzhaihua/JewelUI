@@ -121,6 +121,18 @@ void postUiTask(std::function<void()> task);
 /// 由平台消息循环（经 `Application` 安装的钩子）在每条消息派发之后调用。
 void runDeferredUiTasks();
 
+/// @brief 抽取 UI 调度器队列中的工作并刷新受影响的窗口
+///
+/// 由平台消息循环（经 `Application` 安装的钩子）在每条消息派发之后调用。一次抽取有
+/// 数量预算，剩余工作由 `Dispatcher` 重新安排唤醒；执行后的属性变化让脏窗口补出一帧。
+void pumpDispatcherTasks();
+
+/// @brief 为带脏标记的可见窗口补出新一帧
+///
+/// 工作队列里的回调不在输入事件里，没有 `onPointerEvent` 的末尾呈现可借用，因此由
+/// `pumpDispatcherTasks()` 统一检查。
+void presentDirtyWindows();
+
 /// @brief 窗口本色的清屏色
 ///
 /// 普通窗口用主题表面色清屏，客户区里没有内容的地方因此仍然落在应用底色上。逐像素透明
